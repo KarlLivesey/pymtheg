@@ -191,9 +191,11 @@ for (let e = 0; e < total; e++) order[fill[eTo[e]]++] = e;
 const first = new Int32Array(count + 1);
 for (let n = 0; n < count; n++) first[n + 1] = first[n] + edges[n];
 const PROPERTY = edgeTypes.indexOf("property");
+const INTERNAL = edgeTypes.indexOf("internal");
 const out = (n, label) => {
   for (let e = first[n]; e < first[n + 1]; e++)
-    if (eType[e] === PROPERTY && strings[eName[e]] === label) return eTo[e];
+    if ((eType[e] === PROPERTY || eType[e] === INTERNAL) && strings[eName[e]] === label)
+      return eTo[e];
   return -1;
 };
 const into = (n, label, holder) => {
