@@ -124,6 +124,10 @@ const ARRAY = nodeTypes.indexOf("array");
 const PROPERTY = edgeTypes.indexOf("property");
 const INTERNAL = edgeTypes.indexOf("internal");
 const ELEMENT = edgeTypes.indexOf("element");
+const HIDDEN = edgeTypes.indexOf("hidden");
+const WEAK = edgeTypes.indexOf("weak");
+const SHORTCUT = edgeTypes.indexOf("shortcut");
+const CONTEXT = edgeTypes.indexOf("context");
 seek('"nodes":[');
 let field = 0;
 let node = 0;
@@ -152,12 +156,12 @@ integers((n) => {
   left--;
   const to = edge[2] / F;
   if (holderOf[to] >= 0) return;
-  if (edge[0] !== PROPERTY && edge[0] !== INTERNAL && edge[0] !== ELEMENT) return;
+  if (edge[0] === WEAK || edge[0] === SHORTCUT) return;
   // A source file is reached from its own nodes (`parent`) and from other
   // nodes of the AST; only holders outside the AST say who keeps it.
   if (AST.has(strings[name[from]])) return;
   holderOf[to] = from;
-  edgeName[to] = edge[0] === ELEMENT ? -2 : edge[1];
+  edgeName[to] = edge[0] === ELEMENT || edge[0] === HIDDEN ? -2 : edge[1];
 });
 const str = (i) => (i === -2 ? "[]" : (strings[i] ?? "?"));
 const chains = new Map();
