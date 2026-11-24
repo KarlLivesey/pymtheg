@@ -53,6 +53,14 @@ const isCompilerAssertion = (error: unknown) =>
 /** Sessions whose taint walk reached its budget (see `markTaintExhausted`). */
 const exhaustedSessions = new WeakSet<object>();
 /**
+ * Records a session whose walk reached its budget. Its own frame reads the
+ * checker, so the caller, which rebuilds next, holds no reference to the
+ * old program while the new one is built (C-52).
+ */
+const noteExhausted = (session: { readonly checker: ts.TypeChecker }) => {
+  if (taintExhausted(session.checker)) exhaustedSessions.add(session);
+};
+/**
  * What a module instance is given besides its input. Only tests pass any:
  * a module made with none behaves exactly as the default export.
  */
@@ -1173,8 +1181,11 @@ export function typescriptModule(
             ),
           );
       };
-      for (const group of model.groups) {
-        if (!group.roots.length) continue;
+      // Each project group is analysed in its own call: a frame that lives
+      // across groups could keep a finished group's program alive from a
+      // register while the next group builds its own (C-52).
+      const analyzeGroup = (group: (typeof model.groups)[number]): void => {
+        if (!group.roots.length) return;
         const roots = () =>
           group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
         const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
@@ -1234,7 +1245,7 @@ export function typescriptModule(
                 "Installed declarations exceed the TypeScript program's input budget",
               ),
             );
-          continue;
+          return;
         }
         const provenance = new WeakMap<
           ts.Program,
@@ -1497,7 +1508,7 @@ export function typescriptModule(
             );
             if ("result" in outcome) return outcome.result;
             // A rebuild below inherits a walk that reached its budget.
-            if (taintExhausted(session.checker)) exhaustedSessions.add(session);
+            noteExhausted(session);
             if ("limit" in outcome) {
               if (
                 attempt < MAX_LIMIT_RETRIES &&
@@ -1746,7 +1757,8 @@ export function typescriptModule(
             };
           deliver(path, final);
         }
-      }
+      };
+      for (const group of model.groups) analyzeGroup(group);
       for (const [path, variants] of tiedResults)
         results.push({
           path,
