@@ -37,7 +37,8 @@ function integers(each) {
     let number = -1;
     for (; i < text.length; i++) {
       const c = text.charCodeAt(i);
-      if (c >= 48 && c <= 57) number = (number < 0 ? 0 : number * 10) + (c - 48);
+      if (c >= 48 && c <= 57)
+        number = (number < 0 ? 0 : number * 10) + (c - 48);
       else {
         if (number >= 0) {
           each(number);
@@ -50,7 +51,11 @@ function integers(each) {
       }
     }
     let back = text.length;
-    while (back > at && text.charCodeAt(back - 1) >= 48 && text.charCodeAt(back - 1) <= 57)
+    while (
+      back > at &&
+      text.charCodeAt(back - 1) >= 48 &&
+      text.charCodeAt(back - 1) <= 57
+    )
       back--;
     at = back;
     if (!more()) return;
@@ -94,21 +99,35 @@ for (;;) {
   strings.push(end - start < 120 ? text.slice(start + 1, end) : "<long>");
   at = end + 1;
   let k = at;
-  while (k < text.length && (text[k] === "," || text[k] === "\n" || text[k] === " ")) k++;
+  while (
+    k < text.length &&
+    (text[k] === "," || text[k] === "\n" || text[k] === " ")
+  )
+    k++;
   if (text[k] === "]") break;
 }
 position = 0;
 text = "";
 at = 0;
 more();
-const AST = new Set(["NodeObject", "IdentifierObject", "TokenObject", "SourceFileObject", "SymbolObject"]);
+const AST = new Set([
+  "NodeObject",
+  "IdentifierObject",
+  "TokenObject",
+  "SourceFileObject",
+  "SymbolObject",
+]);
 
 const list = (name) =>
   JSON.parse("[" + new RegExp(`"${name}":\\[([^\\]]*)\\]`).exec(head)[1] + "]");
 const nodeFields = list("node_fields");
 const edgeFields = list("edge_fields");
-const nodeTypes = JSON.parse("[" + /"node_types":\[\[([^\]]*)\]/.exec(head)[1] + "]");
-const edgeTypes = JSON.parse("[" + /"edge_types":\[\[([^\]]*)\]/.exec(head)[1] + "]");
+const nodeTypes = JSON.parse(
+  "[" + /"node_types":\[\[([^\]]*)\]/.exec(head)[1] + "]",
+);
+const edgeTypes = JSON.parse(
+  "[" + /"edge_types":\[\[([^\]]*)\]/.exec(head)[1] + "]",
+);
 const count = Number(/"node_count":(\d+)/.exec(head)[1]);
 const F = nodeFields.length;
 const E = edgeFields.length;
@@ -176,7 +195,9 @@ for (let n = 0; n < count; n++) {
     const holder = holderOf[cur];
     if (holder < 0) break;
     const edgeLabel = str(edgeName[cur]);
-    parts.push(`${/^\d+$/.test(edgeLabel) ? "#" : edgeLabel}<${str(name[holder])}`);
+    parts.push(
+      `${/^\d+$/.test(edgeLabel) ? "#" : edgeLabel}<${str(name[holder])}`,
+    );
     perHop[hop].add(holder);
     cur = holder;
   }

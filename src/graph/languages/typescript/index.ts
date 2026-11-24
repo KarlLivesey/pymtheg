@@ -396,88 +396,94 @@ function openSession(
     }
     return high > 0 ? [list[high - 1]!.slice(1)] : [];
   };
-  const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
-    // The previous attempt's program is released before the next is built:
-    // a fresh parse per program (above) would otherwise keep two programs'
-    // files alive at once (C-52: a heap snapshot near the limit held the
-    // program being built and the previous one, from the stack).
-    let compiled: ReturnType<typeof attempt> | undefined;
-    for (;;) {
-      compiled = undefined;
-      compiled = attempt();
-      if ("message" in compiled) {
-        const limit = compiled.limit;
-        // The binder completes a file by setting classifiableNames; the
-        // file it was inside when the stack ran out (or the compiler
-        // threw) has locals but not that. Otherwise, reproduce file by file.
-        const unfinished = (lastProgram?.getSourceFiles() ?? [])
-          .filter((source) => {
-            const state = source as ts.SourceFile & {
-              locals?: unknown;
-              classifiableNames?: unknown;
-            };
-            return !!state.locals && !state.classifiableNames;
-          })
-          .map((source) => fromVirtual(source.fileName))
-          .filter(
-            (path): path is string => path !== undefined && captured.has(path),
-          );
-        lastProgram = undefined;
-        const culprits = unfinished.length
-          ? unfinished
-          : limit
-            ? roots()
-                .map((root) => root.slice(1))
-                .filter((path) => {
-                  try {
-                    // A fresh host per candidate: a fresh parse, a fresh bind.
-                    ts.createProgram({
-                      rootNames: [toVirtual(path)],
-                      options: { ...options, noResolve: true, noLib: true },
-                      host: makeHost(),
-                    }).getTypeChecker();
-                    return false;
-                  } catch (inner) {
-                    if (!isStackLimit(inner)) throw inner;
-                    return true;
-                  }
-                })
-            : firstThrowing();
-        // Not reproducible file by file: fail this config's files only.
-        if (!culprits.length)
-          culprits.push(...roots().map((root) => root.slice(1)));
-        for (const path of culprits)
-          if (limit)
-            failures.set(
-              path,
-              "The TypeScript binder exhausted its stack on this file",
-            );
-          else failCompiler(path, compiled.message);
-        replaceHost();
-        continue;
-      }
-      // A file failed by the syntax phase is absent from the next build.
-      if (validate?.(compiled.program, failCompiler)) continue;
-      // A file whose flow analysis would not return (flow.ts) fails before
-      // any checker query reaches it, and the program is built without it.
-      if (failNonReturning(compiled.program)) continue;
-      const failedWarm = warmProgram(compiled.program, compiled.checker);
-      if (failedWarm === undefined) return compiled;
-      // The compiler threw while checking this file: the checker is
-      // untrustworthy; the file fails and the program is built without it.
-      if (!failedWarm.limit) {
-        const blamed = failedWarm.blame;
-        failCompiler(
-          blamed !== undefined && captured.has(blamed)
-            ? blamed
-            : failedWarm.path,
-          failedWarm.message,
+  /**
+   * One attempt at a usable program: the program, or undefined to try again
+   * (a file failed and is left out). Each attempt runs in its own call, so
+   * nothing of a discarded program stays in the frame that builds the next
+   * one (C-52: a heap snapshot near the limit held the previous program
+   * from the stack while the next was parsed).
+   */
+  const buildOnce = ():
+    | { program: ts.Program; checker: ts.TypeChecker }
+    | undefined => {
+    const compiled = attempt();
+    if ("message" in compiled) {
+      const limit = compiled.limit;
+      // The binder completes a file by setting classifiableNames; the
+      // file it was inside when the stack ran out (or the compiler
+      // threw) has locals but not that. Otherwise, reproduce file by file.
+      const unfinished = (lastProgram?.getSourceFiles() ?? [])
+        .filter((source) => {
+          const state = source as ts.SourceFile & {
+            locals?: unknown;
+            classifiableNames?: unknown;
+          };
+          return !!state.locals && !state.classifiableNames;
+        })
+        .map((source) => fromVirtual(source.fileName))
+        .filter(
+          (path): path is string => path !== undefined && captured.has(path),
         );
-        continue;
-      }
-      if (fullWarmup) warmSkip.add(failedWarm.path);
-      fullWarmup = true;
-      warmed.clear();
+      lastProgram = undefined;
+      const culprits = unfinished.length
+        ? unfinished
+        : limit
+          ? roots()
+              .map((root) => root.slice(1))
+              .filter((path) => {
+                try {
+                  // A fresh host per candidate: a fresh parse, a fresh bind.
+                  ts.createProgram({
+                    rootNames: [toVirtual(path)],
+                    options: { ...options, noResolve: true, noLib: true },
+                    host: makeHost(),
+                  }).getTypeChecker();
+                  return false;
+                } catch (inner) {
+                  if (!isStackLimit(inner)) throw inner;
+                  return true;
+                }
+              })
+          : firstThrowing();
+      // Not reproducible file by file: fail this config's files only.
+      if (!culprits.length)
+        culprits.push(...roots().map((root) => root.slice(1)));
+      for (const path of culprits)
+        if (limit)
+          failures.set(
+            path,
+            "The TypeScript binder exhausted its stack on this file",
+          );
+        else failCompiler(path, compiled.message);
+      replaceHost();
+      return undefined;
+    }
+    // A file failed by the syntax phase is absent from the next build.
+    if (validate?.(compiled.program, failCompiler)) return undefined;
+    // A file whose flow analysis would not return (flow.ts) fails before
+    // any checker query reaches it, and the program is built without it.
+    if (failNonReturning(compiled.program)) return undefined;
+    const failedWarm = warmProgram(compiled.program, compiled.checker);
+    if (failedWarm === undefined) return compiled;
+    // The compiler threw while checking this file: the checker is
+    // untrustworthy; the file fails and the program is built without it.
+    if (!failedWarm.limit) {
+      const blamed = failedWarm.blame;
+      failCompiler(
+        blamed !== undefined && captured.has(blamed) ? blamed : failedWarm.path,
+        failedWarm.message,
+      );
+      return undefined;
+    }
+    if (fullWarmup) warmSkip.add(failedWarm.path);
+    fullWarmup = true;
+    warmed.clear();
+    return undefined;
+  };
+  const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
+    for (;;) {
+      const built = buildOnce();
+      if (built) return built;
     }
   };
   let current: ReturnType<typeof build> | undefined = build();
