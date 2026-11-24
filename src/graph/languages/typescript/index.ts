@@ -389,8 +389,14 @@ function openSession(
     return high > 0 ? [list[high - 1]!.slice(1)] : [];
   };
   const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
+    // The previous attempt's program is released before the next is built:
+    // a fresh parse per program (above) would otherwise keep two programs'
+    // files alive at once (C-52: a heap snapshot near the limit held the
+    // program being built and the previous one, from the stack).
+    let compiled: ReturnType<typeof attempt> | undefined;
     for (;;) {
-      const compiled = attempt();
+      compiled = undefined;
+      compiled = attempt();
       if ("message" in compiled) {
         const limit = compiled.limit;
         // The binder completes a file by setting classifiableNames; the
