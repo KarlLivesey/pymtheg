@@ -711,3 +711,86 @@ test("PR 67 review 4: a package with no config of its own under a root config wi
   });
   assert.match(got.a, /^unresolved:/);
 });
+
+/** Every link in the given top-level files: `<file>:<name>` → its
+ * resolution, reason and assumptions. */
+async function outcomesIn(files, sites) {
+  const scratch = await mkdtemp(join(tmpdir(), "c46-"));
+  const dir = join(scratch, "project");
+  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "c46");
+  try {
+    for (const [path, text] of Object.entries({ ...root, ...files })) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), text);
+    }
+    const report = await indexProject(
+      dir,
+      new LanguageRegistry([typescript]),
+      store,
+    );
+    assert.deepEqual(report.analysisErrors, []);
+    const out = {};
+    for (const link of store.links())
+      if (sites.includes(link.file))
+        out[`${link.file}:${link.targetName}`] = [
+          link.resolution,
+          link.data?.reason ?? "",
+          link.data?.assumes ?? [],
+        ];
+    return out;
+  } finally {
+    store.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+test("PR 67 review 6: globals a route brings in by /// <reference> mark or leave unresolved the links that rest on them", async () => {
+  // tRPC's next-app-dir example: a routed package's library declares
+  // `*.css` and globals by reference; files that never import the package
+  // linked to them as library links with no marker.
+  const tsconfig =
+    '{"compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022","lib":["es2022"]},"files":["app.ts","app2.ts","app3.ts","app4.ts"]}';
+  const apps = {
+    "app.ts": 'import { open } from "p"; open();',
+    "app2.ts": 'import "./styles.css";\nexport {};',
+    "app3.ts": "fwGlobal();\nexport {};",
+    "app4.ts": "document.title;\nexport {};",
+  };
+  const global =
+    'declare module "*.css" {}\ndeclare function fwGlobal(): void;\n';
+  const routed = (fw, extra = {}) => ({
+    "tsconfig.json": tsconfig,
+    "packages/p/package.json": pkg("p", {
+      types: "./dist/index.d.ts",
+      scripts: { build: "tsup" },
+      dependencies: { fw: "1.0.0" },
+    }),
+    "packages/p/src/index.ts":
+      'import { fw } from "fw";\nexport function open() { fw(); }',
+    "node_modules/fw/package.json": pkg("fw", { types: "./index.d.ts" }),
+    "node_modules/fw/index.d.ts": `${fw}\nexport declare function fw(): void;\n`,
+    "node_modules/fw/types/global.d.ts": global,
+    ...apps,
+    ...extra,
+  });
+  const variants = {
+    "reference types": routed('/// <reference types="./types/global" />'),
+    "reference path": routed('/// <reference path="./types/global.d.ts" />'),
+    "reference lib": routed('/// <reference lib="dom" />'),
+    // The checkout package\x27s own source references its globals.
+    "checkout reference path": {
+      ...routed(""),
+      "packages/p/src/index.ts":
+        '/// <reference path="./global.d.ts" />\nexport function open() {}',
+      "packages/p/src/global.d.ts": global,
+    },
+  };
+  const unmarked = [];
+  for (const [name, files] of Object.entries(variants)) {
+    const got = await outcomesIn(files, ["app2.ts", "app3.ts", "app4.ts"]);
+    for (const [site, [resolution, reason, assumes]] of Object.entries(got))
+      if (resolution !== "unresolved" && !assumes.length)
+        unmarked.push(`${name}: ${site} ${resolution} ${reason}`);
+  }
+  assert.deepEqual(unmarked, []);
+});
