@@ -645,7 +645,7 @@ test("PR 67 review 4: a package config with a missing base or a syntax error giv
     }),
     [`packages/${name}/src/index.ts`]: `export function ${name}() {}`,
   });
-  const got = await calls({
+  const got = await outcomesIn({
     ...twin("missingbase"),
     "packages/missingbase/tsconfig.json":
       '{"extends":"./tsconfig.base.json","include":["src"]}',
@@ -671,45 +671,55 @@ test("PR 67 review 4: a package config with a missing base or a syntax error giv
       "badbase();",
       "readable();",
     ].join("\n"),
-  });
-  // No route: the link is unresolved (its reason depends on which reader
-  // met the unread config first), never routed.
-  const none = (outcome) =>
-    typeof outcome === "string" && outcome.startsWith("unresolved:")
-      ? "unresolved"
-      : outcome;
+  }, ["app.ts"]);
+  // No route: unresolved, with no assumption (before review 5 the
+  // syntax-error package's links were unresolved but carried the twin's
+  // assumption). Its reason depends on which reader met the config first.
+  const none = ([resolution, , assumes]) => [resolution, assumes];
   assert.deepEqual(
     {
-      missingbase: none(got.missingbase),
-      badjson: none(got.badjson),
-      badbase: none(got.badbase),
-      readable: got.readable,
+      missingbase: none(got["app.ts:missingbase"]),
+      badjson: none(got["app.ts:badjson"]),
+      badbase: none(got["app.ts:badbase"]),
+      readable: got["app.ts:readable"],
     },
     {
-      missingbase: "unresolved",
-      badjson: "unresolved",
-      badbase: "unresolved",
-      readable: [
-        "packages/readable/src/index.ts#readable",
-        ["ts-unbuilt-entry-is-src-twin"],
-        "packages/readable/src/index.ts",
-      ],
+      missingbase: ["unresolved", []],
+      badjson: ["unresolved", []],
+      badbase: ["unresolved", []],
+      readable: ["resolved", "", ["ts-unbuilt-entry-is-src-twin"]],
     },
   );
 });
 
 test("PR 67 review 4: a package with no config of its own under a root config with an unread base gives no route", async () => {
-  const got = await calls({
-    "tsconfig.json":
-      '{"extends":"@missing/tsconfig/base.json","compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022"},"files":["app.ts"]}',
-    "packages/a/package.json": pkg("a", {
-      types: "./dist/index.d.ts",
-      scripts: { build: "tsup" },
-    }),
-    "packages/a/src/index.ts": "export function a() {}",
-    "app.ts": 'import { a } from "a"; a();',
-  });
-  assert.match(got.a, /^unresolved:/);
+  // The app has its own complete config, so routes are on for it; the root
+  // config extends a base that is not installed and sets stripInternal,
+  // and covers the package, which has no config of its own: whether the
+  // build strips `@internal` is unknown (review 6: the earlier test put the
+  // app inside the incomplete root config, where routes were off anyway).
+  const got = await outcomesIn(
+    {
+      "tsconfig.json":
+        '{"extends":"@missing/base/tsconfig.json","compilerOptions":{"stripInternal":true},"include":["packages"]}',
+      "apps/web/tsconfig.json":
+        '{"compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022"},"files":["app.ts"]}',
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup" },
+      }),
+      "packages/p/src/index.ts":
+        "/** @internal */\nexport function hidden() {}\nexport function shown() {}\n",
+      "apps/web/app.ts":
+        'import { hidden, shown } from "p";\nhidden();\nshown();\n',
+    },
+    ["apps/web/app.ts"],
+  );
+  const routed = Object.entries(got).filter(
+    ([, [resolution, , assumes]]) => resolution !== "unresolved" || assumes.length,
+  );
+  assert.deepEqual(routed, []);
+  assert.ok(got["apps/web/app.ts:hidden"], JSON.stringify(got));
 });
 
 /** Every link in the given top-level files: `<file>:<name>` → its
@@ -793,4 +803,57 @@ test("PR 67 review 6: globals a route brings in by /// <reference> mark or leave
         unmarked.push(`${name}: ${site} ${resolution} ${reason}`);
   }
   assert.deepEqual(unmarked, []);
+});
+
+test("PR 67 review 6: a bundler config that takes its entry from a shared config is not data and gives no route", async () => {
+  // changesets: `defineConfig(baseConfig)` from a root file; read as
+  // having no entry it fell to the src/ twin.
+  const pack = (name, config) => ({
+    [`packages/${name}/package.json`]: pkg(name, {
+      types: "./dist/index.d.ts",
+      scripts: { build: "tsup" },
+    }),
+    [`packages/${name}/src/index.ts`]: `export function ${name}() {}`,
+    [`packages/${name}/src/main.ts`]: `export function ${name}() {}`,
+    [`packages/${name}/tsup.config.ts`]: config,
+  });
+  const got = await outcomesIn(
+    {
+      "tsup.base.ts": 'export default { entry: ["src/main.ts"] };',
+      ...pack(
+        "called",
+        'import { defineConfig } from "tsup";\nimport baseConfig from "../../tsup.base";\nexport default defineConfig(baseConfig);',
+      ),
+      ...pack(
+        "spread",
+        'import baseConfig from "../../tsup.base";\nexport default { ...baseConfig };',
+      ),
+      // Its own entry after the spread: readable.
+      ...pack(
+        "own",
+        'import baseConfig from "../../tsup.base";\nexport default { ...baseConfig, entry: ["src/main.ts"] };',
+      ),
+      "app.ts": [
+        'import { called } from "called";',
+        'import { spread } from "spread";',
+        'import { own } from "own";',
+        "called();",
+        "spread();",
+        "own();",
+      ].join("\n"),
+    },
+    ["app.ts"],
+  );
+  assert.deepEqual(
+    {
+      called: got["app.ts:called"].slice(0, 1).concat([got["app.ts:called"][2]]),
+      spread: got["app.ts:spread"].slice(0, 1).concat([got["app.ts:spread"][2]]),
+      own: got["app.ts:own"],
+    },
+    {
+      called: ["unresolved", []],
+      spread: ["unresolved", []],
+      own: ["resolved", "", ["ts-unbuilt-entry-is-bundler-entry"]],
+    },
+  );
 });

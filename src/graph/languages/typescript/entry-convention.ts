@@ -163,6 +163,18 @@ function entryData(
   return undefined;
 }
 
+/** An expression without parentheses, `as`, `satisfies` and `!`. */
+function skipOuter(expression: ts.Expression): ts.Expression {
+  let value = expression;
+  while (
+    ts.isParenthesizedExpression(value) ||
+    ts.isAsExpression(value) ||
+    ts.isSatisfiesExpression(value) ||
+    ts.isNonNullExpression(value)
+  )
+    value = value.expression;
+  return value;
+}
 /** Read a bundler config's entry lists and output folders as syntax. */
 function readBundlerConfig(
   path: string,
@@ -225,7 +237,27 @@ function readBundlerConfig(
   const dirs = new Set<string>();
   const pairs: ConfigData["pairs"] = [];
   let opaque = false;
+  const ENTRY_KEYS = new Set(["entry", "entries", "input"]);
   const visit = (node: ts.Node) => {
+    // A spread with no own entry list after it may bring the entry from
+    // elsewhere (changesets' `defineConfig({ ...baseConfig })`): not data
+    // (C-46 review 6).
+    if (ts.isObjectLiteralExpression(node)) {
+      const lastSpread = node.properties.findLastIndex(ts.isSpreadAssignment);
+      if (
+        lastSpread >= 0 &&
+        !node.properties
+          .slice(lastSpread + 1)
+          .some(
+            (property) =>
+              ts.isPropertyAssignment(property) &&
+              (ts.isIdentifier(property.name) ||
+                ts.isStringLiteral(property.name)) &&
+              ENTRY_KEYS.has(property.name.text),
+          )
+      )
+        opaque = true;
+    }
     if (ts.isObjectLiteralExpression(node)) {
       const named = (key: string) =>
         node.properties.find(
@@ -261,6 +293,42 @@ function readBundlerConfig(
     ts.forEachChild(node, visit);
   };
   visit(source);
+  // The exported config must reach an object or array literal through calls
+  // and local constants; `defineConfig(baseConfig)` with `baseConfig`
+  // imported says nothing of its entry: not data (C-46 review 6).
+  if (!json) {
+    const literal = (expression: ts.Expression, depth = 0): boolean => {
+      if (depth > 8) return false;
+      const value = skipOuter(expression);
+      if (
+        ts.isObjectLiteralExpression(value) ||
+        ts.isArrayLiteralExpression(value)
+      )
+        return true;
+      if (ts.isCallExpression(value))
+        return value.arguments.length > 0 &&
+          value.arguments.every((argument) => literal(argument, depth + 1));
+      if (ts.isArrowFunction(value) || ts.isFunctionExpression(value))
+        return !ts.isBlock(value.body) ? literal(value.body, depth + 1) : true;
+      if (ts.isIdentifier(value)) {
+        const bound = constants.get(value.text);
+        return !!bound && literal(bound, depth + 1);
+      }
+      return false;
+    };
+    for (const statement of source.statements) {
+      const exported = ts.isExportAssignment(statement)
+        ? statement.expression
+        : ts.isExpressionStatement(statement) &&
+            ts.isBinaryExpression(statement.expression) &&
+            statement.expression.operatorToken.kind ===
+              ts.SyntaxKind.EqualsToken &&
+            statement.expression.left.getText(source) === "module.exports"
+          ? statement.expression.right
+          : undefined;
+      if (exported && !literal(exported)) opaque = true;
+    }
+  }
   return {
     path,
     lists: opaque ? undefined : lists,
@@ -358,8 +426,6 @@ export function entryConventions(
     if (bundlerConfig.test(name)) {
       const list = bundlers.get(owner) ?? [];
       const data = readBundlerConfig(path, text, (file) => files.get(file));
-      if (name.startsWith("rollup.") && !data.lists)
-        unreadableRollup.add(owner);
       list.push(data);
       bundlers.set(owner, list);
     } else if (extractorConfig.test(name)) {
