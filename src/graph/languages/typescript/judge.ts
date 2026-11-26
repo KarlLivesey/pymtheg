@@ -769,7 +769,37 @@ export function createJudge(input: JudgeInput): Judge {
    * order of the questions.
    */
   function dependenceGraph(partsOf: (symbol: ts.Symbol) => ts.Node[]) {
-    const explored = new Map<ts.Symbol, Set<string>>();
+    // Each symbol's failed files as a bitset over the files met so far: a
+    // `Set` of paths per symbol held 881 MiB on microsoft/TypeScript (7,695
+    // symbols reaching thousands of its 12,477 failed files each, C-52).
+    const fileIndex = new Map<string, number>();
+    const fileNames: string[] = [];
+    const bitsOf = (files: Iterable<string>): Uint32Array => {
+      let bits = new Uint32Array(0);
+      for (const file of files) {
+        let index = fileIndex.get(file);
+        if (index === undefined) {
+          index = fileNames.length;
+          fileNames.push(file);
+          fileIndex.set(file, index);
+        }
+        const word = index >>> 5;
+        if (word >= bits.length) {
+          const grown = new Uint32Array(word + 1);
+          grown.set(bits);
+          bits = grown;
+        }
+        bits[word] = (bits[word] ?? 0) | (1 << (index & 31));
+      }
+      return bits;
+    };
+    const namesOf = function* (bits: Uint32Array): Generator<string> {
+      for (let word = 0; word < bits.length; word++)
+        for (let bit = 0, value = bits[word] ?? 0; value; bit++, value >>>= 1)
+          if (value & 1) yield fileNames[word * 32 + bit]!;
+    };
+    const empty = (bits: Uint32Array) => bits.every((word) => word === 0);
+    const explored = new Map<ts.Symbol, Uint32Array>();
     const dependents = new Map<ts.Symbol, ts.Symbol[]>();
     /** The failed files and symbols a node names directly. */
     const direct = (
@@ -839,7 +869,7 @@ export function createJudge(input: JudgeInput): Judge {
         const symbols = new Set<ts.Symbol>();
         if ((symbol.declarations ?? []).some((d) => !library(d)))
           for (const part of partsOf(symbol)) direct(part, files, symbols);
-        explored.set(symbol, files);
+        explored.set(symbol, bitsOf(files));
         fresh.push(symbol);
         for (const next of symbols) {
           if (next === symbol) continue;
@@ -854,15 +884,23 @@ export function createJudge(input: JudgeInput): Judge {
       while (queue.length) {
         const symbol = queue.pop()!;
         const files = explored.get(symbol)!;
-        if (!files.size) continue;
+        if (empty(files)) continue;
         for (const dependent of dependents.get(symbol) ?? []) {
-          const target = explored.get(dependent)!;
+          let target = explored.get(dependent)!;
+          if (target.length < files.length) {
+            const grown = new Uint32Array(files.length);
+            grown.set(target);
+            target = grown;
+            explored.set(dependent, target);
+          }
           let grew = false;
-          for (const file of files)
-            if (!target.has(file)) {
-              target.add(file);
+          for (let word = 0; word < files.length; word++) {
+            const added = (files[word] ?? 0) & ~(target[word] ?? 0);
+            if (added) {
+              target[word] = (target[word] ?? 0) | added;
               grew = true;
             }
+          }
           if (grew) queue.push(dependent);
         }
       }
@@ -872,8 +910,10 @@ export function createJudge(input: JudgeInput): Judge {
       const symbols = new Set<ts.Symbol>();
       for (const part of [node, ...extra]) direct(part, files, symbols);
       explore(symbols);
-      for (const symbol of symbols)
-        for (const file of explored.get(symbol) ?? []) files.add(file);
+      for (const symbol of symbols) {
+        const bits = explored.get(symbol);
+        if (bits) for (const file of namesOf(bits)) files.add(file);
+      }
       return [...files].sort();
     };
   }
