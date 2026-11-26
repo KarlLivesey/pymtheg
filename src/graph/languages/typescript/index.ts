@@ -59,31 +59,60 @@ function assumedDependents(
   const checker = program.getTypeChecker();
   const importers = new Map<string, Set<string>>();
   const imported = new Map<string, Set<string>>();
+  const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {
+    if (!to || to === from) return;
+    const list = importers.get(to.fileName) ?? new Set();
+    list.add(from.fileName);
+    importers.set(to.fileName, list);
+    const out = imported.get(from.fileName) ?? new Set();
+    out.add(to.fileName);
+    imported.set(from.fileName, out);
+  };
+  // A lib file by its `/// <reference lib>` name (`dom` → lib.dom.d.ts).
+  const libDirectory = posix.dirname(
+    program.getCompilerOptions().noLib
+      ? ""
+      : ts.getDefaultLibFilePath(program.getCompilerOptions()),
+  );
   for (const file of program.getSourceFiles()) {
     const imports =
       (file as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
         .imports ?? [];
-    for (const specifier of imports) {
-      const target = checker
-        .getSymbolAtLocation(specifier)
-        ?.declarations?.find(ts.isSourceFile);
-      if (!target) continue;
-      const list = importers.get(target.fileName) ?? new Set();
-      list.add(file.fileName);
-      importers.set(target.fileName, list);
-      const out = imported.get(file.fileName) ?? new Set();
-      out.add(target.fileName);
-      imported.set(file.fileName, out);
-    }
-    for (const reference of file.referencedFiles) {
-      const target = program.getSourceFile(
-        posix.resolve(posix.dirname(file.fileName), reference.fileName),
+    for (const specifier of imports)
+      edge(
+        file,
+        checker
+          .getSymbolAtLocation(specifier)
+          ?.declarations?.find(ts.isSourceFile),
       );
-      if (!target) continue;
-      const out = imported.get(file.fileName) ?? new Set();
-      out.add(target.fileName);
-      imported.set(file.fileName, out);
+    // `/// <reference>` brings its target in as an import does (C-46 review
+    // 6): a routed package's `/// <reference types="./types/global" />`
+    // declares globals that reach files never importing the package.
+    for (const reference of file.referencedFiles)
+      edge(
+        file,
+        program.getSourceFile(
+          posix.resolve(posix.dirname(file.fileName), reference.fileName),
+        ),
+      );
+    for (const reference of file.typeReferenceDirectives) {
+      const resolved =
+        program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(
+          reference,
+          file,
+        ).resolvedTypeReferenceDirective?.resolvedFileName;
+      edge(file, resolved ? program.getSourceFile(resolved) : undefined);
     }
+    for (const reference of file.libReferenceDirectives)
+      edge(
+        file,
+        program.getSourceFile(
+          posix.join(
+            libDirectory,
+            `lib.${reference.fileName.toLowerCase()}.d.ts`,
+          ),
+        ),
+      );
   }
   const declaresBeyondItself = (file: string) => {
     const source = program.getSourceFile(file);
@@ -113,13 +142,19 @@ function assumedDependents(
     }
     return found;
   };
-  const elsewhere = closure(
-    program
-      .getSourceFiles()
-      .map((file) => file.fileName)
-      .filter((file) => !importers.has(file)),
-    seeds,
-  );
+  // Where the program starts: its roots, its default libs, the type
+  // packages its configuration includes, and any file nothing brings in.
+  // A file the configuration brings in is reached without the route even
+  // when a routed file references it too.
+  const starts = new Set(program.getRootFileNames());
+  for (const file of program.getSourceFiles())
+    if (!importers.has(file.fileName) || program.isSourceFileDefaultLibrary(file))
+      starts.add(file.fileName);
+  program.getResolvedTypeReferenceDirectives().forEach((resolution) => {
+    const file = resolution.resolvedTypeReferenceDirective?.resolvedFileName;
+    if (file) starts.add(file);
+  });
+  const elsewhere = closure(starts, seeds);
   for (const file of closure(
     [...seeds].flatMap((seed) => [...(imported.get(seed) ?? [])]),
     new Set(),
