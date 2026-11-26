@@ -231,18 +231,11 @@ function openSession(
    */
   const warmed = new Set<string>();
   let lastProgram: ts.Program | undefined;
-  /** Programs this session has built. */
-  let built = 0;
   const compile = () => {
     statistics.programs++;
-    // Every program after the first gets a fresh host and parse cache. The
-    // checker merges script-global declarations (a corpus of thousands of
-    // scripts declaring `marker`) into symbols that live on in the cached
-    // source files, so on a program built over the same cache each merge
-    // appended them again: on microsoft/TypeScript, 14 rebuilds took one
-    // symbol to 34.5 million declarations and the index out of the default
-    // heap (C-52, docs/changes/C-52.md).
-    if (built++ > 0) replaceHost();
+    // A rebuild reuses the host's parse cache, so the program being
+    // replaced and the next one share their source files (C-52: a fresh
+    // parse per rebuild doubled the parsed files alive during each rebuild).
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({
       rootNames: roots(),
