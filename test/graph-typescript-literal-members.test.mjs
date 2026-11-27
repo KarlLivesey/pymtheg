@@ -1318,6 +1318,61 @@ const ROUND_4 = {
     ].join("\n"),
     head: "src/use.js#run",
   },
+  // Guards the mutation pass found without a test (review round 4).
+  "more producers than the arm limit": {
+    body:
+      Array.from({ length: 17 }, (_, i) => `const o${i} = { run() {} };`).join("\n") +
+      "\ndeclare const n: number;\n(" +
+      Array.from({ length: 16 }, (_, i) => `n === ${i} ? o${i} : `).join("") +
+      "o16).run();",
+    head: "unresolved",
+  },
+  "void as a producer": { body: "(pick ? one : void 0)!.run();", head: "src/use.ts#one.run" },
+  "yield's value is its signature's": {
+    body: "function* g(): Generator<number, void, typeof one> { const x = yield 1; x.run(); }",
+    head: "src/use.ts#one.run",
+  },
+  "await of one producer": {
+    body: "async function f() { const x = await Promise.resolve(one); x.run(); }",
+    head: "src/use.ts#one.run",
+  },
+  "await of a choice": {
+    body: "async function f() { const x = await (pick ? Promise.resolve(one) : Promise.resolve(two)); x.run(); }",
+    head: "unresolved",
+  },
+  "await of an array literal keeps its elements": {
+    body: "async function f() { (await [one, two])[1]!.run(); }",
+    head: "src/use.ts#two.run",
+  },
+  "a string key is a member": {
+    body: 'const state = { h: one, g: two };\nstate["h"].run();',
+    head: "src/use.ts#one.run",
+  },
+  "new on a choice of classes": {
+    body: "class A { run() {} }\nclass B { run() {} }\nnew (pick ? A : B)().run();",
+    head: "set",
+  },
+  "JavaScript expando assigned twice": {
+    file: "src/use.js",
+    text: [
+      "const one = { run() {} };",
+      "const two = { run() {} };",
+      "function f() {}",
+      "f.x = one;",
+      "f.x = two;",
+      "f.x.run();",
+      "",
+    ].join("\n"),
+    head: "set",
+  },
+  "a setter without a getter, merged with an interface": {
+    body: "interface S { item: typeof one }\nclass S { set item(v: typeof one) { void v; } }\nnew S().item.run();",
+    head: "unresolved",
+  },
+  "a class field with a written type is the written member": {
+    body: "class S { h: { run(): void } = two; }\nnew S().h.run();",
+    head: "src/use.ts#S.h.[type].run",
+  },
 };
 
 test("review 4: writes the walk cannot account for give no definite target", async () => {
@@ -1492,4 +1547,24 @@ test("review 4: a write in a file outside the caller's import chain changes the 
     store.close();
     await rm(scratch, { recursive: true, force: true });
   }
+});
+
+test("review 4: a generic class reached through an import is generic", async () => {
+  const got = await outcomes(
+    {
+      "src/box.ts": "export class Box<T> { constructor(public v: T) {} }\n",
+      "src/use.ts": [
+        'import { Box } from "./box";',
+        "declare const pick: boolean;",
+        "const one = { run() {} };",
+        "const two = { run() {} };",
+        "new Box(pick ? one : two).v.run();",
+        "export {};",
+        "",
+      ].join("\n"),
+    },
+    "src/use.ts",
+  );
+  const outcome = got["new Box(pick ? one : two).v.run();"];
+  assert.ok(Array.isArray(outcome) || /^unresolved:/.test(outcome), JSON.stringify(outcome));
 });
