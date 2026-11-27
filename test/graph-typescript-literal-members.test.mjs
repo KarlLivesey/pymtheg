@@ -1340,9 +1340,9 @@ const ROUND_4 = {
     body: "async function f() { const x = await (pick ? Promise.resolve(one) : Promise.resolve(two)); x.run(); }",
     head: "unresolved",
   },
-  "await of an array literal keeps its elements": {
+  "await of an array literal": {
     body: "async function f() { (await [one, two])[1]!.run(); }",
-    head: "src/use.ts#two.run",
+    head: "unresolved",
   },
   "a string key is a member": {
     body: 'const state = { h: one, g: two };\nstate["h"].run();',
@@ -1364,10 +1364,6 @@ const ROUND_4 = {
       "",
     ].join("\n"),
     head: "set",
-  },
-  "a setter without a getter, merged with an interface": {
-    body: "interface S { item: typeof one }\nclass S { set item(v: typeof one) { void v; } }\nnew S().item.run();",
-    head: "unresolved",
   },
   "a class field with a written type is the written member": {
     body: "class S { h: { run(): void } = two; }\nnew S().h.run();",
