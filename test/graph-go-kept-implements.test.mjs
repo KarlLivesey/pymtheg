@@ -506,7 +506,7 @@ const shadowFiles = {
     'package use\n\nimport "example.com/m/api"\n\nfunc U(r api.R) int { return r.Read() }\n',
 };
 
-test("the resolver that ignores lossy packages keeps its own value; the normal builds share one", async () => {
+test("the resolver that ignores lossy packages keeps its own value, apart from the normal resolver's", async () => {
   const { base, root, write } = tree(shadowFiles);
   try {
     const registry = await discoverLanguages();
@@ -534,8 +534,8 @@ test("the resolver that ignores lossy packages keeps its own value; the normal b
         graphWork.counts["go.implementsReused"],
       );
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
-    // One value per resolver mode: the normal builds share one, the
-    // resolver that ignores lossy packages keeps its own.
+    // The resolver that ignores lossy packages keeps its own value, apart
+    // from the normal resolver's.
     const kept = session.kept.get(`go\u0000${go.version}`);
     assert.ok(kept?.has("go:implements") && kept.has("go:implements:lossless"));
     assert.notEqual(
@@ -648,6 +648,74 @@ func Use() int { return selected.M() }
       JSON.stringify(
         JSON.parse(plain).filter((item) => item.linkId === selected.id),
       ),
+    );
+  } finally {
+    store.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("an alias chain longer than the depth limit resolves the same with and without the implements scan", async () => {
+  // The scan looks every type up shallow first, which used to make a later
+  // deep lookup through the chain succeed; with the decisions kept the scan
+  // does not run. Each memoised lookup now starts from a fresh budget, so the
+  // deep call resolves either way. (Under the tests the check runs the scan
+  // anyway; the production run of this file is the one that skips it.)
+  const chain = Array.from(
+    { length: 16 },
+    (_, i) => `type T${i} = ${i === 15 ? "Base" : `T${i + 1}`}`,
+  ).join("\n");
+  const { base, root } = tree({
+    "go.mod": "module example.com/m\n\ngo 1.22\n",
+    "p/types.go": `package p\n\ntype I interface{ M() int }\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }\n\n${chain}\n`,
+    "p/use.go":
+      "package p\n\nfunc Deep(v T0) int { return v.M() }\n\nfunc Use(x D0) { x.Done() }\n",
+    // The Opus review's chain of defined types, ending in an interface.
+    "p/defined.go": `package p\n\ntype I2 interface{ Done() }\n\ntype Impl struct{}\n\nfunc (Impl) Done() {}\n\n${Array.from(
+      { length: 13 },
+      (_, i) => `type D${i} ${i === 12 ? "I2" : `D${i + 1}`}`,
+    ).join("\n")}\n`,
+  });
+  const store = new SqliteGraphStore(join(base, "graph.sqlite"));
+  try {
+    await indexProject(root, await discoverLanguages(), store);
+    const inputs = {
+      projectId: store.projectId,
+      files: store.files().filter((file) => file.module === "go"),
+      contextFiles: store.contexts(),
+      symbols: store.findSymbols(),
+      links: store
+        .links()
+        .filter((link) => link.module === "go" && link.origin === "parse")
+        .map((link) => ({
+          ...link,
+          targetId: null,
+          targetStatus: null,
+          candidates: [],
+          resolution: "unresolved",
+        })),
+    };
+    const deep = inputs.links.find((link) => link.targetName === "v.M");
+    const done = inputs.links.find((link) => link.targetName === "x.Done");
+    const answer = (result, link = deep) =>
+      JSON.stringify(
+        result.resolutions.find((item) => item.linkId === link.id) ?? null,
+      );
+    const kept = keptState();
+    const first = await go.resolve({ ...inputs, kept });
+    const withScan = answer(first);
+    resetGraphWork();
+    const second = await go.resolve({ ...inputs, kept });
+    const withoutScan = answer(second);
+    assert.equal(graphWork.counts["go.implementsReused"], 1);
+    assert.equal(withoutScan, withScan);
+    assert.equal(answer(second, done), answer(first, done), "x.Done");
+    assert.ok(JSON.parse(answer(first, done))?.candidateIds?.length > 0);
+    const base_ = store.findSymbols().find((s) => s.identity === "(Base).M");
+    assert.equal(
+      JSON.parse(withScan)?.targetId,
+      base_.id,
+      "resolved to Base.M",
     );
   } finally {
     store.close();

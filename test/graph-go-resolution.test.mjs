@@ -488,3 +488,38 @@ test("method identities are receiver-qualified; generics and multiple init keep 
     "var:y#0",
   ]);
 });
+
+test("a lookup's answer does not depend on which file was resolved first (C-56 review)", async () => {
+  // An alias chain longer than the depth limit. One file reaches Base through
+  // the whole chain, the other through its second half. Before the review a
+  // memoised answer computed on the short route was reused by the long one,
+  // which computed afresh would be cut short, so the long call's answer
+  // depended on which file was resolved first. Each memoised lookup now
+  // starts from a fresh budget: both calls resolve, in either order.
+  const chain = Array.from(
+    { length: 16 },
+    (_, i) => `type T${i} = ${i === 15 ? "Base" : `T${i + 1}`}`,
+  ).join("\n");
+  const types = `package p\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }\n\n${chain}\n`;
+  const deep = "package p\n\nfunc Deep(v T0) int { return v.M() }\n";
+  const shallow = "package p\n\nfunc Shallow(w T8) int { return w.M() }\n";
+  const targets = async (files) => {
+    const { links } = await project({
+      "go.mod": MOD,
+      "p/types.go": types,
+      ...files,
+    });
+    return links
+      .filter((link) => link.kind === "calls")
+      .map((link) => [link.at, link.target])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  };
+  // File order decides which call is resolved first.
+  const deepFirst = await targets({ "p/a.go": deep, "p/b.go": shallow });
+  const shallowFirst = await targets({ "p/a.go": shallow, "p/b.go": deep });
+  assert.deepEqual(deepFirst, [
+    ["v.M", "p/types.go:method:(Base).M"],
+    ["w.M", "p/types.go:method:(Base).M"],
+  ]);
+  assert.deepEqual(shallowFirst, deepFirst);
+});
