@@ -1381,6 +1381,20 @@ const ROUND_4 = {
     ].join("\n"),
     head: "src/use.js#run",
   },
+  // The escape check: a write through `any` elsewhere reaches only an
+  // object that may escape.
+  "a write through any elsewhere does not reach an object that never escapes": {
+    body: 'const state = { h: one };\ndeclare const loose: any;\nloose[pick ? "h" : "g"] = two;\nloose.h = two;\nstate.h.run();',
+    head: "src/use.ts#one.run",
+  },
+  "a write through any reaches an object passed to a function": {
+    body: "const state = { h: one };\nfunction keep(x: object) { void x; }\nkeep(state);\ndeclare const loose: any;\nloose.h = two;\nstate.h.run();",
+    head: "unresolved",
+  },
+  "a write through any reaches an object whose method passes `this` on": {
+    body: "function keep(x: object) { void x; }\nconst state = { h: one, leak() { keep(this); } };\ndeclare const loose: any;\nloose.h = two;\nstate.h.run();",
+    head: "unresolved",
+  },
   // Guards the mutation pass found without a test (review round 4).
   "more producers than the arm limit": {
     body:
@@ -1686,4 +1700,28 @@ test("review 4: a generic class reached through an import is generic", async () 
     Array.isArray(outcome) || /^unresolved:/.test(outcome),
     JSON.stringify(outcome),
   );
+});
+
+test("review 4: an exported object used by name in another file never escapes", async () => {
+  const files = (extra) => ({
+    "src/state.ts":
+      "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+    "src/use.ts": 'import { state } from "./state";\nstate.h.run();\n',
+    "src/other.ts": [
+      'import { state as s, two } from "./state";',
+      "declare const loose: any;",
+      "loose.h = two;",
+      extra,
+      "export function f() { s.h.run(); }",
+      "",
+    ].join("\n"),
+  });
+  const kept = await outcomes(files(""), "src/use.ts");
+  assert.equal(kept["state.h.run();"], "src/state.ts#one.run");
+  // Passed on in the importing file: it escapes there.
+  const passed = await outcomes(
+    files("export const copy = [s];"),
+    "src/use.ts",
+  );
+  assert.equal(passed["state.h.run();"], "unresolved:receiver-unverified");
 });

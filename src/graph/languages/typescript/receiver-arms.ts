@@ -235,6 +235,21 @@ export function receiverArms(
   /** Members of object literals being looked up (see literalMember). */
   const membersActive = new Map<ts.Node, Set<string>>();
   const returnLists = new WeakMap<ts.Node, readonly ts.Expression[]>();
+  /** Known references of fresh objects (see references); null: may escape. */
+  let importIndex:
+    | {
+        importers: Map<
+          ts.SourceFile,
+          Map<
+            ts.SourceFile,
+            (ts.ImportDeclaration | ts.ImportEqualsDeclaration)[]
+          >
+        >;
+        reexported: Set<ts.SourceFile>;
+        commonJs: ts.SourceFile[];
+      }
+    | undefined;
+  const referenceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
   const mutationCache = new WeakMap<
     ts.Node,
     { values: ts.Expression[]; reordered: boolean } | null
@@ -916,6 +931,10 @@ export function receiverArms(
             inherits(declaration.parent, owner)
           );
       }
+      // An object whose every reference is known (it never escapes) is
+      // written only through those references.
+      const refs = ownObject && references(ownObject);
+      if (refs) return refs.has(skipParentheses(receiver));
       // A name bound to fresh objects (`const state = { … }`, `new C()`,
       // `const test = mk()` where `mk` returns one) holds those only.
       const fresh = freshObjects(receiver);
@@ -1029,6 +1048,303 @@ export function receiverArms(
       return declarations.some(visit);
     };
     return visit(derived);
+  }
+
+  /** `expression` without parentheses, assertions and `!`. */
+  function skipParentheses(expression: ts.Expression): ts.Expression {
+    let value = expression;
+    while (
+      ts.isParenthesizedExpression(value) ||
+      ts.isAsExpression(value) ||
+      ts.isSatisfiesExpression(value) ||
+      ts.isNonNullExpression(value) ||
+      ts.isTypeAssertionExpression(value)
+    )
+      value = value.expression;
+    return value;
+  }
+
+  /** The outermost expression that is `node` through parentheses and assertions. */
+  function outerOf(node: ts.Node): ts.Node {
+    let at = node;
+    while (
+      ts.isParenthesizedExpression(at.parent) ||
+      ts.isAsExpression(at.parent) ||
+      ts.isSatisfiesExpression(at.parent) ||
+      ts.isNonNullExpression(at.parent) ||
+      ts.isTypeAssertionExpression(at.parent)
+    )
+      at = at.parent;
+    return at;
+  }
+
+  /**
+   * Every expression in the program that evaluates to the object `node`
+   * creates (an object literal or a function), when all of them are known
+   * and each is used only to reach a member (read, written or called),
+   * called, spread, destructured or asked its type. Undefined when the
+   * object may escape: passed to a function, assigned, returned, stored,
+   * exported other than by name, or reachable by a name the walk does not
+   * scan (C-41 review 4: a write through `any` elsewhere in the program
+   * cannot reach an object that never escapes).
+   */
+  function references(node: ts.Node, depth = 0): Set<ts.Node> | undefined {
+    const known = referenceCache.get(node);
+    if (known !== undefined) return known ?? undefined;
+    referenceCache.set(node, null);
+    const found = depth > 4 ? undefined : computeReferences(node, depth);
+    // `this` in the literal's own methods is the object too.
+    if (found && ts.isObjectLiteralExpression(node)) {
+      const visit = (child: ts.Node): void => {
+        if (
+          child.kind === ts.SyntaxKind.ThisKeyword &&
+          thisOwner(child) === node
+        )
+          found.add(child);
+        ts.forEachChild(child, visit);
+      };
+      visit(node);
+    }
+    if (!found || ![...found].every(memberUse)) return undefined;
+    referenceCache.set(node, found);
+    return found;
+  }
+
+  function computeReferences(
+    node: ts.Node,
+    depth: number,
+  ): Set<ts.Node> | undefined {
+    const at = outerOf(node);
+    const parent = at.parent;
+    // `const state = { … }` at module scope.
+    if (
+      ts.isVariableDeclaration(parent) &&
+      parent.initializer === at &&
+      ts.isIdentifier(parent.name) &&
+      ts.getCombinedNodeFlags(parent) & ts.NodeFlags.Const
+    )
+      return nameReferences(parent);
+    // `X.p = node` or `{ p: node }`: the reads of `p` on X's references.
+    let owner: ts.Node | undefined;
+    let key: string | undefined;
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      parent.right === at &&
+      ts.isPropertyAccessExpression(parent.left)
+    ) {
+      owner = onlyOne(freshObjects(parent.left.expression));
+      key = parent.left.name.text;
+    } else if (
+      ts.isPropertyAssignment(parent) &&
+      parent.initializer === at &&
+      ts.isObjectLiteralExpression(parent.parent)
+    ) {
+      owner = parent.parent;
+      key = staticName(parent.name);
+    }
+    if (!owner || key === undefined) return undefined;
+    const outer = references(owner, depth + 1);
+    if (!outer) return undefined;
+    const found = new Set<ts.Node>();
+    for (const ref of outer) {
+      const use = outerOf(ref).parent;
+      const inner = outerOf(ref);
+      if (ts.isPropertyAccessExpression(use) && use.expression === inner) {
+        // Another member, or a value stored in `p` (this object or another).
+        if (use.name.text !== key || isWrite(use)) continue;
+        found.add(use);
+      } else if (
+        ts.isElementAccessExpression(use) &&
+        use.expression === inner
+      ) {
+        // `X["p"]`, or `X[k]`, which may be `p`.
+        const argument = use.argumentExpression;
+        if (ts.isStringLiteralLike(argument) && argument.text !== key) continue;
+        if (isWrite(use)) continue;
+        found.add(use);
+      } else if (
+        ts.isSpreadAssignment(use) ||
+        ts.isSpreadElement(use) ||
+        (ts.isVariableDeclaration(use) && ts.isObjectBindingPattern(use.name))
+      )
+        // A copy of X, or a destructured `p`, carries this object: an alias.
+        return undefined;
+    }
+    return found;
+  }
+
+  /**
+   * The uses of the module-scope `const` `declaration`'s name: in its file,
+   * and in every file that imports it by name. Undefined when the name can
+   * be reached otherwise (a script's global, a default or re-export,
+   * `export =`). A CommonJS module's names are its own: `module.exports`
+   * and `exports.x` are assignments, which escape.
+   */
+  function nameReferences(
+    declaration: ts.VariableDeclaration,
+  ): Set<ts.Node> | undefined {
+    const file = declaration.getSourceFile();
+    if (
+      !ts.isExternalModule(file) &&
+      !(file as { commonJsModuleIndicator?: ts.Node })
+        .commonJsModuleIndicator &&
+      !ts.findAncestor(declaration, (node) => ts.isFunctionLike(node))
+    )
+      return undefined;
+    const name = declaration.name as ts.Identifier;
+    const symbol = checker.getSymbolAtLocation(name);
+    if (!symbol) return undefined;
+    const found = new Set<ts.Node>();
+    let escaped = false;
+    let exported = false;
+    const scan = (source: ts.SourceFile, texts: ReadonlySet<string>) => {
+      const visit = (child: ts.Node): void => {
+        if (escaped) return;
+        if (ts.isIdentifier(child) && texts.has(child.text) && child !== name) {
+          let target = checker.getSymbolAtLocation(child);
+          if (target && target.flags & ts.SymbolFlags.Alias)
+            target = checker.getAliasedSymbol(target);
+          if (target === symbol) {
+            const parent = child.parent;
+            if (ts.isExportSpecifier(parent)) {
+              if (parent.parent.parent.moduleSpecifier) escaped = true;
+              exported = true;
+            } else if (
+              ts.isImportSpecifier(parent) ||
+              (ts.isBindingElement(parent) && parent.name === child)
+            ) {
+              // Its local name is scanned in that file.
+            } else if (
+              ts.isExportAssignment(parent) ||
+              ts.isShorthandPropertyAssignment(parent)
+            )
+              escaped = true;
+            else found.add(child);
+          }
+        }
+        ts.forEachChild(child, visit);
+      };
+      visit(source);
+    };
+    scan(file, new Set([name.text]));
+    const statement = declaration.parent.parent;
+    if (
+      ts.isVariableStatement(statement) &&
+      statement.modifiers?.some(
+        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+      )
+    )
+      exported = true;
+    if (escaped) return undefined;
+    if (exported) {
+      if (!program) return undefined;
+      const index = moduleImports();
+      if (index.reexported.has(file)) return undefined;
+      for (const [other, items] of index.importers.get(file) ?? []) {
+        // The names `other` imports it under, from this file.
+        const texts = new Set<string>();
+        for (const item of items) {
+          if (ts.isImportEqualsDeclaration(item)) return undefined;
+          const bindings = item.importClause?.namedBindings;
+          // `import * as ns`: `ns.state` names it by its own name.
+          if (bindings && ts.isNamespaceImport(bindings)) texts.add(name.text);
+          if (bindings && ts.isNamedImports(bindings))
+            for (const element of bindings.elements)
+              texts.add(element.name.text);
+        }
+        if (texts.size) scan(other, texts);
+        if (escaped) return undefined;
+      }
+      // CommonJS files may `require` it: `const { state } = require(…)`.
+      for (const other of index.commonJs) {
+        if (other === file) continue;
+        scan(other, new Set([name.text]));
+        if (escaped) return undefined;
+      }
+    }
+    // `ns.state`: the property access is the reference.
+    return new Set(
+      [...found].map((ref) =>
+        ts.isPropertyAccessExpression(ref.parent) && ref.parent.name === ref
+          ? ref.parent
+          : ref,
+      ),
+    );
+  }
+
+  /** Whether `ref` (an expression that is the object) only reaches into it. */
+  function memberUse(ref: ts.Node): boolean {
+    const use = outerOf(ref);
+    const parent = use.parent;
+    if (
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent)) &&
+      parent.expression === use
+    )
+      return true;
+    if (ts.isCallExpression(parent) && parent.expression === use) return true;
+    if (ts.isTypeQueryNode(parent) || ts.isTypeOfExpression(parent))
+      return true;
+    if (ts.isSpreadAssignment(parent) || ts.isSpreadElement(parent))
+      return true;
+    if (ts.isVoidExpression(parent)) return true;
+    // `const { h } = state`: reads of its members.
+    if (
+      ts.isVariableDeclaration(parent) &&
+      parent.initializer === use &&
+      ts.isObjectBindingPattern(parent.name)
+    )
+      return true;
+    return false;
+  }
+
+  /**
+   * Per module file, the files importing it and their import declarations;
+   * the files something re-exports from; and the CommonJS files (whose
+   * `require`s are not resolved here). Built once per program.
+   */
+  function moduleImports() {
+    if (importIndex) return importIndex;
+    const importers = new Map<
+      ts.SourceFile,
+      Map<ts.SourceFile, (ts.ImportDeclaration | ts.ImportEqualsDeclaration)[]>
+    >();
+    const reexported = new Set<ts.SourceFile>();
+    const commonJs: ts.SourceFile[] = [];
+    for (const other of program?.getSourceFiles() ?? []) {
+      if (other.isDeclarationFile) continue;
+      if (
+        (other as { commonJsModuleIndicator?: ts.Node }).commonJsModuleIndicator
+      )
+        commonJs.push(other);
+      for (const item of other.statements) {
+        const specifier =
+          ts.isImportDeclaration(item) ||
+          (ts.isExportDeclaration(item) && item.moduleSpecifier)
+            ? item.moduleSpecifier
+            : ts.isImportEqualsDeclaration(item) &&
+                ts.isExternalModuleReference(item.moduleReference)
+              ? item.moduleReference.expression
+              : undefined;
+        if (!specifier) continue;
+        const target = checker
+          .getSymbolAtLocation(specifier)
+          ?.declarations?.find(ts.isSourceFile);
+        if (!target) continue;
+        if (ts.isExportDeclaration(item)) {
+          reexported.add(target);
+          continue;
+        }
+        const files = importers.get(target) ?? new Map();
+        const list = files.get(other) ?? [];
+        list.push(item as ts.ImportDeclaration | ts.ImportEqualsDeclaration);
+        files.set(other, list);
+        importers.set(target, files);
+      }
+    }
+    importIndex = { importers, reexported, commonJs };
+    return importIndex;
   }
 
   /**
