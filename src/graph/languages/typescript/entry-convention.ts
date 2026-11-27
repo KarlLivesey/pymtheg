@@ -258,6 +258,28 @@ function readBundlerConfig(
       )
         opaque = true;
     }
+    // A Vite library's `fileName` (a function, or any name but the default)
+    // can write an entry under another name (`cli` as `dist/index.js`):
+    // which entry an output comes from is not data (Sol 6.2).
+    if (
+      ts.isObjectLiteralExpression(node) &&
+      node.properties.some(
+        (property) =>
+          (ts.isPropertyAssignment(property) ||
+            ts.isMethodDeclaration(property) ||
+            ts.isShorthandPropertyAssignment(property)) &&
+          property.name !== undefined &&
+          (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+          property.name.text === "fileName",
+      ) &&
+      node.properties.some(
+        (property) =>
+          ts.isPropertyAssignment(property) &&
+          (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+          property.name.text === "entry",
+      )
+    )
+      opaque = true;
     if (ts.isObjectLiteralExpression(node)) {
       const named = (key: string) =>
         node.properties.find(
@@ -531,12 +553,19 @@ export function entryConventions(
       // A config object writing exactly this file decides it: the `dir`
       // rule does not add another source for the same stem.
       if (exact.length) continue;
+      // An entry list whose object names its output `file` counts only for
+      // that file, never through the `dir` rule (Sol 6.2: a Rollup object
+      // writing `dist/renamed.js` mapped `dist/index.d.ts` by its stem).
+      const paired = new Set(
+        data.pairs.map(({ entries }) => JSON.stringify(entries)),
+      );
       for (const dir of data.dirs.length ? data.dirs : ["dist"]) {
         if (!relative.startsWith(dir + "/")) continue;
         const stem = relative
           .slice(dir.length + 1)
           .replace(outputExtension, "");
         for (const list of data.lists) {
+          if (paired.has(JSON.stringify(list))) continue;
           const base = commonBase(list.entries.map(({ path }) => stemOf(path)));
           for (const { key, path } of list.entries) {
             const name = key ?? stemOf(path).slice(base ? base.length + 1 : 0);
@@ -663,18 +692,21 @@ export function entryConventions(
     const rollup = rollupEntry(root, output);
     if (unreadableRollup.has(root)) return "conflicting";
     if (rollup) return rollup;
-    const bundled = bundlerEntry(root, output);
-    if (bundled === "conflicting") return "conflicting";
-    if (bundled && bundled !== "none") return bundled;
-    if (bundled === "none") return undefined;
-    // A roll-up tool runs, and no readable config of it says what it writes:
-    // the twin of a declaration entry could name what the roll-up drops.
+    // A declaration roll-up tool runs, and no readable config of it says what
+    // it writes: it decides the declaration surface, so neither a runtime
+    // bundler's entry nor the twin names it (Sol 6.2: rollup builds
+    // `dist/index.js` from `src/index.ts` while `dts-bundle-generator`
+    // writes `dist/index.d.ts` from `src/public.ts`).
     if (
       /\.d\.[cm]?ts$/.test(output) &&
       rollupNamed(root) &&
       !extractors.get(root)?.length
     )
       return "conflicting";
+    const bundled = bundlerEntry(root, output);
+    if (bundled === "conflicting") return "conflicting";
+    if (bundled && bundled !== "none") return bundled;
+    if (bundled === "none") return undefined;
     return srcTwin(root, output, manifest);
   };
   return Object.assign(route, {
