@@ -314,3 +314,18 @@ test("two roll-ups of one output from different main entries give no route", () 
     "conflicting",
   );
 });
+
+test("an output named by entryFileNames other than [name] and an extension gives no route", () => {
+  const config = (names) =>
+    `export default { input: { index: "src/main.ts" }, output: { dir: "dist", entryFileNames: ${names} } };\n`;
+  for (const names of ["(chunk) => `${chunk.name}.d.ts`", '"[name]-[hash].js"', '"cjs/[name].js"'])
+    assert.equal(
+      routeOf({ ...sources, "/p/rollup.config.mjs": config(names) }, "/p/dist/index.d.ts"),
+      "conflicting",
+      names,
+    );
+  assert.equal(
+    routeOf({ ...sources, "/p/rollup.config.mjs": config('"[name].mjs"') }, "/p/dist/index.d.ts"),
+    "/p/src/main.ts",
+  );
+});

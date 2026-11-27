@@ -1163,3 +1163,35 @@ test("PR 67 review 6, mutation pass: an importer of the entry that declares glob
   const [resolution, , assumes] = got["app2.ts:api.run"];
   assert.ok(resolution === "unresolved" || assumes.length, JSON.stringify(got));
 });
+
+test("PR 67 review 6, mutation pass: a build script that writes the output itself, and a roll-up whose main entry exists, give no route", async () => {
+  const got = await outcomesIn(
+    {
+      // q: a script writes the declaration entry itself after the bundler.
+      "packages/q/package.json": pkg("q", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup && node scripts/fix-types.mjs" },
+      }),
+      "packages/q/scripts/fix-types.mjs":
+        'import { writeFileSync } from "node:fs";\nwriteFileSync("dist/index.d.ts", "export declare function fromQ(): void;\\n");\n',
+      "packages/q/src/index.ts": "export function fromQ() {}\n",
+      // r: API Extractor rolls up a main entry that is in the checkout.
+      "packages/r/package.json": pkg("r", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsc && api-extractor run" },
+      }),
+      "packages/r/api-extractor.json": JSON.stringify({
+        mainEntryPointFilePath: "<projectFolder>/lib/index.d.ts",
+        dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/index.d.ts" },
+      }),
+      "packages/r/lib/index.d.ts": "export declare function fromR(): void;\n",
+      "packages/r/src/index.ts": "export function fromR() {}\n",
+      "app.ts": 'import { fromQ } from "q";\nimport { fromR } from "r";\nfromQ();\nfromR();\n',
+    },
+    ["app.ts"],
+  );
+  for (const site of ["app.ts:fromQ", "app.ts:fromR"]) {
+    const [resolution, , assumes] = got[site];
+    assert.deepEqual([resolution, assumes], ["unresolved", []], site);
+  }
+});

@@ -280,6 +280,22 @@ function readBundlerConfig(
       )
     )
       opaque = true;
+    // Rollup's and Rolldown's `entryFileNames` (and tsdown's `outputOptions`
+    // copy of it): a function, or a pattern other than `[name]` and an
+    // extension, names an entry's output otherwise than by its key, so which
+    // entry an output comes from is not data (the Rollup form of Vite's
+    // `fileName`; Vitest's `(chunk) => …`).
+    if (
+      (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+      node.name.text === "entryFileNames" &&
+      !(
+        ts.isPropertyAssignment(node) &&
+        ts.isStringLiteralLike(node.initializer) &&
+        /^\[name\](?:\.[\w-]+)+$/.test(node.initializer.text)
+      )
+    )
+      opaque = true;
     if (ts.isObjectLiteralExpression(node)) {
       const named = (key: string) =>
         node.properties.find(
