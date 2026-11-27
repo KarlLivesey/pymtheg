@@ -100,12 +100,12 @@ test("a JSON field is read only from a relative JSON file", () => {
   const files = {
     ...sources,
     "/p/lib/package.json": '{"source":"src/main.ts"}',
-    "/p/tsup.config.ts": 'import pkg from "lib/package.json";\nexport default { entry: { index: pkg.source } };\n',
+    "/p/tsup.config.ts": 'import pkg from "lib/package.json";\nexport default { entry: pkg.source };\n',
   };
-  assert.equal(routeOf(files, "/p/dist/index.d.ts"), "conflicting");
+  assert.equal(routeOf(files, "/p/dist/main.d.ts"), "conflicting");
   files["/p/tsup.config.ts"] =
-    'import pkg from "./lib/package.json";\nexport default { entry: { index: pkg.source } };\n';
-  assert.equal(routeOf(files, "/p/dist/index.d.ts"), "/p/src/main.ts");
+    'import pkg from "./lib/package.json";\nexport default { entry: pkg.source };\n';
+  assert.equal(routeOf(files, "/p/dist/main.d.ts"), "/p/src/main.ts");
 });
 
 test("scripts that are not strings name no config", () => {
