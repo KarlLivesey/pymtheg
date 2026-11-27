@@ -472,15 +472,19 @@ makes that whole manifest unknown). Private items are ordinary symbols.
 - **cfg-chosen module files:** a `mod` declared only with
   `cfg_attr(…, path = …)` alternatives, with no plain module file in the
   checkout, is exactly those alternatives (a build enabling none of them does
-  not compile, E0583). Each alternative is the module only under its own
-  predicate, and the plain file only when none applies
-  ([C-57](changes/C-57.md)): what one declares is conditional the same way,
-  and a site is looked up only in the places of its file where its own
-  conditions can hold.
-  A name or macro two mutually exclusive alternatives define is never one
-  definite target, no offset in one alternative decides against another, and
-  a failed alternative is cited only where its predicate can hold where the
-  access is. A glob imports only what its own module can see, so a
+  not compile, E0583). The first active `path` attribute is the module, as
+  in Rust: each alternative is the module only where its own predicate holds
+  and no earlier one's does; an unconditional `#[path]` after them is the
+  fallback; and the plain file is the module only where none applies. A
+  conditional path naming the plain file keeps both placements
+  ([C-57](changes/C-57.md)). An item a lookup finds in an alternative
+  counts only where that file's placement can hold. A site is looked up
+  only in the places of its file where its own conditions can hold. A name
+  or macro that alternatives selected in different builds define is never
+  one definite target. No offset in one alternative decides against another,
+  and a failed alternative is cited only where its predicate can hold where
+  the access is. Cargo's feature graph is not read: a predicate that holds
+  only through implied features gives a candidate set. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
   glob ([C-24](changes/C-24.md)).
 - **Cancellation:** the graph CLI can interrupt Rust analysis and resolution

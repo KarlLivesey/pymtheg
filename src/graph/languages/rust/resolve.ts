@@ -1270,7 +1270,15 @@ export function resolveRust(
         ];
         const possible = [
           ...new Set([
-            ...(data(s).pathExplicit || path ? [] : ordinary),
+            // With an unconditional fallback path, the ordinary file is never
+            // the module.
+            ...(data(s).pathExplicit ||
+            path ||
+            (
+              (data(s).pathAlternatives ?? []) as { conditions: string[] }[]
+            ).some((a) => !a.conditions.length)
+              ? []
+              : ordinary),
             ...pathTargets,
             ...(locationUnverified
               ? hintedFiles(
@@ -1299,26 +1307,74 @@ export function resolveRust(
           conditions: string[];
         }[];
         const all = (cs: readonly string[]) => `all(${cs.join(",")})`;
-        const filePredicate = (file: string): string[] => {
-          if (!alternatives.length || data(s).pathExplicit) return [];
-          const selecting = alternatives.filter(
-            (a) =>
-              p.normalize(
-                p.join(
-                  place.local ? place.directory : p.dirname(place.file),
-                  a.path,
-                ),
-              ) === file,
+        // Sol review of eb77db7b, item 2: Rust uses the first active `path`
+        // attribute, so each alternative is the module only where no earlier
+        // one applies; an unconditional one after them is the fallback.
+        const effective = alternatives.map((a, k) => [
+          ...a.conditions,
+          ...alternatives.slice(0, k).map((b) => `not(${all(b.conditions)})`),
+        ]);
+        const fallback = alternatives.some((a) => !a.conditions.length);
+        const named = (a: { path: string }) =>
+          p.normalize(
+            p.join(
+              place.local ? place.directory : p.dirname(place.file),
+              a.path,
+            ),
           );
-          if (selecting.length)
-            return selecting.length === 1
-              ? [...selecting[0]!.conditions]
-              : [`any(${selecting.map((a) => all(a.conditions)).join(",")})`];
-          if (!path && ordinary.includes(file))
-            return [
-              `not(any(${alternatives.map((a) => all(a.conditions)).join(",")}))`,
-            ];
-          return [];
+        const ordinaryDirectory = (file: string) =>
+          p.basename(file) === "mod.rs"
+            ? p.dirname(file)
+            : p.join(p.dirname(file), p.basename(file, ".rs"));
+        /**
+         * Each way a file is this module: the predicate under which it is,
+         * and the module directory its children are read from. A file an
+         * alternative names is the module under that alternative, read from
+         * its own folder; the ordinary file where no alternative applies,
+         * read from its module folder. A conditional path naming the
+         * ordinary file keeps both (item 3).
+         */
+        const routesFor = (
+          file: string,
+        ): { predicate: string[]; directories: Set<string> }[] => {
+          const routes: { predicate: string[]; directories: Set<string> }[] =
+            [];
+          if (alternatives.length) {
+            const selecting = alternatives
+              .map((a, k) => ({ a, k }))
+              .filter(({ a }) => named(a) === file);
+            if (selecting.length)
+              routes.push({
+                predicate:
+                  selecting.length === 1
+                    ? [...effective[selecting[0]!.k]!]
+                    : [
+                        `any(${selecting.map(({ k }) => all(effective[k]!)).join(",")})`,
+                      ],
+                directories: new Set([p.dirname(file)]),
+              });
+            if (!fallback && !path && ordinary.includes(file))
+              routes.push({
+                predicate: [
+                  `not(any(${alternatives.map((a) => all(a.conditions)).join(",")}))`,
+                ],
+                directories: new Set([ordinaryDirectory(file)]),
+              });
+            if (!routes.length)
+              routes.push({
+                predicate: [],
+                directories: new Set([p.dirname(file)]),
+              });
+          } else {
+            const directories = new Set<string>();
+            if (pathTargets.has(file)) directories.add(p.dirname(file));
+            if (!data(s).pathExplicit && !path && ordinary.includes(file))
+              directories.add(ordinaryDirectory(file));
+            routes.push({ predicate: [], directories });
+          }
+          if (locationUnverified)
+            for (const route of routes) route.directories.add(p.dirname(file));
+          return routes;
         };
         const fileConditions = targets.map((f) =>
           ((data(units.get(f) ?? {}).conditions ?? []) as string[]).filter(
@@ -1345,74 +1401,67 @@ export function resolveRust(
             ...targets.map((f) => units.get(f)!).filter(Boolean),
           ]),
         );
-        for (const file of targets) {
-          const directories = new Set<string>();
-          if (locationUnverified) directories.add(p.dirname(file));
-          if (pathTargets.has(file)) directories.add(p.dirname(file));
-          if (!data(s).pathExplicit && !path && ordinary.includes(file))
-            directories.add(
-              p.basename(file) === "mod.rs"
-                ? p.dirname(file)
-                : p.join(p.dirname(file), p.basename(file, ".rs")),
+        for (const file of targets)
+          for (const route of routesFor(file)) {
+            const directories = route.directories;
+            const predicate = route.predicate;
+            // An unconditional outer path is first and makes the inner path unused.
+            const innerLayout = (
+              data(s).pathExplicit && path
+                ? {}
+                : (data(units.get(file) ?? {}).innerModulePath ?? {})
+            ) as Data;
+            const layout = moduleDirectories(
+              innerLayout,
+              [...directories],
+              p.dirname(file),
+              false,
             );
-          // An unconditional outer path is first and makes the inner path unused.
-          const innerLayout = (
-            data(s).pathExplicit && path
-              ? {}
-              : (data(units.get(file) ?? {}).innerModulePath ?? {})
-          ) as Data;
-          const layout = moduleDirectories(
-            innerLayout,
-            [...directories],
-            p.dirname(file),
-            false,
-          );
-          if (layout.uncertain) moduleIncomplete.add(s.id);
-          for (const directory of layout.directories)
-            destinations.push({
-              crate: place.crate,
-              file,
-              local: "",
-              scope,
-              noImplicitPrelude:
-                !!place.noImplicitPrelude ||
-                !!data(s).noImplicitPrelude ||
-                !!data(units.get(file) ?? {}).noImplicitPrelude,
-              parent: place,
-              symbol: s,
-              conditions: [
-                ...(place.conditions ?? []),
-                ...((data(s).conditions ?? []) as string[]),
-                ...((data(units.get(file) ?? {}).conditions ?? []) as string[]),
-                ...filePredicate(file),
-              ],
-              ...(filePredicate(file).length
-                ? { pathPredicate: filePredicate(file) }
-                : {}),
-              opaqueAttributes: [
-                ...(place.opaqueAttributes ?? []),
-                ...((data(s).opaqueItemAttributes ?? []) as string[]),
-                ...((data(units.get(file) ?? {}).opaqueItemAttributes ??
-                  []) as string[]),
-              ],
-              shadowableAttributes: [
-                ...(place.shadowableAttributes ?? []),
-                ...origins(s),
-                ...(units.get(file) ? origins(units.get(file)!) : []),
-              ],
-              attributeGates: [
-                ...(place.attributeGates ?? []),
-                ...gates(s),
-                ...(units.get(file) ? gates(units.get(file)!) : []),
-              ],
-              uncertain:
-                place.uncertain ||
-                moduleIncomplete.has(s.id) ||
-                layout.uncertain,
-              directory,
-              directoryUnverified: locationUnverified || layout.uncertain,
-            });
-        }
+            if (layout.uncertain) moduleIncomplete.add(s.id);
+            for (const directory of layout.directories)
+              destinations.push({
+                crate: place.crate,
+                file,
+                local: "",
+                scope,
+                noImplicitPrelude:
+                  !!place.noImplicitPrelude ||
+                  !!data(s).noImplicitPrelude ||
+                  !!data(units.get(file) ?? {}).noImplicitPrelude,
+                parent: place,
+                symbol: s,
+                conditions: [
+                  ...(place.conditions ?? []),
+                  ...((data(s).conditions ?? []) as string[]),
+                  ...((data(units.get(file) ?? {}).conditions ??
+                    []) as string[]),
+                  ...predicate,
+                ],
+                ...(predicate.length ? { pathPredicate: predicate } : {}),
+                opaqueAttributes: [
+                  ...(place.opaqueAttributes ?? []),
+                  ...((data(s).opaqueItemAttributes ?? []) as string[]),
+                  ...((data(units.get(file) ?? {}).opaqueItemAttributes ??
+                    []) as string[]),
+                ],
+                shadowableAttributes: [
+                  ...(place.shadowableAttributes ?? []),
+                  ...origins(s),
+                  ...(units.get(file) ? origins(units.get(file)!) : []),
+                ],
+                attributeGates: [
+                  ...(place.attributeGates ?? []),
+                  ...gates(s),
+                  ...(units.get(file) ? gates(units.get(file)!) : []),
+                ],
+                uncertain:
+                  place.uncertain ||
+                  moduleIncomplete.has(s.id) ||
+                  layout.uncertain,
+                directory,
+                directoryUnverified: locationUnverified || layout.uncertain,
+              });
+          }
       }
       modulePlaces.set(s.id, [
         ...(modulePlaces.get(s.id) ?? []),
@@ -1494,6 +1543,27 @@ export function resolveRust(
     return live.length ? live : all;
   };
   attributeContextReady = true;
+  // C-57 (Sol review of eb77db7b, item 4): each file's placement guard, from
+  // its places: a file a `cfg_attr(path)` route makes the module is that
+  // module only under its route's predicate. Items are found by module path,
+  // so a lookup in one alternative also sees the other alternative's items:
+  // their file's guard must hold with the lookup's conditions.
+  const placementGuards = new Map<string, string[][] | null>();
+  for (const list of modulePlaces.values())
+    for (const dest of list) {
+      const known = placementGuards.get(dest.file);
+      if (known === null) continue;
+      if (!dest.pathPredicate?.length) placementGuards.set(dest.file, null);
+      else
+        placementGuards.set(dest.file, [...(known ?? []), dest.pathPredicate]);
+    }
+  const placementOf = (file: string): string[] => {
+    const guards = placementGuards.get(file);
+    if (!guards?.length) return [];
+    return guards.length === 1
+      ? guards[0]!
+      : [`any(${guards.map((g) => `all(${g.join(",")})`).join(",")})`];
+  };
   // Do not carry an assumed standard test gate through a file module when its
   // attribute head may instead be a macro binding in the enclosing context.
   for (const place of places) {
@@ -1681,7 +1751,7 @@ export function resolveRust(
     if (seen.has(m.id)) return [];
     seen = new Set([...seen, m.id]);
     const result: TextMacro[] = [];
-    for (const [bodyIndex, body] of (modulePlaces.get(m.id) ?? []).entries()) {
+    for (const body of modulePlaces.get(m.id) ?? []) {
       const failed = failedFiles.has(body.file);
       const guards = [
         ...((data(m).macroUseConditions ?? []) as string[][]),
@@ -1739,9 +1809,10 @@ export function resolveRust(
           file: m.file,
           scope: str(data(m).scope),
           start: m.range.end,
-          // C-57: entries of different module files are ordered by the
-          // body they come from, never by offsets in different files.
-          order: [m.range.end, bodyIndex, ...entry.order],
+          // C-57: different module files of one declaration are mutually
+          // exclusive (the first active `path` wins), so their entries never
+          // compete; offsets order entries within one file only.
+          order: [m.range.end, ...entry.order],
         });
       }
     }
@@ -2225,23 +2296,29 @@ export function resolveRust(
     if (s.kind === "module") {
       // C-57: a failed module file is cited, and searched, only where it
       // can apply: a file whose predicate the access excludes is never the
-      // module there. Every other destination stays as it was (filtering
-      // readable ones too took proofs away elsewhere: helix-stdx's
-      // faccess.rs lost its std prelude names).
+      // module there. A readable one is filtered by its placement guard
+      // alone (filtering it by all its conditions took proofs away
+      // elsewhere: helix-stdx's faccess.rs lost its std prelude names).
       const destinations = (
         data(s).unit
           ? [roots.get(s.file)!].filter(Boolean)
           : (modulePlaces.get(s.id) ?? [])
-      ).filter(
-        (dest) =>
-          !failedFiles.has(dest.file) ||
-          possible([
-            ...(dest.conditions ?? []),
-            ...(accessFrom?.crate.root === dest.crate.root
-              ? (accessFrom.conditions ?? [])
-              : []),
-          ]),
-      );
+      ).filter((dest) => {
+        const access =
+          accessFrom?.crate.root === dest.crate.root
+            ? (accessFrom.conditions ?? [])
+            : [];
+        // Sol review of eb77db7b, item 4: a readable file is searched only
+        // where its placement guard (the `cfg_attr(path)` route that makes it
+        // the module) can hold with the access's own conditions: a `fast`
+        // call never binds what only the `not(fast)` file declares.
+        if (!failedFiles.has(dest.file))
+          return (
+            !dest.pathPredicate?.length ||
+            possible([...dest.pathPredicate, ...access])
+          );
+        return possible([...(dest.conditions ?? []), ...access]);
+      });
       const failed = destinations
         .filter((p) => failedFiles.has(p.file) && !p.directoryUnverified)
         .map((p) => p.file);
@@ -2440,7 +2517,11 @@ export function resolveRust(
               (accessFrom ?? loc).crate.root,
             ) &&
             macroIdentityAccepts(s, headNs) &&
-            possible([...(loc.conditions ?? []), ...conditionsFor(s)]) &&
+            possible([
+              ...(loc.conditions ?? []),
+              ...conditionsFor(s),
+              ...(s.file === loc.file ? [] : placementOf(s.file)),
+            ]) &&
             (!accessFrom ||
               visibleThroughGlobs(str(data(s).visibility), loc, accessFrom)),
         );
