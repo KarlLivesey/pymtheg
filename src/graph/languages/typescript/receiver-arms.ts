@@ -137,7 +137,13 @@ const READ_ONLY_ARRAY = new Set([
   "with",
 ]);
 /** Array methods that change the array's order or length, adding nothing. */
-const REORDERING_ARRAY = new Set(["copyWithin", "pop", "reverse", "shift", "sort"]);
+const REORDERING_ARRAY = new Set([
+  "copyWithin",
+  "pop",
+  "reverse",
+  "shift",
+  "sort",
+]);
 /** Array methods that return an array of (some of) its elements. */
 const ARRAY_RESULTS = new Set([
   "filter",
@@ -198,6 +204,13 @@ export const receiverStatistics = {
   /** Calls that reached MAX_STEPS or MAX_DEPTH. */
   budgetCuts: 0,
   depthCuts: 0,
+  /**
+   * Calls whose receiver the walk could not follow that keep the checker's
+   * member (extract.ts): a class member, which can be one of two classes of
+   * the same shape (C-66), and an interface or library member.
+   */
+  keptClass: 0,
+  keptOther: 0,
 };
 
 export type ReceiverVerdict =
@@ -876,12 +889,12 @@ export function receiverArms(
     const container = ts.isPropertyAccessExpression(declaration)
       ? checker.getTypeAtLocation(declaration.expression)
       : ts.isClassLike(declaration.parent)
-      ? declaration.parent.name
-        ? checker.getDeclaredTypeOfSymbol(
-            checker.getSymbolAtLocation(declaration.parent.name)!,
-          )
-        : undefined
-      : checker.getTypeAtLocation(declaration.parent);
+        ? declaration.parent.name
+          ? checker.getDeclaredTypeOfSymbol(
+              checker.getSymbolAtLocation(declaration.parent.name)!,
+            )
+          : undefined
+        : checker.getTypeAtLocation(declaration.parent);
     // The one object the member belongs to, when it is a fresh one: the
     // literal, or the function or literal an expando's `f` is bound to.
     const ownObject = ts.isPropertyAccessExpression(declaration)
@@ -1081,7 +1094,7 @@ export function receiverArms(
     return undefined;
   }
 
-/** The one member of `set`, if it has exactly one. */
+  /** The one member of `set`, if it has exactly one. */
   function onlyOne(set: ReadonlySet<ts.Node> | undefined): ts.Node | undefined {
     return set?.size === 1 ? [...set][0] : undefined;
   }
@@ -1125,9 +1138,7 @@ export function receiverArms(
   /** Every value assigned to the `let` or `var` `declaration`, if knowable. */
   function assignments(
     declaration:
-      | ts.VariableDeclaration
-      | ts.BindingElement
-      | ts.ParameterDeclaration,
+      ts.VariableDeclaration | ts.BindingElement | ts.ParameterDeclaration,
   ): (ts.Expression | undefined)[] | undefined {
     if (!ts.isIdentifier(declaration.name)) return undefined;
     const file = declaration.getSourceFile();
@@ -1228,9 +1239,7 @@ export function receiverArms(
    */
   function withRewrites(
     declaration:
-      | ts.ParameterDeclaration
-      | ts.VariableDeclaration
-      | ts.BindingElement,
+      ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement,
     bound: () => DeclarationArms,
   ): DeclarationArms {
     if (!rebound(declaration.name)) return bound();
@@ -1752,8 +1761,8 @@ export function receiverArms(
   function expandArrays(found: Arms): Arms {
     if (!found) return undefined;
     return merge(
-      found.map(
-        (arm): Arms => (arm.array || arm.items ? elementsOf([arm]) : [arm]),
+      found.map((arm): Arms =>
+        arm.array || arm.items ? elementsOf([arm]) : [arm],
       ),
     );
   }
@@ -2201,9 +2210,7 @@ export function receiverArms(
       !ts.isIdentifier(holder.name)
     )
       // Used in place: nothing else can reach it.
-      return done(
-        inPlace(at) ? { values: [], reordered: false } : undefined,
-      );
+      return done(inPlace(at) ? { values: [], reordered: false } : undefined);
     if (!(holder.parent.flags & ts.NodeFlags.Const)) return done(undefined);
     const own = checker.getSymbolAtLocation(holder.name);
     const values: ts.Expression[] = [];
@@ -2228,7 +2235,9 @@ export function receiverArms(
     };
     visit(holder.getSourceFile());
     return done(
-      unknown ? undefined : { values, reordered: reordered || values.length > 0 },
+      unknown
+        ? undefined
+        : { values, reordered: reordered || values.length > 0 },
     );
   }
 
@@ -2241,7 +2250,8 @@ export function receiverArms(
         !isWrite(parent)) ||
       (ts.isPropertyAccessExpression(parent) &&
         parent.expression === at &&
-        (READ_ONLY_ARRAY.has(parent.name.text) || parent.name.text === "length")) ||
+        (READ_ONLY_ARRAY.has(parent.name.text) ||
+          parent.name.text === "length")) ||
       (ts.isForOfStatement(parent) && parent.expression === at) ||
       ts.isSpreadElement(parent)
     );
@@ -2443,7 +2453,10 @@ export function receiverArms(
     // narrowing (`actual instanceof Node` over `Node | DOMTokenList`,
     // structurally the same) is its own answer (C-41 review 4: vitest).
     const named = checker.getSymbolAtLocation(receiver);
-    if (named && (ts.isIdentifier(receiver) || ts.isPropertyAccessExpression(receiver))) {
+    if (
+      named &&
+      (ts.isIdentifier(receiver) || ts.isPropertyAccessExpression(receiver))
+    ) {
       const declared = new Set(
         parts(checker.getNonNullableType(checker.getTypeOfSymbol(named))),
       );
