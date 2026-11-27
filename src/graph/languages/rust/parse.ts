@@ -1116,7 +1116,12 @@ async function createHelper(): Promise<Helper> {
             if (paths.length === 1 && !pathOpaque) {
               path = value;
               pathExplicit = true;
-            } else pathOpaque = true;
+            } else if (alternatives.length && !pathOpaque)
+              // C-57 (Sol review of eb77db7b, item 2): an unconditional
+              // `#[path]` after conditional ones is the fallback: the module
+              // where no earlier one applies (the first active one wins).
+              alternatives.push({ path: value, conditions: [] });
+            else pathOpaque = true;
           }
         };
         for (const app of effectiveAttributes(n))

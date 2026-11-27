@@ -2981,10 +2981,14 @@ follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
 through the glob. A module chosen only by `cfg_attr(…, path = …)`, with no
 plain module file in the checkout, is exactly its captured alternatives: a
-build enabling none of them does not compile (E0583). Each alternative is
-the module only under its own predicate, and the plain file only when none
-applies (C-57): everything declared in one is conditional the same way, no
-offset in one alternative is compared with another's, a failed
+build enabling none of them does not compile (E0583). The first active
+`path` attribute is the module, as in Rust (C-57): each alternative is the
+module only where its own predicate holds and no earlier one's does, an
+unconditional `#[path]` after them is the fallback, and the plain file is
+the module only where none applies. A conditional path naming the plain
+file keeps both placements and both module directories. An item a lookup
+finds in an alternative counts only where that file's placement can hold.
+No offset in one alternative is compared with another's, a failed
 alternative is cited only where its predicate can hold, and a site is
 looked up only in the places of its file where its own conditions can hold
 (a file both alternatives declare, or inline modules of one name under
