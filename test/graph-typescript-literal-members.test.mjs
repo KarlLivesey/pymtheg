@@ -19,6 +19,7 @@ import {
   MAX_DEPTH,
   MAX_STEPS,
   receiverStatistics,
+  setStepBudget,
 } from "../dist/graph/languages/typescript/receiver-arms.js";
 import ts from "typescript";
 
@@ -1193,6 +1194,300 @@ test("review 3: a value reassigned from a spread of itself is a cycle, not a sta
       if (link.resolution === "resolved")
         assert.fail(`definite ${symbols.get(link.targetId)}`);
     }
+  } finally {
+    store.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+/**
+ * C-41 review 4 (both reviewers): a binding, element or member written
+ * where the walk cannot account for it gives no definite target from the
+ * walk (deny by default). `head` as in ROUND_3.
+ */
+const ROUND_4 = {
+  // In-place array operations: an element is no longer its literal index.
+  "array reverse": { body: "const a = [one, two];\na.reverse();\na[0]!.run();", head: "set" },
+  "array reverse, second": { body: "const a = [one, two];\na.reverse();\na[1]!.run();", head: "set" },
+  "array sort": { body: "const a = [one, two];\na.sort(() => 0);\na[0]!.run();", head: "set" },
+  "array shift": { body: "const a = [one, two];\na.shift();\na[0]!.run();", head: "set" },
+  "array copyWithin": { body: "const a = [one, two];\na.copyWithin(0, 1);\na[0]!.run();", head: "set" },
+  "array splice inserting nothing": { body: "const a = [one, two];\na.splice(0, 1);\na[0]!.run();", head: "set" },
+  "array read-only methods keep the index": { body: "const a = [one, two];\na.map((x) => x);\na.slice(1);\na[0]!.run();", head: "src/use.ts#one.run" },
+  "array passed to a function": { body: "function swap(l: (typeof one)[]) { l[0] = two; }\nconst a = [one];\nswap(a);\na[0]!.run();", head: "unresolved" },
+  "array aliased": { body: "const a = [one];\nconst b = a;\nb[0] = two;\na[0]!.run();", head: "unresolved" },
+  "array let reassigned": { body: "let a = [one];\na = [two];\na[0]!.run();", head: "unresolved" },
+  // Bindings written after they are bound: every value assigned.
+  "parameter default reassigned": { body: "function f(x = one) { x = two; x.run(); }\nf();", head: "set" },
+  "parameter default, another parameter written": { body: "function f(x = one, n = 0) { n++; x.run(); }\nf();", head: "src/use.ts#one.run" },
+  "parameter default destructured and reassigned": {
+    body: "function f({ x = one }: { x?: typeof one } = {}) { if (pick) x = two; x.run(); }\nf();",
+    head: "set",
+  },
+  "parameter written by destructuring": { body: "function f(x = one) { [x] = [two]; x.run(); }\nf();", head: "unresolved" },
+  "parameter default with undefined passed": { body: "function f(x = one) { x.run(); }\nf(undefined);\nf(two);", head: "set" },
+  "parameter default with only undefined passed": { body: "function f(x = one) { x.run(); }\nf(undefined);", head: "src/use.ts#one.run" },
+  "parameter default with a maybe-undefined argument": {
+    body: "declare const maybe: typeof two | undefined;\nfunction f(x = one) { x.run(); }\nf(maybe);",
+    head: "set",
+  },
+  "for-of variable reassigned": { body: "for (let x of [one]) { x = two; x.run(); }", head: "set" },
+  "callback parameter reassigned": { body: "[one].forEach((x) => { x = two; x.run(); });", head: "set" },
+  "destructured default reassigned": {
+    body: "declare const source: { x?: typeof one };\nlet { x = one } = source;\nx = two;\nx.run();",
+    head: "set",
+  },
+  "for await": { body: "async function g() { for await (const x of [Promise.resolve(one), Promise.resolve(two)]) x.run(); }", head: "unresolved" },
+  "?? on a type parameter with a nullable constraint": {
+    body: "function read<T extends typeof one | undefined>(x: T) { (x ?? two).run(); }\nread(undefined);",
+    head: "set",
+  },
+  // Members written through a name the checker gives another symbol.
+  "shorthand member written": { body: "const state = { one };\nstate.one = two;\nstate.one.run();", head: "set" },
+  "shorthand member through Object.assign": { body: "const state = { one };\nObject.assign(state, { one: two });\nstate.one.run();", head: "unresolved" },
+  "shorthand member through a computed key": {
+    body: 'const state = { one };\nconst key: keyof typeof state = "one";\nstate[key] = two;\nstate.one.run();',
+    head: "unresolved",
+  },
+  "member written through a typed alias": {
+    body: "const state = { h: one };\nconst alias: { h: typeof one } = state;\nalias.h = two;\nstate.h.run();",
+    head: "unresolved",
+  },
+  "member written through a parameter": {
+    body: "const state = { h: one };\nfunction set(s: { h: typeof one }) { s.h = two; }\nset(state);\nstate.h.run();",
+    head: "unresolved",
+  },
+  "member written through any": { body: "const state = { h: one };\nconst loose: any = state;\nloose.h = two;\nstate.h.run();", head: "unresolved" },
+  "member written through a record": {
+    body: 'const state = { h: one };\nconst map: Record<string, typeof one> = state;\nmap["h"] = two;\nstate.h.run();',
+    head: "unresolved",
+  },
+  "class field written through a parameter": {
+    body: "class S { h = one; }\nfunction set(s: { h: typeof one }) { s.h = two; }\nconst s = new S();\nset(s);\ns.h.run();",
+    head: "unresolved",
+  },
+  "another object's member of the same name": {
+    body: "const a = { h: one };\nconst b = { h: one };\nb.h = two;\na.h.run();",
+    head: "src/use.ts#one.run",
+  },
+  "another class's this-write of the same name": {
+    body: "class A { h = one; }\nclass B { h = one; set() { this.h = two; } }\nnew A().h.run();",
+    head: "src/use.ts#one.run",
+  },
+  "a subclass's this-write": {
+    body: "class A { h = one; }\nclass B extends A { set() { this.h = two; } }\nnew A().h.run();",
+    // Never `one.run` alone.
+    head: "unresolved",
+  },
+  // Spreads of open types may carry the member.
+  "spread of a record": {
+    body: "const extra: Record<string, typeof two> = { h: two };\nconst state = { h: one, ...extra };\nstate.h.run();",
+    head: "unresolved",
+  },
+  "spread of a type parameter": {
+    body: "function f<T extends object>(extra: T) { const state = { h: one, ...extra }; state.h.run(); }\nf({ h: two });",
+    head: "unresolved",
+  },
+  // A generic call's object-literal arguments, together.
+  "generic call with literal arguments": {
+    body: "declare function either<T>(x: T, y: T): T;\neither({ r: one }, { r: two }).r.run();",
+    head: "unresolved",
+  },
+  // The checker's narrowing of a written union stands.
+  "instanceof on a cast": {
+    body: "class Cat { run() {} }\nclass Robot { run() {} }\ndeclare const x: unknown;\nconst v = x as Cat | Robot | string;\nif (v instanceof Cat) v.run();",
+    head: "src/use.ts#Cat.run",
+  },
+  "instanceof on a declared union": {
+    body: "class Cat { run() {} }\nclass Robot { run() {} }\ndeclare const v: Cat | Robot;\nif (v instanceof Robot) v.run();",
+    head: "src/use.ts#Robot.run",
+  },
+  // A JavaScript expando member: `describe.only = { run }`.
+  "JavaScript expando member": {
+    file: "src/use.js",
+    text: [
+      "const run = () => {};",
+      "const describe = () => {};",
+      "describe.each = run;",
+      "describe.only = { run };",
+      "const make = () => { const t = () => {}; t.each = run; return t; };",
+      "const test = make();",
+      "test.only = make();",
+      "describe.only.run();",
+      "",
+    ].join("\n"),
+    head: "src/use.js#run",
+  },
+};
+
+test("review 4: writes the walk cannot account for give no definite target", async () => {
+  const header = [
+    "declare const pick: boolean;",
+    "const one = { run() {} };",
+    "const two = { run() {} };",
+    "",
+  ].join("\n");
+  const got = {};
+  const want = {};
+  for (const [kind, { body, file = "src/use.ts", text, head }] of Object.entries(ROUND_4)) {
+    const files = {
+      [file]: text ?? header + body + "\nexport {};\n",
+      ...(file.endsWith(".js") && {
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: { allowJs: true, checkJs: true, strict: true },
+          include: ["src"],
+        }),
+      }),
+    };
+    const links = await outcomes(files, file, true);
+    const run = Object.entries(links).filter(([key]) => /@.*\brun$/.test(key));
+    const outcome = run.length === 1 ? run[0][1] : run;
+    got[kind] = Array.isArray(outcome)
+      ? "set"
+      : typeof outcome === "string" && !outcome.startsWith("src/")
+        ? "unresolved"
+        : outcome;
+    want[kind] = head;
+  }
+  assert.deepEqual(got, want);
+});
+
+test("review 4: a type parameter reached from outside its generic body supplies no member", async () => {
+  // The walk reaches `v`, typed `T`, from the call `make(one)`: `T`'s
+  // constraint is not what the call holds.
+  const got = await outcomes(
+    {
+      "src/use.ts": [
+        "const one = { run() {} };",
+        "function make<T extends { run(): void }>(v: T) { return { get: () => v }; }",
+        "make(one).get().run();",
+        "export {};",
+        "",
+      ].join("\n"),
+    },
+    "src/use.ts",
+  );
+  assert.notEqual(got["make(one).get().run();"], "src/use.ts#make.[type].run");
+  assert.doesNotMatch(got["make(one).get().run();"], /\[type\]/);
+});
+
+test("review 4: without strictNullChecks, ?? never rules out its right side", async () => {
+  const files = (strict) => ({
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict, target: "ES2022", module: "ESNext", moduleResolution: "Bundler" },
+      include: ["src"],
+    }),
+    "src/use.ts": [
+      "const one = { run() {} };",
+      "const two = { run() {} };",
+      "declare const maybe: typeof one | undefined;",
+      "(maybe ?? two).run();",
+      "const sure = one;",
+      "(sure ?? two).run();",
+      "export {};",
+      "",
+    ].join("\n"),
+  });
+  const loose = await outcomes(files(false), "src/use.ts");
+  const strict = await outcomes(files(true), "src/use.ts");
+  assert.deepEqual(loose["(maybe ?? two).run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
+  assert.deepEqual(loose["(sure ?? two).run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
+  assert.deepEqual(strict["(maybe ?? two).run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
+  assert.equal(strict["(sure ?? two).run();"], "src/use.ts#one.run");
+});
+
+test("review 4: the step budget cuts exactly when the count passes it", async () => {
+  const files = {
+    "src/use.ts": [
+      "declare const pick: boolean;",
+      "const one = { run() {} };",
+      "const two = { run() {} };",
+      "const a = pick ? one : two;",
+      "const b = pick ? a : one;",
+      "b.run();",
+      "export {};",
+      "",
+    ].join("\n"),
+  };
+  receiverStatistics.maxSteps = 0;
+  const free = await outcomes(files, "src/use.ts");
+  const count = receiverStatistics.maxSteps;
+  assert.ok(count > 1, String(count));
+  try {
+    setStepBudget(count);
+    const at = await outcomes(files, "src/use.ts");
+    setStepBudget(count - 1);
+    const under = await outcomes(files, "src/use.ts");
+    assert.deepEqual(at, free);
+    assert.deepEqual(free["b.run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
+    assert.equal(under["b.run();"], "unresolved:receiver-unverified");
+  } finally {
+    setStepBudget();
+  }
+});
+
+test("review 4: the literal-member and array-element cycle checks stop a cycle before the depth limit", async () => {
+  // Without the cycle check each would still end, at the depth limit: the
+  // cut it counts tells them apart.
+  const before = receiverStatistics.depthCuts;
+  const got = await outcomes(
+    {
+      "src/use.ts": [
+        "export {};",
+        "const one = { run() {} };",
+        "const two = { run() {} };",
+        "let options = { storage: one };",
+        "export function set() { options = { ...options }; }",
+        "export function use() { options.storage.run(); }",
+        "let list = [one];",
+        "export function add() { list = [...list, two]; }",
+        "export function first() { list[0]!.run(); }",
+        "",
+      ].join("\n"),
+    },
+    "src/use.ts",
+  );
+  assert.equal(receiverStatistics.depthCuts, before);
+  assert.equal(got["export function use() { options.storage.run(); }"], "unresolved:receiver-unverified");
+  assert.equal(got["export function first() { list[0]!.run(); }"], "unresolved:receiver-unverified");
+});
+
+test("review 4: a write in a file outside the caller's import chain changes the caller's link on re-index", async () => {
+  // The walk scans every non-declaration file of the program for writes to
+  // a member: `other.ts` is not imported by `use.ts`.
+  const scratch = await mkdtemp(join(tmpdir(), "c41-reindex-"));
+  const root = join(scratch, "project");
+  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "c41");
+  const write = async (path, text) => {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  };
+  const run = async () => {
+    const report = await indexProject(root, new LanguageRegistry([typescript]), store);
+    assert.deepEqual(report.analysisErrors, []);
+    const symbols = new Map(store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]));
+    const link = store
+      .links()
+      .find((item) => item.file === "src/use.ts" && item.kind === "calls" && /\brun$/.test(item.targetName));
+    return link.resolution === "resolved"
+      ? symbols.get(link.targetId)
+      : link.resolution === "ambiguous"
+        ? link.candidates.map(({ id }) => symbols.get(id)).sort()
+        : `${link.resolution}:${link.data?.reason ?? ""}`;
+  };
+  try {
+    await write("tsconfig.json", tsconfig);
+    await write(
+      "src/state.ts",
+      "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+    );
+    await write("src/use.ts", 'import { state } from "./state";\nstate.h.run();\n');
+    await write("src/other.ts", 'import { state, two } from "./state";\nexport function reset() { void state; void two; }\n');
+    assert.equal(await run(), "src/state.ts#one.run");
+    await write("src/other.ts", 'import { state, two } from "./state";\nexport function reset() { state.h = two; }\n');
+    assert.deepEqual(await run(), ["src/state.ts#one.run", "src/state.ts#two.run"]);
+    await write("src/other.ts", 'import { state, two } from "./state";\nexport function reset() { void state; void two; }\n');
+    assert.equal(await run(), "src/state.ts#one.run");
   } finally {
     store.close();
     await rm(scratch, { recursive: true, force: true });

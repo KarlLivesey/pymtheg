@@ -79,6 +79,14 @@ export const MAX_DEPTH = 200;
  * nothing; the largest count on the 19 pins is far below this (C-41 note).
  */
 export const MAX_STEPS = 100_000;
+let stepBudget = MAX_STEPS;
+/**
+ * Tests only: sets the step budget (MAX_STEPS when omitted), so that a test
+ * can place it exactly at a walk's count (C-41 review 4).
+ */
+export function setStepBudget(budget = MAX_STEPS): void {
+  stepBudget = budget;
+}
 
 /** Array methods whose callback's first parameter is an element. */
 const ELEMENT_CALLBACKS = new Set([
@@ -245,7 +253,7 @@ export function receiverArms(
   /** Counts one computed expression; false (a cut) once the budget is spent. */
   const step = () => {
     steps++;
-    if (steps <= MAX_STEPS) return true;
+    if (steps <= stepBudget) return true;
     overBudget = true;
     cuts++;
     return false;
