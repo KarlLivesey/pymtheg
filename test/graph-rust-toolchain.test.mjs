@@ -35,12 +35,8 @@ import rust from "../dist/graph/languages/rust/index.js";
 import { readScip, parseSymbol } from "../dist/graph/languages/rust/scip.js";
 import { nameSite } from "../dist/graph/languages/rust/toolchain-join.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
-import {
-  buildTarget,
-  prepareRun,
-  rustflagsCfg,
-  tomlString,
-} from "../dist/graph/languages/rust/toolchain.js";
+import { tomlString } from "../dist/graph/languages/rust/toolchain.js";
+import { storagePath } from "../dist/storage/local.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 import { decideLink } from "../dist/graph/analysis.js";
 import {
@@ -138,9 +134,29 @@ function fakeToolchain(dir, behaviour) {
   const head = `#!${process.execPath}\nconst fs = require("fs"), path = require("path");\nconst b = JSON.parse(fs.readFileSync(path.join(__dirname, "behaviour.json"), "utf8"));\nconst a = process.argv.slice(2);\n`;
   const scripts = {
     rustc: `if (a[0] === "--print") { console.log(b.sysroot); process.exit(0); }
-if (a[0] === "-vV") { console.log("rustc 1.98.1 (fake)\\nbinary: rustc\\nhost: x86_64-unknown-linux-gnu\\nrelease: 1.98.1"); process.exit(0); }
+if (a[0] === "-vV") {
+  if (b.pauseFifo && !fs.existsSync(b.pauseOnce)) { fs.mkdirSync(b.pauseOnce); fs.writeFileSync(b.pauseReady, "1"); fs.readFileSync(b.pauseFifo); }
+  console.log("rustc 1.98.1 (fake)\\nbinary: rustc\\ncommit-hash: " + (b.rustcCommit ?? "0000") + "\\nhost: x86_64-unknown-linux-gnu\\nrelease: 1.98.1"); process.exit(0);
+}
 process.exit(2);`,
-    cargo: `if (a[0] === "tree") {
+    cargo: `if (a[0] === "-vV") { console.log("cargo 1.98.1 (fake)\\nrelease: 1.98.1"); process.exit(0); }
+// Cargo's own reading of its configuration (config get build.target).
+if (a[0] === "-Zunstable-options" && a[1] === "config") {
+  let v = b.configTarget;
+  // As cargo reads these simple files: the project's, then CARGO_HOME's.
+  if (v === undefined)
+    for (const p of [".cargo/config.toml", path.join(process.env.CARGO_HOME ?? "", "config.toml")]) {
+      try { const m = /^\\s*target\\s*=\\s*(.+)$/m.exec(fs.readFileSync(p, "utf8")); if (m) { v = m[1].trim(); break; } } catch {}
+    }
+  if (v === undefined) { console.error("error: config value \`build.target\` is not set"); process.exit(101); }
+  console.log(v); process.exit(0);
+}
+// The effective cfg print; the rustflags' cfg go when every rustflags source is overridden.
+if (a[0] === "rustc" && a.includes("--print")) {
+  const extra = process.env.CARGO_ENCODED_RUSTFLAGS === "" ? [] : (b.rustflagsCfg ?? []);
+  console.log(["debug_assertions", 'target_os="linux"', ...extra].join("\\n")); process.exit(0);
+}
+if (a[0] === "tree") {
   if (!b.tree) process.exit(2);
   console.log(b.tree.join("\\n").replaceAll("@ROOT@", process.cwd()));
   process.exit(0);
@@ -160,7 +176,8 @@ if (a[0] === "diagnostics") {
 if (a[0] === "scip") {
   fs.appendFileSync(b.runs, "run\\n");
   fs.writeFileSync(b.seen, JSON.stringify({ cwd: process.cwd(), env: process.env, config: JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")),
-    files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null }));
+    files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null,
+    manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
   if (b.hang) { if (b.alive) fs.openSync(b.alive, "w"); fs.writeFileSync(b.ready, String(process.pid)); setInterval(() => {}, 1000); return; }
   if (b.noise) process.stdout.write("x".repeat(b.noise));
   if (b.scipExit) { console.error("error: the fake scip failed"); process.exit(b.scipExit); }
@@ -232,6 +249,7 @@ const GATES = {
     'version = 4\n\n[[package]]\nname = "gates"\nversion = "0.1.0"\n',
   "src/lib.rs": `pub mod a;
 pub mod b;
+pub mod w;
 
 pub fn caller(things: Vec<a::Thing>) {
     things.iter().for_each(|t| t.go());
@@ -256,6 +274,15 @@ pub fn talk() {
 }
 pub fn make() -> Vec<u8> {
     Vec::new()
+}
+`,
+  // Sol review of 3d7fe37e, item 2: an item under an attribute macro the
+  // route cannot see through, in its own module.
+  "src/w.rs": `use crate::a;
+
+#[external_attr]
+pub fn wrapped(things: Vec<a::Thing>) {
+    things.iter().for_each(|t| t.go());
 }
 `,
   "src/a.rs": `pub struct Thing;
@@ -332,6 +359,17 @@ function gateScip(answer = [GO], overrides = {}) {
         ? [[...at(lib, "Vec::new()", "new"), overrides.vecNew, false]]
         : []),
     ],
+    ...(overrides.wrapped
+      ? {
+          "src/w.rs": [
+            [
+              ...at(GATES["src/w.rs"], "t.go()", "go"),
+              overrides.wrapped,
+              false,
+            ],
+          ],
+        }
+      : {}),
     "src/a.rs": [
       [...at(a, "pub struct Thing", "Thing"), sym("a/Thing#"), true],
       [...at(a, "pub fn go", "go"), GO, true],
@@ -401,7 +439,11 @@ async function index(project, work, options = {}) {
     return {
       report,
       links,
-      state: toolchainState({ rust: true }, report.toolchains).rust,
+      state: toolchainState(
+        { rust: true },
+        report.toolchains,
+        store.toolchainLinkCounts("rust"),
+      ).rust,
     };
   } finally {
     store.close();
@@ -626,65 +668,13 @@ test("a toolchain record stands only on a link stored with its target; a kept so
   );
 });
 
-test("seventh review 5: with .cargo/config and .cargo/config.toml in one folder, cargo's precedence holds: the plain file is read", async () => {
-  await scratch(async (root) => {
-    const project = join(root, "project");
-    mkdirSync(project, { recursive: true });
-    const prepared = prepareRun(
-      project,
-      { cargoHome: join(root, "cargo-home"), host: "x86_64-unknown-linux-gnu" },
-      [
-        {
-          path: ".cargo/config",
-          text: '[build]\ntarget = "aarch64-unknown-linux-gnu"\n',
-        },
-        {
-          path: ".cargo/config.toml",
-          text: '[build]\ntarget = ["a", "b"]\n',
-        },
-      ],
-      join(root, "work"),
-    );
-    assert.equal(
-      prepared.target,
-      "aarch64-unknown-linux-gnu",
-      JSON.stringify(prepared),
-    );
-  });
-});
-
-test("sixth review C: [build] target is read as a TOML string in every quoting form", () => {
-  const host = "x86_64-unknown-linux-gnu";
-  const target = (text) => buildTarget([text], host);
+test("tomlString reads a TOML string value in every quoting form", () => {
   assert.equal(
-    target("[build]\ntarget = 'aarch64-unknown-linux-gnu'\n"),
+    tomlString("'aarch64-unknown-linux-gnu'"),
     "aarch64-unknown-linux-gnu",
   );
-  assert.equal(
-    target('[build]\ntarget = "aarch64-unknown-linux-gnu" # note\n'),
-    "aarch64-unknown-linux-gnu",
-  );
-  assert.equal(
-    target("[build]\ntarget = '''riscv64gc-unknown-linux-gnu'''\n"),
-    "riscv64gc-unknown-linux-gnu",
-  );
-  assert.equal(
-    target('[build]\ntarget = """thumbv7em-none-eabihf"""\n'),
-    "thumbv7em-none-eabihf",
-  );
-  assert.equal(
-    target("build.target = 'wasm32-unknown-unknown'\n"),
-    "wasm32-unknown-unknown",
-  );
-  assert.match(
-    target("[build]\ntarget = ['a', 'b']\n").unavailable,
-    /more than one build target/,
-  );
-  assert.match(
-    target("[build]\ntarget = 'custom.json'\n").unavailable,
-    /target file/,
-  );
-  assert.equal(target("[net]\noffline = true\n"), host);
+  assert.equal(tomlString('"x" # note'), "x");
+  assert.equal(tomlString("'''riscv64gc'''"), "riscv64gc");
   assert.equal(tomlString('"a\\tb"'), "a\tb");
   assert.equal(tomlString("'unclosed"), undefined);
 });
@@ -869,6 +859,7 @@ test("gates: a source-only library target is kept when the toolchain names a che
   const { dump, decided } = await gateCase([GO], {
     vecNew: sym("a/helper()."),
   });
+  void decided;
   const made = dump.links.find(
     (l) => l.file === "src/lib.rs" && l.targetName === "Vec::new",
   );
@@ -877,6 +868,13 @@ test("gates: a source-only library target is kept when the toolchain names a che
   // The analysis cannot see source-only library targets; the resolve
   // phase keeps the library target and withdraws the answer.
   assert.equal(made.data.toolchainOutcome, "kept:source-only");
+  // Sol review of 3d7fe37e, item 8: the analysis decided it, the resolve
+  // phase withdrew it: the state counts the stored links, so not this one.
+  const stored = dump.links.filter(
+    (l) => l.data?.toolchain && l.data.toolchain.from !== "definite",
+  ).length;
+  assert.equal(dump.state.upgradedLinks, stored);
+  assert.equal(dump.state.upgradedSeen + dump.state.upgradedNoneSeen, stored);
 });
 
 test("gates: a source-only definite target the toolchain disagrees with is kept, and counted", async () => {
@@ -913,7 +911,17 @@ test("gates: a confirming answer marks the source-only link without changing it"
   assert.equal(decided["definite:definite"], 1);
   assert.equal(dump.state.state, "used");
   // The plain call, the cfg-gated twin and the cfg impl twin are upgraded.
-  assert.equal(dump.state.upgradedLinks, 3);
+  assert.equal(
+    dump.state.upgradedLinks,
+    3,
+    JSON.stringify(
+      dump.links
+        .filter(
+          (l) => l.data?.toolchain && l.data.toolchain.from !== "definite",
+        )
+        .map((l) => [l.kind, l.targetName, l.resolution]),
+    ),
+  );
   // D17 clarified: the state gives the upgrades by label, so every report can
   // give Level 2 counting only none-seen links.
   assert.equal(dump.state.upgradedSeen, 2);
@@ -1586,50 +1594,18 @@ test("review B2: run folders of runs that are no longer live are swept; a live r
   });
 });
 
-test("review of 90c66e77 item 9: the recorded configuration names the --cfg flags the Cargo configuration's rustflags add", async () => {
-  const host = "x86_64-unknown-linux-gnu";
-  assert.deepEqual(
-    rustflagsCfg(['[build]\nrustflags = ["--cfg", "tokio_unstable"]\n'], host),
-    ["tokio_unstable"],
-  );
-  assert.deepEqual(
-    rustflagsCfg(
-      ['[build]\nrustflags = "--cfg tokio_unstable -C opt-level=1"\n'],
-      host,
-    ),
-    ["tokio_unstable"],
-  );
-  // Target rustflags win over build rustflags; arrays from files are joined.
-  assert.deepEqual(
-    rustflagsCfg(
-      [
-        `[target.${host}]\nrustflags = ["--cfg=nearer"]\n[build]\nrustflags = ["--cfg", "ignored"]\n`,
-        `[target.${host}]\nrustflags = [\n  "--cfg",\n  "further",\n]\n`,
-      ],
-      host,
-    ),
-    ["nearer", "further"],
-  );
-  assert.deepEqual(
-    rustflagsCfg(["build.rustflags = ['--cfg', 'dotted']\n"], host),
-    ["dotted"],
-  );
-  assert.deepEqual(
-    rustflagsCfg([undefined, "[net]\noffline = true\n"], host),
-    [],
-  );
+test("review of 90c66e77 item 9, Sol review item 6: the recorded configuration names the cfg flags Cargo's rustflags add, as Cargo reports them", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
-    writeProject(project, {
-      ...GATES,
-      ".cargo/config.toml":
-        '[build]\nrustflags = ["--cfg", "tokio_unstable"]\n',
-    });
+    writeProject(project, GATES);
     const scip = join(root, "answer.scip");
     writeFileSync(scip, gateScip());
+    // The fake answers as cargo does: its cfg print holds the rustflags'
+    // cfg unless every rustflags source is overridden.
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       metadata: metadata(),
+      rustflagsCfg: ["tokio_unstable"],
     });
     const dump = await index(project, root, {
       environment: environment(tools),
@@ -1656,6 +1632,8 @@ test("review: [build] target is honoured and recorded; a list of targets, a targ
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       triple,
+      // Cargo's own answer (Sol review of 3d7fe37e, item 6).
+      configTarget: JSON.stringify(triple),
       metadata: metadata({
         targets: [
           {
@@ -1681,14 +1659,16 @@ test("review: [build] target is honoured and recorded; a list of targets, a targ
     );
     assert.equal(args[args.indexOf("--filter-platform") + 1], triple);
   });
-  for (const [files, reason] of [
+  for (const [files, reason, configTarget] of [
     [
       { ".cargo/config.toml": '[build]\ntarget = ["a-b-c", "d-e-f"]\n' },
       /names more than one build target/,
+      '["a-b-c","d-e-f"]',
     ],
     [
       { ".cargo/config.toml": '[build]\ntarget = "my-board.json"\n' },
       /names a target file/,
+      '"my-board.json"',
     ],
     [{ "rust-project.json": "{}" }, /rust-project\.json/],
   ])
@@ -1698,6 +1678,7 @@ test("review: [build] target is honoured and recorded; a list of targets, a targ
       const tools = fakeToolchain(join(root, "tools"), {
         scip: join(root, "none.scip"),
         metadata: metadata(),
+        ...(configTarget ? { configTarget } : {}),
       });
       const dump = await index(project, root, {
         environment: environment(tools),
@@ -2426,7 +2407,11 @@ test(
             },
           );
           return {
-            state: toolchainState({ rust: true }, report.toolchains).rust,
+            state: toolchainState(
+              { rust: true },
+              report.toolchains,
+              store.toolchainLinkCounts("rust"),
+            ).rust,
             rows: new Map(
               store
                 .links()
@@ -3283,7 +3268,7 @@ for (const [seed, named] of [
     async () => {
       await scratch(async (root) => {
         const project = join(root, "oracle");
-        const { files, ingredients, expectations } = generateOracle(
+        const { files, ingredients, expectations, noneSeen } = generateOracle(
           seed,
           5,
           named,
@@ -3357,6 +3342,17 @@ for (const [seed, named] of [
                 ),
             );
           assert.deepEqual(undecided, [], "undecided review shapes");
+          // Sol review of 3d7fe37e, item 7: an unrelated selected import of
+          // the same name, and a module file's own definition, label nothing.
+          const wronglySeen = noneSeen.filter((name) =>
+            dump.links.some(
+              (l) =>
+                l.targetName === name &&
+                l.data?.toolchain &&
+                l.data.toolchain.selection !== "none-seen",
+            ),
+          );
+          assert.deepEqual(wronglySeen, [], "labelled seen with no selection");
         }
         // A changed configuration re-answers: the same store, the crate's
         // default features now empty (fast off), must answer as `slow` did.
@@ -3507,3 +3503,420 @@ for (const [name, before, after, site, app] of [
       });
     },
   );
+
+// ---------------------------------------------------------------- Sol review of 3d7fe37e
+
+test("Sol review item 2: a site inside an item under an attribute macro the route cannot see through is withheld", async () => {
+  const { dump, decided } = await gateCase([GO], { wrapped: GO });
+  const site = dump.links.find(
+    (l) =>
+      l.file === "src/w.rs" && l.kind === "calls" && l.targetName === "t.go",
+  );
+  assert.ok(site, "the call inside #[external_attr] is a link");
+  assert.equal(site.data.toolchain, undefined, JSON.stringify(site.data));
+  assert.equal(site.data.toolchainOutcome, "withheld:opaque-expansion");
+  assert.equal(decided["withheld:opaque-expansion"], 1);
+});
+
+test("Sol review item 4: a manifest edited while the route runs never reaches it; the run reads what the index captured", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, GATES);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const fifo = join(root, "resume");
+    execFileSync("mkfifo", ["-m", "600", fifo]);
+    const paused = join(root, "paused");
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+      pauseFifo: fifo,
+      pauseOnce: join(root, "once"),
+      pauseReady: paused,
+    });
+    const running = index(project, root, { environment: environment(tools) });
+    // The fake rustc holds the run after the capture, before the copy.
+    await ready(paused, running);
+    writeFileSync(
+      join(project, "Cargo.toml"),
+      GATES["Cargo.toml"] + "\n[features]\ndefault = []\n",
+    );
+    writeFileSync(fifo, "resume\n");
+    const dump = await running;
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    const seen = JSON.parse(readFileSync(tools.seen, "utf8"));
+    assert.equal(seen.manifest, GATES["Cargo.toml"]);
+  });
+});
+
+test("Sol review item 6: the key changes with rustc's commit when its release is held constant", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, GATES);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+      rustcCommit: "aaaa",
+    });
+    const first = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(first.state.state, "used");
+    const again = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(note(again.report, "available").cached, true);
+    const file = join(root, "tools", "behaviour.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(file, "utf8")),
+        rustcCommit: "bbbb",
+      }),
+    );
+    const changed = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(note(changed.report, "available").cached, false);
+    assert.equal(runs(tools), 2);
+  });
+});
+
+const solPackage = (name, extras = "") =>
+  `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n${extras}`;
+const solShapes = (n) =>
+  `pub struct A<T>(pub T);\npub struct B<T>(pub T);\npub fn wrap<T>(t: T) -> ${n}<T> {\n    ${n}(t)\n}\n`;
+const solApp =
+  "pub trait Go {\n    fn go(&self) -> u32;\n}\nimpl<T> Go for common::A<T> {\n    fn go(&self) -> u32 {\n        1\n    }\n}\nimpl<T> Go for common::B<T> {\n    fn go(&self) -> u32 {\n        2\n    }\n}\npub fn show() -> u32 {\n    common::wrap(1u8).go()\n}\n";
+/** The product path (trusted, a sync per query) on a project; the stored target of a site. */
+async function productRoute(project, home) {
+  await initializeWorkspace(project, undefined, { trust: "trusted" });
+  writeFileSync(
+    join(project, ".pymtheg/settings.json"),
+    '{"version":1,"scenarios":{},"graph":{"toolchain":{"go":false}}}',
+  );
+  const saved = process.env.CARGO_HOME;
+  const run = async (command) => {
+    if (home) process.env.CARGO_HOME = home;
+    try {
+      return await executeGraph({
+        command,
+        root: project,
+        ...(command === "file" ? { args: ["src/lib.rs"] } : {}),
+      });
+    } finally {
+      if (home) {
+        if (saved === undefined) delete process.env.CARGO_HOME;
+        else process.env.CARGO_HOME = saved;
+      }
+    }
+  };
+  const target = (name) => {
+    const store = new SqliteGraphStore(storagePath(project, "graph"));
+    try {
+      const symbols = new Map(store.findSymbols().map((x) => [x.id, x]));
+      const l = store.links().find((x) => x.targetName === name);
+      return l ? (symbols.get(l.targetId)?.identity ?? null) : undefined;
+    } finally {
+      store.close();
+    }
+  };
+  return { run, target };
+}
+
+for (const [name, setup] of [
+  [
+    "a [patch.crates-io] in the user's Cargo configuration",
+    (root, project, home) => {
+      const dep = join(root, "patch-source");
+      writeProject(project, {
+        "Cargo.toml": solPackage("app", '[dependencies]\ncommon = "0.1"\n'),
+        "src/lib.rs": solApp,
+      });
+      writeProject(home, {
+        "config.toml": `[patch.crates-io]\ncommon = { path = ${JSON.stringify(dep)} }\n`,
+      });
+      writeProject(dep, {
+        "Cargo.toml": solPackage("common"),
+        "src/lib.rs": solShapes("A"),
+      });
+      return join(dep, "src/lib.rs");
+    },
+  ],
+  [
+    "a paths override in the user's Cargo configuration",
+    (root, project, home) => {
+      const base = join(root, "base");
+      const override = join(root, "override");
+      writeProject(project, {
+        "Cargo.toml": solPackage("app", '[dependencies]\ncommon = "0.1"\n'),
+        "src/lib.rs": solApp,
+      });
+      writeProject(home, {
+        "config.toml": `paths = [${JSON.stringify(override)}]\n[patch.crates-io]\ncommon = { path = ${JSON.stringify(base)} }\n`,
+      });
+      writeProject(base, {
+        "Cargo.toml": solPackage("common"),
+        "src/lib.rs": solShapes("B"),
+      });
+      writeProject(override, {
+        "Cargo.toml": solPackage("common"),
+        "src/lib.rs": solShapes("A"),
+      });
+      return join(override, "src/lib.rs");
+    },
+  ],
+  [
+    "an external vendor tree",
+    (root, project) => {
+      const vendor = join(root, "vendor");
+      writeProject(project, {
+        "Cargo.toml": solPackage("app", '[dependencies]\ncommon = "0.1"\n'),
+        ".cargo/config.toml": `[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = ${JSON.stringify(vendor)}\n`,
+        "src/lib.rs": solApp,
+      });
+      writeProject(join(vendor, "common"), {
+        "Cargo.toml": solPackage("common"),
+        ".cargo-checksum.json": '{"files":{},"package":null}\n',
+        "src/lib.rs": solShapes("A"),
+      });
+      return join(vendor, "common/src/lib.rs");
+    },
+  ],
+]) {
+  test(
+    `real rust-analyzer, Sol review item 3: an edit to the source ${name} selects re-runs the route and re-answers`,
+    needsAnalyzer,
+    async () => {
+      await scratch(async (root) => {
+        const project = join(root, "app");
+        const home = join(root, "cargo-home");
+        mkdirSync(home, { recursive: true });
+        const edited = setup(root, project, home);
+        const route = await productRoute(project, home);
+        const first = await route.run("index");
+        if (
+          first.toolchain?.rust?.state === "unavailable" &&
+          /rust-src/.test(first.toolchain.rust.reason)
+        )
+          return;
+        assert.equal(
+          first.toolchain.rust.state,
+          "used",
+          JSON.stringify(first.toolchain.rust),
+        );
+        assert.match(
+          route.target("common::wrap(1u8).go") ?? "",
+          /Go for common::A/,
+        );
+        writeFileSync(edited, solShapes("B"));
+        const second = await route.run("file");
+        assert.equal(
+          second.sync.mode,
+          "updated",
+          "the key follows the resolved source",
+        );
+        assert.equal(second.toolchain.rust.state, "used");
+        assert.match(
+          route.target("common::wrap(1u8).go") ?? "",
+          /Go for common::B/,
+        );
+      });
+    },
+  );
+}
+
+test(
+  "real rust-analyzer, Sol review item 3: an edit to a build script's declared rerun-if-changed input re-runs the route and re-answers",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "app");
+      const input = join(root, "input.txt");
+      writeFileSync(input, "A");
+      writeProject(project, {
+        "Cargo.toml": solPackage("app"),
+        "build.rs": `fn main() {\n    let pick = std::fs::read_to_string(${JSON.stringify(input)}).unwrap();\n    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("chosen.rs");\n    std::fs::write(out, format!("fn make() -> {pick} {{ {pick} }}")).unwrap();\n    println!("cargo:rerun-if-changed={}", ${JSON.stringify(input)});\n}\n`,
+        "src/lib.rs":
+          'pub struct A;\nimpl A {\n    pub fn go(&self) -> u32 {\n        1\n    }\n}\npub struct B;\nimpl B {\n    pub fn go(&self) -> u32 {\n        2\n    }\n}\ninclude!(concat!(env!("OUT_DIR"), "/chosen.rs"));\npub fn show() -> u32 {\n    make().go()\n}\n',
+      });
+      const route = await productRoute(project);
+      const first = await route.run("index");
+      if (
+        first.toolchain?.rust?.state === "unavailable" &&
+        /rust-src/.test(first.toolchain.rust.reason)
+      )
+        return;
+      assert.equal(
+        first.toolchain.rust.state,
+        "used",
+        JSON.stringify(first.toolchain.rust),
+      );
+      assert.equal(route.target("make().go"), "impl A::go");
+      writeFileSync(input, "B");
+      const second = await route.run("file");
+      assert.equal(
+        second.sync.mode,
+        "updated",
+        "the key follows the declared input",
+      );
+      assert.equal(route.target("make().go"), "impl B::go");
+    });
+  },
+);
+
+test(
+  "real rust-analyzer, Sol review item 1: two packages of one name and version (a checkout one and a vendored one) give no answer",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "app");
+      const vendor = join(root, "vendor");
+      const thing = (n) =>
+        `pub struct Thing;\nimpl Thing {\n    pub fn go(&self) -> u32 {\n        ${n}\n    }\n}\npub fn make() -> Thing {\n    Thing\n}\n`;
+      writeProject(project, {
+        "Cargo.toml": solPackage(
+          "app",
+          '[workspace]\nmembers = ["local"]\n[dependencies]\nlocal = { package = "common", path = "local" }\nremote = { package = "common", version = "0.1" }\n',
+        ),
+        ".cargo/config.toml": `[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = ${JSON.stringify(vendor)}\n`,
+        "src/lib.rs":
+          "pub fn show() -> u32 {\n    remote::make().go()\n}\npub fn control() -> u32 {\n    local::make().go()\n}\n",
+        "local/Cargo.toml": solPackage("common"),
+        "local/src/lib.rs": thing(1),
+      });
+      writeProject(join(vendor, "common"), {
+        "Cargo.toml": solPackage("common"),
+        ".cargo-checksum.json": '{"files":{},"package":null}\n',
+        "src/lib.rs": thing(2),
+      });
+      const dump = await index(project, root, { environment: process.env });
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return;
+      assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      const show = dump.links.find(
+        (l) => l.file === "src/lib.rs" && l.targetName === "remote::make().go",
+      );
+      assert.ok(show, "the remote call is a link");
+      assert.equal(show.data?.toolchain, undefined, JSON.stringify(show.data));
+      assert.notEqual(show.targetSymbol?.file, "local/src/lib.rs");
+      assert.ok(
+        note(dump.report, "available").join["none:ambiguous-package"] >= 1,
+      );
+    });
+  },
+);
+
+test(
+  "real rust-analyzer, Sol review item 5: a transitive relative path dependency outside the checkout (app -> ../dep -> ../child) resolves from the run's copy",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "app");
+      writeProject(project, {
+        "Cargo.toml": solPackage(
+          "app",
+          '[dependencies]\ncommon = { path = "../dep" }\n',
+        ),
+        "src/lib.rs": solApp,
+      });
+      writeProject(join(root, "dep"), {
+        "Cargo.toml": solPackage(
+          "common",
+          '[dependencies]\ninner = { path = "../child" }\n',
+        ),
+        "src/lib.rs": "pub use inner::{wrap, A, B};\n",
+      });
+      writeProject(join(root, "child"), {
+        "Cargo.toml": solPackage("inner"),
+        "src/lib.rs": solShapes("A"),
+      });
+      const dump = await index(project, root, { environment: process.env });
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return;
+      assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      const call = dump.links.find(
+        (l) => l.targetName === "common::wrap(1u8).go",
+      );
+      assert.ok(call?.data?.toolchain, JSON.stringify(call?.data));
+    });
+  },
+);
+
+test(
+  "real rust-analyzer, Sol review item 6: the recorded cfg flags are Cargo's (the nearer scalar rustflags only), and a [build] table with a trailing comment is read",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "app");
+      const home = join(root, "cargo-home");
+      writeProject(home, {
+        "config.toml": '[build]\nrustflags = "--cfg config_far"\n',
+      });
+      writeProject(project, {
+        "Cargo.toml": solPackage("app"),
+        ".cargo/config.toml":
+          '[build] # build settings\nrustflags = "--cfg config_near"\ntarget = ["x86_64-unknown-linux-gnu"]\n',
+        "src/lib.rs":
+          "#![allow(unexpected_cfgs)]\npub struct A;\nimpl A {\n    pub fn go(&self) -> u32 {\n        1\n    }\n}\npub struct B;\nimpl B {\n    pub fn go(&self) -> u32 {\n        2\n    }\n}\n#[cfg(all(config_near, config_far))]\nfn make() -> A {\n    A\n}\n#[cfg(not(all(config_near, config_far)))]\nfn make() -> B {\n    B\n}\npub fn show() -> u32 {\n    make().go()\n}\n",
+      });
+      const dump = await index(project, root, {
+        environment: { ...process.env, CARGO_HOME: home },
+      });
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return;
+      if (process.arch !== "x64" || process.platform !== "linux") return;
+      assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      assert.match(dump.state.configuration, /rustflags --cfg config_near$/);
+      assert.doesNotMatch(dump.state.configuration, /config_far/);
+      const call = dump.links.find((l) => l.targetName === "make().go");
+      assert.equal(
+        call?.targetSymbol?.identity,
+        "impl B::go",
+        JSON.stringify(call?.data),
+      );
+    });
+  },
+);
+
+test(
+  "real rust-analyzer, Opus review of 3d7fe37e: a relative [patch] path in the checkout's Cargo configuration resolves from the run's copy",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "app");
+      writeProject(project, {
+        "Cargo.toml": solPackage("app", '[dependencies]\ncommon = "0.1"\n'),
+        ".cargo/config.toml":
+          '[patch.crates-io]\ncommon = { path = "../patched" }\n',
+        "src/lib.rs": solApp,
+      });
+      writeProject(join(root, "patched"), {
+        "Cargo.toml": solPackage("common"),
+        "src/lib.rs": solShapes("A"),
+      });
+      const dump = await index(project, root, { environment: process.env });
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return;
+      assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      const call = dump.links.find(
+        (l) => l.targetName === "common::wrap(1u8).go",
+      );
+      assert.ok(call?.data?.toolchain, JSON.stringify(call?.data));
+    });
+  },
+);

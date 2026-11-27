@@ -18,6 +18,7 @@ import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import {
   installation,
   prepareRun,
+  resolvedKey,
   routeKey,
   runAnalyzer,
   sweepStaleRuns,
@@ -112,7 +113,7 @@ async function route(
   // The cheap checks, as the warm query's key makes them.
   const prepared = prepareRun(root, install, contexts, workDir);
   if ("unavailable" in prepared) return unavailable(prepared.unavailable);
-  known.key = await routeKey(
+  const base = await routeKey(
     root,
     install,
     rust.map((file) => ({ path: file.path, hash: file.hash })),
@@ -120,6 +121,9 @@ async function route(
     prepared,
     request.signal,
   );
+  // The key as the warm query computes it: with the fingerprint of the
+  // inputs the recorded run resolved (Sol review of 3d7fe37e, item 3).
+  known.key = resolvedKey(workDir, base, controls);
   const run = await runAnalyzer(
     root,
     install,
@@ -127,11 +131,12 @@ async function route(
     contexts,
     workDir,
     prepared,
-    known.key,
+    base,
     request.signal,
     controls,
   );
   if ("unavailable" in run) return unavailable(run.unavailable);
+  known.key = run.key;
   // Decoded by the run, before it was cached (sixth review D).
   const documents = run.documents;
   // A library root rust-analyzer did not index: its files have no answers.
@@ -167,7 +172,7 @@ async function route(
     version: install.analyzerVersion,
     rustc: install.rustcVersion,
     ...(install.rustupToolchain ? { toolchain: install.rustupToolchain } : {}),
-    configuration: configurationFor(install, run.target, prepared.cfgFlags),
+    configuration: configurationFor(install, run.target, run.cfgFlags),
     target: run.target,
     cached: run.cached,
     key: run.key,
@@ -186,7 +191,7 @@ async function route(
     traces: joined.traces,
     functionTraces: joined.functionTraces,
     rustAnalyzer: install.analyzerVersion,
-    configuration: configurationFor(install, run.target, prepared.cfgFlags),
+    configuration: configurationFor(install, run.target, run.cfgFlags),
   };
 }
 
