@@ -136,7 +136,10 @@ export class SqliteGraphStore implements GraphStorage {
     this.sqliteVersion = options.sqliteVersion;
     this.db = countStatements(
       openDatabase(path, { readOnly: options.readOnly ?? false }),
-      (rows) => (this.rowsWritten += rows),
+      (rows, meta) => {
+        this.rowsWritten += rows;
+        if (!meta) this.graphRowsWritten += rows;
+      },
     );
     try {
       if (options.readOnly) {
@@ -477,6 +480,13 @@ export class SqliteGraphStore implements GraphStorage {
    * as the statements run, so counting a batch takes no SQL of its own.
    */
   private rowsWritten = 0;
+  /**
+   * C-62: the rows of graph tables other than graph_meta written by this
+   * connection, and their count when the open transaction began: a claim's
+   * undo snapshot is kept until a transaction that wrote graph rows commits.
+   */
+  private graphRowsWritten = 0;
+  private transactionGraphRows = 0;
   private totalChanges(): number {
     return this.rowsWritten;
   }
@@ -544,15 +554,35 @@ export class SqliteGraphStore implements GraphStorage {
         // no completion and indexes; one that read before it read the disk
         // before this run's check, which then sees any change since its
         // capture. What the claim replaces is kept for an exact undo.
-        const meta = this.db
+        // What the undo puts back. A run that takes over another claim
+        // whose first rows never committed (its `claim-undo` is still
+        // stored) takes that claim's snapshot: its undo returns the store
+        // to the state before that claim too.
+        const outstanding = this.db
+          .prepare("SELECT value FROM graph_meta WHERE key='claim-undo'")
+          .get()?.value as string | undefined;
+        const meta = (
+          outstanding !== undefined
+            ? JSON.parse(outstanding)
+            : this.db
+                .prepare(
+                  "SELECT key, value FROM graph_meta WHERE key IN ('command-complete','analysis-complete','index-generation','index-run') ORDER BY key",
+                )
+                .all()
+                .map((row) => [row.key as string, row.value as string])
+        ) as [string, string][];
+        this.db
           .prepare(
-            "SELECT key, value FROM graph_meta WHERE key IN ('command-complete','analysis-complete','index-generation','index-run') ORDER BY key",
+            "INSERT INTO graph_meta VALUES ('claim-undo',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
           )
-          .all()
-          .map((row) => [row.key as string, row.value as string]) as [
-          string,
-          string,
-        ][];
+          .run(JSON.stringify(meta));
+        // A count of every claim, never undone: a publisher can tell claims
+        // that came and were undone from a writer it does not know.
+        this.db
+          .prepare(
+            "INSERT INTO graph_meta VALUES ('index-claims','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
+          )
+          .run();
         this.db
           .prepare(
             "INSERT INTO graph_meta VALUES ('index-run',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -601,6 +631,7 @@ export class SqliteGraphStore implements GraphStorage {
       this.rollback();
       throw error;
     }
+    this.transactionGraphRows = this.graphRowsWritten;
     if (this.batching && this.writeAheadLog && this.turnstile) {
       this.batchOpen = this.totalChanges();
       return this.batchedWrite(action);
@@ -635,14 +666,23 @@ export class SqliteGraphStore implements GraphStorage {
     try {
       // Read under the write lock, before the commit: this connection's own
       // commit does not change it, another connection's later one does.
+      // C-62: the first transaction that wrote graph rows ends the claim's
+      // undo, in that same commit; an empty or meta-only one does not.
+      const rows =
+        run.state !== "idle" &&
+        run.claimed !== undefined &&
+        this.graphRowsWritten > this.transactionGraphRows;
+      if (rows)
+        this.db
+          .prepare("DELETE FROM graph_meta WHERE key='claim-undo'")
+          .run();
       const version =
         run.state === "idle" ? undefined : this.commandDataVersion();
       this.db.exec("COMMIT");
       if (run.state !== "idle") {
         run.state = "written";
         run.version = version!;
-        // The run's first rows are committed: its claim stands.
-        run.claimed = undefined;
+        if (rows) run.claimed = undefined;
       }
     } catch (error) {
       this.rollback();
@@ -696,7 +736,7 @@ export class SqliteGraphStore implements GraphStorage {
       ) {
         this.db
           .prepare(
-            "DELETE FROM graph_meta WHERE key IN ('index-run','command-complete','analysis-complete','index-generation')",
+            "DELETE FROM graph_meta WHERE key IN ('index-run','command-complete','analysis-complete','index-generation','claim-undo')",
           )
           .run();
         const put = this.db.prepare("INSERT INTO graph_meta VALUES (?, ?)");
@@ -1712,6 +1752,7 @@ export class SqliteGraphStore implements GraphStorage {
           incomplete || run.interleaved ? Number.NaN : run.version;
         this.finishedGeneration = run.generation;
         this.finishedWrote = run.state === "written";
+        this.finishedClaims = this.indexClaims();
       }
     } finally {
       this.indexRun = { state: "idle" };
@@ -1735,6 +1776,15 @@ export class SqliteGraphStore implements GraphStorage {
    * published after its baseline, leaves that completion as it is.
    */
   private finishedWrote = false;
+  /** C-62 (Sol review): the claims counted when that run finished. */
+  private finishedClaims: number | undefined;
+  /** C-62: every claim ever made on this store; an undo does not lower it. */
+  private indexClaims(): number {
+    const value = this.db
+      .prepare("SELECT value FROM graph_meta WHERE key='index-claims'")
+      .get()?.value;
+    return value === undefined ? 0 : Number(value);
+  }
   private overtaken(): boolean {
     return (
       this.finishedGeneration !== undefined &&
@@ -1785,6 +1835,22 @@ export class SqliteGraphStore implements GraphStorage {
           (expectedVersion !== undefined &&
             this.commandDataVersion() !== expectedVersion)
         ) {
+          // C-62 (Sol review): only claims came since this run finished,
+          // and each was undone: the generation is this run's again, the
+          // claim count has moved, and no claim is held or outstanding. An
+          // undone claim wrote no graph rows, and nothing else committed
+          // between it and its undo, so the store is still this run's.
+          const undoneOnly =
+            Number.isFinite(this.finishedVersion) &&
+            this.finishedClaims !== undefined &&
+            this.indexGeneration() === this.finishedGeneration &&
+            this.indexClaims() > this.finishedClaims &&
+            !this.db
+              .prepare(
+                "SELECT 1 FROM graph_meta WHERE key IN ('index-run','claim-undo')",
+              )
+              .get();
+          if (!undoneOnly) {
           // C-62 (Opus review): a run that wrote nothing, after whose
           // baseline another run published its completion (a completion
           // and no run's mark): the store is that run's, complete. This run
@@ -1808,6 +1874,7 @@ export class SqliteGraphStore implements GraphStorage {
             )
             .run();
           return;
+          }
         }
         this.db
           .prepare(
@@ -2134,7 +2201,7 @@ const graphObjects = [
  */
 function countStatements(
   db: DatabaseSync,
-  written: (rows: number) => void,
+  written: (rows: number, meta: boolean) => void,
 ): DatabaseSync {
   const prepare = db.prepare.bind(db);
   const exec = db.exec.bind(db);
@@ -2147,6 +2214,8 @@ function countStatements(
       sql,
       ...rest,
     );
+    // C-62: a statement on graph_meta alone changes no graph rows.
+    const meta = /\bgraph_meta\b/.test(sql) && !/\bgraph_(?!meta\b)\w+/.test(sql);
     for (const method of ["run", "get", "all", "iterate"] as const) {
       const original = statement[method].bind(statement) as (
         ...args: unknown[]
@@ -2156,7 +2225,7 @@ function countStatements(
           ? (...args: unknown[]) => {
               count("store.sqlStatements");
               const result = original(...args) as { changes: number | bigint };
-              written(Number(result.changes));
+              written(Number(result.changes), meta);
               return result;
             }
           : (...args: unknown[]) => {
