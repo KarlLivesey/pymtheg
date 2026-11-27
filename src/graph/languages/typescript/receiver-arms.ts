@@ -533,7 +533,25 @@ export function receiverArms(
       // them fixed by the `extends` clause.
       const generic = !node.typeArguments && constructsGeneric(node);
       const callee = arms(node.expression);
-      if (!callee || callee.length > 1) return undefined;
+      if (!callee) return undefined;
+      // `new (pick ? A : B)()`: each class's instance, when each arm is a
+      // class with one construct signature and no type parameters (C-41
+      // review 4: the checker names the first class's member).
+      if (callee.length > 1) {
+        const instances: Arm[] = [];
+        for (const arm of callee) {
+          if (arm.array || arm.items || arm.literal || arm.generic)
+            return undefined;
+          const signatures = arm.type.getConstructSignatures();
+          if (
+            signatures.length !== 1 ||
+            signatures[0]!.getTypeParameters()?.length
+          )
+            return undefined;
+          instances.push({ type: signatures[0]!.getReturnType() });
+        }
+        return instances;
+      }
       if (generic && !argumentsUnreduced(node)) {
         const declared = constructedType(node);
         return declared
