@@ -110,6 +110,11 @@ test("C-43: an opted-in Rust sweep adds its row beside source only; partial and 
       table[source + 1].includes("counting only none-seen route answers"),
     table[source + 1],
   );
+  // Sol review of 3d7fe37e, item 8: only the Rust toolchain row has labels.
+  assert.deepEqual(
+    table.filter((line, i) => i !== source + 1 && line.includes("counting only none-seen")),
+    [],
+  );
   assert.match(runTables(modes), /## rust-toolchain/);
   const unmeasured = rustPins.map((repo) => ({ ...repo, toolchain: { state: "unavailable" } }));
   assert.match(scoreTable({ ...modes, "rust-toolchain": { ...modes["rust-toolchain"], repos: unmeasured } }, base),

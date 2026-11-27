@@ -45,7 +45,9 @@ function fakeToolchain(dir) {
     rustc: `if (a[0] === "--print") { console.log(${JSON.stringify(join(dir, "sysroot"))}); process.exit(0); }
 if (a[0] === "-vV") { console.log("rustc 1.98.1 (fake)\\nhost: x86_64-unknown-linux-gnu\\nrelease: 1.98.1"); process.exit(0); }
 process.exit(2);`,
-    cargo: `if (a[0] === "metadata") { console.log(JSON.stringify({ packages: [], workspace_members: [], resolve: { nodes: [] } })); process.exit(0); }
+    cargo: `if (a[0] === "-Zunstable-options" && a[1] === "config") { console.error("error: config value \`build.target\` is not set"); process.exit(101); }
+if (a[0] === "rustc") { console.log("debug_assertions"); process.exit(0); }
+if (a[0] === "metadata") { console.log(JSON.stringify({ packages: [], workspace_members: [], resolve: { nodes: [] } })); process.exit(0); }
 process.exit(2);`,
     "rust-analyzer": `if (a[0] === "--version") { console.log("rust-analyzer 1.98.1 (fake)"); process.exit(0); }
 if (a[0] === "scip") {

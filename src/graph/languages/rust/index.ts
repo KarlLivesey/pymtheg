@@ -414,6 +414,30 @@ function decideToolchain(
     }[]
   >();
   const selectedImportNames = new Map<string, string[][]>();
+  // Sol review of 3d7fe37e, item 7: selected `use` items by the item
+  // source-only resolved them to, with the name each binds.
+  type SelectedImport = {
+    name: string;
+    conditions: string[];
+    file: string;
+    scope: string;
+    /** A re-export (not private): it can be reached by path from elsewhere. */
+    reexport: boolean;
+  };
+  const selectedImportsByTarget = new Map<string, SelectedImport[]>();
+  // Opus review of 3d7fe37e: selected glob re-exports by the module they
+  // import (`#[cfg(feature = "fast")] pub use ga::*;`).
+  const selectedGlobsByModule = new Map<string, SelectedImport[]>();
+  /** The module path a glob names, from its scope and written path. */
+  const globModule = (scope: string, written: string) => {
+    let at = scope ? scope.split("::") : [];
+    for (const segment of written.replace(/::\*$/, "").split("::")) {
+      if (segment === "crate") at = [];
+      else if (segment === "super") at = at.slice(0, -1);
+      else if (segment !== "self" && segment) at = [...at, segment];
+    }
+    return at.join("::");
+  };
   updated.forEach((f, i) => {
     const list: {
       scope: string;
@@ -424,7 +448,8 @@ function decideToolchain(
     }[] = [];
     for (const [j, l] of (byPath.get(f.path)?.result.links ?? []).entries()) {
       if (l.kind !== "imports") continue;
-      const resolved = resolutions.get(facts[i]!.links[j]!.id)?.targetId;
+      const resolution = resolutions.get(facts[i]!.links[j]!.id);
+      const resolved = resolution?.targetId;
       const notTrait = !!resolved && symbolFact.get(resolved)?.kind !== "trait";
       const data = (l.data ?? {}) as Record<string, Json>;
       const glob = !!data.glob || l.targetName.endsWith("*");
@@ -439,11 +464,33 @@ function decideToolchain(
         conditions,
         notTrait: !glob && notTrait,
       });
+      const selected: SelectedImport = {
+        name,
+        conditions,
+        file: f.path,
+        scope: typeof data.scope === "string" ? data.scope : "",
+        reexport:
+          typeof data.visibility === "string" && data.visibility !== "private",
+      };
       if (conditions.length && !glob) {
         const named = selectedImportNames.get(name) ?? [];
         named.push(conditions);
         selectedImportNames.set(name, named);
       }
+      if (conditions.length && glob) {
+        const module = globModule(selected.scope, l.targetName);
+        const list = selectedGlobsByModule.get(module) ?? [];
+        list.push(selected);
+        selectedGlobsByModule.set(module, list);
+      } else if (conditions.length)
+        for (const target of [
+          ...(resolved ? [resolved] : []),
+          ...(resolution?.candidateIds ?? []),
+        ]) {
+          const list = selectedImportsByTarget.get(target) ?? [];
+          list.push(selected);
+          selectedImportsByTarget.set(target, list);
+        }
     }
     importsByFile.set(f.path, list);
   });
@@ -493,7 +540,7 @@ function decideToolchain(
   });
   const STANDARD = new Set(["std", "core", "alloc"]);
   type Entry =
-    | { k: "item"; id: string }
+    | { k: "item"; id: string; written?: string }
     | { k: "generated" }
     | { k: "field"; owner: string; name: string }
     | { k: "local"; defined: boolean }
@@ -511,6 +558,77 @@ function decideToolchain(
       (name) =>
         (symbolsByName.get(name) ?? []).some((id) => selectedItem(id, site)) ||
         (selectedImportNames.get(name) ?? []).some((cs) => unmet(cs, site)),
+    );
+  /**
+   * An item on the trace reached through a selected `use`: one that
+   * source-only resolved to that item and that binds the name written at
+   * the site (`crate::Engine` through `#[cfg(…)] pub use a::RawA as
+   * Engine;`). An unrelated selected import of the same name is not one.
+   */
+  // The module identity that declares an item (`ga::gf8` -> `ga`, `ga::impl
+  // E8::mk8` -> `ga`), and the module symbols by identity.
+  // A file's module path by its place under `src/` (`src/a/b.rs`,
+  // `src/a/b/mod.rs` -> `a::b`; `lib.rs` and `main.rs` are the root).
+  // Symbol identities are relative to their file.
+  const fileModule = (file: string) => {
+    const at = file.lastIndexOf("src/");
+    const parts = (at >= 0 ? file.slice(at + 4) : file)
+      .replace(/\.rs$/, "")
+      .split("/");
+    if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
+    return parts.join("::");
+  };
+  const moduleOfIdentity = (identity: string) => {
+    const at = identity.indexOf("impl ");
+    const head = at >= 0 ? identity.slice(0, at).replace(/::$/, "") : identity;
+    return at >= 0 ? head : head.split("::").slice(0, -1).join("::");
+  };
+  /**
+   * Whether a selected `use` can be on the site's way: a re-export (reached
+   * by path from anywhere), or an import in the site's own file and scope
+   * chain. A private import elsewhere (`#[cfg(test)] mod tests { use
+   * crate::Engine; }`) binds the name only where it is (Opus review of
+   * 3d7fe37e).
+   */
+  const reaches = (x: SelectedImport, file: string, scope: string) =>
+    x.reexport || (x.file === file && inScopeChain(x.scope, scope));
+  const importSelects = (
+    entries: readonly Entry[],
+    site: readonly string[],
+    file: string,
+    scope: string,
+  ) =>
+    entries.some((entry) => {
+      if (entry.k !== "item" || entry.written === undefined) return false;
+      if (
+        (selectedImportsByTarget.get(entry.id) ?? []).some(
+          (x) =>
+            x.name === entry.written &&
+            unmet(x.conditions, site) &&
+            reaches(x, file, scope),
+        )
+      )
+        return true;
+      // A selected glob re-export of the module that declares the item.
+      const fact = symbolFact.get(entry.id);
+      if (!fact || entry.written !== fact.name) return false;
+      const inline = moduleOfIdentity(fact.identity);
+      const module = [fileModule(fact.file), inline].filter(Boolean).join("::");
+      return (selectedGlobsByModule.get(module) ?? []).some(
+        (x) => unmet(x.conditions, site) && reaches(x, file, scope),
+      );
+    });
+  /** Items under an attribute macro source-only cannot see through, by file. */
+  const opaqueItems = new Map<string, { start: number; end: number }[]>();
+  for (const fact of symbolFact.values())
+    if (fact.opaque) {
+      const list = opaqueItems.get(fact.file) ?? [];
+      list.push({ start: fact.start, end: fact.end });
+      opaqueItems.set(fact.file, list);
+    }
+  const insideOpaque = (file: string, range: { start: number; end: number }) =>
+    (opaqueItems.get(file) ?? []).some(
+      (item) => item.start <= range.start && range.end <= item.end,
     );
   /** Design B: why a trace leaves the answer undecided, or null. */
   const traceVerdict = (
@@ -646,11 +764,8 @@ function decideToolchain(
           )
             return "selected-binding";
       }
-      for (const segment of segments.slice(1))
-        if (
-          (selectedImportNames.get(segment) ?? []).some((cs) => unmet(cs, site))
-        )
-          return "selected-binding";
+      if (importSelects(trace.entries ?? [], site, file, scope))
+        return "selected-binding";
       if (candidates.some((c) => c !== target && selectedItem(c, site)))
         return "selected-binding";
     } else {
@@ -668,31 +783,18 @@ function decideToolchain(
       if ((members.get(name) ?? []).some((cs) => unmet(cs, site)))
         return "selected-receiver";
       const scope = typeof rest.scope === "string" ? rest.scope : "";
-      const traceNames = new Set(
-        entries.flatMap((entry) =>
-          entry.k === "item" && symbolFact.has(entry.id)
-            ? [symbolFact.get(entry.id)!.name]
-            : [],
-        ),
-      );
       for (const use of importsByFile.get(file) ?? [])
         if (
           inScopeChain(use.scope, scope) &&
           unmet(use.conditions, site) &&
-          // One that may bring a trait. (One that binds a name on the
-          // receiver's trace is covered below, wherever it is.)
+          // One that may bring a trait.
           !use.notTrait
         )
           return "selected-receiver";
-      // A name on the trace that a selected `use` binds anywhere in the
-      // package, as for a path's later segments: `crate::Engine::new().run()`
-      // through `#[cfg(feature = "fast")] pub(crate) use fe::Engine;` in
-      // another file (manager's review of 90c66e77, item 5).
-      for (const traced of traceNames)
-        if (
-          (selectedImportNames.get(traced) ?? []).some((cs) => unmet(cs, site))
-        )
-          return "selected-receiver";
+      // An item on the trace reached through a selected `use`, wherever it
+      // is (`crate::Engine::new().run()`; manager's review of 90c66e77,
+      // item 5; Sol review of 3d7fe37e, item 7).
+      if (importSelects(entries, site, file, scope)) return "selected-receiver";
       for (const entry of entries) {
         if (entry.k !== "item") continue;
         const fact = symbolFact.get(entry.id);
@@ -728,6 +830,17 @@ function decideToolchain(
         importNamespaces(target, lastSegment(l.targetName))
       )
         return kept("withheld:import-namespaces");
+      // Sol review of 3d7fe37e, item 2: a site inside an item under an
+      // attribute macro the route cannot see through (`#[asm_cfg(…)]`
+      // replaces cortex-m's body on the host). rust-analyzer reports the
+      // written tokens, which is no evidence that they survive the
+      // expansion: withheld.
+      // The attribute's own name is resolved before any expansion.
+      if (
+        rest.libraryAttributeStart === undefined &&
+        insideOpaque(f.path, l.range)
+      )
+        return kept("withheld:opaque-expansion");
       const reasons = uncertaintyReasons(rest.uncertainty);
       // The selection label (no gate): what build conditions the trace met.
       const selection = beyondTest(rest.conditions as Json[] | undefined)

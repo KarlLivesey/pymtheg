@@ -47,7 +47,8 @@ export function scoreTable(modes, base, own = false) {
     // D17 clarified: with a toolchain route, Level 2 counting only the
     // route-decided links labelled none-seen (exports that count the label).
     const noneSeen = { ...now, level2: now.level2 - (now.seen ?? 0) };
-    const labelCell = now.seen !== undefined && mode !== "Source only" && mode !== "Bare"
+    // Only the Rust toolchain row has labels (Sol review of 3d7fe37e, item 8).
+    const labelCell = now.seen !== undefined && module === "rust" && mode === "Opt-in offline toolchain"
       ? `<br>${number(noneSeen.level2)} (${rate(noneSeen)}) counting only none-seen route answers` : "";
     return `| ${languageNames[module]} | ${mode} | ${number(now.links)} | ${number(now.level2)} (${rate(now)})${split}${labelCell}${mergedCell}${moduleCell} | ${number(then.level2)} / ${number(then.links)} (${rate(then)}) | ${gapCell} |`;
   };

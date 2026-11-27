@@ -643,7 +643,13 @@ export async function executeGraph(
               ...metadata,
               fingerprint: currentFingerprint(),
               ...(toolchainOn
-                ? { toolchain: toolchainState(toolchains, indexed.toolchains) }
+                ? {
+                    toolchain: toolchainState(
+                      toolchains,
+                      indexed.toolchains,
+                      currentStore.toolchainLinkCounts("rust"),
+                    ),
+                  }
                 : {}),
             },
             dataVersion,
@@ -794,7 +800,11 @@ export async function executeGraph(
       }
       if (toolchainOn)
         response.toolchain = report
-          ? toolchainState(toolchains, report.toolchains)
+          ? toolchainState(
+              toolchains,
+              report.toolchains,
+              store?.toolchainLinkCounts("rust"),
+            )
           : ((finalState as { toolchain?: ToolchainState } | null)
               ?.toolchain ?? {
               setting: toolchains,
