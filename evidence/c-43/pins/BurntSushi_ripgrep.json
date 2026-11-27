@@ -21,26 +21,27 @@
  },
  "route": {
   "links": 39819,
-  "level2": 30556,
-  "level2NoneSeen": 27808,
+  "level2": 30418,
+  "level2NoneSeen": 27943,
   "assumed": 1,
   "proven": 26306,
-  "toolchainDecided": 4249,
-  "toolchainSeen": 2748,
+  "toolchainDecided": 4111,
+  "toolchainSeen": 2475,
   "libraryModuleLinks": 0,
-  "level2Percent": 76.74,
-  "level2NoneSeenPercent": 69.84,
-  "withModuleLinksPercent": 76.74,
-  "toolchainDecidedPercent": 10.67
+  "level2Percent": 76.39,
+  "level2NoneSeenPercent": 70.18,
+  "withModuleLinksPercent": 76.39,
+  "toolchainDecidedPercent": 10.32
  },
  "decided": {
-  "definite:definite": 9947,
-  "definite:unresolved": 4244,
-  "label:seen": 2748,
-  "label:none-seen": 1501,
+  "definite:definite": 9894,
+  "definite:unresolved": 4106,
+  "label:seen": 2475,
+  "label:none-seen": 1636,
   "kept:source-only-differs": 2,
   "withheld:import-namespaces": 3,
-  "definite:candidates": 5
+  "definite:candidates": 5,
+  "withheld:opaque-expansion": 191
  },
  "join": {
   "none:kind-not-joined": 4371,
@@ -58,7 +59,7 @@
   "answer:trait-associated": 135
  },
  "agreement": {
-  "confirmed": 9947,
+  "confirmed": 9894,
   "differs": 2,
   "percent": 99.98
  },
@@ -91,35 +92,35 @@
   "linksAfter": 39819,
   "lost": 0,
   "changedLevel2": 0,
-  "outcomes": 5,
+  "outcomes": 196,
   "outcomeDataDiffers": 0,
   "routeOffDiffers": 0
  },
  "design": {
-  "decided": 4249,
+  "decided": 4111,
   "path": {
-   "decided": 712,
+   "decided": 699,
    "kept": 154
   },
   "receiver": {
-   "decided": 3537,
-   "keptNames": 1667,
-   "keptTraceable": 1298
+   "decided": 3412,
+   "keptNames": 1632,
+   "keptTraceable": 1267
   }
  },
  "analyzerRun": {
-  "wallS": 28.6,
-  "cpuS": 53.9,
-  "peakMiB": 1204
+  "wallS": 25,
+  "cpuS": 48.9,
+  "peakMiB": 1203
  },
  "index": {
   "sourceOnly": {
-   "wallS": 30.8,
-   "cpuS": 42.3
+   "wallS": 28.9,
+   "cpuS": 40.9
   },
   "route": {
-   "wallS": 83.8,
-   "cpuS": 47.7
+   "wallS": 76.1,
+   "cpuS": 46.8
   }
  },
  "errors": {
@@ -131,7 +132,7 @@
   "buckets": {
    "no identity: library item": 6027,
    "no identity: local binding": 949,
-   "credited": 4249,
+   "credited": 4111,
    "gate: trait-method declaration": 625,
    "no identity: generated item": 125,
    "gate: kind/namespace": 9,
@@ -139,7 +140,8 @@
    "no answer: no-name-site": 60,
    "gate: known error classes": 8,
    "gate: an import of a name bound in several namespaces": 3,
-   "no answer: file-not-indexed": 62
+   "no answer: file-not-indexed": 62,
+   "other: withheld:opaque-expansion": 138
   },
   "libraryPassingCfg": 5786,
   "notIndexed": {

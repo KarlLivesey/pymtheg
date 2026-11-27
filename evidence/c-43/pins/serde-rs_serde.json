@@ -21,24 +21,25 @@
  },
  "route": {
   "links": 30714,
-  "level2": 15411,
-  "level2NoneSeen": 8484,
+  "level2": 13990,
+  "level2NoneSeen": 8500,
   "assumed": 0,
   "proven": 8297,
-  "toolchainDecided": 7114,
-  "toolchainSeen": 6927,
+  "toolchainDecided": 5693,
+  "toolchainSeen": 5490,
   "libraryModuleLinks": 0,
-  "level2Percent": 50.18,
-  "level2NoneSeenPercent": 27.62,
-  "withModuleLinksPercent": 50.18,
-  "toolchainDecidedPercent": 23.16
+  "level2Percent": 45.55,
+  "level2NoneSeenPercent": 27.67,
+  "withModuleLinksPercent": 45.55,
+  "toolchainDecidedPercent": 18.54
  },
  "decided": {
-  "definite:definite": 593,
-  "definite:unresolved": 7114,
-  "label:seen": 6927,
-  "label:none-seen": 187,
-  "withheld:import-namespaces": 1
+  "definite:definite": 591,
+  "definite:unresolved": 5693,
+  "label:seen": 5490,
+  "withheld:opaque-expansion": 1423,
+  "withheld:import-namespaces": 1,
+  "label:none-seen": 203
  },
  "join": {
   "filter:import-names-module": 72,
@@ -58,7 +59,7 @@
   "none:file-not-indexed": 398
  },
  "agreement": {
-  "confirmed": 593,
+  "confirmed": 591,
   "differs": 0,
   "percent": 100
  },
@@ -68,35 +69,35 @@
   "linksAfter": 30714,
   "lost": 0,
   "changedLevel2": 0,
-  "outcomes": 1,
+  "outcomes": 1424,
   "outcomeDataDiffers": 0,
   "routeOffDiffers": 0
  },
  "design": {
-  "decided": 7114,
+  "decided": 5693,
   "path": {
-   "decided": 6326,
-   "kept": 265
+   "decided": 5005,
+   "kept": 255
   },
   "receiver": {
-   "decided": 788,
-   "keptNames": 559,
-   "keptTraceable": 393
+   "decided": 688,
+   "keptNames": 487,
+   "keptTraceable": 321
   }
  },
  "analyzerRun": {
-  "wallS": 31.7,
-  "cpuS": 54,
-  "peakMiB": 1147
+  "wallS": 29.4,
+  "cpuS": 51.1,
+  "peakMiB": 1146
  },
  "index": {
   "sourceOnly": {
-   "wallS": 39.7,
-   "cpuS": 53.3
+   "wallS": 38.8,
+   "cpuS": 52.5
   },
   "route": {
-   "wallS": 118.5,
-   "cpuS": 58.6
+   "wallS": 106.4,
+   "cpuS": 54.6
   }
  },
  "errors": {
@@ -110,9 +111,10 @@
    "no identity: library item": 10225,
    "no answer: no-occurrence-at-site": 53,
    "no answer: kind-not-joined": 34,
-   "credited": 7114,
+   "credited": 5693,
    "no answer: no-name-site": 66,
    "no identity: generated item": 637,
+   "other: withheld:opaque-expansion": 1421,
    "no identity: local binding": 2845,
    "gate: trait-method declaration": 908,
    "gate: an import of a name bound in several namespaces": 1,

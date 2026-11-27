@@ -21,23 +21,24 @@
  },
  "route": {
   "links": 60489,
-  "level2": 39025,
-  "level2NoneSeen": 24116,
+  "level2": 38598,
+  "level2NoneSeen": 28165,
   "assumed": 41,
   "proven": 20433,
-  "toolchainDecided": 18551,
-  "toolchainSeen": 14909,
+  "toolchainDecided": 18124,
+  "toolchainSeen": 10433,
   "libraryModuleLinks": 0,
-  "level2Percent": 64.52,
-  "level2NoneSeenPercent": 39.87,
-  "withModuleLinksPercent": 64.52,
-  "toolchainDecidedPercent": 30.67
+  "level2Percent": 63.81,
+  "level2NoneSeenPercent": 46.56,
+  "withModuleLinksPercent": 63.81,
+  "toolchainDecidedPercent": 29.96
  },
  "decided": {
-  "definite:unresolved": 18254,
-  "label:seen": 14909,
-  "definite:definite": 5008,
-  "label:none-seen": 3642,
+  "definite:unresolved": 17827,
+  "label:seen": 10433,
+  "withheld:opaque-expansion": 474,
+  "definite:definite": 4961,
+  "label:none-seen": 7691,
   "definite:candidates": 297,
   "withheld:import-namespaces": 28,
   "kept:source-only-differs": 5
@@ -59,7 +60,7 @@
   "filter:extern-crate": 2
  },
  "agreement": {
-  "confirmed": 5008,
+  "confirmed": 4961,
   "differs": 5,
   "percent": 99.9
  },
@@ -125,35 +126,35 @@
   "linksAfter": 60489,
   "lost": 0,
   "changedLevel2": 0,
-  "outcomes": 33,
+  "outcomes": 507,
   "outcomeDataDiffers": 0,
   "routeOffDiffers": 0
  },
  "design": {
-  "decided": 18551,
+  "decided": 18124,
   "path": {
-   "decided": 7456,
-   "kept": 907
+   "decided": 7329,
+   "kept": 869
   },
   "receiver": {
-   "decided": 11095,
-   "keptNames": 2836,
-   "keptTraceable": 2061
+   "decided": 10795,
+   "keptNames": 2715,
+   "keptTraceable": 1951
   }
  },
  "analyzerRun": {
-  "wallS": 46.5,
-  "cpuS": 81.7,
-  "peakMiB": 1671
+  "wallS": 51.6,
+  "cpuS": 89,
+  "peakMiB": 1670
  },
  "index": {
   "sourceOnly": {
-   "wallS": 47.9,
-   "cpuS": 62.4
+   "wallS": 47.5,
+   "cpuS": 63.8
   },
   "route": {
-   "wallS": 131.7,
-   "cpuS": 69.8
+   "wallS": 145.9,
+   "cpuS": 73
   }
  },
  "errors": {
@@ -163,7 +164,8 @@
  "funnel": {
   "open": 39979,
   "buckets": {
-   "credited": 18551,
+   "credited": 18124,
+   "other: withheld:opaque-expansion": 427,
    "no identity: library item": 12185,
    "no identity: local binding": 2165,
    "gate: known error classes": 454,
