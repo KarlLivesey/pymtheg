@@ -831,7 +831,7 @@ test("PR 67 review 6: a bundler config that takes its entry from a shared config
       // Its own entry after the spread: readable.
       ...pack(
         "own",
-        'import baseConfig from "../../tsup.base";\nexport default { ...baseConfig, entry: ["src/main.ts"] };',
+        'import baseConfig from "../../tsup.base";\nexport default { ...baseConfig, entry: { index: "src/main.ts" } };',
       ),
       "app.ts": [
         'import { called } from "called";',
