@@ -1067,8 +1067,8 @@ test("PR 67 review 6 (Sol): API Extractor's scoped package token, inheritance fr
           scripts: { build: "tsc && api-extractor run" },
         }),
         "packages/g/config/api-extractor.json":
-          '{ "extends": "./shared/settings.json" }',
-        "packages/g/config/shared/settings.json": JSON.stringify({
+          '{ "extends": "./shared/api-extractor-base.json" }',
+        "packages/g/config/shared/api-extractor-base.json": JSON.stringify({
           mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
           dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/g.d.ts" },
         }),
@@ -1080,10 +1080,10 @@ test("PR 67 review 6 (Sol): API Extractor's scoped package token, inheritance fr
           scripts: { build: "tsc && api-extractor run" },
         }),
         "packages/h/config/api-extractor.json": JSON.stringify({
-          extends: "./shared/settings.json",
+          extends: "./shared/api-extractor-base.json",
           dtsRollup: { untrimmedFilePath: "<projectFolder>/dist/h.d.ts" },
         }),
-        "packages/h/config/shared/settings.json": JSON.stringify({
+        "packages/h/config/shared/api-extractor-base.json": JSON.stringify({
           mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
           dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/old.d.ts" },
         }),
