@@ -1076,13 +1076,17 @@ from `PATH`; every process is pinned (`RUSTUP_TOOLCHAIN`) to the toolchain
 when it is not under rustup's `toolchains/` folder (a linked or standalone
 toolchain), so a toolchain file in the project cannot choose another; that
 toolchain needs `rust-src`. Policy: offline (`CARGO_NET_OFFLINE`); one
-configuration (the host target, or the one target `[build] target` names in
-the project's or the user's Cargo configuration; default features, all
+configuration (the host target, or the one build target Cargo reports from
+its configuration, `cargo config get build.target`; default features, all
 targets, `cfg(test)` on, build scripts and proc macros on), recorded on every
-link it decides; rust-analyzer runs on a copy of the project (directories and
-regular files only, without `target/`, `.git`, `node_modules`, `.pymtheg`,
-links out of the project, FIFOs, devices or unreadable files; the snapshot's
-Rust files written over it) with a throwaway target directory and a
+link it decides with the cfg flags the Cargo configuration's rustflags add as
+Cargo applies them (its `cargo rustc --print cfg`, less the same print with
+every rustflags source overridden); the toolchain runs in a copy with
+writable directories, regular files and symlinks confined to the copy
+(without `target/`, `.git`, `node_modules`, `.pymtheg`, FIFOs, devices or
+unreadable files; the snapshot's Rust files and captured Cargo files written
+over it, so an edit during a run never reaches it; every relative path
+dependency outside the checkout, transitively, linked beside it) with a throwaway target directory and a
 crate-cache overlay, all outside the project and removed afterwards (a run
 folder left by a killed run is removed by the next run, which can tell it is
 no longer live from a lock the operating system releases); the crate archives
@@ -1090,9 +1094,7 @@ and git databases are symbolic links to the user's own folders, which offline
 cargo only reads; the user's `PATH` follows the toolchain's, since build
 scripts link and may call `cc` or `pkg-config`. A build script that probes
 the system (libraries, `pkg-config`, tools on `PATH`) is not in the key: a
-change there is not noticed while an index is in use. The recorded
-configuration names the `--cfg` flags of `[build]` and `[target.<triple>]`
-rustflags in the Cargo configuration (not of `[target.'cfg(…)']` sections). Running it runs the
+change there is not noticed while an index is in use. A relative `#[path]` or `include!` that reaches outside the checkout does not resolve from the run's copy; its links get no answer. Running it runs the
 project's build scripts and proc macros, as building it would; there is no
 sandbox. Each subprocess is bounded, not the run as a whole: `cargo metadata`
 ten minutes (past it the index is `partial`), `cargo tree` ten minutes
@@ -1104,19 +1106,30 @@ cancellable: in the CLI the index's signal kills the process groups; over MCP
 a cancel asks the job to abort and then terminates its worker, and the server
 kills every process group the job recorded, on cancel and when it exits. A
 CLI killed with SIGKILL runs no code, so its toolchain processes are left to
-end on their own. Any failure of the route other than cancellation reports
-`unavailable` with its reason and leaves the source-only rows as they are.
-A partial index is never cached. The index is cached in the user's
-cache folder (outside the checkout, as for the Go route), keyed by the tool versions, the configuration, every
+end on their own. An incomplete index reports `partial`. Other route
+failures report `unavailable` with a reason. Both states leave source-only
+rows in place. A partial index is never cached. The index is cached in the user's
+cache folder (outside the checkout, as for the Go route), keyed by the rust-analyzer path and version, the full `rustc -vV` and `cargo
+-vV` output, the configuration, every
 captured manifest, lockfile and Cargo configuration, every captured Rust file,
 every other project file's path, size and time, which lockfile crates are
 in the crate cache, and every file of each `path` dependency outside the
-checkout (path, size and time; Rust and Cargo files by content). Answers are taken under C-19's strict join: the occurrence
+checkout (path, size and time; Rust and Cargo files by content); the route
+records the target and default-feature build, and changes to inputs
+represented by the cache key cause a new run. The key a query compares also
+follows what the recorded run resolved: every package folder Cargo reported
+outside the checkout and the crate cache (a `[patch]`, a `paths` override, a
+vendor directory) and every `rerun-if-changed` input a build script
+declared, as they are now. Answers are taken under C-19's strict join: the occurrence
 at the link's own name site, the one symbol there, a kind that fits the link,
 no module answer for a `use`, no `extern crate` or crate root, no symbol
 defined more than once, no non-macro item of a proc-macro crate from another
 package, no local binding, no trait-method declaration (dispatch stays open or
-a candidate set). **Links are per configuration** (D17 as clarified, decided
+a candidate set), no answer under a `name version` that two packages share
+(a checkout package and a vendored one: SCIP names both alike;
+`none:ambiguous-package`), and no answer inside an item under an attribute
+macro the route cannot see through (its expansion may not keep the written
+code; `withheld:opaque-expansion`). **Links are per configuration** (D17 as clarified, decided
 by the manager): with the Rust toolchain route on, links are those of the
 default-feature build for the recorded target. A link the route decides is
 right for the configuration it records and makes no claim about any other

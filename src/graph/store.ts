@@ -1693,6 +1693,37 @@ export class SqliteGraphStore implements GraphStorage {
       library: count("graph_links", "WHERE resolution='library'"),
     }));
   }
+  /**
+   * C-43 (Sol review of 3d7fe37e, item 8): the toolchain answers the stored
+   * links hold, so counts describe what was applied, never what was offered
+   * and then withdrawn: upgrades by selection label, and confirmations.
+   */
+  toolchainLinkCounts(module: string): {
+    upgradedSeen: number;
+    upgradedNoneSeen: number;
+    confirmed: number;
+  } {
+    const out = { upgradedSeen: 0, upgradedNoneSeen: 0, confirmed: 0 };
+    for (const link of this.moduleLinks(module)) {
+      const record = (
+        link.data as
+          | {
+              toolchain?: {
+                origin?: string;
+                from?: string;
+                selection?: string;
+              };
+            }
+          | null
+          | undefined
+      )?.toolchain;
+      if (record?.origin !== "toolchain") continue;
+      if (record.from === "definite") out.confirmed++;
+      else if (record.selection === "seen") out.upgradedSeen++;
+      else out.upgradedNoneSeen++;
+    }
+    return out;
+  }
   getSymbol(id: string): GraphSymbol | undefined {
     const row = this.db
       .prepare("SELECT body FROM graph_symbols WHERE id=?")
