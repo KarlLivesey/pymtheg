@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // C-57: a module file chosen by `cfg_attr(…, path = "…")` is the module only
 // under its predicate. Everything declared in it is conditional the same
-// way: a name or macro two mutually exclusive files define is never one
-// definite target, no offset in one file decides against another, an edit
-// equals a cold index, and a failure is cited only from a file that can
-// apply where the access is. Each case failed on main (b6fd7c91).
+// way: a name or macro two mutually exclusive files define is one definite
+// target only where the site's own conditions exclude the other file, no
+// offset in one file decides against another, an edit equals a cold index,
+// and a failure is cited only from a file that can apply where the access
+// is. Cases 1–4 failed on main (b6fd7c91); case 5 passes on main and fails
+// here without the place rule.
 import "./isolated-config.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -109,6 +111,39 @@ test("C-57 (3): a comment that moves one alternative's macro past the other's of
     await writeFile(
       join(project, "src/fast.rs"),
       LONG_COMMENT + LONG_COMMENT + MACROS["src/fast.rs"],
+    );
+    await indexInto(project, join(dir, "warm.sqlite"));
+    await indexInto(project, join(dir, "cold.sqlite"));
+    assert.deepEqual(
+      compareRows(
+        storeRows(join(dir, "warm.sqlite")),
+        storeRows(join(dir, "cold.sqlite")),
+      ),
+      [],
+    );
+  });
+});
+
+// Opus review of eb77db7b: with overlapping selectors (linux before unix)
+// the files' entries are ordered by the body they come from, never by their
+// offsets; without that order an edit that moves one file's macro differs
+// from a cold index.
+test("C-57 (3b): with overlapping alternatives, an edit that moves one file's macro re-indexes to the cold index's rows", async () => {
+  await scratch(async (dir) => {
+    const project = join(dir, "p");
+    await write(project, {
+      "Cargo.toml": CARGO,
+      "src/lib.rs":
+        '#[macro_use]\n#[cfg_attr(target_os = "linux", path = "linux.rs")]\n#[cfg_attr(unix, path = "unix.rs")]\nmod choice;\n\npub fn call() -> u8 {\n    pick!()\n}\n#[cfg(unix)]\npub fn unix_call() -> u8 {\n    pick!()\n}\n',
+      "src/linux.rs": "macro_rules! pick {\n    () => {\n        7\n    };\n}\n",
+      "src/unix.rs": "macro_rules! pick {\n    () => {\n        9\n    };\n}\n",
+    });
+    await indexInto(project, join(dir, "warm.sqlite"));
+    await writeFile(
+      join(project, "src/unix.rs"),
+      LONG_COMMENT +
+        LONG_COMMENT +
+        "macro_rules! pick {\n    () => {\n        9\n    };\n}\n",
     );
     await indexInto(project, join(dir, "warm.sqlite"));
     await indexInto(project, join(dir, "cold.sqlite"));
