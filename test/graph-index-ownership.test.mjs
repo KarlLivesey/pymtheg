@@ -404,6 +404,129 @@ const undoCase = (language, how) =>
 for (const language of Object.keys(LANGUAGES)) undoCase(language, "command");
 undoCase("go", "session");
 
+// Sol review (C-62, the undo as a whole). Each language:
+// - a run that takes over a claim whose first rows never committed, and is
+//   then refused, undoes back to the state before that claim: A held after
+//   its claim; B takes it over and is held at its parse write; the file is
+//   restored; B resumes (refused, undone); A resumes and writes nothing;
+// - a first write that fails after a claim-only commit undoes the claim:
+//   every graph table refuses writes; an edit's index fails; the store's
+//   meta rows (its completion) are as before;
+// - an undone claim does not make an earlier run's publication look
+//   interleaved: A held before it publishes; a second edit; B claims and is
+//   held; the edit is reverted; B resumes (refused, undone); A publishes
+//   complete, and the store carries no interleaved mark.
+for (const language of Object.keys(LANGUAGES)) {
+  const L = LANGUAGES[language];
+  test(
+    `${language}: a takeover of an unwritten claim, refused, undoes back to before that claim`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        const rows = storeRows(graphAt(root));
+        const meta = metaRows(root);
+        const original = read(L.exported);
+        write(L.exported, L.removeExport(original));
+        const A = await stopped(root, "command", "after-claim");
+        const B = await stopped(root, "command", "after-parse");
+        write(L.exported, original);
+        overtaken(await B.resume(), "B");
+        assert.deepEqual(
+          metaRows(root).filter(([key]) => key !== "index-claims"),
+          meta.filter(([key]) => key !== "index-claims"),
+          "the meta rows as before A",
+        );
+        assert.deepEqual(graphTables(rows, storeRows(graphAt(root))), []);
+        overtaken(await A.resume(), "A");
+        assert.deepEqual(
+          metaRows(root).filter(([key]) => key !== "index-claims"),
+          meta.filter(([key]) => key !== "index-claims"),
+          "A wrote nothing",
+        );
+        await settled(base, root, "after A");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test(
+    `${language}: a first write that fails after the claim committed undoes the claim; the completion stays`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        const rows = storeRows(graphAt(root));
+        const meta = metaRows(root);
+        const db = new DatabaseSync(graphAt(root));
+        const tables = db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'graph_%' AND name <> 'graph_meta'",
+          )
+          .all()
+          .map((row) => row.name);
+        for (const table of tables)
+          for (const event of ["INSERT", "UPDATE", "DELETE"])
+            db.exec(
+              `CREATE TRIGGER c62_refuse_${table}_${event} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT,'refused'); END`,
+            );
+        db.close();
+        write(L.exported, L.edit(read(L.exported)));
+        const failed = spawnSync(
+          process.execPath,
+          [resolve("dist/cli/main.js"), "graph", "index", "--root", root, "--json"],
+          { encoding: "utf8", timeout: 180_000, killSignal: "SIGKILL" },
+        );
+        assert.notEqual(failed.status, 0, "the index failed");
+        assert.deepEqual(
+          metaRows(root).filter(([key]) => key !== "index-claims"),
+          meta.filter(([key]) => key !== "index-claims"),
+          "the meta rows, the completion included, as before",
+        );
+        assert.deepEqual(graphTables(rows, storeRows(graphAt(root))), []);
+        const unblock = new DatabaseSync(graphAt(root));
+        for (const table of tables)
+          for (const event of ["INSERT", "UPDATE", "DELETE"])
+            unblock.exec(`DROP TRIGGER c62_refuse_${table}_${event}`);
+        unblock.close();
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after the next index");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test(
+    `${language}: an undone claim leaves an earlier run's publication complete, not interleaved`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        write(L.exported, L.edit(read(L.exported)));
+        const first = read(L.exported);
+        const A = await stopped(root, "command", "before-publish");
+        write(L.exported, first + "\n// a second edit\n");
+        const B = await stopped(root, "command", "after-claim");
+        write(L.exported, first);
+        overtaken(await B.resume(), "B");
+        const a = await A.resume();
+        assert.equal(a.complete, true, JSON.stringify(a));
+        assert.equal(
+          metaRows(root).some(([key]) => key === "index-run"),
+          false,
+          "no interleaved mark",
+        );
+        assert.equal(cli(root, "status").sync.complete, true);
+        await settled(base, root, "after A");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+}
+
 // Something else commits after A's claim: no undo. A no-op commit by
 // another connection leaves the store reporting incomplete, which one more
 // index repairs; a newer run that claims leaves its own store untouched.

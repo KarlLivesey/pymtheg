@@ -81,7 +81,11 @@ function rows(root) {
         // so a repaired store has one more than a clean one; it is not
         // graph content.
         .filter(
-          (row) => !(name === "graph_meta" && row.key === "index-generation"),
+          (row) =>
+            !(
+              name === "graph_meta" &&
+              (row.key === "index-generation" || row.key === "index-claims")
+            ),
         )
         .map((row) => JSON.stringify(Object.values(row)))
         .sort();
