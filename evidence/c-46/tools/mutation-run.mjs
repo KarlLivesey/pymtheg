@@ -10,7 +10,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const list = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const STAGE1 = ["test/graph-typescript-build-output.test.mjs"];
+const STAGE1 = [
+  "test/graph-typescript-entry-convention.test.mjs",
+  "test/graph-typescript-build-output.test.mjs",
+];
 const STAGE2 = [
   "test/graph-typescript-installed.test.mjs",
   "test/graph-typescript-resolution.test.mjs",

@@ -9,13 +9,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 const TEST = "test/graph-typescript-build-output.test.mjs";
 const MUTATIONS = [
   {
-    name: "/// <reference> targets are not edges (review 5)",
+    name: "a routed-only file that declares beyond itself does not send every file through (review 6)",
     file: "src/graph/languages/typescript/index.ts",
-    edits: [
-      ["    for (const reference of file.referencedFiles)\n      edge(", "    for (const reference of [] as ts.FileReference[])\n      edge("],
-      ["    for (const reference of file.typeReferenceDirectives) {", "    for (const reference of [] as ts.FileReference[]) {"],
-      ["    for (const reference of file.libReferenceDirectives)\n      edge(", "    for (const reference of [] as ts.FileReference[])\n      edge("],
-    ],
+    edits: [["              (file) => !withoutWorkspace.files.has(file),", "              (file) => false && !withoutWorkspace.files.has(file),"]],
+    pattern: "by /// <reference>",
+  },
+  {
+    name: "a /// <reference path> is not an importer edge",
+    file: "src/graph/languages/typescript/index.ts",
+    edits: [["    for (const reference of file.referencedFiles)\n      edge(", "    for (const reference of [] as ts.FileReference[])\n      edge("]],
     pattern: "by /// <reference>",
   },
   {
