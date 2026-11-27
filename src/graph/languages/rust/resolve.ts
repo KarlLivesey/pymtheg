@@ -1119,7 +1119,15 @@ export function resolveRust(
   const modulePlaces = new Map<string, Place[]>();
   const moduleIncomplete = new Set<string>();
   const moduleConditions = new Map<string, string[]>();
-  const conditionsFor = (s: GraphSymbol | GraphLink): string[] => {
+  /**
+   * `root`, when given, is the crate the lookup runs in: a guessed module
+   * placement of the same file in another crate (a `#[path]` hint from a
+   * fuzz or test crate) does not make the item uncertain in this one.
+   */
+  const conditionsFor = (
+    s: GraphSymbol | GraphLink,
+    root?: string,
+  ): string[] => {
     let conditions =
       moduleConditions.get(s.id) ?? ((data(s).conditions ?? []) as string[]);
     if (attributeContextReady)
@@ -1139,10 +1147,14 @@ export function resolveRust(
       conditions = [...conditions, str(data(s).macroPathCondition)];
     // One presence condition covers every semantic route, including textual
     // macro transfer and crate-root macro exports from guessed module files.
+    // A marker an earlier pass stored was judged over every crate's places;
+    // for one crate's lookup it is judged again over that crate's.
+    if (attributeContextReady && root)
+      conditions = conditions.filter((c) => c !== "?module-layout");
     if (
       attributeContextReady &&
       !conditions.includes("?module-layout") &&
-      ownerPlace(s.file, str(data(s).scope)).some(
+      layoutPlaces(ownerPlace(s.file, str(data(s).scope)), root).some(
         (loc) => loc.directoryUnverified,
       )
     )
@@ -1521,6 +1533,11 @@ export function resolveRust(
     }
     ownerCache.set(k, result);
     return result;
+  };
+  /** The places in `root`'s crate, or all of them when it has none. */
+  const layoutPlaces = (places: Place[], root?: string): Place[] => {
+    const own = root ? places.filter((loc) => loc.crate.root === root) : [];
+    return own.length ? own : places;
   };
   /**
    * C-57: the places of a file where a site under `conditions` can exist.
@@ -2414,11 +2431,14 @@ export function resolveRust(
               ...(accessFrom?.crate.root === loc.crate.root
                 ? (accessFrom.conditions ?? [])
                 : []),
-              ...conditionsFor(s),
+              ...conditionsFor(s, loc.crate.root),
             ],
           };
           const alternatives = listed.filter((x) =>
-            possible([...(branch.conditions ?? []), ...conditionsFor(x)]),
+            possible([
+              ...(branch.conditions ?? []),
+              ...conditionsFor(x, loc.crate.root),
+            ]),
           );
           const ss = alternatives.filter((x) => accepts(x, ns));
           const found = conditional(
@@ -2438,7 +2458,9 @@ export function resolveRust(
     const cs = items
       .filter((s) => !itemPresence(s).length)
       .map((s) =>
-        conditionsFor(s).filter((c) => !implies(loc.conditions ?? [], c)),
+        conditionsFor(s, loc.crate.root).filter(
+          (c) => !implies(loc.conditions ?? [], c),
+        ),
       );
     return (
       cs.some((c) => !c.length) ||
@@ -2520,7 +2542,7 @@ export function resolveRust(
             macroIdentityAccepts(s, headNs) &&
             possible([
               ...(loc.conditions ?? []),
-              ...conditionsFor(s),
+              ...conditionsFor(s, loc.crate.root),
               ...(s.file === loc.file ? [] : placementOf(s.file)),
             ]) &&
             (!accessFrom ||
@@ -2539,7 +2561,10 @@ export function resolveRust(
       for (;;) {
         const outerUses = importsByScope.get(`${loc.file}|${outer}`);
         const mayApply = (item: GraphLink | GraphSymbol) =>
-          possible([...(loc.conditions ?? []), ...conditionsFor(item)]);
+          possible([
+            ...(loc.conditions ?? []),
+            ...conditionsFor(item, loc.crate.root),
+          ]);
         if (outerUses?.globs.some(mayApply)) return true;
         if (outer !== local) {
           const q = qualified(loc, outer);
@@ -2621,7 +2646,10 @@ export function resolveRust(
           !!loc.noImplicitPrelude,
           allowGlobs,
           [
-            ...new Set([...(loc.conditions ?? []), ...conditionsFor(binding)]),
+            ...new Set([
+              ...(loc.conditions ?? []),
+              ...conditionsFor(binding, loc.crate.root),
+            ]),
           ].sort(),
         ]);
         const proofKey =
@@ -2771,7 +2799,10 @@ export function resolveRust(
           {
             ...loc,
             ...(libraryLookup ? { libraryModuleMember: false } : {}),
-            conditions: [...(loc.conditions ?? []), ...conditionsFor(l)],
+            conditions: [
+              ...(loc.conditions ?? []),
+              ...conditionsFor(l, loc.crate.root),
+            ],
           },
           str(data(l).scope),
           namespace,
@@ -3300,6 +3331,9 @@ export function resolveRust(
       accessFrom?.scope,
       accessFrom?.viaGlobs?.map((via) => `${via.crate.root}|${via.scope}`),
       loc.conditions,
+      // C-57: a module's files are filtered by their placement guards
+      // against the access's own conditions, so they are part of the key.
+      accessFrom?.conditions,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;
@@ -4154,7 +4188,9 @@ export function resolveRust(
           data(l).externCrate &&
           l.targetName === alias &&
           data(l).alias === alias &&
-          conditionsFor(l).every((c) => implies(loc.conditions ?? [], c)),
+          conditionsFor(l, loc.crate.root).every((c) =>
+            implies(loc.conditions ?? [], c),
+          ),
       );
     return true;
   }
@@ -4166,7 +4202,10 @@ export function resolveRust(
     if (!site) return false;
     loc = {
       ...loc,
-      conditions: [...(loc.conditions ?? []), ...conditionsFor(site)],
+      conditions: [
+        ...(loc.conditions ?? []),
+        ...conditionsFor(site, loc.crate.root),
+      ],
     };
     if (entry.name.includes("::"))
       return ecosystemPath(entry.name, loc, entry.scope);
@@ -4178,7 +4217,10 @@ export function resolveRust(
       const direct = (uses?.explicit.get(entry.name) ?? []).filter(
         (l) =>
           !data(l).externCrate &&
-          possible([...(loc.conditions ?? []), ...conditionsFor(l)]),
+          possible([
+            ...(loc.conditions ?? []),
+            ...conditionsFor(l, loc.crate.root),
+          ]),
       );
       if (direct.length)
         return (
@@ -4190,7 +4232,10 @@ export function resolveRust(
                 l.targetName,
                 {
                   ...loc,
-                  conditions: [...(loc.conditions ?? []), ...conditionsFor(l)],
+                  conditions: [
+                    ...(loc.conditions ?? []),
+                    ...conditionsFor(l, loc.crate.root),
+                  ],
                 },
                 scope,
               ),
@@ -4354,14 +4399,19 @@ export function resolveRust(
       !data(s).macroRules ||
       itemPresence(s).length ||
       !profileOf(s)?.readable ||
-      conditionsFor(s).some((c) => !implies(loc.conditions ?? [], c))
+      conditionsFor(s, loc.crate.root).some(
+        (c) => !implies(loc.conditions ?? [], c),
+      )
     )
       return null;
     return s;
   }
   const siteLoc = (site: GraphLink, loc: Place): Place => ({
     ...loc,
-    conditions: [...(loc.conditions ?? []), ...conditionsFor(site)],
+    conditions: [
+      ...(loc.conditions ?? []),
+      ...conditionsFor(site, loc.crate.root),
+    ],
   });
   /** A statement-position invocation cannot add items or `let` bindings. */
   function projectNeutral(
@@ -4494,7 +4544,12 @@ export function resolveRust(
     loc: Place,
     local: string,
   ): boolean {
-    if (!possible([...(loc.conditions ?? []), ...conditionsFor(l)]))
+    if (
+      !possible([
+        ...(loc.conditions ?? []),
+        ...conditionsFor(l, loc.crate.root),
+      ])
+    )
       return true;
     const target = compact(l.targetName).replace(/^::/, "");
     if (data(l).externCrate) return false;
