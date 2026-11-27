@@ -96,6 +96,40 @@ const ELEMENT_CALLBACKS = new Set([
 
 /** Array methods that return one of the array's elements. */
 const ELEMENT_RESULTS = new Set(["find", "findLast", "at", "pop", "shift"]);
+/** Array methods that do not change the array. */
+const READ_ONLY_ARRAY = new Set([
+  "at",
+  "concat",
+  "entries",
+  "every",
+  "filter",
+  "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "flat",
+  "flatMap",
+  "forEach",
+  "includes",
+  "indexOf",
+  "join",
+  "keys",
+  "lastIndexOf",
+  "map",
+  "reduce",
+  "reduceRight",
+  "slice",
+  "some",
+  "toLocaleString",
+  "toReversed",
+  "toSorted",
+  "toSpliced",
+  "toString",
+  "values",
+  "with",
+]);
+/** Array methods that change the array's order or length, adding nothing. */
+const REORDERING_ARRAY = new Set(["copyWithin", "pop", "reverse", "shift", "sort"]);
 /** Array methods that return an array of (some of) its elements. */
 const ARRAY_RESULTS = new Set([
   "filter",
@@ -180,7 +214,10 @@ export function receiverArms(
   /** Members of object literals being looked up (see literalMember). */
   const membersActive = new Map<ts.Node, Set<string>>();
   const returnLists = new WeakMap<ts.Node, readonly ts.Expression[]>();
-  const mutationCache = new WeakMap<ts.Node, ts.Expression[] | null>();
+  const mutationCache = new WeakMap<
+    ts.Node,
+    { values: ts.Expression[]; reordered: boolean } | null
+  >();
   const checking = new Set<ts.Node>();
   const fileWrites = new WeakMap<
     ts.SourceFile,
@@ -364,7 +401,20 @@ export function receiverArms(
         // A left side that is never nullish (`??`) or never falsy (`||`,
         // only objects) is the value.
         const left = checker.getTypeAtLocation(node.left);
-        const parts = left.isUnion() ? left.types : [left];
+        // A type parameter (or another instantiable type) is as nullable as
+        // its constraint; one without a constraint may be anything (C-41
+        // review 4: `read<T extends typeof one | undefined>(item: T)`).
+        const spread = (type: ts.Type): readonly ts.Type[] => {
+          if (type.isUnion()) return type.types.flatMap(spread);
+          if (type.flags & ts.TypeFlags.Instantiable) {
+            const constraint = checker.getBaseConstraintOfType(type);
+            return constraint && constraint !== type
+              ? spread(constraint)
+              : [checker.getUnknownType()];
+          }
+          return [type];
+        };
+        const parts = spread(left);
         // Without strictNullChecks a type never shows `null` or `undefined`,
         // so neither operator can rule out the right side.
         const strict = !!(
@@ -558,8 +608,15 @@ export function receiverArms(
 
   function symbolArms(symbol: ts.Symbol): DeclarationArms {
     // A value and a type of one name (`const t = …; type t = …`): the value.
+    // In JavaScript, `describe` in `describe.only = …` also declares
+    // `describe` (it gains members): not a value of it.
     const declarations = (symbol.declarations ?? []).filter(
       (declaration) =>
+        !(
+          ts.isIdentifier(declaration) &&
+          ts.isPropertyAccessExpression(declaration.parent) &&
+          declaration.parent.expression === declaration
+        ) &&
         !ts.isTypeAliasDeclaration(declaration) &&
         !(
           ts.isInterfaceDeclaration(declaration) &&
@@ -567,6 +624,15 @@ export function receiverArms(
         ),
     );
     if (declarations.length === 1) return declarationArms(declarations[0]!);
+    // Assignments that declare the member (`f.x = one; f.x = two` in
+    // JavaScript): every value assigned.
+    if (declarations.length && declarations.every(assigned))
+      return merge(
+        declarations.map((declaration) => {
+          const value = declarationArms(declaration);
+          return value === WRITTEN ? undefined : value;
+        }),
+      );
     // A getter and a setter: the getter's returns (C-41 review 3).
     const getter = declarations.find(ts.isGetAccessorDeclaration);
     if (getter) return declarationArms(getter);
@@ -582,9 +648,28 @@ export function receiverArms(
           !ts.isPropertyAssignment(declaration) &&
           !ts.isShorthandPropertyAssignment(declaration) &&
           !ts.isBindingElement(declaration) &&
-          !ts.isBinaryExpression(declaration)),
+          !ts.isBinaryExpression(declaration) &&
+          !ts.isPropertyAccessExpression(declaration) &&
+          !ts.isElementAccessExpression(declaration)),
     )
       ? WRITTEN
+      : undefined;
+  }
+
+  /**
+   * The assignment `declaration` belongs to, when it is an assignment
+   * declaration: `x = value` itself, or the target `f.x` of `f.x = value`.
+   */
+  function assigned(declaration: ts.Node): ts.BinaryExpression | undefined {
+    const node =
+      ts.isPropertyAccessExpression(declaration) ||
+      ts.isElementAccessExpression(declaration)
+        ? declaration.parent
+        : declaration;
+    return ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      (node === declaration || node.left === declaration)
+      ? node
       : undefined;
   }
 
@@ -643,18 +728,35 @@ export function receiverArms(
       return merge([declaration.initializer, ...writes].map(arms));
     }
     if (ts.isShorthandPropertyAssignment(declaration)) {
+      // `state.one = two`, a computed write or `Object.assign` on the
+      // literal: its value is no longer only the name's (C-41 review 4).
+      const writes = memberWrites(declaration);
+      if (!writes) return undefined;
       let value = checker.getShorthandAssignmentValueSymbol(declaration);
       if (value && value.flags & ts.SymbolFlags.Alias)
         value = checker.getAliasedSymbol(value);
-      return value ? symbolArms(value) : undefined;
+      if (!value) return undefined;
+      // The name's value and every value written to the member.
+      const own = symbolArms(value);
+      if (!writes.length) return own;
+      return merge([
+        own === WRITTEN ? [{ type: checker.getTypeOfSymbol(value) }] : own,
+        ...writes.map(arms),
+      ]);
     }
     if (ts.isExportAssignment(declaration)) return arms(declaration.expression);
-    // A JavaScript assignment declaration (`x = value`, `exports.x = value`).
-    if (
-      ts.isBinaryExpression(declaration) &&
-      declaration.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    )
-      return arms(declaration.right);
+    // A JavaScript assignment declaration (`x = value`, `exports.x = value`,
+    // or its target `f.x`, an expando member).
+    const assignment = assigned(declaration);
+    if (assignment) {
+      // An expando member (`f.x = value`): also written through any
+      // receiver that may hold `f` (see memberWrites).
+      if (!ts.isPropertyAccessExpression(declaration))
+        return arms(assignment.right);
+      const writes = memberWrites(declaration);
+      if (!writes) return undefined;
+      return merge([assignment.right, ...writes].map(arms));
+    }
     if (ts.isVariableDeclaration(declaration)) return variable(declaration);
     if (ts.isParameter(declaration)) return parameter(declaration);
     if (ts.isBindingElement(declaration)) return binding(declaration);
@@ -667,7 +769,11 @@ export function receiverArms(
    * plain assignment, or the program is not known.
    */
   function memberWrites(
-    declaration: ts.PropertyDeclaration | ts.PropertyAssignment,
+    declaration:
+      | ts.PropertyDeclaration
+      | ts.PropertyAssignment
+      | ts.ShorthandPropertyAssignment
+      | ts.PropertyAccessExpression,
   ): ts.Expression[] | undefined {
     const name = staticName(declaration.name);
     if (name === undefined || !program) return undefined;
@@ -736,10 +842,65 @@ export function receiverArms(
         if (!file.isDeclarationFile) scan(file);
       propertyWrites = found;
     }
+    // The object the member belongs to: a write through any receiver whose
+    // type may hold it (an alias with a written type, a parameter it is
+    // passed to, `any`, an index signature) may be a write to this member,
+    // whatever symbol the checker gives the write (C-41 review 4, deny by
+    // default).
+    const container = ts.isPropertyAccessExpression(declaration)
+      ? checker.getTypeAtLocation(declaration.expression)
+      : ts.isClassLike(declaration.parent)
+      ? declaration.parent.name
+        ? checker.getDeclaredTypeOfSymbol(
+            checker.getSymbolAtLocation(declaration.parent.name)!,
+          )
+        : undefined
+      : checker.getTypeAtLocation(declaration.parent);
+    // The one object the member belongs to, when it is a fresh one: the
+    // literal, or the function or literal an expando's `f` is bound to.
+    const ownObject = ts.isPropertyAccessExpression(declaration)
+      ? onlyOne(freshObjects(declaration.expression))
+      : ts.isClassLike(declaration.parent)
+        ? undefined
+        : declaration.parent;
+    const mayHold = (receiver: ts.Expression): boolean => {
+      // `this` in a class's member is an instance of that class: it holds
+      // this member's object only if that is the class or a subclass of it.
+      // In an object literal's method, it is that literal.
+      if (receiver.kind === ts.SyntaxKind.ThisKeyword) {
+        const owner = thisOwner(receiver);
+        if (owner && ts.isObjectLiteralExpression(owner))
+          return owner === ownObject;
+        if (owner && ts.isClassLike(owner))
+          return (
+            ts.isClassLike(declaration.parent) &&
+            inherits(declaration.parent, owner)
+          );
+      }
+      // A name bound to fresh objects (`const state = { … }`, `new C()`,
+      // `const test = mk()` where `mk` returns one) holds those only.
+      const fresh = freshObjects(receiver);
+      if (fresh)
+        return [...fresh].some(
+          (node) =>
+            node === ownObject ||
+            // An instance of the member's class or a subclass of it.
+            (ts.isNewExpression(node) &&
+              ts.isClassLike(declaration.parent) &&
+              !!container &&
+              checker.isTypeAssignableTo(
+                checker.getTypeAtLocation(node),
+                container,
+              )),
+        );
+      const type = checker.getTypeAtLocation(receiver);
+      if (open(type)) return true;
+      return !container || checker.isTypeAssignableTo(container, type);
+    };
     // A write through a computed key, or `Object.assign`, to an object
     // that has this member: by declaration, since an object literal's or a
     // class's property symbol differs from the declaration's own (C-41
-    // review 3).
+    // review 3), or to one that may hold it.
     for (const { target } of propertyWrites.get("\0") ?? []) {
       const member = checker.getPropertyOfType(
         checker.getApparentType(checker.getTypeAtLocation(target)),
@@ -747,6 +908,7 @@ export function receiverArms(
       );
       if (member === own || member?.declarations?.includes(declaration))
         return undefined;
+      if (ts.isExpression(target) && mayHold(target)) return undefined;
     }
     const values: ts.Expression[] = [];
     for (const { target, value } of propertyWrites.get(name) ?? []) {
@@ -755,12 +917,147 @@ export function receiverArms(
         written = checker.getAliasedSymbol(written);
       // The same member: its symbol, or (widened, instantiated) one that
       // names this declaration.
-      if (written !== own && !written?.declarations?.includes(declaration))
+      if (written !== own && !written?.declarations?.includes(declaration)) {
+        const access = target.parent;
+        if (
+          (ts.isPropertyAccessExpression(access) ||
+            ts.isElementAccessExpression(access)) &&
+          mayHold(access.expression)
+        )
+          return undefined;
         continue;
+      }
       if (!value) return undefined;
       values.push(value);
     }
     return values;
+  }
+
+  /** The class or object literal whose member `this` is in, if known. */
+  function thisOwner(node: ts.Node): ts.Node | undefined {
+    for (let at = node.parent; at; at = at.parent) {
+      if (ts.isArrowFunction(at)) continue;
+      if (ts.isFunctionDeclaration(at) || ts.isFunctionExpression(at)) {
+        // A method written as a function value of a literal property.
+        const holder = at.parent;
+        return ts.isPropertyAssignment(holder) &&
+          ts.isObjectLiteralExpression(holder.parent)
+          ? holder.parent
+          : undefined;
+      }
+      if (
+        ts.isMethodDeclaration(at) ||
+        ts.isGetAccessorDeclaration(at) ||
+        ts.isSetAccessorDeclaration(at) ||
+        ts.isConstructorDeclaration(at) ||
+        ts.isPropertyDeclaration(at) ||
+        ts.isClassStaticBlockDeclaration(at)
+      ) {
+        const owner = at.parent;
+        // A static member's `this` is the class itself: not followed.
+        if (
+          ts.isClassLike(owner) &&
+          (ts.isClassStaticBlockDeclaration(at) ||
+            ts.getCombinedModifierFlags(at as ts.Declaration) &
+              ts.ModifierFlags.Static)
+        )
+          return undefined;
+        return owner;
+      }
+      if (ts.isSourceFile(at) || ts.isModuleBlock(at)) return undefined;
+    }
+    return undefined;
+  }
+
+  /** Whether the class `derived` is `base` or extends it (through any chain). */
+  function inherits(derived: ts.ClassLikeDeclaration, base: ts.Node): boolean {
+    const seen = new Set<ts.Node>();
+    const visit = (node: ts.ClassLikeDeclaration): boolean => {
+      if (node === base) return true;
+      if (seen.has(node)) return false;
+      seen.add(node);
+      const clause = node.heritageClauses?.find(
+        (item) => item.token === ts.SyntaxKind.ExtendsKeyword,
+      );
+      const expression = clause?.types[0]?.expression;
+      if (!expression) return false;
+      // A base the walk cannot name (a mixin call): it may be anything.
+      let symbol = checker.getSymbolAtLocation(expression);
+      if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+        symbol = checker.getAliasedSymbol(symbol);
+      const declarations = symbol?.declarations?.filter(ts.isClassLike);
+      if (!declarations?.length) return true;
+      return declarations.some(visit);
+    };
+    return visit(derived);
+  }
+
+  /**
+   * The fresh objects `value` can be, each named by the expression that
+   * creates it (an object literal, `new`, a function or class): through
+   * `const` names, function and class declarations, and calls to a local
+   * function every `return` of which is one. Undefined when it may be
+   * anything else. Bounded: a deeper chain is not followed.
+   */
+  function freshObjects(
+    value: ts.Expression,
+    depth = 0,
+  ): ReadonlySet<ts.Node> | undefined {
+    if (depth > 8) return undefined;
+    while (
+      ts.isParenthesizedExpression(value) ||
+      ts.isAsExpression(value) ||
+      ts.isSatisfiesExpression(value) ||
+      ts.isNonNullExpression(value) ||
+      ts.isTypeAssertionExpression(value)
+    )
+      value = value.expression;
+    if (
+      ts.isObjectLiteralExpression(value) ||
+      ts.isNewExpression(value) ||
+      ts.isFunctionExpression(value) ||
+      ts.isArrowFunction(value) ||
+      ts.isClassExpression(value)
+    )
+      return new Set([value]);
+    if (ts.isIdentifier(value)) {
+      let symbol = checker.getSymbolAtLocation(value);
+      if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+        symbol = checker.getAliasedSymbol(symbol);
+      const declaration = symbol?.valueDeclaration;
+      if (!declaration) return undefined;
+      if (
+        ts.isFunctionDeclaration(declaration) ||
+        ts.isClassDeclaration(declaration)
+      )
+        return new Set([declaration]);
+      if (
+        !ts.isVariableDeclaration(declaration) ||
+        !declaration.initializer ||
+        !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)
+      )
+        return undefined;
+      return freshObjects(declaration.initializer, depth + 1);
+    }
+    if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
+      const callee = onlyOne(freshObjects(value.expression, depth + 1));
+      if (!callee || !hasBody(callee)) return undefined;
+      const outs = returnExpressions(callee);
+      if (!outs?.length) return undefined;
+      const all = new Set<ts.Node>();
+      for (const out of outs) {
+        const each = freshObjects(out, depth + 1);
+        if (!each) return undefined;
+        for (const node of each) all.add(node);
+      }
+      return all;
+    }
+    return undefined;
+  }
+
+/** The one member of `set`, if it has exactly one. */
+  function onlyOne(set: ReadonlySet<ts.Node> | undefined): ts.Node | undefined {
+    return set?.size === 1 ? [...set][0] : undefined;
   }
 
   function variable(declaration: ts.VariableDeclaration): DeclarationArms {
@@ -770,12 +1067,18 @@ export function receiverArms(
     if (!ts.isVariableDeclarationList(list)) return undefined;
     const statement = list.parent;
     if (ts.isForInStatement(statement)) return WRITTEN;
+    // `for await` awaits each element: not modelled. A loop variable
+    // written in the body is not the element either.
+    if (ts.isForOfStatement(statement) && statement.awaitModifier)
+      return undefined;
     if (ts.isForOfStatement(statement))
-      return element(
-        arms(statement.expression),
-        undefined,
-        declaration.name,
-        statement.expression,
+      return withRewrites(declaration, () =>
+        element(
+          arms(statement.expression),
+          undefined,
+          declaration.name,
+          statement.expression,
+        ),
       );
     const values: (ts.Expression | undefined)[] = [];
     if (declaration.initializer) values.push(declaration.initializer);
@@ -795,7 +1098,10 @@ export function receiverArms(
 
   /** Every value assigned to the `let` or `var` `declaration`, if knowable. */
   function assignments(
-    declaration: ts.VariableDeclaration | ts.BindingElement,
+    declaration:
+      | ts.VariableDeclaration
+      | ts.BindingElement
+      | ts.ParameterDeclaration,
   ): (ts.Expression | undefined)[] | undefined {
     if (!ts.isIdentifier(declaration.name)) return undefined;
     const file = declaration.getSourceFile();
@@ -857,8 +1163,68 @@ export function receiverArms(
     return list.every((value) => value !== undefined) ? list : undefined;
   }
 
+  /**
+   * Whether the binding `name` (a parameter, a loop variable, a destructured
+   * name) is written after it is bound: assigned, compound-assigned,
+   * incremented or a destructuring target, anywhere in its scope. Its value
+   * at a call is then not what the walk follows (C-41 review 4).
+   */
+  function rebound(name: ts.BindingName): boolean {
+    // A pattern: each of its names is checked where it is bound (binding).
+    if (!ts.isIdentifier(name)) return false;
+    const symbol = checker.getSymbolAtLocation(name);
+    if (!symbol) return true;
+    const scope =
+      ts.findAncestor(name.parent, (node) => ts.isFunctionLike(node)) ??
+      name.getSourceFile();
+    let written = false;
+    const visit = (node: ts.Node): void => {
+      if (written) return;
+      if (
+        ts.isIdentifier(node) &&
+        node !== name &&
+        node.text === name.text &&
+        isWrite(node) &&
+        checker.getSymbolAtLocation(node) === symbol
+      )
+        written = true;
+      ts.forEachChild(node, visit);
+    };
+    visit(scope);
+    return written;
+  }
+
+  /**
+   * A binding's value as bound (`bound`), joined with every value assigned
+   * to it later in its scope (C-41 review 4: a parameter, a loop variable or
+   * a destructured name reassigned in its body). A later write that is not
+   * a plain assignment (`++`, a destructuring target) makes it unknown.
+   */
+  function withRewrites(
+    declaration:
+      | ts.ParameterDeclaration
+      | ts.VariableDeclaration
+      | ts.BindingElement,
+    bound: () => DeclarationArms,
+  ): DeclarationArms {
+    if (!rebound(declaration.name)) return bound();
+    const writes = assignments(declaration);
+    if (!writes) return undefined;
+    const value = bound();
+    return merge([
+      value === WRITTEN ? [{ type: typeAt(declaration.name) }] : value,
+      ...writes.map((write) => (write ? arms(write) : undefined)),
+    ]);
+  }
+
   function parameter(declaration: ts.ParameterDeclaration): DeclarationArms {
     if (declaration.type || declaration.dotDotDotToken) return WRITTEN;
+    return withRewrites(declaration, () => parameterValue(declaration));
+  }
+
+  function parameterValue(
+    declaration: ts.ParameterDeclaration,
+  ): DeclarationArms {
     const fn = declaration.parent;
     const contextual =
       ts.isFunctionExpression(fn) ||
@@ -937,8 +1303,26 @@ export function receiverArms(
           return;
         }
         const argument = call.arguments[index];
-        if (argument) values.push(argument);
-        else omitted = true;
+        if (!argument) omitted = true;
+        else {
+          values.push(argument);
+          // `f(undefined)`, or an argument that may be undefined: the
+          // default applies there too (C-41 review 4).
+          const type = checker.getTypeAtLocation(argument);
+          if (
+            (type.isUnion() ? type.types : [type]).some(
+              (part) =>
+                !!(
+                  part.flags &
+                  (ts.TypeFlags.Undefined |
+                    ts.TypeFlags.Void |
+                    ts.TypeFlags.Any |
+                    ts.TypeFlags.Unknown)
+                ),
+            )
+          )
+            omitted = true;
+        }
       }
       ts.forEachChild(node, visit);
     };
@@ -946,7 +1330,15 @@ export function receiverArms(
     // `export { f }` or `export default f` are references too.
     if (escapes) return undefined;
     if (omitted || !values.length) values.push(declaration.initializer!);
-    return merge(values.map(arms));
+    // Arguments that are only `undefined` add no producer of their own.
+    return merge(
+      values.map((value) => {
+        const type = checker.getTypeAtLocation(value);
+        return type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)
+          ? NO_ARMS
+          : arms(value);
+      }),
+    );
   }
 
   /**
@@ -1175,8 +1567,14 @@ export function receiverArms(
       } else if (ts.isSpreadElement(value)) {
         const spread = arms(inner);
         together.push(spread && elementsOf(spread));
-      } else if (!ts.isObjectLiteralExpression(inner))
-        together.push(expandArrays(arms(inner)));
+      } else
+        // Object literals too: `either({ r: one }, { r: two })` reduces to
+        // one of them (C-41 review 4).
+        together.push(
+          ts.isObjectLiteralExpression(inner)
+            ? arms(inner)
+            : expandArrays(arms(inner)),
+        );
     }
     const all = merge(together);
     return !!all && !reducible(all);
@@ -1244,6 +1642,10 @@ export function receiverArms(
   }
 
   function binding(declaration: ts.BindingElement): DeclarationArms {
+    return withRewrites(declaration, () => bindingValue(declaration));
+  }
+
+  function bindingValue(declaration: ts.BindingElement): DeclarationArms {
     const pattern = declaration.parent;
     const owner = pattern.parent;
     let source: DeclarationArms;
@@ -1664,6 +2066,9 @@ export function receiverArms(
             );
             continue;
           }
+          // A spread of an open type (an index signature, `any`, a type
+          // parameter) may carry the member whatever its type says.
+          if (open(arm.type)) return undefined;
           if (!member) {
             always = false;
             continue;
@@ -1716,6 +2121,19 @@ export function receiverArms(
     return merge(collected);
   }
 
+  /**
+   * Whether a spread of `type` may carry members its type does not name:
+   * `any`, `unknown`, a type parameter, or a type with an index
+   * signature, in any part of a union or intersection.
+   */
+  function open(type: ts.Type): boolean {
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return true;
+    if (type.flags & ts.TypeFlags.Instantiable) return true;
+    if (type.isUnionOrIntersection()) return type.types.some(open);
+    const apparent = checker.getApparentType(type);
+    return checker.getIndexInfosOfType(apparent).length > 0;
+  }
+
   /** A member of one (non-literal) arm, as `property` reads it. */
   function property_(arm: Arm, name: string, at: ts.Node): Arms {
     const { literal: _literal, ...plain } = arm;
@@ -1723,33 +2141,47 @@ export function receiverArms(
   }
 
   /**
-   * Values an array literal bound to a name gets after it is created, in its
-   * file (`plugins.push(extra)`, `plugins[0] = x`): undefined when one is
-   * not followed (C-41 review 2).
+   * What happens to an array literal after it is created, in its file
+   * (C-41 review 4, deny by default): the values written into it
+   * (`push`, `unshift`, `splice`, `fill`, an element assignment) and
+   * whether its order may change (any mutating method), so that an element
+   * cannot be chosen by its literal index. Undefined when any use of it is
+   * not one the walk accounts for: passed to a function, aliased, returned,
+   * stored, an unknown method, a compound element write.
    */
   function arrayMutations(
     node: ts.ArrayLiteralExpression,
-  ): ts.Expression[] | undefined {
+  ): { values: ts.Expression[]; reordered: boolean } | undefined {
     const known = mutationCache.get(node);
     if (known !== undefined) return known ?? undefined;
     let at: ts.Node = node;
     while (
       ts.isParenthesizedExpression(at.parent) ||
       ts.isSatisfiesExpression(at.parent) ||
+      ts.isNonNullExpression(at.parent) ||
       (ts.isAsExpression(at.parent) && ts.isConstTypeReference(at.parent.type))
     )
       at = at.parent;
     const holder = at.parent;
+    const done = (
+      result: { values: ts.Expression[]; reordered: boolean } | undefined,
+    ) => {
+      mutationCache.set(node, result ?? null);
+      return result;
+    };
     if (
       !ts.isVariableDeclaration(holder) ||
       holder.initializer !== at ||
       !ts.isIdentifier(holder.name)
-    ) {
-      mutationCache.set(node, []);
-      return [];
-    }
+    )
+      // Used in place: nothing else can reach it.
+      return done(
+        inPlace(at) ? { values: [], reordered: false } : undefined,
+      );
+    if (!(holder.parent.flags & ts.NodeFlags.Const)) return done(undefined);
     const own = checker.getSymbolAtLocation(holder.name);
     const values: ts.Expression[] = [];
+    let reordered = false;
     let unknown = false;
     const visit = (child: ts.Node): void => {
       if (unknown) return;
@@ -1759,60 +2191,94 @@ export function receiverArms(
         child.text === (holder.name as ts.Identifier).text &&
         checker.getSymbolAtLocation(child) === own
       ) {
-        const parent = child.parent;
-        if (
-          ts.isPropertyAccessExpression(parent) &&
-          parent.expression === child
-        ) {
-          const call = parent.parent;
-          const method = parent.name.text;
-          if (ts.isCallExpression(call) && call.expression === parent) {
-            const added =
-              method === "push" || method === "unshift"
-                ? call.arguments
-                : method === "splice"
-                  ? call.arguments.slice(2)
-                  : method === "fill"
-                    ? call.arguments.slice(0, 1)
-                    : method === "copyWithin"
-                      ? []
-                      : undefined;
-            if (added) {
-              if (added.some(ts.isSpreadElement)) unknown = true;
-              else values.push(...added);
-            }
-          }
-        } else if (
-          ts.isElementAccessExpression(parent) &&
-          parent.expression === child &&
-          isWrite(parent)
-        ) {
-          const assignment = parent.parent;
-          if (
-            ts.isBinaryExpression(assignment) &&
-            assignment.left === parent &&
-            assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken
-          )
-            values.push(assignment.right);
-          else unknown = true;
+        const use = arrayUse(child);
+        if (!use) unknown = true;
+        else {
+          values.push(...use.values);
+          if (use.reorders) reordered = true;
         }
       }
       ts.forEachChild(child, visit);
     };
     visit(holder.getSourceFile());
-    mutationCache.set(node, unknown ? null : values);
-    return unknown ? undefined : values;
+    return done(
+      unknown ? undefined : { values, reordered: reordered || values.length > 0 },
+    );
   }
 
-  /** The arms of an element (index `index` if known) of each of `owners`. */
+  /** Whether an unbound array literal is used where nothing else can reach it. */
+  function inPlace(at: ts.Node): boolean {
+    const parent = at.parent;
+    return (
+      (ts.isElementAccessExpression(parent) &&
+        parent.expression === at &&
+        !isWrite(parent)) ||
+      (ts.isPropertyAccessExpression(parent) &&
+        parent.expression === at &&
+        (READ_ONLY_ARRAY.has(parent.name.text) || parent.name.text === "length")) ||
+      (ts.isForOfStatement(parent) && parent.expression === at) ||
+      ts.isSpreadElement(parent)
+    );
+  }
+
+  /**
+   * One use of an array's name: what it writes and whether it reorders, or
+   * undefined when the walk does not account for it.
+   */
+  function arrayUse(
+    child: ts.Identifier,
+  ): { values: readonly ts.Expression[]; reorders: boolean } | undefined {
+    const parent = child.parent;
+    const none = { values: [], reorders: false };
+    if (ts.isPropertyAccessExpression(parent) && parent.expression === child) {
+      const method = parent.name.text;
+      const call = parent.parent;
+      if (!ts.isCallExpression(call) || call.expression !== parent)
+        return method === "length" && !isWrite(parent) ? none : undefined;
+      if (READ_ONLY_ARRAY.has(method)) return none;
+      const added =
+        method === "push" || method === "unshift"
+          ? call.arguments
+          : method === "splice"
+            ? call.arguments.slice(2)
+            : method === "fill"
+              ? call.arguments.slice(0, 1)
+              : REORDERING_ARRAY.has(method)
+                ? []
+                : undefined;
+      if (!added || added.some(ts.isSpreadElement)) return undefined;
+      return { values: added, reorders: true };
+    }
+    if (ts.isElementAccessExpression(parent) && parent.expression === child) {
+      if (!isWrite(parent)) return none;
+      const assignment = parent.parent;
+      return ts.isBinaryExpression(assignment) &&
+        assignment.left === parent &&
+        assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        ? { values: [assignment.right], reorders: true }
+        : undefined;
+    }
+    // Read whole: iterated, spread, destructured from.
+    if (ts.isForOfStatement(parent) && parent.expression === child) return none;
+    if (ts.isSpreadElement(parent)) return none;
+    if (
+      ts.isVariableDeclaration(parent) &&
+      parent.initializer === child &&
+      ts.isArrayBindingPattern(parent.name)
+    )
+      return none;
+    return undefined;
+  }
+
   /** An element of the array literal `array` (see element). */
   function arrayElement(
     array: ts.ArrayLiteralExpression,
     index: number | undefined,
   ): Arms {
-    const added = arrayMutations(array);
-    if (!added) return undefined;
-    if (added.length)
+    const mutations = arrayMutations(array);
+    if (!mutations) return undefined;
+    const added = mutations.values;
+    if (mutations.reordered)
       return merge([
         ...array.elements.map((item) =>
           ts.isSpreadElement(item)
@@ -1946,6 +2412,24 @@ export function receiverArms(
             .filter((part) => !nullish(part))
             .map((part) => ({ type: part })),
     );
+    // The receiver's declared type, before control flow narrowed it, holds
+    // every arm part for part: the checker reduced nothing, and its
+    // narrowing (`actual instanceof Node` over `Node | DOMTokenList`,
+    // structurally the same) is its own answer (C-41 review 4: vitest).
+    const named = checker.getSymbolAtLocation(receiver);
+    if (named && (ts.isIdentifier(receiver) || ts.isPropertyAccessExpression(receiver))) {
+      const declared = new Set(
+        parts(checker.getNonNullableType(checker.getTypeOfSymbol(named))),
+      );
+      if (
+        split.length > 0 &&
+        split.every(
+          (arm) =>
+            !arm.generic && !arm.array && !arm.items && declared.has(arm.type),
+        )
+      )
+        return undefined;
+    }
     // A primitive part is held only by a primitive of its kind (`string` is
     // structurally assignable to a class with only `toString`).
     const PRIMITIVE =
