@@ -22,6 +22,8 @@ console.log(
     maxDepth: ts.receiverStatistics?.maxDepth,
     budgetCuts: ts.receiverStatistics?.budgetCuts,
     depthCuts: ts.receiverStatistics?.depthCuts,
+    keptClass: ts.receiverStatistics?.keptClass,
+    keptOther: ts.receiverStatistics?.keptOther,
     cpuSeconds: Math.round((cpu.user + cpu.system) / 1e6),
     wallSeconds: Math.round((Date.now() - wall) / 1000),
   }),

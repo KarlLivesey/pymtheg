@@ -1207,44 +1207,104 @@ test("review 3: a value reassigned from a spread of itself is a cycle, not a sta
  */
 const ROUND_4 = {
   // In-place array operations: an element is no longer its literal index.
-  "array reverse": { body: "const a = [one, two];\na.reverse();\na[0]!.run();", head: "set" },
-  "array reverse, second": { body: "const a = [one, two];\na.reverse();\na[1]!.run();", head: "set" },
-  "array sort": { body: "const a = [one, two];\na.sort(() => 0);\na[0]!.run();", head: "set" },
-  "array shift": { body: "const a = [one, two];\na.shift();\na[0]!.run();", head: "set" },
-  "array copyWithin": { body: "const a = [one, two];\na.copyWithin(0, 1);\na[0]!.run();", head: "set" },
-  "array splice inserting nothing": { body: "const a = [one, two];\na.splice(0, 1);\na[0]!.run();", head: "set" },
-  "array read-only methods keep the index": { body: "const a = [one, two];\na.map((x) => x);\na.slice(1);\na[0]!.run();", head: "src/use.ts#one.run" },
-  "array passed to a function": { body: "function swap(l: (typeof one)[]) { l[0] = two; }\nconst a = [one];\nswap(a);\na[0]!.run();", head: "unresolved" },
-  "array aliased": { body: "const a = [one];\nconst b = a;\nb[0] = two;\na[0]!.run();", head: "unresolved" },
-  "array let reassigned": { body: "let a = [one];\na = [two];\na[0]!.run();", head: "unresolved" },
+  "array reverse": {
+    body: "const a = [one, two];\na.reverse();\na[0]!.run();",
+    head: "set",
+  },
+  "array reverse, second": {
+    body: "const a = [one, two];\na.reverse();\na[1]!.run();",
+    head: "set",
+  },
+  "array sort": {
+    body: "const a = [one, two];\na.sort(() => 0);\na[0]!.run();",
+    head: "set",
+  },
+  "array shift": {
+    body: "const a = [one, two];\na.shift();\na[0]!.run();",
+    head: "set",
+  },
+  "array copyWithin": {
+    body: "const a = [one, two];\na.copyWithin(0, 1);\na[0]!.run();",
+    head: "set",
+  },
+  "array splice inserting nothing": {
+    body: "const a = [one, two];\na.splice(0, 1);\na[0]!.run();",
+    head: "set",
+  },
+  "array read-only methods keep the index": {
+    body: "const a = [one, two];\na.map((x) => x);\na.slice(1);\na[0]!.run();",
+    head: "src/use.ts#one.run",
+  },
+  "array passed to a function": {
+    body: "function swap(l: (typeof one)[]) { l[0] = two; }\nconst a = [one];\nswap(a);\na[0]!.run();",
+    head: "unresolved",
+  },
+  "array aliased": {
+    body: "const a = [one];\nconst b = a;\nb[0] = two;\na[0]!.run();",
+    head: "unresolved",
+  },
+  "array let reassigned": {
+    body: "let a = [one];\na = [two];\na[0]!.run();",
+    head: "unresolved",
+  },
   // Bindings written after they are bound: every value assigned.
-  "parameter default reassigned": { body: "function f(x = one) { x = two; x.run(); }\nf();", head: "set" },
-  "parameter default, another parameter written": { body: "function f(x = one, n = 0) { n++; x.run(); }\nf();", head: "src/use.ts#one.run" },
+  "parameter default reassigned": {
+    body: "function f(x = one) { x = two; x.run(); }\nf();",
+    head: "set",
+  },
+  "parameter default, another parameter written": {
+    body: "function f(x = one, n = 0) { n++; x.run(); }\nf();",
+    head: "src/use.ts#one.run",
+  },
   "parameter default destructured and reassigned": {
     body: "function f({ x = one }: { x?: typeof one } = {}) { if (pick) x = two; x.run(); }\nf();",
     head: "set",
   },
-  "parameter written by destructuring": { body: "function f(x = one) { [x] = [two]; x.run(); }\nf();", head: "unresolved" },
-  "parameter default with undefined passed": { body: "function f(x = one) { x.run(); }\nf(undefined);\nf(two);", head: "set" },
-  "parameter default with only undefined passed": { body: "function f(x = one) { x.run(); }\nf(undefined);", head: "src/use.ts#one.run" },
+  "parameter written by destructuring": {
+    body: "function f(x = one) { [x] = [two]; x.run(); }\nf();",
+    head: "unresolved",
+  },
+  "parameter default with undefined passed": {
+    body: "function f(x = one) { x.run(); }\nf(undefined);\nf(two);",
+    head: "set",
+  },
+  "parameter default with only undefined passed": {
+    body: "function f(x = one) { x.run(); }\nf(undefined);",
+    head: "src/use.ts#one.run",
+  },
   "parameter default with a maybe-undefined argument": {
     body: "declare const maybe: typeof two | undefined;\nfunction f(x = one) { x.run(); }\nf(maybe);",
     head: "set",
   },
-  "for-of variable reassigned": { body: "for (let x of [one]) { x = two; x.run(); }", head: "set" },
-  "callback parameter reassigned": { body: "[one].forEach((x) => { x = two; x.run(); });", head: "set" },
+  "for-of variable reassigned": {
+    body: "for (let x of [one]) { x = two; x.run(); }",
+    head: "set",
+  },
+  "callback parameter reassigned": {
+    body: "[one].forEach((x) => { x = two; x.run(); });",
+    head: "set",
+  },
   "destructured default reassigned": {
     body: "declare const source: { x?: typeof one };\nlet { x = one } = source;\nx = two;\nx.run();",
     head: "set",
   },
-  "for await": { body: "async function g() { for await (const x of [Promise.resolve(one), Promise.resolve(two)]) x.run(); }", head: "unresolved" },
+  "for await": {
+    body: "async function g() { for await (const x of [Promise.resolve(one), Promise.resolve(two)]) x.run(); }",
+    head: "unresolved",
+  },
   "?? on a type parameter with a nullable constraint": {
     body: "function read<T extends typeof one | undefined>(x: T) { (x ?? two).run(); }\nread(undefined);",
     head: "set",
   },
   // Members written through a name the checker gives another symbol.
-  "shorthand member written": { body: "const state = { one };\nstate.one = two;\nstate.one.run();", head: "set" },
-  "shorthand member through Object.assign": { body: "const state = { one };\nObject.assign(state, { one: two });\nstate.one.run();", head: "unresolved" },
+  "shorthand member written": {
+    body: "const state = { one };\nstate.one = two;\nstate.one.run();",
+    head: "set",
+  },
+  "shorthand member through Object.assign": {
+    body: "const state = { one };\nObject.assign(state, { one: two });\nstate.one.run();",
+    head: "unresolved",
+  },
   "shorthand member through a computed key": {
     body: 'const state = { one };\nconst key: keyof typeof state = "one";\nstate[key] = two;\nstate.one.run();',
     head: "unresolved",
@@ -1257,7 +1317,10 @@ const ROUND_4 = {
     body: "const state = { h: one };\nfunction set(s: { h: typeof one }) { s.h = two; }\nset(state);\nstate.h.run();",
     head: "unresolved",
   },
-  "member written through any": { body: "const state = { h: one };\nconst loose: any = state;\nloose.h = two;\nstate.h.run();", head: "unresolved" },
+  "member written through any": {
+    body: "const state = { h: one };\nconst loose: any = state;\nloose.h = two;\nstate.h.run();",
+    head: "unresolved",
+  },
   "member written through a record": {
     body: 'const state = { h: one };\nconst map: Record<string, typeof one> = state;\nmap["h"] = two;\nstate.h.run();',
     head: "unresolved",
@@ -1321,13 +1384,18 @@ const ROUND_4 = {
   // Guards the mutation pass found without a test (review round 4).
   "more producers than the arm limit": {
     body:
-      Array.from({ length: 17 }, (_, i) => `const o${i} = { run() {} };`).join("\n") +
+      Array.from({ length: 17 }, (_, i) => `const o${i} = { run() {} };`).join(
+        "\n",
+      ) +
       "\ndeclare const n: number;\n(" +
       Array.from({ length: 16 }, (_, i) => `n === ${i} ? o${i} : `).join("") +
       "o16).run();",
     head: "unresolved",
   },
-  "void as a producer": { body: "(pick ? one : void 0)!.run();", head: "src/use.ts#one.run" },
+  "void as a producer": {
+    body: "(pick ? one : void 0)!.run();",
+    head: "src/use.ts#one.run",
+  },
   "yield's value is its signature's": {
     body: "function* g(): Generator<number, void, typeof one> { const x = yield 1; x.run(); }",
     head: "src/use.ts#one.run",
@@ -1380,7 +1448,10 @@ test("review 4: writes the walk cannot account for give no definite target", asy
   ].join("\n");
   const got = {};
   const want = {};
-  for (const [kind, { body, file = "src/use.ts", text, head }] of Object.entries(ROUND_4)) {
+  for (const [
+    kind,
+    { body, file = "src/use.ts", text, head },
+  ] of Object.entries(ROUND_4)) {
     const files = {
       [file]: text ?? header + body + "\nexport {};\n",
       ...(file.endsWith(".js") && {
@@ -1425,7 +1496,12 @@ test("review 4: a type parameter reached from outside its generic body supplies 
 test("review 4: without strictNullChecks, ?? never rules out its right side", async () => {
   const files = (strict) => ({
     "tsconfig.json": JSON.stringify({
-      compilerOptions: { strict, target: "ES2022", module: "ESNext", moduleResolution: "Bundler" },
+      compilerOptions: {
+        strict,
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "Bundler",
+      },
       include: ["src"],
     }),
     "src/use.ts": [
@@ -1441,9 +1517,18 @@ test("review 4: without strictNullChecks, ?? never rules out its right side", as
   });
   const loose = await outcomes(files(false), "src/use.ts");
   const strict = await outcomes(files(true), "src/use.ts");
-  assert.deepEqual(loose["(maybe ?? two).run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
-  assert.deepEqual(loose["(sure ?? two).run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
-  assert.deepEqual(strict["(maybe ?? two).run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
+  assert.deepEqual(loose["(maybe ?? two).run();"], [
+    "src/use.ts#one.run",
+    "src/use.ts#two.run",
+  ]);
+  assert.deepEqual(loose["(sure ?? two).run();"], [
+    "src/use.ts#one.run",
+    "src/use.ts#two.run",
+  ]);
+  assert.deepEqual(strict["(maybe ?? two).run();"], [
+    "src/use.ts#one.run",
+    "src/use.ts#two.run",
+  ]);
   assert.equal(strict["(sure ?? two).run();"], "src/use.ts#one.run");
 });
 
@@ -1470,7 +1555,10 @@ test("review 4: the step budget cuts exactly when the count passes it", async ()
     setStepBudget(count - 1);
     const under = await outcomes(files, "src/use.ts");
     assert.deepEqual(at, free);
-    assert.deepEqual(free["b.run();"], ["src/use.ts#one.run", "src/use.ts#two.run"]);
+    assert.deepEqual(free["b.run();"], [
+      "src/use.ts#one.run",
+      "src/use.ts#two.run",
+    ]);
     assert.equal(under["b.run();"], "unresolved:receiver-unverified");
   } finally {
     setStepBudget();
@@ -1499,8 +1587,14 @@ test("review 4: the literal-member and array-element cycle checks stop a cycle b
     "src/use.ts",
   );
   assert.equal(receiverStatistics.depthCuts, before);
-  assert.equal(got["export function use() { options.storage.run(); }"], "unresolved:receiver-unverified");
-  assert.equal(got["export function first() { list[0]!.run(); }"], "unresolved:receiver-unverified");
+  assert.equal(
+    got["export function use() { options.storage.run(); }"],
+    "unresolved:receiver-unverified",
+  );
+  assert.equal(
+    got["export function first() { list[0]!.run(); }"],
+    "unresolved:receiver-unverified",
+  );
 });
 
 test("review 4: a write in a file outside the caller's import chain changes the caller's link on re-index", async () => {
@@ -1514,12 +1608,23 @@ test("review 4: a write in a file outside the caller's import chain changes the 
     await writeFile(join(root, path), text);
   };
   const run = async () => {
-    const report = await indexProject(root, new LanguageRegistry([typescript]), store);
+    const report = await indexProject(
+      root,
+      new LanguageRegistry([typescript]),
+      store,
+    );
     assert.deepEqual(report.analysisErrors, []);
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]));
+    const symbols = new Map(
+      store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]),
+    );
     const link = store
       .links()
-      .find((item) => item.file === "src/use.ts" && item.kind === "calls" && /\brun$/.test(item.targetName));
+      .find(
+        (item) =>
+          item.file === "src/use.ts" &&
+          item.kind === "calls" &&
+          /\brun$/.test(item.targetName),
+      );
     return link.resolution === "resolved"
       ? symbols.get(link.targetId)
       : link.resolution === "ambiguous"
@@ -1532,12 +1637,27 @@ test("review 4: a write in a file outside the caller's import chain changes the 
       "src/state.ts",
       "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
     );
-    await write("src/use.ts", 'import { state } from "./state";\nstate.h.run();\n');
-    await write("src/other.ts", 'import { state, two } from "./state";\nexport function reset() { void state; void two; }\n');
+    await write(
+      "src/use.ts",
+      'import { state } from "./state";\nstate.h.run();\n',
+    );
+    await write(
+      "src/other.ts",
+      'import { state, two } from "./state";\nexport function reset() { void state; void two; }\n',
+    );
     assert.equal(await run(), "src/state.ts#one.run");
-    await write("src/other.ts", 'import { state, two } from "./state";\nexport function reset() { state.h = two; }\n');
-    assert.deepEqual(await run(), ["src/state.ts#one.run", "src/state.ts#two.run"]);
-    await write("src/other.ts", 'import { state, two } from "./state";\nexport function reset() { void state; void two; }\n');
+    await write(
+      "src/other.ts",
+      'import { state, two } from "./state";\nexport function reset() { state.h = two; }\n',
+    );
+    assert.deepEqual(await run(), [
+      "src/state.ts#one.run",
+      "src/state.ts#two.run",
+    ]);
+    await write(
+      "src/other.ts",
+      'import { state, two } from "./state";\nexport function reset() { void state; void two; }\n',
+    );
     assert.equal(await run(), "src/state.ts#one.run");
   } finally {
     store.close();
@@ -1562,5 +1682,8 @@ test("review 4: a generic class reached through an import is generic", async () 
     "src/use.ts",
   );
   const outcome = got["new Box(pick ? one : two).v.run();"];
-  assert.ok(Array.isArray(outcome) || /^unresolved:/.test(outcome), JSON.stringify(outcome));
+  assert.ok(
+    Array.isArray(outcome) || /^unresolved:/.test(outcome),
+    JSON.stringify(outcome),
+  );
 });
