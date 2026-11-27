@@ -4,12 +4,16 @@
 // runs the stage-1 tests and, if they pass, the stage-2 tests; restores the
 // source. Prints one JSON line per mutation: { file, line, text, killedBy }
 // where killedBy is "stage1", "stage2" or null (survived).
-// Usage, from the repository root on a scratch copy:
-//   node evidence/c-46/tools/mutation-run.mjs LIST.json
+// Usage, from the repository root on a scratch copy (SHARD of SHARDS runs
+// every SHARDS-th mutation, for parallel copies):
+//   node evidence/c-46/tools/mutation-run.mjs LIST.json [SHARD SHARDS]
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const list = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const [shard = 0, shards = 1] = process.argv.slice(3).map(Number);
+const list = JSON.parse(readFileSync(process.argv[2], "utf8")).filter(
+  (_, index) => index % shards === shard,
+);
 const STAGE1 = [
   "test/graph-typescript-entry-convention.test.mjs",
   "test/graph-typescript-build-output.test.mjs",
