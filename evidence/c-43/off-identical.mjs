@@ -3,7 +3,7 @@
 // the same rows as main. Each build indexes the pristine pin in a fresh
 // process (scripts/reindex/cold-once.mjs, same project id); every row of
 // every table is compared. The allowed differences are the Rust module
-// version (47 on main since C-36, 48 here), mapped before comparing, and the
+// version (47 on main since C-36, 49 here), mapped before comparing, and the
 // parse fact `gatedFields` (design B), removed before comparing.
 //   node off-identical.mjs <out.json> <main dist> <branch dist> <store dir> <pin dir>...
 import { spawnSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { compareRows, storeRows } from "../../scripts/reindex/dump.mjs";
 
 const [out, mainDist, branchDist, storeDir, ...pins] = process.argv.slice(2);
 const MAIN = "47";
-const BRANCH = "48";
+const BRANCH = "50";
 const mapVersion = (rows) =>
   Object.fromEntries(
     Object.entries(rows).map(([table, lines]) => [
