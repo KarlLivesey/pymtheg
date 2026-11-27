@@ -787,6 +787,17 @@ test("PR 67 review 6: globals a route brings in by /// <reference> mark or leave
     "reference types": routed('/// <reference types="./types/global" />'),
     "reference path": routed('/// <reference path="./types/global.d.ts" />'),
     "reference lib": routed('/// <reference lib="dom" />'),
+    // C-25 alone (Sol 6.2): the compiler-emit assumption, no C-46
+    // convention; the package's source references its globals.
+    "C-25 compiler emit, reference path": {
+      ...routed(""),
+      "packages/p/package.json": pkg("p", { types: "./dist/index.d.ts" }),
+      "packages/p/tsconfig.json":
+        '{"compilerOptions":{"declaration":true,"rootDir":"src","outDir":"dist"},"include":["src"]}',
+      "packages/p/src/index.ts":
+        '/// <reference path="./global.d.ts" />\nexport function open() {}',
+      "packages/p/src/global.d.ts": global,
+    },
     // The checkout package\x27s own source references its globals.
     "checkout reference path": {
       ...routed(""),
@@ -797,9 +808,12 @@ test("PR 67 review 6: globals a route brings in by /// <reference> mark or leave
   };
   const unmarked = [];
   for (const [name, files] of Object.entries(variants)) {
-    const got = await outcomesIn(files, ["app2.ts", "app3.ts", "app4.ts"]);
+    const got = await outcomesIn(files, ["app.ts", "app2.ts", "app3.ts", "app4.ts"]);
+    // The route is taken: the importing file's link is assumption-marked.
+    if (!got["app.ts:open"]?.[2].length)
+      unmarked.push(`${name}: no assumed route (${JSON.stringify(got["app.ts:open"])})`);
     for (const [site, [resolution, reason, assumes]] of Object.entries(got))
-      if (resolution !== "unresolved" && !assumes.length)
+      if (!site.startsWith("app.ts:") && resolution !== "unresolved" && !assumes.length)
         unmarked.push(`${name}: ${site} ${resolution} ${reason}`);
   }
   assert.deepEqual(unmarked, []);
