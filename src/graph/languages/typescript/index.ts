@@ -57,6 +57,28 @@ function assumedDependents(
   for (const [resolved, entry] of entries)
     if (entry.assumed) seeds.add(resolved.resolvedFileName);
   const checker = program.getTypeChecker();
+  // The compiler's own type-reference resolutions (internal in 5.9): without
+  // them a referenced type package cannot be told apart, so every file is
+  // sent through.
+  const internal = program as ts.Program & {
+    getResolvedTypeReferenceDirectiveFromTypeReferenceDirective?: (
+      reference: ts.FileReference,
+      file: ts.SourceFile,
+    ) => ts.ResolvedTypeReferenceDirectiveWithFailedLookupLocations;
+    getAutomaticTypeDirectiveResolutions?: () => {
+      forEach(
+        each: (
+          resolution: ts.ResolvedTypeReferenceDirectiveWithFailedLookupLocations,
+        ) => void,
+      ): void;
+    };
+  };
+  if (
+    typeof internal.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective !==
+      "function" ||
+    typeof internal.getAutomaticTypeDirectiveResolutions !== "function"
+  )
+    return undefined;
   const importers = new Map<string, Set<string>>();
   const imported = new Map<string, Set<string>>();
   const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {
@@ -97,7 +119,7 @@ function assumedDependents(
       );
     for (const reference of file.typeReferenceDirectives) {
       const resolved =
-        program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(
+        internal.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(
           reference,
           file,
         ).resolvedTypeReferenceDirective?.resolvedFileName;
@@ -150,7 +172,7 @@ function assumedDependents(
   for (const file of program.getSourceFiles())
     if (!importers.has(file.fileName) || program.isSourceFileDefaultLibrary(file))
       starts.add(file.fileName);
-  program.getResolvedTypeReferenceDirectives().forEach((resolution) => {
+  internal.getAutomaticTypeDirectiveResolutions().forEach((resolution) => {
     const file = resolution.resolvedTypeReferenceDirective?.resolvedFileName;
     if (file) starts.add(file);
   });
@@ -789,6 +811,17 @@ function withWorkspaceAssumptions(
         !before.reason &&
         (before.targets?.length || before.libraryFacts?.length) &&
         (changed || entry?.assumed)
+      )
+        return previous;
+      // The same outcome with library facts that differ elsewhere (Puppeteer's
+      // `mime`: the same version at another install location, reached from
+      // the routed source): the facts without the route stand (C-46 review 6).
+      if (
+        previous &&
+        !changed &&
+        !entry?.assumed &&
+        JSON.stringify(before?.libraryFacts ?? null) !==
+          JSON.stringify(data.libraryFacts ?? null)
       )
         return previous;
       if (changed || entry?.assumed) {
