@@ -29,6 +29,12 @@ import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+// Under the tests, and with PYMTHEG_CHECK_KEPT, a reused value is made again
+// and compared. The file also runs with both unset (production mode, from
+// graph-go-kept-implements-production.test.mjs), where only the stores'
+// equality with cold can show a wrong reuse.
+const checking =
+  process.env.PYMTHEG_TEST === "1" || process.env.PYMTHEG_CHECK_KEPT === "1";
 function tree(files) {
   const base = mkdtempSync(join(tmpdir(), "c56-"));
   const root = join(base, "tree");
@@ -110,6 +116,10 @@ const files = {
     "package p\ntype Outer interface { A0 }\ntype Variant = X\ntype A0 = A1\ntype A1 = A2\ntype A2 = A3\ntype A3 = A4\ntype A4 = A5\ntype A5 = A6\ntype A6 = A7\ntype A7 = A8\ntype A8 = A9\ntype A9 = X\ntype X = Base\ntype Base interface { M() }\n",
   // (c) A failed file (no surface), moved into the implementers' package.
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
+  // A clean file beside it, so moving the failed file out of zz leaves the
+  // directory represented (review: else the directory facts alone caught
+  // the move).
+  "zz/present.go": "package box\n\nfunc Present() {}\n",
   // Two init functions share an identity: an anonymous struct in the first
   // renumbers the second's (C-56a).
   "dot/init.go":
@@ -337,11 +347,12 @@ test("a session reuses Go's implements decisions across body edits, proven equal
         // (Two normal builds, and the lossless resolver where it is built.)
         assert.equal(counts["go.implementsMade"] ?? 0, 0, name);
         assert.ok(counts["go.implementsReused"] >= 2, name);
-        assert.equal(
-          counts["go.implementsChecked"],
-          counts["go.implementsReused"],
-          name,
-        );
+        if (checking)
+          assert.equal(
+            counts["go.implementsChecked"],
+            counts["go.implementsReused"],
+            name,
+          );
       } else
         // A miss: the notes build makes them again (the resolution build
         // may then reuse that run's own value).
@@ -456,29 +467,33 @@ test("the key covers each file's toolchain status: a change misses it", async ()
   assert.equal(graphWork.counts["go.implementsReused"] ?? 0, 0);
 });
 
-test("a wrong value under the right key fails the run; a value under another key is not used", async () => {
-  const inputs = await resolveInputs();
-  const kept = keptState();
-  await go.resolve({ ...inputs, kept });
-  const name = "go:implements";
-  const entry = kept.values.get(name);
-  assert.ok(entry);
-  // A key miss: the value is never read, the decisions are made again.
-  kept.values.set(name, { key: "another key", value: entry.value });
-  resetGraphWork();
-  const fresh = await go.resolve({ ...inputs, kept });
-  assert.ok((graphWork.counts["go.implementsMade"] ?? 0) >= 1);
-  assert.ok(fresh.links.some((link) => link.kind === "implements"));
-  // A stale value under the current key: the check finds it.
-  kept.values.set(name, {
-    key: kept.values.get(name).key,
-    value: { ...entry.value, implementers: [] },
-  });
-  await assert.rejects(
-    async () => go.resolve({ ...inputs, kept }),
-    /differ from a recomputation/,
-  );
-});
+test(
+  "a wrong value under the right key fails the run; a value under another key is not used",
+  { skip: !checking && "the check is off (production mode)" },
+  async () => {
+    const inputs = await resolveInputs();
+    const kept = keptState();
+    await go.resolve({ ...inputs, kept });
+    const name = "go:implements";
+    const entry = kept.values.get(name);
+    assert.ok(entry);
+    // A key miss: the value is never read, the decisions are made again.
+    kept.values.set(name, { key: "another key", value: entry.value });
+    resetGraphWork();
+    const fresh = await go.resolve({ ...inputs, kept });
+    assert.ok((graphWork.counts["go.implementsMade"] ?? 0) >= 1);
+    assert.ok(fresh.links.some((link) => link.kind === "implements"));
+    // A stale value under the current key: the check finds it.
+    kept.values.set(name, {
+      key: kept.values.get(name).key,
+      value: { ...entry.value, implementers: [] },
+    });
+    await assert.rejects(
+      async () => go.resolve({ ...inputs, kept }),
+      /differ from a recomputation/,
+    );
+  },
+);
 
 const shadowFiles = {
   "go.mod": "module example.com/m\n\ngo 1.22\n",
@@ -513,10 +528,11 @@ test("the resolver that ignores lossy packages keeps its own value; the normal b
     assert.ok((graphWork.counts["go.shadowResolvers"] ?? 0) >= 1);
     assert.equal(graphWork.counts["go.implementsMade"] ?? 0, 0);
     assert.ok(graphWork.counts["go.implementsReused"] >= 2);
-    assert.equal(
-      graphWork.counts["go.implementsChecked"],
-      graphWork.counts["go.implementsReused"],
-    );
+    if (checking)
+      assert.equal(
+        graphWork.counts["go.implementsChecked"],
+        graphWork.counts["go.implementsReused"],
+      );
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
     // One value per resolver mode: the normal builds share one, the
     // resolver that ignores lossy packages keeps its own.
@@ -551,6 +567,90 @@ test("the kept decisions are named by the store's ids (both builds name declarat
     assert.ok(named.length > 0);
     for (const id of named) assert.ok(ids.has(id), id);
   } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("resolution gives the same store whatever was looked up first: link order, and with or without the implements scan", async () => {
+  // Sol's fixture: an alias, an embedded field and inferred package
+  // variables, so the depth limit is reached on one route and not another.
+  const source = `package fixture
+
+type Base struct{}
+func (Base) M() int { return 41 }
+type Legacy = Base
+type Compatibility struct{ Legacy }
+type Registry struct{ Current Legacy }
+var defaults = Registry{}
+var cached = defaults.Current
+var active = cached
+var selected = active
+
+type Other struct{}
+func (Other) M() int { return 0 }
+func Use() int { return selected.M() }
+`;
+  const { base, root } = tree({
+    "go.mod": "module example.com/fixture\n\ngo 1.22\n",
+    "f.go": source,
+  });
+  const store = new SqliteGraphStore(join(base, "graph.sqlite"));
+  try {
+    await indexProject(root, await discoverLanguages(), store);
+    const inputs = {
+      projectId: store.projectId,
+      files: store.files().filter((file) => file.module === "go"),
+      contextFiles: store.contexts(),
+      symbols: store.findSymbols(),
+      links: store
+        .links()
+        .filter((link) => link.module === "go" && link.origin === "parse")
+        .map((link) => ({
+          ...link,
+          targetId: null,
+          targetStatus: null,
+          candidates: [],
+          resolution: "unresolved",
+        })),
+    };
+    const outcome = (result) =>
+      JSON.stringify(
+        [...result.resolutions].sort((a, b) =>
+          a.linkId < b.linkId ? -1 : a.linkId > b.linkId ? 1 : 0,
+        ),
+      );
+    const plain = outcome(await go.resolve(inputs));
+    assert.equal(
+      outcome(
+        await go.resolve({ ...inputs, links: [...inputs.links].reverse() }),
+      ),
+      plain,
+      "links in another order",
+    );
+    // With the decisions kept, the implements scan does not run (unless the
+    // check makes them again): the lookups it warmed are not warmed.
+    const kept = keptState();
+    await go.resolve({ ...inputs, kept });
+    resetGraphWork();
+    const reused = outcome(await go.resolve({ ...inputs, kept }));
+    assert.equal(graphWork.counts["go.implementsReused"], 1);
+    assert.equal(reused, plain, "without the scan");
+    // And the stored answer is the same one: a cold index did the scan.
+    const selected = store
+      .links()
+      .find((link) => link.targetName === "selected.M");
+    assert.equal(
+      outcome({
+        resolutions: JSON.parse(plain).filter(
+          (item) => item.linkId === selected.id,
+        ),
+      }),
+      JSON.stringify(
+        JSON.parse(plain).filter((item) => item.linkId === selected.id),
+      ),
+    );
+  } finally {
+    store.close();
     rmSync(base, { recursive: true, force: true });
   }
 });

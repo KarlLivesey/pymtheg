@@ -560,6 +560,12 @@ export interface ImplementsDecisions {
   ][];
 }
 
+/** A memoised answer and the depth it was answered at, uncut. */
+interface Depthed<T> {
+  value: T;
+  depth: number;
+}
+
 class GoResolver {
   /** Links whose candidate sets exceeded their cap: unresolved, never truncated. */
   readonly overflow = new Map<string, Overflow>();
@@ -604,12 +610,24 @@ class GoResolver {
   private possible = new Map<string, GraphSymbol[]>();
   /** Interfaces whose method set is fully known, so their implementer list is complete. */
   private complete = new Set<string>();
-  private memo = new FileMemo<TypeValue>();
+  /** Type lookups by name, with the depth each was answered at. */
+  private memo = new FileMemo<Depthed<TypeValue>>();
   /**
    * How many answers the depth limit or a cycle guard has cut short. A cached
    * answer (`memo`, `views`, `hiddenMemo`, `externalMemo`) is kept only when
-   * none was cut short while computing it, so the order in which deep and
-   * shallow routes first reach a type cannot change any answer.
+   * none was cut short while computing it.
+   *
+   * C-56 review: that alone did not make answers independent of lookup
+   * order. An answer computed shallow, with depth to spare, was reused by a
+   * later lookup asked deeper, which computed afresh would have been cut
+   * short: a warm memo made deep lookups stronger than a cold one, so the
+   * result depended on what had been looked up first. A depth-taking memo
+   * (`memo`, `views`) now records the depth it was answered at and is reused
+   * only by a lookup at that depth or shallower: one with at least as much
+   * budget, which computed afresh could not be cut short either and so gives
+   * the same answer. A deeper lookup computes afresh, as with no memo. By
+   * induction every answer is the memo-free answer at its depth, whatever
+   * was looked up before.
    */
   private cutoffs = 0;
   private cut<T>(value: T): T {
@@ -1841,7 +1859,7 @@ class GoResolver {
     }
     const key = `${from}\u0000${ref.q ?? ""}\u0000${ref.n}`;
     const cached = this.memo.get(key);
-    if (cached) return cached;
+    if (cached && depth <= cached.depth) return cached.value;
     const cutoffs = this.cutoffs;
     let value: TypeValue = UNKNOWN;
     if (depth >= MAX_DEPTH) this.cutoffs++;
@@ -1884,7 +1902,12 @@ class GoResolver {
       }
     }
     // An answer cut short by the depth limit is not this name's type: not kept.
-    if (this.cutoffs === cutoffs) this.memo.set(key, value);
+    // An uncut answer holds for this depth and any shallower one.
+    if (this.cutoffs === cutoffs)
+      this.memo.set(key, {
+        value,
+        depth: Math.max(depth, cached?.depth ?? depth),
+      });
     return value;
   }
 
@@ -2453,7 +2476,8 @@ class GoResolver {
     return false;
   }
 
-  private views = new FileMemo<View>();
+  /** Type structures, with the depth each was answered at (see `cutoffs`). */
+  private views = new FileMemo<Depthed<View>>();
   /**
    * The structure of any project type, used by every consumer (selection and
    * promotion, method sets, `implements`, dispatch, carriers):
@@ -2470,7 +2494,7 @@ class GoResolver {
    */
   private view(type: GraphSymbol, depth = 0): View {
     const cached = this.views.get(type.id);
-    if (cached) return cached;
+    if (cached && depth <= cached.depth) return cached.value;
     const cutoffs = this.cutoffs;
     const data = (type.data ?? {}) as {
       shape?: string;
@@ -2611,7 +2635,11 @@ class GoResolver {
       result = { members: known, declared: known, embedded: [], unknown: true };
     }
     if (variants && !result.iface) result = { ...result, uncertain };
-    if (this.cutoffs === cutoffs) this.views.set(type.id, result);
+    if (this.cutoffs === cutoffs)
+      this.views.set(type.id, {
+        value: result,
+        depth: Math.max(depth, cached?.depth ?? depth),
+      });
     return result;
   }
 
