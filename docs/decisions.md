@@ -3622,8 +3622,8 @@ walk cannot follow is unresolved (`receiver-unverified`) for an object- or
 type-literal member, as is an arm member without a symbol (`reduced-receiver`). Destructured bindings,
 untyped locals and parameters, local type aliases and interfaces, and
 object literals in call arguments get no symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
-type-literal member unresolved (an interface or class member keeps the
-checker's answer); on the 19 pins 14 of main's definite links change (13
+type-literal member unresolved (an interface member keeps the checker's
+answer, and so does a class member, a limit); on the 19 pins 14 of main's definite links change (13
 to candidate sets, of which 12 were right on main and are wider now; 1
 lost; none retargeted) against 5,538 gained, a walked choice is not
 narrowed beyond what assignability shows, and a member read that is not
@@ -3639,9 +3639,15 @@ never supplies a member. **Rules out:** a
 definite link to one member of a union the checker reduced where the walk
 enumerates the producers: interfaces (`pick ? ia : ib`) and object
 literals (`[csv, tsv][1]`). Where the walk cannot follow the receiver, an
-object- or type-literal member is unresolved, while an interface or class
-member keeps the checker's answer (`[ia, ib].reduce((x, y) => y).run()`
-→ `IA.run`). A walk stops after computing 100,000 expressions or at 200
+object- or type-literal member is unresolved, while an interface member
+keeps the checker's answer (`[ia, ib].reduce((x, y) => y).run()` →
+`IA.run`): it is one declaration whatever the producer. A class member
+reached through a step the walk cannot follow also keeps the checker's
+answer, which can be one of two classes of the same shape (a limit; C-66
+is to deny it). A binding, array element or member written where the walk
+cannot account for the write gives no definite target from the walk
+(review round 4, deny by default; the claimed forms are listed in the
+note). A walk stops after computing 100,000 expressions or at 200
 nested steps (a cached result counted at the depth it reached), both
 unresolved, so the outcome never depends on the stack. See [C-41](changes/C-41.md).
 ### C-38A The early claim covers modules reusing their analysis; the report names the analysis path

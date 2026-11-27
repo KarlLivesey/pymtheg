@@ -833,14 +833,22 @@ and never yields a version pin.
   receiver the walk cannot follow (an expando, a `let` written by
   destructuring, a generic call with a reduced argument) leaves an
   object- or type-literal member unresolved (`receiver-unverified`); an
-  interface or class member keeps the checker's answer, which is one
-  declaration whatever the producer (`[ia, ib].reduce((x, y) => y).run()`
-  links `IA.run`). So is a defaulted parameter whose function is
+  interface member keeps the checker's answer, which is one declaration
+  whatever the producer (`[ia, ib].reduce((x, y) => y).run()` links
+  `IA.run`). An unverified interface or class receiver can retain a
+  checker declaration selected from a reduced union: a class member
+  reached through a step the walk cannot follow can be one of two classes
+  of the same shape. So is a defaulted parameter whose function is
   referenced other than by direct calls. Logical assignments follow their
-  plain forms; an accessor follows its getter. Limits: narrowing to an
-  intersection, `require` of a conditional `module.exports` and written
-  types derived from inference, an array mutated through an alias, and a
-  member written through `any` keep the checker's reduced answer.
+  plain forms; an accessor follows its getter. A binding, array element
+  or member written where the walk cannot account for the write (an
+  in-place reorder, an alias, a parameter it is passed to, `any`, an open
+  spread, a reassigned parameter or loop variable written other than by
+  plain assignment, `for await`) gives no definite target from the walk.
+  Limits: narrowing to an intersection, `require` of a conditional
+  `module.exports`, written types derived from inference, a class member
+  through a step the walk cannot follow, and containers changed through a
+  method keep the checker's reduced answer.
   A walk stops after 100,000 computed expressions or 200 nested steps
   (unresolved)
   ([C-41](changes/C-41.md)).
