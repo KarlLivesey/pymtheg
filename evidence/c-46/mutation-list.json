@@ -1,0 +1,620 @@
+[
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 96,
+  "text": "  return files;",
+  "mutant": "  return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 112,
+  "text": "  if (depth > 4) return undefined;",
+  "mutant": "  if (false && (depth > 4)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 129,
+  "text": "    return entryData(value.expression, constants, depth + 1, json);",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 138,
+  "text": "        return undefined;",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 141,
+  "text": "    return entries.length ? { entries } : undefined;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 152,
+  "text": "        return undefined;",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 155,
+  "text": "    return entries.length ? { entries } : undefined;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 159,
+  "text": "    return bound && entryData(bound, constants, depth + 1, json);",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 162,
+  "text": "    return entryData(value.arguments[0]!, constants, depth + 1, json);",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 163,
+  "text": "  return undefined;",
+  "mutant": "  {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 176,
+  "text": "  return value;",
+  "mutant": "  return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 201,
+  "text": "    if (!specifier.startsWith(\".\") || !specifier.endsWith(\".json\")) return;",
+  "mutant": "    if (false && (!specifier.startsWith(\".\") || !specifier.endsWith(\".json\"))) return;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 203,
+  "text": "    if (text === undefined) return;",
+  "mutant": "    if (false && (text === undefined)) return;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 259,
+  "text": "        opaque = true;",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 282,
+  "text": "      opaque = true;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 323,
+  "text": "      if (depth > 8) return false;",
+  "mutant": "      if (false && (depth > 8)) return false;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 329,
+  "text": "        return true;",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 334,
+  "text": "        return !ts.isBlock(value.body) ? literal(value.body, depth + 1) : true;",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 337,
+  "text": "        return !!bound && literal(bound, depth + 1);",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 339,
+  "text": "      return false;",
+  "mutant": "      return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 351,
+  "text": "      if (exported && !literal(exported)) opaque = true;",
+  "mutant": "      if (false && (exported && !literal(exported))) opaque = true;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 366,
+  "text": "  if (!paths.length) return \"\";",
+  "mutant": "  if (false && (!paths.length)) return \"\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 371,
+  "text": "  return base === \".\" ? \"\" : base;",
+  "mutant": "  return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 381,
+  "text": "    if (typeof command !== \"string\") continue;",
+  "mutant": "    if (false && (typeof command !== \"string\")) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 390,
+  "text": "  return paths;",
+  "mutant": "  return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 430,
+  "text": "      continue;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 433,
+  "text": "    if (owner === undefined) continue;",
+  "mutant": "    if (false && (owner === undefined)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 445,
+  "text": "      continue;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 447,
+  "text": "    if (posix.dirname(path) !== owner) continue;",
+  "mutant": "    if (false && (posix.dirname(path) !== owner)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 452,
+  "text": "        unreadableRollup.add(owner);",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 458,
+  "text": "        unreadableRollup.add(owner);",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 459,
+  "text": "        continue;",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 477,
+  "text": "    if (text === undefined || depth > 8) return undefined;",
+  "mutant": "    if (false && (text === undefined || depth > 8)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 480,
+  "text": "      return undefined;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 482,
+  "text": "    if (own.extends === undefined) return own;",
+  "mutant": "    if (false && (own.extends === undefined)) return own;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 484,
+  "text": "      return undefined;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 489,
+  "text": "    if (!base) return undefined;",
+  "mutant": "    if (false && (!base)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 500,
+  "text": "    return merged;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 515,
+  "text": "    return hits.length === 1 ? hits[0] : undefined;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 523,
+  "text": "    if (!configs?.length) return undefined;",
+  "mutant": "    if (false && (!configs?.length)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 533,
+  "text": "        opaque = true;",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 534,
+  "text": "        continue;",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 536,
+  "text": "      if (!data.lists.length) continue;",
+  "mutant": "      if (false && (!data.lists.length)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 546,
+  "text": "          continue;",
+  "mutant": "          {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 547,
+  "text": "        if (entries.entries.length !== 1) return \"conflicting\";",
+  "mutant": "        if (false && (entries.entries.length !== 1)) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 549,
+  "text": "        if (!source) return \"conflicting\";",
+  "mutant": "        if (false && (!source)) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 555,
+  "text": "      if (exact.length) continue;",
+  "mutant": "      if (false && (exact.length)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 563,
+  "text": "        if (!relative.startsWith(dir + \"/\")) continue;",
+  "mutant": "        if (false && (!relative.startsWith(dir + \"/\"))) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 568,
+  "text": "          if (paired.has(JSON.stringify(list))) continue;",
+  "mutant": "          if (false && (paired.has(JSON.stringify(list)))) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 572,
+  "text": "            if (name !== stem && !(name + \"/index\" === stem)) continue;",
+  "mutant": "            if (false && (name !== stem && !(name + \"/index\" === stem))) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 574,
+  "text": "            if (!source) return \"conflicting\";",
+  "mutant": "            if (false && (!source)) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 581,
+  "text": "    if (sources.size > 1) return \"conflicting\";",
+  "mutant": "    if (false && (sources.size > 1)) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 583,
+  "text": "      return { convention: \"bundler-entry\", source: [...sources][0]!, config };",
+  "mutant": "      return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 584,
+  "text": "    if (opaque) return \"conflicting\";",
+  "mutant": "    if (false && (opaque)) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 586,
+  "text": "    return readable ? \"none\" : undefined;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 595,
+  "text": "    if (parts.length < 2 || !outputFolders.has(parts[0]!)) return undefined;",
+  "mutant": "    if (false && (parts.length < 2 || !outputFolders.has(parts[0]!))) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 617,
+  "text": "      if (!rollup || rollup.enabled !== true) continue;",
+  "mutant": "      if (false && (!rollup || rollup.enabled !== true)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 647,
+  "text": "        unreadableRollup.add(root);",
+  "mutant": "        {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 648,
+  "text": "        return \"conflicting\";",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 664,
+  "text": "      if (!level) continue;",
+  "mutant": "      if (false && (!level)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 671,
+  "text": "        return \"conflicting\";",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 675,
+  "text": "    if (routes.size > 1) return \"conflicting\";",
+  "mutant": "    if (false && (routes.size > 1)) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 693,
+  "text": "    if (unreadableRollup.has(root)) return \"conflicting\";",
+  "mutant": "    if (false && (unreadableRollup.has(root))) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 694,
+  "text": "    if (rollup) return rollup;",
+  "mutant": "    if (false && (rollup)) return rollup;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 705,
+  "text": "      return \"conflicting\";",
+  "mutant": "      return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 707,
+  "text": "    if (bundled === \"conflicting\") return \"conflicting\";",
+  "mutant": "    if (false && (bundled === \"conflicting\")) return \"conflicting\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 708,
+  "text": "    if (bundled && bundled !== \"none\") return bundled;",
+  "mutant": "    if (false && (bundled && bundled !== \"none\")) return bundled;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 709,
+  "text": "    if (bundled === \"none\") return undefined;",
+  "mutant": "    if (false && (bundled === \"none\")) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-convention.ts",
+  "line": 710,
+  "text": "    return srcTwin(root, output, manifest);",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-build.ts",
+  "line": 377,
+  "text": "      if (build.rollup) return \"declaration-rollup\";",
+  "mutant": "      if (false && (build.rollup)) return \"declaration-rollup\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-build.ts",
+  "line": 378,
+  "text": "      if (build.wrapper) return \"wireit-wrapper\";",
+  "mutant": "      if (false && (build.wrapper)) return \"wireit-wrapper\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-build.ts",
+  "line": 379,
+  "text": "      if (build.compilerOverride) return \"compiler-mapping-options\";",
+  "mutant": "      if (false && (build.compilerOverride)) return \"compiler-mapping-options\";"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-build.ts",
+  "line": 381,
+  "text": "        return \"bundler-config-unverified\";",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-build.ts",
+  "line": 387,
+  "text": "        return \"bundler-config-entry\";",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/entry-build.ts",
+  "line": 389,
+  "text": "        return \"different-entry\";",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 219,
+  "text": "      return typeof name === \"string\" ? name : undefined;",
+  "mutant": "      return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 223,
+  "text": "      if (!manifest) return false;",
+  "mutant": "      if (false && (!manifest)) return false;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 227,
+  "text": "      return /\\b(?:api-extractor|dts-bundle-generator)\\b/.test(named);",
+  "mutant": "      return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 375,
+  "text": "      if (below(\"/\" + path, root) && text.includes(tag)) return true;",
+  "mutant": "      if (false && (below(\"/\" + path, root) && text.includes(tag))) return true;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 376,
+  "text": "    return false;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 401,
+  "text": "    if (plainPackages.has(root)) return true;",
+  "mutant": "    if (false && (plainPackages.has(root))) return true;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 409,
+  "text": "      return true;",
+  "mutant": "      return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 418,
+  "text": "    if (bundler) return false;",
+  "mutant": "    if (false && (bundler)) return false;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 420,
+  "text": "      if (packageOf(path) !== root || parsed.options.noEmit) continue;",
+  "mutant": "      if (false && (packageOf(path) !== root || parsed.options.noEmit)) continue;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 428,
+  "text": "        return true;",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 430,
+  "text": "    return false;",
+  "mutant": "    return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 436,
+  "text": "    if (!manifest) return undefined;",
+  "mutant": "    if (false && (!manifest)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 437,
+  "text": "    if (compilerDecides(root, manifest, output)) return undefined;",
+  "mutant": "    if (false && (compilerDecides(root, manifest, output))) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 458,
+  "text": "    if (!route || route === \"conflicting\") return undefined;",
+  "mutant": "    if (false && (!route || route === \"conflicting\")) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 465,
+  "text": "      if (files.has(entry)) return undefined;",
+  "mutant": "      if (false && (files.has(entry))) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 470,
+  "text": "        if (!next || next === \"conflicting\" || !next.source) return undefined;",
+  "mutant": "        if (false && (!next || next === \"conflicting\" || !next.source)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 474,
+  "text": "    if (!source) return undefined;",
+  "mutant": "    if (false && (!source)) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 476,
+  "text": "    if (excluded(root, manifest, source, output, true)) return undefined;",
+  "mutant": "    if (false && (excluded(root, manifest, source, output, true))) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 482,
+  "text": "      if (trims.includes(tag) && tagged(root, \"@\" + tag)) return undefined;",
+  "mutant": "      if (false && (trims.includes(tag) && tagged(root, \"@\" + tag))) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 489,
+  "text": "      return undefined;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 498,
+  "text": "      return undefined;",
+  "mutant": "      {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/workspace-entries.ts",
+  "line": 569,
+  "text": "          return false;",
+  "mutant": "          return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/project.ts",
+  "line": 1056,
+  "text": "    if (group.failure) incompleteConfigs.add(toVirtual(config.path));",
+  "mutant": "    if (false && (group.failure)) incompleteConfigs.add(toVirtual(config.path));"
+ },
+ {
+  "file": "src/graph/languages/typescript/project.ts",
+  "line": 1659,
+  "text": "              continue;",
+  "mutant": "              {}"
+ },
+ {
+  "file": "src/graph/languages/typescript/index.ts",
+  "line": 63,
+  "text": "    if (!to || to === from) return;",
+  "mutant": "    if (false && (!to || to === from)) return;"
+ },
+ {
+  "file": "src/graph/languages/typescript/index.ts",
+  "line": 92,
+  "text": "    if (source && declaresBeyondItself(source)) return undefined;",
+  "mutant": "    if (false && (source && declaresBeyondItself(source))) return undefined;"
+ },
+ {
+  "file": "src/graph/languages/typescript/index.ts",
+  "line": 752,
+  "text": "        return previous;",
+  "mutant": "        return undefined as never;"
+ },
+ {
+  "file": "src/graph/languages/typescript/index.ts",
+  "line": 1807,
+  "text": "            dependents = undefined;",
+  "mutant": "            {}"
+ }
+]
