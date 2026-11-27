@@ -982,3 +982,135 @@ test("PR 67 review 6: an API Extractor config that extends a rig package blocks 
   const [resolution, , assumes] = got["app.ts:beta"];
   assert.deepEqual([resolution, assumes], ["unresolved", []]);
 });
+
+test("PR 67 review 6 (Sol): a named declaration roll-up decides before a runtime bundler; output names that are not data or not this file give no route", async () => {
+  const got = await outcomesIn(
+    {
+      // Rollup writes the runtime from src/index.ts; dts-bundle-generator
+      // writes the declarations from src/public.ts.
+      "packages/d/package.json": pkg("d", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "rollup -c && dts-bundle-generator -o dist/index.d.ts src/public.ts" },
+      }),
+      "packages/d/rollup.config.mjs":
+        "export default { input: 'src/index.ts', output: { file: 'dist/index.js' } };",
+      "packages/d/src/index.ts": "export function dOpen() {}\nexport function onlyPublic() {}\n",
+      "packages/d/src/public.ts": "export { onlyPublic } from './index';\n",
+      // Vite library entries with a fileName: `cli` is written as index.js.
+      "packages/v/package.json": pkg("v", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "vite build" },
+      }),
+      "packages/v/vite.config.ts": [
+        "export default {",
+        "  build: { lib: {",
+        "    entry: { cli: 'src/cli.ts', index: 'src/index.ts' },",
+        "    fileName: (format, name) => (name === 'cli' ? 'index.js' : `${name}.js`),",
+        "  } },",
+        "};",
+      ].join("\n"),
+      "packages/v/src/index.ts": "export function vOpen() {}\n",
+      "packages/v/src/cli.ts": "export function cli() {}\n",
+      // A Rollup array whose sole object writes another file.
+      "packages/r/package.json": pkg("r", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "rollup -c" },
+      }),
+      "packages/r/rollup.config.mjs":
+        "export default [{ input: 'src/index.ts', output: { file: 'dist/renamed.js' } }];",
+      "packages/r/src/index.ts": "export function rOpen() {}\n",
+      "app.ts": [
+        'import { dOpen } from "d";',
+        'import { vOpen } from "v";',
+        'import { rOpen } from "r";',
+        "dOpen(); vOpen(); rOpen();",
+      ].join("\n"),
+    },
+    ["app.ts"],
+  );
+  for (const name of ["dOpen", "vOpen", "rOpen"]) {
+    const [resolution, , assumes] = got[`app.ts:${name}`];
+    assert.deepEqual([name, resolution, assumes], [name, "unresolved", []]);
+  }
+});
+
+test("PR 67 review 6 (Sol): API Extractor's scoped package token, inheritance from a nested base, a merged dtsRollup field, and a malformed config", async () => {
+  // No `src/` twin can stand in for the roll-up route: each declaration
+  // entry's stem has no source of that name.
+  const compiled = (name, extra) => ({
+    [`packages/${name}/tsconfig.json`]:
+      '{"compilerOptions":{"declaration":true,"rootDir":"src","outDir":"lib"},"include":["src"]}',
+    [`packages/${name}/src/main.ts`]: `export function ${name}Main() {}\n`,
+    ...extra,
+  });
+  const got = await outcomesIn(
+    {
+      // `<packageName>` of a scoped package.
+      ...compiled("s", {
+        "packages/s/package.json": pkg("@scope/s", {
+          types: "./dist/@scope/s.d.ts",
+          scripts: { build: "tsc && api-extractor run" },
+        }),
+        "packages/s/api-extractor.json": JSON.stringify({
+          mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
+          dtsRollup: {
+            enabled: true,
+            untrimmedFilePath: "<projectFolder>/dist/<packageName>.d.ts",
+          },
+        }),
+      }),
+      // Inherited from a base in a nested folder, under a name the scanner
+      // does not read on its own.
+      ...compiled("g", {
+        "packages/g/package.json": pkg("g", {
+          types: "./dist/g.d.ts",
+          scripts: { build: "tsc && api-extractor run" },
+        }),
+        "packages/g/config/api-extractor.json":
+          '{ "extends": "./shared/settings.json" }',
+        "packages/g/config/shared/settings.json": JSON.stringify({
+          mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
+          dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/g.d.ts" },
+        }),
+      }),
+      // The child overrides one dtsRollup field; `enabled` comes from the base.
+      ...compiled("h", {
+        "packages/h/package.json": pkg("h", {
+          types: "./dist/h.d.ts",
+          scripts: { build: "tsc && api-extractor run" },
+        }),
+        "packages/h/config/api-extractor.json": JSON.stringify({
+          extends: "./shared/settings.json",
+          dtsRollup: { untrimmedFilePath: "<projectFolder>/dist/h.d.ts" },
+        }),
+        "packages/h/config/shared/settings.json": JSON.stringify({
+          mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
+          dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/old.d.ts" },
+        }),
+      }),
+      // A config that does not parse blocks the twin (no script names the
+      // tool, and a twin exists).
+      "packages/m/package.json": pkg("m", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "heft build" },
+      }),
+      "packages/m/config/api-extractor.json": "{ not json",
+      "packages/m/src/index.ts": "export function mTwin() {}\n",
+      "app.ts": [
+        'import { sMain } from "@scope/s";',
+        'import { gMain } from "g";',
+        'import { hMain } from "h";',
+        'import { mTwin } from "m";',
+        "sMain(); gMain(); hMain(); mTwin();",
+      ].join("\n"),
+    },
+    ["app.ts"],
+  );
+  for (const name of ["sMain", "gMain", "hMain"])
+    assert.deepEqual(
+      [name, got[`app.ts:${name}`]],
+      [name, ["resolved", "", ["ts-unbuilt-entry-is-rollup-entry"]]],
+    );
+  const [resolution, , assumes] = got["app.ts:mTwin"];
+  assert.deepEqual([resolution, assumes], ["unresolved", []]);
+});
