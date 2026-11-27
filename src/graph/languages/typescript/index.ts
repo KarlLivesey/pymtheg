@@ -44,11 +44,11 @@ const entryAssumption = (entry: { proof?: string } | undefined) =>
 /**
  * The checkout files that can see an assumed workspace entry (C-25, C-46):
  * the entries' sources and every file that imports one of them, directly
- * or through other files, by the program's module resolution. Undefined
- * (every file) when one of them declares globals or augments a module,
- * which reaches files that do not import it, and so too when a file only
- * the route brings into the program does (C-46 review 5: an entry's source
- * importing a plugin's `declare module "host"`).
+ * or through other files (an import or a `/// <reference path>`), by the
+ * program's module resolution. Undefined (every file) when one of them
+ * declares globals or augments a module, which reaches files that do not
+ * import it. Files the route brings into the program by any other way are
+ * caught by comparing the program without the route (`declaringFiles`).
  */
 function assumedDependents(
   program: ts.Program,
@@ -58,45 +58,13 @@ function assumedDependents(
   for (const [resolved, entry] of entries)
     if (entry.assumed) seeds.add(resolved.resolvedFileName);
   const checker = program.getTypeChecker();
-  // The compiler's own type-reference resolutions (internal in 5.9): without
-  // them a referenced type package cannot be told apart, so every file is
-  // sent through.
-  const internal = program as ts.Program & {
-    getResolvedTypeReferenceDirectiveFromTypeReferenceDirective?: (
-      reference: ts.FileReference,
-      file: ts.SourceFile,
-    ) => ts.ResolvedTypeReferenceDirectiveWithFailedLookupLocations;
-    getAutomaticTypeDirectiveResolutions?: () => {
-      forEach(
-        each: (
-          resolution: ts.ResolvedTypeReferenceDirectiveWithFailedLookupLocations,
-        ) => void,
-      ): void;
-    };
-  };
-  if (
-    typeof internal.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective !==
-      "function" ||
-    typeof internal.getAutomaticTypeDirectiveResolutions !== "function"
-  )
-    return undefined;
   const importers = new Map<string, Set<string>>();
-  const imported = new Map<string, Set<string>>();
   const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {
     if (!to || to === from) return;
     const list = importers.get(to.fileName) ?? new Set();
     list.add(from.fileName);
     importers.set(to.fileName, list);
-    const out = imported.get(from.fileName) ?? new Set();
-    out.add(to.fileName);
-    imported.set(from.fileName, out);
   };
-  // A lib file by its `/// <reference lib>` name (`dom` → lib.dom.d.ts).
-  const libDirectory = posix.dirname(
-    program.getCompilerOptions().noLib
-      ? ""
-      : ts.getDefaultLibFilePath(program.getCompilerOptions()),
-  );
   for (const file of program.getSourceFiles()) {
     const imports =
       (file as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
@@ -108,9 +76,6 @@ function assumedDependents(
           .getSymbolAtLocation(specifier)
           ?.declarations?.find(ts.isSourceFile),
       );
-    // `/// <reference>` brings its target in as an import does (C-46 review
-    // 6): a routed package's `/// <reference types="./types/global" />`
-    // declares globals that reach files never importing the package.
     for (const reference of file.referencedFiles)
       edge(
         file,
@@ -118,77 +83,13 @@ function assumedDependents(
           posix.resolve(posix.dirname(file.fileName), reference.fileName),
         ),
       );
-    for (const reference of file.typeReferenceDirectives) {
-      const resolved =
-        internal.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(
-          reference,
-          file,
-        ).resolvedTypeReferenceDirective?.resolvedFileName;
-      edge(file, resolved ? program.getSourceFile(resolved) : undefined);
-    }
-    for (const reference of file.libReferenceDirectives)
-      edge(
-        file,
-        program.getSourceFile(
-          posix.join(
-            libDirectory,
-            `lib.${reference.fileName.toLowerCase()}.d.ts`,
-          ),
-        ),
-      );
   }
-  const declaresBeyondItself = (file: string) => {
-    const source = program.getSourceFile(file);
-    return (
-      !!source &&
-      (!ts.isExternalModule(source) ||
-        source.statements.some(
-          (statement) =>
-            ts.isModuleDeclaration(statement) &&
-            (ts.isStringLiteral(statement.name) ||
-              statement.flags & ts.NodeFlags.GlobalAugmentation),
-        ))
-    );
-  };
-  // What the route brings in: files reached from the entries' sources that
-  // the program does not reach otherwise (from a file nothing imports, not
-  // through an entry's source). The neutral program lacks them.
-  const closure = (starts: Iterable<string>, stop: Set<string>) => {
-    const found = new Set<string>();
-    const stack = [...starts].filter((file) => !stop.has(file));
-    while (stack.length) {
-      const file = stack.pop()!;
-      if (found.has(file)) continue;
-      found.add(file);
-      for (const next of imported.get(file) ?? [])
-        if (!stop.has(next) && !found.has(next)) stack.push(next);
-    }
-    return found;
-  };
-  // Where the program starts: its roots, its default libs, the type
-  // packages its configuration includes, and any file nothing brings in.
-  // A file the configuration brings in is reached without the route even
-  // when a routed file references it too.
-  const starts = new Set(program.getRootFileNames());
-  for (const file of program.getSourceFiles())
-    if (!importers.has(file.fileName) || program.isSourceFileDefaultLibrary(file))
-      starts.add(file.fileName);
-  internal.getAutomaticTypeDirectiveResolutions().forEach((resolution) => {
-    const file = resolution.resolvedTypeReferenceDirective?.resolvedFileName;
-    if (file) starts.add(file);
-  });
-  const elsewhere = closure(starts, seeds);
-  for (const file of closure(
-    [...seeds].flatMap((seed) => [...(imported.get(seed) ?? [])]),
-    new Set(),
-  ))
-    if (!seeds.has(file) && !elsewhere.has(file) && declaresBeyondItself(file))
-      return undefined;
   const reached = new Set(seeds);
   const queue = [...seeds];
   while (queue.length) {
     const file = queue.pop()!;
-    if (declaresBeyondItself(file)) return undefined;
+    const source = program.getSourceFile(file);
+    if (source && declaresBeyondItself(source)) return undefined;
     for (const importer of importers.get(file) ?? [])
       if (!reached.has(importer)) {
         reached.add(importer);
@@ -199,6 +100,29 @@ function assumedDependents(
     [...reached]
       .map((file) => fromVirtual(file))
       .filter((path): path is string => path !== undefined),
+  );
+}
+
+/** A script, or a module that augments another or declares globals. */
+function declaresBeyondItself(source: ts.SourceFile): boolean {
+  return (
+    !ts.isExternalModule(source) ||
+    source.statements.some(
+      (statement) =>
+        ts.isModuleDeclaration(statement) &&
+        (ts.isStringLiteral(statement.name) ||
+          !!(statement.flags & ts.NodeFlags.GlobalAugmentation)),
+    )
+  );
+}
+
+/** The files of `program` that declare beyond themselves (by name). */
+function declaringFiles(program: ts.Program): Set<string> {
+  return new Set(
+    program
+      .getSourceFiles()
+      .filter(declaresBeyondItself)
+      .map((source) => source.fileName),
   );
 }
 
@@ -1807,8 +1731,13 @@ export function typescriptModule(
         // Only files that can see an assumed entry differ without it: those
         // that import its source, directly or through other checkout files
         // (C-46 review: the neutral pass extracted every file).
-        const dependents = workspaceAssumed
+        let dependents = workspaceAssumed
           ? assumedDependents(normal.program, projectedEntries!)
+          : undefined;
+        // What the routed program declares beyond its own files, by file:
+        // compared below with the program without the route (C-46 review 6).
+        const routedDeclaring = workspaceAssumed
+          ? declaringFiles(normal.program)
           : undefined;
         normal = undefined;
         const differential = (
@@ -1834,7 +1763,7 @@ export function typescriptModule(
             undefined,
             hooks,
           );
-          return (path: string) => {
+          const extract = (path: string) => {
             const renamed = model.renames.get(path);
             // The assumed loader becomes an undeclared name (see rename.ts).
             const context: Renamed | undefined =
@@ -1849,6 +1778,11 @@ export function typescriptModule(
             statistics.neutralExtracted++;
             return other;
           };
+          return Object.assign(extract, {
+            files: new Set(
+              neutral.program.getSourceFiles().map((source) => source.fileName),
+            ),
+          });
         };
         if (assumedTexts.size) {
           const withoutBundler = differential(assumedTexts, false);
@@ -1861,6 +1795,16 @@ export function typescriptModule(
         }
         if (workspaceAssumed && dependents?.size !== 0) {
           const withoutWorkspace = differential(new Map(), true);
+          // A file in the program only because of an assumed route, however
+          // it got there (an import, a `/// <reference>` of any kind, a type
+          // package), that declares globals or augments a module reaches
+          // files that never import the route: every file is checked.
+          if (
+            [...routedDeclaring!].some(
+              (file) => !withoutWorkspace.files.has(file),
+            )
+          )
+            dependents = undefined;
           let plain: [string, ParseResult][] = analysed.map(
             ([path, result]) => [
               path,
