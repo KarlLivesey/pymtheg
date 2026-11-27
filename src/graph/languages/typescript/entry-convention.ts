@@ -426,6 +426,8 @@ export function entryConventions(
     if (bundlerConfig.test(name)) {
       const list = bundlers.get(owner) ?? [];
       const data = readBundlerConfig(path, text, (file) => files.get(file));
+      if (name.startsWith("rollup.") && !data.lists)
+        unreadableRollup.add(owner);
       list.push(data);
       bundlers.set(owner, list);
     } else if (extractorConfig.test(name)) {

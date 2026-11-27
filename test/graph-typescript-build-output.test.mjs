@@ -857,3 +857,114 @@ test("PR 67 review 6: a bundler config that takes its entry from a shared config
     },
   );
 });
+
+test("PR 67 review 6: a build config with a syntax error beside a readable one leaves the strip setting unknown", async () => {
+  // A readable noEmit tsconfig.json beside a tsconfig.build.json with a JSON
+  // syntax error that sets stripInternal: the build's strip setting is
+  // unknown, so no route (without it the twin linked the @internal function).
+  const got = await outcomesIn(
+    {
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup --tsconfig tsconfig.build.json" },
+      }),
+      "packages/p/tsconfig.json": '{"compilerOptions":{"noEmit":true},"include":["src"]}',
+      "packages/p/tsconfig.build.json":
+        '{"compilerOptions":{"stripInternal":true},"include":["src"]',
+      "packages/p/src/index.ts":
+        "/** @internal */\nexport function hidden() {}\nexport function shown() {}\n",
+      "app.ts": 'import { hidden, shown } from "p";\nhidden();\nshown();\n',
+    },
+    ["app.ts"],
+  );
+  assert.deepEqual(
+    Object.entries(got).filter(
+      ([, [resolution, , assumes]]) => resolution !== "unresolved" || assumes.length,
+    ),
+    [],
+  );
+  assert.ok(got["app.ts:hidden"]);
+});
+
+test("PR 67 review 6: an app with its own config, a package with none under a root config extending an uninstalled package", async () => {
+  const got = await outcomesIn(
+    {
+      "tsconfig.json":
+        '{"extends":"@missing/base/tsconfig.json","include":["packages"]}',
+      "apps/web/tsconfig.json":
+        '{"compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022"},"files":["app.ts"]}',
+      "packages/a/package.json": pkg("a", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup" },
+      }),
+      "packages/a/src/index.ts":
+        "export function a() {}\n/** @internal */\nexport function aHidden() {}\n",
+      "apps/web/app.ts": 'import { a, aHidden } from "a";\na();\naHidden();\n',
+    },
+    ["apps/web/app.ts"],
+  );
+  assert.deepEqual(
+    Object.entries(got).filter(
+      ([, [resolution, , assumes]]) => resolution !== "unresolved" || assumes.length,
+    ),
+    [],
+  );
+  assert.ok(got["apps/web/app.ts:aHidden"]);
+});
+
+test("PR 67 review 6: an entry source that itself declares globals or augments a module sends every file through", async () => {
+  // The Vue, Pinia and Fastify plugin shape: the entry's own source carries
+  // `declare module "host"` and `declare global`.
+  const got = await outcomesIn(
+    {
+      "tsconfig.json":
+        '{"compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022"},"files":["app.ts","app2.ts","app3.ts"]}',
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup" },
+      }),
+      "packages/p/src/index.ts": [
+        'declare module "host" { interface Thing { extraMethod(): void } }',
+        "declare global { function pGlobal(): void }",
+        "export function open() {}",
+      ].join("\n"),
+      "packages/host/package.json": pkg("host", { types: "./index.d.ts" }),
+      "packages/host/index.d.ts":
+        "export interface Thing { base(): void }\nexport declare function make(): Thing;",
+      "app.ts": 'import { open } from "p"; open();',
+      "app2.ts": 'import { make } from "host"; make().extraMethod();',
+      "app3.ts": "pGlobal();\nexport {};",
+    },
+    ["app2.ts", "app3.ts"],
+  );
+  assert.deepEqual(
+    Object.entries(got).filter(
+      ([site, [resolution, , assumes]]) =>
+        /extraMethod|pGlobal/.test(site) && resolution !== "unresolved" && !assumes.length,
+    ),
+    [],
+  );
+  assert.ok(got["app3.ts:pGlobal"], JSON.stringify(got));
+});
+
+test("PR 67 review 6: an API Extractor config that extends a rig package blocks the twin, though no script names the tool", async () => {
+  // Heft runs API Extractor, so `api-extractor` is in no script; the config
+  // extends a rig package, so what it writes cannot be read: the twin would
+  // name a @beta declaration the roll-up may drop.
+  const got = await outcomesIn(
+    {
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "heft build --clean" },
+      }),
+      "packages/p/config/api-extractor.json": JSON.stringify({
+        extends: "@rushstack/heft-node-rig/profiles/default/config/api-extractor-task.json",
+      }),
+      "packages/p/src/index.ts": "/** @beta */\nexport function beta() {}\n",
+      "app.ts": 'import { beta } from "p";\nbeta();\n',
+    },
+    ["app.ts"],
+  );
+  const [resolution, , assumes] = got["app.ts:beta"];
+  assert.deepEqual([resolution, assumes], ["unresolved", []]);
+});

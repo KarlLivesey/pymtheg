@@ -22,7 +22,7 @@ const MUTATIONS = [
     name: "a failed package config is not counted unread",
     file: "src/graph/languages/typescript/project.ts",
     edits: [["    if (group.failure) incompleteConfigs.add(toVirtual(config.path));", ""]],
-    pattern: "missing base or a syntax error",
+    pattern: "missing base or a syntax error|a syntax error beside a readable one",
   },
   {
     name: "no rule for a package under an unread root config",
@@ -30,7 +30,7 @@ const MUTATIONS = [
     edits: [
       ["    if (\n      ![...allConfigs.keys()].some((path) => packageOf(path) === root) &&", "    if (\n      false &&\n      ![...allConfigs.keys()].some((path) => packageOf(path) === root) &&"],
     ],
-    pattern: "no config of its own under a root config",
+    pattern: "no config of its own under a root config|a package with none under a root config",
   },
   {
     name: "a config taking its entry from a shared config is read as data",
@@ -40,6 +40,18 @@ const MUTATIONS = [
       ["      if (exported && !literal(exported)) opaque = true;", ""],
     ],
     pattern: "takes its entry from a shared config",
+  },
+  {
+    name: "an entry source declaring globals itself is not checked",
+    file: "src/graph/languages/typescript/index.ts",
+    edits: [["    if (declaresBeyondItself(file)) return undefined;", ""]],
+    pattern: "itself declares globals or augments a module",
+  },
+  {
+    name: "an unreadable roll-up config does not block the twin",
+    file: "src/graph/languages/typescript/entry-convention.ts",
+    edits: [["    if (unreadableRollup.has(root)) return \"conflicting\";", ""]],
+    pattern: "extends a rig package blocks the twin",
   },
 ];
 const build = () => spawnSync("npx", ["tsc", "-p", "."], { stdio: "ignore" });
