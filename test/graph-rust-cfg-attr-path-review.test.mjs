@@ -213,6 +213,40 @@ const CASES = {
     },
     "fast.rs",
   ],
+  // The embassy-nrf crypto/pka shape: one alternative defines the function,
+  // the other re-exports it from a child module; every build has one.
+  "reexporting-alternative": [
+    {
+      "src/lib.rs":
+        attr(fast, "fast.rs") +
+        attr(third, "other/mod.rs") +
+        "mod hw;\npub fn caller() -> u8 { hw::pick() }\n",
+      "src/fast.rs": "pub(super) fn pick() -> u8 { 1 }\n",
+      "src/other/mod.rs": "mod e;\npub(super) use e::pick;\n",
+      "src/other/e.rs": "pub(crate) fn pick() -> u8 { 2 }\n",
+    },
+    "candidate-both",
+  ],
+  // The same, while a second crate (embassy-boot's fuzz crate) reaches a
+  // file only by a guessed `#[path]` placement (`..` in the path), and that
+  // guess places `src/other/e.rs` under it too. The guess is the fuzz
+  // crate's alone and does not make `pick` uncertain in this crate.
+  "guessed-placement-in-another-crate": [
+    {
+      "src/lib.rs":
+        attr(fast, "fast.rs") +
+        attr(third, "other/mod.rs") +
+        "mod hw;\npub fn caller() -> u8 { hw::pick() }\n",
+      "src/fast.rs": "pub(super) fn pick() -> u8 { 1 }\n",
+      "src/other/mod.rs": "mod e;\npub(super) use e::pick;\n",
+      "src/other/e.rs": "pub(crate) fn pick() -> u8 { 2 }\n",
+      "fuzz/Cargo.toml":
+        '[package]\nname = "fuzz"\nversion = "0.0.0"\nedition = "2021"\n',
+      "fuzz/src/lib.rs": '#[path = "../../tools/e.rs"]\npub mod e;\n',
+      "tools/e.rs": "pub fn helper() {}\n",
+    },
+    "candidate-both",
+  ],
   disjunction: [
     {
       "src/lib.rs":
@@ -252,8 +286,9 @@ async function indexInto(dir, storePath) {
       .links()
       .filter(
         (l) =>
-          ["super::pick", "imp::pick", "pick"].includes(l.targetName) &&
-          ["calls", "macros"].includes(l.kind),
+          ["super::pick", "imp::pick", "hw::pick", "pick"].includes(
+            l.targetName,
+          ) && ["calls", "macros"].includes(l.kind),
       );
     return { report, links, symbols };
   } finally {
@@ -278,6 +313,9 @@ for (const [name, [files, expected]] of Object.entries(CASES))
         if (expected === "candidate")
           // Never one definite target: the configurations disagree.
           assert.notEqual(l.resolution, "resolved", seen.join("; "));
+        else if (expected === "candidate-both")
+          // Both alternatives give it: a candidate set (never unresolved).
+          assert.equal(l.resolution, "ambiguous", seen.join("; "));
         else if (expected === "unresolved")
           assert.notEqual(l.resolution, "resolved", seen.join("; "));
         else assert.equal(outcome(g, l), expected, seen.join("; "));

@@ -26,6 +26,8 @@ const MUTATIONS = [
   ["an item found by module path carries its file's guard (Sol 4)", RESOLVE, "...(s.file === loc.file ? [] : placementOf(s.file)),", "", "aliased|missing"],
   ["entries of different files are ordered by body (cannot fire once the first active path wins)", RESOLVE, "order: [m.range.end, bodyIndex, ...entry.order],", "order: [m.range.end, 0 * bodyIndex, ...entry.order],", "3b|C-57 \\(3\\)"],
   ["a site is looked up only in places where it can exist", RESOLVE, "    if (all.length < 2) return all;", "    return all;", "C-57 \\(5\\)"],
+  ["a guessed placement in another crate leaves this crate's lookup certain", RESOLVE, "conditionsFor(s, loc.crate.root).filter(", "conditionsFor(s).filter(", "another-crate"],
+  ["a stored layout marker is judged again for the lookup crate", RESOLVE, "if (attributeContextReady && root)\n      conditions = conditions.filter", "if (false)\n      conditions = conditions.filter", "another-crate"],
   ["the module version is new (Sol 1)", INDEX, 'version: "48",', 'version: "47",', "item 1"],
 ];
 
