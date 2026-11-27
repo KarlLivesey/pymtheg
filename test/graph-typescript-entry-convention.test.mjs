@@ -192,3 +192,125 @@ test("an API Extractor extends cycle gives no route, and ends", () => {
     "conflicting",
   );
 });
+
+test("an API Extractor config in no package is skipped", () => {
+  assert.equal(
+    routeOf({ ...sources, "/elsewhere/api-extractor.json": "{}" }, "/p/dist/index.d.ts"),
+    "/p/src/index.ts",
+  );
+});
+
+test("a bundler config without an entry list leaves the twin", () => {
+  assert.equal(
+    routeOf({ ...sources, "/p/tsup.config.ts": "export default { format: ['esm'] };\n" }, "/p/dist/index.d.ts"),
+    "/p/src/index.ts",
+  );
+});
+
+test("an output file written from several inputs, or from a missing one, gives no route", () => {
+  for (const input of ['["src/main.ts", "src/index.ts"]', '"src/missing.ts"'])
+    assert.equal(
+      routeOf(
+        {
+          ...sources,
+          "/p/rollup.config.mjs": `export default { input: ${input}, output: { file: "dist/index.d.ts" } };\n`,
+        },
+        "/p/dist/index.d.ts",
+      ),
+      "conflicting",
+      input,
+    );
+});
+
+test("a config object writing exactly this file decides it over the dir rule", () => {
+  assert.equal(
+    routeOf(
+      {
+        ...sources,
+        "/p/rollup.config.mjs":
+          'export default [{ input: "src/main.ts", output: { file: "dist/index.d.ts" } }, { input: { index: "src/index.ts" }, output: { dir: "dist" } }];\n',
+      },
+      "/p/dist/index.d.ts",
+    ),
+    "/p/src/main.ts",
+  );
+});
+
+test("the dir rule maps only outputs under the config's folder", () => {
+  assert.equal(
+    routeOf(
+      { ...sources, "/p/tsup.config.ts": 'export default { entry: { index: "src/main.ts" } };\n' },
+      "/p/libs/index.d.ts",
+    ),
+    undefined,
+  );
+});
+
+test("an entry naming a missing source gives no route", () => {
+  assert.equal(
+    routeOf(
+      { ...sources, "/p/tsup.config.ts": 'export default { entry: { index: "src/missing.ts" } };\n' },
+      "/p/dist/index.d.ts",
+    ),
+    "conflicting",
+  );
+});
+
+test("two configs naming different sources for one output give no route", () => {
+  assert.equal(
+    routeOf(
+      {
+        ...sources,
+        "/p/tsup.config.ts": 'export default { entry: { index: "src/main.ts" } };\n',
+        "/p/vite.config.ts": 'export default { entry: { index: "src/index.ts" } };\n',
+      },
+      "/p/dist/index.d.ts",
+    ),
+    "conflicting",
+  );
+});
+
+const extractor = (fields, rollup) =>
+  JSON.stringify({
+    mainEntryPointFilePath: "<projectFolder>/lib/index.d.ts",
+    ...fields,
+    dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/index.d.ts", ...rollup },
+  });
+
+test("an API Extractor roll-up that is not enabled gives no roll-up route", () => {
+  assert.equal(
+    routeOf({ ...sources, "/p/api-extractor.json": extractor({}, { enabled: false }) }, "/p/dist/index.d.ts"),
+    "/p/src/index.ts",
+  );
+  assert.equal(
+    routeOf({ ...sources, "/p/api-extractor.json": extractor({}, {}) }, "/p/dist/index.d.ts"),
+    "/p/lib/index.d.ts",
+  );
+});
+
+test("a roll-up whose main entry is not a declaration file gives no route", () => {
+  assert.equal(
+    routeOf(
+      {
+        ...sources,
+        "/p/api-extractor.json": extractor({ mainEntryPointFilePath: "<projectFolder>/lib/index.js" }, {}),
+      },
+      "/p/dist/index.d.ts",
+    ),
+    "conflicting",
+  );
+});
+
+test("two roll-ups of one output from different main entries give no route", () => {
+  assert.equal(
+    routeOf(
+      {
+        ...sources,
+        "/p/api-extractor.json": extractor({}, {}),
+        "/p/api-extractor.other.json": extractor({ mainEntryPointFilePath: "<projectFolder>/lib/other.d.ts" }, {}),
+      },
+      "/p/dist/index.d.ts",
+    ),
+    "conflicting",
+  );
+});

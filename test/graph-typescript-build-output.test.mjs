@@ -1114,3 +1114,52 @@ test("PR 67 review 6 (Sol): API Extractor's scoped package token, inheritance fr
   const [resolution, , assumes] = got["app.ts:mTwin"];
   assert.deepEqual([resolution, assumes], ["unresolved", []]);
 });
+
+test("PR 67 review 6, mutation pass: a bundler beside a compiler config without declarations still routes; another package's config does not decide", async () => {
+  const got = await outcomesIn(
+    {
+      // p: tsup writes the declarations; its tsconfig emits none.
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup" },
+      }),
+      "packages/p/tsconfig.json": '{"compilerOptions":{"outDir":"dist"},"include":["src"]}',
+      "packages/p/tsup.config.ts": 'export default { entry: { index: "src/index.ts" }, dts: true };\n',
+      "packages/p/src/index.ts": "export function fromP() {}\n",
+      // q: no bundler; another package's config emits into q's folder
+      // without declarations.
+      "packages/q/package.json": pkg("q", { types: "./dist/index.d.ts" }),
+      "packages/q/src/index.ts": "export function fromQ() {}\n",
+      "packages/other/package.json": pkg("other", {}),
+      "packages/other/tsconfig.json": '{"compilerOptions":{"outDir":"../q/dist"},"include":["../q/src"]}',
+      "app.ts": 'import { fromP } from "p";\nimport { fromQ } from "q";\nfromP();\nfromQ();\n',
+    },
+    ["app.ts"],
+  );
+  for (const site of ["app.ts:fromP", "app.ts:fromQ"]) {
+    const [resolution, , assumes] = got[site];
+    assert.equal(resolution, "resolved", site);
+    assert.ok(assumes.length, site);
+  }
+});
+
+test("PR 67 review 6, mutation pass: an importer of the entry that declares globals from it sends every file through", async () => {
+  // `app.ts` imports `p` and declares a global typed by it; `app2.ts` never
+  // imports `p` but calls through that global.
+  const got = await outcomesIn(
+    {
+      "tsconfig.json":
+        '{"compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022"},"files":["app.ts","app2.ts"]}',
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup" },
+      }),
+      "packages/p/src/index.ts": "export interface Api { run(): void }\n",
+      "app.ts": 'import type { Api } from "p";\ndeclare global { var api: Api }\nexport {};\n',
+      "app2.ts": "api.run();\nexport {};\n",
+    },
+    ["app2.ts"],
+  );
+  const [resolution, , assumes] = got["app2.ts:api.run"];
+  assert.ok(resolution === "unresolved" || assumes.length, JSON.stringify(got));
+});
