@@ -24,6 +24,7 @@ const MUTATIONS = [
   ["a failed file is cited only where it can apply", RESOLVE, "        return possible([...(dest.conditions ?? []), ...access]);", "        return true;", "C-57 \\(4\\)|overlap-failed"],
   ["a readable file is searched only where its guard can hold (Sol 4)", RESOLVE, "!dest.pathPredicate?.length ||\n            possible([...dest.pathPredicate, ...access])", "true", "aliased|missing"],
   ["an item found by module path carries its file's guard (Sol 4)", RESOLVE, "...(s.file === loc.file ? [] : placementOf(s.file)),", "", "aliased|missing"],
+  ["entries of different files are ordered by body (cannot fire once the first active path wins)", RESOLVE, "order: [m.range.end, bodyIndex, ...entry.order],", "order: [m.range.end, 0 * bodyIndex, ...entry.order],", "3b|C-57 \\(3\\)"],
   ["a site is looked up only in places where it can exist", RESOLVE, "    if (all.length < 2) return all;", "    return all;", "C-57 \\(5\\)"],
   ["the module version is new (Sol 1)", INDEX, 'version: "48",', 'version: "47",', "item 1"],
 ];

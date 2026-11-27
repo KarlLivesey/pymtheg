@@ -480,8 +480,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   ([C-57](changes/C-57.md)). An item a lookup finds in an alternative
   counts only where that file's placement can hold. A site is looked up
   only in the places of its file where its own conditions can hold. A name
-  or macro that alternatives selected in different builds define is never
-  one definite target. No offset in one alternative decides against another,
+  or macro two mutually exclusive alternatives define is one definite
+  target only at a site whose own conditions exclude every other
+  alternative, and otherwise never one definite target. No offset in one alternative decides against another,
   and a failed alternative is cited only where its predicate can hold where
   the access is. Cargo's feature graph is not read: a predicate that holds
   only through implied features gives a candidate set. A glob imports only what its own module can see, so a

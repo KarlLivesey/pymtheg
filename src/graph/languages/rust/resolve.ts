@@ -1751,7 +1751,7 @@ export function resolveRust(
     if (seen.has(m.id)) return [];
     seen = new Set([...seen, m.id]);
     const result: TextMacro[] = [];
-    for (const body of modulePlaces.get(m.id) ?? []) {
+    for (const [bodyIndex, body] of (modulePlaces.get(m.id) ?? []).entries()) {
       const failed = failedFiles.has(body.file);
       const guards = [
         ...((data(m).macroUseConditions ?? []) as string[][]),
@@ -1809,10 +1809,11 @@ export function resolveRust(
           file: m.file,
           scope: str(data(m).scope),
           start: m.range.end,
-          // C-57: different module files of one declaration are mutually
-          // exclusive (the first active `path` wins), so their entries never
-          // compete; offsets order entries within one file only.
-          order: [m.range.end, ...entry.order],
+          // C-57: entries of different module files are ordered by the body
+          // they come from, never by offsets in different files; earlier
+          // alternatives are ordered last (the entries are read latest
+          // first). Offsets order entries within one file only.
+          order: [m.range.end, bodyIndex, ...entry.order],
         });
       }
     }

@@ -3021,8 +3021,9 @@ external effect assumption. [C-18](changes/C-18.md)
 
 A resolved `macro_rules!` definition can bound its lexical output to no
 names when it is the only definition that can reach the invocation (C-57: a
-macro two `cfg_attr(path)` alternatives define is not resolved, so neither
-bounds the output) and every arm consists of fixed `impl` items and the invocation
+macro two `cfg_attr(path)` alternatives define is resolved only where the
+invocation's own conditions exclude the other alternative; elsewhere it is
+not resolved, so neither bounds the output) and every arm consists of fixed `impl` items and the invocation
 passes only identifiers and commas. The written impl bodies delimit the
 associated items. Repetitions cannot supply an item boundary or join tokens
 with a separator other than a comma. Inside a body, `inline`, `allow` and
