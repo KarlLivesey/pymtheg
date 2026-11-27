@@ -630,3 +630,35 @@ test(
     }
   },
 );
+
+// C-50, checked again after C-56b rewrote the call it wraps: with the
+// toolchain route on, Go's link notes run after the toolchain's await, so
+// they run in a marked stretch (`synchronousStretch`), announced as inside
+// the module call; a cancel there ends the worker at once. The listener
+// counts the stretches entered from Go's analysis (its parse has its own,
+// from `parse`), which needs the toolchain route to have run.
+test(
+  "I: with the toolchain route on, Go's link notes run in a marked stretch",
+  needsGo,
+  async () => {
+    const { awaitingModuleCall } = await import("../dist/graph/sections.js");
+    const fromAnalyze = [];
+    const remove = awaitingModuleCall((inside) => {
+      if (inside !== true) return;
+      const stack = new Error().stack ?? "";
+      if (/languages\/go\/index\.js/.test(stack) && /\banalyze\b/.test(stack))
+        fromAnalyze.push(stack);
+    });
+    let dump;
+    try {
+      dump = await once("basic");
+    } finally {
+      remove();
+    }
+    assert.ok(
+      dump.report.toolchains?.some((item) => item.module === "go"),
+      `the toolchain route ran: ${JSON.stringify(dump.report.toolchains)}`,
+    );
+    assert.equal(fromAnalyze.length, 1, fromAnalyze.join("\n---\n"));
+  },
+);
