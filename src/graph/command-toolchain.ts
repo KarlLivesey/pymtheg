@@ -8,6 +8,7 @@ import { installation, runHelper } from "./languages/go/toolchain.js";
 import {
   installation as rustInstallation,
   prepareRun as rustPrepareRun,
+  resolvedKey as rustResolvedKey,
   routeKey as rustRouteKey,
 } from "./languages/rust/toolchain.js";
 import { matchesPattern } from "./registry.js";
@@ -185,15 +186,32 @@ function rustState(
   };
 }
 
-/** Each enabled route's state, from the index report's toolchain notes. */
+/**
+ * Each enabled route's state, from the index report's toolchain notes. The
+ * Rust upgrade and confirmation counts come from the stored links when they
+ * are given (Sol review of 3d7fe37e, item 8): what was applied, not what
+ * was offered and then withdrawn by the resolve phase.
+ */
 export function toolchainState(
   setting: Record<string, boolean | string>,
   notes: readonly { module: string; note: Json }[] | undefined,
+  stored?: {
+    upgradedSeen: number;
+    upgradedNoneSeen: number;
+    confirmed: number;
+  },
 ): ToolchainState {
+  const rust = setting.rust !== undefined ? rustState(notes) : undefined;
+  if (rust?.state === "used" && stored) {
+    rust.upgradedLinks = stored.upgradedSeen + stored.upgradedNoneSeen;
+    rust.upgradedSeen = stored.upgradedSeen;
+    rust.upgradedNoneSeen = stored.upgradedNoneSeen;
+    rust.confirmedLinks = stored.confirmed;
+  }
   return {
     setting,
     ...(setting.go !== undefined ? { go: goState(notes) } : {}),
-    ...(setting.rust !== undefined ? { rust: rustState(notes) } : {}),
+    ...(rust ? { rust } : {}),
   };
 }
 
@@ -295,13 +313,11 @@ export async function rustToolchainKey(
     // The run's own cheap checks (a rust-project.json, the build target).
     const prepared = rustPrepareRun(real, install, contexts, dir);
     if ("unavailable" in prepared) return `unavailable:${prepared.unavailable}`;
-    return await rustRouteKey(
-      real,
-      install,
-      sources,
-      contexts,
-      prepared,
-      signal,
+    // With the fingerprint of the inputs the recorded run resolved (Sol
+    // review of 3d7fe37e, item 3), as the run reports it.
+    return rustResolvedKey(
+      dir,
+      await rustRouteKey(real, install, sources, contexts, prepared, signal),
     );
   } catch (error) {
     signal?.throwIfAborted();

@@ -10,6 +10,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 const INDEX = "src/graph/languages/rust/index.ts";
 const TOOLCHAIN = "src/graph/languages/rust/toolchain.ts";
 const ANALYSIS = "src/graph/analysis.ts";
+const JOIN = "src/graph/languages/rust/toolchain-join.ts";
+const COMMAND = "src/graph/command-toolchain.ts";
 const TESTS = "test/graph-rust-toolchain.test.mjs";
 
 /** [name, file, written text, replacement, test-name pattern]. */
@@ -22,6 +24,8 @@ const MUTATIONS = [
   ["gate: source-only library, resolve phase", ANALYSIS, "if (link.targetId === record.target) {", "if (link.targetId === record.target || link.data !== undefined) {", "^gates: a source-only library"],
   ["gate: outside the candidate set", INDEX, "if (!r.candidateIds.includes(target))", "if (false)", "^gates|candidate"],
   ["gate: outside the listed cfg twins (seventh review)", INDEX, "!listed.includes(target)", "false", "^gates: an answer outside"],
+  ["gate: a name and version two packages share (Sol 1)", JOIN, 'return "none:ambiguous-package";', '{}', "item 1"],
+  ["gate: inside an attribute macro's expansion (Sol 2)", INDEX, "insideOpaque(f.path, l.range)", "false", "item 2"],
   // The record.
   ["record: route-off data", INDEX, "...(from === \"definite\" ? {} : { routeOff: { ...rest } }),", "", "sixth review G"],
   // The label.
@@ -30,21 +34,32 @@ const MUTATIONS = [
   ["label: selected item on the trace", INDEX, "if (selectedItem(entry.id, site)) return selected;", "", "fifth review: a cfg-selected|oracle"],
   ["label: generated entry", INDEX, '} else if (entry.k === "generated") return selected;', '} else if (entry.k === "generated") {}', "second review B1|sixth review: selections"],
   ["label: selected use of the first segment", INDEX, "(use.glob || use.name === first) &&", "false &&", "glob twins|fifth review: a cfg-selected"],
-  ["label: selected use of a later segment", INDEX, "(selectedImportNames.get(segment) ?? []).some((cs) =>", "[].some((cs) =>", "oracle"],
+  ["label: a path through a selected use (Sol 7)", INDEX, "if (importSelects(trace.entries ?? [], site, file, scope))", "if (false)", "oracle"],
+  ["label: a receiver through a selected use (review of 90c66e77, 5)", INDEX, 'if (importSelects(entries, site, file, scope)) return "selected-receiver";', 'if (false) return "selected-receiver";', "oracle"],
+  ["label: the selected use binds the written name and target (Sol 7, the reverse)", INDEX, "(selectedImportsByTarget.get(entry.id) ?? []).some(", "(selectedImportNames.get(entry.written) ?? []).map((conditions) => ({ name: entry.written!, conditions, file, scope, reexport: true })).some(", "oracle"],
+  ["label: a private import elsewhere never reaches the site (Opus)", INDEX, "            reaches(x, file, scope),\n", "            true,\n", "oracle"],
+  ["label: a selected glob re-export (Opus)", INDEX, "return (selectedGlobsByModule.get(module) ?? []).some(", "return (selectedGlobsByModule.get(\"\\u0000\") ?? []).some(", "oracle"],
+  ["label: definitions are no trace entries (Sol 7)", JOIN, "      if (o.def) continue;\n      if (seenKeys.has(o.key)) continue;", "      if (seenKeys.has(o.key)) continue;", "oracle"],
   ["label: selected candidate", INDEX, "if (candidates.some((c) => c !== target && selectedItem(c, site)))", "if (false)", "oracle"],
   ["label: gated function", INDEX, "if (gatedFunctions.has(trace.enclosing!))", "if (false)", "oracle|sixth review: selections"],
   ["label: selected member", INDEX, "if ((members.get(name) ?? []).some((cs) => unmet(cs, site)))", "if (false)", "oracle"],
   ["label: selected import on a receiver", INDEX, "          !use.notTrait\n", "          false\n", "^gates|basic|oracle"],
   ["label: field under a cfg (review of 90c66e77, item 2)", INDEX, "(owner?.gatedFields ?? []).includes(entry.name) ||", "false ||", "oracle"],
   ["label: field whose type names a selection (review of 90c66e77)", INDEX, "typeNamesSelected(owner?.fieldTypes.get(entry.name) ?? \"\", site)", "false", "fifth review: a cfg-selected|oracle"],
-  ["label: a later segment on a receiver trace (review of 90c66e77, item 5)", INDEX, "for (const traced of traceNames)", "for (const traced of [] as string[])", "oracle"],
   ["label: Deref/Index impl", INDEX, "if ((derefImpls.get(fact.name) ?? []).some((cs) => unmet(cs, site)))", "if (false)", "oracle"],
-  // Seventh-review fixes outside the decider.
+  // Fixes outside the decider.
   ["fix 3: validate before caching", TOOLCHAIN, "partial.push(`crate root ${path} is not in the index`);", "{}", "library root"],
-  ["fix 5: cargo config precedence", TOOLCHAIN, "plain ?? toml;", "toml ?? plain;", "seventh review 5"],
-  ["review of 90c66e77, 7: outside dependencies’ files in the key", TOOLCHAIN, "${folder ? folderListing(at) : \"\"}", "", "item 7"],
-  ["review of 90c66e77, 9: rustflags cfg flags recorded", TOOLCHAIN, "cfgFlags: rustflagsCfg(configs, target),", "cfgFlags: [],", "item 9"],
-  ["fix 8: relative outside paths from the copy", TOOLCHAIN, "if (existsSync(original)) await symlink(original, placed);", "", "seventh review 8"],
+  ["review of 90c66e77, 7: outside dependencies' files in the key", TOOLCHAIN, "${folder ? folderListing(at) : \"\"}", "", "item 7"],
+  ["Sol 3: resolved package folders in the key", TOOLCHAIN, "          resolvedFolders.add(dir);", "          void dir;", "item 3"],
+  ["Sol 3: build scripts' declared inputs in the key", TOOLCHAIN, "            resolvedFiles.add(path);", "            void path;", "item 3: an edit to a build script"],
+  ["Sol 3: the warm key follows the recorded inputs", TOOLCHAIN, "return record.inputs ? sha(key, inputsFingerprint(record.inputs)) : key;", "return key;", "item 3"],
+  ["Sol 4: captured Cargo files staged over the copy", TOOLCHAIN, 'typeof c.text === "string",', "false,", "item 4"],
+  ["Sol 5: transitive path dependencies linked", TOOLCHAIN, "        if (text !== undefined)\n          queue.push({", "        if (false)\n          queue.push({", "item 5|seventh review 8|relative \\[patch\\]"],
+  ["Opus: relative paths in the Cargo configuration", TOOLCHAIN, "    const config = /(^|\\/)\\.cargo\\/config(\\.toml)?$/.test(manifest.path);", "    const config = false;", "relative \\[patch\\]"],
+  ["Sol 6: the full rustc and cargo -vV in the key", TOOLCHAIN, "    install.rustcVersion,\n    install.identity,", "    install.rustcVersion,", "item 6: the key"],
+  ["Sol 6: the cfg flags Cargo's print adds", TOOLCHAIN, "else cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();", "else cfgFlags = [];", "item 9|item 6: the recorded"],
+  ["Sol 8: counts from the stored links", COMMAND, 'if (rust?.state === "used" && stored) {', "if (false) {", "^gates"],
+  ["seventh review 8: relative outside paths from the copy", TOOLCHAIN, "          await symlink(original, placed);\n        }", "        }", "seventh review 8"],
 ];
 
 const run = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 28 });

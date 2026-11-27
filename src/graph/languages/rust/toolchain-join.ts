@@ -114,6 +114,8 @@ export interface JoinFile {
 
 export interface JoinFacts {
   procMacroPackages: readonly string[];
+  /** `name version` keys more than one package has (see CargoFacts). */
+  ambiguousCrates?: readonly string[];
 }
 
 /**
@@ -125,7 +127,7 @@ export interface JoinFacts {
  * an item of another crate.
  */
 export type TraceEntry =
-  | { k: "item"; id: string }
+  | { k: "item"; id: string; written?: string }
   | { k: "generated" }
   | { k: "field"; owner: string; name: string }
   | { k: "local"; defined: boolean }
@@ -301,6 +303,9 @@ export function joinScip(
   const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
   const texts = new Map(files.map((f) => [f.path, new FileText(f.text)]));
   const procMacro = new Set(facts.procMacroPackages);
+  // Sol review of 3d7fe37e, item 1: a `name version` more than one package
+  // has (a checkout package and a registry one): SCIP names both alike.
+  const ambiguous = new Set(facts.ambiguousCrates ?? []);
   // ---- SCIP occurrences, by file, as byte ranges
   const defs = new Map<string, { path: string; s: number; e: number }>();
   const defCount = new Map<string, number>();
@@ -372,19 +377,28 @@ export function joinScip(
     return best ?? undefined;
   };
   // ---- design B: what one occurrence binds
-  const entryOf = (o: Occurrence): TraceEntry | null => {
+  const entryOf = (o: Occurrence, path: string): TraceEntry | null => {
     if (o.symbol.startsWith("local "))
       return { k: "local", defined: defs.has(o.key) };
     const p = parseSymbol(o.symbol);
     // A crate root (`crate::`, `self::` at the root) always exists.
     if (category(p) === "crate-root") return null;
+    // Which package an ambiguous key names cannot be told: unseen.
+    if (ambiguous.has(`${p.crate} ${p.version}`)) return { k: "generated" };
     if (!checkoutCrates.has(`${p.crate} ${p.version}`))
       return { k: "library", crate: p.crate };
     const def = defs.get(o.key);
     if (!def) return { k: "generated" };
     const name = texts.get(def.path)!.slice(def.s, def.e).replace(/^r#/, "");
     const found = symbolAt(def.path, def.s, name, undefined);
-    if (found) return { k: "item", id: found.id };
+    // With the name written at the site (Sol review item 7: a renamed
+    // re-export binds the written name, not the declaration's).
+    if (found)
+      return {
+        k: "item",
+        id: found.id,
+        written: texts.get(path)!.slice(o.s, o.e).replace(/^r#/, ""),
+      };
     // A named field (a term of a type) is no graph symbol: its entry is the
     // type that declares it and the field's name, so the label reads the
     // type's own selection and whether the field itself is under a cfg
@@ -416,7 +430,7 @@ export function joinScip(
       if (o.def) continue;
       if (o.e > to || seenKeys.has(o.key)) continue;
       seenKeys.add(o.key);
-      const entry = entryOf(o);
+      const entry = entryOf(o, path);
       if (entry) out.push(entry);
     }
     return out;
@@ -441,7 +455,7 @@ export function joinScip(
       if (o.def) continue;
       if (seenKeys.has(o.key)) continue;
       seenKeys.add(o.key);
-      const entry = entryOf(o);
+      const entry = entryOf(o, path);
       if (!entry) continue;
       found.entries.push(entry);
       found.at.push(o.s);
@@ -543,6 +557,8 @@ export function joinScip(
           p.path[n - 2] !== "impl"
         )
           return "none:trait-declaration";
+        if (ambiguous.has(`${p.crate} ${p.version}`))
+          return "none:ambiguous-package";
         if (!def) {
           if (checkoutCrates.has(`${p.crate} ${p.version}`))
             return "unapplied:generated";

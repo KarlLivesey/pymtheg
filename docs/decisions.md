@@ -2413,16 +2413,15 @@ configuration: trust, a complete index for the crate, the strict join
 symbol for the answer, agreement with a source-only definite answer, and the
 library key rules. It may answer an open link and narrow a candidate set. D21's
 gate "no answers under a cfg condition other than `test`" is replaced by this
-contract. Every route-decided link records the configuration string and its
-complete route-off data, so the configuration-free view can always be read
-back. A route-decided link counts at Level 2. C-43's design B, the trace of
+contract. An upgraded link carries its configuration and complete route-off
+data. A confirmation adds its configuration and label to the existing
+source-only data. A route-decided link counts at Level 2. C-43's design B, the trace of
 build-condition selections, is kept as a label only: `selection: "seen"`
 with a reason from a closed set, or `"none-seen"`, which means the label's
-checks found nothing and is no claim about any other configuration. Every
-report of the route gives three figures: source-only, with the route, and
-with the route counting only `"none-seen"` upgrades (the route’s state counts
-upgrades by label; the CLI line, the sweep’s public record and the coverage
-scoreboard carry them; the scoreboard counts from the stored labels). **What still blocks:** an answer wrong for its own
+checks found nothing and is no claim about any other configuration. The
+coverage scoreboard shows Level 2 source-only, with the route, and with only
+`none-seen` upgrades. The route state, CLI and sweep run record report
+upgrade counts by label. **What still blocks:** an answer wrong for its own
 configuration (an import of a name bound in two namespaces, a join that
 places an answer on the wrong site, an answer kept after an edit or a change
 of configuration). A changed target, feature set or Cargo configuration is

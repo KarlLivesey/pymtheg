@@ -179,15 +179,105 @@ export const INGREDIENTS = {
     expect: [[`h.v.fg${i}`, `impl GA${i}::fg${i}`, `impl GB${i}::fg${i}`]],
     lib: `pub struct GA${i};\nimpl GA${i} {\n    pub fn fg${i}(&self) -> u32 {\n        1\n    }\n}\npub struct GB${i};\nimpl GB${i} {\n    pub fn fg${i}(&self) -> u32 {\n        2\n    }\n}\npub struct GH${i} {\n    ${FAST}\n    pub v: GA${i},\n    ${SLOW}\n    pub v: GB${i},\n}\npub fn site${i}(h: &GH${i}) -> u32 {\n    h.v.fg${i}()\n}\n`,
   }),
+  // Sol review of 3d7fe37e, item 7: `crate::Eng::new().go()` through
+  // cfg-chosen `pub use a::RawA as Eng` / `pub use b::RawB as Eng`.
+  "renamed-receiver": (i) => ({
+    expect: [
+      [`crate::Eng${i}::new${i}().go${i}`, `src/ra${i}.rs#`, `src/rb${i}.rs#`],
+    ],
+    lib: `mod ra${i};\nmod rb${i};\nmod ru${i};\n${FAST}\npub use ra${i}::RawA${i} as Eng${i};\n${SLOW}\npub use rb${i}::RawB${i} as Eng${i};\n`,
+    files: Object.fromEntries(
+      [
+        ["ra", "RawA", 1],
+        ["rb", "RawB", 2],
+      ]
+        .map(([m, t, n]) => [
+          `src/${m}${i}.rs`,
+          `pub struct ${t}${i};\nimpl ${t}${i} {\n    pub fn new${i}() -> Self {\n        ${t}${i}\n    }\n    pub fn go${i}(&self) -> u32 {\n        ${n}\n    }\n}\n`,
+        ])
+        .concat([
+          [
+            `src/ru${i}.rs`,
+            `pub fn run${i}() -> u32 {\n    crate::Eng${i}::new${i}().go${i}()\n}\n`,
+          ],
+        ]),
+    ),
+  }),
+  // Item 7, the reverse: a selected import of the same name elsewhere that
+  // the site never passes through leaves it none-seen.
+  "unrelated-import": (i) => ({
+    expect: [
+      [`crate::UA${i}.go${i}`, `impl UA${i}::go${i}`, `impl UA${i}::go${i}`],
+    ],
+    noneSeen: [`crate::UA${i}.go${i}`],
+    lib: `pub struct UA${i};\nimpl UA${i} {\n    pub fn go${i}(&self) -> u32 {\n        1\n    }\n}\npub struct UB${i};\nimpl UB${i} {\n    pub fn go${i}(&self) -> u32 {\n        2\n    }\n}\npub mod unrel${i} {\n    ${FAST}\n    use crate::UB${i} as UA${i};\n}\npub fn site${i}() -> u32 {\n    crate::UA${i}.go${i}()\n}\n`,
+  }),
+  // Item 7, definitions: a field call in a module file's first function (a
+  // module's definition sits at the start of its file) is none-seen.
+  "first-fn-field": (i) => ({
+    expect: [[`h.f.go${i}`, `impl DP${i}::go${i}`, `impl DP${i}::go${i}`]],
+    noneSeen: [`h.f.go${i}`],
+    lib: `mod df${i};\npub struct DP${i};\nimpl DP${i} {\n    pub fn go${i}(&self) -> u32 {\n        1\n    }\n}\npub struct DH${i} {\n    pub f: DP${i},\n}\n`,
+    files: {
+      [`src/df${i}.rs`]: `pub fn first${i}(h: &crate::DH${i}) -> u32 {\n    h.f.go${i}()\n}\n`,
+    },
+  }),
+  // Opus review of 3d7fe37e: paired cfg-gated glob re-exports of
+  // always-compiled modules, reached by path from another file.
+  "paired-glob-reexport": (i) => ({
+    expect: [
+      [`crate::re${i}::gf${i}`, `src/pg${i}a.rs#`, `src/pg${i}b.rs#`],
+      [
+        `crate::re${i}::E${i}::mk${i}().go${i}`,
+        `src/pg${i}a.rs#`,
+        `src/pg${i}b.rs#`,
+      ],
+    ],
+    // In a module of their own, so the crate root holds no selected glob
+    // (one may bring a trait for any receiver there).
+    lib: `mod pg${i}a;\nmod pg${i}b;\nmod pgu${i};\npub mod re${i} {\n    ${FAST}\n    pub use super::pg${i}a::*;\n    ${SLOW}\n    pub use super::pg${i}b::*;\n}\n`,
+    files: {
+      [`src/pg${i}a.rs`]:
+        pair(`E${i}`, `Xa${i}`, i) + `pub fn gf${i}() -> u32 {\n    1\n}\n`,
+      [`src/pg${i}b.rs`]:
+        pair(`E${i}`, `Xb${i}`, i) + `pub fn gf${i}() -> u32 {\n    2\n}\n`,
+      [`src/pgu${i}.rs`]: `pub fn site${i}() -> u32 {\n    crate::re${i}::gf${i}() + crate::re${i}::E${i}::mk${i}().go${i}()\n}\n`,
+    },
+  }),
+  // Opus review: a test module's private import never labels a production
+  // site of the same name.
+  "test-only-import": (i) => ({
+    expect: [
+      [
+        `En${i}::new${i}().run${i}`,
+        `impl En${i}::run${i}`,
+        `impl En${i}::run${i}`,
+      ],
+    ],
+    noneSeen: [`En${i}::new${i}().run${i}`],
+    lib: `mod eng${i};\nmod pu${i};\n`,
+    files: {
+      [`src/eng${i}.rs`]: `pub struct En${i};\nimpl En${i} {\n    pub fn new${i}() -> Self {\n        En${i}\n    }\n    pub fn run${i}(&self) -> u32 {\n        1\n    }\n}\n#[cfg(test)]\nmod tests {\n    use crate::eng${i}::En${i};\n    #[test]\n    fn made() {\n        let _ = En${i}::new${i}();\n    }\n}\n`,
+      [`src/pu${i}.rs`]: `use crate::eng${i}::En${i};\npub fn site${i}() -> u32 {\n    En${i}::new${i}().run${i}()\n}\n`,
+    },
+  }),
 };
 
-/** The review shapes of the manager's review of 90c66e77 (items 1, 2, 5). */
+/**
+ * The review shapes of the manager's review of 90c66e77 (items 1, 2, 5) and
+ * of the Sol review of 3d7fe37e (item 7).
+ */
 export const REVIEW_SHAPES = [
   "reexport-later-segment",
   "glob-beside-gated",
   "gated-member-over-deref",
   "deref-twins",
   "gated-field",
+  "renamed-receiver",
+  "unrelated-import",
+  "first-fn-field",
+  "paired-glob-reexport",
+  "test-only-import",
 ];
 
 const CFG_IF = [
@@ -219,11 +309,12 @@ export function generate(seed, count = 4, named = undefined) {
   };
   const parts = chosen.map((name, i) => ({ name, ...INGREDIENTS[name](i) }));
   const expectations = parts.flatMap((p) => p.expect ?? []);
+  const noneSeen = parts.flatMap((p) => p.noneSeen ?? []);
   if (parts.some((p) => p.cfgIf)) lib += CFG_IF;
   for (const p of parts) {
     lib += `\n// ${p.name}\n${p.lib}`;
     Object.assign(files, p.files ?? {});
   }
   files["src/lib.rs"] = lib;
-  return { files, ingredients: chosen, expectations };
+  return { files, ingredients: chosen, expectations, noneSeen };
 }
