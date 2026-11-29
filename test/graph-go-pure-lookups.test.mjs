@@ -17,6 +17,7 @@ import {
   SqliteGraphStore,
 } from "../dist/graph/index.js";
 import { lookupProbe } from "../dist/graph/languages/go/resolve.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
 // Sol's fixture (C-56 review): one compatibility alias, an embedded field
@@ -153,6 +154,38 @@ func Use(r R1, e E1, s Self) {
 	s.M()
 }
 `,
+  // An alias chain longer than the hop budget, reached through all of it
+  // from one file and through its second half from another: the shallow
+  // route's kept answer must not let the deep one through (C-56 review).
+  "alias/types.go": `package alias
+
+type Base struct{}
+
+func (Base) M() int { return 1 }
+
+${Array.from({ length: 20 }, (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i + 1}`}`).join("\n")}
+`,
+  "alias/a.go": "package alias\n\nfunc Shallow(w T10) int { return w.M() }\n",
+  "alias/b.go": "package alias\n\nfunc Deep(v T0) int { return v.M() }\n",
+  // A standard-library function's iterator yields standard-library values:
+  // external, as before, never a guess among project methods.
+  "stditer/stditer.go": `package stditer
+
+import (
+	"bytes"
+	"maps"
+)
+
+type L struct{}
+
+func (L) Len() int { return 0 }
+
+func Use(m map[*bytes.Buffer]int) {
+	for k := range maps.Keys(m) {
+		_ = k.Len()
+	}
+}
+`,
   // The C-56 review's chains, longer than any real code writes.
   "chain/chain.go": `package chain
 
@@ -215,7 +248,9 @@ test("a receiver typed through an alias, a field and inferred variables resolves
   const { base, root } = tree();
   try {
     const path = join(base, "graph.sqlite");
+    resetGraphWork();
     await index(root, path);
+    const cycles = graphWork.counts["go.lookupCycles"] ?? 0;
     const all = calls(path);
     const find = (file, name) => all.filter((c) => c.file === file && c.name === name);
     assert.deepEqual(
@@ -249,6 +284,10 @@ test("a receiver typed through an alias, a field and inferred variables resolves
     const each = find("use/use.go", "each.Node");
     assert.deepEqual(each.map((c) => c.target), [null]);
     assert.ok(each[0].candidates.includes("insp/cursor.go:(Cursor).Node"));
+    assert.deepEqual(
+      find("stditer/stditer.go", "k.Len").map((c) => [c.target, c.candidates]),
+      [[null, []]],
+    );
     // Mutually recursive embeds: E1 promotes E2's method.
     assert.deepEqual(
       find("cyc/cyc.go", "e.Get").map((c) => c.target),
@@ -262,6 +301,13 @@ test("a receiver typed through an alias, a field and inferred variables resolves
         [null],
         name,
       );
+    // The shallow route resolves; the deep one is past the budget.
+    assert.deepEqual(
+      [...find("alias/a.go", "w.M"), ...find("alias/b.go", "v.M")].map((c) => c.target),
+      ["alias/types.go:(Base).M", null],
+    );
+    // The cycles above end at the lookup met again on its own route.
+    assert.ok(cycles > 0, "a lookup cycle was met");
     // Thirteen defined types ending in an interface: the dispatch set.
     assert.ok(
       find("chain/chain.go", "x.Done")[0]?.candidates.includes(
