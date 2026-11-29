@@ -1,0 +1,11 @@
+Full suite on the dev server, commit b228dbab:
+
+tsc ok
+npm test: tests 3479, pass 3479, fail 0, cancelled 0
+npm run test:backend: tests 97, pass 97, fail 0, cancelled 0, skipped 0
+
+The format check flagged two files, formatted in 7017a301 (whitespace only). On 7017a301:
+
+tsc ok
+All matched files use Prettier code style!
+test/graph-go-pure-lookups.test.mjs: pass 2, fail 0
