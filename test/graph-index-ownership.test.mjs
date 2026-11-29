@@ -623,6 +623,12 @@ for (const language of Object.keys(LANGUAGES)) {
               "UPDATE graph_files SET path=path WHERE rowid=(SELECT min(rowid) FROM graph_files)",
             );
             db.close();
+            // The trigger leaves B's `completion-sequence` with no
+            // completion: never taken for one (R1).
+            const left = new Map(metaRows(root));
+            assert.equal(left.has("command-complete"), false);
+            assert.equal(left.has("completion-sequence"), true);
+            assert.equal(cli(root, "status").sync.complete, false);
           }
           await A.resume();
           const meta = new Map(metaRows(root));
