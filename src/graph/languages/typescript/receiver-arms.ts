@@ -245,11 +245,16 @@ export function receiverArms(
             (ts.ImportDeclaration | ts.ImportEqualsDeclaration)[]
           >
         >;
-        reexported: Set<ts.SourceFile>;
+        reexports: Map<
+          ts.SourceFile,
+          { file: ts.SourceFile; item: ts.ExportDeclaration }[]
+        >;
         commonJs: ts.SourceFile[];
       }
     | undefined;
   const referenceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
+  /** Known references of a class's instances (see instanceReferences). */
+  const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
   const mutationCache = new WeakMap<
     ts.Node,
     { values: ts.Expression[]; reordered: boolean } | null
@@ -935,6 +940,18 @@ export function receiverArms(
       // written only through those references.
       const refs = ownObject && references(ownObject);
       if (refs) return refs.has(skipParentheses(receiver));
+      // An instance field of a class whose instances never escape: written
+      // only through those instances' references.
+      if (
+        ts.isPropertyDeclaration(declaration) &&
+        ts.isClassLike(declaration.parent) &&
+        !ts
+          .getModifiers(declaration)
+          ?.some((item) => item.kind === ts.SyntaxKind.StaticKeyword)
+      ) {
+        const instances = instanceReferences(declaration.parent);
+        if (instances) return instances.has(skipParentheses(receiver));
+      }
       // A name bound to fresh objects (`const state = { … }`, `new C()`,
       // `const test = mk()` where `mk` returns one) holds those only.
       const fresh = freshObjects(receiver);
@@ -1175,29 +1192,43 @@ export function receiverArms(
   }
 
   /**
-   * The uses of the module-scope `const` `declaration`'s name: in its file,
-   * and in every file that imports it by name. Undefined when the name can
-   * be reached otherwise (a script's global, a default or re-export,
-   * `export =`). A CommonJS module's names are its own: `module.exports`
-   * and `exports.x` are assignments, which escape.
+   * The uses of the name `declaration` declares (a `const` or a class): in
+   * its file, in every file that imports it by name, and through re-exports
+   * (`export { x } from`, `export * from`) in the files importing those.
+   * Undefined when the name can be reached otherwise (a script's global, a
+   * default export, `export * as`, `export =`, `import x = require`). A
+   * CommonJS module's names are its own: `module.exports` and `exports.x`
+   * are assignments, which escape.
    */
   function nameReferences(
-    declaration: ts.VariableDeclaration,
+    declaration: ts.VariableDeclaration | ts.ClassDeclaration,
   ): Set<ts.Node> | undefined {
     const file = declaration.getSourceFile();
     if (
       !ts.isExternalModule(file) &&
       !(file as { commonJsModuleIndicator?: ts.Node })
         .commonJsModuleIndicator &&
-      !ts.findAncestor(declaration, (node) => ts.isFunctionLike(node))
+      !ts.findAncestor(declaration.parent, (node) => ts.isFunctionLike(node))
     )
       return undefined;
-    const name = declaration.name as ts.Identifier;
+    const name = declaration.name;
+    if (!name || !ts.isIdentifier(name)) return undefined;
     const symbol = checker.getSymbolAtLocation(name);
     if (!symbol) return undefined;
+    const statement = ts.isVariableDeclaration(declaration)
+      ? declaration.parent.parent
+      : declaration;
+    const modifiers = ts.canHaveModifiers(statement)
+      ? (ts.getModifiers(statement) ?? [])
+      : [];
+    if (modifiers.some((item) => item.kind === ts.SyntaxKind.DefaultKeyword))
+      return undefined;
     const found = new Set<ts.Node>();
     let escaped = false;
-    let exported = false;
+    /** The names this file exports it under. */
+    const exportNames = new Set<string>();
+    if (modifiers.some((item) => item.kind === ts.SyntaxKind.ExportKeyword))
+      exportNames.add(name.text);
     const scan = (source: ts.SourceFile, texts: ReadonlySet<string>) => {
       const visit = (child: ts.Node): void => {
         if (escaped) return;
@@ -1208,8 +1239,11 @@ export function receiverArms(
           if (target === symbol) {
             const parent = child.parent;
             if (ts.isExportSpecifier(parent)) {
-              if (parent.parent.parent.moduleSpecifier) escaped = true;
-              exported = true;
+              // `export { x as y }` here: followed under `y`. A re-export
+              // from a module is followed from that module's side.
+              if (!parent.parent.parent.moduleSpecifier && source === file)
+                exportNames.add(parent.name.text);
+              else if (!parent.parent.parent.moduleSpecifier) escaped = true;
             } else if (
               ts.isImportSpecifier(parent) ||
               (ts.isBindingElement(parent) && parent.name === child)
@@ -1228,38 +1262,60 @@ export function receiverArms(
       visit(source);
     };
     scan(file, new Set([name.text]));
-    const statement = declaration.parent.parent;
-    if (
-      ts.isVariableStatement(statement) &&
-      statement.modifiers?.some(
-        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-      )
-    )
-      exported = true;
     if (escaped) return undefined;
-    if (exported) {
+    if (exportNames.size) {
       if (!program) return undefined;
       const index = moduleImports();
-      if (index.reexported.has(file)) return undefined;
-      for (const [other, items] of index.importers.get(file) ?? []) {
-        // The names `other` imports it under, from this file.
-        const texts = new Set<string>();
-        for (const item of items) {
-          if (ts.isImportEqualsDeclaration(item)) return undefined;
-          const bindings = item.importClause?.namedBindings;
-          // `import * as ns`: `ns.state` names it by its own name.
-          if (bindings && ts.isNamespaceImport(bindings)) texts.add(name.text);
-          if (bindings && ts.isNamedImports(bindings))
-            for (const element of bindings.elements)
-              texts.add(element.name.text);
+      const seen = new Set<string>();
+      /** Scans the importers of `module`'s export `exported`; false: escapes. */
+      const follow = (
+        module: ts.SourceFile,
+        exported: string,
+        depth: number,
+      ): boolean => {
+        const key = module.fileName + "\0" + exported;
+        if (seen.has(key)) return true;
+        seen.add(key);
+        if (depth > 8) return false;
+        for (const [other, items] of index.importers.get(module) ?? []) {
+          // The names `other` imports it under, from this module.
+          const texts = new Set<string>();
+          for (const item of items) {
+            if (ts.isImportEqualsDeclaration(item)) return false;
+            const bindings = item.importClause?.namedBindings;
+            // `import * as ns`: `ns.state` names it by its own name.
+            if (bindings && ts.isNamespaceImport(bindings)) texts.add(exported);
+            if (bindings && ts.isNamedImports(bindings))
+              for (const element of bindings.elements)
+                if ((element.propertyName ?? element.name).text === exported)
+                  texts.add(element.name.text);
+          }
+          if (texts.size) scan(other, texts);
+          if (escaped) return false;
         }
-        if (texts.size) scan(other, texts);
-        if (escaped) return undefined;
-      }
+        for (const { file: barrel, item } of index.reexports.get(module) ??
+          []) {
+          const clause = item.exportClause;
+          if (!clause) {
+            // `export * from`: the same name, from the barrel.
+            if (!follow(barrel, exported, depth + 1)) return false;
+          } else if (ts.isNamespaceExport(clause)) return false;
+          else
+            for (const element of clause.elements)
+              if (
+                (element.propertyName ?? element.name).text === exported &&
+                !follow(barrel, element.name.text, depth + 1)
+              )
+                return false;
+        }
+        return true;
+      };
+      for (const exported of exportNames)
+        if (!follow(file, exported, 0)) return undefined;
       // CommonJS files may `require` it: `const { state } = require(…)`.
       for (const other of index.commonJs) {
         if (other === file) continue;
-        scan(other, new Set([name.text]));
+        scan(other, new Set([name.text, ...exportNames]));
         if (escaped) return undefined;
       }
     }
@@ -1271,6 +1327,93 @@ export function receiverArms(
           : ref,
       ),
     );
+  }
+
+  /**
+   * Every expression that evaluates to an instance of the class `cls` (or
+   * of a subclass), when all of them are known and each only reaches into
+   * it: its `new` expressions, each contained (see references), and
+   * `this` in its members. Undefined when an instance may escape, or the
+   * class itself is used as a value other than to construct, extend, test
+   * with `instanceof` or reach a static member (it could be constructed
+   * where the walk does not look). C-41 review 4: a write through `any`
+   * elsewhere cannot reach such a class's instances.
+   */
+  function instanceReferences(
+    cls: ts.ClassLikeDeclaration,
+    depth = 0,
+  ): Set<ts.Node> | undefined {
+    const known = instanceCache.get(cls);
+    if (known !== undefined) return known ?? undefined;
+    instanceCache.set(cls, null);
+    const found = depth > 4 ? undefined : computeInstances(cls, depth);
+    instanceCache.set(cls, found ?? null);
+    return found;
+  }
+
+  function computeInstances(
+    cls: ts.ClassLikeDeclaration,
+    depth: number,
+  ): Set<ts.Node> | undefined {
+    if (!ts.isClassDeclaration(cls) || !cls.name) return undefined;
+    const uses = nameReferences(cls);
+    if (!uses) return undefined;
+    const found = new Set<ts.Node>();
+    for (const use of uses) {
+      const at = outerOf(use);
+      const parent = at.parent;
+      if (ts.isNewExpression(parent) && parent.expression === at) {
+        // Used in place (`new K().field`), or held by a contained name.
+        if (memberUse(parent)) {
+          found.add(parent);
+          continue;
+        }
+        const refs = references(parent, depth + 1);
+        if (!refs) return undefined;
+        for (const ref of refs) found.add(ref);
+        continue;
+      }
+      if (
+        ts.isExpressionWithTypeArguments(parent) &&
+        ts.isHeritageClause(parent.parent)
+      ) {
+        if (parent.parent.token === ts.SyntaxKind.ImplementsKeyword) continue;
+        const sub = parent.parent.parent;
+        if (!ts.isClassLike(sub)) return undefined;
+        const refs = instanceReferences(sub, depth + 1);
+        if (!refs) return undefined;
+        for (const ref of refs) found.add(ref);
+        continue;
+      }
+      // A type, a static member, an `instanceof` test.
+      if (
+        ts.isTypeReferenceNode(parent) ||
+        ts.isTypeQueryNode(parent) ||
+        ts.isQualifiedName(parent) ||
+        ts.isExpressionWithTypeArguments(parent) ||
+        (ts.isPropertyAccessExpression(parent) && parent.expression === at) ||
+        (ts.isBinaryExpression(parent) &&
+          parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+          parent.right === at)
+      )
+        continue;
+      return undefined;
+    }
+    // `this` in its own members, used only to reach into the instance.
+    let escapes = false;
+    const visit = (child: ts.Node): void => {
+      if (escapes) return;
+      if (
+        child.kind === ts.SyntaxKind.ThisKeyword &&
+        thisOwner(child) === cls
+      ) {
+        if (!memberUse(child)) escapes = true;
+        else found.add(child);
+      }
+      ts.forEachChild(child, visit);
+    };
+    visit(cls);
+    return escapes ? undefined : found;
   }
 
   /** Whether `ref` (an expression that is the object) only reaches into it. */
@@ -1310,7 +1453,10 @@ export function receiverArms(
       ts.SourceFile,
       Map<ts.SourceFile, (ts.ImportDeclaration | ts.ImportEqualsDeclaration)[]>
     >();
-    const reexported = new Set<ts.SourceFile>();
+    const reexports = new Map<
+      ts.SourceFile,
+      { file: ts.SourceFile; item: ts.ExportDeclaration }[]
+    >();
     const commonJs: ts.SourceFile[] = [];
     for (const other of program?.getSourceFiles() ?? []) {
       if (other.isDeclarationFile) continue;
@@ -1333,7 +1479,9 @@ export function receiverArms(
           ?.declarations?.find(ts.isSourceFile);
         if (!target) continue;
         if (ts.isExportDeclaration(item)) {
-          reexported.add(target);
+          const list = reexports.get(target) ?? [];
+          list.push({ file: other, item });
+          reexports.set(target, list);
           continue;
         }
         const files = importers.get(target) ?? new Map();
@@ -1343,7 +1491,7 @@ export function receiverArms(
         importers.set(target, files);
       }
     }
-    importIndex = { importers, reexported, commonJs };
+    importIndex = { importers, reexports, commonJs };
     return importIndex;
   }
 
@@ -1454,7 +1602,9 @@ export function receiverArms(
   /** Every value assigned to the `let` or `var` `declaration`, if knowable. */
   function assignments(
     declaration:
-      ts.VariableDeclaration | ts.BindingElement | ts.ParameterDeclaration,
+      | ts.VariableDeclaration
+      | ts.BindingElement
+      | ts.ParameterDeclaration,
   ): (ts.Expression | undefined)[] | undefined {
     if (!ts.isIdentifier(declaration.name)) return undefined;
     const file = declaration.getSourceFile();
@@ -1555,7 +1705,9 @@ export function receiverArms(
    */
   function withRewrites(
     declaration:
-      ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement,
+      | ts.ParameterDeclaration
+      | ts.VariableDeclaration
+      | ts.BindingElement,
     bound: () => DeclarationArms,
   ): DeclarationArms {
     if (!rebound(declaration.name)) return bound();
@@ -2077,8 +2229,8 @@ export function receiverArms(
   function expandArrays(found: Arms): Arms {
     if (!found) return undefined;
     return merge(
-      found.map((arm): Arms =>
-        arm.array || arm.items ? elementsOf([arm]) : [arm],
+      found.map(
+        (arm): Arms => (arm.array || arm.items ? elementsOf([arm]) : [arm]),
       ),
     );
   }
