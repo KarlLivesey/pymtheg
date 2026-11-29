@@ -3287,14 +3287,16 @@ committed on its own; the transaction of its first rows then checks, under
 its write lock, that the walk and the text of every file the run writes and
 every context file are still on disk as captured, and writes no rows if
 not: another run, even one that wrote nothing because it found the tree
-current, may have seen the newer tree. A claim whose first rows never
-commit is undone exactly if nothing else has committed since it; otherwise
-the store reports incomplete until the next index. The check protects a
-completion record, a finished run that is going to publish
-(`index-finished`, withdrawn by a run that decides not to), or a claim
-that wrote no rows over either; otherwise a failed check does not stop the
-run: it writes its rows, publishes no completion, and the next index
-repairs the changed files. A claim increments a
+current, may have seen the newer tree. A failed capture check refuses writes when the claim snapshot contains a
+command completion. Otherwise it may write rows and publishes no
+completion. A refused check or failed graph write that rolls back its
+transaction or batch releases the claim (the run's own mark; nothing is
+restored), and the store reports incomplete until the next index.
+Cancellation outside that rollback path can leave the claim for the next
+index. The claim reads and changes `index-run`, `index-generation`,
+`index-sequence`, `command-complete`, `analysis-complete` and
+`completion-sequence`; a completion carries the sequence value it was
+published at, and an invalidation removes only the one its run observed. A claim increments a
 run generation; a run publishes its completion, or the interleaved mark,
 only while no newer run has claimed. A run with no edit still reads the
 baseline only, and claims and writes nothing (C-38A). In an index session

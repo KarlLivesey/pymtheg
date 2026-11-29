@@ -1646,9 +1646,16 @@ analyses it again (C-22).
 **Unfinished runs (C-22).** `indexProject` marks the store (`graph_meta`
 `index-run`) in a commit of its own just before its first rows, together
 with a new `index-generation` and removing the completion records (C-62),
-and clears the mark in its last commit; a claim whose first rows never
-commit is undone exactly if no other connection has committed since; a run
-that writes nothing writes no mark. The mark holds the run's identifier: a run
+and clears the mark in its last commit. A failed capture check refuses writes when the claim snapshot contains a
+command completion. Otherwise it may write rows and publishes no
+completion. A refused check or failed graph write that rolls back its
+transaction or batch releases the claim (the run's own mark; nothing is
+restored), and the store reports incomplete until the next index.
+Cancellation outside that rollback path can leave the claim for the next
+index. The claim reads and changes `index-run`, `index-generation`,
+`index-sequence`, `command-complete`, `analysis-complete` and
+`completion-sequence`; a completion carries the sequence value it was
+published at, and an invalidation removes only the one its run observed. A run that writes nothing writes no mark. The mark holds the run's identifier: a run
 chooses the journal first, then reads its data-version baseline and the
 mark in one read transaction, and takes over a mark it finds; every
 check-and-write is one `BEGIN IMMEDIATE` transaction in which its first

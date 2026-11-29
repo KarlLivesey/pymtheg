@@ -2295,7 +2295,7 @@ export class GraphIndexStale extends GraphIndexTakenOver {
   constructor() {
     super();
     this.message =
-      "The project changed after this graph index run read it, before the run wrote any graph rows; it stopped and left the store as it was. Run `pymtheg graph index` again.";
+      "The project changed after this graph index run read it. The run stopped before writing graph rows. Run `pymtheg graph index` again.";
     this.name = "GraphIndexStale";
   }
 }

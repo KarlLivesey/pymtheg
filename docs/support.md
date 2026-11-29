@@ -1017,9 +1017,11 @@ and has files in the index, the path its analysis took:
 line in the CLI's text (`Analysis typescript: full (no previous index)`).
 TypeScript reports `full` or `reused`; Go and Rust report none yet. The
 note `no previous index` means no run finished completely before this one.
-TypeScript adds `no previous index` to `full` when the baseline has neither
-an `index-completed` record nor usable completed incremental analysis. A
-verified no-edit index reports `reused` and leaves the history unchanged.
+TypeScript adds `no previous index` to `full` when its baseline contains
+neither an `index-completed` record nor usable completed incremental
+analysis. A run can write the history record at indexer finish without
+publishing a command completion. A verified no-edit index reports `reused`
+and leaves the history unchanged.
 [C-38A](changes/C-38A.md)
 
 **Concurrent index runs (C-62).** When two index runs overlap, the one
@@ -1030,28 +1032,24 @@ removes the completion records before capture verification; the
 verification (the walk, and every file the run writes or reads as context)
 then runs in the transaction of the run's first rows. If the tree changes
 after verification, stale rows can be left without a completion record. A
-subsequent index repairs the store once the tree is stable. The check
-protects a completion record, a finished run that is going to publish
-(one that will not publish, its completion gate having found stale or
-failed files, withdraws that), or a claim that wrote no rows over either
-(a claimer killed before its rows: the next run takes over its snapshot).
-Otherwise, for example on a first index or a store left incomplete by
-stale or unreadable files, a failed check does not stop the run: it writes
-its rows, publishes no completion, and the next index re-analyses only the
-changed files. With something protected, a run whose check fails, or whose first write fails, before any
-of its graph rows has committed undoes its claim, putting back what the claim replaced (for a
-run that took over another unwritten claim, the state before that claim),
-if nothing else has committed since; otherwise the store reports
-incomplete until the next index. A run publishes its completion only while
-no newer run has claimed the store, or when every claim since it finished
-was undone; a run that wrote nothing leaves a completion another run
-published after its baseline. The overtaken run answers taken over, stale
-or incomplete. An index whose baseline came before an undone claim, or
-while that claim was held, answers taken over (a retry completes), as main
-answers any commit after a baseline. In an index
-session (the MCP server's worker), an overtaken run keeps nothing, and the
-session drops what it had kept (C-55's kept inputs included). No lease or
-timeout is involved.
+subsequent index repairs the store once the tree is stable. A failed
+capture check refuses writes when the claim snapshot contains a command
+completion. Otherwise it may write rows and publishes no completion. A
+refused check or failed graph write that rolls back its transaction or
+batch releases the claim (its own mark, if still its own), and the store
+reports incomplete until the next index; nothing is restored.
+Cancellation outside that rollback path can leave the claim for the next
+index. A stable retry can reuse unchanged file records. Language analysis
+can still process unchanged files. A run publishes its completion only
+while no newer run has claimed the store; a run that wrote nothing leaves
+a completion another run published after its baseline; and an
+invalidation removes only the completion its run observed. The overtaken
+run answers taken over, stale or incomplete. An index whose baseline came
+before a released claim, or while that claim was held, answers taken over
+(a retry completes), as main answers any commit after a baseline. In an
+index session (the MCP server's worker), an overtaken run keeps nothing,
+and the session drops what it had kept (C-55's kept inputs included). No
+lease or timeout is involved.
 [C-62](changes/C-62.md)
 
 An explicit source-only index can reuse a verified completion checkpoint
