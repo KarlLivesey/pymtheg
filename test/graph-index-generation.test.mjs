@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// C-62 (Opus review): an older run's invalidation of the completion record
-// removes it only while no newer run has claimed the store. Without that
-// condition, an older run's late invalidation would remove the completion a
-// newer run published. Two connections to one store, in turn; no timing.
+// C-62 (R3, R4): an invalidation removes only the completion its run
+// observed in its baseline (by its sequence value); a run that claimed
+// removes none. And a run leaves no marker but its mark, cleared at its
+// complete finish (the undo's bookkeeping is gone). Two connections to one
+// store, in turn; no timing.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,10 +61,10 @@ test("an invalidation removes only the completion it observed (R3)", () => {
   }
 });
 
-// Opus review: a run that claims (here a takeover of a dead mark) and writes
-// no graph rows before a complete finish leaves no claim snapshot behind for
-// a later claim to adopt: it goes with the mark.
-test("a claim that writes no rows before a complete finish leaves no claim-undo", async () => {
+// R4: a run that claims (here a takeover of a dead mark) and writes no graph
+// rows before a complete finish leaves no ownership marker: its mark is
+// cleared, and none of the removed undo's keys exists.
+test("a takeover that writes no rows before a complete finish leaves no marker (R4)", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const base = mkdtempSync(join(tmpdir(), "c62-claim-undo-"));
   const path = join(base, "graph.sqlite");
@@ -87,7 +88,8 @@ test("a claim that writes no rows before a complete finish leaves no claim-undo"
         .all()
         .map((row) => row.key);
       assert.equal(keys.includes("index-run"), false, "the mark is cleared");
-      assert.equal(keys.includes("claim-undo"), false, "and its snapshot");
+      for (const key of ["claim-undo", "index-claims", "index-finished"])
+        assert.equal(keys.includes(key), false, `no ${key}`);
     } finally {
       after.close();
     }
