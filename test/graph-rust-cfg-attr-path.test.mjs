@@ -135,7 +135,8 @@ test("C-57 (3b): with overlapping alternatives, an edit that moves one file's ma
       "Cargo.toml": CARGO,
       "src/lib.rs":
         '#[macro_use]\n#[cfg_attr(target_os = "linux", path = "linux.rs")]\n#[cfg_attr(unix, path = "unix.rs")]\nmod choice;\n\npub fn call() -> u8 {\n    pick!()\n}\n#[cfg(unix)]\npub fn unix_call() -> u8 {\n    pick!()\n}\n',
-      "src/linux.rs": "macro_rules! pick {\n    () => {\n        7\n    };\n}\n",
+      "src/linux.rs":
+        "macro_rules! pick {\n    () => {\n        7\n    };\n}\n",
       "src/unix.rs": "macro_rules! pick {\n    () => {\n        9\n    };\n}\n",
     });
     await indexInto(project, join(dir, "warm.sqlite"));
