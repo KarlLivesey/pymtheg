@@ -3290,10 +3290,10 @@ not: another run, even one that wrote nothing because it found the tree
 current, may have seen the newer tree. A claim whose first rows never
 commit is undone exactly if nothing else has committed since it; otherwise
 the store reports incomplete until the next index. The check protects a
-completed store, and a run that has finished and not yet published
-(`index-finished`): when the store had neither before the claim (a first
-index, or a store already incomplete), a failed check does not stop the
-run; it writes its rows, publishes no completion, and the next index
+completion record, a finished run that is going to publish
+(`index-finished`, withdrawn by a run that decides not to), or a claim
+that wrote no rows over either; otherwise a failed check does not stop the
+run: it writes its rows, publishes no completion, and the next index
 repairs the changed files. A claim increments a
 run generation; a run publishes its completion, or the interleaved mark,
 only while no newer run has claimed. A run with no edit still reads the

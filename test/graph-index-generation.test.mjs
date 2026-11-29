@@ -47,3 +47,39 @@ test("an older run's invalidation leaves a newer run's completion; its own it re
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// Opus review: a run that claims (here a takeover of a dead mark) and writes
+// no graph rows before a complete finish leaves no claim snapshot behind for
+// a later claim to adopt: it goes with the mark.
+test("a claim that writes no rows before a complete finish leaves no claim-undo", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const base = mkdtempSync(join(tmpdir(), "c62-claim-undo-"));
+  const path = join(base, "graph.sqlite");
+  const store = new SqliteGraphStore(path, "c62");
+  try {
+    store.close();
+    const db = new DatabaseSync(path);
+    db.exec("INSERT INTO graph_meta VALUES ('index-run','dead')");
+    db.close();
+    const run = new SqliteGraphStore(path, "c62");
+    try {
+      assert.equal(run.beginIndexRun(), true, "it takes the mark over");
+      run.finishIndexRun();
+    } finally {
+      run.close();
+    }
+    const after = new DatabaseSync(path, { readOnly: true });
+    try {
+      const keys = after
+        .prepare("SELECT key FROM graph_meta")
+        .all()
+        .map((row) => row.key);
+      assert.equal(keys.includes("index-run"), false, "the mark is cleared");
+      assert.equal(keys.includes("claim-undo"), false, "and its snapshot");
+    } finally {
+      after.close();
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
