@@ -103,7 +103,9 @@ for (const stream of [process.stdout, process.stderr])
         // stderr cannot be written either; the exit code still says so.
       }
   });
-// A failure that is reported after the drain still makes the exit nonzero.
+// The one backstop for the exit code (Opus review: the second, at the end
+// of the CLI's `finally`, is removed): it runs last, so it also covers a
+// write failure reported after the drain.
 process.on("exit", (code) => {
   if (outputFailure && code === 0) process.exitCode = 1;
 });
@@ -1183,6 +1185,7 @@ try {
   process.removeListener("SIGTERM", onSignal);
   process.removeListener("SIGHUP", onSignal);
   process.removeListener("SIGQUIT", onSignal);
-  // An output that could not be written is not a success.
-  if (outputFailure && !process.exitCode) process.exitCode = 1;
+  // An output that could not be written is not a success: the `exit`
+  // handler above makes the code nonzero (it alone, since a write error can
+  // be reported after this point).
 }

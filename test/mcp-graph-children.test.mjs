@@ -37,12 +37,25 @@ import {
 } from "../dist/backends/child-groups.js";
 import { runProcess } from "../dist/backends/process.js";
 import { controlledClock } from "./controlled-clock.mjs";
-import { bounded, endChild, killOwned } from "./owned-processes.mjs";
+import {
+  OWNER_VARIABLE,
+  bounded,
+  endChild,
+  killMarked,
+  killReported,
+  ownerToken,
+} from "./owned-processes.mjs";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   toolchainWorkDirectory,
   trustFile,
 } from "../dist/project/local-trust.js";
+
+// Opus review of 865f2d6c: every kill here proves ownership by the marker
+// and this file's owner token, which every process it starts inherits (the
+// fake go exports it itself: the Go runner gives it a closed environment).
+const owner = ownerToken();
+process.env[OWNER_VARIABLE] = owner;
 
 const PROJECT = {
   "go.mod": "module example.com/hang\n\ngo 1.22\n",
@@ -54,10 +67,21 @@ function fakeGo(dir) {
   const goroot = join(dir, "goroot");
   mkdirSync(join(goroot, "bin"), { recursive: true });
   const go = join(goroot, "bin", "go");
+  const script = join(goroot, "bin", "go.cjs");
+  // The Go runner's environment is closed, so the wrapper puts this file's
+  // owner token back and execs the script: the same pid and group, its
+  // command line carrying the script's path.
   writeFileSync(
     go,
-    `#!${process.execPath}
-const fs = require("fs"), cp = require("child_process");
+    `#!/bin/sh
+${OWNER_VARIABLE}=${owner}
+export ${OWNER_VARIABLE}
+exec ${JSON.stringify(process.execPath)} ${JSON.stringify(script)} "$@"
+`,
+  );
+  writeFileSync(
+    script,
+    `const fs = require("fs"), cp = require("child_process");
 const a = process.argv.slice(2);
 if (a[0] === "env") {
   console.log(JSON.stringify({ GOVERSION: "go1.22.0", GOROOT: ${JSON.stringify(join(realpathSync(dir), "goroot"))}, GOHOSTOS: "linux", GOHOSTARCH: "amd64" }));
@@ -137,17 +161,13 @@ async function trustedProject(root) {
  */
 function killFake(ready) {
   const marker = dirname(ready);
-  const gos = new Set();
   try {
-    gos.add(JSON.parse(readFileSync(ready, "utf8")).go);
+    killReported(JSON.parse(readFileSync(ready, "utf8")).go, marker, owner);
   } catch {
     /* never written whole */
   }
-  for (const entry of readdirSync("/proc"))
-    if (/^\d+$/.test(entry)) gos.add(Number(entry));
   // Only the fake go this test started (test/owned-processes.mjs).
-  for (const go of gos)
-    if (!killOwned(go, marker, { group: true })) killOwned(go, marker);
+  killMarked(marker, owner);
 }
 const buildFolders = (project) => {
   const dir = join(toolchainWorkDirectory(project), "go");
@@ -363,7 +383,7 @@ test("C-54: a worker that never answers the abort is terminated when the cancel'
     // Only the child this test started: its command line holds the ready
     // file's path (test/owned-processes.mjs).
     const pid = readPid(ready);
-    if (pid) killOwned(pid, ready, { group: true });
+    if (pid) killReported(pid, ready, owner);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -377,8 +397,7 @@ test("C-54: a full registry refuses to start a child, and says so", async () => 
   const root = await mkdtemp(join(tmpdir(), "pym-full-registry-"));
   const marker = join(root, "refused-child");
   const killRefused = () => {
-    for (const entry of readdirSync("/proc"))
-      if (/^\d+$/.test(entry)) killOwned(Number(entry), marker);
+    killMarked(marker, owner);
   };
   try {
     for (let i = 0; i < CHILD_GROUP_SLOTS; i++) {
