@@ -417,6 +417,8 @@ export class SqliteGraphStore implements GraphStorage {
          * commit. A refused check restores it, if nothing else committed.
          */
         claimed?: { protected: boolean } | undefined;
+        /** C-62: the `index-sequence` value its claim set. */
+        claimSequence?: number | undefined;
         /** C-62 (R3): the completion's sequence value in the baseline. */
         observedCompletion: string | null;
         /**
@@ -583,6 +585,11 @@ export class SqliteGraphStore implements GraphStorage {
           .run();
         run.generation = this.indexGeneration();
         this.advanceSequence();
+        run.claimSequence = Number(
+          this.db
+            .prepare("SELECT value FROM graph_meta WHERE key='index-sequence'")
+            .get()!.value,
+        );
         // Only what must go now, for safety: the command completion (so no
         // verified reader takes the shortcut). `analysis-complete` stays
         // true until the run writes a graph row: the first one deletes it,
@@ -1800,6 +1807,7 @@ export class SqliteGraphStore implements GraphStorage {
         this.finishedStale = run.captureStale === true;
         this.finishedClaimed = run.state === "written";
         this.finishedObserved = run.observedCompletion;
+        this.finishedClaimSequence = run.claimSequence;
       }
     } finally {
       this.indexRun = { state: "idle" };
@@ -1829,6 +1837,8 @@ export class SqliteGraphStore implements GraphStorage {
   private finishedClaimed = false;
   /** C-62 (R3): the sequence value of the completion that run's baseline saw (null: none, or one without a value). */
   private finishedObserved: string | null | undefined;
+  /** C-62: the `index-sequence` value that run's claim set, if it claimed. */
+  private finishedClaimSequence: number | undefined;
   private overtaken(): boolean {
     return (
       this.finishedGeneration !== undefined &&
@@ -1894,6 +1904,25 @@ export class SqliteGraphStore implements GraphStorage {
                 "SELECT 1 FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
               )
               .get()
+          )
+            return;
+          // C-62 (Sol review of 6495244b): a run that wrote and finished,
+          // after which another run, claiming nothing (so at this run's
+          // generation, checked above), verified the store and published
+          // its completion. The claim removed every older completion and
+          // each graph write removes one (the invalidation trigger), so that
+          // completion, published after this run's claim, describes this
+          // run's rows with nothing written since. It stays; this run
+          // publishes nothing and marks nothing. A real foreign write after
+          // it would have removed it, and the run then marks interleaved.
+          if (
+            this.finishedWrote &&
+            this.finishedClaimSequence !== undefined &&
+            this.db
+              .prepare(
+                "SELECT 1 FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run') AND CAST((SELECT value FROM graph_meta WHERE key='completion-sequence') AS INTEGER) > ?",
+              )
+              .get(this.finishedClaimSequence)
           )
             return;
           // Another connection committed after the run's last write: what
