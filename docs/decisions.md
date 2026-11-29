@@ -3626,7 +3626,7 @@ type-literal member unresolved (an interface member keeps the checker's
 answer, and so does a class member, a limit); on the 19 pins 90 of main's definite links change (1
 to a candidate set where main named one of two declarations; 89 now
 unresolved, objects that may escape in programs that write through an open
-type; none retargeted) against 4,205 gained, a walked choice is not
+type; none retargeted) against 4,206 gained, a walked choice is not
 narrowed beyond what assignability shows, and a member read that is not
 called keeps the checker's answer. Three shapes keep the checker's
 reduced answer (limits in the note): narrowing to an intersection,
