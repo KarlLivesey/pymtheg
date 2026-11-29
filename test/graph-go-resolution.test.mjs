@@ -490,15 +490,11 @@ test("method identities are receiver-qualified; generics and multiple init keep 
 });
 
 test("a lookup's answer does not depend on which file was resolved first (C-56 review)", async () => {
-  // An alias chain longer than the depth limit. One file reaches Base through
-  // the whole chain, the other through its second half. A memoised answer
-  // computed on the short route would be reused by the long one, which
-  // computed afresh is cut short, if it were shared between files. Each file
-  // warms only its own lookups, and the implements pass's are forgotten
-  // before links are resolved: the long call is cut short in either order.
+  // One file reaches Base through the full chain and exceeds the hop
+  // budget. The shorter route fits, regardless of which lookup runs first.
   const chain = Array.from(
-    { length: 16 },
-    (_, i) => `type T${i} = ${i === 15 ? "Base" : `T${i + 1}`}`,
+    { length: 20 },
+    (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i + 1}`}`,
   ).join("\n");
   const types = `package p\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }\n\n${chain}\n`;
   const deep = "package p\n\nfunc Deep(v T0) int { return v.M() }\n";
