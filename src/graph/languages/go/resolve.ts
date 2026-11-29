@@ -2176,6 +2176,7 @@ class GoResolver {
           // element or key; anything else keeps no standard-library type.
           const { std, ...rest } = container;
           const item = std && stdItem(std, desc.k === "key");
+          if (stdProjectParameter(item)) return { e: "value", type: UNKNOWN };
           return { e: "value", type: item ? { ...rest, std: item } : rest };
         }
         if (container.kind === "failed") return { e: "value", type: container };
@@ -2281,17 +2282,19 @@ class GoResolver {
   ): TypeValue {
     const callee = this.denote(desc.f, from, depth);
     if (callee.e === "external") {
-      // A standard-library function's or method's result, or a conversion
-      // to a standard-library type (C-17).
+      const name = `${callee.name}()`;
+      if (callee.std?.t === "type" && desc.i === 0) {
+        // A conversion writes the type in project source, as a declaration does.
+        return { kind: "external", name, std: callee.std.type, written: true };
+      }
       const std =
-        callee.std?.t === "func"
-          ? callee.std.results[desc.i]
-          : callee.std?.t === "type" && desc.i === 0
-            ? callee.std.type
-            : undefined;
+        callee.std?.t === "func" ? callee.std.results[desc.i] : undefined;
+      // The caller can instantiate a standard-library parameter with a
+      // checkout type. Its members can be checkout candidates.
+      if (stdProjectParameter(std)) return UNKNOWN;
       return {
         kind: "external",
-        name: `${callee.name}()`,
+        name,
         ...(std && std.k !== "unknown" ? { std } : {}),
       };
     }
@@ -5147,6 +5150,13 @@ function externalValue(entity: Extract<Entity, { e: "external" }>): TypeValue {
   return entity.std?.t === "value" && entity.std.type.k !== "unknown"
     ? { kind: "external", name: entity.name, std: entity.std.type }
     : { kind: "external", name: entity.name };
+}
+
+/** A type argument may be a checkout type, including behind one pointer. */
+function stdProjectParameter(type: StdType | undefined): boolean {
+  return (
+    type?.k === "parameter" || (type?.k === "ptr" && type.e.k === "parameter")
+  );
 }
 
 /** An element (or with `key`, the key) of a standard-library container. */

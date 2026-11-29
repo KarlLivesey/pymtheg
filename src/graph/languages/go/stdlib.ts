@@ -25,6 +25,7 @@ export type StdType =
   | { k: "slice"; e: StdType }
   | { k: "map"; key: StdType; e: StdType }
   | { k: "chan"; e: StdType }
+  | { k: "parameter" }
   | { k: "unknown" };
 
 /** A field or method selectable on a named type, with its declaring owner. */
@@ -80,6 +81,8 @@ function parseType(text: string, at: number): [StdType, number] {
   switch (char) {
     case "?":
       return [UNKNOWN, at + 1];
+    case "!":
+      return [{ k: "parameter" }, at + 1];
     case "*":
     case "[":
     case "C": {

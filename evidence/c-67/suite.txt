@@ -9,3 +9,9 @@ The format check flagged two files, formatted in 7017a301 (whitespace only). On 
 tsc ok
 All matched files use Prettier code style!
 test/graph-go-pure-lookups.test.mjs: pass 2, fail 0
+
+First Codex review corrections
+- The added regression failed on 819685dc for explicit Seq and Seq2 conversions and the cmp.Or result passed through package-level variables.
+- The dev-server build and 34 focused Go tests passed after the fix. The focused test includes a slices.Max result and preserves the existing concrete standard-library cases. Reversed lookup, forgotten lookups and scoped runs still match cold indexes.
+- The regression failed independently with conversion provenance disabled and with type parameter results treated as external. It passed again after restoring both changes.
+- Changed TypeScript files pass Prettier. The generator passes gofmt. The table was regenerated using Go 1.27.4 over 47 platforms. It matches the previous table after replacing the 34 type-parameter markers with the old unknown marker.

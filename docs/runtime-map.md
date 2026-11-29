@@ -1808,6 +1808,13 @@ Every other decision ignores `std`, so no checkout target, candidate set or
 reason changes. The toolchain helper names standard-library interface
 methods' owners and `error.Error` too, so both routes can be compared.
 
+Go module 34 (C-67) distinguishes standard-library type parameters in the
+shipped table. Source-only resolution treats a call result or container
+element typed as a parameter, including one behind a pointer, as unknown.
+A conversion to a standard-library type preserves whether the type was
+written in the project, so a converted `iter.Seq` or `iter.Seq2` has unknown
+range variable types and can retain checkout candidates.
+
 Module 30 recognizes captured Cargo directory source replacements as checkout
 dependencies, limits patch uncertainty to affected package edges, and protects
 explicit module imports with a proven namespace from opaque items in that same

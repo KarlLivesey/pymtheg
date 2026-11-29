@@ -3709,9 +3709,10 @@ asks, 16 for every link: steps into another declaration, not the parts of
 one written expression. A cached type lookup, value type and type
 structure is kept with the hops below it and reused only where they fit
 the budget left; a lookup met again on its own route is a cycle, ends at
-once without spending a hop, and keeps nothing on that route. Ranging over
-a function iterator (`iter.Seq`) gives an unknown element: type arguments
-are not recorded. **Why:** a cached answer computed shallow was reused
+once without spending a hop, and keeps nothing on that route. A
+project-written `iter.Seq` or `iter.Seq2`, including a conversion, has
+unknown range types. Results and container elements typed as a standard-
+library type parameter can retain checkout candidates. **Why:** a cached answer computed shallow was reused
 deeper, so links depended on lookup order and on whether the implements
 pass had run (C-56's reviews), and the old 12-step limit, spent inside one
 expression, cut ordinary shapes short (Sol's alias, field and inferred
