@@ -1195,3 +1195,25 @@ test("PR 67 review 6, mutation pass: a build script that writes the output itsel
     assert.deepEqual([resolution, assumes], ["unresolved", []], site);
   }
 });
+
+test("PR 67 review 6, mutation pass: a compiler config that strips internals over tagged sources gives no compiler proof", async () => {
+  const got = await outcomesIn(
+    {
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsc" },
+      }),
+      "packages/p/tsconfig.json":
+        '{"compilerOptions":{"outDir":"dist","rootDir":"src","declaration":true,"stripInternal":true},"include":["src"]}',
+      "packages/p/src/index.ts": "/** @internal */\nexport function hidden() {}\nexport function shown() {}\n",
+      "app.ts": 'import { hidden, shown } from "p";\nhidden();\nshown();\n',
+    },
+    ["app.ts"],
+  );
+  // No unmarked compiler-proven link to either function.
+  for (const site of ["app.ts:hidden", "app.ts:shown"]) {
+    const [resolution, , assumes] = got[site];
+    assert.ok(resolution === "unresolved" || assumes.length, `${site} ${JSON.stringify(got[site])}`);
+  }
+  assert.equal(got["app.ts:hidden"][0], "unresolved");
+});
