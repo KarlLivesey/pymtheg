@@ -288,8 +288,7 @@ for (const language of Object.keys(LANGUAGES)) {
 // Sol review (C-62): the claim commits on its own, before the capture
 // check. Helpers: the meta rows as stored, a no-op commit by another
 // connection, and B, an index in another process, run concurrently.
-const recordOf = (root) =>
-  new Map(metaRows(root)).get("analysis-complete");
+const recordOf = (root) => new Map(metaRows(root)).get("analysis-complete");
 const metaRows = (root) => {
   const db = new DatabaseSync(graphAt(root), { readOnly: true });
   try {
@@ -507,12 +506,20 @@ for (const language of Object.keys(LANGUAGES)) {
         const before = storeRows(graphAt(root));
         // TypeScript has no incremental module, so it records none.
         const record = recordOf(root);
-        assert.equal(record !== undefined, language !== "typescript", "the record");
+        assert.equal(
+          record !== undefined,
+          language !== "typescript",
+          "the record",
+        );
         const original = read(L.exported);
         write(L.exported, L.removeExport(original));
         const A = await stopped(root, "command", "before-capture");
         const held = new Map(metaRows(root));
-        assert.equal(held.has("command-complete"), false, "claim: no completion");
+        assert.equal(
+          held.has("command-complete"),
+          false,
+          "claim: no completion",
+        );
         assert.equal(recordOf(root), record, "claim: record kept");
         // A different edit, so A's capture no longer matches: refused.
         write(L.exported, L.edit(original));
