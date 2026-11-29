@@ -3,7 +3,8 @@
 // and this branch) differ, link by link. A Level 2 link is resolved, or a
 // library target with a symbol. Counts Level 2 links lost and gained,
 // targets changed, resolutions changed otherwise, and links whose data
-// alone changed, with a few examples of each.
+// alone changed, with a few examples of each, and every lost Level 2 link
+// by what it became.
 //   node evidence/c-57/link-diff.mjs <before.sqlite> <after.sqlite> <out.json>
 import { DatabaseSync } from "node:sqlite";
 import { writeFileSync } from "node:fs";
@@ -25,6 +26,11 @@ function links(path) {
         key: `${row.ecosystem} ${row.unit} ${row.symbol ?? ""}`,
         symbol: row.symbol !== null,
       });
+    const candidates = new Map();
+    for (const row of db
+      .prepare("SELECT link, symbol FROM graph_candidates")
+      .iterate())
+      candidates.set(row.link, [...(candidates.get(row.link) ?? []), row.symbol]);
     const map = new Map();
     for (const row of db
       .prepare(
@@ -43,6 +49,7 @@ function links(path) {
           row.resolution === "resolved" ||
           (row.resolution === "library" && !!library?.symbol),
         body: row.body,
+        candidates: candidates.get(row.id) ?? [],
       });
     }
     return map;
@@ -83,7 +90,14 @@ for (const [id, x] of a) {
     note("onlyBefore", x, null);
     continue;
   }
-  if (x.level2 && !y.level2) note("lostLevel2", x, y);
+  if (x.level2 && !y.level2) {
+    note("lostLevel2", x, y);
+    // Each lost link by what it became, and whether main's one target is
+    // still among this branch's candidates.
+    const kept = !!x.target && y.candidates.includes(x.target);
+    const as = `${y.resolution}${kept ? " keeping main's target" : ""}`;
+    (counts.lostAs ??= {})[as] = (counts.lostAs[as] ?? 0) + 1;
+  }
   else if (!x.level2 && y.level2) note("gainedLevel2", x, y);
   else if (x.level2 && y.level2 && x.target !== y.target)
     note("targetChanged", x, y);
