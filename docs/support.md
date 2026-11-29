@@ -1083,6 +1083,12 @@ element typed as a type parameter can also retain checkout candidates,
 including behind a pointer. Concrete library iterator elements stay external.
 [C-67](changes/C-67.md)
 
+An index session can reuse Go's interface decisions when their inputs
+match. The notes and resolution builds keep separate decisions, including
+separate entries for the resolver that ignores lossy packages. A rerun
+with retained decisions resolves links as a fresh index would.
+[C-56](changes/C-56.md)
+
 Rust can reuse the stored link decisions outside the edited files. A comment,
 whitespace or body edit that leaves every fact another file reads unchanged
 re-decides only the edited file. This includes a body edit that adds calls.

@@ -1823,6 +1823,12 @@ element typed as a parameter, including behind one pointer, as unknown.
 Range variables from parameter-dependent library iterators and from
 project-written `iter.Seq` or `iter.Seq2` can retain checkout candidates.
 
+Go module 35 keeps interface decisions as values in `IndexSession`. The
+notes and resolution builds key their decisions separately, and each has
+its own key for the resolver that ignores lossy packages. C-67 makes
+intra-run lookup reuse independent of whether the interface decision pass
+ran. [C-56](changes/C-56.md)
+
 Module 30 recognizes captured Cargo directory source replacements as checkout
 dependencies, limits patch uncertainty to affected package edges, and protects
 explicit module imports with a proven namespace from opaque items in that same

@@ -1,0 +1,1148 @@
+{
+ "id": "cli/cli",
+ "seed": 5622,
+ "expectedSteps": 60,
+ "steps": [
+  {
+   "step": 0,
+   "file": "go.mod",
+   "kind": "gomod-module",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 218234,
+    "library": 64647,
+    "merged": 0
+   },
+   "wallMs": 50704,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 1,
+   "file": "pkg/cmd/issue/list/http.go",
+   "kind": "comment",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 218234,
+    "library": 64647,
+    "merged": 0
+   },
+   "wallMs": 9265,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 2,
+   "file": "pkg/cmd/skills/list/c27_random_2_test.go",
+   "kind": "file-add",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 218236,
+    "library": 64647,
+    "merged": 0
+   },
+   "wallMs": 32298,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 3,
+   "file": "pkg/cmd/repo/autolink/list/http_test.go",
+   "kind": "move",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 218236,
+    "library": 64647,
+    "merged": 0
+   },
+   "wallMs": 34259,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 4,
+   "file": "pkg/cmd/agent-task/view/view.go",
+   "kind": "break",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217880,
+    "library": 64575,
+    "merged": 0
+   },
+   "wallMs": 42656,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 5,
+   "file": "pkg/cmd/issue/artifact/view/view_test.go",
+   "kind": "break",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217566,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 44081,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 6,
+   "file": "internal/attachments/client_test.go",
+   "kind": "interface",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217602,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 40113,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 7,
+   "file": "pkg/cmd/discussion/client/client_test.go",
+   "kind": "comment",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217602,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 12652,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 8,
+   "file": "pkg/cmd/repo/license/license.go",
+   "kind": "signature",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217602,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 8353,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 9,
+   "file": "pkg/cmd/project/shared/queries/resolve.go",
+   "kind": "interface",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217638,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 36877,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 10,
+   "file": "pkg/cmd/org/list/http_test.go",
+   "kind": "interface",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217674,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 40800,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 11,
+   "file": "pkg/cmd/root/extension_registration_test.go",
+   "kind": "body",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217674,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 8756,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 12,
+   "file": "pkg/cmd/pr/create/regexp_writer.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217686,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 49746,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 13,
+   "file": "pkg/cmd/repo/list/http_test.go",
+   "kind": "move",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217686,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 34691,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 14,
+   "file": "pkg/cmd/skills/list/c27_random_2_test.go",
+   "kind": "file-delete",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217684,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 32804,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 15,
+   "file": "pkg/cmd/org/list/http_test.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217696,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 37425,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 16,
+   "file": "cmd/gh/main.go",
+   "kind": "build",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217696,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 34211,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 17,
+   "file": "internal/telemetry/fake.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217708,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 34444,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 18,
+   "file": "pkg/cmd/agent-task/capi/client_test.go",
+   "kind": "body",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217708,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 9340,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 19,
+   "file": "script/ghmock/graphqlcheck.go",
+   "kind": "interface",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217750,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 40019,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 20,
+   "file": "acceptance/acceptance_test.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217764,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 35422,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 21,
+   "file": ".github/skills/cli-exercise/tool/internal/fontutil/font_test.go",
+   "kind": "comment",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217764,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 8992,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 22,
+   "file": "api/queries_comments.go",
+   "kind": "signature",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217764,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 32682,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 23,
+   "file": ".github/codeql/tests/unsanitized-response-to-terminal/vendor/github.com/cli/go-gh/v2/pkg/asciisanitizer/sanitizer.go",
+   "kind": "build",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217764,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 32818,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 24,
+   "file": "go.mod",
+   "kind": "gomod-require",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217764,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 30738,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 25,
+   "file": "pkg/cmd/project/list/list_test.go",
+   "kind": "build",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217764,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 34012,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 26,
+   "file": "pkg/cmd/pr/ready/ready_test.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217778,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 36299,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 27,
+   "file": "pkg/cmd/attestation/api/mock_client.go",
+   "kind": "signature",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217778,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 10569,
+   "resolvedFiles": 7,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 28,
+   "file": "pkg/cmd/repo/create/http.go",
+   "kind": "comment",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217778,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 7312,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 29,
+   "file": "internal/config/migration/multi_account.go",
+   "kind": "move",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217778,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 33904,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 30,
+   "file": "internal/prompter/prompter_mock.go",
+   "kind": "add-export",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217779,
+    "library": 64503,
+    "merged": 0
+   },
+   "wallMs": 11424,
+   "resolvedFiles": 9,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 31,
+   "file": "go.mod",
+   "kind": "gomod-module",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217819,
+    "library": 65426,
+    "merged": 0
+   },
+   "wallMs": 51013,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 32,
+   "file": "pkg/cmd/codespace/codespace_selector_test.go",
+   "kind": "import",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217820,
+    "library": 65427,
+    "merged": 0
+   },
+   "wallMs": 31696,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 33,
+   "file": "internal/codespaces/states.go",
+   "kind": "import",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217821,
+    "library": 65428,
+    "merged": 0
+   },
+   "wallMs": 30708,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 34,
+   "file": "go.mod",
+   "kind": "gomod-require",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217821,
+    "library": 65428,
+    "merged": 0
+   },
+   "wallMs": 36720,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 35,
+   "file": "pkg/cmd/project/item-add/item_add.go",
+   "kind": "signature",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217821,
+    "library": 65428,
+    "merged": 0
+   },
+   "wallMs": 12306,
+   "resolvedFiles": 34,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 36,
+   "file": "pkg/cmd/accessibility/accessibility.go",
+   "kind": "add-export",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217822,
+    "library": 65428,
+    "merged": 0
+   },
+   "wallMs": 10470,
+   "resolvedFiles": 32,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 37,
+   "file": "go.mod",
+   "kind": "gomod-module",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217782,
+    "library": 64505,
+    "merged": 0
+   },
+   "wallMs": 51629,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 38,
+   "file": "pkg/cmd/codespace/create_test.go",
+   "kind": "dot",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217783,
+    "library": 64506,
+    "merged": 0
+   },
+   "wallMs": 31786,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 39,
+   "file": "go.mod",
+   "kind": "gomod-require",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217783,
+    "library": 64506,
+    "merged": 0
+   },
+   "wallMs": 30790,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 40,
+   "file": "pkg/cmd/auth/shared/prompt.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217797,
+    "library": 64506,
+    "merged": 0
+   },
+   "wallMs": 33116,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 41,
+   "file": "pkg/httpmock/c27_random_41.go",
+   "kind": "file-add",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217799,
+    "library": 64506,
+    "merged": 0
+   },
+   "wallMs": 34763,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 42,
+   "file": "internal/skills/lockfile/lockfile.go",
+   "kind": "signature",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217799,
+    "library": 64506,
+    "merged": 0
+   },
+   "wallMs": 9498,
+   "resolvedFiles": 2,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 43,
+   "file": "go.mod",
+   "kind": "gomod-module",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217839,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 55294,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 44,
+   "file": "pkg/cmd/pr/checkout/checkout_test.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217853,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 34076,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 45,
+   "file": "internal/codespaces/rpc/codespace/codespace_host_service.v1.proto.mock.go",
+   "kind": "move",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217853,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 33665,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 46,
+   "file": "pkg/cmd/attestation/test/path.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217867,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 34938,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 47,
+   "file": "script/ghmock/export.go",
+   "kind": "move",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217867,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 29572,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 48,
+   "file": "pkg/cmd/repo/autolink/delete/delete.go",
+   "kind": "build",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217867,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 31234,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 49,
+   "file": "pkg/cmd/skills/search/search_test.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217881,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 36601,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 50,
+   "file": "pkg/cmd/attestation/verify/attestation_integration_test.go",
+   "kind": "embed",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217895,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 35025,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 51,
+   "file": "pkg/cmd/root/official_extension_stub_test.go",
+   "kind": "add-export",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217896,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 13257,
+   "resolvedFiles": 31,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 52,
+   "file": "pkg/cmd/alias/imports/import_test.go",
+   "kind": "comment",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217896,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 7232,
+   "resolvedFiles": 1,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 53,
+   "file": "go.mod",
+   "kind": "gomod-require",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217896,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 37187,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 54,
+   "file": "pkg/iostreams/content_test.go",
+   "kind": "move",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217896,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 34408,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 55,
+   "file": "pkg/cmd/issue/reopen/reopen.go",
+   "kind": "build",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217896,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 35084,
+   "resolvedFiles": 1128,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 56,
+   "file": "pkg/httpmock/c27_random_41.go",
+   "kind": "file-delete",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217894,
+    "library": 65429,
+    "merged": 0
+   },
+   "wallMs": 33752,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 57,
+   "file": "pkg/cmd/event/client/client.go",
+   "kind": "break",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217668,
+    "library": 65317,
+    "merged": 0
+   },
+   "wallMs": 37549,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 58,
+   "file": "script/ghmock/gitfixture.go",
+   "kind": "signature",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217668,
+    "library": 65317,
+    "merged": 0
+   },
+   "wallMs": 9941,
+   "resolvedFiles": 43,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  },
+  {
+   "step": 59,
+   "file": "pkg/search/result.go",
+   "kind": "import",
+   "line": 1,
+   "equal": true,
+   "differences": [],
+   "held": {
+    "links": 217669,
+    "library": 65318,
+    "merged": 0
+   },
+   "wallMs": 32788,
+   "resolvedFiles": 1127,
+   "noEdit": {
+    "equal": true,
+    "filesWritten": 0
+   }
+  }
+ ],
+ "equal": true
+}
