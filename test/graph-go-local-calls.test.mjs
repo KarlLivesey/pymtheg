@@ -446,11 +446,9 @@ test("a store whose Go records were made by module version 32 is re-parsed and e
   }
 });
 
-// C-56 review: forgetting the implements pass's shared lookups changes what
-// link resolution stores, so the Go module version moves with it. A store
-// written by the previous version, one of whose links main resolved
-// differently, is rebuilt by a one-file edit elsewhere: every Go record is
-// parsed again and the store equals a cold index, the stale link included.
+// A one-file edit rebuilds Go records written by the previous module
+// version. The store then equals a cold index, including a previously
+// stale link in a different file.
 test("a store written by the previous Go module version is rebuilt by a one-file edit elsewhere and equals a cold index", async () => {
   const { base, root, write } = tree(source);
   write("q/q.go", "package q\n\nfunc Q() int { return 1 }\n");

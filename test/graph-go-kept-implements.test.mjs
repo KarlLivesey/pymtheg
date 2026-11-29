@@ -573,7 +573,7 @@ test("the kept decisions are named by the store's ids (both builds name declarat
 
 test("resolution gives the same store whatever was looked up first: link order, and with or without the implements scan", async () => {
   // Sol's fixture: an alias, an embedded field and inferred package
-  // variables, so the depth limit is reached on one route and not another.
+  // variables. The concrete call must stay resolved with either cache state.
   const source = `package fixture
 
 type Base struct{}
@@ -653,16 +653,12 @@ func Use() int { return selected.M() }
   }
 });
 
-test("an alias chain longer than the depth limit resolves the same with and without the implements scan", async () => {
-  // The scan looks every type up shallow first, which made a later deep
-  // lookup through the chain succeed; with the decisions kept the scan does
-  // not run, and the deep call was cut short by the depth limit. The scan's
-  // lookups are now forgotten after it, so the deep call is cut short either
-  // way, as with no scan. (Under the tests the check runs the scan anyway;
-  // the production run of this file is the one that skips it.)
+test("an alias chain beyond the hop budget resolves the same with and without the implements scan", async () => {
+  // A warmed lookup only fits the remaining budget when its recorded
+  // height fits. With the production check flags unset, reuse skips the scan.
   const chain = Array.from(
-    { length: 16 },
-    (_, i) => `type T${i} = ${i === 15 ? "Base" : `T${i + 1}`}`,
+    { length: 20 },
+    (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i + 1}`}`,
   ).join("\n");
   const { base, root } = tree({
     "go.mod": "module example.com/m\n\ngo 1.22\n",
@@ -709,7 +705,7 @@ test("an alias chain longer than the depth limit resolves the same with and with
     assert.equal(graphWork.counts["go.implementsReused"], 1);
     assert.equal(withoutScan, withScan);
     assert.equal(answer(second, done), answer(first, done), "x.Done");
-    // Sixteen aliases: past the depth limit, whether or not the scan ran.
+    // Twenty aliases exceed the hop budget in both runs.
     assert.equal(JSON.parse(withScan)?.targetId ?? null, null);
   } finally {
     store.close();

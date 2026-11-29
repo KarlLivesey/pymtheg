@@ -1,0 +1,8 @@
+{"build":"analysis-complete kept by the claim","corpus":"restic","coldComplete":true,"file":"build.go"}
+{"build":"analysis-complete kept by the claim","corpus":"restic","what":"one-file edit, complete store","complete":true,"indexed":1,"analyzed":1,"unchanged":558,"filesRead":560,"bytesRead":2435840,"writeCommits":5,"sqlStatements":1281,"wallS":2.4}
+{"build":"analysis-complete kept by the claim","corpus":"restic","what":"one-file edit, after a refused claim","complete":true,"indexed":1,"analyzed":1,"unchanged":558,"filesRead":560,"bytesRead":2435851,"writeCommits":5,"sqlStatements":1291,"wallS":2.4}
+{"build":"analysis-complete kept by the claim","corpus":"restic","what":"no edit, after a refused claim","complete":true,"indexed":0,"analyzed":0,"unchanged":559,"filesRead":560,"bytesRead":2435851,"writeCommits":1,"sqlStatements":646,"wallS":1.3}
+{"build":"analysis-complete kept by the claim","corpus":"vector","coldComplete":true,"file":"benches/batch.rs"}
+{"build":"analysis-complete kept by the claim","corpus":"vector","what":"one-file edit, complete store","complete":true,"indexed":1,"analyzed":22,"unchanged":1584,"filesRead":1633,"bytesRead":17480357,"writeCommits":5,"sqlStatements":2079,"wallS":38.9}
+{"build":"analysis-complete kept by the claim","corpus":"vector","what":"one-file edit, after a refused claim","complete":true,"indexed":1,"analyzed":22,"unchanged":1584,"filesRead":1633,"bytesRead":17480368,"writeCommits":5,"sqlStatements":2093,"wallS":39.3}
+{"build":"analysis-complete kept by the claim","corpus":"vector","what":"no edit, after a refused claim","complete":true,"indexed":0,"analyzed":1582,"unchanged":1585,"filesRead":1633,"bytesRead":17480368,"writeCommits":1,"sqlStatements":1818,"wallS":183.7}

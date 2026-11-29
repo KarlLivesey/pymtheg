@@ -2,9 +2,8 @@
 // PYMTHEG_CHECK_KEPT unset, as production runs. Two indexes through the MCP
 // worker, changing only a function body: the second reuses both builds'
 // decisions without making them again, and the store must equal a cold
-// index. `selected.M()` must get the same answer each time: before the
-// review a cold index resolved it only because the implements scan had
-// warmed a lookup the depth limit would otherwise cut short.
+// index. Both selected calls must resolve to Base, including the restic-
+// shaped Close call with more alternatives than the by-name limit.
 //   node test/fixtures/go-kept/production-repro.mjs <scratch>
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -22,10 +21,16 @@ assert.notEqual(process.env.PYMTHEG_CHECK_KEPT, "1");
 const base = mkdtempSync(join(process.argv[2], "go-kept-production-"));
 const root = join(base, "tree");
 mkdirSync(root);
+const otherClosers = Array.from(
+  { length: 24 },
+  (_, i) =>
+    `type Closer${i} struct{}\nfunc (Closer${i}) Close() error { return nil }`,
+).join("\n");
 const input = `package fixture
 
 type Base struct{}
 func (Base) M() int { return 41 }
+func (Base) Close() error { return nil }
 type Legacy = Base
 type Compatibility struct{ Legacy }
 type Registry struct{ Current Legacy }
@@ -37,6 +42,8 @@ var selected = active
 type Other struct{}
 func (Other) M() int { return 0 }
 func Use() int { return selected.M() }
+func End() error { return selected.Close() }
+${otherClosers}
 `;
 writeFileSync(join(root, "go.mod"), "module example.com/fixture\n\ngo 1.22\n");
 writeFileSync(join(root, "f.go"), input);
@@ -48,13 +55,13 @@ const index = async () => {
   assert.equal(job.state, "complete");
   return job;
 };
-const selected = (rows) => {
+const selected = (rows, member) => {
   const link = rows.graph_links
     .map(JSON.parse)
     .find(
       (row) =>
         row.kind === "calls" &&
-        JSON.parse(row.body).targetName === "selected.M",
+        JSON.parse(row.body).targetName === `selected.${member}`,
     );
   const identity = new Map(
     rows.graph_symbols
@@ -63,9 +70,12 @@ const selected = (rows) => {
   );
   return [link.resolution, identity.get(link.target) ?? null];
 };
+const members = ["M", "Close"];
+const expected = members.map((member) => ["resolved", `(Base).${member}`]);
+const selectedCalls = (rows) => members.map((member) => selected(rows, member));
 try {
   await index();
-  const first = selected(storeRows(graph));
+  assert.deepEqual(selectedCalls(storeRows(graph)), expected, "first index");
   writeFileSync(join(root, "f.go"), input.replace("return 41", "return 42"));
   const job = await index();
   assert.equal(job.work.counts["go.implementsReused"], 2, "both builds reuse");
@@ -81,10 +91,10 @@ try {
   } finally {
     cold.close();
   }
-  assert.deepEqual(selected(actual), first, "the same answer both runs");
-  assert.deepEqual(selected(storeRows(coldPath)), first, "and cold");
+  assert.deepEqual(selectedCalls(actual), expected, "with kept decisions");
+  assert.deepEqual(selectedCalls(storeRows(coldPath)), expected, "cold");
   assert.deepEqual(compareRows(actual, storeRows(coldPath)), []);
-  console.log(`ok ${JSON.stringify(first)}`);
+  console.log(`ok ${JSON.stringify(expected)}`);
 } finally {
   await jobs.close();
 }

@@ -475,9 +475,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   not compile, E0583). A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
   glob ([C-24](changes/C-24.md)).
-- **Cancellation:** the graph CLI can interrupt Rust analysis and resolution
-  with SIGINT or SIGTERM. Interrupted syncs leave an incomplete index and can
-  be retried. When an import path reaches the resolver's depth boundary, an
+- **Cancellation:** the graph CLI can interrupt analysis and resolution in
+  every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
+  the `graph` and `link` commands then exit 130 (see "CLI cancellation"
+  under Graph commands). Interrupted syncs leave an incomplete index and
+  can be retried. When an import path reaches the resolver's depth boundary, an
   unresolved link can report `import-lookup-depth-unverified`.
 - **Definite:** module declarations and file modules; free-function, type, pattern
   and value paths from proven bindings written in the source; imports, including
@@ -1011,6 +1013,47 @@ the project links whose target, or one of whose candidates, is library unit
 It finds only stored library targets: unresolved links may hide more uses. The MCP form, its
 selector forms per language and its limits are in [the code guide](code-guide.md).
 
+**Analysis path (C-38A).** An index reports, per module that reports one
+and has files in the index, the path its analysis took:
+`sync.report.analysisPaths` in the JSON, and an `Analysis MODULE: PATH`
+line in the CLI's text (`Analysis typescript: full (no previous index)`).
+TypeScript reports `full` or `reused`; Go and Rust report none yet. The
+note `no previous index` means no run finished completely before this one.
+TypeScript adds `no previous index` to its path (`full`, or `reused` for an index that is not a verified no-edit one) when its baseline contains neither an `index-completed` record nor recorded completed incremental analysis. A verified no-edit index reports `reused`. A successful run that claimed the store records history at indexer finish.
+A regular run that reuses analysis without a claim leaves history unwritten.
+[C-38A](changes/C-38A.md)
+
+**Concurrent index runs (C-62).** When two index runs overlap, the one
+another run has overtaken writes nothing and never disturbs the newer run's
+mark. Its baseline is read before it walks the tree, so a commit by any
+other run after that stops it at its first write. The claim commits and
+removes the command completion and its sequence. Capture verification
+runs once under the first write lock after the claim commits and the indexer
+registers its capture check. A takeover claims before the walk. Its capture
+check runs in a later transaction. The verifying transaction can write zero
+graph rows. It repeats the walk and checks the hashes of
+files queued for parse writes and captured in-tree contexts. The first
+graph-row commit removes `analysis-complete`. Installed declaration inputs
+are checked during command freshness validation after indexing. A pnpm-style
+install switched and switched back while a run is paused is not covered:
+that run can overwrite rows and report incomplete, and one more index
+repairs it (a stated limit, C-62). If the tree changes
+after verification, stale rows can be left without a completion record. A
+subsequent index repairs the store once the tree is stable. A failed
+capture check refuses writes when the claim snapshot contains a command
+completion. Otherwise it may write rows and publishes no completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. A stable retry can reuse unchanged file records. Language analysis
+can still process unchanged files. A run publishes its completion only
+while no newer run has claimed the store; a run that wrote nothing leaves
+a completion another run published after its baseline; a run that wrote and
+finished leaves a completion another run, claiming nothing, published at
+its generation after its claim; and an
+invalidation removes only the completion its run observed. The overtaken
+run answers taken over, stale or incomplete. An index that writes and whose baseline came before a released claim, or while that claim was held, answers taken over at its first write (a retry completes), as main answers any commit after a baseline; one that writes nothing answers incomplete, and the next index completes. In an
+index session (the MCP server's worker), an overtaken run keeps nothing,
+and the session drops what it had kept (C-55's kept inputs included). No
+lease or timeout is involved.
+[C-62](changes/C-62.md)
+
 An explicit source-only index can reuse a verified completion checkpoint
 after one content inventory. It reports zero indexed files and the current
 stored counts. A change to content, settings or dependencies, a missing
@@ -1027,6 +1070,25 @@ An unfinished run or a direct graph write requires recovery. The opt-in
 toolchain route uses a full pass. The same file tree produces the same
 graph after a fresh or incremental index. [C-27](changes/C-27.md)
 
+A Go lookup's answer depends only on the snapshot and the lookup. It does
+not depend on what was looked up before, on the order links are decided, or
+on whether the implements pass ran first. A lookup may follow 16 type hops
+from the link that asks: steps into another declaration, not the parts of
+one written expression. A lookup met again on its own route is a cycle and
+ends at once. Range variables over a project-written `iter.Seq` or
+`iter.Seq2`, including an explicit conversion, have unknown types. The
+same applies to standard-library iterators whose type arguments depend on
+parameters, such as `maps.Values`. A call result, field or container
+element typed as a type parameter can also retain checkout candidates,
+including behind a pointer. Concrete library iterator elements stay external.
+[C-67](changes/C-67.md)
+
+An index session can reuse Go's interface decisions when their inputs
+match. The notes and resolution builds keep separate decisions, including
+separate entries for the resolver that ignores lossy packages. A rerun
+with retained decisions resolves links as a fresh index would.
+[C-56](changes/C-56.md)
+
 Rust can reuse the stored link decisions outside the edited files. A comment,
 whitespace or body edit that leaves every fact another file reads unchanged
 re-decides only the edited file. This includes a body edit that adds calls.
@@ -1041,6 +1103,66 @@ caller, and the scoped path is used only when the edited file's decisions
 meet no cut. The same file tree therefore produces the same graph after a
 fresh or incremental index. [C-36](changes/C-36.md)
 
+**CLI cancellation (C-50).** `pymtheg graph` and the graph work of
+`pymtheg link` that may sync run in a worker thread. SIGINT, SIGTERM,
+SIGHUP or SIGQUIT stops them in every language. What a stop guarantees,
+for every command:
+
+- **Where a stop takes effect.** A worker request stopped at a
+  cancellation checkpoint returns a cancellation error. The worker checks
+  before posting a result, except when a `graph index` response has
+  `sync.complete: true`. A run that publishes a matching completion checks
+  just before the write. An unchanged run can verify an existing
+  completion and return without a write. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop before its output has drained and the output streams drain or close quietly. A second handled signal before the drain completes exits 130. Any other output write error changes a zero process exit code to 1. If the CLI handles the
+  stop before rendering an error, it uses exit code 130. A link command can
+  still stop at a later in-place graph request's checkpoint. Direct
+  link-store reads after that checkpoint can finish and return an answer.
+  If the CLI has handled a stop by the abort check after writing a `graph`
+  result, it prints a late-stop message on stderr. For an index result
+  with `sync.complete: true`, the message says the index was complete.
+  Otherwise it says the command had finished.
+- **What state the index is left in** depends only on the sync, whatever
+  the command then does. A sync that wrote its completion leaves the index
+  as it wrote it: `graph status` reports it as it would without the stop.
+  A sync stopped after it began writing and before its completion leaves
+  the index reporting incomplete; one stopped before it began writing
+  leaves the status as it was. A first run stopped before store creation
+  leaves the index missing. A created store without a matching completion
+  reports incomplete. The next index repairs an incomplete store
+  to equal a cold index.
+- **Progress lines** already printed may appear before a stop, `graph
+  complete: N/N` included: a run prints that line even when it writes no
+  completion (a file failed in a way that can be retried, the report
+  records an error, or a file changed during the run).
+- **No process the command started is left running**, in every case.
+- **Signals and the output drain.** The CLI keeps its signal handlers
+  until stdout and stderr have drained. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop before its output has drained and the output streams drain or close quietly. A second handled signal before the drain completes exits 130. Any other output write error changes a zero process exit code to 1. If two or
+  more signals have already been handled when draining begins, the CLI
+  exits 130 at that point. Two identical signals sent at the same instant can
+  arrive as one (the system merges a pending signal); the second must
+  come after the first was taken. A second handled signal exits 130 during an asynchronous drain. A blocked synchronous terminal or file write can delay signal handling until the write returns. A second signal can
+  cut the output short. A closed reader (EPIPE, a destroyed stream, or the
+  stream closing) ends the drain for that stream quietly, and the
+  command's exit code stands; any other write error (a full disk, an I/O
+  error) is said on stderr where possible and gives a nonzero exit code. The CLI drain suppresses closed-reader errors. The MCP stdio transport can still log `Error: write EPIPE` when its client closes the output reader.
+  Once the output has drained and the handlers are removed, a signal can
+  end the CLI by that signal; the output is whole by then.
+
+Inside a language module's synchronous code, or a synchronous stretch the
+module marks after an await (Go marks its notes pass and its parse, Rust
+its parse), the worker is terminated. Anywhere else the run's processes
+are killed, the module's abort signal fires, and the command stops at its
+next checkpoint. Every checkpoint reads the coordinator's cancel flag, so
+none passes once it is set. A signal that arrives after the last one (just
+before the result is posted) may still see the result. A module that
+ignores the signal while its promise is awaited holds the run until that
+promise settles; a second signal does nothing more. A link query that does
+not sync runs in place: a signal during it is handled when it returns,
+and the command exits 130; a signal after the command's last in-place
+query may still see its answer. A graph run that exhausts the worker's heap ends
+with exit code 3 and `Graph error: Worker terminated due to reaching memory
+limit`, leaving the store as a killed run does. [C-50](changes/C-50.md)
+
 **Toolchain processes (C-54).** Every child process the graph starts runs
 in its own process group, recorded in memory the server owns. Cancelling a
 `code_graph` or `requirement_links` job ends the processes it started; a
@@ -1048,7 +1170,8 @@ server that exits ends them too, and the CLI (and `pymtheg mcp`) turns
 SIGINT, SIGTERM, SIGHUP and SIGQUIT into an orderly end that does the same;
 a cancel kills the job's children at once, whatever its worker does. Only a
 death the process cannot observe (SIGKILL, a crash of the runtime) leaves
-children running. On Windows the recorded
+children running. Closing the MCP server's stdin during a Go toolchain
+run leaves one Go build directory behind. On Windows the recorded
 process is killed, not its children. [C-54](changes/C-54.md)
 
 **Go toolchain route (opt-in, decisions D17 and D22).** On a checkout trusted
