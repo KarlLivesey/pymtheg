@@ -3623,14 +3623,20 @@ type-literal member, as is an arm member without a symbol (`reduced-receiver`). 
 untyped locals and parameters, local type aliases and interfaces, and
 object literals in call arguments get no symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
 type-literal member unresolved (an interface member keeps the checker's
-answer, and so does a class member, a limit); on the 19 pins 14 of main's definite links change (13
-to candidate sets, of which 12 were right on main and are wider now; 1
-lost; none retargeted) against 5,538 gained, a walked choice is not
+answer, and so does a class member, a limit); on the 19 pins 90 of main's definite links change (1
+to a candidate set where main named one of two declarations; 89 now
+unresolved, objects that may escape in programs that write through an open
+type; none retargeted) against 4,205 gained, a walked choice is not
 narrowed beyond what assignability shows, and a member read that is not
 called keeps the checker's answer. Three shapes keep the checker's
 reduced answer (limits in the note): narrowing to an intersection,
-`require` of a conditional `module.exports`, and written types derived
-from inference (`typeof x`, `(typeof list)[number]`). Without
+`require` of a conditional `module.exports`, written types derived from
+inference (`typeof x`, `(typeof list)[number]`), a class member through a
+step the walk cannot follow (C-66), containers changed through a method,
+and an array changed in another file. A binding, element or member that
+may be written where the walk cannot account for it gives no definite
+target from the walk; an object whose every reference is known is written
+only through those references. Without
 `strictNullChecks`, `??` and `||` take both sides; logical assignments
 are followed as their plain forms, and any other operator only to a
 primitive. A defaulted parameter is followed only when every reference to
