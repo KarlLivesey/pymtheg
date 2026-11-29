@@ -19,3 +19,8 @@ Main is eeda7a17. The Go pins are the 20 of `scripts/reindex/fetch.mjs`, at the 
   `6b1339c2`. The `main` and `head` columns emitted by `pin-compare.mjs`
   refer to those two builds, respectively. Every row retains its previous
   target, candidates and library targets. Fourteen rows gain candidates.
+
+- `parametric-results-pins.jsonl` and `parametric-results-links.jsonl`
+  compare `d92947e9` and `7ca254c1`, respectively, each merged into
+  `6b1339c2`. The rows retain every prior target and candidate. Twenty-four
+  gain candidates and 74 change only metadata.
