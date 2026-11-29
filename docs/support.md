@@ -1076,15 +1076,19 @@ for every command:
   completion (a file failed in a way that can be retried, the report
   records an error, or a file changed during the run).
 - **No process the command started is left running**, in every case.
-- **A signal after the command has finished** does not cut its output
-  short by one signal: the CLI keeps its signal handlers until stdout and
-  stderr have drained, notes the signal, and exits with the command's own
-  code. A second signal (a stop taken while the command ran counts as the
-  first) ends the CLI at once with exit code 130, and the output may then
-  be cut short. A closed stdout or stderr (EPIPE, or the stream closing)
-  ends the drain for that stream without an error, and the command's exit
-  code stands. Once the output has drained and the handlers are removed, a
-  signal can end the CLI by that signal; the output is whole by then.
+- **Signals and the output drain.** The CLI keeps its signal handlers
+  until stdout and stderr have drained. After the last applicable checkpoint, a successful graph result keeps its
+  exit code when the CLI handles at most one stop before draining
+  completes. A second handled signal during draining exits 130. If two or
+  more signals have already been handled when draining begins, the CLI
+  exits 130 at that point. Repeated standard signals can coalesce before
+  delivery. A second signal can
+  cut the output short. A closed reader (EPIPE, a destroyed stream, or the
+  stream closing) ends the drain for that stream quietly, and the
+  command's exit code stands; any other write error (a full disk, an I/O
+  error) is said on stderr where possible and gives a nonzero exit code.
+  Once the output has drained and the handlers are removed, a signal can
+  end the CLI by that signal; the output is whole by then.
 
 Inside a language module's synchronous code, or a synchronous stretch the
 module marks after an await (Go marks its notes pass and its parse, Rust

@@ -14,7 +14,12 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { SAFETY_BOUND_MS, closing, endChild } from "./owned-processes.mjs";
+import {
+  SAFETY_BOUND_MS,
+  bounded,
+  closing,
+  endChild,
+} from "./owned-processes.mjs";
 
 const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 const preload = new URL("./fixtures/graph-cli/stop-points.mjs", import.meta.url)
@@ -232,11 +237,23 @@ async function largeAnswer(t) {
   // The reader holds back: nothing reads stdout until the test says.
   child.stdout.pause();
   let stderr = "";
-  const drain = new Promise((resolve) =>
+  // Second Sol review: a CLI that ends without draining (the drain
+  // removed) fails the test at once, and the wait has a bound besides.
+  const announced = new Promise((resolve, reject) => {
     createInterface({ input: child.stderr }).on("line", (line) => {
       stderr += line + "\n";
       if (line === "drain started") resolve();
-    }),
+      // Removed before any drain began: the CLI did not drain.
+      if (line === "handlers removed")
+        reject(Error(`the CLI removed its handlers without draining: ${stderr}`));
+    });
+    child.once("exit", () =>
+      reject(Error(`the CLI ended before its drain began: ${stderr}`)),
+    );
+  });
+  announced.catch(() => {});
+  const drain = bounded(announced, "the drain to begin", () =>
+    endChild(child),
   );
   return { child, closed, drain, stderr: () => stderr };
 }

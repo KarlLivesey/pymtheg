@@ -12,7 +12,13 @@
 // reported is killed too. That bound only turns a hang into a failure.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bounded, killMarked, killOwned } from "./owned-processes.mjs";
+import {
+  OWNER_VARIABLE,
+  bounded,
+  killMarked,
+  killOwned,
+  ownerToken,
+} from "./owned-processes.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,6 +34,7 @@ const HANG_GUARD_MS = 3 * 60_000;
 /** Runs a scenario in its own process group; its JSON facts, or a failure. */
 async function scenario(name) {
   const scratch = await mkdtemp(join(tmpdir(), `pymtheg-cli-${name}-`));
+  const owner = ownerToken();
   const child = spawn(
     process.execPath,
     [
@@ -37,7 +44,12 @@ async function scenario(name) {
       name,
       scratch,
     ],
-    { detached: true, stdio: ["ignore", "pipe", "inherit"] },
+    {
+      detached: true,
+      stdio: ["ignore", "pipe", "inherit"],
+      // Inherited by every process the scenario starts (killMarked).
+      env: { ...process.env, [OWNER_VARIABLE]: owner },
+    },
   );
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
@@ -64,7 +76,7 @@ async function scenario(name) {
     }
     // Sol review: and every process that carries the scratch path (each
     // fixture's socket is in it), reported or not.
-    killMarked(scratch);
+    killMarked(scratch, owner);
     await rm(scratch, { recursive: true, force: true });
   }
   assert.ok(ended, `the ${name} scenario did not finish: ${out}`);

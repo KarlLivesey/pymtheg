@@ -14,6 +14,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { isProcessId, killGroup } from "../dist/backends/child-groups.js";
 import { closing, endChild } from "./owned-processes.mjs";
+import { readFileSync } from "node:fs";
 
 test("killGroup refuses 0, -1, 1, NaN and fractions without calling process.kill", (t) => {
   const calls = [];
@@ -104,4 +105,50 @@ test("a test's clean-up kills only a process it started", async (t) => {
     await new Promise(setImmediate);
   }
   assert.deepEqual(await closed.wait(), [null, "SIGKILL"]);
+});
+
+// Second Sol review: killMarked proves ownership twice. A process whose
+// argument only contains the scratch path (`prefix-<dir>-backup`), and one
+// that carries the path but not this test's owner token, are left alone;
+// the one with both is killed with its group.
+test("killMarked kills only a process with the marker as a path and this test's owner token", async (t) => {
+  const { OWNER_VARIABLE, killMarked, ownerToken } = await import(
+    "./owned-processes.mjs"
+  );
+  const dir = await mkdtemp(join(tmpdir(), "pym-marked-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const token = ownerToken();
+  const start = (argument, env) => {
+    const child = spawn(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 1 << 30)", argument],
+      { stdio: "ignore", detached: true, env },
+    );
+    t.after(() => endChild(child));
+    return child;
+  };
+  const owned = { ...process.env, [OWNER_VARIABLE]: token };
+  const substring = start(`prefix-${dir}-backup`, owned);
+  const unowned = start(join(dir, "unowned"), process.env);
+  const mine = start(join(dir, "mine"), owned);
+  const closed = closing(mine, "the owned child to close");
+  // Each one's command line and environment readable first.
+  for (const child of [substring, unowned, mine])
+    for (let turn = 0; ; turn++) {
+      assert.ok(turn < 100_000, "a child never became readable");
+      try {
+        if (
+          readFileSync(`/proc/${child.pid}/environ`, "utf8") &&
+          readFileSync(`/proc/${child.pid}/cmdline`, "utf8").includes(dir)
+        )
+          break;
+      } catch {
+        /* not yet */
+      }
+      await new Promise(setImmediate);
+    }
+  killMarked(dir, token);
+  assert.deepEqual(await closed.wait(), [null, "SIGKILL"]);
+  for (const child of [substring, unowned])
+    assert.equal(child.exitCode === null && child.signalCode === null, true);
 });

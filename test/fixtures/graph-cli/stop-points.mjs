@@ -60,6 +60,13 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
 // the command has finished), say so on stderr. The test signals, or closes
 // its reader, on that line, so the signal lands in the drain.
 if (isMainThread && process.env.PYM_TEST_SAY_DRAIN) {
+  // And when the CLI removes its signal handlers (after the drain), so a
+  // CLI that removes them without draining is seen at once.
+  const removeListener = process.removeListener.bind(process);
+  process.removeListener = (event, ...rest) => {
+    if (event === "SIGINT") process.stderr.write("handlers removed\n");
+    return removeListener(event, ...rest);
+  };
   const write = process.stdout.write.bind(process.stdout);
   let said = false;
   process.stdout.write = (chunk, ...rest) => {
