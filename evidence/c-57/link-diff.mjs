@@ -97,6 +97,17 @@ for (const [id, x] of a) {
     const kept = !!x.target && y.candidates.includes(x.target);
     const as = `${y.resolution}${kept ? " keeping main's target" : ""}`;
     (counts.lostAs ??= {})[as] = (counts.lostAs[as] ?? 0) + 1;
+    const list = ((examples.lostAs ??= {})[as] ??= []);
+    if (list.length < 10)
+      list.push({
+        file: y.file,
+        kind: y.kind,
+        name: y.name,
+        before: `${x.resolution} ${x.target ?? ""}`,
+        after: y.resolution,
+        uncertainty: JSON.parse(y.body).data?.uncertainty ?? null,
+        targets: JSON.parse(y.body).data?.targets ?? null,
+      });
   }
   else if (!x.level2 && y.level2) note("gainedLevel2", x, y);
   else if (x.level2 && y.level2 && x.target !== y.target)
