@@ -436,9 +436,9 @@ export async function executeGraph(
         "command.sqliteOpen",
         () => new SqliteGraphStore(storagePath(root, "graph", true)),
       );
-      // No completion is removed up front: an index run removes it in the
-      // same commit as its first write, so a run that changes nothing
-      // writes nothing (C-6, C-22). A run that ends without completing
+      // No completion is removed up front: an index run removes it with its
+      // claim, a commit of its own just before its first rows (C-62), so a
+      // run that changes nothing writes nothing (C-6, C-22). A run that ends without completing
       // removes it below. The store refuses a completion if another index
       // run has begun writing since this one began; the data version, read
       // when the run has finished, covers writes after it.
