@@ -1031,9 +1031,10 @@ verification (the walk, and every file the run writes or reads as context)
 then runs in the transaction of the run's first rows. If the tree changes
 after verification, stale rows can be left without a completion record. A
 subsequent index repairs the store once the tree is stable. The check
-protects a completed store: when the store had no completion before the
-claim (a first index, or a store already incomplete), a failed check does
-not stop the run; it writes its rows, publishes no completion, and the
+protects a completed store, and a run that has finished and not yet
+published its completion: when the store had neither before the claim (a
+first index, or a store already incomplete), a failed check does not stop
+the run; it writes its rows, publishes no completion, and the
 next index re-analyses only the changed files. With a completion before
 the claim, a run whose check fails, or whose first write fails, before any
 of its graph rows has committed undoes its claim, putting back what the claim replaced (for a
