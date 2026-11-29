@@ -112,8 +112,9 @@ test("a test's clean-up kills only a process it started", async (t) => {
 // that carries the path but not this test's owner token, are left alone;
 // the one with both is killed with its group.
 test("killMarked kills only a process with the marker as a path and this test's owner token", async (t) => {
-  const { OWNER_VARIABLE, killMarked, ownerToken } =
-    await import("./owned-processes.mjs");
+  const { OWNER_VARIABLE, killMarked, ownerToken } = await import(
+    "./owned-processes.mjs"
+  );
   const dir = await mkdtemp(join(tmpdir(), "pym-marked-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const token = ownerToken();
@@ -157,8 +158,9 @@ test("killMarked kills only a process with the marker as a path and this test's 
 // (`<dir>/unrelated-worker`) and no token, reported as `{"pid":N}`, is
 // left alone; the test's own process is killed with its group.
 test("killReported kills a reported pid only with the marker and this test's owner token", async (t) => {
-  const { OWNER_VARIABLE, killReported, ownerToken } =
-    await import("./owned-processes.mjs");
+  const { OWNER_VARIABLE, killReported, ownerToken } = await import(
+    "./owned-processes.mjs"
+  );
   const dir = await mkdtemp(join(tmpdir(), "pym-reported-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const token = ownerToken();
