@@ -28,6 +28,7 @@ const MUTATIONS = [
   ["a site is looked up only in places where it can exist", RESOLVE, "    if (all.length < 2) return all;", "    return all;", "C-57 \\(5\\)"],
   ["a guessed placement in another crate leaves this crate's lookup certain", RESOLVE, "conditionsFor(s, loc.crate.root).filter(", "conditionsFor(s).filter(", "another-crate"],
   ["a stored layout marker is judged again for the lookup crate", RESOLVE, "if (attributeContextReady && root)\n      conditions = conditions.filter", "if (false)\n      conditions = conditions.filter", "another-crate"],
+  ["a default route no build takes is no place", RESOLVE, "if (taken.length && taken.length < routes.length)", "if (false)", "no build takes"],
   ["the module version is new (Sol 1)", INDEX, 'version: "48",', 'version: "47",', "item 1"],
 ];
 
