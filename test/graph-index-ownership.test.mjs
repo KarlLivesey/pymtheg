@@ -393,8 +393,10 @@ const undoCase = (language, how) =>
           b.answer?.sync?.complete === true || b.code !== 0,
           `B: ${b.code} ${b.stderr}`,
         );
-        // As before A started: rows and meta rows.
-        assert.deepEqual(metaRows(root), before.meta, "the meta rows");
+        // As before A started: rows and meta rows (the count of claims,
+        // which an undo never lowers, apart).
+        const counted = (rows) => rows.filter(([key]) => key !== "index-claims");
+        assert.deepEqual(counted(metaRows(root)), counted(before.meta), "the meta rows");
         assert.deepEqual(
           graphTables(before.rows, storeRows(graphAt(root))),
           [],
@@ -403,7 +405,7 @@ const undoCase = (language, how) =>
         assert.equal(cli(root, "status").sync.complete, true);
         // A no-edit index verifies: it writes nothing.
         assert.equal(cli(root).sync.complete, true);
-        assert.deepEqual(metaRows(root), before.meta, "verified, unchanged");
+        assert.deepEqual(counted(metaRows(root)), counted(before.meta), "verified, unchanged");
         await settled(base, root, "after A");
       } finally {
         rmSync(base, { recursive: true, force: true });

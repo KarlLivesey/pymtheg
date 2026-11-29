@@ -572,7 +572,7 @@ export class SqliteGraphStore implements GraphStorage {
             ? JSON.parse(outstanding)
             : this.db
                 .prepare(
-                  "SELECT key, value FROM graph_meta WHERE key IN ('command-complete','analysis-complete','index-generation','index-run') ORDER BY key",
+                  "SELECT key, value FROM graph_meta WHERE key IN ('command-complete','analysis-complete','index-generation','index-run','index-finished') ORDER BY key",
                 )
                 .all()
                 .map((row) => [row.key as string, row.value as string])
@@ -604,7 +604,7 @@ export class SqliteGraphStore implements GraphStorage {
         run.generation = this.indexGeneration();
         this.db
           .prepare(
-            "DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete')",
+            "DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete','index-finished')",
           )
           .run();
         const claimVersion = this.commandDataVersion();
@@ -719,14 +719,19 @@ export class SqliteGraphStore implements GraphStorage {
     const verify = run.verify;
     run.verify = undefined;
     if (verify()) return;
-    // C-62 (manager's ruling): the check protects a completed store. With no
-    // completion before the claim (a first index, or a store already
+    // C-62 (manager's ruling): the check protects a completed store, and a
+    // run that finished and has yet to publish (`index-finished`). With
+    // neither before the claim (a first index, or a store already
     // incomplete; for a takeover of an unwritten claim, before that claim:
     // the same snapshot the undo restores), there is nothing to protect:
     // the run writes its rows and ends incomplete, and the next index
     // repairs the changed files. With one, it refuses, and the claim is
     // undone.
-    if (!run.claimed.meta.some(([key]) => key === "command-complete")) {
+    if (
+      !run.claimed.meta.some(
+        ([key]) => key === "command-complete" || key === "index-finished",
+      )
+    ) {
       run.captureStale = true;
       count("index.staleCapturesKept");
       return;
@@ -757,7 +762,7 @@ export class SqliteGraphStore implements GraphStorage {
       ) {
         this.db
           .prepare(
-            "DELETE FROM graph_meta WHERE key IN ('index-run','command-complete','analysis-complete','index-generation','claim-undo')",
+            "DELETE FROM graph_meta WHERE key IN ('index-run','command-complete','analysis-complete','index-generation','index-finished','claim-undo')",
           )
           .run();
         const put = this.db.prepare("INSERT INTO graph_meta VALUES (?, ?)");
@@ -1756,6 +1761,15 @@ export class SqliteGraphStore implements GraphStorage {
                 "INSERT OR REPLACE INTO graph_meta VALUES ('index-completed','1')",
               )
               .run();
+          // C-62: a finished run whose completion is not yet published; a
+          // later claim that is refused and undone puts it back, so the run
+          // can still publish. A run whose capture went stale never will.
+          if (!run.captureStale)
+            this.db
+              .prepare(
+                "INSERT INTO graph_meta VALUES ('index-finished',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+              )
+              .run(run.id);
           if (completed.size)
             this.db
               .prepare("INSERT INTO graph_meta VALUES ('analysis-complete',?)")
@@ -1910,6 +1924,9 @@ export class SqliteGraphStore implements GraphStorage {
             "INSERT INTO graph_meta VALUES ('command-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
           )
           .run(JSON.stringify(state));
+        this.db
+          .prepare("DELETE FROM graph_meta WHERE key='index-finished'")
+          .run();
         written = true;
       });
     } finally {
