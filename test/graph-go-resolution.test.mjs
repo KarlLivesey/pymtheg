@@ -491,11 +491,11 @@ test("method identities are receiver-qualified; generics and multiple init keep 
 
 test("a lookup's answer does not depend on which file was resolved first (C-56 review)", async () => {
   // An alias chain longer than the depth limit. One file reaches Base through
-  // the whole chain, the other through its second half. Before the review a
-  // memoised answer computed on the short route was reused by the long one,
-  // which computed afresh would be cut short, so the long call's answer
-  // depended on which file was resolved first. Each memoised lookup now
-  // starts from a fresh budget: both calls resolve, in either order.
+  // the whole chain, the other through its second half. A memoised answer
+  // computed on the short route would be reused by the long one, which
+  // computed afresh is cut short, if it were shared between files. Each file
+  // warms only its own lookups, and the implements pass's are forgotten
+  // before links are resolved: the long call is cut short in either order.
   const chain = Array.from(
     { length: 16 },
     (_, i) => `type T${i} = ${i === 15 ? "Base" : `T${i + 1}`}`,
@@ -518,7 +518,7 @@ test("a lookup's answer does not depend on which file was resolved first (C-56 r
   const deepFirst = await targets({ "p/a.go": deep, "p/b.go": shallow });
   const shallowFirst = await targets({ "p/a.go": shallow, "p/b.go": deep });
   assert.deepEqual(deepFirst, [
-    ["v.M", "p/types.go:method:(Base).M"],
+    ["v.M", null],
     ["w.M", "p/types.go:method:(Base).M"],
   ]);
   assert.deepEqual(shallowFirst, deepFirst);

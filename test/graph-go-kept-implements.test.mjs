@@ -639,15 +639,13 @@ func Use() int { return selected.M() }
     const selected = store
       .links()
       .find((link) => link.targetName === "selected.M");
-    assert.equal(
-      outcome({
-        resolutions: JSON.parse(plain).filter(
-          (item) => item.linkId === selected.id,
-        ),
-      }),
-      JSON.stringify(
-        JSON.parse(plain).filter((item) => item.linkId === selected.id),
-      ),
+    const answer = JSON.parse(plain).find(
+      (item) => item.linkId === selected.id,
+    );
+    assert.equal(answer?.targetId ?? null, selected.targetId ?? null);
+    assert.deepEqual(
+      [...(answer?.candidateIds ?? [])].sort(),
+      selected.candidates.map((c) => c.id).sort(),
     );
   } finally {
     store.close();
@@ -656,11 +654,12 @@ func Use() int { return selected.M() }
 });
 
 test("an alias chain longer than the depth limit resolves the same with and without the implements scan", async () => {
-  // The scan looks every type up shallow first, which used to make a later
-  // deep lookup through the chain succeed; with the decisions kept the scan
-  // does not run. Each memoised lookup now starts from a fresh budget, so the
-  // deep call resolves either way. (Under the tests the check runs the scan
-  // anyway; the production run of this file is the one that skips it.)
+  // The scan looks every type up shallow first, which made a later deep
+  // lookup through the chain succeed; with the decisions kept the scan does
+  // not run, and the deep call was cut short by the depth limit. The scan's
+  // lookups are now forgotten after it, so the deep call is cut short either
+  // way, as with no scan. (Under the tests the check runs the scan anyway;
+  // the production run of this file is the one that skips it.)
   const chain = Array.from(
     { length: 16 },
     (_, i) => `type T${i} = ${i === 15 ? "Base" : `T${i + 1}`}`,
@@ -710,13 +709,8 @@ test("an alias chain longer than the depth limit resolves the same with and with
     assert.equal(graphWork.counts["go.implementsReused"], 1);
     assert.equal(withoutScan, withScan);
     assert.equal(answer(second, done), answer(first, done), "x.Done");
-    assert.ok(JSON.parse(answer(first, done))?.candidateIds?.length > 0);
-    const base_ = store.findSymbols().find((s) => s.identity === "(Base).M");
-    assert.equal(
-      JSON.parse(withScan)?.targetId,
-      base_.id,
-      "resolved to Base.M",
-    );
+    // Sixteen aliases: past the depth limit, whether or not the scan ran.
+    assert.equal(JSON.parse(withScan)?.targetId ?? null, null);
   } finally {
     store.close();
     rmSync(base, { recursive: true, force: true });
