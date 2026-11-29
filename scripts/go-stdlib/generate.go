@@ -36,7 +36,9 @@
 // owner: "Type" a type of the same package (the type itself included),
 // else "path.Type"; the predeclared error is package "builtin". Types: "path.Name;" a named type (generic types by their
 // origin), "*T" pointer, "[T" slice or array, "MKV" map, "CT" channel,
-// "!" a type parameter, "?" anything else (basic types, functions, literals).
+// "!" a type parameter, "path.Name!;" a named type with parameter-dependent
+// arguments, "(...)" the result types of a function with a parameter-dependent
+// result, "?" other types (basic types, concrete functions, literals).
 package main
 
 import (
@@ -385,7 +387,22 @@ func enc(t types.Type) string {
 			}
 			return "?"
 		}
-		return t.Obj().Pkg().Path() + "." + t.Origin().Obj().Name() + ";"
+		name := t.Obj().Pkg().Path() + "." + t.Origin().Obj().Name()
+		args := t.TypeArgs()
+		for i := 0; i < args.Len(); i++ {
+			if strings.Contains(enc(args.At(i)), "!") {
+				return name + "!;"
+			}
+		}
+		return name + ";"
+	case *types.Signature:
+		var results strings.Builder
+		for i := 0; i < t.Results().Len(); i++ {
+			results.WriteString(enc(t.Results().At(i).Type()))
+		}
+		if encoded := results.String(); strings.Contains(encoded, "!") {
+			return "(" + encoded + ")"
+		}
 	case *types.Pointer:
 		return "*" + enc(t.Elem())
 	case *types.Slice:

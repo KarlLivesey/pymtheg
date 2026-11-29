@@ -139,8 +139,11 @@ func Chain(index *tindex.Index) {
 
 import (
 	"cmp"
+	"database/sql"
 	"iter"
+	"maps"
 	"slices"
+	"sync"
 )
 
 type Item struct{}
@@ -153,6 +156,7 @@ func (Score) Mark() {}
 func raw(yield func(Item) bool) { yield(Item{}) }
 func rawPair(yield func(Item, Item) bool) { yield(Item{}, Item{}) }
 func source() iter.Seq[Item] { return raw }
+func newItem() Item { return Item{} }
 func Use() {
 	for typed := range source() { typed.Mark() }
 	for converted := range iter.Seq[Item](raw) { converted.Mark() }
@@ -163,6 +167,21 @@ func Use() {
 	v9.Mark()
 	best := slices.Max([]Score{1})
 	best.Mark()
+	items := []Item{{}}
+	for fromSlice := range slices.Values(items) { fromSlice.Mark() }
+	for _, backwards := range slices.Backward(items) { backwards.Mark() }
+	for fromMap := range maps.Values(map[int]Item{0: {}}) { fromMap.Mark() }
+	for fromKey := range maps.Keys(map[Item]int{{}: 0}) { fromKey.Mark() }
+	factory := sync.OnceValue(newItem)
+	once := factory()
+	once.Mark()
+	immediate := sync.OnceValue(newItem)()
+	immediate.Mark()
+	pairedFactory := sync.OnceValues(func() (int, Item) { return 0, Item{} })
+	_, pair := pairedFactory()
+	pair.Mark()
+	var item sql.Null[Item]
+	item.V.Mark()
 }
 
 var v0 = cmp.Or(Item{})
@@ -204,8 +223,8 @@ ${Array.from({ length: 20 }, (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i
 `,
   "alias/a.go": "package alias\n\nfunc Shallow(w T10) int { return w.M() }\n",
   "alias/b.go": "package alias\n\nfunc Deep(v T0) int { return v.M() }\n",
-  // A standard-library function's iterator yields standard-library values:
-  // external, as before, never a guess among project methods.
+  // Concrete library iterator elements stay external. maps.Keys depends
+  // on its caller's key type, which the source-only table cannot infer.
   "stditer/stditer.go": `package stditer
 
 import (
@@ -341,12 +360,19 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       [null],
     );
     assert.ok(each[0].candidates.includes("insp/cursor.go:(Cursor).Node"));
-    for (const name of ["k.Len", "n.Pos", "f.Len"])
+    for (const name of ["n.Pos", "f.Len"])
       assert.deepEqual(
         find("stditer/stditer.go", name).map((c) => [c.target, c.candidates]),
         [[null, []]],
         name,
       );
+    assert.deepEqual(
+      find("stditer/stditer.go", "k.Len").map(({ target, candidates }) => [
+        target,
+        candidates,
+      ]),
+      [[null, ["stditer/stditer.go:(L).Len", "stditer/stditer.go:(L2).Len"]]],
+    );
     // Generic results can be checkout types even when stdlib defines the
     // function or iterator. Retain the correct candidate without guessing.
     const generic = [
@@ -356,18 +382,25 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       "second.Mark",
       "v9.Mark",
       "best.Mark",
+      "fromSlice.Mark",
+      "backwards.Mark",
+      "fromMap.Mark",
+      "fromKey.Mark",
+      "once.Mark",
+      "immediate.Mark",
+      "pair.Mark",
+      "item.V.Mark",
     ];
-    assert.deepEqual(
-      generic.map((name) =>
-        find("generic/generic.go", name).map(({ target, candidates }) => [
-          target,
-          candidates.includes(
-            `generic/generic.go:(${name === "best.Mark" ? "Score" : "Item"}).Mark`,
-          ),
-        ]),
-      ),
-      generic.map(() => [[null, true]]),
-    );
+    for (const name of generic) {
+      const expected = name === "best.Mark" ? "Score" : "Item";
+      const matches = find("generic/generic.go", name);
+      assert.equal(matches.length, 1, name);
+      assert.equal(matches[0].target, null, name);
+      assert.ok(
+        matches[0].candidates.includes(`generic/generic.go:(${expected}).Mark`),
+        name,
+      );
+    }
     // Mutually recursive embeds: E1 promotes E2's method.
     assert.deepEqual(
       find("cyc/cyc.go", "e.Get").map((c) => c.target),
