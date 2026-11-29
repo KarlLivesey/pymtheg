@@ -36,3 +36,35 @@ for (const args of [["--help"], ["trust", "--list", "--format", "json"]])
       }
     },
   );
+
+// Third Sol review: a command that writes only to stdout is not failed by a
+// full stderr. The drain writes nothing to a stream with nothing buffered:
+// `--help 2>/dev/full` exits 0 with the whole help.
+test(
+  "--help with stderr on a full device exits 0 with the whole help",
+  { skip },
+  () => {
+    const full = openSync("/dev/full", "w");
+    try {
+      const result = spawnSync(process.execPath, [cli, "--help"], {
+        stdio: ["ignore", "pipe", full],
+        encoding: "utf8",
+        env: process.env,
+        timeout: 180_000,
+        killSignal: "SIGKILL",
+      });
+      assert.equal(result.signal, null);
+      assert.equal(result.status, 0);
+      const whole = spawnSync(process.execPath, [cli, "--help"], {
+        encoding: "utf8",
+        env: process.env,
+        timeout: 180_000,
+        killSignal: "SIGKILL",
+      });
+      assert.equal(whole.status, 0);
+      assert.equal(result.stdout, whole.stdout);
+    } finally {
+      closeSync(full);
+    }
+  },
+);

@@ -110,6 +110,8 @@ function ownedBy(pid, token) {
  * which only this test's processes inherit.
  */
 export function killMarked(marker, token) {
+  // (Third Sol review: a reported pid, too, is checked for the token:
+  // `killReported`.)
   if (typeof token !== "string" || !token) return;
   for (const entry of readdirSync("/proc"))
     if (/^\d+$/.test(entry) && Number(entry) !== process.pid) {
@@ -117,4 +119,17 @@ export function killMarked(marker, token) {
       if (!ownedBy(pid, token)) continue;
       if (!killOwned(pid, marker, { group: true })) killOwned(pid, marker);
     }
+}
+
+/**
+ * Kills a process by a pid it reported (and its group, when it leads one)
+ * only when ownership is proved as `killMarked` proves it: the marker as a
+ * path on its command line and `token` in its environment (third Sol
+ * review: a decoy that printed `{"pid":N}` with the scratch path as an
+ * argument and no token was killed).
+ */
+export function killReported(pid, marker, token) {
+  if (typeof token !== "string" || !token || !isProcessId(pid)) return false;
+  if (!ownedBy(pid, token)) return false;
+  return killOwned(pid, marker, { group: true }) || killOwned(pid, marker);
 }

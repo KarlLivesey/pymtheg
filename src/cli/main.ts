@@ -107,9 +107,19 @@ for (const stream of [process.stdout, process.stderr])
 process.on("exit", (code) => {
   if (outputFailure && code === 0) process.exitCode = 1;
 });
+// Third Sol review: a stream with nothing buffered is drained, and is not
+// written to (an empty write to a full device fails: `--help 2>/dev/full`
+// exited 1 though only stdout was written). The drain says it has begun
+// on the stream (an event no reader sees), for the tests.
 const drained = (stream: NodeJS.WriteStream) =>
   new Promise<void>((resolve) => {
-    if (stream.destroyed || stream.writableEnded) return resolve();
+    stream.emit("pymtheg-drain");
+    if (
+      stream.destroyed ||
+      stream.writableEnded ||
+      (stream.writableLength === 0 && !stream.writableNeedDrain)
+    )
+      return resolve();
     const done = () => {
       stream.off("close", done);
       stream.off("error", done);
