@@ -524,6 +524,10 @@ class FileMemo<T> {
   nextFile(): void {
     this.local = new Map();
   }
+  /** C-56 review: forget every shared answer (see `clearSharedLookups`). */
+  clearShared(): void {
+    this.shared.clear();
+  }
   get(key: string): T | undefined {
     return this.local?.get(key) ?? this.shared.get(key);
   }
@@ -604,27 +608,17 @@ class GoResolver {
   private possible = new Map<string, GraphSymbol[]>();
   /** Interfaces whose method set is fully known, so their implementer list is complete. */
   private complete = new Set<string>();
-  /** Type lookups by name (answered from a fresh depth budget). */
   private memo = new FileMemo<TypeValue>();
-  /** Lookups being answered: a lookup met again on its own route is a cycle. */
-  private memoInProgress = new Set<string>();
-  private viewsInProgress = new Set<string>();
   /**
    * How many answers the depth limit or a cycle guard has cut short. A cached
    * answer (`memo`, `views`, `hiddenMemo`, `externalMemo`) is kept only when
    * none was cut short while computing it.
    *
-   * C-56 review: that alone did not make answers independent of lookup
-   * order. An answer computed shallow, with depth to spare, was reused by a
+   * An answer computed shallow, with depth to spare, is still reused by a
    * later lookup asked deeper, which computed afresh would have been cut
-   * short: a warm memo made deep lookups stronger than a cold one, so the
-   * result depended on what had been looked up first. A memoised lookup
-   * (`memo`, `views`) is now answered from a fresh depth budget, whatever
-   * the depth it is asked at, so its answer does not depend on the route
-   * that reaches it. A lookup met again while it is being answered is a
-   * cycle: that route gets an unknown answer, counted as cut short, so
-   * neither it nor anything that used it is kept. The depth limit still
-   * bounds the work between two memoised lookups.
+   * short. So what is looked up first can change an answer, and link
+   * resolution must start from the same lookups every run: see
+   * `clearSharedLookups`.
    */
   private cutoffs = 0;
   private cut<T>(value: T): T {
@@ -645,6 +639,27 @@ class GoResolver {
       this.externalMemo,
     ])
       memo.nextFile();
+  }
+
+  /**
+   * C-56 review: the implements pass fills the shared lookups (`memo`,
+   * `views`, `selections`, `hiddenMemo`, `externalMemo`) with what it looked
+   * up, and a run that reuses kept decisions does not look them up. Link
+   * resolution reuses a shared answer even where it would itself have been
+   * cut short at that depth, so links depended on whether the pass ran: a
+   * kept value gave links a cold index did not. They are forgotten after the
+   * pass, made or reused, so link resolution starts from no shared lookups
+   * either way. The other caches hold facts that do not depend on depth.
+   */
+  private clearSharedLookups(): void {
+    for (const memo of [
+      this.memo,
+      this.views,
+      this.selections,
+      this.hiddenMemo,
+      this.externalMemo,
+    ])
+      memo.clearShared();
   }
 
   private readonly context: ResolutionContext;
@@ -1218,8 +1233,7 @@ class GoResolver {
    */
   private toolchainLibrary(link: GraphLink): LibraryTarget | undefined {
     const data = link.data as
-      | { tc?: ToolchainFact; builtinName?: boolean }
-      | undefined;
+      { tc?: ToolchainFact; builtinName?: boolean } | undefined;
     const fact = data?.tc;
     if (!fact) return undefined;
     // A method of the predeclared `error` interface (C-17): its owner.
@@ -1313,6 +1327,7 @@ class GoResolver {
     stageSync("go.globalIndex", () => {
       this.index();
       this.implementsLinks(added);
+      this.clearSharedLookups();
     });
   }
 
@@ -1831,8 +1846,8 @@ class GoResolver {
   }
 
   private typeFromRef(ref: TypeRef, from: string, depth: number): TypeValue {
+    if (depth > MAX_DEPTH) return this.cut(UNKNOWN);
     if (ref.l !== undefined) {
-      if (depth > MAX_DEPTH) return this.cut(UNKNOWN);
       // A function-local type: its symbol in the same file (scope resolved at parse).
       const local = this.localTypes.get(`${from}\u0000${ref.l}`);
       return local ? this.typeSyms([local], depth + 1) : UNKNOWN;
@@ -1857,20 +1872,10 @@ class GoResolver {
     const key = `${from}\u0000${ref.q ?? ""}\u0000${ref.n}`;
     const cached = this.memo.get(key);
     if (cached) return cached;
-    // Met again on its own route (a cycle): followed on, counting the depth
-    // of this route as before, and never kept, since it depends on the
-    // route. Otherwise answered from a fresh budget: the same answer
-    // whatever route asks.
-    const cycle = this.memoInProgress.has(key);
-    if (cycle && depth > MAX_DEPTH) return this.cut(UNKNOWN);
     const cutoffs = this.cutoffs;
-    if (cycle) this.cutoffs++;
-    else {
-      this.memoInProgress.add(key);
-      depth = 0;
-    }
     let value: TypeValue = UNKNOWN;
-    try {
+    if (depth >= MAX_DEPTH) this.cutoffs++;
+    else {
       if (ref.q !== undefined) {
         const base = this.lookupName(ref.q, from);
         // A qualifier that is no project import can only be an external import
@@ -1907,10 +1912,8 @@ class GoResolver {
         else if (found.e === "unknown" && found.cause)
           value = { kind: "failed", cause: found.cause };
       }
-    } finally {
-      if (!cycle) this.memoInProgress.delete(key);
     }
-    // An answer cut short (the depth limit, or a cycle) is not kept.
+    // An answer cut short by the depth limit is not this name's type: not kept.
     if (this.cutoffs === cutoffs) this.memo.set(key, value);
     return value;
   }
@@ -2480,7 +2483,6 @@ class GoResolver {
     return false;
   }
 
-  /** Type structures (answered from a fresh depth budget; see `cutoffs`). */
   private views = new FileMemo<View>();
   /**
    * The structure of any project type, used by every consumer (selection and
@@ -2500,12 +2502,6 @@ class GoResolver {
     const cached = this.views.get(type.id);
     if (cached) return cached;
     const cutoffs = this.cutoffs;
-    // Met again on its own route (a cycle): followed on, counting the depth
-    // of this route as before, and never kept. Otherwise answered from a
-    // fresh budget: the same structure whatever route asks.
-    const cycle = this.viewsInProgress.has(type.id);
-    if (cycle) this.cutoffs++;
-    else depth = 0;
     const data = (type.data ?? {}) as {
       shape?: string;
       underlying?: TypeRef;
@@ -2556,111 +2552,95 @@ class GoResolver {
       ...(externalOnly ? { externalOnly: true } : {}),
     });
     let result: View;
-    if (!cycle) this.viewsInProgress.add(type.id);
-    try {
-      if (depth > MAX_DEPTH) result = this.cut(unknown());
+    if (depth > MAX_DEPTH) result = this.cut(unknown());
+    else if (
+      pkg &&
+      this.uncertainMethodSets.has(pkg.key) &&
+      type.kind !== "interface"
+    )
+      // A method on an alias receiver that could not be followed: only the
+      // type's own declared methods are known.
+      result = unknown();
+    else if (type.kind === "interface" || data.shape === "interface")
+      result = { iface: [type], members: () => [], embedded: [] };
+    else if (type.kind === "struct" || data.shape === "struct")
+      result = { members: own, embedded: this.embedded(type) };
+    else if (type.kind === "alias" || type.kind === "type") {
+      if (!data.underlying) result = { members: declared, embedded: [] };
       else if (
-        pkg &&
-        this.uncertainMethodSets.has(pkg.key) &&
-        type.kind !== "interface"
+        data.underlyingPointer ||
+        (type.kind === "type" && this.aliasPointer(data.underlying, type.file))
       )
-        // A method on an alias receiver that could not be followed: only the
-        // type's own declared methods are known.
         result = unknown();
-      else if (type.kind === "interface" || data.shape === "interface")
-        result = { iface: [type], members: () => [], embedded: [] };
-      else if (type.kind === "struct" || data.shape === "struct")
-        result = { members: own, embedded: this.embedded(type) };
-      else if (type.kind === "alias" || type.kind === "type") {
-        if (!data.underlying) result = { members: declared, embedded: [] };
+      else {
+        const target = this.typeFromRef(data.underlying, type.file, depth + 1);
+        // A predeclared basic type (int, string, …) has no fields or promoted
+        // methods: only the defined type's own declared methods. `error`, `any` and
+        // `comparable` are interfaces, so they stay unknown (external).
+        // A predeclared name a declaration may shadow (lossy package, or a
+        // same-package `_test.go` file) is not known to be basic.
+        if (target.kind === "external" && target.shadowable) result = unknown();
         else if (
-          data.underlyingPointer ||
-          (type.kind === "type" &&
-            this.aliasPointer(data.underlying, type.file))
+          target.kind === "external" &&
+          data.underlying.q === "" &&
+          !["error", "any", "comparable"].includes(data.underlying.n)
         )
-          result = unknown();
+          result = { members: declared, embedded: [] };
+        else if (target.kind === "external") result = unknown(true);
+        else if (target.kind !== "project") result = unknown();
         else {
-          const target = this.typeFromRef(
-            data.underlying,
-            type.file,
-            depth + 1,
+          const inner = target.syms.map((symbol) =>
+            symbol.id === type.id ? unknown() : this.view(symbol, depth + 1),
           );
-          // A predeclared basic type (int, string, …) has no fields or promoted
-          // methods: only the defined type's own declared methods. `error`, `any` and
-          // `comparable` are interfaces, so they stay unknown (external).
-          // A predeclared name a declaration may shadow (lossy package, or a
-          // same-package `_test.go` file) is not known to be basic.
-          if (target.kind === "external" && target.shadowable)
+          if (inner.some((item) => item.unknown && !item.externalOnly))
             result = unknown();
-          else if (
-            target.kind === "external" &&
-            data.underlying.q === "" &&
-            !["error", "any", "comparable"].includes(data.underlying.n)
-          )
-            result = { members: declared, embedded: [] };
-          else if (target.kind === "external") result = unknown(true);
-          else if (target.kind !== "project") result = unknown();
-          else {
-            const inner = target.syms.map((symbol) =>
-              symbol.id === type.id ? unknown() : this.view(symbol, depth + 1),
-            );
-            if (inner.some((item) => item.unknown && !item.externalOnly))
-              result = unknown();
-            else if (inner.every((item) => item.iface))
-              result = {
-                iface: unique(inner.flatMap((item) => item.iface!)),
-                members: () => [],
-                embedded: [],
-              };
-            else if (type.kind === "alias")
-              result = {
-                members: (name) => inner.flatMap((item) => item.members(name)),
-                embedded: inner.flatMap((item) => item.embedded),
-                ...(inner.some((item) => item.unknown)
-                  ? { unknown: true as const, externalOnly: true as const }
-                  : {}),
-              };
-            else
-              result = {
-                members: (name) => [
-                  ...declared(name),
-                  ...inner.flatMap((item) =>
-                    item
-                      .members(name)
-                      .filter((symbol) => symbol.kind === "field"),
-                  ),
-                ],
-                embedded: inner.flatMap((item) => item.embedded),
-                ...(inner.some((item) => item.unknown)
-                  ? { unknown: true as const, externalOnly: true as const }
-                  : {}),
-              };
-          }
+          else if (inner.every((item) => item.iface))
+            result = {
+              iface: unique(inner.flatMap((item) => item.iface!)),
+              members: () => [],
+              embedded: [],
+            };
+          else if (type.kind === "alias")
+            result = {
+              members: (name) => inner.flatMap((item) => item.members(name)),
+              embedded: inner.flatMap((item) => item.embedded),
+              ...(inner.some((item) => item.unknown)
+                ? { unknown: true as const, externalOnly: true as const }
+                : {}),
+            };
+          else
+            result = {
+              members: (name) => [
+                ...declared(name),
+                ...inner.flatMap((item) =>
+                  item
+                    .members(name)
+                    .filter((symbol) => symbol.kind === "field"),
+                ),
+              ],
+              embedded: inner.flatMap((item) => item.embedded),
+              ...(inner.some((item) => item.unknown)
+                ? { unknown: true as const, externalOnly: true as const }
+                : {}),
+            };
         }
-      } else result = unknown();
-      // Layer 1: in a declaration-lossy package an unseen method may be declared on
-      // any named type. Members declared intact on the type itself (depth 0) stay
-      // known (a second declaration would not compile); anything else, promoted
-      // members included (an unseen depth-0 method could shadow them), is unknown.
-      // Interfaces, aliases and function-local types cannot gain methods.
-      if (
-        this.lossy(pkg) &&
-        !result.iface &&
-        type.kind !== "alias" &&
-        !(type.data as { local?: boolean } | undefined)?.local
-      ) {
-        const known = result.members;
-        result = {
-          members: known,
-          declared: known,
-          embedded: [],
-          unknown: true,
-        };
       }
-      if (variants && !result.iface) result = { ...result, uncertain };
-    } finally {
-      if (!cycle) this.viewsInProgress.delete(type.id);
+    } else result = unknown();
+    // Layer 1: in a declaration-lossy package an unseen method may be declared on
+    // any named type. Members declared intact on the type itself (depth 0) stay
+    // known (a second declaration would not compile); anything else, promoted
+    // members included (an unseen depth-0 method could shadow them), is unknown.
+    // Interfaces, aliases and function-local types cannot gain methods.
+    if (
+      this.lossy(pkg) &&
+      !result.iface &&
+      type.kind !== "alias" &&
+      !(type.data as { local?: boolean } | undefined)?.local
+    ) {
+      const known = result.members;
+      result = { members: known, declared: known, embedded: [], unknown: true };
     }
+    if (variants && !result.iface) result = { ...result, uncertain };
     if (this.cutoffs === cutoffs) this.views.set(type.id, result);
     return result;
   }
@@ -2898,13 +2878,11 @@ class GoResolver {
             }
             // An external type cannot declare a project package's unexported name;
             // an unresolvable one could be anything.
-            if (
-              !(
-                item.value.kind === "external" &&
-                !item.value.shadowable &&
-                skipExternal
-              )
-            )
+            if (!(
+              item.value.kind === "external" &&
+              !item.value.shadowable &&
+              skipExternal
+            ))
               externalAt ??= depth + 1;
             continue;
           }
@@ -3070,13 +3048,11 @@ class GoResolver {
       );
       for (const item of this.embedded(iface)) {
         if (item.value.kind !== "project") {
-          if (
-            !(
-              item.value.kind === "external" &&
-              !item.value.shadowable &&
-              skipExternal
-            )
-          )
+          if (!(
+            item.value.kind === "external" &&
+            !item.value.shadowable &&
+            skipExternal
+          ))
             unknown = true;
           continue;
         }
@@ -3527,8 +3503,7 @@ class GoResolver {
       .filter((file) => file.module === this.moduleId)
       .map((file) => {
         const data = file.result.data as
-          | { go?: FileFact; toolchain?: unknown }
-          | undefined;
+          { go?: FileFact; toolchain?: unknown } | undefined;
         const fact = data?.go;
         const symbols = [...(byFile.get(file.path) ?? [])].sort(place);
         const position = new Map(
@@ -3564,8 +3539,7 @@ class GoResolver {
           ]),
           embeds.map((link, index) => {
             const embed = link.data as
-              | { t?: unknown; pointer?: boolean }
-              | undefined;
+              { t?: unknown; pointer?: boolean } | undefined;
             return [
               position.get(link.sourceKey ?? "") ?? null,
               link.targetName,
@@ -3815,8 +3789,7 @@ class GoResolver {
   private symbolsByFile?: Map<string, GraphSymbol[]>;
   /** The graph symbol declared at a toolchain position (name inside its range). */
   private symbolAt([file, offset, name]: [string, number, string]):
-    | GraphSymbol
-    | undefined {
+    GraphSymbol | undefined {
     if (!this.symbolsByFile) {
       this.symbolsByFile = new Map();
       for (const symbol of this.symbolsById.values())
