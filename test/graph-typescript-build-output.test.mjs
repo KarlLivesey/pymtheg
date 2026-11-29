@@ -645,33 +645,37 @@ test("PR 67 review 4: a package config with a missing base or a syntax error giv
     }),
     [`packages/${name}/src/index.ts`]: `export function ${name}() {}`,
   });
-  const got = await outcomesIn({
-    ...twin("missingbase"),
-    "packages/missingbase/tsconfig.json":
-      '{"extends":"./tsconfig.base.json","include":["src"]}',
-    ...twin("badjson"),
-    "packages/badjson/tsconfig.json": '{"include":["src"],}}',
-    ...twin("badbase"),
-    "packages/badbase/tsconfig.json":
-      '{"extends":"./tsconfig.base.json","include":["src"]}',
-    // Unterminated (tsconfig JSON allows a trailing comma, so not that).
-    "packages/badbase/tsconfig.base.json": '{"compilerOptions":{"strict":true',
-    ...twin("readable"),
-    "packages/readable/tsconfig.json":
-      '{"extends":"./tsconfig.base.json","include":["src"]}',
-    "packages/readable/tsconfig.base.json":
-      '{"compilerOptions":{"strict":true}}',
-    "app.ts": [
-      'import { missingbase } from "missingbase";',
-      'import { badjson } from "badjson";',
-      'import { badbase } from "badbase";',
-      'import { readable } from "readable";',
-      "missingbase();",
-      "badjson();",
-      "badbase();",
-      "readable();",
-    ].join("\n"),
-  }, ["app.ts"]);
+  const got = await outcomesIn(
+    {
+      ...twin("missingbase"),
+      "packages/missingbase/tsconfig.json":
+        '{"extends":"./tsconfig.base.json","include":["src"]}',
+      ...twin("badjson"),
+      "packages/badjson/tsconfig.json": '{"include":["src"],}}',
+      ...twin("badbase"),
+      "packages/badbase/tsconfig.json":
+        '{"extends":"./tsconfig.base.json","include":["src"]}',
+      // Unterminated (tsconfig JSON allows a trailing comma, so not that).
+      "packages/badbase/tsconfig.base.json":
+        '{"compilerOptions":{"strict":true',
+      ...twin("readable"),
+      "packages/readable/tsconfig.json":
+        '{"extends":"./tsconfig.base.json","include":["src"]}',
+      "packages/readable/tsconfig.base.json":
+        '{"compilerOptions":{"strict":true}}',
+      "app.ts": [
+        'import { missingbase } from "missingbase";',
+        'import { badjson } from "badjson";',
+        'import { badbase } from "badbase";',
+        'import { readable } from "readable";',
+        "missingbase();",
+        "badjson();",
+        "badbase();",
+        "readable();",
+      ].join("\n"),
+    },
+    ["app.ts"],
+  );
   // No route: unresolved, with no assumption (before review 5 the
   // syntax-error package's links were unresolved but carried the twin's
   // assumption). Its reason depends on which reader met the config first.
@@ -716,7 +720,8 @@ test("PR 67 review 4: a package with no config of its own under a root config wi
     ["apps/web/app.ts"],
   );
   const routed = Object.entries(got).filter(
-    ([, [resolution, , assumes]]) => resolution !== "unresolved" || assumes.length,
+    ([, [resolution, , assumes]]) =>
+      resolution !== "unresolved" || assumes.length,
   );
   assert.deepEqual(routed, []);
   assert.ok(got["apps/web/app.ts:hidden"], JSON.stringify(got));
@@ -808,12 +813,23 @@ test("PR 67 review 6: globals a route brings in by /// <reference> mark or leave
   };
   const unmarked = [];
   for (const [name, files] of Object.entries(variants)) {
-    const got = await outcomesIn(files, ["app.ts", "app2.ts", "app3.ts", "app4.ts"]);
+    const got = await outcomesIn(files, [
+      "app.ts",
+      "app2.ts",
+      "app3.ts",
+      "app4.ts",
+    ]);
     // The route is taken: the importing file's link is assumption-marked.
     if (!got["app.ts:open"]?.[2].length)
-      unmarked.push(`${name}: no assumed route (${JSON.stringify(got["app.ts:open"])})`);
+      unmarked.push(
+        `${name}: no assumed route (${JSON.stringify(got["app.ts:open"])})`,
+      );
     for (const [site, [resolution, reason, assumes]] of Object.entries(got))
-      if (!site.startsWith("app.ts:") && resolution !== "unresolved" && !assumes.length)
+      if (
+        !site.startsWith("app.ts:") &&
+        resolution !== "unresolved" &&
+        !assumes.length
+      )
         unmarked.push(`${name}: ${site} ${resolution} ${reason}`);
   }
   assert.deepEqual(unmarked, []);
@@ -860,8 +876,12 @@ test("PR 67 review 6: a bundler config that takes its entry from a shared config
   );
   assert.deepEqual(
     {
-      called: got["app.ts:called"].slice(0, 1).concat([got["app.ts:called"][2]]),
-      spread: got["app.ts:spread"].slice(0, 1).concat([got["app.ts:spread"][2]]),
+      called: got["app.ts:called"]
+        .slice(0, 1)
+        .concat([got["app.ts:called"][2]]),
+      spread: got["app.ts:spread"]
+        .slice(0, 1)
+        .concat([got["app.ts:spread"][2]]),
       own: got["app.ts:own"],
     },
     {
@@ -882,7 +902,8 @@ test("PR 67 review 6: a build config with a syntax error beside a readable one l
         types: "./dist/index.d.ts",
         scripts: { build: "tsup --tsconfig tsconfig.build.json" },
       }),
-      "packages/p/tsconfig.json": '{"compilerOptions":{"noEmit":true},"include":["src"]}',
+      "packages/p/tsconfig.json":
+        '{"compilerOptions":{"noEmit":true},"include":["src"]}',
       "packages/p/tsconfig.build.json":
         '{"compilerOptions":{"stripInternal":true},"include":["src"]',
       "packages/p/src/index.ts":
@@ -893,7 +914,8 @@ test("PR 67 review 6: a build config with a syntax error beside a readable one l
   );
   assert.deepEqual(
     Object.entries(got).filter(
-      ([, [resolution, , assumes]]) => resolution !== "unresolved" || assumes.length,
+      ([, [resolution, , assumes]]) =>
+        resolution !== "unresolved" || assumes.length,
     ),
     [],
   );
@@ -919,7 +941,8 @@ test("PR 67 review 6: an app with its own config, a package with none under a ro
   );
   assert.deepEqual(
     Object.entries(got).filter(
-      ([, [resolution, , assumes]]) => resolution !== "unresolved" || assumes.length,
+      ([, [resolution, , assumes]]) =>
+        resolution !== "unresolved" || assumes.length,
     ),
     [],
   );
@@ -954,7 +977,9 @@ test("PR 67 review 6: an entry source that itself declares globals or augments a
   assert.deepEqual(
     Object.entries(got).filter(
       ([site, [resolution, , assumes]]) =>
-        /extraMethod|pGlobal/.test(site) && resolution !== "unresolved" && !assumes.length,
+        /extraMethod|pGlobal/.test(site) &&
+        resolution !== "unresolved" &&
+        !assumes.length,
     ),
     [],
   );
@@ -972,7 +997,8 @@ test("PR 67 review 6: an API Extractor config that extends a rig package blocks 
         scripts: { build: "heft build --clean" },
       }),
       "packages/p/config/api-extractor.json": JSON.stringify({
-        extends: "@rushstack/heft-node-rig/profiles/default/config/api-extractor-task.json",
+        extends:
+          "@rushstack/heft-node-rig/profiles/default/config/api-extractor-task.json",
       }),
       "packages/p/src/index.ts": "/** @beta */\nexport function beta() {}\n",
       "app.ts": 'import { beta } from "p";\nbeta();\n',
@@ -990,11 +1016,15 @@ test("PR 67 review 6 (Sol): a named declaration roll-up decides before a runtime
       // writes the declarations from src/public.ts.
       "packages/d/package.json": pkg("d", {
         types: "./dist/index.d.ts",
-        scripts: { build: "rollup -c && dts-bundle-generator -o dist/index.d.ts src/public.ts" },
+        scripts: {
+          build:
+            "rollup -c && dts-bundle-generator -o dist/index.d.ts src/public.ts",
+        },
       }),
       "packages/d/rollup.config.mjs":
         "export default { input: 'src/index.ts', output: { file: 'dist/index.js' } };",
-      "packages/d/src/index.ts": "export function dOpen() {}\nexport function onlyPublic() {}\n",
+      "packages/d/src/index.ts":
+        "export function dOpen() {}\nexport function onlyPublic() {}\n",
       "packages/d/src/public.ts": "export { onlyPublic } from './index';\n",
       // Vite library entries with a fileName: `cli` is written as index.js.
       "packages/v/package.json": pkg("v", {
@@ -1070,7 +1100,10 @@ test("PR 67 review 6 (Sol): API Extractor's scoped package token, inheritance fr
           '{ "extends": "./shared/api-extractor-base.json" }',
         "packages/g/config/shared/api-extractor-base.json": JSON.stringify({
           mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
-          dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/g.d.ts" },
+          dtsRollup: {
+            enabled: true,
+            untrimmedFilePath: "<projectFolder>/dist/g.d.ts",
+          },
         }),
       }),
       // The child overrides one dtsRollup field; `enabled` comes from the base.
@@ -1085,7 +1118,10 @@ test("PR 67 review 6 (Sol): API Extractor's scoped package token, inheritance fr
         }),
         "packages/h/config/shared/api-extractor-base.json": JSON.stringify({
           mainEntryPointFilePath: "<projectFolder>/lib/main.d.ts",
-          dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/old.d.ts" },
+          dtsRollup: {
+            enabled: true,
+            untrimmedFilePath: "<projectFolder>/dist/old.d.ts",
+          },
         }),
       }),
       // A config that does not parse blocks the twin (no script names the
@@ -1123,16 +1159,20 @@ test("PR 67 review 6, mutation pass: a bundler beside a compiler config without 
         types: "./dist/index.d.ts",
         scripts: { build: "tsup" },
       }),
-      "packages/p/tsconfig.json": '{"compilerOptions":{"outDir":"dist"},"include":["src"]}',
-      "packages/p/tsup.config.ts": 'export default { entry: { index: "src/index.ts" }, dts: true };\n',
+      "packages/p/tsconfig.json":
+        '{"compilerOptions":{"outDir":"dist"},"include":["src"]}',
+      "packages/p/tsup.config.ts":
+        'export default { entry: { index: "src/index.ts" }, dts: true };\n',
       "packages/p/src/index.ts": "export function fromP() {}\n",
       // q: no bundler; another package's config emits into q's folder
       // without declarations.
       "packages/q/package.json": pkg("q", { types: "./dist/index.d.ts" }),
       "packages/q/src/index.ts": "export function fromQ() {}\n",
       "packages/other/package.json": pkg("other", {}),
-      "packages/other/tsconfig.json": '{"compilerOptions":{"outDir":"../q/dist"},"include":["../q/src"]}',
-      "app.ts": 'import { fromP } from "p";\nimport { fromQ } from "q";\nfromP();\nfromQ();\n',
+      "packages/other/tsconfig.json":
+        '{"compilerOptions":{"outDir":"../q/dist"},"include":["../q/src"]}',
+      "app.ts":
+        'import { fromP } from "p";\nimport { fromQ } from "q";\nfromP();\nfromQ();\n',
     },
     ["app.ts"],
   );
@@ -1155,7 +1195,8 @@ test("PR 67 review 6, mutation pass: an importer of the entry that declares glob
         scripts: { build: "tsup" },
       }),
       "packages/p/src/index.ts": "export interface Api { run(): void }\n",
-      "app.ts": 'import type { Api } from "p";\ndeclare global { var api: Api }\nexport {};\n',
+      "app.ts":
+        'import type { Api } from "p";\ndeclare global { var api: Api }\nexport {};\n',
       "app2.ts": "api.run();\nexport {};\n",
     },
     ["app2.ts"],
@@ -1182,11 +1223,15 @@ test("PR 67 review 6, mutation pass: a build script that writes the output itsel
       }),
       "packages/r/api-extractor.json": JSON.stringify({
         mainEntryPointFilePath: "<projectFolder>/lib/index.d.ts",
-        dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/index.d.ts" },
+        dtsRollup: {
+          enabled: true,
+          untrimmedFilePath: "<projectFolder>/dist/index.d.ts",
+        },
       }),
       "packages/r/lib/index.d.ts": "export declare function fromR(): void;\n",
       "packages/r/src/index.ts": "export function fromR() {}\n",
-      "app.ts": 'import { fromQ } from "q";\nimport { fromR } from "r";\nfromQ();\nfromR();\n',
+      "app.ts":
+        'import { fromQ } from "q";\nimport { fromR } from "r";\nfromQ();\nfromR();\n',
     },
     ["app.ts"],
   );
@@ -1205,7 +1250,8 @@ test("PR 67 review 6, mutation pass: a compiler config that strips internals ove
       }),
       "packages/p/tsconfig.json":
         '{"compilerOptions":{"outDir":"dist","rootDir":"src","declaration":true,"stripInternal":true},"include":["src"]}',
-      "packages/p/src/index.ts": "/** @internal */\nexport function hidden() {}\nexport function shown() {}\n",
+      "packages/p/src/index.ts":
+        "/** @internal */\nexport function hidden() {}\nexport function shown() {}\n",
       "app.ts": 'import { hidden, shown } from "p";\nhidden();\nshown();\n',
     },
     ["app.ts"],
@@ -1213,7 +1259,10 @@ test("PR 67 review 6, mutation pass: a compiler config that strips internals ove
   // No unmarked compiler-proven link to either function.
   for (const site of ["app.ts:hidden", "app.ts:shown"]) {
     const [resolution, , assumes] = got[site];
-    assert.ok(resolution === "unresolved" || assumes.length, `${site} ${JSON.stringify(got[site])}`);
+    assert.ok(
+      resolution === "unresolved" || assumes.length,
+      `${site} ${JSON.stringify(got[site])}`,
+    );
   }
   assert.equal(got["app.ts:hidden"][0], "unresolved");
 });
