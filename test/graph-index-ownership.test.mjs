@@ -453,7 +453,14 @@ for (const language of Object.keys(LANGUAGES)) {
         write(L.exported, L.edit(read(L.exported)));
         const failed = spawnSync(
           process.execPath,
-          [resolve("dist/cli/main.js"), "graph", "index", "--root", root, "--json"],
+          [
+            resolve("dist/cli/main.js"),
+            "graph",
+            "index",
+            "--root",
+            root,
+            "--json",
+          ],
           { encoding: "utf8", timeout: 180_000, killSignal: "SIGKILL" },
         );
         assert.notEqual(failed.status, 0, "the index failed");
@@ -489,7 +496,11 @@ for (const language of Object.keys(LANGUAGES)) {
         const first = read(L.exported);
         const A = await stopped(root, "command", "before-publish");
         write(L.exported, first + "\n// a second edit\n");
-        assert.equal(cli(root).sync.complete, true, "B indexes the second edit");
+        assert.equal(
+          cli(root).sync.complete,
+          true,
+          "B indexes the second edit",
+        );
         write(L.exported, first);
         const a = await A.resume();
         assert.equal(a.complete, false, JSON.stringify(a));
@@ -523,7 +534,8 @@ for (const language of Object.keys(LANGUAGES)) {
       };
       try {
         for (const [path, text] of Object.entries(L.files))
-          if (path !== L.exported && !/\.(go|rs|ts)$/.test(path)) write(path, text);
+          if (path !== L.exported && !/\.(go|rs|ts)$/.test(path))
+            write(path, text);
         // Indexed and stopped right after its finish (killed before it publishes).
         const zero = await stopped(root, "command", "before-publish");
         await zero.kill();
@@ -540,7 +552,9 @@ for (const language of Object.keys(LANGUAGES)) {
         overtaken(await C.resume(), "C");
         const keys = metaRows(root).map(([key]) => key);
         assert.deepEqual(
-          keys.filter((key) => /claim-undo|index-claims|index-finished/.test(key)),
+          keys.filter((key) =>
+            /claim-undo|index-claims|index-finished/.test(key),
+          ),
           [],
         );
         assert.equal(cli(root).sync.complete, true);
@@ -560,12 +574,18 @@ for (const language of Object.keys(LANGUAGES)) {
       const { base, root, write, read } = project(language);
       try {
         write(L.exported, L.edit(read(L.exported)));
-        const A = await stopped(root, "command", "before-invalidate", undefined, {
-          PYM_TEST_EDIT_AT_FINISH: JSON.stringify({
-            path: L.exported,
-            text: read(L.exported) + "\n// edited at A's finish\n",
-          }),
-        });
+        const A = await stopped(
+          root,
+          "command",
+          "before-invalidate",
+          undefined,
+          {
+            PYM_TEST_EDIT_AT_FINISH: JSON.stringify({
+              path: L.exported,
+              text: read(L.exported) + "\n// edited at A's finish\n",
+            }),
+          },
+        );
         const a = await A.resume();
         assert.equal(a.complete, false, JSON.stringify(a));
         write(L.exported, read(L.exported) + "\n// B's edit\n");
@@ -593,12 +613,18 @@ for (const language of Object.keys(LANGUAGES)) {
       try {
         write(L.exported, L.edit(read(L.exported)));
         const one = read(L.exported);
-        const A = await stopped(root, "command", "before-invalidate", undefined, {
-          PYM_TEST_EDIT_AT_FINISH: JSON.stringify({
-            path: L.exported,
-            text: one + "\n// two\n",
-          }),
-        });
+        const A = await stopped(
+          root,
+          "command",
+          "before-invalidate",
+          undefined,
+          {
+            PYM_TEST_EDIT_AT_FINISH: JSON.stringify({
+              path: L.exported,
+              text: one + "\n// two\n",
+            }),
+          },
+        );
         write(L.exported, one);
         assert.equal(cli(root).sync.complete, true, "B publishes");
         const completion = () =>
@@ -703,8 +729,15 @@ test(
       for (const [path, text] of Object.entries(LANGUAGES.typescript.files))
         write(path, text);
       // Not UTF-8: "// " then é in Latin-1.
-      writeFileSync(join(root, "src", "latin1.ts"), Buffer.from([0x2f, 0x2f, 0x20, 0xe9, 0x0a]));
-      assert.equal(cli(root).sync.complete, false, "the first index is incomplete");
+      writeFileSync(
+        join(root, "src", "latin1.ts"),
+        Buffer.from([0x2f, 0x2f, 0x20, 0xe9, 0x0a]),
+      );
+      assert.equal(
+        cli(root).sync.complete,
+        false,
+        "the first index is incomplete",
+      );
       assert.equal(finished(root), false, "no index-finished left");
       await stalePasses(root, write, read, "with an unreadable file");
     } finally {
@@ -724,7 +757,12 @@ test(
       write("src/a.ts", read("src/a.ts") + "\n// A1\n");
       const A1 = await stopped(root, "command", "after-claim");
       await A1.kill();
-      await stalePasses(root, write, read, "after a run killed after its claim");
+      await stalePasses(
+        root,
+        write,
+        read,
+        "after a run killed after its claim",
+      );
       // Killed after its rows (at its finish): nothing protected; the next
       // stale-capture run proceeds.
       write("src/a.ts", read("src/a.ts") + "\n// A2\n");
