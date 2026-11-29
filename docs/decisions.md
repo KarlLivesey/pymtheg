@@ -3259,10 +3259,10 @@ after an await (`synchronousStretch`; Go marks its link notes and parse,
 Rust its parse);
 an unmarked stretch is cancelled cooperatively, at the module's next await.
 Child process groups go into C-54's registry and are killed when the worker
-exits. **Rules out:** a CLI graph or link run that only SIGKILL can stop, also
-while its output drains (a second signal then ends it with 130;
-`test/graph-cli-stop.test.mjs`); a
-wall-clock deadline in place of deterministic bounds.
+exits. **Rules out:** a wall-clock deadline in place of deterministic
+bounds. Cancellation can terminate marked synchronous module work. A second
+handled signal can end a stalled output drain. An active cooperative
+operation that never reaches another checkpoint can keep the CLI open.
 [C-50](changes/C-50.md)
 
 ### C-47b An expanding generic type ends at the judge's bound

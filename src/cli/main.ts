@@ -72,9 +72,11 @@ function writeReport() {
 // its output short, and the user can always get out. The handlers stay
 // until stdout and stderr have drained: a first signal in that time is
 // noted and the drain goes on; a second ends the CLI at once with exit code
-// 130 (the output may then be cut short). A closed stdout or stderr (EPIPE,
-// or the stream closing) ends the drain for that stream, raises no error
-// and leaves the command's own exit code.
+// 130 (the output may then be cut short). A closed reader (EPIPE, a
+// destroyed stream, or the stream closing) ends the drain for that stream,
+// raises no error and leaves the command's own exit code. Any other write
+// error (ENOSPC, EIO, ...) is a failure: said on stderr where possible, and
+// a zero exit code becomes 1 (second Sol review: it was swallowed).
 let finished = false;
 // Every signal, the stop taken while the command ran included: the second
 // ends the drain (while the command runs, a second does nothing more).
@@ -84,10 +86,27 @@ const onSignal = (): void => {
   if (!finished) return cancel.abort();
   if (signals >= 2) process.exit(130);
 };
+let outputFailure: Error | undefined;
+const readerClosed = (error: NodeJS.ErrnoException) =>
+  error.code === "EPIPE" || error.code === "ERR_STREAM_DESTROYED";
 for (const stream of [process.stdout, process.stderr])
-  stream.on("error", () => {
-    /* A closed pipe: nothing more reaches it; the exit code stands. */
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    // A closed reader: nothing more reaches it; the exit code stands.
+    if (readerClosed(error)) return;
+    outputFailure ??= error;
+    if (stream !== process.stderr)
+      try {
+        process.stderr.write(
+          `${identity.cli}: cannot write output: ${error.message}\n`,
+        );
+      } catch {
+        // stderr cannot be written either; the exit code still says so.
+      }
   });
+// A failure that is reported after the drain still makes the exit nonzero.
+process.on("exit", (code) => {
+  if (outputFailure && code === 0) process.exitCode = 1;
+});
 const drained = (stream: NodeJS.WriteStream) =>
   new Promise<void>((resolve) => {
     if (stream.destroyed || stream.writableEnded) return resolve();
@@ -1154,4 +1173,6 @@ try {
   process.removeListener("SIGTERM", onSignal);
   process.removeListener("SIGHUP", onSignal);
   process.removeListener("SIGQUIT", onSignal);
+  // An output that could not be written is not a success.
+  if (outputFailure && !process.exitCode) process.exitCode = 1;
 }
