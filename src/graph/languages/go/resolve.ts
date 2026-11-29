@@ -122,7 +122,17 @@ type TypeValue =
    * `std` (C-17): the standard-library type the table proves it to be; only
    * library targets use it, every other decision treats the value as external.
    */
-  | { kind: "external"; name: string; shadowable?: true; std?: StdType }
+  /**
+   * `written` (C-67): a type written in project source, whose type arguments
+   * (not recorded) may be project types.
+   */
+  | {
+      kind: "external";
+      name: string;
+      shadowable?: true;
+      std?: StdType;
+      written?: true;
+    }
   | { kind: "cont"; e: Desc; key?: Desc; ch?: boolean; file: string }
   | { kind: "func"; r: Desc[]; file: string }
   | { kind: "tparam"; c?: TypeRef; file: string }
@@ -1925,6 +1935,7 @@ class GoResolver {
             kind: "external",
             name: `${ref.q}.${ref.n}`,
             ...(std && base.e === "none" ? { std } : {}),
+            written: true,
           };
         if (base.e === "unknown" && base.cause)
           return { kind: "failed", cause: base.cause };
@@ -1938,6 +1949,7 @@ class GoResolver {
                 kind: "external",
                 name: `${base.path}.${ref.n}`,
                 ...(std ? { std } : {}),
+                written: true,
               }
             : found.cause.length
               ? { kind: "failed", cause: found.cause }
@@ -2146,12 +2158,15 @@ class GoResolver {
         // A defined type over a container literal (`type R map[string][]T`).
         if (container.kind === "project")
           container = this.underlyingContainer(container.syms, depth + 1);
-        // Ranging over a function iterator (`iter.Seq[V]`, `iter.Seq2[K, V]`)
-        // yields its type arguments, which are not recorded: they may be
-        // project types, so the value's type is unknown, not external (C-67:
-        // before, such routes were cut short by the depth limit first).
+        // Ranging over a function iterator written in project source
+        // (`iter.Seq[V]`, `iter.Seq2[K, V]`) yields its type arguments, which
+        // are not recorded: they may be project types, so the value's type is
+        // unknown, not external (C-67: before, such routes were cut short by
+        // the depth limit first). A standard-library function's iterator
+        // yields standard-library values: external, as before.
         if (
           container.kind === "external" &&
+          container.written &&
           container.std?.k === "named" &&
           container.std.pkg === "iter"
         )
