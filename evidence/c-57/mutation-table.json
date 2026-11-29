@@ -1,0 +1,144 @@
+{
+  "control": {
+    "ran": 25,
+    "failed": []
+  },
+  "rows": [
+    {
+      "name": "each cfg_attr(path) alternative is recorded with its guards",
+      "caught": true,
+      "scope": "C-57",
+      "ran": 25,
+      "failed": [
+        "C-57 review fixture nested-before-contradiction: slow.rs",
+        "C-57 review fixture platform-arch: fast.rs",
+        "C-57 review fixture test-debug: slow.rs",
+        "C-57 review fixture fallback-third: fast.rs",
+        "C-57 review fixture overlap-failed: linux.rs",
+        "C-57 review fixture explicit-last: linux.rs",
+        "C-57 review fixture overlap-macro: linux.rs",
+        "C-57 review fixture missing-fast-member: unresolved",
+        "C-57 review fixture aliased-fast-member: lib.rs",
+        "C-57 review fixture gated-macro: fast.rs",
+        "C-57 review fixture reexporting-alternative: candidate-both",
+        "C-57 review fixture guessed-placement-in-another-crate: candidate-both",
+        "C-57 review item 1: a store whose Rust files were parsed by an earlier module version is re-parsed (pathAlternatives regenerated)",
+        "C-57 (1): a macro two cfg_attr(path) alternatives define is never one definite target",
+        "C-57 (2): a name a macro from either alternative could shadow is not resolved to std",
+        "C-57 (4): a failure is cited only from an alternative file that can apply where the call is"
+      ]
+    },
+    {
+      "name": "an unconditional path after conditional ones is the fallback (Sol 2)",
+      "caught": true,
+      "scope": "explicit-last",
+      "ran": 2,
+      "failed": [
+        "C-57 review fixture explicit-last: linux.rs"
+      ]
+    },
+    {
+      "name": "the first active path wins (Sol 2)",
+      "caught": true,
+      "scope": "overlap",
+      "ran": 4,
+      "failed": [
+        "C-57 review fixture overlap-failed: linux.rs",
+        "C-57 review fixture overlap-macro: linux.rs"
+      ]
+    },
+    {
+      "name": "a conditional path naming the ordinary file keeps the default placement (Sol 3)",
+      "caught": true,
+      "scope": "fallback-alias|C-57 \\(2\\)",
+      "ran": 2,
+      "failed": [
+        "C-57 review fixture fallback-alias: candidate"
+      ]
+    },
+    {
+      "name": "a macro carries its file's placement guard",
+      "caught": true,
+      "scope": "C-57 \\(1\\)|macro",
+      "ran": 6,
+      "failed": [
+        "C-57 review fixture overlap-macro: linux.rs",
+        "C-57 review fixture gated-macro: fast.rs",
+        "C-57 (1): a macro two cfg_attr(path) alternatives define is never one definite target",
+        "C-57 (2): a name a macro from either alternative could shadow is not resolved to std"
+      ]
+    },
+    {
+      "name": "a failed file is cited only where it can apply",
+      "caught": true,
+      "scope": "C-57 \\(4\\)|overlap-failed",
+      "ran": 2,
+      "failed": [
+        "C-57 review fixture overlap-failed: linux.rs",
+        "C-57 (4): a failure is cited only from an alternative file that can apply where the call is"
+      ]
+    },
+    {
+      "name": "a readable file is searched only where its guard can hold (Sol 4)",
+      "caught": true,
+      "scope": "both files",
+      "ran": 25,
+      "failed": [
+        "C-57 review fixture overlap-failed: linux.rs"
+      ]
+    },
+    {
+      "name": "an item found by module path carries its file's guard (Sol 4)",
+      "caught": true,
+      "scope": "aliased|missing",
+      "ran": 3,
+      "failed": [
+        "C-57 review fixture missing-fast-member: unresolved",
+        "C-57 review fixture aliased-fast-member: lib.rs"
+      ]
+    },
+    {
+      "name": "entries of different files are ordered by body (cannot fire once the first active path wins)",
+      "caught": false,
+      "scope": "both files",
+      "ran": 25,
+      "failed": []
+    },
+    {
+      "name": "a site is looked up only in places where it can exist",
+      "caught": true,
+      "scope": "C-57 \\(5\\)",
+      "ran": 2,
+      "failed": [
+        "C-57 (5): a file both alternatives declare keeps std prelude names in its cfg blocks (embassy-nrf usb/vbus_detect.rs)"
+      ]
+    },
+    {
+      "name": "a guessed placement in another crate leaves this crate's lookup certain",
+      "caught": true,
+      "scope": "another-crate",
+      "ran": 2,
+      "failed": [
+        "C-57 review fixture guessed-placement-in-another-crate: candidate-both"
+      ]
+    },
+    {
+      "name": "a stored layout marker is judged again for the lookup crate",
+      "caught": true,
+      "scope": "another-crate",
+      "ran": 2,
+      "failed": [
+        "C-57 review fixture guessed-placement-in-another-crate: candidate-both"
+      ]
+    },
+    {
+      "name": "the module version is new (Sol 1)",
+      "caught": true,
+      "scope": "item 1",
+      "ran": 2,
+      "failed": [
+        "C-57 review item 1: a store whose Rust files were parsed by an earlier module version is re-parsed (pathAlternatives regenerated)"
+      ]
+    }
+  ]
+}
