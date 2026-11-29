@@ -139,9 +139,10 @@ afterEach(() => {
   for (const run of live) run.kill("SIGKILL");
   live.clear();
 });
-async function stopped(root, how, gate, prepare) {
+async function stopped(root, how, gate, prepare, env) {
   const run = fork(child, [root, how, gate], {
     stdio: ["ignore", "ignore", "inherit", "ipc"],
+    ...(env ? { env: { ...process.env, ...env } } : {}),
   });
   live.add(run);
   run.once("exit", () => live.delete(run));
@@ -230,9 +231,11 @@ for (const language of Object.keys(LANGUAGES)) {
         assert.equal(cli(root).sync.complete, true);
         const B = storeRows(graphAt(root));
         overtaken(await A.resume(), "A");
-        // B's store is untouched, row for row.
+        // B's store is untouched, row for row; A's refused claim leaves it
+        // reporting incomplete until one more index (no undo).
         assert.deepEqual(compareRows(B, storeRows(graphAt(root))), [], "B");
-        await settled(base, root, "after A");
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after A and one more index");
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
@@ -334,31 +337,25 @@ function concurrentIndex(root) {
   );
 }
 
-// A's capture no longer matches when it is checked, after its claim: A
-// undoes the claim exactly. While A is held, a reader sees the old rows and
-// no completion; afterwards the store is as before A started, row for row
-// (its meta rows included), complete, and a no-edit index still verifies.
-// B, an index run concurrently, either verifies or is taken over by the
-// undo; it never leaves the store otherwise.
-const undoCase = (language, how) =>
+// The manager's fallback (no undo). A refused or failed claim releases its
+// own mark and leaves every row as it was; the store reports incomplete
+// until one more index, which repairs it incrementally (no mark to take
+// over). While A is held after its claim, a reader sees the old rows and no
+// completion. B, an index run concurrently, ends either way; it never
+// leaves the store otherwise.
+const releaseCase = (language, how) =>
   test(
-    `${language}${how === "session" ? " in a session" : ""}: a run whose capture no longer matches after its claim undoes the claim exactly; a concurrent index sees no torn state`,
+    `${language}${how === "session" ? " in a session" : ""}: a run whose capture no longer matches after its claim releases it; the rows stay and one more index completes`,
     { skip: !proc && "needs /proc to see the child stopped" },
     async () => {
       const L = LANGUAGES[language];
       const { base, root, write, read } = project(language);
       try {
         let original = read(L.exported);
-        // The store as it is before A starts (in a session, after the
-        // session's first run, which kept Go's inputs).
         let before;
-        const snapshot = () => ({
-          rows: storeRows(graphAt(root)),
-          meta: metaRows(root),
-        });
         if (how === "session") write(L.exported, L.edit(original));
         else {
-          before = snapshot();
+          before = storeRows(graphAt(root));
           write(L.exported, L.removeExport(original));
         }
         const A = await stopped(
@@ -368,23 +365,18 @@ const undoCase = (language, how) =>
           how === "session"
             ? (warm) => {
                 keptGo(warm);
-                before = snapshot();
+                before = storeRows(graphAt(root));
                 original = read(L.exported);
                 write(L.exported, L.removeExport(original));
               }
             : undefined,
         );
-        // A is held after its claim: no completion, the old rows.
         assert.equal(
           metaRows(root).some(([key]) => key === "command-complete"),
           false,
           "no completion while the claim is held",
         );
-        assert.deepEqual(
-          graphTables(before.rows, storeRows(graphAt(root))),
-          [],
-          "the old rows while the claim is held",
-        );
+        assert.deepEqual(graphTables(before, storeRows(graphAt(root))), []);
         write(L.exported, original);
         const B = concurrentIndex(root);
         overtaken(await A.resume(), "A");
@@ -393,92 +385,58 @@ const undoCase = (language, how) =>
           b.answer?.sync?.complete === true || b.code !== 0,
           `B: ${b.code} ${b.stderr}`,
         );
-        // As before A started: rows and meta rows (the count of claims,
-        // which an undo never lowers, apart).
-        const counted = (rows) =>
-          rows.filter(([key]) => key !== "index-claims");
-        assert.deepEqual(
-          counted(metaRows(root)),
-          counted(before.meta),
-          "the meta rows",
+        assert.deepEqual(graphTables(before, storeRows(graphAt(root))), []);
+        assert.equal(
+          metaRows(root).some(([key]) => key === "index-run"),
+          false,
+          "the claim was released: no mark left",
         );
-        assert.deepEqual(
-          graphTables(before.rows, storeRows(graphAt(root))),
-          [],
-          "the rows",
-        );
-        assert.equal(cli(root, "status").sync.complete, true);
-        // A no-edit index verifies: it writes nothing.
         assert.equal(cli(root).sync.complete, true);
-        assert.deepEqual(
-          counted(metaRows(root)),
-          counted(before.meta),
-          "verified, unchanged",
-        );
-        await settled(base, root, "after A");
+        await settled(base, root, "after one more index");
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
     },
   );
-for (const language of Object.keys(LANGUAGES)) undoCase(language, "command");
-undoCase("go", "session");
+for (const language of Object.keys(LANGUAGES)) releaseCase(language, "command");
+releaseCase("go", "session");
 
-// Sol review (C-62, the undo as a whole). Each language:
-// - a run that takes over a claim whose first rows never committed, and is
-//   then refused, undoes back to the state before that claim: A held after
-//   its claim; B takes it over and is held at its parse write; the file is
-//   restored; B resumes (refused, undone); A resumes and writes nothing;
-// - a first write that fails after a claim-only commit undoes the claim:
-//   every graph table refuses writes; an edit's index fails; the store's
-//   meta rows (its completion) are as before;
-// - an undone claim does not make an earlier run's publication look
-//   interleaved: A held before it publishes; a second edit; B claims and is
-//   held; the edit is reverted; B resumes (refused, undone); A publishes
-//   complete, and the store carries no interleaved mark.
 for (const language of Object.keys(LANGUAGES)) {
   const L = LANGUAGES[language];
+  // A claim that wrote no rows is not protection (R4, R5): a run that takes
+  // it over, whose own check fails, proceeds; the earlier claimer, resumed,
+  // finds the mark not its own and writes nothing.
   test(
-    `${language}: a takeover of an unwritten claim, refused, undoes back to before that claim`,
+    `${language}: a takeover of a claim that wrote no rows proceeds; the earlier claimer writes nothing`,
     { skip: !proc && "needs /proc to see the child stopped" },
     async () => {
       const { base, root, write, read } = project(language);
       try {
-        const rows = storeRows(graphAt(root));
-        const meta = metaRows(root);
         const original = read(L.exported);
         write(L.exported, L.removeExport(original));
         const A = await stopped(root, "command", "after-claim");
         const B = await stopped(root, "command", "after-parse");
         write(L.exported, original);
-        overtaken(await B.resume(), "B");
-        assert.deepEqual(
-          metaRows(root).filter(([key]) => key !== "index-claims"),
-          meta.filter(([key]) => key !== "index-claims"),
-          "the meta rows as before A",
-        );
-        assert.deepEqual(graphTables(rows, storeRows(graphAt(root))), []);
+        const b = await B.resume();
+        assert.equal(b.error, undefined, JSON.stringify(b));
         overtaken(await A.resume(), "A");
-        assert.deepEqual(
-          metaRows(root).filter(([key]) => key !== "index-claims"),
-          meta.filter(([key]) => key !== "index-claims"),
-          "A wrote nothing",
-        );
-        await settled(base, root, "after A");
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after one more index");
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
     },
   );
 
+  // A first write that fails after the claim committed releases the claim
+  // (C-37: nothing of it is written); the next index completes.
   test(
-    `${language}: a first write that fails after the claim committed undoes the claim; the completion stays`,
+    `${language}: a first write that fails after the claim committed releases it; the rows stay`,
     { skip: !proc && "needs /proc to see the child stopped" },
     async () => {
       const { base, root, write, read } = project(language);
       try {
         const rows = storeRows(graphAt(root));
-        const meta = metaRows(root);
         const db = new DatabaseSync(graphAt(root));
         const tables = db
           .prepare(
@@ -495,23 +453,16 @@ for (const language of Object.keys(LANGUAGES)) {
         write(L.exported, L.edit(read(L.exported)));
         const failed = spawnSync(
           process.execPath,
-          [
-            resolve("dist/cli/main.js"),
-            "graph",
-            "index",
-            "--root",
-            root,
-            "--json",
-          ],
+          [resolve("dist/cli/main.js"), "graph", "index", "--root", root, "--json"],
           { encoding: "utf8", timeout: 180_000, killSignal: "SIGKILL" },
         );
         assert.notEqual(failed.status, 0, "the index failed");
-        assert.deepEqual(
-          metaRows(root).filter(([key]) => key !== "index-claims"),
-          meta.filter(([key]) => key !== "index-claims"),
-          "the meta rows, the completion included, as before",
-        );
         assert.deepEqual(graphTables(rows, storeRows(graphAt(root))), []);
+        assert.equal(
+          metaRows(root).some(([key]) => key === "index-run"),
+          false,
+          "the claim was released",
+        );
         const unblock = new DatabaseSync(graphAt(root));
         for (const table of tables)
           for (const event of ["INSERT", "UPDATE", "DELETE"])
@@ -525,8 +476,11 @@ for (const language of Object.keys(LANGUAGES)) {
     },
   );
 
+  // Second Sol review, finding 1 (R1, R2): a run that finished before a
+  // newer claim publishes nothing and marks nothing; a stable retry
+  // re-analyses only what changed, not everything.
   test(
-    `${language}: an undone claim leaves an earlier run's publication complete, not interleaved`,
+    `${language}: a finished run overtaken by a newer claim publishes nothing and leaves no interleaved mark; the retry is incremental`,
     { skip: !proc && "needs /proc to see the child stopped" },
     async () => {
       const { base, root, write, read } = project(language);
@@ -535,16 +489,123 @@ for (const language of Object.keys(LANGUAGES)) {
         const first = read(L.exported);
         const A = await stopped(root, "command", "before-publish");
         write(L.exported, first + "\n// a second edit\n");
-        const B = await stopped(root, "command", "after-claim");
+        assert.equal(cli(root).sync.complete, true, "B indexes the second edit");
         write(L.exported, first);
-        overtaken(await B.resume(), "B");
         const a = await A.resume();
-        assert.equal(a.complete, true, JSON.stringify(a));
+        assert.equal(a.complete, false, JSON.stringify(a));
         assert.equal(
           metaRows(root).some(([key]) => key === "index-run"),
           false,
           "no interleaved mark",
         );
+        const next = cli(root);
+        assert.equal(next.sync.complete, true);
+        assert.equal(next.sync.report.indexed, 1, "only the changed file");
+        await settled(base, root, "after the retry");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  // Finding 2 (R4): a project with no source files; a claim, a takeover
+  // that publishes with zero files, a later refused claim. No marker of an
+  // abandoned run survives, and one more index completes on the tree.
+  test(
+    `${language}: with no source files, a takeover that publishes and a later refused claim leave no stale state`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const base = mkdtempSync(join(tmpdir(), `c62-empty-${language}-`));
+      const root = join(base, "tree");
+      const write = (path, text) => {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+      };
+      try {
+        for (const [path, text] of Object.entries(L.files))
+          if (path !== L.exported && !/\.(go|rs|ts)$/.test(path)) write(path, text);
+        // Indexed and stopped right after its finish (killed before it publishes).
+        const zero = await stopped(root, "command", "before-publish");
+        await zero.kill();
+        const [added, text] = L.added;
+        write(added, text);
+        const A = await stopped(root, "command", "after-claim");
+        rmSync(join(root, added));
+        const B = cli(root);
+        assert.equal(B.sync.complete, true, "B indexes zero source files");
+        overtaken(await A.resume(), "A");
+        write(added, text);
+        const C = await stopped(root, "command", "after-claim");
+        rmSync(join(root, added));
+        overtaken(await C.resume(), "C");
+        const keys = metaRows(root).map(([key]) => key);
+        assert.deepEqual(
+          keys.filter((key) => /claim-undo|index-claims|index-finished/.test(key)),
+          [],
+        );
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after one more index");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  // Finding 3 (R4): a command that exits incomplete leaves nothing
+  // protected: a later run whose check fails proceeds.
+  test(
+    `${language}: a command that exits incomplete leaves nothing protected; a later stale-capture run proceeds`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        write(L.exported, L.edit(read(L.exported)));
+        const A = await stopped(root, "command", "before-invalidate", undefined, {
+          PYM_TEST_EDIT_AT_FINISH: JSON.stringify({
+            path: L.exported,
+            text: read(L.exported) + "\n// edited at A's finish\n",
+          }),
+        });
+        const a = await A.resume();
+        assert.equal(a.complete, false, JSON.stringify(a));
+        write(L.exported, read(L.exported) + "\n// B's edit\n");
+        const B = await stopped(root, "command", "before-capture");
+        write(L.exported, read(L.exported) + "\n// after B's capture\n");
+        const b = await B.resume();
+        assert.equal(b.error, undefined, JSON.stringify(b));
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after one more index");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  // Finding 4 (R3): a late invalidation removes only the completion it
+  // observed. A wrote and finds its tree stale at the end; held at entry to
+  // its invalidation, the file is restored and B publishes a completion;
+  // A, resumed, leaves B's completion as it is.
+  test(
+    `${language}: a late invalidation leaves a newer run's completion`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        write(L.exported, L.edit(read(L.exported)));
+        const one = read(L.exported);
+        const A = await stopped(root, "command", "before-invalidate", undefined, {
+          PYM_TEST_EDIT_AT_FINISH: JSON.stringify({
+            path: L.exported,
+            text: one + "\n// two\n",
+          }),
+        });
+        write(L.exported, one);
+        assert.equal(cli(root).sync.complete, true, "B publishes");
+        const completion = () =>
+          metaRows(root).find(([key]) => key === "command-complete")?.[1];
+        const B = completion();
+        await A.resume();
+        assert.equal(completion(), B, "B's completion stays");
         assert.equal(cli(root, "status").sync.complete, true);
         await settled(base, root, "after A");
       } finally {
@@ -652,24 +713,18 @@ test(
   },
 );
 test(
-  "typescript: a claim killed before its rows keeps the old completion protected; one killed after its rows does not",
+  "typescript: a claim killed before or after its rows is not protection; the next stale-capture run proceeds",
   { skip: !proc && "needs /proc to see the child stopped" },
   async () => {
     const { base, root, write, read } = project("typescript");
     try {
-      const completion = () =>
-        metaRows(root).find(([key]) => key === "command-complete")?.[1];
-      const before = completion();
-      // Killed after its claim, before any rows: the next stale-capture
-      // run refuses, and its undo restores the old completion.
+      // Killed after its claim, before any rows: its claim removed the
+      // completion, and a crashed claimer's state is never protection (R4,
+      // R5): the next stale-capture run proceeds.
       write("src/a.ts", read("src/a.ts") + "\n// A1\n");
       const A1 = await stopped(root, "command", "after-claim");
       await A1.kill();
-      write("src/a.ts", read("src/a.ts") + "\n// B1's edit\n");
-      const B1 = await stopped(root, "command", "before-capture");
-      write("src/a.ts", read("src/a.ts") + "\n// after B1's capture\n");
-      overtaken(await B1.resume(), "B1");
-      assert.equal(completion(), before, "the old completion is back");
+      await stalePasses(root, write, read, "after a run killed after its claim");
       // Killed after its rows (at its finish): nothing protected; the next
       // stale-capture run proceeds.
       write("src/a.ts", read("src/a.ts") + "\n// A2\n");
@@ -819,7 +874,9 @@ const sessionCase = (what, gate, scenario) =>
         write(L.exported, L.edit(original));
         const edited = read(L.exported);
         await scenario({ root, write, edited, L, gate });
-        await settled(base, root, "after A");
+        // A refused claim leaves the store incomplete (no undo).
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after A and one more index");
       } finally {
         rmSync(base, { recursive: true, force: true });
       }

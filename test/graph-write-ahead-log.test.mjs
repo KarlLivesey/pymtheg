@@ -84,7 +84,9 @@ function rows(root) {
           (row) =>
             !(
               name === "graph_meta" &&
-              (row.key === "index-generation" || row.key === "index-claims")
+              (row.key === "index-generation" ||
+                row.key === "index-sequence" ||
+                row.key === "completion-sequence")
             ),
         )
         .map((row) => JSON.stringify(Object.values(row)))

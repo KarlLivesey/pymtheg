@@ -197,7 +197,7 @@ test("first/repeat work is linear; unchanged has zero parses and writes and a fi
         else if (/graph_meta/.test(sql))
           assert.match(
             sql,
-            /'index-run'|'command-complete'|'index-generation'|'index-claims'|'claim-undo'|'index-finished'/,
+            /'index-run'|'command-complete'|'index-generation'|'index-sequence'|'completion-sequence'/,
             sql,
           );
         else assert.fail(`Unexpected write: ${sql}`);
