@@ -1646,13 +1646,9 @@ analyses it again (C-22).
 **Unfinished runs (C-22).** `indexProject` marks the store (`graph_meta`
 `index-run`) in a commit of its own just before its first rows, together
 with a new `index-generation` and removing the completion records (C-62),
-and clears the mark in its last commit. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A rollback before any graph rows commit attempts to release the run's own mark. A crash before that release commits, or a failure after rows have committed, can leave the mark for the next index. A failed capture check refuses writes when the claim snapshot contains a
+and clears the mark in its last commit. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A failed capture check refuses writes when the claim snapshot contains a
 command completion. Otherwise it may write rows and publishes no
-completion. A refused check or failed graph write that rolls back its
-transaction or batch releases the claim (the run's own mark; nothing is
-restored), and the store reports incomplete until the next index.
-Cancellation outside that rollback path can leave the claim for the next
-index. The claim reads and changes `index-run`, `index-generation`,
+completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. The claim reads and changes `index-run`, `index-generation`,
 `index-sequence`, `command-complete` and `completion-sequence`;
 `analysis-complete` stays until the run's first graph rows, which remove
 it in their own transaction, so the index after a refused claim re-indexes

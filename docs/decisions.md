@@ -3287,13 +3287,9 @@ committed on its own; the transaction of its first rows then checks, under
 its write lock, that the walk and the text of every file the run writes and
 every context file are still on disk as captured, and writes no rows if
 not: another run, even one that wrote nothing because it found the tree
-current, may have seen the newer tree. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A rollback before any graph rows commit attempts to release the run's own mark. A crash before that release commits, or a failure after rows have committed, can leave the mark for the next index. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing (a stated limit: an install switched and switched back while a run is paused can leave rows overwritten and the store incomplete, repaired by one more index). A failed capture check refuses writes when the claim snapshot contains a
+current, may have seen the newer tree. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing (a stated limit: an install switched and switched back while a run is paused can leave rows overwritten and the store incomplete, repaired by one more index). A failed capture check refuses writes when the claim snapshot contains a
 command completion. Otherwise it may write rows and publishes no
-completion. A refused check or failed graph write that rolls back its
-transaction or batch releases the claim (the run's own mark; nothing is
-restored), and the store reports incomplete until the next index.
-Cancellation outside that rollback path can leave the claim for the next
-index. The claim reads and changes `index-run`, `index-generation`,
+completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. The claim reads and changes `index-run`, `index-generation`,
 `index-sequence`, `command-complete` and `completion-sequence`;
 `analysis-complete` stays until the run's first graph rows, which remove
 it in their own transaction, so the index after a refused claim re-indexes
