@@ -33,3 +33,7 @@ C-67 integration
 - Earlier Go 35 integration draft using C-67 code at 7016b606: 3,603 main and 97 backend tests passed, zero failures or skips.
 - Final C-67 resolver code: core build and three focused checks passed, covering production reuse with concrete M and Close targets, an over-budget alias, and the Go version rebuild.
 - On the pinned restic and cli/cli projects, a production MCP body edit and its revert each reused both decisions. With PYMTHEG_CHECK_KEPT=1 both values matched recomputation. Each final store matched cold.
+
+Final verification
+- 53672248: core build and format passed. All 45 focused tests passed with zero failures or skips. The files cover the retained decisions, production reuse, Go local calls and version rebuild, Go resolution, live notes ids and CLI cancellation.
+- 920705e3 changes only docs/changes/C-56.md. The merged tree contains the tested code, and both reviewers approved the final head.
