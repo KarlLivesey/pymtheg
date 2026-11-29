@@ -1131,6 +1131,12 @@ export function receiverArms(
     node: ts.Node,
     depth: number,
   ): Set<ts.Node> | undefined {
+    // A function or class declaration: its name's uses.
+    if (
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      node.name
+    )
+      return nameReferences(node);
     const at = outerOf(node);
     const parent = at.parent;
     // `const state = { … }` at module scope.
@@ -1201,7 +1207,10 @@ export function receiverArms(
    * are assignments, which escape.
    */
   function nameReferences(
-    declaration: ts.VariableDeclaration | ts.ClassDeclaration,
+    declaration:
+      | ts.VariableDeclaration
+      | ts.ClassDeclaration
+      | ts.FunctionDeclaration,
   ): Set<ts.Node> | undefined {
     const file = declaration.getSourceFile();
     if (
@@ -1426,7 +1435,11 @@ export function receiverArms(
       parent.expression === use
     )
       return true;
-    if (ts.isCallExpression(parent) && parent.expression === use) return true;
+    if (
+      (ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
+      parent.expression === use
+    )
+      return true;
     if (ts.isTypeQueryNode(parent) || ts.isTypeOfExpression(parent))
       return true;
     if (ts.isSpreadAssignment(parent) || ts.isSpreadElement(parent))
