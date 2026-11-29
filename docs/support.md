@@ -930,7 +930,15 @@ and never yields a version pin.
   tool with no readable config, blocks the `src/` twin; `stripInternal` is
   read from every completely read config covering the source; a package
   config not read completely (an unread or missing base, a JSON syntax
-  error) gives no route. [C-46](changes/C-46.md)
+  error) gives no route. An entry that is not data includes one taken
+  from a shared config (`defineConfig(baseConfig)` with `baseConfig`
+  imported), an object with a spread and no entry after it, glob patterns,
+  and output names that are not the entry's key (Vite's `fileName`,
+  Rollup's `entryFileNames` other than `[name]` and an extension); a
+  named declaration roll-up decides before a runtime bundler. The pass
+  that marks links compares the program with and without the route, so a
+  file only the route brings in that declares globals or augments a module
+  sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
   (`external`, `external-package`); computed `require` or `import()` specifiers;
   bare test globals with an overlapping unmodelled type request
