@@ -1857,13 +1857,19 @@ class GoResolver {
     const key = `${from}\u0000${ref.q ?? ""}\u0000${ref.n}`;
     const cached = this.memo.get(key);
     if (cached) return cached;
-    // Met again on its own route: a cycle, unknown on this route.
-    if (this.memoInProgress.has(key)) return this.cut(UNKNOWN);
-    this.memoInProgress.add(key);
+    // Met again on its own route (a cycle): followed on, counting the depth
+    // of this route as before, and never kept, since it depends on the
+    // route. Otherwise answered from a fresh budget: the same answer
+    // whatever route asks.
+    const cycle = this.memoInProgress.has(key);
+    if (cycle && depth > MAX_DEPTH) return this.cut(UNKNOWN);
     const cutoffs = this.cutoffs;
+    if (cycle) this.cutoffs++;
+    else {
+      this.memoInProgress.add(key);
+      depth = 0;
+    }
     let value: TypeValue = UNKNOWN;
-    // Answered from a fresh budget: the same answer whatever route asks.
-    depth = 0;
     try {
       if (ref.q !== undefined) {
         const base = this.lookupName(ref.q, from);
@@ -1902,7 +1908,7 @@ class GoResolver {
           value = { kind: "failed", cause: found.cause };
       }
     } finally {
-      this.memoInProgress.delete(key);
+      if (!cycle) this.memoInProgress.delete(key);
     }
     // An answer cut short (the depth limit, or a cycle) is not kept.
     if (this.cutoffs === cutoffs) this.memo.set(key, value);
@@ -2494,8 +2500,12 @@ class GoResolver {
     const cached = this.views.get(type.id);
     if (cached) return cached;
     const cutoffs = this.cutoffs;
-    // Answered from a fresh budget: the same structure whatever route asks.
-    depth = 0;
+    // Met again on its own route (a cycle): followed on, counting the depth
+    // of this route as before, and never kept. Otherwise answered from a
+    // fresh budget: the same structure whatever route asks.
+    const cycle = this.viewsInProgress.has(type.id);
+    if (cycle) this.cutoffs++;
+    else depth = 0;
     const data = (type.data ?? {}) as {
       shape?: string;
       underlying?: TypeRef;
@@ -2546,11 +2556,9 @@ class GoResolver {
       ...(externalOnly ? { externalOnly: true } : {}),
     });
     let result: View;
-    // Met again on its own route (embedding cycles in invalid code).
-    const cycle = this.viewsInProgress.has(type.id);
     if (!cycle) this.viewsInProgress.add(type.id);
     try {
-      if (cycle) result = this.cut(unknown());
+      if (depth > MAX_DEPTH) result = this.cut(unknown());
       else if (
         pkg &&
         this.uncertainMethodSets.has(pkg.key) &&
