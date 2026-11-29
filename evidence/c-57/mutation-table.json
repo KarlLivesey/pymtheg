@@ -1,6 +1,6 @@
 {
   "control": {
-    "ran": 25,
+    "ran": 26,
     "failed": []
   },
   "rows": [
@@ -8,7 +8,7 @@
       "name": "each cfg_attr(path) alternative is recorded with its guards",
       "caught": true,
       "scope": "C-57",
-      "ran": 25,
+      "ran": 26,
       "failed": [
         "C-57 review fixture nested-before-contradiction: slow.rs",
         "C-57 review fixture platform-arch: fast.rs",
@@ -82,7 +82,7 @@
       "name": "a readable file is searched only where its guard can hold (Sol 4)",
       "caught": true,
       "scope": "both files",
-      "ran": 25,
+      "ran": 26,
       "failed": [
         "C-57 review fixture overlap-failed: linux.rs"
       ]
@@ -101,7 +101,7 @@
       "name": "entries of different files are ordered by body (cannot fire once the first active path wins)",
       "caught": false,
       "scope": "both files",
-      "ran": 25,
+      "ran": 26,
       "failed": []
     },
     {
@@ -129,6 +129,15 @@
       "ran": 2,
       "failed": [
         "C-57 review fixture guessed-placement-in-another-crate: candidate-both"
+      ]
+    },
+    {
+      "name": "a default route no build takes is no place",
+      "caught": true,
+      "scope": "no build takes",
+      "ran": 2,
+      "failed": [
+        "C-57: a default route no build takes is no place (locals in usb/mod.rs resolve)"
       ]
     },
     {
