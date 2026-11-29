@@ -58,7 +58,7 @@ const MUTATIONS = [
   ["Opus: relative paths in the Cargo configuration", TOOLCHAIN, "    const config = /(^|\\/)\\.cargo\\/config(\\.toml)?$/.test(manifest.path);", "    const config = false;", "relative \\[patch\\]"],
   ["Sol 6: the full rustc and cargo -vV in the key", TOOLCHAIN, "    install.rustcVersion,\n    install.identity,", "    install.rustcVersion,", "item 6: the key"],
   ["Sol 6: the cfg flags Cargo's print adds", TOOLCHAIN, "else cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();", "else cfgFlags = [];", "item 9|item 6: the recorded"],
-  ["Sol 8: counts from the stored links", COMMAND, 'if (rust?.state === "used" && stored) {', "if (false) {", "^gates"],
+  ["Sol 8: counts from the stored links", COMMAND, 'if (rust?.state === "used" && stored) {', 'if (rust?.state === "used" && stored && stored.confirmed < 0) {', "^gates"],
   ["seventh review 8: relative outside paths from the copy", TOOLCHAIN, "          await symlink(original, placed);\n        }", "        }", "seventh review 8"],
 ];
 
