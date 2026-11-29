@@ -583,9 +583,15 @@ export class SqliteGraphStore implements GraphStorage {
           .run();
         run.generation = this.indexGeneration();
         this.advanceSequence();
+        // Only what must go now, for safety: the command completion (so no
+        // verified reader takes the shortcut). `analysis-complete` stays
+        // true until the run writes a graph row: the first one deletes it,
+        // in that same transaction, through the invalidation trigger (and
+        // explicitly below). A refused claim never touches it, so the next
+        // index is incremental (manager's ruling after the measured cost).
         this.db
           .prepare(
-            "DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete','completion-sequence')",
+            "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
           )
           .run();
         const claimVersion = this.commandDataVersion();
@@ -662,6 +668,12 @@ export class SqliteGraphStore implements GraphStorage {
         run.state !== "idle" &&
         run.claimed !== undefined &&
         this.graphRowsWritten > this.transactionGraphRows;
+      // The run's first graph rows: the stored analysis is no longer the
+      // last finished run's (the trigger has removed the record already).
+      if (rows)
+        this.db
+          .prepare("DELETE FROM graph_meta WHERE key='analysis-complete'")
+          .run();
       const version =
         run.state === "idle" ? undefined : this.commandDataVersion();
       this.db.exec("COMMIT");
@@ -1767,7 +1779,9 @@ export class SqliteGraphStore implements GraphStorage {
               .run();
           if (completed.size)
             this.db
-              .prepare("INSERT INTO graph_meta VALUES ('analysis-complete',?)")
+              .prepare(
+                "INSERT INTO graph_meta VALUES ('analysis-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+              )
               .run(
                 JSON.stringify(
                   [...completed].sort(([a], [b]) => compare(a, b)),

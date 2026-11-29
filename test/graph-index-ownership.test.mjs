@@ -475,8 +475,74 @@ for (const language of Object.keys(LANGUAGES)) {
           for (const event of ["INSERT", "UPDATE", "DELETE"])
             unblock.exec(`DROP TRIGGER c62_refuse_${table}_${event}`);
         unblock.close();
-        assert.equal(cli(root).sync.complete, true);
+        assert.equal(
+          metaRows(root).some(([key]) => key === "analysis-complete"),
+          true,
+          "the failed write left the analysis record",
+        );
+        const next = cli(root);
+        assert.equal(next.sync.complete, true);
+        assert.equal(next.sync.report.indexed, 1, "only the changed file");
         await settled(base, root, "after the next index");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  // Manager's ruling on the measured cost: the claim removes only the
+  // command completion; `analysis-complete` goes with the run's first graph
+  // rows. A refused claim never wrote one, so it leaves the record as the
+  // last finished run left it, and the next index re-indexes only the
+  // changed file (a count, not a time).
+  test(
+    `${language}: a refused claim leaves the analysis record; the next index re-indexes only the changed file`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        const before = storeRows(graphAt(root));
+        const original = read(L.exported);
+        write(L.exported, L.removeExport(original));
+        const A = await stopped(root, "command", "before-capture");
+        const held = new Map(metaRows(root));
+        assert.equal(held.has("command-complete"), false, "claim: no completion");
+        assert.equal(held.has("analysis-complete"), true, "claim: record kept");
+        // A different edit, so A's capture no longer matches: refused.
+        write(L.exported, L.edit(original));
+        overtaken(await A.resume(), "A");
+        const after = new Map(metaRows(root));
+        assert.equal(after.has("index-run"), false, "the claim was released");
+        assert.equal(after.has("analysis-complete"), true, "record kept");
+        assert.deepEqual(graphTables(before, storeRows(graphAt(root))), []);
+        const next = cli(root);
+        assert.equal(next.sync.complete, true);
+        assert.equal(next.sync.report.indexed, 1, "only the changed file");
+        await settled(base, root, "after the next index");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
+  // A run killed after its first rows committed leaves no analysis record
+  // (it went in that same transaction) and its mark: the next index takes
+  // over and settles it.
+  test(
+    `${language}: a run killed after its first rows committed leaves no analysis record`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const { base, root, write, read } = project(language);
+      try {
+        write(L.exported, L.edit(read(L.exported)));
+        const A = await stopped(root, "command", "before-finish");
+        await A.kill();
+        const meta = new Map(metaRows(root));
+        assert.equal(meta.has("analysis-complete"), false, "record removed");
+        assert.equal(meta.has("command-complete"), false, "no completion");
+        assert.equal(meta.has("index-run"), true, "the mark stays");
+        assert.equal(cli(root).sync.complete, true);
+        await settled(base, root, "after the takeover");
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
