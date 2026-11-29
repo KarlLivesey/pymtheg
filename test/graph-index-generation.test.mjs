@@ -20,14 +20,15 @@ const record = (path, text = `source of ${path}`) => ({
   result: synthetic.parse({ path, text }),
 });
 
-test("an older run's invalidation leaves a newer run's completion; its own it removes", () => {
+test("an invalidation removes only the completion it observed (R3)", () => {
   const base = mkdtempSync(join(tmpdir(), "c62-generation-"));
   const path = join(base, "graph.sqlite");
   const older = new SqliteGraphStore(path, "c62");
   const newer = new SqliteGraphStore(path, "c62");
+  const reader = new SqliteGraphStore(path, "c62");
   try {
-    // The older run claims, writes and finishes; then a newer run claims,
-    // writes, finishes and publishes its completion.
+    // A run that claimed (it wrote) never removes a completion: its claim
+    // removed the one it could have seen, so one there now is newer.
     older.beginIndexRun();
     older.replaceFile(record("a.syn"));
     older.finishIndexRun();
@@ -35,15 +36,26 @@ test("an older run's invalidation leaves a newer run's completion; its own it re
     newer.replaceFile(record("b.syn"));
     newer.finishIndexRun();
     assert.equal(newer.completeGraphCommandState({ run: "newer" }), true);
-    // The older run, late, invalidates: the newer run's record stays.
     older.invalidateGraphCommandState();
     assert.deepEqual(newer.graphCommandState(), { run: "newer" });
-    // The newer run's own invalidation removes it.
-    newer.invalidateGraphCommandState();
+    // A run that wrote nothing removes the completion it observed...
+    reader.beginIndexRun();
+    reader.finishIndexRun();
+    reader.invalidateGraphCommandState();
     assert.equal(newer.graphCommandState(), null);
+    // ...and not one published after its baseline.
+    reader.beginIndexRun();
+    reader.finishIndexRun();
+    newer.beginIndexRun();
+    newer.replaceFile(record("c.syn"));
+    newer.finishIndexRun();
+    assert.equal(newer.completeGraphCommandState({ run: "again" }), true);
+    reader.invalidateGraphCommandState();
+    assert.deepEqual(newer.graphCommandState(), { run: "again" });
   } finally {
     older.close();
     newer.close();
+    reader.close();
     rmSync(base, { recursive: true, force: true });
   }
 });

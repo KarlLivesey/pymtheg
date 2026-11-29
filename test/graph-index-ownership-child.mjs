@@ -13,6 +13,8 @@
 //   after-capture   just after the capture check passed, inside that
 //                   transaction (the run's first rows not yet committed)
 //   before-finish   the run's finishIndexRun, its mark still held
+//   before-invalidate  the command's invalidation of the completion, after
+//                   the run has finished (its mark cleared)
 //   before-publish  the command's completion record, after its rows
 //   none            no stop
 // <how> is "index" (indexProject, the indexer's walk only), "command"
@@ -81,9 +83,24 @@ else if (gate === "before-capture" || gate === "after-capture") {
     });
   };
 } else if (gate === "before-finish") before("finishIndexRun");
+else if (gate === "before-invalidate") before("invalidateGraphCommandState");
 else if (gate === "before-publish") before("completeGraphCommandState");
 else if (gate !== "none") throw Error("unknown gate " + gate);
 
+// With PYM_TEST_EDIT_AT_FINISH ({"path","text"}), the run writes that file
+// just before its finish, so the command finds it stale and invalidates.
+if (process.env.PYM_TEST_EDIT_AT_FINISH) {
+  const { path, text } = JSON.parse(process.env.PYM_TEST_EDIT_AT_FINISH);
+  const finish = proto.finishIndexRun;
+  let edited = false;
+  proto.finishIndexRun = function (...args) {
+    if (!edited) {
+      edited = true;
+      fs.writeFileSync(`${root}/${path}`, text);
+    }
+    return finish.apply(this, args);
+  };
+}
 let reply;
 try {
   if (how === "session") {
