@@ -1053,8 +1053,7 @@ for every command:
   before posting a result, except when a `graph index` response has
   `sync.complete: true`. A run that publishes a matching completion checks
   just before the write. An unchanged run can verify an existing
-  completion and return without a write. A successful graph result keeps
-  its exit code after the last applicable check. If the CLI handles the
+  completion and return without a write. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop and the output streams drain or close quietly. Any other output write error changes a zero process exit code to 1. If the CLI handles the
   stop before rendering an error, it uses exit code 130. A link command can
   still stop at a later in-place graph request's checkpoint. Direct
   link-store reads after that checkpoint can finish and return an answer.
@@ -1077,17 +1076,15 @@ for every command:
   records an error, or a file changed during the run).
 - **No process the command started is left running**, in every case.
 - **Signals and the output drain.** The CLI keeps its signal handlers
-  until stdout and stderr have drained. After the last applicable checkpoint, a successful graph result keeps its
-  exit code when the CLI handles at most one stop before draining
-  completes. A second handled signal during draining exits 130. If two or
+  until stdout and stderr have drained. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop and the output streams drain or close quietly. Any other output write error changes a zero process exit code to 1. A second handled signal during draining exits 130. If two or
   more signals have already been handled when draining begins, the CLI
   exits 130 at that point. Two identical signals sent at the same instant can
   arrive as one (the system merges a pending signal); the second must
-  come after the first was taken. A second signal can
+  come after the first was taken. A second handled signal exits 130 during an asynchronous drain. A blocked synchronous terminal or file write can delay signal handling until the write returns. A second signal can
   cut the output short. A closed reader (EPIPE, a destroyed stream, or the
   stream closing) ends the drain for that stream quietly, and the
   command's exit code stands; any other write error (a full disk, an I/O
-  error) is said on stderr where possible and gives a nonzero exit code.
+  error) is said on stderr where possible and gives a nonzero exit code. The CLI drain suppresses closed-reader errors. The MCP stdio transport can still log `Error: write EPIPE` when its client closes the output reader.
   Once the output has drained and the handlers are removed, a signal can
   end the CLI by that signal; the output is whole by then.
 

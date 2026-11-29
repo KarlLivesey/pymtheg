@@ -112,9 +112,8 @@ test("a test's clean-up kills only a process it started", async (t) => {
 // that carries the path but not this test's owner token, are left alone;
 // the one with both is killed with its group.
 test("killMarked kills only a process with the marker as a path and this test's owner token", async (t) => {
-  const { OWNER_VARIABLE, killMarked, ownerToken } = await import(
-    "./owned-processes.mjs"
-  );
+  const { OWNER_VARIABLE, killMarked, ownerToken } =
+    await import("./owned-processes.mjs");
   const dir = await mkdtemp(join(tmpdir(), "pym-marked-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const token = ownerToken();
@@ -151,4 +150,50 @@ test("killMarked kills only a process with the marker as a path and this test's 
   assert.deepEqual(await closed.wait(), [null, "SIGKILL"]);
   for (const child of [substring, unowned])
     assert.equal(child.exitCode === null && child.signalCode === null, true);
+});
+
+// Third Sol review: a pid a scenario reports is killed only with the owner
+// token too. A decoy with the scratch path as an argument
+// (`<dir>/unrelated-worker`) and no token, reported as `{"pid":N}`, is
+// left alone; the test's own process is killed with its group.
+test("killReported kills a reported pid only with the marker and this test's owner token", async (t) => {
+  const { OWNER_VARIABLE, killReported, ownerToken } =
+    await import("./owned-processes.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "pym-reported-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const token = ownerToken();
+  const start = (argument, env) => {
+    const child = spawn(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 1 << 30)", argument],
+      { stdio: "ignore", detached: true, env },
+    );
+    t.after(() => endChild(child));
+    return child;
+  };
+  const decoy = start(join(dir, "unrelated-worker"), process.env);
+  const mine = start(join(dir, "mine"), {
+    ...process.env,
+    [OWNER_VARIABLE]: token,
+  });
+  const closed = closing(mine, "the owned child to close");
+  for (const child of [decoy, mine])
+    for (let turn = 0; ; turn++) {
+      assert.ok(turn < 100_000, "a child never became readable");
+      try {
+        if (
+          readFileSync(`/proc/${child.pid}/environ`, "utf8") &&
+          readFileSync(`/proc/${child.pid}/cmdline`, "utf8").includes(dir)
+        )
+          break;
+      } catch {
+        /* not yet */
+      }
+      await new Promise(setImmediate);
+    }
+  const reported = JSON.parse(`{"pid":${decoy.pid}}`).pid;
+  assert.equal(killReported(reported, dir, token), false, "the decoy");
+  assert.equal(killReported(mine.pid, dir, token), true, "its own");
+  assert.deepEqual(await closed.wait(), [null, "SIGKILL"]);
+  assert.equal(decoy.exitCode === null && decoy.signalCode === null, true);
 });

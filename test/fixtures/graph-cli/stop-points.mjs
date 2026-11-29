@@ -68,7 +68,7 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
   }
 }
 // In the main thread, with PYM_TEST_SAY_DRAIN: when the CLI begins to drain
-// its output (the empty write `src/cli/main.ts` makes in its `finally`, once
+// its output (the `pymtheg-drain` event its drain emits in its `finally`, once
 // the command has finished), say so on stderr. The test signals, or closes
 // its reader, on that line, so the signal lands in the drain.
 const wrapped = new Map();
@@ -105,15 +105,11 @@ if (isMainThread && process.env.PYM_TEST_SAY_SIGNAL) {
   };
 }
 if (isMainThread && process.env.PYM_TEST_SAY_DRAIN) {
-  const write = process.stdout.write.bind(process.stdout);
-  let said = false;
-  process.stdout.write = (chunk, ...rest) => {
-    if (!said && chunk === "") {
-      said = true;
-      process.stderr.write("drain started\n");
-    }
-    return write(chunk, ...rest);
-  };
+  // Said from the CLI's drain itself (third Sol review: it no longer
+  // writes to a stream with nothing buffered).
+  process.stdout.once("pymtheg-drain", () =>
+    process.stderr.write("drain started\n"),
+  );
 }
 // In the main thread, with PYM_TEST_STDERR_GATE: after its first stderr
 // write, the CLI waits until that file exists (the test closes stderr

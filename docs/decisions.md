@@ -3261,7 +3261,7 @@ an unmarked stretch is cancelled cooperatively, at the module's next await.
 Child process groups go into C-54's registry and are killed when the worker
 exits. **Rules out:** a wall-clock deadline in place of deterministic
 bounds. Cancellation can terminate marked synchronous module work. A second
-handled signal can end a stalled output drain. An active cooperative
+handled signal can end a stalled output drain. A second handled signal exits 130 during an asynchronous drain. A blocked synchronous terminal or file write can delay signal handling until the write returns. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop and the output streams drain or close quietly. Any other output write error changes a zero process exit code to 1. An active cooperative
 operation that never reaches another checkpoint can keep the CLI open.
 [C-50](changes/C-50.md)
 

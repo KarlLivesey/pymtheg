@@ -16,7 +16,7 @@ import {
   OWNER_VARIABLE,
   bounded,
   killMarked,
-  killOwned,
+  killReported,
   ownerToken,
 } from "./owned-processes.mjs";
 import { spawn } from "node:child_process";
@@ -68,12 +68,11 @@ async function scenario(name) {
     // running, before any output is parsed (a partial line once threw
     // first). Only processes this test started are killed: each carries the
     // scenario's scratch path on its command line (test/owned-processes.mjs);
-    // the pids are read from the raw output.
-    if (!ended) killOwned(child.pid, scratch, { group: true });
-    for (const [, pid] of out.matchAll(/"pid":(\d+)/g)) {
-      killOwned(Number(pid), scratch, { group: true });
-      killOwned(Number(pid), scratch);
-    }
+    // the pids are read from the raw output, and each must also carry this
+    // test's owner token (third Sol review).
+    if (!ended) killReported(child.pid, scratch, owner);
+    for (const [, pid] of out.matchAll(/"pid":(\d+)/g))
+      killReported(Number(pid), scratch, owner);
     // Sol review: and every process that carries the scratch path (each
     // fixture's socket is in it), reported or not.
     killMarked(scratch, owner);
