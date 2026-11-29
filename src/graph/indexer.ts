@@ -1131,8 +1131,11 @@ function sameWalk(
   const paths = walked.filter(relevant);
   const found: string[] = [];
   const walk = (directory: string): void => {
+    // C-62 (Opus review): the walk again, under the write lock, counted.
+    count("index.verifiedDirectories");
     const entries = readdirSync(join(root, directory), { withFileTypes: true });
     for (const entry of entries) {
+      count("index.verifiedEntries");
       const path = directory ? `${directory}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
