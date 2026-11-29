@@ -1372,6 +1372,20 @@ export function resolveRust(
                 ],
                 directories: new Set([ordinaryDirectory(file)]),
               });
+            // A route no build takes is no place of the file: with
+            // `not(x)` naming the ordinary file, its own default route is
+            // `not(any(x, not(x)))`. The alternatives also carry the
+            // declaration's outer `#[cfg]`, so the route is judged with it
+            // (embassy-nrf's `usb/mod.rs` under `#[cfg(any(…))]`).
+            const declaredUnder = [
+              ...(place.conditions ?? []),
+              ...((data(s).conditions ?? []) as string[]),
+            ];
+            const taken = routes.filter((r) =>
+              cfgPossible([...declaredUnder, ...r.predicate]),
+            );
+            if (taken.length && taken.length < routes.length)
+              routes.splice(0, routes.length, ...taken);
             if (!routes.length)
               routes.push({
                 predicate: [],

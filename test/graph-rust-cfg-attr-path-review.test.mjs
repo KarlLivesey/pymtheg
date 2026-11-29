@@ -355,3 +355,44 @@ test("C-57 review item 1: a store whose Rust files were parsed by an earlier mod
     assert.notEqual(call?.resolution, "resolved", JSON.stringify(call));
   });
 });
+
+// embassy-nrf's `usb` shape: `not(x)` names the ordinary file, under an
+// outer `#[cfg]`. The ordinary file's own default route is taken by no
+// build, so it is no place of the file, and the file's locals resolve.
+test("C-57: a default route no build takes is no place (locals in usb/mod.rs resolve)", async () => {
+  await scratch(async (dir) => {
+    const project = join(dir, "p");
+    await write(project, {
+      "Cargo.toml": CARGO,
+      "src/lib.rs":
+        "#[macro_use]\nmod fmt;\n" +
+        cfg(`any(${third}, ${fast})`) +
+        attr(fast, "usb/usbhs.rs") +
+        attr(`not(${fast})`, "usb/mod.rs") +
+        "pub mod usb;\n",
+      "src/fmt.rs": "macro_rules! debug {\n    ($($x:tt)*) => {};\n}\n",
+      "src/usb/mod.rs":
+        "pub mod vbus_detect;\nuse self::vbus_detect::Vbus;\npub struct Bus { pub v: Vbus }\nimpl Bus {\n" +
+        "    pub fn set(&mut self, n: u32, enabled: bool) -> u32 {\n" +
+        "        let i = n;\n        let mask = 1 << i;\n" +
+        '        debug!("set {}", enabled);\n        let mut was = false;\n' +
+        "        let mut f = |w: u32| { was = (w & mask) != 0; if enabled { w | mask } else { w } };\n" +
+        "        f(i)\n    }\n}\n",
+      "src/usb/usbhs.rs":
+        "pub mod vbus_detect;\npub fn f(n: u32) -> u32 { n }\n",
+      "src/usb/vbus_detect.rs": "pub struct Vbus;\n",
+    });
+    const store = new SqliteGraphStore(join(dir, "g.sqlite"), "c57r");
+    try {
+      await indexProject(project, new LanguageRegistry([rust]), store);
+      const locals = store
+        .linksForFile("src/usb/mod.rs")
+        .filter((l) => l.kind === "values");
+      assert.ok(locals.length >= 3, JSON.stringify(locals));
+      for (const l of locals)
+        assert.equal(l.resolution, "resolved", JSON.stringify(l));
+    } finally {
+      store.close();
+    }
+  });
+});
