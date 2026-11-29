@@ -1033,10 +1033,11 @@ on whether the implements pass ran first. A lookup may follow 16 type hops
 from the link that asks: steps into another declaration, not the parts of
 one written expression. A lookup met again on its own route is a cycle and
 ends at once. Range variables over a project-written `iter.Seq` or
-`iter.Seq2`, including an explicit conversion, have unknown types. A
-standard-library call result or container element typed as a type
-parameter, including one behind a pointer, also has an unknown type in
-source-only resolution. These receivers can retain checkout candidates.
+`iter.Seq2`, including an explicit conversion, have unknown types. The
+same applies to standard-library iterators whose type arguments depend on
+parameters, such as `maps.Values`. A call result, field or container
+element typed as a type parameter can also retain checkout candidates,
+including behind a pointer. Concrete library iterator elements stay external.
 [C-67](changes/C-67.md)
 
 Rust can reuse the stored link decisions outside the edited files. A comment,

@@ -1257,8 +1257,7 @@ class GoResolver {
     const base = this.denote(staticDesc(desc.x), link.file, 0);
     let type: TypeValue | undefined;
     if (base.e === "value") type = base.type;
-    else if (base.e === "external")
-      type = { kind: "external", name: base.name };
+    else if (base.e === "external") type = externalValue(base);
     else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
       type = this.sameType(
         base.syms.map((symbol) => this.valueType(symbol, 1)),
@@ -2158,23 +2157,17 @@ class GoResolver {
         // A defined type over a container literal (`type R map[string][]T`).
         if (container.kind === "project")
           container = this.underlyingContainer(container.syms, depth + 1);
-        // Ranging over a function iterator written in project source
-        // (`iter.Seq[V]`, `iter.Seq2[K, V]`) yields its type arguments, which
-        // are not recorded: they may be project types, so the value's type is
-        // unknown, not external (C-67: before, such routes were cut short by
-        // the depth limit first). A standard-library function's iterator
-        // yields standard-library values: external, as before.
-        if (
-          container.kind === "external" &&
-          container.written &&
-          container.std?.k === "named" &&
-          container.std.pkg === "iter"
-        )
-          return { e: "value", type: UNKNOWN };
         if (container.kind === "external") {
-          // A standard-library slice, array, map or channel (C-17): its
-          // element or key; anything else keeps no standard-library type.
           const { std, ...rest } = container;
+          // A project-written iterator or one returned with parameter-dependent
+          // arguments may yield checkout values. Concrete library iterators
+          // keep their external range variables.
+          if (
+            std?.k === "named" &&
+            std.pkg === "iter" &&
+            (container.written || std.parametric)
+          )
+            return { e: "value", type: UNKNOWN };
           const item = std && stdItem(std, desc.k === "key");
           if (stdProjectParameter(item)) return { e: "value", type: UNKNOWN };
           return { e: "value", type: item ? { ...rest, std: item } : rest };
@@ -2287,16 +2280,13 @@ class GoResolver {
         // A conversion writes the type in project source, as a declaration does.
         return { kind: "external", name, std: callee.std.type, written: true };
       }
-      const std =
-        callee.std?.t === "func" ? callee.std.results[desc.i] : undefined;
-      // The caller can instantiate a standard-library parameter with a
-      // checkout type. Its members can be checkout candidates.
-      if (stdProjectParameter(std)) return UNKNOWN;
-      return {
-        kind: "external",
+      const std = callee.std;
+      if (std?.t === "value" && std.type.k === "func")
+        return externalType(name, std.type.results[desc.i]);
+      return externalType(
         name,
-        ...(std && std.k !== "unknown" ? { std } : {}),
-      };
+        std?.t === "func" ? std.results[desc.i] : undefined,
+      );
     }
     if (callee.e === "unknown" && callee.cause)
       return { kind: "failed", cause: callee.cause };
@@ -2400,6 +2390,8 @@ class GoResolver {
           return result ? this.typeOf(result, symbol.file, depth + 1) : UNKNOWN;
         }),
       );
+    if (type.kind === "external" && type.std?.k === "func")
+      return externalType(`${type.name}()`, type.std.results[i]);
     return type.kind === "external" || type.kind === "failed" ? type : UNKNOWN;
   }
 
@@ -2425,13 +2417,14 @@ class GoResolver {
       if (found.cause.length) return { e: "unknown", cause: found.cause };
       return { e: "syms", syms: found.syms };
     }
-    if (base.e === "external")
+    if (base.e === "external") {
+      const std = base.std?.t === "value" ? base.std.type : undefined;
+      if (stdProjectParameter(std)) return NONE;
       return this.withStd(
         { e: "external", name: `${base.name}.${desc.n}` },
-        base.std?.t === "value"
-          ? this.stdSelect(base.std.type, desc.n, from)
-          : undefined,
+        std ? this.stdSelect(std, desc.n, from) : undefined,
       );
+    }
     if (base.e === "unknown") return base.cause ? base : NONE;
     // `q.X` with q neither local nor declared in the package: q can only be one of
     // this file's imports; not a project import, so it is external.
@@ -4538,8 +4531,7 @@ class GoResolver {
       if (base.e === "unknown" && base.cause) return failed(base.cause);
       let type: TypeValue | undefined;
       if (base.e === "value") type = base.type;
-      else if (base.e === "external")
-        type = { kind: "external", name: base.name };
+      else if (base.e === "external") type = externalValue(base);
       else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
         type = this.sameType(
           base.syms.map((symbol) => this.valueType(symbol, 1)),
@@ -5147,9 +5139,18 @@ function countsMatch(a: GraphSymbol, b: GraphSymbol): boolean {
 /** A reassigned local's static type comes from its declaration. */
 /** The value an external entity denotes, with its standard-library type. */
 function externalValue(entity: Extract<Entity, { e: "external" }>): TypeValue {
-  return entity.std?.t === "value" && entity.std.type.k !== "unknown"
-    ? { kind: "external", name: entity.name, std: entity.std.type }
-    : { kind: "external", name: entity.name };
+  return externalType(
+    entity.name,
+    entity.std?.t === "value" ? entity.std.type : undefined,
+  );
+}
+
+/** The library can return or hold a caller-supplied checkout type. */
+function externalType(name: string, std: StdType | undefined): TypeValue {
+  if (stdProjectParameter(std)) return UNKNOWN;
+  return std && std.k !== "unknown"
+    ? { kind: "external", name, std }
+    : { kind: "external", name };
 }
 
 /** A type argument may be a checkout type, including behind one pointer. */
