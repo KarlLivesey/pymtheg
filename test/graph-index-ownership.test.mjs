@@ -288,6 +288,8 @@ for (const language of Object.keys(LANGUAGES)) {
 // Sol review (C-62): the claim commits on its own, before the capture
 // check. Helpers: the meta rows as stored, a no-op commit by another
 // connection, and B, an index in another process, run concurrently.
+const recordOf = (root) =>
+  new Map(metaRows(root)).get("analysis-complete");
 const metaRows = (root) => {
   const db = new DatabaseSync(graphAt(root), { readOnly: true });
   try {
@@ -437,6 +439,7 @@ for (const language of Object.keys(LANGUAGES)) {
       const { base, root, write, read } = project(language);
       try {
         const rows = storeRows(graphAt(root));
+        const record = recordOf(root);
         const db = new DatabaseSync(graphAt(root));
         const tables = db
           .prepare(
@@ -476,8 +479,8 @@ for (const language of Object.keys(LANGUAGES)) {
             unblock.exec(`DROP TRIGGER c62_refuse_${table}_${event}`);
         unblock.close();
         assert.equal(
-          metaRows(root).some(([key]) => key === "analysis-complete"),
-          true,
+          recordOf(root),
+          record,
           "the failed write left the analysis record",
         );
         const next = cli(root);
@@ -502,18 +505,21 @@ for (const language of Object.keys(LANGUAGES)) {
       const { base, root, write, read } = project(language);
       try {
         const before = storeRows(graphAt(root));
+        // TypeScript has no incremental module, so it records none.
+        const record = recordOf(root);
+        assert.equal(record !== undefined, language !== "typescript", "the record");
         const original = read(L.exported);
         write(L.exported, L.removeExport(original));
         const A = await stopped(root, "command", "before-capture");
         const held = new Map(metaRows(root));
         assert.equal(held.has("command-complete"), false, "claim: no completion");
-        assert.equal(held.has("analysis-complete"), true, "claim: record kept");
+        assert.equal(recordOf(root), record, "claim: record kept");
         // A different edit, so A's capture no longer matches: refused.
         write(L.exported, L.edit(original));
         overtaken(await A.resume(), "A");
         const after = new Map(metaRows(root));
         assert.equal(after.has("index-run"), false, "the claim was released");
-        assert.equal(after.has("analysis-complete"), true, "record kept");
+        assert.equal(recordOf(root), record, "record kept");
         assert.deepEqual(graphTables(before, storeRows(graphAt(root))), []);
         const next = cli(root);
         assert.equal(next.sync.complete, true);
@@ -534,6 +540,7 @@ for (const language of Object.keys(LANGUAGES)) {
     async () => {
       const { base, root, write, read } = project(language);
       try {
+        assert.equal(recordOf(root) !== undefined, language !== "typescript");
         write(L.exported, L.edit(read(L.exported)));
         const A = await stopped(root, "command", "before-finish");
         await A.kill();
