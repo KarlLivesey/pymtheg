@@ -11,3 +11,11 @@ Main is eeda7a17. The Go pins are the 20 of `scripts/reindex/fetch.mjs`, at the 
 - `<pin>.seeded60.json`, `<pin>.seeded60.summary.json`: 60 seeded edits per pin through the MCP worker (`random-edits.mjs --mcp --more-go --gomod-meaning --no-edit-runs`, seeds 6721 restic and 6722 cli/cli). Each edit's run, and then a run with nothing edited, is compared with a cold index: all equal.
 - `one-file-edits.jsonl`: body edits of `scripts/reindex/cases.json` and their reverts through the worker (`scripts/resident/mcp-edits.mjs --edits body`), on main and this build. Each line gives CPU, wall time, the files resolved and written, and every count that differs between the builds.
 - `suite.txt`: the build, type check, format check, `npm test` and `npm run test:backend`.
+
+## Follow-up after the generic-result corrections
+
+- `review-followup-pins.jsonl` and `review-followup-links.jsonl` repeat the
+  same per-pin comparison for `819685dc` and `7016b606`, each merged into
+  `6b1339c2`. The `main` and `head` columns emitted by `pin-compare.mjs`
+  refer to those two builds, respectively. Every row retains its previous
+  target, candidates and library targets. Fourteen rows gain candidates.
