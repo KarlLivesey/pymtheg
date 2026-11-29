@@ -9,6 +9,13 @@
 //                     (contextInventory; the indexer's own report reads
 //                     counts, before an earlier checkpoint), so only the
 //                     checkpoint ahead of the completion write remains
+// With PYM_TEST_STOP_GO as well, the stop also waits, after the flag, until
+// that file exists: the test sends further signals first, so they land
+// while the command still runs.
+// In the main thread, with PYM_TEST_SAY_SIGNAL, the CLI's own SIGINT and
+// SIGTERM handlers say "signal handled N" on stderr after each signal they
+// took: Linux merges a standard signal that is still pending, so a test
+// sends the next only after the CLI took the one before (Opus review).
 // In the main thread, with PYM_TEST_INPLACE_GO, a link command's in-place
 // store read stops until that file exists (the test sends SIGINT first).
 import { existsSync } from "node:fs";
@@ -23,6 +30,11 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
     process.stderr.write(`stop point ${point}\n`);
     // [0] of the control memory is the cancel flag.
     while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0);
+    const go = process.env.PYM_TEST_STOP_GO;
+    if (go) {
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      while (!existsSync(go)) Atomics.wait(pause, 0, 0, 5);
+    }
   };
   if (point === "before-post") {
     const postMessage = parentPort.postMessage.bind(parentPort);
@@ -59,14 +71,40 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
 // its output (the empty write `src/cli/main.ts` makes in its `finally`, once
 // the command has finished), say so on stderr. The test signals, or closes
 // its reader, on that line, so the signal lands in the drain.
-if (isMainThread && process.env.PYM_TEST_SAY_DRAIN) {
-  // And when the CLI removes its signal handlers (after the drain), so a
-  // CLI that removes them without draining is seen at once.
-  const removeListener = process.removeListener.bind(process);
-  process.removeListener = (event, ...rest) => {
-    if (event === "SIGINT") process.stderr.write("handlers removed\n");
-    return removeListener(event, ...rest);
+const wrapped = new Map();
+if (isMainThread && process.env.PYM_TEST_SAY_SIGNAL) {
+  let handled = 0;
+  const on = process.on.bind(process);
+  process.on = (event, listener, ...rest) => {
+    if (
+      (event !== "SIGINT" && event !== "SIGTERM") ||
+      typeof listener !== "function"
+    )
+      return on(event, listener, ...rest);
+    let wrapper = wrapped.get(listener);
+    if (!wrapper) {
+      wrapper = (...args) => {
+        const result = listener(...args);
+        process.stderr.write(`signal handled ${++handled}\n`);
+        return result;
+      };
+      wrapped.set(listener, wrapper);
+    }
+    return on(event, wrapper, ...rest);
   };
+}
+{
+  const removeListener = process.removeListener.bind(process);
+  process.removeListener = (event, listener, ...rest) => {
+    // And, with PYM_TEST_SAY_DRAIN, when the CLI removes its signal
+    // handlers (after the drain), so a CLI that removes them without
+    // draining is seen at once.
+    if (isMainThread && process.env.PYM_TEST_SAY_DRAIN && event === "SIGINT")
+      process.stderr.write("handlers removed\n");
+    return removeListener(event, wrapped.get(listener) ?? listener, ...rest);
+  };
+}
+if (isMainThread && process.env.PYM_TEST_SAY_DRAIN) {
   const write = process.stdout.write.bind(process.stdout);
   let said = false;
   process.stdout.write = (chunk, ...rest) => {

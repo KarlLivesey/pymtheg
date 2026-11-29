@@ -1081,8 +1081,9 @@ for every command:
   exit code when the CLI handles at most one stop before draining
   completes. A second handled signal during draining exits 130. If two or
   more signals have already been handled when draining begins, the CLI
-  exits 130 at that point. Repeated standard signals can coalesce before
-  delivery. A second signal can
+  exits 130 at that point. Two identical signals sent at the same instant can
+  arrive as one (the system merges a pending signal); the second must
+  come after the first was taken. A second signal can
   cut the output short. A closed reader (EPIPE, a destroyed stream, or the
   stream closing) ends the drain for that stream quietly, and the
   command's exit code stands; any other write error (a full disk, an I/O
