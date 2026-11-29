@@ -20,11 +20,13 @@ export const STDLIB_TABLE = fileURLToPath(
 
 /** A type as the table records it. */
 export type StdType =
-  | { k: "named"; pkg: string; name: string }
+  | { k: "named"; pkg: string; name: string; parametric?: true }
+  | { k: "func"; results: StdType[] }
   | { k: "ptr"; e: StdType }
   | { k: "slice"; e: StdType }
   | { k: "map"; key: StdType; e: StdType }
   | { k: "chan"; e: StdType }
+  | { k: "parameter" }
   | { k: "unknown" };
 
 /** A field or method selectable on a named type, with its declaring owner. */
@@ -80,6 +82,18 @@ function parseType(text: string, at: number): [StdType, number] {
   switch (char) {
     case "?":
       return [UNKNOWN, at + 1];
+    case "!":
+      return [{ k: "parameter" }, at + 1];
+    case "(": {
+      const results: StdType[] = [];
+      let next = at + 1;
+      while (next < text.length && text[next] !== ")") {
+        const [result, end] = parseType(text, next);
+        results.push(result);
+        next = end;
+      }
+      return [{ k: "func", results }, Math.min(next + 1, text.length)];
+    }
     case "*":
     case "[":
     case "C": {
@@ -101,11 +115,17 @@ function parseType(text: string, at: number): [StdType, number] {
     default: {
       const end = text.indexOf(";", at);
       if (end < 0) return [UNKNOWN, text.length];
-      const full = text.slice(at, end);
+      const parametric = text[end - 1] === "!";
+      const full = text.slice(at, parametric ? end - 1 : end);
       const dot = full.lastIndexOf(".");
       return [
         dot > 0
-          ? { k: "named", pkg: full.slice(0, dot), name: full.slice(dot + 1) }
+          ? {
+              k: "named",
+              pkg: full.slice(0, dot),
+              name: full.slice(dot + 1),
+              ...(parametric ? { parametric: true } : {}),
+            }
           : UNKNOWN,
         end + 1,
       ];
