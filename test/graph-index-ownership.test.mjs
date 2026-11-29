@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import {
   discoverLanguages,
   indexProject,
@@ -132,10 +132,19 @@ function project(language) {
  * `how` "session", the child's first run (ungated) keeps the modules'
  * inputs; `prepare(warm)` then runs before the gated second run starts.
  */
+// Opus review: a child left stopped by a failing test is killed when the
+// test ends, so the file always exits.
+const live = new Set();
+afterEach(() => {
+  for (const run of live) run.kill("SIGKILL");
+  live.clear();
+});
 async function stopped(root, how, gate, prepare) {
   const run = fork(child, [root, how, gate], {
     stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
+  live.add(run);
+  run.once("exit", () => live.delete(run));
   let reply;
   let stop;
   const at = new Promise((done) => (stop = done));
@@ -526,6 +535,43 @@ for (const language of Object.keys(LANGUAGES)) {
     },
   );
 }
+
+// The manager's ruling: the capture check protects a completed store. A
+// first index whose capture no longer matches (a file edited during its
+// parse) writes its rows, as main did, and ends incomplete; the next index
+// re-analyses only the changed file. (A store with a completion refuses and
+// undoes: the undo cases above.)
+for (const language of Object.keys(LANGUAGES))
+  test(
+    `${language}: a first index edited during its parse writes its rows and ends incomplete; the next touches only the changed file`,
+    { skip: !proc && "needs /proc to see the child stopped" },
+    async () => {
+      const L = LANGUAGES[language];
+      const base = mkdtempSync(join(tmpdir(), `c62-cold-${language}-`));
+      const root = join(base, "tree");
+      try {
+        for (const [path, text] of Object.entries(L.files)) {
+          mkdirSync(dirname(join(root, path)), { recursive: true });
+          writeFileSync(join(root, path), text);
+        }
+        const A = await stopped(root, "command", "after-parse");
+        writeFileSync(
+          join(root, L.exported),
+          readFileSync(join(root, L.exported), "utf8") + "\n// edited\n",
+        );
+        const a = await A.resume();
+        assert.equal(a.error, undefined, JSON.stringify(a));
+        assert.equal(a.complete, false, "it ends incomplete");
+        assert.equal(cli(root, "status").sync.complete, false);
+        const next = cli(root);
+        assert.equal(next.sync.complete, true);
+        assert.equal(next.sync.report.indexed, 1, "only the changed file");
+        await settled(base, root, "after the next index");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
 
 // Something else commits after A's claim: no undo. A no-op commit by
 // another connection leaves the store reporting incomplete, which one more
