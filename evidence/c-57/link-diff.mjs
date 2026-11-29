@@ -95,7 +95,8 @@ for (const [id, x] of a) {
     // Each lost link by what it became, and whether main's one target is
     // still among this branch's candidates.
     const kept = !!x.target && y.candidates.includes(x.target);
-    const as = `${y.resolution}${kept ? " keeping main's target" : ""}`;
+    const why = JSON.parse(y.body).data?.uncertainty;
+    const as = `${y.resolution}${kept ? " keeping main's target" : ""}${why ? ` (${why})` : ""}`;
     (counts.lostAs ??= {})[as] = (counts.lostAs[as] ?? 0) + 1;
     const list = ((examples.lostAs ??= {})[as] ??= []);
     if (list.length < 10)
