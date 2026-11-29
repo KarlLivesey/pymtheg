@@ -1,0 +1,1 @@
+{"pin":"cli","steps":60,"equal":60,"noEditRuns":60,"noEditEqual":60,"implementsReused":0,"implementsChecked":0,"implementsMade":0,"kinds":["signature","file-add","body","interface","break","embed","gomod-module","add-export","gomod-require","build","file-delete","move","comment","dot"]}

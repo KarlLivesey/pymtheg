@@ -67,7 +67,7 @@ func Use() int { return v4.M() }
 `;
 
 const files = {
-  "go.mod": "module example.com/m\n\ngo 1.23\n",
+  "go.mod": "module example.com/m\n\ngo 1.26\n",
   "m/m.go": sol("M", "int", "41").replace("PKG", "m") +
     "\ntype Other struct{}\n\nfunc (Other) M() int { return 0 }\n",
   "c/c.go": sol("Close", "error", "nil").replace("PKG", "c"),
@@ -86,6 +86,7 @@ type Cursor struct{ index int32 }
 
 func (c Cursor) Node() Node { return nil }
 func (c Cursor) Parent() Cursor { return c }
+func (c Cursor) P() Cursor { return c }
 func (c Cursor) UnparenEnclosing() Cursor { return c }
 func (c Cursor) Children() []Cursor { return nil }
 `,
@@ -129,6 +130,7 @@ func Chain(index *tindex.Index) {
 	for each := range index.Seq() {
 		_ = each.Node()
 	}
+	_ = curCall${".P()".repeat(18)}.Node()
 }
 `,
   // Cycles: a recursive alias (invalid Go, still parsed), mutually recursive
@@ -173,16 +175,31 @@ ${Array.from({ length: 20 }, (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i
 
 import (
 	"bytes"
+	"go/ast"
 	"maps"
+	"reflect"
 )
 
+// Two project types with the methods: a by-name guess would list both.
 type L struct{}
 
 func (L) Len() int { return 0 }
+func (L) Pos() int { return 0 }
 
-func Use(m map[*bytes.Buffer]int) {
+type L2 struct{}
+
+func (L2) Len() int { return 0 }
+func (L2) Pos() int { return 0 }
+
+func Use(m map[*bytes.Buffer]int, root ast.Node, x any) {
 	for k := range maps.Keys(m) {
 		_ = k.Len()
+	}
+	for n := range ast.Preorder(root) {
+		_ = n.Pos()
+	}
+	for _, f := range reflect.ValueOf(x).Fields() {
+		_ = f.Len()
 	}
 }
 `,
@@ -270,6 +287,7 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       );
     // A method returning its own type, any number of times.
     for (const name of [
+      `curCall${".P()".repeat(18)}.Node`,
       "curRhs.Parent().Node",
       "cur.UnparenEnclosing().Parent().UnparenEnclosing().Parent().Node",
       "child.Parent().Node",
@@ -284,10 +302,12 @@ test("a receiver typed through an alias, a field and inferred variables resolves
     const each = find("use/use.go", "each.Node");
     assert.deepEqual(each.map((c) => c.target), [null]);
     assert.ok(each[0].candidates.includes("insp/cursor.go:(Cursor).Node"));
-    assert.deepEqual(
-      find("stditer/stditer.go", "k.Len").map((c) => [c.target, c.candidates]),
-      [[null, []]],
-    );
+    for (const name of ["k.Len", "n.Pos", "f.Len"])
+      assert.deepEqual(
+        find("stditer/stditer.go", name).map((c) => [c.target, c.candidates]),
+        [[null, []]],
+        name,
+      );
     // Mutually recursive embeds: E1 promotes E2's method.
     assert.deepEqual(
       find("cyc/cyc.go", "e.Get").map((c) => c.target),
