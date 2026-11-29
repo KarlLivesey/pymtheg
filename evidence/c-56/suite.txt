@@ -21,3 +21,10 @@ tsc ok
 All matched files use Prettier code style!
 npm test: tests 3482, pass 3482, fail 0, cancelled 0
 npm run test:backend: tests 97, pass 97, fail 0
+
+On c14e227d (the review fix: link resolution forgets the implements pass's shared lookups; formatted):
+
+tsc ok
+All matched files use Prettier code style!
+npm test: tests 3487, pass 3487, fail 0, cancelled 0
+npm run test:backend: tests 97, pass 97, fail 0, cancelled 0, skipped 0
