@@ -4,7 +4,7 @@
  "partialCauses": 0,
  "analyzer": {
   "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
-  "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+  "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline, rustflags --cfg tokio_unstable",
   "documents": 230
  },
  "sourceOnly": {
@@ -23,29 +23,31 @@
  },
  "route": {
   "links": 90583,
-  "level2": 74650,
-  "level2NoneSeen": 44674,
+  "level2": 73474,
+  "level2NoneSeen": 45117,
   "assumed": 2491,
   "proven": 38182,
-  "toolchainDecided": 33977,
-  "toolchainSeen": 29976,
-  "toolchainCheckout": 11502,
-  "toolchainLibrary": 22475,
+  "toolchainDecided": 32801,
+  "toolchainSeen": 28357,
+  "toolchainCheckout": 10848,
+  "toolchainLibrary": 21953,
   "libraryModuleLinks": 0,
-  "level2Percent": 82.41,
-  "level2NoneSeenPercent": 49.32,
-  "withModuleLinksPercent": 82.41,
-  "toolchainDecidedPercent": 37.51
+  "level2Percent": 81.11,
+  "level2NoneSeenPercent": 49.81,
+  "withModuleLinksPercent": 81.11,
+  "toolchainDecidedPercent": 36.21
  },
  "decided": {
-  "definite:definite": 14425,
-  "library:offered": 32315,
-  "definite:unresolved": 11479,
-  "label:seen": 9508,
-  "label:none-seen": 1994,
+  "definite:definite": 14155,
+  "library:offered": 31535,
+  "definite:unresolved": 10825,
+  "label:seen": 8580,
+  "label:none-seen": 2268,
+  "withheld:opaque-expansion": 924,
   "withheld:import-namespaces": 24,
   "kept:source-only-differs": 5,
-  "definite:candidates": 23
+  "definite:candidates": 23,
+  "library:withheld:opaque-expansion": 780
  },
  "join": {
   "filter:import-names-module": 152,
@@ -66,9 +68,9 @@
   "filter:kind-incompatible": 2
  },
  "agreement": {
-  "confirmed": 14425,
+  "confirmed": 14155,
   "differs": 5,
-  "percent": 99.97
+  "percent": 99.96
  },
  "disagreements": [
   {
@@ -128,10 +130,10 @@
   }
  ],
  "library": {
-  "offered": 32315,
-  "applied": 22475,
+  "offered": 31535,
+  "applied": 21953,
   "agree": 730,
-  "unverified": 9110,
+  "unverified": 8852,
   "sourceOnlyCheckout": 0,
   "candidates": 0,
   "notApplied": 0
@@ -141,35 +143,35 @@
   "linksAfter": 90583,
   "lost": 0,
   "changedLevel2": 0,
-  "outcomes": 9869,
+  "outcomes": 11315,
   "outcomeDataDiffers": 0,
   "routeOffDiffers": 0
  },
  "design": {
-  "decided": 11502,
+  "decided": 10848,
   "path": {
-   "decided": 6634,
-   "kept": 3177
+   "decided": 6179,
+   "kept": 3042
   },
   "receiver": {
-   "decided": 4868,
-   "keptNames": 4443,
-   "keptTraceable": 3085
+   "decided": 4669,
+   "keptNames": 4265,
+   "keptTraceable": 2922
   }
  },
  "analyzerRun": {
-  "wallS": 125.2,
-  "cpuS": 1088.6,
+  "wallS": 132.5,
+  "cpuS": 1126.4,
   "peakMiB": 2452
  },
  "index": {
   "sourceOnly": {
-   "wallS": 87.5,
-   "cpuS": 113.8
+   "wallS": 96.3,
+   "cpuS": 121.1
   },
   "route": {
-   "wallS": 357.9,
-   "cpuS": 137
+   "wallS": 351.7,
+   "cpuS": 143.7
   }
  },
  "errors": {
@@ -179,8 +181,8 @@
  "funnel": {
   "open": 49651,
   "buckets": {
-   "credited": 11502,
-   "credited: library": 22475,
+   "credited": 10848,
+   "credited: library": 21953,
    "gate: trait-method declaration": 1558,
    "no answer: no-name-site": 220,
    "gate: kind/namespace": 51,
@@ -191,6 +193,8 @@
    "gate: known error classes": 40,
    "gate: an import of a name bound in several namespaces": 24,
    "no answer: no-occurrence-at-site": 843,
+   "gate (library answer): opaque-expansion": 522,
+   "other: withheld:opaque-expansion": 654,
    "no answer: file-not-indexed": 3294
   },
   "libraryPassingCfg": 688,
