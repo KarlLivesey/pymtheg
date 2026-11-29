@@ -1762,3 +1762,307 @@ test("review 4: an object re-exported through a barrel never escapes while its i
   );
   assert.equal(passed["state.h.run();"], "unresolved:receiver-unverified");
 });
+
+/**
+ * C-41 review 4, the mutation pass: each rule of the escape check, with a
+ * call it must keep (`one.run`, a write through `any` elsewhere cannot reach
+ * the object) or deny (the object may escape, so that write may reach it).
+ */
+const ESCAPES = (() => {
+  const head = [
+    "const one = { run() {} };",
+    "const two = { run() {} };",
+    "declare const loose: any;",
+    "function keep(x: unknown) { void x; }",
+    "loose.h = two;",
+    'loose["h"] = two;',
+  ].join("\n");
+  const module = (body) => `${head}\n${body}\nexport {};\n`;
+  const kept = "src/use.ts#one.run";
+  return [
+    // A literal stored as a member of a contained object.
+    [
+      "nested, contained",
+      {
+        "src/use.ts": module(
+          "const outer = { inner: { h: one }, other: {} };\nouter.inner.h.run();",
+        ),
+      },
+      kept,
+    ],
+    [
+      "nested, inner passed on",
+      {
+        "src/use.ts": module(
+          "const outer = { inner: { h: one } };\nkeep(outer.inner);\nouter.inner.h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "nested, outer spread",
+      {
+        "src/use.ts": module(
+          "const outer = { inner: { h: one } };\nconst copy = { ...outer };\nvoid copy;\nouter.inner.h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "nested, inner destructured",
+      {
+        "src/use.ts": module(
+          "const outer = { inner: { h: one } };\nconst { inner } = outer;\nkeep(inner);\nouter.inner.h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "nested, a computed read passed on",
+      {
+        "src/use.ts": module(
+          'declare const k: string;\nconst outer = { inner: { h: one } };\nkeep(outer[k as "inner"]);\nouter.inner.h.run();',
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "nested, another member passed on",
+      {
+        "src/use.ts": module(
+          'const outer = { inner: { h: one }, other: {} };\nkeep(outer.other);\nkeep(outer["other"]);\nouter.inner.h.run();',
+        ),
+      },
+      kept,
+    ],
+    [
+      "nested in an expando, contained",
+      {
+        "src/use.ts": module(
+          "function f() {}\nf.inner = { h: one };\nf.inner.h.run();",
+        ),
+      },
+      kept,
+    ],
+    [
+      "nested in an expando, function passed on",
+      {
+        "src/use.ts": module(
+          "function f() {}\nf.inner = { h: one };\nkeep(f);\nf.inner.h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    // Names the escape check cannot follow.
+    [
+      "a script's global",
+      {
+        "src/a.ts":
+          "const one = { run() {} };\nconst two = { run() {} };\nconst state = { h: one };\nstate.h.run();\n",
+        "src/b.ts":
+          "declare const loose: any;\nloose.h = two;\nfunction keep(x: unknown) { void x; }\nkeep(state);\n",
+      },
+      "unresolved",
+      "src/a.ts",
+    ],
+    [
+      "a default-exported class",
+      {
+        "src/use.ts": `${head}\nexport default class S { h = one; }\nconst s = new S();\ns.h.run();\n`,
+      },
+      "unresolved",
+    ],
+    // Exports, imports and re-exports.
+    [
+      "exported under another name, passed on by an importer",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nconst state = { h: one };\nexport { state as s };\n",
+        "src/use.ts": 'import { s } from "./state";\ns.h.run();\n',
+        "src/other.ts":
+          'import { s, two } from "./state";\ndeclare const loose: any;\nloose.h = two;\nexport const copy = [s];\n',
+      },
+      "unresolved",
+    ],
+    [
+      "exported under another name, only reached into",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nconst state = { h: one };\nexport { state as s };\n",
+        "src/use.ts": 'import { s } from "./state";\ns.h.run();\n',
+        "src/other.ts":
+          'import { s, two } from "./state";\ndeclare const loose: any;\nloose.h = two;\nexport function f() { s.h.run(); }\n',
+      },
+      "src/state.ts#one.run",
+    ],
+    [
+      "re-exported from an importing file's own binding",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+        "src/use.ts": 'import { state } from "./state";\nstate.h.run();\n',
+        "src/other.ts":
+          'import { state, two } from "./state";\ndeclare const loose: any;\nloose.h = two;\nexport { state };\n',
+      },
+      "unresolved",
+    ],
+    [
+      "the default export",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nconst state = { h: one };\nstate.h.run();\nexport default state;\n",
+        "src/other.ts":
+          'import { two } from "./state";\ndeclare const loose: any;\nloose.h = two;\n',
+      },
+      "unresolved",
+      "src/state.ts",
+    ],
+    [
+      "through a namespace import, passed on",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+        "src/use.ts": 'import { state } from "./state";\nstate.h.run();\n',
+        "src/other.ts":
+          'import * as ns from "./state";\ndeclare const loose: any;\nloose.h = ns.two;\nexport const copy = [ns.state];\n',
+      },
+      "unresolved",
+    ],
+    [
+      "through `export * as`",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+        "src/barrel.ts": 'export * as ns from "./state";\n',
+        "src/use.ts":
+          'import { state, two } from "./state";\ndeclare const loose: any;\nloose.h = two;\nstate.h.run();\n',
+      },
+      "unresolved",
+    ],
+    [
+      "re-exported under another name, passed on",
+      {
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+        "src/barrel.ts": 'export { state as s2 } from "./state";\n',
+        "src/use.ts": 'import { state } from "./state";\nstate.h.run();\n',
+        "src/other.ts":
+          'import { s2 } from "./barrel";\nimport { two } from "./state";\ndeclare const loose: any;\nloose.h = two;\nexport const copy = [s2];\n',
+      },
+      "unresolved",
+    ],
+    // Classes.
+    [
+      "a class used in place, by instanceof and for a static",
+      {
+        "src/use.ts": module(
+          "class S { h = one; static n = 0; }\ndeclare const x: object;\nif (x instanceof S) void S.n;\nnew S().h.run();",
+        ),
+      },
+      kept,
+    ],
+    [
+      "a subclass's instance passed on",
+      {
+        "src/use.ts": module(
+          "class S { h = one; }\nclass T extends S {}\nkeep(new T());\nnew S().h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "a class passed as a value",
+      {
+        "src/use.ts": module(
+          "class S { h = one; }\nkeep(S);\nnew S().h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    // Names and values reached through an import, an export or an expando.
+    [
+      "an imported choice",
+      {
+        "src/a.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\ndeclare const pick: boolean;\nexport const chosen = pick ? one : two;\n",
+        "src/use.ts": 'import { chosen } from "./a";\nchosen.run();\n',
+      },
+      "set",
+    ],
+    [
+      "an imported choice as a shorthand member",
+      {
+        "src/a.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\ndeclare const pick: boolean;\nexport const chosen = pick ? one : two;\n",
+        "src/use.ts":
+          'import { chosen } from "./a";\nconst state = { chosen };\nstate.chosen.run();\n',
+      },
+      "set",
+    ],
+    [
+      "a default-exported choice",
+      {
+        "src/a.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\ndeclare const pick: boolean;\nexport default pick ? one : two;\n",
+        "src/use.ts": 'import chosen from "./a";\nchosen.run();\n',
+      },
+      "set",
+    ],
+    [
+      "a CommonJS export of a choice",
+      {
+        "tsconfig.json":
+          '{"compilerOptions":{"allowJs":true,"checkJs":true,"strict":true},"include":["src"]}',
+        "src/a.js":
+          "const one = { run() {} };\nconst two = { run() {} };\nexports.chosen = Math.random() > 0.5 ? one : two;\n",
+        "src/use.js": 'const a = require("./a");\na.chosen.run();\n',
+      },
+      "set",
+      "src/use.js",
+    ],
+    [
+      "an expando whose function is passed on",
+      {
+        "src/use.ts": module(
+          "function f() {}\nf.x = one;\nkeep(f);\nloose.x = two;\nf.x.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "a write through a type-parameter receiver",
+      {
+        "src/use.ts": module(
+          "const state = { h: one };\nfunction setH<T extends { h: unknown }>(x: T) { x.h = two; }\nsetH(state);\nstate.h.run();",
+        ),
+      },
+      "unresolved",
+    ],
+    [
+      "a class implementing an interface",
+      {
+        "src/use.ts": module(
+          "interface I { h: typeof one }\nclass S implements I { h = one; }\nconst s = new S();\ns.h.run();",
+        ),
+      },
+      kept,
+    ],
+  ];
+})();
+
+test("review 4: the escape check, rule by rule", async () => {
+  const got = {};
+  const want = {};
+  for (const [name, files, head, file = "src/use.ts"] of ESCAPES) {
+    const links = await outcomes(files, file, true);
+    const run = Object.entries(links).filter(([key]) => /@.*\brun$/.test(key));
+    const outcome = run.length === 1 ? run[0][1] : run;
+    got[name] = Array.isArray(outcome)
+      ? "set"
+      : typeof outcome === "string" && !outcome.startsWith("src/")
+        ? "unresolved"
+        : outcome;
+    want[name] = head;
+  }
+  assert.deepEqual(got, want);
+});
