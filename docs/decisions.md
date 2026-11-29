@@ -3718,10 +3718,18 @@ in each; the session's bound is eight values per module (was four). A different
 key returns nothing and the decisions are made again; a value naming an id
 the build does not have is not used. Under the test suite, and with
 `PYMTHEG_CHECK_KEPT=1`, a reused value is made again and must be
-identical, or the run fails. **Why:** the implements pass weighs about
+identical, or the run fails. Link resolution forgets the lookups the
+pass shared (review: a reuse skips the pass, and links near the depth limit
+resolved differently from a cold index, which had read the pass's warmed
+lookups); each file warms only its own, so the store is the same whether
+the pass ran or not. On the 20 Go pins no stored link changes against main.
+**Why:** the implements pass weighs about
 0.65 s per build on a cli/cli body edit, and a body edit that changes no
 declaration cannot change its decisions. **Rules out:** a key of file
 surfaces alone (review: it missed a function under another build
 constraint, a function and an alias swapping order, a failed file moving,
-and the resolver mode). **Unchanged:** without a session, and on every key
-miss, the pass runs as before. See [C-56](changes/C-56.md).
+and the resolver mode); running the pass anyway or replaying its lookups;
+answering each memoised lookup from a fresh depth budget (it changed 91
+stored links on the pins, 20 losing their candidates). **Unchanged:**
+without a session, and on every key miss, the pass runs as before. See
+[C-56](changes/C-56.md).
