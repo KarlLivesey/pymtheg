@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: MIT
+// C-67: a Go lookup's answer is a function of the snapshot and the query. It
+// does not depend on what was looked up before: the store is the same with
+// links resolved in reverse, with the implements pass's lookups forgotten,
+// and after a one-file (scoped) run. The hop budget counts steps into
+// declarations, so a receiver whose type is known through aliases, fields
+// and inferred package variables resolves to its one method; cycles end as
+// cycles.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import {
+  discoverLanguages,
+  indexProject,
+  SqliteGraphStore,
+} from "../dist/graph/index.js";
+import { lookupProbe } from "../dist/graph/languages/go/resolve.js";
+import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+
+// Sol's fixture (C-56 review): one compatibility alias, an embedded field
+// and inferred package variables.
+const sol = (method, result, value) => `package PKG
+
+type Base struct{}
+
+func (Base) ${method}() ${result} { return ${value} }
+
+type Legacy = Base
+type Compatibility struct{ Legacy }
+type Registry struct{ Current Legacy }
+
+var defaults = Registry{}
+var cached = defaults.Current
+var active = cached
+var selected = active
+
+func Use() ${result} { return selected.${method}() }
+`;
+
+// More than CANDIDATE_LIMIT other Close methods: an unknown receiver's
+// by-name walk would overflow (restic has 37).
+const closers = Array.from(
+  { length: 24 },
+  (_, i) => `type C${i} struct{}\n\nfunc (C${i}) Close() error { return nil }\n`,
+).join("\n");
+
+const copies = (pkg, compatibility) => `package ${pkg}
+
+type Base struct{}
+
+func (Base) M() int { return 41 }
+${compatibility ? "\ntype Compatibility struct{ Base }\n" : ""}
+var v0 = Base{}
+var v1 = v0
+var v2 = v1
+var v3 = v2
+var v4 = v3
+
+type Other struct{}
+
+func (Other) M() int { return 0 }
+
+func Use() int { return v4.M() }
+`;
+
+const files = {
+  "go.mod": "module example.com/m\n\ngo 1.23\n",
+  "m/m.go": sol("M", "int", "41").replace("PKG", "m") +
+    "\ntype Other struct{}\n\nfunc (Other) M() int { return 0 }\n",
+  "c/c.go": sol("Close", "error", "nil").replace("PKG", "c"),
+  "c/closers.go": `package c\n\n${closers}`,
+  // The Opus review's reproducer: five package-level copies of a value;
+  // main resolved `v4.M()` only because `Compatibility` warmed a lookup.
+  "v/v.go": copies("v", true),
+  "w/w.go": copies("w", false),
+  // golang/tools' inspector.Cursor: methods returning the type itself, and
+  // an unrelated Cursor with the same method name (astutil).
+  "insp/cursor.go": `package insp
+
+type Node interface{ Pos() int }
+
+type Cursor struct{ index int32 }
+
+func (c Cursor) Node() Node { return nil }
+func (c Cursor) Parent() Cursor { return c }
+func (c Cursor) UnparenEnclosing() Cursor { return c }
+func (c Cursor) Children() []Cursor { return nil }
+`,
+  "astutil/rewrite.go": `package astutil
+
+type Cursor struct{}
+
+func (c *Cursor) Node() int { return 0 }
+`,
+  "tindex/tindex.go": `package tindex
+
+import "example.com/m/insp"
+
+type Index struct{}
+
+func (ix *Index) Call() insp.Cursor { return insp.Cursor{} }
+func (ix *Index) Calls() []insp.Cursor { return nil }
+`,
+  "use/use.go": `package use
+
+import "example.com/m/tindex"
+
+func Chain(index *tindex.Index) {
+	curCall := index.Call()
+	curOperand := curCall.UnparenEnclosing()
+	curAssert := curOperand.Parent()
+	curRhs := curAssert.UnparenEnclosing()
+	_ = curRhs.Parent().Node()
+	for _, cur := range index.Calls() {
+		_ = cur.UnparenEnclosing().Parent().UnparenEnclosing().Parent().Node()
+	}
+	for _, child := range curRhs.Children() {
+		_ = child.Parent().Node()
+	}
+}
+`,
+  // Cycles: a recursive alias (invalid Go, still parsed), mutually recursive
+  // embeds through pointers (valid), and a defined type over itself.
+  "cyc/cyc.go": `package cyc
+
+type R1 = R2
+type R2 = R1
+
+type E1 struct{ *E2 }
+type E2 struct {
+	*E1
+	n int
+}
+
+func (E2) Get() int { return 0 }
+
+type Self Self
+
+func Use(r R1, e E1, s Self) {
+	r.M()
+	_ = e.Get()
+	s.M()
+}
+`,
+  // The C-56 review's chains, longer than any real code writes.
+  "chain/chain.go": `package chain
+
+type I interface{ Done() }
+
+type Impl struct{}
+
+func (Impl) Done() {}
+
+${Array.from({ length: 13 }, (_, i) => `type D${i} ${i === 12 ? "I" : `D${i + 1}`}`).join("\n")}
+
+func Use(x D0) { x.Done() }
+`,
+};
+
+function tree() {
+  const base = mkdtempSync(join(tmpdir(), "go-pure-"));
+  const root = join(base, "tree");
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  for (const [path, text] of Object.entries(files)) write(path, text);
+  return { base, root, write };
+}
+
+const index = async (root, path, projectId) => {
+  const store = new SqliteGraphStore(path, projectId);
+  try {
+    await indexProject(root, await discoverLanguages(), store);
+    return store.projectId;
+  } finally {
+    store.close();
+  }
+};
+
+function calls(path) {
+  const store = new SqliteGraphStore(path);
+  try {
+    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
+    const name = (id) => {
+      const symbol = symbols.get(id);
+      return symbol ? `${symbol.file}:${symbol.identity}` : id;
+    };
+    return store
+      .links()
+      .filter((link) => link.module === "go" && link.kind === "calls")
+      .map((link) => ({
+        file: link.file,
+        name: link.targetName,
+        target: link.targetId ? name(link.targetId) : null,
+        candidates: link.candidates.map((c) => name(c.id)).sort(),
+      }));
+  } finally {
+    store.close();
+  }
+}
+
+test("a receiver typed through an alias, a field and inferred variables resolves to its one method; cycles end", async () => {
+  const { base, root } = tree();
+  try {
+    const path = join(base, "graph.sqlite");
+    await index(root, path);
+    const all = calls(path);
+    const find = (file, name) => all.filter((c) => c.file === file && c.name === name);
+    assert.deepEqual(
+      find("m/m.go", "selected.M").map((c) => c.target),
+      ["m/m.go:(Base).M"],
+    );
+    assert.deepEqual(
+      find("c/c.go", "selected.Close").map((c) => c.target),
+      ["c/c.go:(Base).Close"],
+    );
+    // With and without `Compatibility`.
+    for (const file of ["v/v.go", "w/w.go"])
+      assert.deepEqual(
+        find(file, "v4.M").map((c) => c.target),
+        [`${file}:(Base).M`],
+        file,
+      );
+    // A method returning its own type, any number of times.
+    for (const name of [
+      "curRhs.Parent().Node",
+      "cur.UnparenEnclosing().Parent().UnparenEnclosing().Parent().Node",
+      "child.Parent().Node",
+    ])
+      assert.deepEqual(
+        find("use/use.go", name).map((c) => c.target),
+        ["insp/cursor.go:(Cursor).Node"],
+        name,
+      );
+    // Mutually recursive embeds: E1 promotes E2's method.
+    assert.deepEqual(
+      find("cyc/cyc.go", "e.Get").map((c) => c.target),
+      ["cyc/cyc.go:(E2).Get"],
+    );
+    // A recursive alias or defined type: its type is unknown, so the call
+    // is unresolved (an unknown receiver's by-name candidates, if any).
+    for (const name of ["r.M", "s.M"])
+      assert.deepEqual(
+        find("cyc/cyc.go", name).map((c) => c.target),
+        [null],
+        name,
+      );
+    // Thirteen defined types ending in an interface: the dispatch set.
+    assert.ok(
+      find("chain/chain.go", "x.Done")[0]?.candidates.includes(
+        "chain/chain.go:(Impl).Done",
+      ),
+    );
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("the store is the same with links resolved in reverse, with the implements pass's lookups forgotten, and after one-file runs", async () => {
+  const { base, root, write } = tree();
+  try {
+    const cold = join(base, "cold.sqlite");
+    const projectId = await index(root, cold);
+    for (const [seam, label] of [
+      [{ reverse: true }, "reverse"],
+      [{ forget: true }, "forget"],
+      [{ reverse: true, forget: true }, "both"],
+    ]) {
+      Object.assign(lookupProbe, seam);
+      try {
+        const path = join(base, `${label}.sqlite`);
+        await index(root, path, projectId);
+        assert.deepEqual(compareRows(storeRows(path), storeRows(cold)), [], label);
+      } finally {
+        for (const key of Object.keys(lookupProbe)) delete lookupProbe[key];
+      }
+    }
+    // One file at a time: each Go file edited (a comment) is resolved alone,
+    // the others kept; then it is put back.
+    const store = join(base, "store.sqlite");
+    await index(root, store, projectId);
+    for (const [file, text] of Object.entries(files)) {
+      if (!file.endsWith(".go")) continue;
+      for (const [step, body] of [
+        ["edited", `${text}\n// edited\n`],
+        ["restored", text],
+      ]) {
+        write(file, body);
+        await index(root, store, projectId);
+        const fresh = join(base, `cold-${file.replace(/\W/g, "_")}-${step}.sqlite`);
+        await index(root, fresh, projectId);
+        assert.deepEqual(
+          compareRows(storeRows(store), storeRows(fresh)),
+          [],
+          `${file} ${step}`,
+        );
+      }
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
