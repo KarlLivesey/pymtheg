@@ -1233,7 +1233,8 @@ class GoResolver {
    */
   private toolchainLibrary(link: GraphLink): LibraryTarget | undefined {
     const data = link.data as
-      { tc?: ToolchainFact; builtinName?: boolean } | undefined;
+      | { tc?: ToolchainFact; builtinName?: boolean }
+      | undefined;
     const fact = data?.tc;
     if (!fact) return undefined;
     // A method of the predeclared `error` interface (C-17): its owner.
@@ -2878,11 +2879,13 @@ class GoResolver {
             }
             // An external type cannot declare a project package's unexported name;
             // an unresolvable one could be anything.
-            if (!(
-              item.value.kind === "external" &&
-              !item.value.shadowable &&
-              skipExternal
-            ))
+            if (
+              !(
+                item.value.kind === "external" &&
+                !item.value.shadowable &&
+                skipExternal
+              )
+            )
               externalAt ??= depth + 1;
             continue;
           }
@@ -3048,11 +3051,13 @@ class GoResolver {
       );
       for (const item of this.embedded(iface)) {
         if (item.value.kind !== "project") {
-          if (!(
-            item.value.kind === "external" &&
-            !item.value.shadowable &&
-            skipExternal
-          ))
+          if (
+            !(
+              item.value.kind === "external" &&
+              !item.value.shadowable &&
+              skipExternal
+            )
+          )
             unknown = true;
           continue;
         }
@@ -3503,7 +3508,8 @@ class GoResolver {
       .filter((file) => file.module === this.moduleId)
       .map((file) => {
         const data = file.result.data as
-          { go?: FileFact; toolchain?: unknown } | undefined;
+          | { go?: FileFact; toolchain?: unknown }
+          | undefined;
         const fact = data?.go;
         const symbols = [...(byFile.get(file.path) ?? [])].sort(place);
         const position = new Map(
@@ -3539,7 +3545,8 @@ class GoResolver {
           ]),
           embeds.map((link, index) => {
             const embed = link.data as
-              { t?: unknown; pointer?: boolean } | undefined;
+              | { t?: unknown; pointer?: boolean }
+              | undefined;
             return [
               position.get(link.sourceKey ?? "") ?? null,
               link.targetName,
@@ -3789,7 +3796,8 @@ class GoResolver {
   private symbolsByFile?: Map<string, GraphSymbol[]>;
   /** The graph symbol declared at a toolchain position (name inside its range). */
   private symbolAt([file, offset, name]: [string, number, string]):
-    GraphSymbol | undefined {
+    | GraphSymbol
+    | undefined {
     if (!this.symbolsByFile) {
       this.symbolsByFile = new Map();
       for (const symbol of this.symbolsById.values())
