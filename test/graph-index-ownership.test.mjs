@@ -599,6 +599,51 @@ for (const language of Object.keys(LANGUAGES)) {
     },
   );
 
+  // Sol review of 6495244b: a finished run held before its publication; a
+  // run with no edit (it claims nothing) verifies A's rows and publishes.
+  // A's late publication leaves that completion and marks nothing: the
+  // store stays complete, and the next index indexes nothing. A real
+  // foreign graph write after it (here a raw one) removes the completion
+  // (the invalidation trigger), and A then marks the store interleaved.
+  for (const foreign of [false, true])
+    test(
+      `${language}: a finished run's late publication ${foreign ? "after a foreign graph write marks interleaved" : "leaves a completion published at its generation by a run that verified its rows"}`,
+      { skip: !proc && "needs /proc to see the child stopped" },
+      async () => {
+        const { base, root, write, read } = project(language);
+        try {
+          write(L.exported, L.edit(read(L.exported)));
+          const A = await stopped(root, "command", "before-publish");
+          const b = cli(root);
+          assert.equal(b.sync.complete, true, "B");
+          assert.equal(b.sync.report.indexed, 0, "B indexes nothing");
+          if (foreign) {
+            const db = new DatabaseSync(graphAt(root));
+            db.exec(
+              "UPDATE graph_files SET path=path WHERE rowid=(SELECT min(rowid) FROM graph_files)",
+            );
+            db.close();
+          }
+          await A.resume();
+          const meta = new Map(metaRows(root));
+          if (foreign) {
+            assert.equal(meta.get("index-run"), "interleaved", "marked");
+            assert.equal(cli(root).sync.complete, true);
+          } else {
+            assert.equal(meta.has("index-run"), false, "no mark");
+            assert.equal(meta.has("command-complete"), true, "B's stays");
+            assert.equal(cli(root, "status").sync.complete, true, "status");
+            const next = cli(root);
+            assert.equal(next.sync.complete, true);
+            assert.equal(next.sync.report.indexed, 0, "nothing rebuilt");
+          }
+          await settled(base, root, "after A");
+        } finally {
+          rmSync(base, { recursive: true, force: true });
+        }
+      },
+    );
+
   // Finding 2 (R4): a project with no source files; a claim, a takeover
   // that publishes with zero files, a later refused claim. No marker of an
   // abandoned run survives, and one more index completes on the tree.
