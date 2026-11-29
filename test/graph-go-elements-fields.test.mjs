@@ -558,8 +558,9 @@ test("a field-less struct{} is not a symbol", async () => {
 test("an answer cut short by the depth limit is not cached for shallower routes to the same type", async () => {
   // A long chain of defined container types is first reached from p/a.go at
   // the depth limit; the same types, reached later through fields declared
-  // beside them, are shallow enough to resolve and must.
-  const n = 14;
+  // beside them, are shallow enough to resolve and must. (C-67: the limit
+  // counts type hops, so the chain is longer than the 16 hops allowed.)
+  const n = 20;
   const chain = Array.from({ length: n }, (_, i) =>
     i + 1 < n ? `type A${i} A${i + 1}` : `type A${i} []T`,
   );
@@ -581,7 +582,7 @@ test("an answer cut short by the depth limit is not cached for shallower routes 
   });
   // Beyond the limit: no target (never a guess).
   assert.equal(at(links, "p/a.go", "x[0].F").target, null);
-  for (let i = 4; i < n; i++)
+  for (let i = 10; i < n; i++)
     assert.equal(
       at(links, "p/z.go", `h.a${i}[0].F`).target,
       "p/types.go:field:T.F",

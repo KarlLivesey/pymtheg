@@ -1815,6 +1815,14 @@ Every other decision ignores `std`, so no checkout target, candidate set or
 reason changes. The toolchain helper names standard-library interface
 methods' owners and `error.Error` too, so both routes can be compared.
 
+Go module 34 (C-67) distinguishes standard-library type parameters in the
+shipped table. The table records when a named type's arguments use a
+parameter and keeps the result types of functions with parameter-dependent
+results. Source-only resolution treats a call result, field or container
+element typed as a parameter, including behind one pointer, as unknown.
+Range variables from parameter-dependent library iterators and from
+project-written `iter.Seq` or `iter.Seq2` can retain checkout candidates.
+
 Module 30 recognizes captured Cargo directory source replacements as checkout
 dependencies, limits patch uncertainty to affected package edges, and protects
 explicit module imports with a proven namespace from opaque items in that same

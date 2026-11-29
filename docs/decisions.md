@@ -3750,3 +3750,26 @@ declaration by its stored id. Under the test suite the decisions cross
 JSON before use. **Why:** C-56 can keep a value, not caches that close over
 a resolver. **Unchanged:** every decision, link, note and stored row.
 See [C-56b](changes/C-56b.md).
+
+### Go lookup answers do not depend on what was looked up before (C-67)
+
+**Decided (C-67):** Go's lookup budget counts type hops from the link that
+asks, 16 for every link: steps into another declaration, not the parts of
+one written expression. A cached type lookup, value type and type
+structure is kept with the hops below it and reused only where they fit
+the budget left; a lookup met again on its own route is a cycle, ends at
+once without spending a hop, and keeps nothing on that route. A
+project-written `iter.Seq` or `iter.Seq2`, including a conversion, has
+unknown range types. Iterator types and returned functions from the
+standard library can depend on type parameters. Their parameter-dependent
+results, and fields and elements typed as parameters, can retain checkout
+candidates. **Why:** a cached answer computed shallow was reused
+deeper, so links depended on lookup order and on whether the implements
+pass had run (C-56's reviews), and the old 12-step limit, spent inside one
+expression, cut ordinary shapes short (Sol's alias, field and inferred
+variables; five package-level copies; golang/tools' cursor chains).
+**Rules out:** clearing the caches after the implements pass (it loses
+targets main finds); a fresh budget per cached lookup that still counts
+expression steps (it lost golang/tools' cursor candidates). **Changes:**
+the Go module version is 34; stored links change on the Go pins as listed
+in the note, with no correct target lost. See [C-67](changes/C-67.md).

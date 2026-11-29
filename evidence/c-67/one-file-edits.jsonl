@@ -1,0 +1,4 @@
+{"pin":"cli_cli","step":"body","cpuMs":[12092,11917],"wallMs":[9941,9122],"base":{"files":1,"resolved":1},"head":{"files":1,"resolved":1},"differ":[]}
+{"pin":"cli_cli","step":"body-revert","cpuMs":[9506,8742],"wallMs":[7128,6699],"base":{"files":1,"resolved":1},"head":{"files":1,"resolved":1},"differ":[]}
+{"pin":"restic_restic","step":"body","cpuMs":[4160,3708],"wallMs":[2991,2425],"base":{"files":1,"resolved":1},"head":{"files":1,"resolved":1},"differ":["kept.input.bytes: 25066237 → 25062455","store.fileRecordBytesDecoded: 19729875 → 19726093"]}
+{"pin":"restic_restic","step":"body-revert","cpuMs":[3264,3170],"wallMs":[2196,3429],"base":{"files":1,"resolved":1},"head":{"files":1,"resolved":1},"differ":["kept.input.bytes: 25066244 → 25062462"]}
