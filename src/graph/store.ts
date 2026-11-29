@@ -417,6 +417,12 @@ export class SqliteGraphStore implements GraphStorage {
          * commit. A refused check restores it, if nothing else committed.
          */
         claimed?: { version: number; meta: [string, string][] } | undefined;
+        /**
+         * C-62 (manager's ruling): the capture check failed on a store that
+         * had no completion before the claim: the run writes its rows, as
+         * main did, and publishes no completion.
+         */
+        captureStale?: boolean;
       } = {
     state: "idle",
   };
@@ -709,8 +715,23 @@ export class SqliteGraphStore implements GraphStorage {
    */
   private checkClaimedCapture(): void {
     const run = this.indexRun;
-    if (run.state === "idle" || !run.claimed) return;
-    this.verifyCapture();
+    if (run.state === "idle" || !run.claimed || !run.verify) return;
+    const verify = run.verify;
+    run.verify = undefined;
+    if (verify()) return;
+    // C-62 (manager's ruling): the check protects a completed store. With no
+    // completion before the claim (a first index, or a store already
+    // incomplete; for a takeover of an unwritten claim, before that claim:
+    // the same snapshot the undo restores), there is nothing to protect:
+    // the run writes its rows and ends incomplete, and the next index
+    // repairs the changed files. With one, it refuses, and the claim is
+    // undone.
+    if (!run.claimed.meta.some(([key]) => key === "command-complete")) {
+      run.captureStale = true;
+      count("index.staleCapturesKept");
+      return;
+    }
+    throw new GraphIndexStale();
   }
   /**
    * C-62: a run whose claim committed and whose first rows did not (its
@@ -1613,10 +1634,11 @@ export class SqliteGraphStore implements GraphStorage {
     return this.indexRunMark() !== undefined;
   }
   /**
-   * Begins an index run with its own identifier. Its mark is written in the
-   * same commit as its first write, with the completion record's removal,
-   * so a run that writes nothing leaves the file as it was, and any write of
-   * the run that survives a crash has the mark with it. A mark already there
+   * Begins an index run with its own identifier. Its mark is written by its
+   * claim, a commit of its own just before its first rows, with a new
+   * generation and the completion records' removal (C-62), so a run that
+   * writes nothing leaves the file as it was, and any write of the run that
+   * survives a crash has the mark with it. A mark already there
    * belongs to a run that did not finish or is still running: this run
    * takes it over at once (that run then writes nothing more) and returns
    * true, and must treat everything as changed.
@@ -1752,6 +1774,7 @@ export class SqliteGraphStore implements GraphStorage {
           incomplete || run.interleaved ? Number.NaN : run.version;
         this.finishedGeneration = run.generation;
         this.finishedWrote = run.state === "written";
+        this.finishedStale = run.captureStale === true;
         this.finishedClaims = this.indexClaims();
       }
     } finally {
@@ -1776,6 +1799,8 @@ export class SqliteGraphStore implements GraphStorage {
    * published after its baseline, leaves that completion as it is.
    */
   private finishedWrote = false;
+  /** C-62: that run's capture no longer matched the disk: it publishes nothing. */
+  private finishedStale = false;
   /** C-62 (Sol review): the claims counted when that run finished. */
   private finishedClaims: number | undefined;
   /** C-62: every claim ever made on this store; an undo does not lower it. */
@@ -1801,6 +1826,10 @@ export class SqliteGraphStore implements GraphStorage {
     return Number(this.db.prepare("PRAGMA data_version").get()!.data_version);
   }
   completeGraphCommandState(state: unknown, expectedVersion?: number): boolean {
+    // C-62 (manager's ruling): a run whose capture no longer matched the
+    // disk wrote rows for files that have changed since: it publishes no
+    // completion, and the next index repairs those files.
+    if (this.finishedStale) return false;
     // An index that changed nothing writes nothing (C-6): the same record,
     // over the same data and with no run unfinished, is left as it is.
     const body = JSON.stringify(state);
@@ -2246,7 +2275,7 @@ export class GraphIndexTakenOver extends Error {
   /** As MCP and other callers present it: another writer, retry later. */
   readonly code = "concurrent-update";
   readonly retryable = true;
-  readonly action =
+  readonly action: string =
     "Wait for the other graph index run to finish, then retry if its result is not complete. No complete answer is claimed.";
   constructor() {
     super(
@@ -2262,10 +2291,13 @@ export class GraphIndexTakenOver extends Error {
  * found the newer tree current, so this run writes nothing.
  */
 export class GraphIndexStale extends GraphIndexTakenOver {
+  // The files changed while indexing; there may be no other run (Opus review).
+  override readonly action =
+    "The project's files changed while indexing; run the index again.";
   constructor() {
     super();
     this.message =
-      "The project changed after this graph index run read it, before the run wrote anything; it stopped without writing. Run `pymtheg graph index` again.";
+      "The project changed after this graph index run read it, before the run wrote any graph rows; it stopped and left the store as it was. Run `pymtheg graph index` again.";
     this.name = "GraphIndexStale";
   }
 }
