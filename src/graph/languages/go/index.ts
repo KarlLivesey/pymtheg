@@ -469,7 +469,7 @@ async function analyze(
 
 const go: LanguageModule = {
   id: ID,
-  version: "33",
+  version: "34",
   extensions: [".go"],
   contextFiles: ["go.mod", "go.work", "**/vendor/modules.txt"],
   incrementalAnalysis: true,

@@ -1027,6 +1027,15 @@ An unfinished run or a direct graph write requires recovery. The opt-in
 toolchain route uses a full pass. The same file tree produces the same
 graph after a fresh or incremental index. [C-27](changes/C-27.md)
 
+A Go lookup's answer depends only on the snapshot and the lookup. It does
+not depend on what was looked up before, on the order links are decided, or
+on whether the implements pass ran first. A lookup may follow 16 type hops
+from the link that asks: steps into another declaration, not the parts of
+one written expression. A lookup met again on its own route is a cycle and
+ends at once. A value from ranging over a function iterator (`iter.Seq`)
+has an unknown type, since type arguments are not recorded.
+[C-67](changes/C-67.md)
+
 Rust can reuse the stored link decisions outside the edited files. A comment,
 whitespace or body edit that leaves every fact another file reads unchanged
 re-decides only the edited file. This includes a body edit that adds calls.
