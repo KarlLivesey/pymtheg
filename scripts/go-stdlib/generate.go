@@ -35,8 +35,8 @@
 //
 // owner: "Type" a type of the same package (the type itself included),
 // else "path.Type"; the predeclared error is package "builtin". Types: "path.Name;" a named type (generic types by their
-// origin), "*T" pointer, "[T" slice or array, "MKV" map, "CT" channel, "?"
-// anything else (basic types, functions, type parameters, literals).
+// origin), "*T" pointer, "[T" slice or array, "MKV" map, "CT" channel,
+// "!" a type parameter, "?" anything else (basic types, functions, literals).
 package main
 
 import (
@@ -376,6 +376,8 @@ func enc(t types.Type) string {
 	switch t := t.(type) {
 	case *types.Alias:
 		return enc(types.Unalias(t))
+	case *types.TypeParam:
+		return "!"
 	case *types.Named:
 		if t.Obj().Pkg() == nil {
 			if t.Obj().Name() == "error" {

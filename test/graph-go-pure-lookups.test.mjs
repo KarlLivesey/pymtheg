@@ -135,6 +135,39 @@ func Chain(index *tindex.Index) {
 	_ = curCall${".P()".repeat(18)}.Node()
 }
 `,
+  "generic/generic.go": `package generic
+
+import (
+	"cmp"
+	"iter"
+	"slices"
+)
+
+type Item struct{}
+func (Item) Mark() {}
+type Other struct{}
+func (Other) Mark() {}
+type Score int
+func (Score) Mark() {}
+
+func raw(yield func(Item) bool) { yield(Item{}) }
+func rawPair(yield func(Item, Item) bool) { yield(Item{}, Item{}) }
+func source() iter.Seq[Item] { return raw }
+func Use() {
+	for typed := range source() { typed.Mark() }
+	for converted := range iter.Seq[Item](raw) { converted.Mark() }
+	for first, second := range iter.Seq2[Item, Item](rawPair) {
+		first.Mark()
+		second.Mark()
+	}
+	v9.Mark()
+	best := slices.Max([]Score{1})
+	best.Mark()
+}
+
+var v0 = cmp.Or(Item{})
+${Array.from({ length: 9 }, (_, i) => `var v${i + 1} = v${i}`).join("\n")}
+`,
   // Cycles: a recursive alias (invalid Go, still parsed), mutually recursive
   // embeds through pointers (valid), and a defined type over itself.
   "cyc/cyc.go": `package cyc
@@ -314,6 +347,27 @@ test("a receiver typed through an alias, a field and inferred variables resolves
         [[null, []]],
         name,
       );
+    // Generic results can be checkout types even when stdlib defines the
+    // function or iterator. Retain the correct candidate without guessing.
+    const generic = [
+      "typed.Mark",
+      "converted.Mark",
+      "first.Mark",
+      "second.Mark",
+      "v9.Mark",
+      "best.Mark",
+    ];
+    assert.deepEqual(
+      generic.map((name) =>
+        find("generic/generic.go", name).map(({ target, candidates }) => [
+          target,
+          candidates.includes(
+            `generic/generic.go:(${name === "best.Mark" ? "Score" : "Item"}).Mark`,
+          ),
+        ]),
+      ),
+      generic.map(() => [[null, true]]),
+    );
     // Mutually recursive embeds: E1 promotes E2's method.
     assert.deepEqual(
       find("cyc/cyc.go", "e.Get").map((c) => c.target),
