@@ -269,13 +269,15 @@ function readBundlerConfig(
             ts.isMethodDeclaration(property) ||
             ts.isShorthandPropertyAssignment(property)) &&
           property.name !== undefined &&
-          (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+          (ts.isIdentifier(property.name) ||
+            ts.isStringLiteral(property.name)) &&
           property.name.text === "fileName",
       ) &&
       node.properties.some(
         (property) =>
           ts.isPropertyAssignment(property) &&
-          (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+          (ts.isIdentifier(property.name) ||
+            ts.isStringLiteral(property.name)) &&
           property.name.text === "entry",
       )
     )
@@ -344,8 +346,10 @@ function readBundlerConfig(
       )
         return true;
       if (ts.isCallExpression(value))
-        return value.arguments.length > 0 &&
-          value.arguments.every((argument) => literal(argument, depth + 1));
+        return (
+          value.arguments.length > 0 &&
+          value.arguments.every((argument) => literal(argument, depth + 1))
+        );
       if (ts.isArrowFunction(value) || ts.isFunctionExpression(value))
         return !ts.isBlock(value.body) ? literal(value.body, depth + 1) : true;
       if (ts.isIdentifier(value)) {

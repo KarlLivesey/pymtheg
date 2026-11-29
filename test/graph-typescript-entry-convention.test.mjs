@@ -16,11 +16,17 @@ import {
  */
 function routeOf(files, output, options = {}) {
   const all = new Map(Object.entries(files));
-  const captured = new Map([...all].map(([path, text]) => [path.slice(1), text]));
+  const captured = new Map(
+    [...all].map(([path, text]) => [path.slice(1), text]),
+  );
   const packageOf =
     options.packageOf ??
     ((file) =>
-      file.startsWith("/p/b/") ? "/p/b" : file.startsWith("/p/") ? "/p" : undefined);
+      file.startsWith("/p/b/")
+        ? "/p/b"
+        : file.startsWith("/p/")
+          ? "/p"
+          : undefined);
   const route = entryConventions(
     all,
     captured,
@@ -41,7 +47,11 @@ const sources = {
 test("entry data through parentheses and `as const`", () => {
   assert.equal(
     routeOf(
-      { ...sources, "/p/tsup.config.ts": 'export default { entry: { index: "src/main.ts" } as const };\n' },
+      {
+        ...sources,
+        "/p/tsup.config.ts":
+          'export default { entry: { index: "src/main.ts" } as const };\n',
+      },
       "/p/dist/index.d.ts",
     ),
     "/p/src/main.ts",
@@ -51,7 +61,10 @@ test("entry data through parentheses and `as const`", () => {
 test("entry data as an array of paths", () => {
   assert.equal(
     routeOf(
-      { ...sources, "/p/tsup.config.ts": 'export default { entry: ["src/main.ts"] };\n' },
+      {
+        ...sources,
+        "/p/tsup.config.ts": 'export default { entry: ["src/main.ts"] };\n',
+      },
       "/p/dist/main.d.ts",
     ),
     "/p/src/main.ts",
@@ -63,7 +76,8 @@ test("a cycle of constants is not data, and ends", () => {
     routeOf(
       {
         ...sources,
-        "/p/tsup.config.ts": "const a = b;\nconst b = a;\nexport default { entry: a };\n",
+        "/p/tsup.config.ts":
+          "const a = b;\nconst b = a;\nexport default { entry: a };\n",
       },
       "/p/dist/index.d.ts",
     ),
@@ -76,7 +90,8 @@ test("an exported config that cycles through constants is not data, and ends", (
     routeOf(
       {
         ...sources,
-        "/p/tsup.config.ts": 'const c = d;\nconst d = c;\nconst e = { entry: { index: "src/main.ts" } };\nvoid e;\nexport default c;\n',
+        "/p/tsup.config.ts":
+          'const c = d;\nconst d = c;\nconst e = { entry: { index: "src/main.ts" } };\nvoid e;\nexport default c;\n',
       },
       "/p/dist/index.d.ts",
     ),
@@ -100,7 +115,8 @@ test("a JSON field is read only from a relative JSON file", () => {
   const files = {
     ...sources,
     "/p/lib/package.json": '{"source":"src/main.ts"}',
-    "/p/tsup.config.ts": 'import pkg from "lib/package.json";\nexport default { entry: pkg.source };\n',
+    "/p/tsup.config.ts":
+      'import pkg from "lib/package.json";\nexport default { entry: pkg.source };\n',
   };
   assert.equal(routeOf(files, "/p/dist/main.d.ts"), "conflicting");
   files["/p/tsup.config.ts"] =
@@ -119,7 +135,8 @@ test("a config a parent package's script names is not the nested package's own",
   const files = {
     "/p/b/src/index.ts": "export const a = 1;\n",
     "/p/b/src/other.ts": "export const b = 1;\n",
-    "/p/b/tsup.config.ts": 'export default { entry: { index: "src/other.ts" } };\n',
+    "/p/b/tsup.config.ts":
+      'export default { entry: { index: "src/other.ts" } };\n',
   };
   const named = new Map([["/p", ["/p/b/tsup.config.ts"]]]);
   assert.equal(
@@ -131,7 +148,11 @@ test("a config a parent package's script names is not the nested package's own",
 test("a file in no package is skipped", () => {
   assert.equal(
     routeOf(
-      { ...sources, "/elsewhere/tsup.config.ts": 'export default { entry: { index: "src/main.ts" } };\n' },
+      {
+        ...sources,
+        "/elsewhere/tsup.config.ts":
+          'export default { entry: { index: "src/main.ts" } };\n',
+      },
       "/p/dist/index.d.ts",
     ),
     "/p/src/index.ts",
@@ -141,7 +162,11 @@ test("a file in no package is skipped", () => {
 test("a bundler config in a subfolder is not the package's", () => {
   assert.equal(
     routeOf(
-      { ...sources, "/p/examples/vite.config.ts": 'export default { entry: { index: "src/main.ts" } };\n' },
+      {
+        ...sources,
+        "/p/examples/vite.config.ts":
+          'export default { entry: { index: "src/main.ts" } };\n',
+      },
       "/p/dist/index.d.ts",
     ),
     "/p/src/index.ts",
@@ -150,7 +175,10 @@ test("a bundler config in a subfolder is not the package's", () => {
 
 test("an API Extractor config at the package root that does not parse gives no route", () => {
   assert.equal(
-    routeOf({ ...sources, "/p/api-extractor.json": "{ not json" }, "/p/dist/index.d.ts"),
+    routeOf(
+      { ...sources, "/p/api-extractor.json": "{ not json" },
+      "/p/dist/index.d.ts",
+    ),
     "conflicting",
   );
 });
@@ -160,10 +188,16 @@ test("an API Extractor config extending a missing base, or a package, gives no r
     JSON.stringify({
       extends: base,
       mainEntryPointFilePath: "<projectFolder>/lib/index.d.ts",
-      dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/index.d.ts" },
+      dtsRollup: {
+        enabled: true,
+        untrimmedFilePath: "<projectFolder>/dist/index.d.ts",
+      },
     });
   assert.equal(
-    routeOf({ ...sources, "/p/api-extractor.json": own("./missing.json") }, "/p/dist/index.d.ts"),
+    routeOf(
+      { ...sources, "/p/api-extractor.json": own("./missing.json") },
+      "/p/dist/index.d.ts",
+    ),
     "conflicting",
   );
   assert.equal(
@@ -195,14 +229,23 @@ test("an API Extractor extends cycle gives no route, and ends", () => {
 
 test("an API Extractor config in no package is skipped", () => {
   assert.equal(
-    routeOf({ ...sources, "/elsewhere/api-extractor.json": "{}" }, "/p/dist/index.d.ts"),
+    routeOf(
+      { ...sources, "/elsewhere/api-extractor.json": "{}" },
+      "/p/dist/index.d.ts",
+    ),
     "/p/src/index.ts",
   );
 });
 
 test("a bundler config without an entry list leaves the twin", () => {
   assert.equal(
-    routeOf({ ...sources, "/p/tsup.config.ts": "export default { format: ['esm'] };\n" }, "/p/dist/index.d.ts"),
+    routeOf(
+      {
+        ...sources,
+        "/p/tsup.config.ts": "export default { format: ['esm'] };\n",
+      },
+      "/p/dist/index.d.ts",
+    ),
     "/p/src/index.ts",
   );
 });
@@ -239,7 +282,11 @@ test("a config object writing exactly this file decides it over the dir rule", (
 test("the dir rule maps only outputs under the config's folder", () => {
   assert.equal(
     routeOf(
-      { ...sources, "/p/tsup.config.ts": 'export default { entry: { index: "src/main.ts" } };\n' },
+      {
+        ...sources,
+        "/p/tsup.config.ts":
+          'export default { entry: { index: "src/main.ts" } };\n',
+      },
       "/p/libs/index.d.ts",
     ),
     undefined,
@@ -249,7 +296,11 @@ test("the dir rule maps only outputs under the config's folder", () => {
 test("an entry naming a missing source gives no route", () => {
   assert.equal(
     routeOf(
-      { ...sources, "/p/tsup.config.ts": 'export default { entry: { index: "src/missing.ts" } };\n' },
+      {
+        ...sources,
+        "/p/tsup.config.ts":
+          'export default { entry: { index: "src/missing.ts" } };\n',
+      },
       "/p/dist/index.d.ts",
     ),
     "conflicting",
@@ -261,8 +312,10 @@ test("two configs naming different sources for one output give no route", () => 
     routeOf(
       {
         ...sources,
-        "/p/tsup.config.ts": 'export default { entry: { index: "src/main.ts" } };\n',
-        "/p/vite.config.ts": 'export default { entry: { index: "src/index.ts" } };\n',
+        "/p/tsup.config.ts":
+          'export default { entry: { index: "src/main.ts" } };\n',
+        "/p/vite.config.ts":
+          'export default { entry: { index: "src/index.ts" } };\n',
       },
       "/p/dist/index.d.ts",
     ),
@@ -274,16 +327,29 @@ const extractor = (fields, rollup) =>
   JSON.stringify({
     mainEntryPointFilePath: "<projectFolder>/lib/index.d.ts",
     ...fields,
-    dtsRollup: { enabled: true, untrimmedFilePath: "<projectFolder>/dist/index.d.ts", ...rollup },
+    dtsRollup: {
+      enabled: true,
+      untrimmedFilePath: "<projectFolder>/dist/index.d.ts",
+      ...rollup,
+    },
   });
 
 test("an API Extractor roll-up that is not enabled gives no roll-up route", () => {
   assert.equal(
-    routeOf({ ...sources, "/p/api-extractor.json": extractor({}, { enabled: false }) }, "/p/dist/index.d.ts"),
+    routeOf(
+      {
+        ...sources,
+        "/p/api-extractor.json": extractor({}, { enabled: false }),
+      },
+      "/p/dist/index.d.ts",
+    ),
     "/p/src/index.ts",
   );
   assert.equal(
-    routeOf({ ...sources, "/p/api-extractor.json": extractor({}, {}) }, "/p/dist/index.d.ts"),
+    routeOf(
+      { ...sources, "/p/api-extractor.json": extractor({}, {}) },
+      "/p/dist/index.d.ts",
+    ),
     "/p/lib/index.d.ts",
   );
 });
@@ -293,7 +359,10 @@ test("a roll-up whose main entry is not a declaration file gives no route", () =
     routeOf(
       {
         ...sources,
-        "/p/api-extractor.json": extractor({ mainEntryPointFilePath: "<projectFolder>/lib/index.js" }, {}),
+        "/p/api-extractor.json": extractor(
+          { mainEntryPointFilePath: "<projectFolder>/lib/index.js" },
+          {},
+        ),
       },
       "/p/dist/index.d.ts",
     ),
@@ -307,7 +376,10 @@ test("two roll-ups of one output from different main entries give no route", () 
       {
         ...sources,
         "/p/api-extractor.json": extractor({}, {}),
-        "/p/api-extractor.other.json": extractor({ mainEntryPointFilePath: "<projectFolder>/lib/other.d.ts" }, {}),
+        "/p/api-extractor.other.json": extractor(
+          { mainEntryPointFilePath: "<projectFolder>/lib/other.d.ts" },
+          {},
+        ),
       },
       "/p/dist/index.d.ts",
     ),
@@ -318,14 +390,24 @@ test("two roll-ups of one output from different main entries give no route", () 
 test("an output named by entryFileNames other than [name] and an extension gives no route", () => {
   const config = (names) =>
     `export default { input: { index: "src/main.ts" }, output: { dir: "dist", entryFileNames: ${names} } };\n`;
-  for (const names of ["(chunk) => `${chunk.name}.d.ts`", '"[name]-[hash].js"', '"cjs/[name].js"'])
+  for (const names of [
+    "(chunk) => `${chunk.name}.d.ts`",
+    '"[name]-[hash].js"',
+    '"cjs/[name].js"',
+  ])
     assert.equal(
-      routeOf({ ...sources, "/p/rollup.config.mjs": config(names) }, "/p/dist/index.d.ts"),
+      routeOf(
+        { ...sources, "/p/rollup.config.mjs": config(names) },
+        "/p/dist/index.d.ts",
+      ),
       "conflicting",
       names,
     );
   assert.equal(
-    routeOf({ ...sources, "/p/rollup.config.mjs": config('"[name].mjs"') }, "/p/dist/index.d.ts"),
+    routeOf(
+      { ...sources, "/p/rollup.config.mjs": config('"[name].mjs"') },
+      "/p/dist/index.d.ts",
+    ),
     "/p/src/main.ts",
   );
 });
