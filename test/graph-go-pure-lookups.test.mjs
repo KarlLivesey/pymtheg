@@ -44,7 +44,8 @@ func Use() ${result} { return selected.${method}() }
 // by-name walk would overflow (restic has 37).
 const closers = Array.from(
   { length: 24 },
-  (_, i) => `type C${i} struct{}\n\nfunc (C${i}) Close() error { return nil }\n`,
+  (_, i) =>
+    `type C${i} struct{}\n\nfunc (C${i}) Close() error { return nil }\n`,
 ).join("\n");
 
 const copies = (pkg, compatibility) => `package ${pkg}
@@ -68,7 +69,8 @@ func Use() int { return v4.M() }
 
 const files = {
   "go.mod": "module example.com/m\n\ngo 1.26\n",
-  "m/m.go": sol("M", "int", "41").replace("PKG", "m") +
+  "m/m.go":
+    sol("M", "int", "41").replace("PKG", "m") +
     "\ntype Other struct{}\n\nfunc (Other) M() int { return 0 }\n",
   "c/c.go": sol("Close", "error", "nil").replace("PKG", "c"),
   "c/closers.go": `package c\n\n${closers}`,
@@ -269,7 +271,8 @@ test("a receiver typed through an alias, a field and inferred variables resolves
     await index(root, path);
     const cycles = graphWork.counts["go.lookupCycles"] ?? 0;
     const all = calls(path);
-    const find = (file, name) => all.filter((c) => c.file === file && c.name === name);
+    const find = (file, name) =>
+      all.filter((c) => c.file === file && c.name === name);
     assert.deepEqual(
       find("m/m.go", "selected.M").map((c) => c.target),
       ["m/m.go:(Base).M"],
@@ -300,7 +303,10 @@ test("a receiver typed through an alias, a field and inferred variables resolves
     // Ranging over a function iterator: its element type is not recorded,
     // so the call keeps the candidates by name, the right one among them.
     const each = find("use/use.go", "each.Node");
-    assert.deepEqual(each.map((c) => c.target), [null]);
+    assert.deepEqual(
+      each.map((c) => c.target),
+      [null],
+    );
     assert.ok(each[0].candidates.includes("insp/cursor.go:(Cursor).Node"));
     for (const name of ["k.Len", "n.Pos", "f.Len"])
       assert.deepEqual(
@@ -323,7 +329,9 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       );
     // The shallow route resolves; the deep one is past the budget.
     assert.deepEqual(
-      [...find("alias/a.go", "w.M"), ...find("alias/b.go", "v.M")].map((c) => c.target),
+      [...find("alias/a.go", "w.M"), ...find("alias/b.go", "v.M")].map(
+        (c) => c.target,
+      ),
       ["alias/types.go:(Base).M", null],
     );
     // The cycles above end at the lookup met again on its own route.
@@ -353,7 +361,11 @@ test("the store is the same with links resolved in reverse, with the implements 
       try {
         const path = join(base, `${label}.sqlite`);
         await index(root, path, projectId);
-        assert.deepEqual(compareRows(storeRows(path), storeRows(cold)), [], label);
+        assert.deepEqual(
+          compareRows(storeRows(path), storeRows(cold)),
+          [],
+          label,
+        );
       } finally {
         for (const key of Object.keys(lookupProbe)) delete lookupProbe[key];
       }
@@ -370,7 +382,10 @@ test("the store is the same with links resolved in reverse, with the implements 
       ]) {
         write(file, body);
         await index(root, store, projectId);
-        const fresh = join(base, `cold-${file.replace(/\W/g, "_")}-${step}.sqlite`);
+        const fresh = join(
+          base,
+          `cold-${file.replace(/\W/g, "_")}-${step}.sqlite`,
+        );
         await index(root, fresh, projectId);
         assert.deepEqual(
           compareRows(storeRows(store), storeRows(fresh)),

@@ -2261,7 +2261,8 @@ class GoResolver {
       syms.map((symbol) => {
         if (symbol.kind !== "type") return UNKNOWN;
         const data = (symbol.data ?? {}) as { v?: Desc; underlying?: TypeRef };
-        if (data.v?.k === "cont") return this.typeOf(data.v, symbol.file, depth);
+        if (data.v?.k === "cont")
+          return this.typeOf(data.v, symbol.file, depth);
         if (!data.underlying) return UNKNOWN;
         const next = this.typeFromRef(data.underlying, symbol.file, depth);
         return next.kind === "project"
