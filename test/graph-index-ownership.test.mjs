@@ -591,6 +591,99 @@ for (const language of Object.keys(LANGUAGES))
     },
   );
 
+// Opus review, the manager's ruling on `index-finished`: protected is a
+// completion record, a finished run that is going to publish, or a claim
+// that wrote no rows over either. A run that finishes without publishing
+// withdraws its `index-finished`, so a later stale-capture run proceeds.
+// TypeScript fixture.
+const stalePasses = async (root, write, read, what) => {
+  // B: held before its capture check, its file edited meanwhile.
+  write("src/a.ts", read("src/a.ts") + "\n// B's edit\n");
+  const B = await stopped(root, "command", "before-capture");
+  write("src/a.ts", read("src/a.ts") + "\n// after B's capture\n");
+  const b = await B.resume();
+  assert.equal(b.error, undefined, `${what}: ${JSON.stringify(b)}`);
+  assert.equal(b.complete, false, `${what}: B wrote its rows, incomplete`);
+};
+const finished = (root) =>
+  metaRows(root).some(([key]) => key === "index-finished");
+test(
+  "typescript: a run edited during its analysis finishes without publishing and leaves nothing protected; a stale-capture run then proceeds",
+  { skip: !proc && "needs /proc to see the child stopped" },
+  async () => {
+    const { base, root, write, read } = project("typescript");
+    try {
+      write("src/a.ts", read("src/a.ts") + "\n// A's edit\n");
+      const A = await stopped(root, "command", "before-finish");
+      write("src/b.ts", read("src/b.ts") + "\n// edited during A\n");
+      const a = await A.resume();
+      assert.equal(a.complete, false, JSON.stringify(a));
+      assert.equal(finished(root), false, "no index-finished left");
+      await stalePasses(root, write, read, "after A");
+      assert.equal(cli(root).sync.complete, true);
+      await settled(base, root, "after the next index");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  },
+);
+test(
+  "typescript: a repository with an unreadable file leaves nothing protected; a stale-capture run proceeds",
+  { skip: !proc && "needs /proc to see the child stopped" },
+  async () => {
+    const base = mkdtempSync(join(tmpdir(), "c62-latin1-"));
+    const root = join(base, "tree");
+    const write = (path, text) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    };
+    const read = (path) => readFileSync(join(root, path), "utf8");
+    try {
+      for (const [path, text] of Object.entries(LANGUAGES.typescript.files))
+        write(path, text);
+      // Not UTF-8: "// " then é in Latin-1.
+      writeFileSync(join(root, "src", "latin1.ts"), Buffer.from([0x2f, 0x2f, 0x20, 0xe9, 0x0a]));
+      assert.equal(cli(root).sync.complete, false, "the first index is incomplete");
+      assert.equal(finished(root), false, "no index-finished left");
+      await stalePasses(root, write, read, "with an unreadable file");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  },
+);
+test(
+  "typescript: a claim killed before its rows keeps the old completion protected; one killed after its rows does not",
+  { skip: !proc && "needs /proc to see the child stopped" },
+  async () => {
+    const { base, root, write, read } = project("typescript");
+    try {
+      const completion = () =>
+        metaRows(root).find(([key]) => key === "command-complete")?.[1];
+      const before = completion();
+      // Killed after its claim, before any rows: the next stale-capture
+      // run refuses, and its undo restores the old completion.
+      write("src/a.ts", read("src/a.ts") + "\n// A1\n");
+      const A1 = await stopped(root, "command", "after-claim");
+      await A1.kill();
+      write("src/a.ts", read("src/a.ts") + "\n// B1's edit\n");
+      const B1 = await stopped(root, "command", "before-capture");
+      write("src/a.ts", read("src/a.ts") + "\n// after B1's capture\n");
+      overtaken(await B1.resume(), "B1");
+      assert.equal(completion(), before, "the old completion is back");
+      // Killed after its rows (at its finish): nothing protected; the next
+      // stale-capture run proceeds.
+      write("src/a.ts", read("src/a.ts") + "\n// A2\n");
+      const A2 = await stopped(root, "command", "before-finish");
+      await A2.kill();
+      await stalePasses(root, write, read, "after a run killed at its finish");
+      assert.equal(cli(root).sync.complete, true);
+      await settled(base, root, "after the next index");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  },
+);
+
 // Something else commits after A's claim: no undo. A no-op commit by
 // another connection leaves the store reporting incomplete, which one more
 // index repairs; a newer run that claims leaves its own store untouched.
