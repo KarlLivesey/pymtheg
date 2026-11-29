@@ -1026,8 +1026,10 @@ another run has overtaken writes nothing and never disturbs the newer run's
 mark. Its baseline is read before it walks the tree, so a commit by any
 other run after that stops it at its first write. The claim commits and
 removes the command completion and its sequence. Capture verification
-runs once under the next write lock, which can belong to a transaction
-that writes no graph rows. It repeats the walk and checks the hashes of
+runs once under the first write lock after the claim commits and the indexer
+registers its capture check. A takeover claims before the walk. Its capture
+check runs in a later transaction. The verifying transaction can write zero
+graph rows. It repeats the walk and checks the hashes of
 files queued for parse writes and captured in-tree contexts. The first
 graph-row commit removes `analysis-complete`. Installed declaration inputs
 are checked during command freshness validation after indexing. A pnpm-style
