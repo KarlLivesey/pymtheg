@@ -110,18 +110,18 @@
     "generated": 859
    },
    "analyzerRun": {
-    "wallS": 344.6,
-    "cpuS": 1101.1,
-    "peakMiB": 9723
+    "wallS": 374.3,
+    "cpuS": 1106.8,
+    "peakMiB": 9718
    },
    "index": {
     "sourceOnly": {
-     "wallS": 488.7,
-     "cpuS": 569.1
+     "wallS": 428.9,
+     "cpuS": 506.5
     },
     "route": {
-     "wallS": 1156.2,
-     "cpuS": 537.4
+     "wallS": 1316,
+     "cpuS": 603.7
     }
    },
    "decided": {},
@@ -286,18 +286,18 @@
     "generated": 505
    },
    "analyzerRun": {
-    "wallS": 109.5,
-    "cpuS": 1068.6,
-    "peakMiB": 2453
+    "wallS": 112.8,
+    "cpuS": 1083.3,
+    "peakMiB": 2461
    },
    "index": {
     "sourceOnly": {
-     "wallS": 80.6,
-     "cpuS": 107.2
+     "wallS": 86.8,
+     "cpuS": 113.8
     },
     "route": {
-     "wallS": 285,
-     "cpuS": 123.1
+     "wallS": 337.5,
+     "cpuS": 138.3
     }
    },
    "decided": {
@@ -386,18 +386,18 @@
     "generated": 651
    },
    "analyzerRun": {
-    "wallS": 102.8,
-    "cpuS": 506.1,
-    "peakMiB": 5183
+    "wallS": 105.7,
+    "cpuS": 514.4,
+    "peakMiB": 5200
    },
    "index": {
     "sourceOnly": {
-     "wallS": 77.8,
-     "cpuS": 107
+     "wallS": 82.9,
+     "cpuS": 111.8
     },
     "route": {
-     "wallS": 433.7,
-     "cpuS": 112
+     "wallS": 472.3,
+     "cpuS": 122.1
     }
    },
    "decided": {},
@@ -562,18 +562,18 @@
     "generated": 1040
    },
    "analyzerRun": {
-    "wallS": 98.8,
-    "cpuS": 287.5,
-    "peakMiB": 3035
+    "wallS": 106.6,
+    "cpuS": 307.8,
+    "peakMiB": 3045
    },
    "index": {
     "sourceOnly": {
-     "wallS": 75.5,
-     "cpuS": 101.1
+     "wallS": 91.3,
+     "cpuS": 116.7
     },
     "route": {
-     "wallS": 251.2,
-     "cpuS": 105.4
+     "wallS": 276.6,
+     "cpuS": 115.8
     }
    },
    "decided": {
@@ -727,18 +727,18 @@
     "generated": 364
    },
    "analyzerRun": {
-    "wallS": 117.9,
-    "cpuS": 1863.1,
-    "peakMiB": 2062
+    "wallS": 137.7,
+    "cpuS": 1942.9,
+    "peakMiB": 2061
    },
    "index": {
     "sourceOnly": {
-     "wallS": 60.5,
-     "cpuS": 80.6
+     "wallS": 62.1,
+     "cpuS": 82.6
     },
     "route": {
-     "wallS": 229.4,
-     "cpuS": 86.3
+     "wallS": 264.4,
+     "cpuS": 93.8
     }
    },
    "decided": {
@@ -892,18 +892,18 @@
     "generated": 1255
    },
    "analyzerRun": {
-    "wallS": 107.3,
-    "cpuS": 489,
-    "peakMiB": 2355
+    "wallS": 111.2,
+    "cpuS": 512.8,
+    "peakMiB": 2368
    },
    "index": {
     "sourceOnly": {
-     "wallS": 122.3,
-     "cpuS": 154.5
+     "wallS": 125.3,
+     "cpuS": 157.8
     },
     "route": {
-     "wallS": 277.7,
-     "cpuS": 159.9
+     "wallS": 284.7,
+     "cpuS": 166.6
     }
    },
    "decided": {
@@ -1073,18 +1073,18 @@
     "generated": 316
    },
    "analyzerRun": {
-    "wallS": 51.6,
-    "cpuS": 89,
+    "wallS": 49.1,
+    "cpuS": 85.7,
     "peakMiB": 1670
    },
    "index": {
     "sourceOnly": {
-     "wallS": 47.5,
-     "cpuS": 63.8
+     "wallS": 47.2,
+     "cpuS": 62.9
     },
     "route": {
-     "wallS": 145.9,
-     "cpuS": 73
+     "wallS": 139.4,
+     "cpuS": 70.7
     }
    },
    "decided": {
@@ -1237,18 +1237,18 @@
     "generated": 1285
    },
    "analyzerRun": {
-    "wallS": 72.6,
-    "cpuS": 287.2,
-    "peakMiB": 2840
+    "wallS": 72,
+    "cpuS": 279.5,
+    "peakMiB": 2859
    },
    "index": {
     "sourceOnly": {
-     "wallS": 78.5,
-     "cpuS": 99.2
+     "wallS": 66.2,
+     "cpuS": 87.4
     },
     "route": {
-     "wallS": 216.3,
-     "cpuS": 101.9
+     "wallS": 200.4,
+     "cpuS": 92.3
     }
    },
    "decided": {
@@ -1421,17 +1421,17 @@
     "generated": 745
    },
    "analyzerRun": {
-    "wallS": 51.6,
-    "cpuS": 128.8,
-    "peakMiB": 1654
+    "wallS": 52.5,
+    "cpuS": 129.9,
+    "peakMiB": 1653
    },
    "index": {
     "sourceOnly": {
-     "wallS": 51.4,
-     "cpuS": 73.7
+     "wallS": 48.7,
+     "cpuS": 70.6
     },
     "route": {
-     "wallS": 138.8,
+     "wallS": 141.5,
      "cpuS": 75
     }
    },
@@ -1605,18 +1605,18 @@
     "generated": 197
    },
    "analyzerRun": {
-    "wallS": 36.2,
-    "cpuS": 83.6,
-    "peakMiB": 1956
+    "wallS": 39,
+    "cpuS": 87.7,
+    "peakMiB": 1950
    },
    "index": {
     "sourceOnly": {
-     "wallS": 34.2,
-     "cpuS": 50.8
+     "wallS": 37.9,
+     "cpuS": 54.4
     },
     "route": {
-     "wallS": 122.5,
-     "cpuS": 56.7
+     "wallS": 127,
+     "cpuS": 56.8
     }
    },
    "decided": {
@@ -1739,18 +1739,18 @@
     "generated": 125
    },
    "analyzerRun": {
-    "wallS": 25,
-    "cpuS": 48.9,
-    "peakMiB": 1203
+    "wallS": 24.2,
+    "cpuS": 47.8,
+    "peakMiB": 1197
    },
    "index": {
     "sourceOnly": {
-     "wallS": 28.9,
-     "cpuS": 40.9
+     "wallS": 29.7,
+     "cpuS": 41.5
     },
     "route": {
-     "wallS": 76.1,
-     "cpuS": 46.8
+     "wallS": 70.1,
+     "cpuS": 44.1
     }
    },
    "decided": {
@@ -1873,18 +1873,18 @@
     "generated": 42
    },
    "analyzerRun": {
-    "wallS": 42.2,
-    "cpuS": 55.4,
-    "peakMiB": 1255
+    "wallS": 37.3,
+    "cpuS": 50.3,
+    "peakMiB": 1251
    },
    "index": {
     "sourceOnly": {
-     "wallS": 28,
-     "cpuS": 39.1
+     "wallS": 27,
+     "cpuS": 38.8
     },
     "route": {
-     "wallS": 89.9,
-     "cpuS": 41.1
+     "wallS": 81.7,
+     "cpuS": 40.9
     }
    },
    "decided": {
@@ -1973,18 +1973,18 @@
     "generated": 830
    },
    "analyzerRun": {
-    "wallS": 31.3,
-    "cpuS": 82.3,
-    "peakMiB": 1686
+    "wallS": 34.9,
+    "cpuS": 88.9,
+    "peakMiB": 1695
    },
    "index": {
     "sourceOnly": {
-     "wallS": 22.6,
-     "cpuS": 34.4
+     "wallS": 25.2,
+     "cpuS": 37.4
     },
     "route": {
-     "wallS": 89,
-     "cpuS": 36.7
+     "wallS": 105.6,
+     "cpuS": 42.7
     }
    },
    "decided": {},
@@ -2150,18 +2150,18 @@
     "generated": 777
    },
    "analyzerRun": {
-    "wallS": 29.4,
-    "cpuS": 51.1,
+    "wallS": 25.3,
+    "cpuS": 45.8,
     "peakMiB": 1146
    },
    "index": {
     "sourceOnly": {
-     "wallS": 38.8,
-     "cpuS": 52.5
+     "wallS": 32.7,
+     "cpuS": 47.8
     },
     "route": {
-     "wallS": 106.4,
-     "cpuS": 54.6
+     "wallS": 89.2,
+     "cpuS": 48.2
     }
    },
    "decided": {
@@ -2330,18 +2330,18 @@
     "generated": 38
    },
    "analyzerRun": {
-    "wallS": 25.3,
-    "cpuS": 103.1,
-    "peakMiB": 1906
+    "wallS": 25.9,
+    "cpuS": 103.6,
+    "peakMiB": 1899
    },
    "index": {
     "sourceOnly": {
-     "wallS": 18.2,
-     "cpuS": 31.1
+     "wallS": 18.9,
+     "cpuS": 31.2
     },
     "route": {
-     "wallS": 82.3,
-     "cpuS": 35.8
+     "wallS": 79.9,
+     "cpuS": 33.9
     }
    },
    "decided": {
@@ -2507,18 +2507,18 @@
     "generated": 86
    },
    "analyzerRun": {
-    "wallS": 17.9,
-    "cpuS": 31.4,
-    "peakMiB": 1099
+    "wallS": 15.7,
+    "cpuS": 28.5,
+    "peakMiB": 1097
    },
    "index": {
     "sourceOnly": {
-     "wallS": 12.5,
-     "cpuS": 19.6
+     "wallS": 11.8,
+     "cpuS": 19.1
     },
     "route": {
-     "wallS": 49.4,
-     "cpuS": 21.1
+     "wallS": 43.7,
+     "cpuS": 20.8
     }
    },
    "decided": {
@@ -2687,18 +2687,18 @@
     "generated": 20
    },
    "analyzerRun": {
-    "wallS": 36.3,
-    "cpuS": 42.2,
-    "peakMiB": 928
+    "wallS": 35.5,
+    "cpuS": 41.3,
+    "peakMiB": 932
    },
    "index": {
     "sourceOnly": {
-     "wallS": 10.5,
-     "cpuS": 15.2
+     "wallS": 9.9,
+     "cpuS": 14.5
     },
     "route": {
-     "wallS": 88.5,
-     "cpuS": 17
+     "wallS": 86.3,
+     "cpuS": 15.9
     }
    },
    "decided": {
@@ -2869,18 +2869,18 @@
     "generated": 0
    },
    "analyzerRun": {
-    "wallS": 14.2,
-    "cpuS": 33.5,
+    "wallS": 14.3,
+    "cpuS": 33.3,
     "peakMiB": 929
    },
    "index": {
     "sourceOnly": {
-     "wallS": 6.4,
-     "cpuS": 9.7
+     "wallS": 6.1,
+     "cpuS": 9.5
     },
     "route": {
-     "wallS": 37.9,
-     "cpuS": 11.7
+     "wallS": 34.1,
+     "cpuS": 11.1
     }
    },
    "decided": {

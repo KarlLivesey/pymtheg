@@ -86,17 +86,17 @@
   }
  },
  "analyzerRun": {
-  "wallS": 51.6,
-  "cpuS": 128.8,
-  "peakMiB": 1654
+  "wallS": 52.5,
+  "cpuS": 129.9,
+  "peakMiB": 1653
  },
  "index": {
   "sourceOnly": {
-   "wallS": 51.4,
-   "cpuS": 73.7
+   "wallS": 48.7,
+   "cpuS": 70.6
   },
   "route": {
-   "wallS": 138.8,
+   "wallS": 141.5,
    "cpuS": 75
   }
  },
