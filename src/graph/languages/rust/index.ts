@@ -332,7 +332,10 @@ function decideToolchain(
       bump("library:withheld:opaque-expansion");
       return {
         ...l,
-        data: { ...rest, toolchainOutcome: "library:withheld:opaque-expansion" },
+        data: {
+          ...rest,
+          toolchainOutcome: "library:withheld:opaque-expansion",
+        },
       };
     }
     // D17 clarified: a library answer is definite for the configuration it
