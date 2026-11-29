@@ -1013,6 +1013,47 @@ the project links whose target, or one of whose candidates, is library unit
 It finds only stored library targets: unresolved links may hide more uses. The MCP form, its
 selector forms per language and its limits are in [the code guide](code-guide.md).
 
+**Analysis path (C-38A).** An index reports, per module that reports one
+and has files in the index, the path its analysis took:
+`sync.report.analysisPaths` in the JSON, and an `Analysis MODULE: PATH`
+line in the CLI's text (`Analysis typescript: full (no previous index)`).
+TypeScript reports `full` or `reused`; Go and Rust report none yet. The
+note `no previous index` means no run finished completely before this one.
+TypeScript adds `no previous index` to its path (`full`, or `reused` for an index that is not a verified no-edit one) when its baseline contains neither an `index-completed` record nor recorded completed incremental analysis. A verified no-edit index reports `reused`. A successful run that claimed the store records history at indexer finish.
+A regular run that reuses analysis without a claim leaves history unwritten.
+[C-38A](changes/C-38A.md)
+
+**Concurrent index runs (C-62).** When two index runs overlap, the one
+another run has overtaken writes nothing and never disturbs the newer run's
+mark. Its baseline is read before it walks the tree, so a commit by any
+other run after that stops it at its first write. The claim commits and
+removes the command completion and its sequence. Capture verification
+runs once under the first write lock after the claim commits and the indexer
+registers its capture check. A takeover claims before the walk. Its capture
+check runs in a later transaction. The verifying transaction can write zero
+graph rows. It repeats the walk and checks the hashes of
+files queued for parse writes and captured in-tree contexts. The first
+graph-row commit removes `analysis-complete`. Installed declaration inputs
+are checked during command freshness validation after indexing. A pnpm-style
+install switched and switched back while a run is paused is not covered:
+that run can overwrite rows and report incomplete, and one more index
+repairs it (a stated limit, C-62). If the tree changes
+after verification, stale rows can be left without a completion record. A
+subsequent index repairs the store once the tree is stable. A failed
+capture check refuses writes when the claim snapshot contains a command
+completion. Otherwise it may write rows and publishes no completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. A stable retry can reuse unchanged file records. Language analysis
+can still process unchanged files. A run publishes its completion only
+while no newer run has claimed the store; a run that wrote nothing leaves
+a completion another run published after its baseline; a run that wrote and
+finished leaves a completion another run, claiming nothing, published at
+its generation after its claim; and an
+invalidation removes only the completion its run observed. The overtaken
+run answers taken over, stale or incomplete. An index that writes and whose baseline came before a released claim, or while that claim was held, answers taken over at its first write (a retry completes), as main answers any commit after a baseline; one that writes nothing answers incomplete, and the next index completes. In an
+index session (the MCP server's worker), an overtaken run keeps nothing,
+and the session drops what it had kept (C-55's kept inputs included). No
+lease or timeout is involved.
+[C-62](changes/C-62.md)
+
 An explicit source-only index can reuse a verified completion checkpoint
 after one content inventory. It reports zero indexed files and the current
 stored counts. A change to content, settings or dependencies, a missing
