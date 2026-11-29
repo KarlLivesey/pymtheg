@@ -38,7 +38,7 @@ const MUTATIONS = [
     name: "a config taking its entry from a shared config is read as data",
     file: "src/graph/languages/typescript/entry-convention.ts",
     edits: [
-      ["      )\n        opaque = true;\n    }\n    if (ts.isObjectLiteralExpression(node)) {", "      )\n        opaque = opaque;\n    }\n    if (ts.isObjectLiteralExpression(node)) {"],
+      ["      )\n        opaque = true;\n    }\n    // A Vite library's `fileName`", "      )\n        opaque = opaque;\n    }\n    // A Vite library's `fileName`"],
       ["      if (exported && !literal(exported)) opaque = true;", ""],
     ],
     pattern: "takes its entry from a shared config",

@@ -44,7 +44,12 @@ for (const file of files) {
       // only when it returns something; `continue` becomes a no-op.
       const body = match[2];
       if (body === "continue;") mutant = `${match[1]}{}`;
-      else if (body.startsWith("return") && body !== "return;" && body !== "return undefined;")
+      // A guard's constant return (`return false;`, `return "conflicting";`)
+      // is disabled by falling through: `return undefined` would be the same
+      // falsy answer for `return false`.
+      else if (/^return (?:false|true|undefined|"conflicting"|"none");$/.test(body))
+        mutant = `${match[1]}{}`;
+      else if (body.startsWith("return") && body !== "return;")
         mutant = `${match[1]}return undefined as never;`;
       else mutant = `${match[1]}{}`;
     }
