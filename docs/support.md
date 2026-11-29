@@ -1017,11 +1017,12 @@ and has files in the index, the path its analysis took:
 line in the CLI's text (`Analysis typescript: full (no previous index)`).
 TypeScript reports `full` or `reused`; Go and Rust report none yet. The
 note `no previous index` means no run finished completely before this one.
-TypeScript adds `no previous index` to `full` when its baseline contains
-neither an `index-completed` record nor usable completed incremental
-analysis. A run can write the history record at indexer finish without
-publishing a command completion. A verified no-edit index reports `reused`
-and leaves the history unchanged.
+TypeScript's regular index path adds `no previous index` to `full` or
+`reused` when its baseline contains neither an `index-completed` record nor
+recorded completed incremental analysis. A verified no-edit index reports
+`reused`. A regular run that reuses analysis can leave the history record
+absent. A successful run that claimed the store records history at indexer
+finish.
 [C-38A](changes/C-38A.md)
 
 **Concurrent index runs (C-62).** When two index runs overlap, the one
@@ -1030,7 +1031,10 @@ mark. Its baseline is read before it walks the tree, so a commit by any
 other run after that stops it at its first write. The claim commits and
 removes the completion records before capture verification; the
 verification (the walk, and every file the run writes or reads as context)
-then runs in the transaction of the run's first rows. If the tree changes
+then runs in the transaction of the run's first rows. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A rollback before any graph rows commit attempts to release the run's own mark. A crash before that release commits, or a failure after rows have committed, can leave the mark for the next index. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing. A pnpm-style
+install switched and switched back while a run is paused is not covered:
+that run can overwrite rows and report incomplete, and one more index
+repairs it (a stated limit, C-62). If the tree changes
 after verification, stale rows can be left without a completion record. A
 subsequent index repairs the store once the tree is stable. A failed
 capture check refuses writes when the claim snapshot contains a command
@@ -1042,7 +1046,9 @@ Cancellation outside that rollback path can leave the claim for the next
 index. A stable retry can reuse unchanged file records. Language analysis
 can still process unchanged files. A run publishes its completion only
 while no newer run has claimed the store; a run that wrote nothing leaves
-a completion another run published after its baseline; and an
+a completion another run published after its baseline; a run that wrote and
+finished leaves a completion another run, claiming nothing, published at
+its generation after its claim; and an
 invalidation removes only the completion its run observed. The overtaken
 run answers taken over, stale or incomplete. An index whose baseline came
 before a released claim, or while that claim was held, answers taken over

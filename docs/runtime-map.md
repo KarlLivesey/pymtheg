@@ -1646,7 +1646,7 @@ analyses it again (C-22).
 **Unfinished runs (C-22).** `indexProject` marks the store (`graph_meta`
 `index-run`) in a commit of its own just before its first rows, together
 with a new `index-generation` and removing the completion records (C-62),
-and clears the mark in its last commit. A failed capture check refuses writes when the claim snapshot contains a
+and clears the mark in its last commit. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A rollback before any graph rows commit attempts to release the run's own mark. A crash before that release commits, or a failure after rows have committed, can leave the mark for the next index. A failed capture check refuses writes when the claim snapshot contains a
 command completion. Otherwise it may write rows and publishes no
 completion. A refused check or failed graph write that rolls back its
 transaction or batch releases the claim (the run's own mark; nothing is
@@ -1657,7 +1657,7 @@ index. The claim reads and changes `index-run`, `index-generation`,
 `analysis-complete` stays until the run's first graph rows, which remove
 it in their own transaction, so the index after a refused claim re-indexes
 only changed files; a completion carries the sequence value it was
-published at, and an invalidation removes only the one its run observed. A run that writes nothing writes no mark. The mark holds the run's identifier: a run
+published at, and an invalidation removes only the one its run observed. A run that wrote and finished leaves a completion that another run, claiming nothing, published at its generation after its claim (it verified the run's rows), and publishes and marks nothing; a foreign write after that publication removes it, and the run still marks interleaved. A run that writes nothing writes no mark. The mark holds the run's identifier: a run
 chooses the journal first, then reads its data-version baseline and the
 mark in one read transaction, and takes over a mark it finds; every
 check-and-write is one `BEGIN IMMEDIATE` transaction in which its first

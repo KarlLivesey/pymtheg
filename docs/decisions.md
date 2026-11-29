@@ -3287,7 +3287,7 @@ committed on its own; the transaction of its first rows then checks, under
 its write lock, that the walk and the text of every file the run writes and
 every context file are still on disk as captured, and writes no rows if
 not: another run, even one that wrote nothing because it found the tree
-current, may have seen the newer tree. A failed capture check refuses writes when the claim snapshot contains a
+current, may have seen the newer tree. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A rollback before any graph rows commit attempts to release the run's own mark. A crash before that release commits, or a failure after rows have committed, can leave the mark for the next index. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing (a stated limit: an install switched and switched back while a run is paused can leave rows overwritten and the store incomplete, repaired by one more index). A failed capture check refuses writes when the claim snapshot contains a
 command completion. Otherwise it may write rows and publishes no
 completion. A refused check or failed graph write that rolls back its
 transaction or batch releases the claim (the run's own mark; nothing is
@@ -3298,7 +3298,7 @@ index. The claim reads and changes `index-run`, `index-generation`,
 `analysis-complete` stays until the run's first graph rows, which remove
 it in their own transaction, so the index after a refused claim re-indexes
 only changed files; a completion carries the sequence value it was
-published at, and an invalidation removes only the one its run observed. A claim increments a
+published at, and an invalidation removes only the one its run observed. A run that wrote and finished leaves a completion that another run, claiming nothing, published at its generation after its claim (it verified the run's rows), and publishes and marks nothing; a foreign write after that publication removes it, and the run still marks interleaved. A claim increments a
 run generation; a run publishes its completion, or the interleaved mark,
 only while no newer run has claimed. A run with no edit still reads the
 baseline only, and claims and writes nothing (C-38A). In an index session
