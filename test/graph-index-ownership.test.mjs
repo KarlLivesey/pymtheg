@@ -395,8 +395,13 @@ const undoCase = (language, how) =>
         );
         // As before A started: rows and meta rows (the count of claims,
         // which an undo never lowers, apart).
-        const counted = (rows) => rows.filter(([key]) => key !== "index-claims");
-        assert.deepEqual(counted(metaRows(root)), counted(before.meta), "the meta rows");
+        const counted = (rows) =>
+          rows.filter(([key]) => key !== "index-claims");
+        assert.deepEqual(
+          counted(metaRows(root)),
+          counted(before.meta),
+          "the meta rows",
+        );
         assert.deepEqual(
           graphTables(before.rows, storeRows(graphAt(root))),
           [],
@@ -405,7 +410,11 @@ const undoCase = (language, how) =>
         assert.equal(cli(root, "status").sync.complete, true);
         // A no-edit index verifies: it writes nothing.
         assert.equal(cli(root).sync.complete, true);
-        assert.deepEqual(counted(metaRows(root)), counted(before.meta), "verified, unchanged");
+        assert.deepEqual(
+          counted(metaRows(root)),
+          counted(before.meta),
+          "verified, unchanged",
+        );
         await settled(base, root, "after A");
       } finally {
         rmSync(base, { recursive: true, force: true });
@@ -486,7 +495,14 @@ for (const language of Object.keys(LANGUAGES)) {
         write(L.exported, L.edit(read(L.exported)));
         const failed = spawnSync(
           process.execPath,
-          [resolve("dist/cli/main.js"), "graph", "index", "--root", root, "--json"],
+          [
+            resolve("dist/cli/main.js"),
+            "graph",
+            "index",
+            "--root",
+            root,
+            "--json",
+          ],
           { encoding: "utf8", timeout: 180_000, killSignal: "SIGKILL" },
         );
         assert.notEqual(failed.status, 0, "the index failed");
