@@ -1395,6 +1395,19 @@ const ROUND_4 = {
     body: "function keep(x: object) { void x; }\nconst state = { h: one, leak() { keep(this); } };\ndeclare const loose: any;\nloose.h = two;\nstate.h.run();",
     head: "unresolved",
   },
+  "a write through any elsewhere does not reach a class whose instances never escape":
+    {
+      body: "class S { h = one; }\nconst s = new S();\ndeclare const loose: any;\nloose.h = two;\ns.h.run();",
+      head: "src/use.ts#one.run",
+    },
+  "a write through any reaches a class whose instance is passed on": {
+    body: "class S { h = one; }\nfunction keep(x: object) { void x; }\nconst s = new S();\nkeep(s);\ndeclare const loose: any;\nloose.h = two;\ns.h.run();",
+    head: "unresolved",
+  },
+  "a write through any reaches a class whose method passes `this` on": {
+    body: "function keep(x: object) { void x; }\nclass S { h = one; leak() { keep(this); } }\nconst s = new S();\ndeclare const loose: any;\nloose.h = two;\ns.h.run();",
+    head: "unresolved",
+  },
   // Guards the mutation pass found without a test (review round 4).
   "more producers than the arm limit": {
     body:
@@ -1721,6 +1734,30 @@ test("review 4: an exported object used by name in another file never escapes", 
   // Passed on in the importing file: it escapes there.
   const passed = await outcomes(
     files("export const copy = [s];"),
+    "src/use.ts",
+  );
+  assert.equal(passed["state.h.run();"], "unresolved:receiver-unverified");
+});
+
+test("review 4: an object re-exported through a barrel never escapes while its importers only reach into it", async () => {
+  const files = (extra) => ({
+    "src/state.ts":
+      "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };\n",
+    "src/barrel.ts": 'export * from "./state";\n',
+    "src/use.ts": 'import { state } from "./barrel";\nstate.h.run();\n',
+    "src/other.ts": [
+      'import { state, two } from "./barrel";',
+      "declare const loose: any;",
+      "loose.h = two;",
+      extra,
+      "export function f() { state.h.run(); }",
+      "",
+    ].join("\n"),
+  });
+  const kept = await outcomes(files(""), "src/use.ts");
+  assert.equal(kept["state.h.run();"], "src/state.ts#one.run");
+  const passed = await outcomes(
+    files("export const copy = [state];"),
     "src/use.ts",
   );
   assert.equal(passed["state.h.run();"], "unresolved:receiver-unverified");
