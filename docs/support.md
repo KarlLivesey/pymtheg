@@ -1030,17 +1030,22 @@ removes the completion records before capture verification; the
 verification (the walk, and every file the run writes or reads as context)
 then runs in the transaction of the run's first rows. If the tree changes
 after verification, stale rows can be left without a completion record. A
-subsequent index repairs the store once the tree is stable. A run whose
-check fails, or whose first write fails, before any of its graph rows has
-committed undoes its claim, putting back what the claim replaced (for a
+subsequent index repairs the store once the tree is stable. The check
+protects a completed store: when the store had no completion before the
+claim (a first index, or a store already incomplete), a failed check does
+not stop the run; it writes its rows, publishes no completion, and the
+next index re-analyses only the changed files. With a completion before
+the claim, a run whose check fails, or whose first write fails, before any
+of its graph rows has committed undoes its claim, putting back what the claim replaced (for a
 run that took over another unwritten claim, the state before that claim),
 if nothing else has committed since; otherwise the store reports
 incomplete until the next index. A run publishes its completion only while
 no newer run has claimed the store, or when every claim since it finished
 was undone; a run that wrote nothing leaves a completion another run
 published after its baseline. The overtaken run answers taken over, stale
-or incomplete. An index that read its baseline while another run's claim
-was held answers taken over if that claim is then undone. In an index
+or incomplete. An index whose baseline came before an undone claim, or
+while that claim was held, answers taken over (a retry completes), as main
+answers any commit after a baseline. In an index
 session (the MCP server's worker), an overtaken run keeps nothing, and the
 session drops what it had kept (C-55's kept inputs included). No lease or
 timeout is involved.

@@ -3281,11 +3281,19 @@ key hashes of text that depends on other files. [C-60](changes/C-60.md)
 
 **Decided (C-62):** an index run's baseline (data version, mark,
 completion) is read before its directory walk, so any other connection's
-commit after it stops the run at its first write. That first write also
-checks, under its write lock, that the walk and the text of every file the
-run writes and every context file are still on disk as captured, and
-writes nothing if not: another run, even one that wrote nothing because it
-found the tree current, may have seen the newer tree. A claim increments a
+commit after it stops the run at its first write. Its first write is its
+claim (its mark, a new run generation, the completion records removed),
+committed on its own; the transaction of its first rows then checks, under
+its write lock, that the walk and the text of every file the run writes and
+every context file are still on disk as captured, and writes no rows if
+not: another run, even one that wrote nothing because it found the tree
+current, may have seen the newer tree. A claim whose first rows never
+commit is undone exactly if nothing else has committed since it; otherwise
+the store reports incomplete until the next index. The check protects a
+completed store: when the store had no completion before the claim (a
+first index, or a store already incomplete), a failed check does not stop
+the run; it writes its rows, publishes no completion, and the next index
+repairs the changed files. A claim increments a
 run generation; a run publishes its completion, or the interleaved mark,
 only while no newer run has claimed. A run with no edit still reads the
 baseline only, and claims and writes nothing (C-38A). In an index session
