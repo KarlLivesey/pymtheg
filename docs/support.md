@@ -1017,16 +1017,20 @@ and has files in the index, the path its analysis took:
 line in the CLI's text (`Analysis typescript: full (no previous index)`).
 TypeScript reports `full` or `reused`; Go and Rust report none yet. The
 note `no previous index` means no run finished completely before this one.
-TypeScript adds `no previous index` to its path (`full`, or `reused` for an index that is not a verified no-edit one) when its baseline contains neither an `index-completed` record nor recorded completed incremental analysis. A verified no-edit index reports `reused`. A successful run that claimed the store records history at indexer finish; a regular run that reuses analysis and writes nothing leaves the record unwritten.
+TypeScript adds `no previous index` to its path (`full`, or `reused` for an index that is not a verified no-edit one) when its baseline contains neither an `index-completed` record nor recorded completed incremental analysis. A verified no-edit index reports `reused`. A successful run that claimed the store records history at indexer finish.
+A regular run that reuses analysis without a claim leaves history unwritten.
 [C-38A](changes/C-38A.md)
 
 **Concurrent index runs (C-62).** When two index runs overlap, the one
 another run has overtaken writes nothing and never disturbs the newer run's
 mark. Its baseline is read before it walks the tree, so a commit by any
 other run after that stops it at its first write. The claim commits and
-removes the completion records before capture verification; the
-verification (the walk, and every file the run writes or reads as context)
-then runs in the transaction of the run's first rows. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing. A pnpm-style
+removes the command completion and its sequence. Capture verification
+runs once under the next write lock, which can belong to a transaction
+that writes no graph rows. It repeats the walk and checks the hashes of
+files queued for parse writes and captured in-tree contexts. The first
+graph-row commit removes `analysis-complete`. Installed declaration inputs
+are checked during command freshness validation after indexing. A pnpm-style
 install switched and switched back while a run is paused is not covered:
 that run can overwrite rows and report incomplete, and one more index
 repairs it (a stated limit, C-62). If the tree changes
