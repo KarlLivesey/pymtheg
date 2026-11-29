@@ -1653,8 +1653,10 @@ transaction or batch releases the claim (the run's own mark; nothing is
 restored), and the store reports incomplete until the next index.
 Cancellation outside that rollback path can leave the claim for the next
 index. The claim reads and changes `index-run`, `index-generation`,
-`index-sequence`, `command-complete`, `analysis-complete` and
-`completion-sequence`; a completion carries the sequence value it was
+`index-sequence`, `command-complete` and `completion-sequence`;
+`analysis-complete` stays until the run's first graph rows, which remove
+it in their own transaction, so the index after a refused claim re-indexes
+only changed files; a completion carries the sequence value it was
 published at, and an invalidation removes only the one its run observed. A run that writes nothing writes no mark. The mark holds the run's identifier: a run
 chooses the journal first, then reads its data-version baseline and the
 mark in one read transaction, and takes over a mark it finds; every
