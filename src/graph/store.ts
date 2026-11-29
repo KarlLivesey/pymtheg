@@ -614,12 +614,15 @@ export class SqliteGraphStore implements GraphStorage {
         run.version = claimVersion;
         run.claimed = { version: claimVersion, meta };
         this.claimCommitted();
-        // The transaction for the run's first rows, begun as any is.
+        // The transaction for the run's first rows, begun as any is,
+        // through the turnstile (Opus review).
+        const queued = this.enterTurnstile();
         this.db.exec("PRAGMA temp_store=MEMORY");
         try {
           this.db.exec("BEGIN IMMEDIATE");
         } finally {
           this.db.exec("PRAGMA temp_store=DEFAULT");
+          if (queued) this.leaveTurnstile();
         }
         // Another connection may have committed between the two.
         if (this.indexRunMark() !== run.id) throw new GraphIndexTakenOver();
@@ -1603,11 +1606,20 @@ export class SqliteGraphStore implements GraphStorage {
     }
   }
   invalidateGraphCommandState(): void {
-    // Nothing to remove is no write (C-6).
+    // Nothing to remove is no write (C-6). C-62 (Opus review): a run that
+    // will not publish also withdraws its own `index-finished` (the one it
+    // wrote: its generation), so a store it leaves incomplete protects
+    // nothing.
+    const own =
+      this.finishedGeneration === undefined
+        ? undefined
+        : String(this.finishedGeneration);
     if (
       !this.db
-        .prepare("SELECT 1 FROM graph_meta WHERE key='command-complete'")
-        .get()
+        .prepare(
+          "SELECT 1 FROM graph_meta WHERE key='command-complete' OR (key='index-finished' AND value=?)",
+        )
+        .get(own ?? "")
     )
       return;
     this.beforeWrite();
@@ -1625,6 +1637,12 @@ export class SqliteGraphStore implements GraphStorage {
             "DELETE FROM graph_meta WHERE key='command-complete' AND COALESCE((SELECT CAST(value AS INTEGER) FROM graph_meta WHERE key='index-generation'),0)=?",
           )
           .run(this.finishedGeneration);
+      if (own !== undefined)
+        this.db
+          .prepare(
+            "DELETE FROM graph_meta WHERE key='index-finished' AND value=? AND COALESCE((SELECT CAST(value AS INTEGER) FROM graph_meta WHERE key='index-generation'),0)=?",
+          )
+          .run(own, this.finishedGeneration);
     } finally {
       if (entered) this.leaveTurnstile();
     }
@@ -1751,7 +1769,14 @@ export class SqliteGraphStore implements GraphStorage {
       if (!incomplete && run.state === "written")
         this.transaction(() => {
           if (run.interleaved) return;
-          this.db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
+          // The mark and, with it, any claim snapshot (Opus review: a claim
+          // that wrote no rows before a complete finish left one behind for
+          // a later claim to adopt).
+          this.db
+            .prepare(
+              "DELETE FROM graph_meta WHERE key IN ('index-run','claim-undo')",
+            )
+            .run();
           // Written once: a later run that finds it writes nothing more.
           if (!run.recorded)
             this.db
@@ -1914,6 +1939,12 @@ export class SqliteGraphStore implements GraphStorage {
                 "INSERT INTO graph_meta VALUES ('index-run','interleaved') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
               )
               .run();
+            // It will not publish: its own `index-finished` is withdrawn.
+            this.db
+              .prepare(
+                "DELETE FROM graph_meta WHERE key='index-finished' AND value=?",
+              )
+              .run(String(this.finishedGeneration));
             return;
           }
         }
