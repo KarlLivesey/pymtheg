@@ -2146,6 +2146,16 @@ class GoResolver {
         // A defined type over a container literal (`type R map[string][]T`).
         if (container.kind === "project")
           container = this.underlyingContainer(container.syms, depth + 1);
+        // Ranging over a function iterator (`iter.Seq[V]`, `iter.Seq2[K, V]`)
+        // yields its type arguments, which are not recorded: they may be
+        // project types, so the value's type is unknown, not external (C-67:
+        // before, such routes were cut short by the depth limit first).
+        if (
+          container.kind === "external" &&
+          container.std?.k === "named" &&
+          container.std.pkg === "iter"
+        )
+          return { e: "value", type: UNKNOWN };
         if (container.kind === "external") {
           // A standard-library slice, array, map or channel (C-17): its
           // element or key; anything else keeps no standard-library type.

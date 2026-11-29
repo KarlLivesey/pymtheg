@@ -96,9 +96,15 @@ func (c *Cursor) Node() int { return 0 }
 `,
   "tindex/tindex.go": `package tindex
 
-import "example.com/m/insp"
+import (
+	"iter"
+
+	"example.com/m/insp"
+)
 
 type Index struct{}
+
+func (ix *Index) Seq() iter.Seq[insp.Cursor] { return nil }
 
 func (ix *Index) Call() insp.Cursor { return insp.Cursor{} }
 func (ix *Index) Calls() []insp.Cursor { return nil }
@@ -118,6 +124,9 @@ func Chain(index *tindex.Index) {
 	}
 	for _, child := range curRhs.Children() {
 		_ = child.Parent().Node()
+	}
+	for each := range index.Seq() {
+		_ = each.Node()
 	}
 }
 `,
@@ -235,6 +244,11 @@ test("a receiver typed through an alias, a field and inferred variables resolves
         ["insp/cursor.go:(Cursor).Node"],
         name,
       );
+    // Ranging over a function iterator: its element type is not recorded,
+    // so the call keeps the candidates by name, the right one among them.
+    const each = find("use/use.go", "each.Node");
+    assert.deepEqual(each.map((c) => c.target), [null]);
+    assert.ok(each[0].candidates.includes("insp/cursor.go:(Cursor).Node"));
     // Mutually recursive embeds: E1 promotes E2's method.
     assert.deepEqual(
       find("cyc/cyc.go", "e.Get").map((c) => c.target),
