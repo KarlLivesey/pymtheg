@@ -46,7 +46,7 @@ const MUTATIONS = [
   {
     name: "an entry source declaring globals itself is not checked",
     file: "src/graph/languages/typescript/index.ts",
-    edits: [["    if (declaresBeyondItself(file)) return undefined;", ""]],
+    edits: [["    if (source && declaresBeyondItself(source)) return undefined;", ""]],
     pattern: "itself declares globals or augments a module",
   },
   {
