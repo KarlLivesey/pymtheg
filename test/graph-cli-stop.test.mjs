@@ -245,16 +245,16 @@ async function largeAnswer(t) {
       if (line === "drain started") resolve();
       // Removed before any drain began: the CLI did not drain.
       if (line === "handlers removed")
-        reject(Error(`the CLI removed its handlers without draining: ${stderr}`));
+        reject(
+          Error(`the CLI removed its handlers without draining: ${stderr}`),
+        );
     });
     child.once("exit", () =>
       reject(Error(`the CLI ended before its drain began: ${stderr}`)),
     );
   });
   announced.catch(() => {});
-  const drain = bounded(announced, "the drain to begin", () =>
-    endChild(child),
-  );
+  const drain = bounded(announced, "the drain to begin", () => endChild(child));
   return { child, closed, drain, stderr: () => stderr };
 }
 
