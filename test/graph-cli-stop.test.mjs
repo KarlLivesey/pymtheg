@@ -175,6 +175,45 @@ test("a stop after the last checkpoint of an index that ends complete: exit 0, t
   assert.match(run.stderr, /the stop arrived after the index was complete/);
 });
 
+// Opus review: two signals while the command runs end it with 130 once it
+// has finished (the exit at the start of the CLI's `finally`). The worker
+// is held at its last stop point until both were taken (alone, one stop
+// there leaves the index's own exit 0, above); the reader holds back.
+test("two signals while the command runs: exit 130 once it has finished", async (t) => {
+  const root = await project(t);
+  const go = join(root, "..", `${root.split("/").pop()}.go`);
+  t.after(() => rm(go, { force: true }));
+  const child = spawn(
+    process.execPath,
+    ["--import", preload, cli, "graph", "index", "--root", root, "--json"],
+    {
+      env: {
+        ...process.env,
+        PYM_TEST_STOP_POINT: "before-post",
+        PYM_TEST_STOP_GO: go,
+        PYM_TEST_SAY_SIGNAL: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  t.after(() => endChild(child));
+  const closed = closing(child, "the CLI to exit");
+  child.stdout.pause();
+  let stderr = "";
+  const steps = {
+    "stop point before-post": () => child.kill("SIGTERM"),
+    "signal handled 1": () => child.kill("SIGINT"),
+    "signal handled 2": () => writeFile(go, ""),
+  };
+  createInterface({ input: child.stderr }).on("line", (line) => {
+    stderr += line + "\n";
+    steps[line]?.();
+  });
+  const [code, signal] = await closed.wait();
+  assert.match(stderr, /^signal handled 2$/m, stderr);
+  assert.deepEqual([code, signal], [130, null], stderr);
+});
+
 test(
   "a stop after the last checkpoint of an index that writes no completion: its own exit code, not said complete",
   { skip: process.getuid?.() === 0 && "root reads a mode-000 file" },
@@ -204,7 +243,7 @@ test(
 // back, and the preload's "drain started" line, said when the CLI begins
 // to drain its output after the command has finished: the test acts on
 // that line, so what it does lands in the drain.
-async function largeAnswer(t) {
+async function largeAnswer(t, { sync = false, env = {} } = {}) {
   const root = await project(t);
   const functions = Array.from(
     { length: 4000 },
@@ -213,6 +252,8 @@ async function largeAnswer(t) {
   ).join("");
   await writeFile(join(root, "src", "big.ts"), functions);
   await execBounded([cli, "graph", "index", "--root", root]);
+  // A syncing answer: an edit, so its sync runs the worker.
+  if (sync) await writeFile(join(root, "src", "b.ts"), "export const b = 2;\n");
   const child = spawn(
     process.execPath,
     [
@@ -222,13 +263,18 @@ async function largeAnswer(t) {
       "graph",
       "file",
       "src/big.ts",
-      "--no-sync",
+      ...(sync ? [] : ["--no-sync"]),
       "--json",
       "--root",
       root,
     ],
     {
-      env: { ...process.env, PYM_TEST_SAY_DRAIN: "1" },
+      env: {
+        ...process.env,
+        PYM_TEST_SAY_DRAIN: "1",
+        PYM_TEST_SAY_SIGNAL: "1",
+        ...env,
+      },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -237,11 +283,31 @@ async function largeAnswer(t) {
   // The reader holds back: nothing reads stdout until the test says.
   child.stdout.pause();
   let stderr = "";
+  const lines = [];
+  const waiters = [];
+  const heard = (line) => {
+    lines.push(line);
+    for (const waiter of [...waiters])
+      if (waiter.line === line) {
+        waiters.splice(waiters.indexOf(waiter), 1);
+        waiter.resolve();
+      }
+  };
+  // Resolves once the CLI has said `line` (bounded).
+  const said = (line) =>
+    bounded(
+      lines.includes(line)
+        ? Promise.resolve()
+        : new Promise((resolve) => waiters.push({ line, resolve })),
+      `the CLI to say "${line}"`,
+      () => endChild(child),
+    );
   // Second Sol review: a CLI that ends without draining (the drain
   // removed) fails the test at once, and the wait has a bound besides.
   const announced = new Promise((resolve, reject) => {
     createInterface({ input: child.stderr }).on("line", (line) => {
       stderr += line + "\n";
+      heard(line);
       if (line === "drain started") resolve();
       // Removed before any drain began: the CLI did not drain.
       if (line === "handlers removed")
@@ -255,7 +321,7 @@ async function largeAnswer(t) {
   });
   announced.catch(() => {});
   const drain = bounded(announced, "the drain to begin", () => endChild(child));
-  return { child, closed, drain, stderr: () => stderr };
+  return { root, child, closed, drain, said, stderr: () => stderr };
 }
 
 test("one signal while a large answer drains to a reader that holds back: the answer is whole, and the exit code the command's", async (t) => {
@@ -276,9 +342,30 @@ test("one signal while a large answer drains to a reader that holds back: the an
 // decisions.md, C-50: no CLI graph run that only SIGKILL can stop, also
 // while its output drains to a reader that never reads.
 test("the CLI can always be stopped: a second signal while its output drains to a reader that never reads ends it with 130", async (t) => {
-  const { child, closed, drain } = await largeAnswer(t);
+  const { child, closed, drain, said } = await largeAnswer(t);
   await drain;
   child.kill("SIGTERM");
+  // Opus review: two identical signals sent at once can arrive as one
+  // (Linux merges a pending standard signal); the second is sent only once
+  // the CLI took the first.
+  await said("signal handled 1");
+  child.kill("SIGTERM");
+  const [code, signal] = await closed.wait();
+  assert.deepEqual([code, signal], [130, null]);
+});
+
+// Opus review: the stop taken while the command ran counts. SIGINT at the
+// worker's last stop point (the result stands: alone, exit 0 with the
+// whole answer), then SIGTERM in the drain to a reader that never reads.
+test("a stop during the run, then a signal while its output drains to a reader that never reads: exit 130", async (t) => {
+  const { child, closed, drain, said } = await largeAnswer(t, {
+    sync: true,
+    env: { PYM_TEST_STOP_POINT: "before-post" },
+  });
+  await said("stop point before-post");
+  child.kill("SIGINT");
+  await said("signal handled 1");
+  await drain;
   child.kill("SIGTERM");
   const [code, signal] = await closed.wait();
   assert.deepEqual([code, signal], [130, null]);
