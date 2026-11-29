@@ -679,9 +679,7 @@ export class SqliteGraphStore implements GraphStorage {
         run.claimed !== undefined &&
         this.graphRowsWritten > this.transactionGraphRows;
       if (rows)
-        this.db
-          .prepare("DELETE FROM graph_meta WHERE key='claim-undo'")
-          .run();
+        this.db.prepare("DELETE FROM graph_meta WHERE key='claim-undo'").run();
       const version =
         run.state === "idle" ? undefined : this.commandDataVersion();
       this.db.exec("COMMIT");
@@ -1769,7 +1767,7 @@ export class SqliteGraphStore implements GraphStorage {
               .prepare(
                 "INSERT INTO graph_meta VALUES ('index-finished',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
               )
-              .run(run.id);
+              .run(String(run.generation));
           if (completed.size)
             this.db
               .prepare("INSERT INTO graph_meta VALUES ('analysis-complete',?)")
@@ -1894,29 +1892,29 @@ export class SqliteGraphStore implements GraphStorage {
               )
               .get();
           if (!undoneOnly) {
-          // C-62 (Opus review): a run that wrote nothing, after whose
-          // baseline another run published its completion (a completion
-          // and no run's mark): the store is that run's, complete. This run
-          // publishes nothing and marks nothing.
-          if (
-            !this.finishedWrote &&
+            // C-62 (Opus review): a run that wrote nothing, after whose
+            // baseline another run published its completion (a completion
+            // and no run's mark): the store is that run's, complete. This run
+            // publishes nothing and marks nothing.
+            if (
+              !this.finishedWrote &&
+              this.db
+                .prepare(
+                  "SELECT 1 FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
+                )
+                .get()
+            )
+              return;
+            // Another connection committed after the run's last write: what
+            // is stored is no longer only the run's. Marked unfinished, in the
+            // same locked transaction, so the next run redoes everything
+            // (C-22).
             this.db
               .prepare(
-                "SELECT 1 FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
+                "INSERT INTO graph_meta VALUES ('index-run','interleaved') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
               )
-              .get()
-          )
+              .run();
             return;
-          // Another connection committed after the run's last write: what
-          // is stored is no longer only the run's. Marked unfinished, in the
-          // same locked transaction, so the next run redoes everything
-          // (C-22).
-          this.db
-            .prepare(
-              "INSERT INTO graph_meta VALUES ('index-run','interleaved') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            )
-            .run();
-          return;
           }
         }
         this.db
@@ -2261,7 +2259,8 @@ function countStatements(
       ...rest,
     );
     // C-62: a statement on graph_meta alone changes no graph rows.
-    const meta = /\bgraph_meta\b/.test(sql) && !/\bgraph_(?!meta\b)\w+/.test(sql);
+    const meta =
+      /\bgraph_meta\b/.test(sql) && !/\bgraph_(?!meta\b)\w+/.test(sql);
     for (const method of ["run", "get", "all", "iterate"] as const) {
       const original = statement[method].bind(statement) as (
         ...args: unknown[]
