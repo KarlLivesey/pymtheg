@@ -2184,3 +2184,22 @@ test("callable fields and class receiver assignments can expose the instance", a
   );
   assert.equal(clean["s.h.run(); @s.h.run"], "src/use.ts#one.run");
 });
+
+test("spread receiver containment is bounded independently of lookup order", async () => {
+  const header = "export {};\nconst one = { run() {} }; const two = { run() {} };\ndeclare const loose: any; loose.h = two;\nconst o0 = { h: one };\n";
+  const chain = Array.from({ length: 12 }, (_, index) =>
+    `const o${index + 1} = { ...o${index}, h: one };\n`,
+  ).join("");
+  for (const calls of [
+    "o2.h.run();\no12.h.run();",
+    "o12.h.run();\no2.h.run();",
+  ]) {
+    const links = await outcomes(
+      { "src/use.ts": header + chain + calls },
+      "src/use.ts",
+      true,
+    );
+    assert.equal(links["o2.h.run(); @o2.h.run"], "src/use.ts#one.run");
+    assert.equal(links["o12.h.run(); @o12.h.run"], "unresolved:receiver-unverified");
+  }
+});

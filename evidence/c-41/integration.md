@@ -48,3 +48,10 @@ a spread that copies a method, and a constructor parameter property.
 Each had kept the original producer definite on the preceding build.
 The updated build withholds those targets and keeps the plain-class
 control definite.
+
+The spread reference check now uses the existing four-level containment
+bound and caches results at their entry depth. The core build and all
+35 literal-member tests passed. The new regression verifies that a
+short spread chain keeps its definite target and an over-bound chain
+withholds it in both lookup orders. On `dca7c17d` the over-bound chain
+still produced a definite target.

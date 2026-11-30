@@ -253,7 +253,7 @@ export function receiverArms(
         wholeImports: Set<ts.SourceFile>;
       }
     | undefined;
-  const referenceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
+  const referenceCache = new WeakMap<ts.Node, (Set<ts.Node> | null)[]>();
   /** Known references of a class's instances (see instanceReferences). */
   const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
   const fixedReceiverCache = new WeakMap<ts.Node, boolean>();
@@ -1207,10 +1207,15 @@ export function receiverArms(
    * cannot reach an object that never escapes).
    */
   function references(node: ts.Node, depth = 0): Set<ts.Node> | undefined {
-    const known = referenceCache.get(node);
+    if (depth > 4) return undefined;
+    // A result reached with less remaining depth cannot answer a shallower
+    // lookup. Cache by entry depth so warm and cold walks use the same bound.
+    const atDepth = referenceCache.get(node) ?? [];
+    const known = atDepth[depth];
     if (known !== undefined) return known ?? undefined;
-    referenceCache.set(node, null);
-    const found = depth > 4 ? undefined : computeReferences(node, depth);
+    atDepth[depth] = null;
+    referenceCache.set(node, atDepth);
+    const found = computeReferences(node, depth);
     // `this` in the literal's own methods is the object too. A callable
     // installed through a value can expose the object outside those bodies.
     if (found && ts.isObjectLiteralExpression(node)) {
@@ -1223,7 +1228,7 @@ export function receiverArms(
               [...sources].some(
                 (source) =>
                   !ts.isObjectLiteralExpression(source) ||
-                  !references(source) ||
+                  !references(source, depth + 1) ||
                   source.properties.some(
                     (item) =>
                       ts.isMethodDeclaration(item) ||
@@ -1262,7 +1267,7 @@ export function receiverArms(
       )
     )
       return undefined;
-    referenceCache.set(node, found);
+    atDepth[depth] = found;
     return found;
   }
 
