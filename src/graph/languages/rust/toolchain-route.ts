@@ -153,14 +153,13 @@ async function route(
     request.signal,
   );
   // The verified cache load reports its key and retains its exact bytes.
-  known.key = base;
+  known.key = base.key;
   const run = await runAnalyzer(
     root,
     install,
     rust.map((file) => ({ path: file.path, text: file.text, hash: file.hash })),
     contexts,
     workDir,
-    prepared,
     base,
     request.signal,
     controls,

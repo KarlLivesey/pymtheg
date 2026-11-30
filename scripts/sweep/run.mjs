@@ -336,6 +336,11 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
           ? "Expected a released graph JSON response" : undefined);
         await fail(runResult, message);
       }
+    } else if (runResult.process.code === 2 && label === "init" && body?.created === true &&
+        body.root === root && body.documentation?.status === "unavailable") {
+      // Init already created the workspace and reports the documentation preview
+      // separately. The graph sweep can proceed with that workspace.
+      record.documentationPreview = "unavailable";
     } else if (runResult.process.code !== 0) {
       await fail(runResult, body?.documentation?.message ?? body?.error?.message);
     }
@@ -447,6 +452,7 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
     const warm = await graph("warm", "index");
     record.warm = { wallSeconds: warm.wallSeconds, cpuSeconds: warm.cpuSeconds, peakRssKiB: warm.peakRssKiB, exitCode: warm.code,
       status: warm.body.status, unchanged: warm.body.sync.report.unchanged };
+    if (toolchain) record.warmToolchainState = warm.body.toolchain?.[toolchain]?.state ?? "absent";
     await query("status");
     const found = await query("search", "init");
     const sample = selectSearchSample(found?.matches, repo.language);

@@ -68,6 +68,8 @@ test("every command accepts help before validating its missing arguments", () =>
       result.stdout,
       /mcp \[PROJECT_DIRECTORY\] \[--plugin TARGET=PATH\]/,
     );
+    assert.match(result.stdout, /^Then: .*; pymtheg mcp$/m);
+    assert.match(result.stdout, /Run pymtheg mcp from the project directory/);
   }
 });
 

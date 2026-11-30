@@ -4,6 +4,22 @@ This sweep asks whether the public npm release `pymtheg@0.1.0` can build and
 query a graph for 60 public repositories. It measures coverage and records
 failures. Link proportions describe the graph, without measuring its accuracy.
 
+## Expanded corpus
+
+Use `--manifest sweep/repos-120.json` for the 40-per-language sweep. It keeps
+all 60 original repository commits and adds 20 public repositories per
+language. Each additional slot has a recorded reason, including filesystem,
+database, compiler, framework and build-configuration cases. The additions
+pin the default-branch commit as of 30 November 2026, with Rustix pinned to
+`v1.1.6` for comparison with the earlier recorded attempt. The original
+manifest remains the input to the historical 60-repository reports.
+
+Run a current build with `--local-build .`. Measure source-only graphs for
+the whole manifest and run `--installed`, `--go-toolchain` and
+`--rust-toolchain` separately. Each alternate mode selects its own language.
+Keep the old and added cohorts visible in the report, alongside alternate
+mode availability and unfinished attempts.
+
 ## Selection
 
 The manifest records a hand-stratified sample chosen on 17 November 2026.

@@ -173,6 +173,11 @@ if (a[0] === "tree") {
 if (a[0] === "metadata") {
   fs.writeFileSync(path.join(__dirname, "cargo-args.json"), JSON.stringify(a));
   if (!b.metadata) { console.error("error: failed to get \`dep\` as a dependency (offline)"); process.exit(101); }
+  if (b.extractedManifest) {
+    const file = b.extractedManifest.replaceAll("@ROOT@", process.cwd());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '[package]\\nname = "dependency"\\nversion = "0.1.0"\\n');
+  }
   console.log(JSON.stringify(b.metadata).replaceAll("@ROOT@", process.cwd()));
   process.exit(0);
 }
@@ -185,6 +190,7 @@ if (a[0] === "diagnostics") {
 }
 if (a[0] === "scip") {
   fs.appendFileSync(b.runs, "run\\n");
+  if (b.changeGitRef) fs.writeFileSync(b.changeGitRef, "b".repeat(40) + "\\n");
   fs.writeFileSync(b.seen, JSON.stringify({ cwd: process.cwd(), env: process.env, config: JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")),
     files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null,
     manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
@@ -3218,6 +3224,129 @@ test("C-43 source-first: changed inputs publish current source rows, and only an
           ...coldLaunches,
         ]);
         await expectSourceRows();
+      },
+    );
+  });
+});
+
+const extractedManifest =
+  "@ROOT@/../cargo-home/registry/src/test/dependency-0.1.0/Cargo.toml";
+for (const [name, behaviour, setup] of [
+  [
+    "workspace root membership",
+    {},
+    (project) =>
+      writeFileSync(
+        join(project, "Cargo.toml"),
+        GATES["Cargo.toml"] + '\n[workspace]\nmembers = ["."]\n',
+      ),
+  ],
+  [
+    "registry extraction",
+    {
+      extractedManifest,
+      metadata: metadata({
+        packages: [
+          {
+            id: "dependency 0.1.0",
+            name: "dependency",
+            version: "0.1.0",
+            manifest_path: extractedManifest,
+            targets: [],
+          },
+        ],
+      }),
+    },
+    undefined,
+  ],
+]) {
+  test(`Rust ${name} preserves trusted answers on an unchanged index`, async () => {
+    await scratch(async (root) => {
+      await withTrustedTools(root, behaviour, setup, async (project, tools) => {
+        const request = { command: "index", root: project };
+        const first = await executeGraph(request);
+        assert.equal(first.toolchain.rust.state, "used");
+        assert.ok(first.toolchain.rust.upgradedLinks > 0);
+        const processes = readFileSync(tools.processCalls, "utf8");
+        const second = await executeGraph(request);
+        assert.equal(second.toolchain.rust.state, "used");
+        assert.equal(second.toolchain.rust.cached, true);
+        assert.deepEqual(second.counts, first.counts);
+        assert.equal(readFileSync(tools.processCalls, "utf8"), processes);
+      });
+    });
+  });
+}
+
+test("a changed cached Cargo Git ref withdraws warm Rust answers without launching tools", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(
+      root,
+      {},
+      (project) =>
+        writeFileSync(
+          join(project, "Cargo.toml"),
+          GATES["Cargo.toml"] +
+            '\n[dependencies]\ndependency = { git = "https://example.invalid/dependency", branch = "main" }\n',
+        ),
+      async (project, tools) => {
+        await rm(join(project, "Cargo.lock"));
+        const database = join(
+          process.env.CARGO_HOME,
+          "git/db/dependency-cache",
+        );
+        const ref = join(database, "refs/remotes/origin/main");
+        mkdirSync(dirname(ref), { recursive: true });
+        writeFileSync(ref, `${"a".repeat(40)}\n`);
+        const request = { command: "index", root: project };
+        assert.equal(
+          (await executeGraph(request)).toolchain.rust.state,
+          "used",
+        );
+        const warm = await executeGraph(request);
+        assert.equal(warm.toolchain.rust.state, "used");
+        assert.equal(warm.toolchain.rust.cached, true);
+        const processes = readFileSync(tools.processCalls, "utf8");
+        writeFileSync(ref, `${"b".repeat(40)}\n`);
+        const result = await executeGraph({
+          command: "search",
+          args: ["caller"],
+          root: project,
+        });
+        assert.equal(result.toolchain.rust.state, "stale");
+        assert.equal(result.sync.complete, true);
+        assert.equal(readFileSync(tools.processCalls, "utf8"), processes);
+      },
+    );
+  });
+});
+
+test("a Cargo Git ref change during indexing prevents publishing toolchain answers", async () => {
+  await scratch(async (root) => {
+    const ref = join(
+      root,
+      "cargo-home/git/db/dependency-cache/refs/heads/main",
+    );
+    mkdirSync(dirname(ref), { recursive: true });
+    writeFileSync(ref, `${"a".repeat(40)}\n`);
+    await withTrustedTools(
+      root,
+      { changeGitRef: ref },
+      undefined,
+      async (project, tools) => {
+        const request = { command: "index", root: project };
+        const changed = await executeGraph(request);
+        assert.equal(changed.toolchain.rust.state, "unavailable");
+        assert.match(changed.toolchain.rust.reason, /Cargo cache changed/);
+        assert.equal(runs(tools), 1);
+        // A subsequent run sees stable inputs and can publish a reusable index.
+        const stable = await executeGraph(request);
+        assert.equal(stable.toolchain.rust.state, "used");
+        assert.equal(runs(tools), 2);
+        const warm = await executeGraph(request);
+        assert.equal(warm.toolchain.rust.state, "used");
+        assert.equal(warm.toolchain.rust.cached, true);
+        assert.equal(runs(tools), 2);
       },
     );
   });

@@ -1,0 +1,224 @@
+# Coverage on 40 repositories per language
+
+The expanded public manifest keeps the 60 original pins intact and adds
+20 repositories per language. Go, Rust and TypeScript/JavaScript are
+scored from their stored links. A repository can also contribute links
+in another supported language. [Expanded manifest](../../sweep/repos-120.json)
+
+All 120 source-only attempts and 120 alternate-mode attempts are recorded.
+112 source-only attempts finished. The detailed counts include original,
+added and all-pin cohorts, with source-language totals across all pins.
+[Per-pin outcomes and coverage counts](results.json)
+
+The sweep uses the graph implementation on main `f3f8c17c` and the default
+Node heap. It measures source-only graphs, installed TypeScript declarations,
+and the opt-in offline Go and Rust routes. A usable alternate-mode graph
+replaces that repository's bare graph in the paired result. Unavailable,
+partial or unfinished alternate attempts fall back to the bare result where
+one exists. Toolchain answers apply to the recorded configuration. The
+scoreboard uses the route state from the same warm index as the graph rows.
+For usable Rust runs it also reports the figure counting only upgrades
+labelled `none-seen`. [Coverage rules](../../docs/coverage-plan.md) ·
+[Toolchain decision](../../docs/decisions.md)
+
+The 90% comparison is link-weighted Level 2. Checkout targets, named
+library symbols and complete library module references count. Assumption-backed
+links and library module references are shown separately. An unfinished
+attempt has no scored denominator. Graph coverage measures the share of
+sites with identified targets. Source inspection is needed to assess the
+correctness and recoverability of individual sites.
+
+## Go result
+
+All 40 Go pins were attempted in both modes. Thirty-nine finished and
+produced usable graphs in each mode. The distribution pin exhausted
+the default Node heap during Go analysis. Its workspace initialization
+also reported a separate documentation preview error for a non-UTF-8 SVG.
+The sweep retried the graph after verifying that the workspace existed.
+
+| Mode | Go links | Level 2 before library-module credit | Level 2 including library modules |
+| --- | ---: | ---: | ---: |
+| Source only | 4,888,259 | 4,383,552 | 4,480,427 (91.66%) |
+| Opt-in offline Go | 4,888,081 | 4,436,955 | 4,533,830 (92.75%) |
+
+The original 20 scored 93.94% bare on current main and the 19 scored
+additions returned 90.63% bare. The comparable historical 20-pin bare
+figure was 93.37%. Both added and original cohorts clear the 90% target.
+On the original 20 Go pins, the offline route rose from 94.21% in SW-6
+to 96.29% on current main.
+
+## Rust source-only result
+
+Thirty-five of 40 Rust pins supplied source-only scores. The five wall
+limits were Arrow, Bevy, Polars, rustix and SWC. The scored graphs held
+3,457,705 Rust links, with 1,299,906 at Level 2 (37.59%). Of these,
+62,452 carry recorded assumptions. There were zero additional library
+module links. The original cohort scored 41.31% across 19 finished pins
+and the added cohort scored 34.83% across 16 finished pins.
+On the same 18 original pins that SW-6 could score, Rust source-only Level 2
+including library modules rose from 42.92% to 45.10%. The 19-pin figure also
+includes Embassy, which finished on current main.
+
+All 40 offline Rust configurations were attempted on main. Of the 33 runs
+that finished, 24 reported `used` cold and `stale` warm, one reported
+`stale` on both indexes, six stayed partial and two were unavailable.
+Seven attempts reached the wall limit. Main supplied no usable warm
+toolchain graph, so the Rust baseline uses the source-only score. The
+separate ten-pin replay measures the local cache fix.
+
+## TypeScript and JavaScript result
+
+Thirty-eight of 40 source-only attempts finished. Thirty-three installed
+attempts supplied usable graphs. Five reverted to their recorded bare
+graphs after unavailable or incomplete installs. The Microsoft TypeScript
+and pnpm pins reached the wall limit in both modes. The compiler pin had
+120 minutes for checkout, setup, cold and warm indexes and queries. pnpm
+had the standard 60 minutes.
+
+| Mode | TypeScript and JavaScript links | Level 2 before library-module credit | Level 2 including library modules |
+| --- | ---: | ---: | ---: |
+| Source only | 4,848,888 | 3,094,962 | 3,198,638 (65.97%) |
+| Installed declarations with bare fallbacks | 4,848,888 | 3,669,543 | 3,776,661 (77.89%) |
+
+On the 19 comparable original pins, installed Level 2 including library
+modules rose from 87.47% in SW-6 to 90.24% on current main. The 19 scored
+additions returned 72.66%. The 38-pin installed score is 587,339 identified
+targets short of 90% at its measured denominator.
+
+## Microsoft TypeScript cold graphs
+
+The full checkout stored 32,448 files and 988,380 links at the default
+Node heap in both modes. Four intentionally encoded compiler fixtures
+reported `Unsupported source encoding`. The CLI reported the graphs as
+incomplete with zero module analysis errors and zero resolution errors.
+A read-only scan reconciled the stored outcome counts with each cold CLI
+report. These cold observations are separate from the finished-sweep score.
+
+| Mode | TypeScript and JavaScript links | Level 2 before library-module credit | Level 2 including library modules |
+| --- | ---: | ---: | ---: |
+| Source only | 502,800 | 419,501 | 419,797 (83.49%) |
+| Installed declarations | 502,800 | 421,025 | 421,318 (83.79%) |
+
+Including the compiler's cold rows as a sensitivity check gives 67.61% bare
+and 78.44% with installed declarations. Both warm attempts reached the
+wall limit while TypeScript analysis was running again.
+
+## Reproduce
+
+Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
+From the checkout containing this manifest, run
+`node scripts/sweep/run.mjs --local-build "$BUILD" --manifest sweep/repos-120.json`
+with `BUILD` pointing to that directory. Repeat with `--installed`,
+`--go-toolchain` and `--rust-toolchain`. Give each mode its own `--output`.
+Use a writable scratch Cargo cache for the Rust route. Fetch dependencies on throwaway
+copies before measuring the offline route. TypeScript installation uses
+the pinned package manager and disables lifecycle scripts.
+
+Export each mode with `scripts/sweep/coverage-export.mjs --refresh --results`
+and name the four exported JSON files `bare-export.json`,
+`installed-export.json`, `go-toolchain-export.json` and
+`rust-toolchain-export.json`. Run `summarize.mjs` with that directory. It
+checks pins and build digests, reconciles every scored denominator against
+the missing-link inventory, and writes the per-pin outcomes and comparison
+as JSON.
+
+## Source checks for coverage work
+
+The installed Effect pin accounts for 295,348 `deno-import-unverified`
+links. Its root Deno config excludes `packages/ai`, among other paths,
+while packages there have their own TypeScript project configs. Pymtheg's
+Deno import selection uses the nearest config directory and currently
+ignores this exclusion. In a minimal workspace, an explicitly configured
+TypeScript path alias resolves `helper()` to the checkout without the
+root Deno config. Adding the Deno config with an exclusion for that same
+package makes the call `deno-import-unverified`. The next coverage probe
+should distinguish which route owns files in mixed Node and Deno projects
+and withhold a definite answer when their applicable bindings disagree.
+The count is the size of the affected reason group on Effect. Some sites
+may still be unresolvable under the correct route.
+[Pinned Deno config](https://github.com/effect-ts/effect/blob/4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4/deno.json)
+
+On SeaweedFS, 47,933 Go links carry `invalid-code` because three generated
+protobuf files exceed the extractor's 500-level walk limit. The failing
+expressions are flat source-level chains of string literals that the parser
+represents as deeply nested binary trees. A minimal fixture with 701
+concatenated literals and an equivalent single literal both compiled with
+Go. Pymtheg reported one failed file and one unresolved link with the chain,
+then zero failed files and zero unresolved links with the single literal.
+This makes iterating over a flat concatenation a concrete Go candidate.
+The 47,933 figure counts affected links. Recovery needs to be measured
+after the traversal changes.
+[Pinned generated file](https://github.com/seaweedfs/seaweedfs/blob/bf14326c3cba7d3bbd87e7cb55da38da10122955/weed/pb/filer_pb/filer.pb.go#L7472)
+
+Two workspace-entry misses on pins that installed successfully have
+checked-in evidence the resolver could use. Changesets exports
+`./dist/index.mjs` from `@changesets/errors`. Its package build config
+inherits the root tsdown config, which declares `src/index.ts` and `dist`.
+The source file exports the `PreExitButNotInPreModeError` class used by
+`packages/pre/src/index.ts`. A rule for this case would need to follow the
+static config import and prove the single selected entry.
+[Pinned package](https://github.com/changesets/changesets/blob/9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc/packages/errors/package.json)
+
+Vitest publishes a `__vitest_source__` export condition pointing to
+`src/public/index.ts`, whose re-exports include `test`. Its ordinary import
+condition requires built `dist` files. A source fallback would need to
+prove when that custom condition applies and preserve the ordinary answer
+where the built entry exists. The sampled file is intentionally a failing
+type test, so its import and its type diagnostics need separate treatment.
+[Pinned export map](https://github.com/vitest-dev/vitest/blob/161e25f663a838f6a30890f8a6827ff83ff1b3c7/packages/vitest/package.json)
+
+## Rust cache regression found by the sweep
+
+An unchanged second index could replace trusted Rust answers with source-only
+rows. Two inputs caused this in the sweep:
+
+- Crossbeam listed the checkout root in its Cargo workspace. The external-path
+  check treated the empty relative path as outside the checkout. Its recursive
+  fingerprint then included Pymtheg's own newly written graph files.
+- ripgrep's Cargo metadata resolved registry packages inside the run's
+  temporary Cargo home. The saved fingerprint included those unpacked copies.
+  The run removed them at cleanup, so the next cache verification failed.
+
+The local fix treats the checkout root as internal and excludes package paths
+that resolve inside the run from its persistent external-input fingerprint.
+Cargo archives are already represented in the cache key. External overrides
+and vendor directories that resolve outside the run still enter the fingerprint.
+The route key includes Cargo's cached Git refs, which can move between
+offline resolutions. A fresh run discards its toolchain results if it detects
+a change to the Cargo cache during indexing. The route key version changed
+to invalidate older cache entries.
+
+Both regression fixtures reported `stale` on main. They pass on the fix,
+with trusted rows held on the unchanged second index and no new tool launch.
+The focused run passed nine tests, including the real analyzer's external
+path, vendor and build-script input cases. Real rust-analyzer replays of
+ripgrep and Crossbeam each reported `used` and `cached: true` on the second
+index, with the same graph counts as the first index. The replay build digest
+was `75554750da3c76baf49bda5a4ba2e0151b72c86b83206595f43433f649548425`.
+
+| Pin | Rust links | Warm Level 2 on main | Warm Level 2 on the fix | Counting only `none-seen` route upgrades |
+| --- | ---: | ---: | ---: | ---: |
+| ripgrep | 39,819 | 26,307 (66.07%) | 35,474 (89.09%) | 75.86% |
+| Crossbeam | 34,081 | 19,165 (56.23%) | 28,067 (82.35%) | 60.94% |
+| Combined | 73,900 | 45,472 (61.53%) | 63,541 (85.98%) | 68.98% |
+
+The ten-pin follow-up used the first ten completed Rust runs from the
+prefetched-cache sweep. All ten retained their cold counts, reported `used`
+and hit the cache on the unchanged index. Across 612,281 links, warm Level 2
+rose from 269,517 (44.02%) to 454,915 (74.30%), adding 185,398 identified
+targets. Counting only `none-seen` upgrades gives 305,891 (49.96%). This
+selection checks the failure mode on real pins. The expanded main sweep
+supplies the coverage baseline for the full cohort.
+
+## Verification of the local changes
+
+The pinned dev server passed the core build, formatting, all 37 sweep tests
+and all 3,931 unit tests. The tests cover cache reuse, external inputs,
+MCP launch with no directory argument, and shell quoting in the commands
+printed by `init`. The full rerun used a shorter scratch path for the Unix
+socket fixtures.
+
+The review follow-up also checks a changed cached branch before and during
+an index, and an older sweep record whose warm response reports `stale` or
+has no route. The exporter takes the route state from the response it uses
+to verify the stored counts. See [the follow-up evidence](../c-68/cache-review.md).

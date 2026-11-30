@@ -67,7 +67,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-6";
+export const ROUTE_VERSION = "c43-8";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -381,11 +381,68 @@ async function treeListing(
   return lines.join("\n");
 }
 
-/** Which lockfile packages are in the crate cache, so a later download changes the key. */
+/** Cargo can advance an offline Git dependency to a ref already in its cache. */
+async function gitCacheState(root: string, signal?: AbortSignal) {
+  const hash = createHash("sha256");
+  const missing = (error: unknown) =>
+    (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+  const entries = async (directory: string) => {
+    signal?.throwIfAborted();
+    const names = await readdir(directory, { withFileTypes: true }).catch(
+      (error: unknown) => {
+        if (missing(error)) return [];
+        throw error;
+      },
+    );
+    return names.sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    );
+  };
+  const record = (path: string, value: string) => {
+    hash.update(relative(root, path)).update("\0").update(value).update("\0");
+  };
+  const file = async (path: string) => {
+    const state = await readCacheFile(path, undefined, false, signal).catch(
+      (error: unknown) => {
+        if (missing(error)) return undefined;
+        throw error;
+      },
+    );
+    record(path, state?.hash ?? "absent");
+  };
+  const walk = async (directory: string) => {
+    for (const entry of await entries(directory)) {
+      if (entry.name.endsWith(".lock")) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else await file(path);
+    }
+  };
+  for (const entry of await entries(root)) {
+    const database = join(root, entry.name);
+    record(database, "database");
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+    for (const name of [
+      "HEAD",
+      "FETCH_HEAD",
+      "packed-refs",
+      "shallow",
+      "config",
+    ])
+      await file(join(database, name));
+    await walk(join(database, "refs"));
+    await walk(join(database, "reftable"));
+  }
+  return hash.digest("hex");
+}
+
+/** Archive availability and mutable Git references in the crate cache. */
 async function crateCacheState(
   cargoHome: string,
   lockText: string | undefined,
+  signal?: AbortSignal,
 ): Promise<string> {
+  signal?.throwIfAborted();
   const registries: string[] = [];
   try {
     for (const dir of await readdir(join(cargoHome, "registry", "cache")))
@@ -394,20 +451,17 @@ async function crateCacheState(
     /* no cache */
   }
   const archives = new Set<string>();
-  for (const dir of registries)
+  for (const dir of registries) {
+    signal?.throwIfAborted();
     try {
       for (const name of await readdir(dir)) archives.add(name);
     } catch {
       /* unreadable */
     }
-  let gitDb: string[] = [];
-  try {
-    gitDb = (await readdir(join(cargoHome, "git", "db"))).sort();
-  } catch {
-    /* none */
   }
+  const gitDb = await gitCacheState(join(cargoHome, "git", "db"), signal);
   if (lockText === undefined)
-    return `no Cargo.lock\n${[...archives].sort().join("\n")}\n${gitDb.join("\n")}`;
+    return `no Cargo.lock\n${[...archives].sort().join("\n")}\n${gitDb}`;
   const lines: string[] = [];
   for (const block of lockText.split(/^\[\[package\]\]\s*$/m).slice(1)) {
     const name = /^name = "([^"]+)"/m.exec(block)?.[1];
@@ -420,7 +474,7 @@ async function crateCacheState(
         `${name} ${version} ${archives.has(`${name}-${version}.crate`) ? 1 : 0}`,
       );
   }
-  return `${lines.sort().join("\n")}\n${gitDb.join("\n")}`;
+  return `${lines.sort().join("\n")}\n${gitDb}`;
 }
 
 /** A copy of a directory tree as hard links; a plain copy across devices. */
@@ -913,7 +967,7 @@ export function prepareRun(
   while (queue.length) {
     const at = queue.shift()!;
     const inside = relative(root, at);
-    if (inside && !inside.startsWith("..") && !isAbsolute(inside)) continue;
+    if (!inside.startsWith("..") && !isAbsolute(inside)) continue;
     if (visited.has(at)) continue;
     visited.add(at);
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
@@ -940,8 +994,7 @@ export function prepareRun(
  * configuration and build target, the Cargo configuration outside the
  * project (hashed), every captured manifest, lockfile and Cargo
  * configuration, every captured Rust file's path and content hash, every
- * other project file's path, size and time, and which lockfile packages are
- * in the crate cache.
+ * other project file's path, size and time, and the crate cache state.
  */
 export async function routeKey(
   root: string,
@@ -950,13 +1003,14 @@ export async function routeKey(
   contexts: readonly { path: string; text?: string | undefined }[],
   prepared: PreparedRun,
   signal?: AbortSignal,
-): Promise<string> {
+) {
   const captured = new Set([
     ...sources.map((file) => file.path),
     ...contexts.map((file) => file.path),
   ]);
   const lock = contexts.find((file) => file.path === "Cargo.lock")?.text;
-  return sha(
+  const crateCache = await crateCacheState(install.cargoHome, lock, signal);
+  const key = sha(
     ROUTE_VERSION,
     install.analyzer,
     install.analyzerVersion,
@@ -978,8 +1032,9 @@ export async function routeKey(
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => `${file.path}\u0000${file.hash}`),
     await treeListing(root, captured, signal),
-    await crateCacheState(install.cargoHome, lock),
+    crateCache,
   );
+  return { key, crateCache };
 }
 
 /**
@@ -1337,9 +1392,8 @@ export async function runAnalyzer(
   sources: readonly { path: string; text: string; hash: string }[],
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
-  /** From prepareRun, and the key routeKey gave for it. */
-  prepared: PreparedRun,
-  key: string,
+  /** Key and cache state captured together by routeKey. */
+  route: Awaited<ReturnType<typeof routeKey>>,
   signal?: AbortSignal,
   controls: RunControls = {},
   /** Report the verified cache inputs before a miss starts a fresh run. */
@@ -1348,7 +1402,7 @@ export async function runAnalyzer(
   expectedKey?: string,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  void prepared;
+  const { key, crateCache } = route;
   const config = controls.noDefaultFeatures
     ? {
         ...ANALYZER_CONFIG,
@@ -1423,6 +1477,7 @@ export async function runAnalyzer(
   try {
     signal?.throwIfAborted();
     await mkdir(run, { recursive: true, mode: 0o700 });
+    const runReal = await realpath(run);
     await copyProject(root, project, signal);
     // The snapshot's Rust files and Cargo contexts (manifests, lockfile,
     // Cargo configuration), as the index captured them: an edit made on disk
@@ -1631,8 +1686,8 @@ export async function runAnalyzer(
             `the effective cfg could not be read (cargo rustc --print cfg): ${typeof effective === "string" ? effective : plain}`,
           );
         else cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();
-        // Item 3: the package folders Cargo resolved outside the checkout
-        // and the crate cache.
+        // Record external package folders. Registry sources extracted inside
+        // this run are temporary copies of inputs covered by the crate cache key.
         const cacheReal = await realpath(install.cargoHome).catch(
           () => install.cargoHome,
         );
@@ -1647,7 +1702,7 @@ export async function runAnalyzer(
             const r = relative(base, dir);
             return !r.startsWith("..") && !isAbsolute(r);
           };
-          if (under(project) || under(rootReal) || under(cacheReal)) continue;
+          if (under(runReal) || under(rootReal) || under(cacheReal)) continue;
           resolvedFolders.add(dir);
         }
         for (const pkg of metadata.packages)
@@ -1775,7 +1830,7 @@ export async function runAnalyzer(
               const r = relative(b, path);
               return !r.startsWith("..") && !isAbsolute(r);
             };
-            if (inside(run) || inside(rootReal)) continue;
+            if (inside(run) || inside(runReal) || inside(rootReal)) continue;
             resolvedFiles.add(path);
           }
         }
@@ -1785,6 +1840,14 @@ export async function runAnalyzer(
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
     };
+    const lockText = contexts.find((file) => file.path === "Cargo.lock")?.text;
+    if (
+      (await crateCacheState(install.cargoHome, lockText, signal)) !==
+      crateCache
+    )
+      return {
+        unavailable: "the Cargo cache changed during the Rust toolchain run",
+      };
     const fingerprint = inputsFingerprint(inputs);
     if (!partial.length && !failures.files.size) {
       const tmp = randomUUID();
