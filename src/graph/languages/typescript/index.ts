@@ -278,6 +278,10 @@ export const statistics = {
   declined: {} as Record<string, number>,
 };
 
+/** Both operations spend budgets shared across the files in a program. */
+const sharedBudgetQueries = () =>
+  judgeStatistics.judgements + judgeStatistics.graphQueries;
+
 /** A program's name in `loadedBy`: its config, or "(inferred)". */
 const groupName = (group: ProjectGroup) => group.config ?? "(inferred)";
 
@@ -1508,14 +1512,14 @@ export function typescriptModule(
         const stored = (result: ParseResult) =>
           complete(result) &&
           Array.isArray((result.data as { loadedBy?: unknown }).loadedBy);
-        // The structural judge shares memo entries and its budget across
-        // the files extracted in a program (C-47).
+        // Structural judgements and dependence graph queries each share
+        // memo entries and a program budget (C-47, C-52).
         if (
           JSON.stringify(previous.result.data)?.includes(
-            '"structuralJudgement":true',
+            '"sharedDependenceBudget":true',
           )
         )
-          return declined("a structural judgement");
+          return declined("a shared dependence budget");
         // Another file may have failed for its own syntax errors (stored
         // as invalid code): the programs this analysis builds must then not
         // load it (checked there). Any other failure: no scoped analysis.
@@ -1695,10 +1699,10 @@ export function typescriptModule(
         // exception) other than a quiet failed file: then no scoped result.
         const failuresBefore = new Set(model.parseFailures.keys());
         const lookupsBefore = producerStatistics.lookups;
-        const judgementsBefore = judgeStatistics.judgements;
+        const queriesBefore = sharedBudgetQueries();
         const analysed = run(model, scope);
-        if (judgeStatistics.judgements !== judgementsBefore)
-          return declined("a structural judgement");
+        if (sharedBudgetQueries() !== queriesBefore)
+          return declined("a shared dependence budget");
         // The edited file's lookups would fill the memo other files'
         // lookups read in a full analysis, and their answers can depend on
         // what was cached before (object-producers.ts).
@@ -2162,7 +2166,7 @@ export function typescriptModule(
                   ),
                 );
               const lookups = producerStatistics.lookups;
-              const judgements = judgeStatistics.judgements;
+              const budgetQueries = sharedBudgetQueries();
               const receiverCalls = receiverStatistics.calls;
               const extracted = extractFile(
                 source,
@@ -2225,19 +2229,19 @@ export function typescriptModule(
               statistics.extracted++;
               // Record calls into caches and budgets shared across files.
               const objectProducers = producerStatistics.lookups !== lookups;
-              const structuralJudgement =
-                judgeStatistics.judgements !== judgements;
+              const sharedDependenceBudget =
+                sharedBudgetQueries() !== budgetQueries;
               const receiverWalk = receiverStatistics.calls !== receiverCalls;
               const result =
-                objectProducers || structuralJudgement || receiverWalk
+                objectProducers || sharedDependenceBudget || receiverWalk
                   ? {
                       ...extracted,
                       data: {
                         ...(extracted.data as { [key: string]: Json }),
                         ...(objectProducers && { objectProducers: true }),
                         ...(receiverWalk && { receiverWalk: true }),
-                        ...(structuralJudgement && {
-                          structuralJudgement: true,
+                        ...(sharedDependenceBudget && {
+                          sharedDependenceBudget: true,
                         }),
                       },
                     }
