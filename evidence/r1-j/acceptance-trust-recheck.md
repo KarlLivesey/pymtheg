@@ -18,3 +18,7 @@ observed Go's environment check, helper build and helper execution. The
 route upgraded one call. Disabling it restored the four source-only
 definite callers and produced no Go invocation. Both write-location and
 installed-package integrity checks passed.
+
+The host script-isolation test rejected the container driver until the
+test recognised its exact path. Both isolation tests pass with that
+container-specific exception.
