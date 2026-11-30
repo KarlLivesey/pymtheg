@@ -1417,6 +1417,9 @@ the Go and Rust routes above with their default policies when the captured
 source inventory contains that language. A language with no captured source
 has no active route and is omitted from `toolchain`, including its `setting`;
 when neither route is active, `toolchain` is omitted. Trust is still reported.
+Effective trust is independently part of the command checkpoint and session
+settings: changing it invalidates completion and retained state even with no
+active route. Older checkpoints need one sync to recalculate their fingerprint.
 Removing Rust source still withholds old toolchain facts until sync removes
 them. A source-only checkout, or one
 with no answer on this machine (`unanswered`: a clone, a copy, a moved

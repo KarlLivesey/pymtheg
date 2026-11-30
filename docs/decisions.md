@@ -3736,6 +3736,10 @@ them with. Everything is dropped unless the store's completion record, as
 the run's own ownership baseline reads it (the same snapshot as its data
 version and mark), is the one the session's last completed run wrote, and
 the project, store, module versions and index settings are unchanged.
+Index settings include the effective project trust enum independently of active
+toolchain routes, so a trust change also drops state for a route-free registry.
+Checkpoints written before this field was added require one safe sync to
+recalculate their fingerprint; no stored graph schema migration is needed.
 A run takes what was kept; only values it sets again are kept after it,
 and only if it writes its completion record. Modules treat kept values as
 immutable. Kept state is bounded by count; the embedder bounds memory. The session holds no
