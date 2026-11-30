@@ -2461,7 +2461,11 @@ and checkout paths are often predictable). Nothing
 committed can grant trust: a committed `graph.trust: "trusted"` is at most
 init's preselected answer, while a committed `"source-only"` binds on every
 machine. The committed per-language settings of D17 may only turn a route off;
-a committed tool path is never run, and tool paths are local only. A checkout
+a committed tool path is never run, and tool paths are local only. Graph commands
+activate these permitted routes only for languages present in the first captured
+source inventory, before tool checks and fingerprinting. Absent languages are
+omitted from the toolchain report, without changing the trust answer or the
+source-first protection against old Rust facts after source removal. A checkout
 with no answer runs nothing and reports `unanswered` with how to answer. The
 answer is shown in graph answers; `pymtheg trust` lists answers and
 `pymtheg trust --revoke` removes one. **Why:** running a toolchain on a project
@@ -3732,6 +3736,10 @@ them with. Everything is dropped unless the store's completion record, as
 the run's own ownership baseline reads it (the same snapshot as its data
 version and mark), is the one the session's last completed run wrote, and
 the project, store, module versions and index settings are unchanged.
+Index settings include the effective project trust enum independently of active
+toolchain routes, so a trust change also drops state for a route-free registry.
+Checkpoints written before this field was added require one safe sync to
+recalculate their fingerprint; no stored graph schema migration is needed.
 A run takes what was kept; only values it sets again are kept after it,
 and only if it writes its completion record. Modules treat kept values as
 immutable. Kept state is bounded by count; the embedder bounds memory. The session holds no

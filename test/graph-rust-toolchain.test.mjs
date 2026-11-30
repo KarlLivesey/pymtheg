@@ -3015,6 +3015,52 @@ async function failingRoute(root, behaviour, { setup, controls, edit } = {}) {
   });
 }
 
+test("C-43 source-first: removing all Rust source deactivates its route and never serves old toolchain facts", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const first = await executeGraph({ command: "index", root: project });
+      assert.equal(first.toolchain.rust.state, "used");
+      assert.equal(runs(tools), 1);
+      const before = readFileSync(tools.processCalls, "utf8");
+      await rm(join(project, "src"), { recursive: true });
+      // A Go-only checkout with Go explicitly off has no active route.
+      writeFileSync(join(project, "main.go"), "package main\nfunc main() {}\n");
+      const query = { command: "search", args: ["caller"], root: project };
+      const old = await executeGraph({ ...query, noSync: true });
+      assert.equal(old.toolchain, undefined);
+      assert.equal(old.sync.complete, false);
+      assert.equal(old.data, null);
+      assert.ok(
+        old.warnings.some((w) => w.code === "rust-toolchain-rows-stale"),
+      );
+      for (let i = 0; i < 2; i++) {
+        const current = await executeGraph(query);
+        assert.equal(current.toolchain, undefined);
+        assert.equal(current.sync.complete, true);
+        assert.deepEqual(current.data.matches, []);
+        assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
+      }
+      const store = new SqliteGraphStore(storagePath(project, "graph"));
+      try {
+        assert.deepEqual(store.moduleLinks("rust"), []);
+        assert.equal(
+          store.findSymbols().some((s) => s.module === "rust"),
+          false,
+        );
+        assert.equal(
+          store
+            .links()
+            .some((l) => l.data?.toolchain || l.data?.toolchainLibrary),
+          false,
+        );
+      } finally {
+        store.close();
+      }
+      assert.equal(readFileSync(tools.processCalls, "utf8"), before);
+    });
+  });
+});
+
 test("C-43 source-first: changed inputs publish current source rows, and only an explicit index restores Rust answers", async () => {
   await scratch(async (root) => {
     await withTrustedTools(
