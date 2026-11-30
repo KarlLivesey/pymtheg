@@ -1,6 +1,6 @@
 {
  "main": "86ca1f2b",
- "note": "pins: 1eb6699b (with the body order) against main; finalHead: the final head (9c0ea1c0 code) against main",
+ "note": "pins: 1eb6699b (with the body order) against main 86ca1f2b; finalHead: 9c0ea1c0 (body order removed) against main; laterHeads: the child-placement head and the final head",
  "pins": {
   "BurntSushi/ripgrep": {
    "linksBefore": 39819,
@@ -408,6 +408,48 @@
    "targetChanged": 0,
    "resolutionChanged": 0,
    "dataOnly": 0
+  }
+ },
+ "laterHeads": {
+  "child placement (30ce1899 without the narrowed key)": {
+   "embassy-rs/embassy": {
+    "lostLevel2": 43,
+    "gainedLevel2": 2669,
+    "resolutionChanged": 157,
+    "onlyAfter": 236,
+    "dataOnly": 18789,
+    "changedLinksSameAs1eb6699b": 3105
+   },
+   "serde-rs/serde": {
+    "gainedLevel2": 4,
+    "dataOnly": 1772
+   }
+  },
+  "final head 30ce1899": {
+   "rustls/rustls": {
+    "gainedLevel2": 679,
+    "dataOnly": 6045,
+    "seconds": {
+     "main": 124,
+     "head": 131
+    }
+   },
+   "DioxusLabs/dioxus": {
+    "gainedLevel2": 2,
+    "dataOnly": 6,
+    "seconds": {
+     "main": 530,
+     "head": 547
+    }
+   },
+   "serde-rs/serde": {
+    "gainedLevel2": 4,
+    "dataOnly": 1772,
+    "seconds": {
+     "main": 39,
+     "head": 40
+    }
+   }
   }
  }
 }

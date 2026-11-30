@@ -2988,8 +2988,9 @@ unconditional `#[path]` after them is the fallback, and the plain file is
 the module only where none applies. A conditional path naming the plain
 file keeps both placements and both module directories, and a route no
 build takes (judged with the declaration's own `#[cfg]`) is no placement.
-An item a lookup finds in an alternative counts only where that file's
-placement can hold. No offset in one alternative is compared with
+An item a lookup finds in an alternative, or in a file under one, counts
+only where that file's placement (its own and its ancestors' routes) can
+hold. No offset in one alternative is compared with
 another's, a failed alternative is cited only where its predicate can
 hold, and a site is looked up only in the places of its file where its own
 conditions can hold (a file both alternatives declare, or inline modules of
