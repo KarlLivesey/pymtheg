@@ -449,6 +449,21 @@
      "main": 39,
      "head": 40
     }
+   },
+   "embassy-rs/embassy": {
+    "lostLevel2": 43,
+    "gainedLevel2": 2669,
+    "resolutionChanged": 157,
+    "onlyAfter": 236,
+    "dataOnly": 18786,
+    "changedLinksSameAs1eb6699b": 3105,
+    "seconds": {
+     "head": 1354,
+     "mainInThisSession": [
+      1102,
+      1265
+     ]
+    }
    }
   }
  }
