@@ -1446,8 +1446,8 @@ resolved graph, that did not finish or was not built, read from the target
 directory because rust-analyzer exits 0 and says nothing; a proc macro that
 failed to expand in some file, from `rust-analyzer diagnostics`; a library
 root missing from the index), in which case no answer is used, or
-`unavailable` with the reason (no `Cargo.toml` at the root, a
-`rust-project.json`, more than one build target or a target file, no
+`unavailable` with the reason (no `Cargo.toml` at the root or eligible
+selected manifest, a `rust-project.json`, more than one build target or a target file, no
 rust-analyzer, cargo or rustc, no `rust-src`, a failed or timed-out run, or
 any other failure of the route). If the recorded inputs of a used Rust route
 change, the first sync publishes current source-only links and reports
@@ -1457,6 +1457,21 @@ answers current. The next explicit `graph index` or MCP `code_graph`
 immediately. A query with sync disabled withholds graph results when the
 stored Rust toolchain rows are known stale. Status and no-sync queries do
 not check external toolchain inputs.
+
+**Selected Rust binary (C-75).** A trusted checkout without a root
+`Cargo.toml` can set `graph.rustManifest` to one captured, checkout-relative
+manifest. The selected manifest must resolve offline to an independent
+single-member workspace with one dependency-free binary, default features,
+and the host target. `cargo check` must verify the captured compiler source
+inputs. Only the binary root's unique, package-verified SCIP document can
+offer links in checkout coordinates. Library offers use the existing D24
+rules for the standard library. The manifest and binary are recorded with
+each answer's configuration. This route checks both Cargo config filenames
+along the invocation's ancestor chain and in `CARGO_HOME`. Config includes
+and configurations whose direct files cannot be verified leave the selected
+route unavailable. Changing a used configuration first syncs source-only
+without launching the toolchain. A checkout with a root manifest uses the
+root route. [C-75](changes/C-75.md)
 
 **Trust at init (decision D22, C-44).** `init` asks once whether the
 repository is trusted and records the answer for this checkout on this

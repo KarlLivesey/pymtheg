@@ -6,7 +6,9 @@ import type { Json } from "./types.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import { installation, runHelper } from "./languages/go/toolchain.js";
 import {
+  cargoHomeFor as rustCargoHome,
   installation as rustInstallation,
+  manifestPlan as rustManifestPlan,
   prepareRun as rustPrepareRun,
   resolvedKey as rustResolvedKey,
   routeKey as rustRouteKey,
@@ -287,6 +289,7 @@ export async function rustToolchainKey(
   workDir: string,
   signal?: AbortSignal,
   recordedProbe?: RustProbe,
+  rustManifest?: string,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -306,9 +309,21 @@ export async function rustToolchainKey(
     }
     if (!inventory.some((file) => file.module === "rust"))
       return "unavailable:no Rust files";
-    if (!contexts.some((file) => file.path === "Cargo.toml"))
-      return "unavailable:no Cargo.toml at the project root";
+    const real = await realpath(root);
+    const plan = rustManifestPlan(real, contexts, rustManifest);
+    if ("unavailable" in plan) return `unavailable:${plan.unavailable}`;
     const dir = join(workDir, "rust");
+    const selected = plan.manifest
+      ? rustPrepareRun(
+          real,
+          { cargoHome: rustCargoHome(process.env) },
+          contexts,
+          dir,
+          plan.manifest,
+        )
+      : undefined;
+    if (selected && "unavailable" in selected)
+      return `unavailable:${selected.unavailable}`;
     const install = await rustInstallation(
       setting,
       process.env,
@@ -324,9 +339,8 @@ export async function rustToolchainKey(
       if (file.reason) return null;
       sources.push({ path: file.path, hash: file.hash });
     }
-    const real = await realpath(root);
     // The run's own cheap checks (a rust-project.json, the build target).
-    const prepared = rustPrepareRun(real, install, contexts, dir);
+    const prepared = selected ?? rustPrepareRun(real, install, contexts, dir);
     if ("unavailable" in prepared) return `unavailable:${prepared.unavailable}`;
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
