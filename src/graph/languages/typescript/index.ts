@@ -26,7 +26,11 @@ import { libraryKey, libraryReader } from "./library.js";
 import type { ProjectGroup } from "./project.js";
 import type { Renamed } from "./rename.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
-import { setJudgeBudget, setJudgeProgramBudget } from "./judge.js";
+import {
+  setGraphBudgets,
+  setJudgeBudget,
+  setJudgeProgramBudget,
+} from "./judge.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import { entryProvenance } from "./workspace-entries.js";
 import { unbuiltEntryAssumption } from "./entry-build.js";
@@ -152,6 +156,14 @@ const isCompilerAssertion = (error: unknown) =>
 /** Sessions whose taint walk reached its budget (see `markTaintExhausted`). */
 const exhaustedSessions = new WeakSet<object>();
 /**
+ * Records a session whose walk reached its budget. Its own frame reads the
+ * checker, so the caller, which rebuilds next, holds no reference to the
+ * old program while the new one is built (C-52).
+ */
+const noteExhausted = (session: { readonly checker: ts.TypeChecker }) => {
+  if (taintExhausted(session.checker)) exhaustedSessions.add(session);
+};
+/**
  * What a module instance is given besides its input. Only tests pass any:
  * a module made with none behaves exactly as the default export.
  */
@@ -162,6 +174,10 @@ export interface TypeScriptModuleOptions {
   judgeSteps?: number;
   /** C-47: the judge's step budget for a whole program (JUDGE_PROGRAM_BUDGET). */
   judgeProgramSteps?: number;
+  /** C-52: the dependence graphs' step budget per query (GRAPH_BUDGET). */
+  graphSteps?: number;
+  /** C-52: the shared graph step budget per program (GRAPH_PROGRAM_BUDGET). */
+  graphProgramSteps?: number;
   /** The program budget in characters (project.ts; MAX_PROGRAM_SOURCE otherwise). */
   programCharacters?: number;
   /** Called before every checker call the module makes; may throw. */
@@ -216,6 +232,7 @@ import {
   syntaxFailure,
   toVirtual,
 } from "./project.js";
+import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
 
 /**
  * TypeScript and JavaScript through the TypeScript compiler. Analyze-only: one
@@ -224,7 +241,7 @@ import {
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `54+typescript-${ts.version}`;
+const MODULE_VERSION = `55+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics } from "./receiver-arms.js";
@@ -323,8 +340,18 @@ function openSession(
    */
   const warmed = new Set<string>();
   let lastProgram: ts.Program | undefined;
+  /** Programs this session has built. */
+  let built = 0;
   const compile = () => {
     statistics.programs++;
+    // Every program after the first gets a fresh host and parse cache. The
+    // checker merges script-global declarations (a corpus of thousands of
+    // scripts declaring `marker`) into symbols that live on in the cached
+    // source files, so on a program built over the same cache each merge
+    // appended them again: on microsoft/TypeScript, 14 rebuilds took one
+    // symbol to 34.5 million declarations and the index out of the default
+    // heap (C-52, docs/changes/C-52.md).
+    if (built++ > 0) replaceHost();
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({
       rootNames: roots(),
@@ -340,6 +367,14 @@ function openSession(
         setJudgeBudget(checker, hooks.judgeSteps);
       if (hooks.judgeProgramSteps !== undefined)
         setJudgeProgramBudget(checker, hooks.judgeProgramSteps);
+      const { graphSteps, graphProgramSteps } = hooks;
+      if (graphSteps !== undefined || graphProgramSteps !== undefined)
+        setGraphBudgets(checker, {
+          ...(graphSteps !== undefined ? { steps: graphSteps } : {}),
+          ...(graphProgramSteps !== undefined
+            ? { programSteps: graphProgramSteps }
+            : {}),
+        });
       return { program, checker };
     } catch (error) {
       lastProgram = program;
@@ -478,82 +513,94 @@ function openSession(
     }
     return high > 0 ? [list[high - 1]!.slice(1)] : [];
   };
+  /**
+   * One attempt at a usable program: the program, or undefined to try again
+   * (a file failed and is left out). Each attempt runs in its own call, so
+   * nothing of a discarded program stays in the frame that builds the next
+   * one (C-52: a heap snapshot near the limit held the previous program
+   * from the stack while the next was parsed).
+   */
+  const buildOnce = ():
+    | { program: ts.Program; checker: ts.TypeChecker }
+    | undefined => {
+    const compiled = attempt();
+    if ("message" in compiled) {
+      const limit = compiled.limit;
+      // The binder completes a file by setting classifiableNames; the
+      // file it was inside when the stack ran out (or the compiler
+      // threw) has locals but not that. Otherwise, reproduce file by file.
+      const unfinished = (lastProgram?.getSourceFiles() ?? [])
+        .filter((source) => {
+          const state = source as ts.SourceFile & {
+            locals?: unknown;
+            classifiableNames?: unknown;
+          };
+          return !!state.locals && !state.classifiableNames;
+        })
+        .map((source) => fromVirtual(source.fileName))
+        .filter(
+          (path): path is string => path !== undefined && captured.has(path),
+        );
+      lastProgram = undefined;
+      const culprits = unfinished.length
+        ? unfinished
+        : limit
+          ? roots()
+              .map((root) => root.slice(1))
+              .filter((path) => {
+                try {
+                  // A fresh host per candidate: a fresh parse, a fresh bind.
+                  ts.createProgram({
+                    rootNames: [toVirtual(path)],
+                    options: { ...options, noResolve: true, noLib: true },
+                    host: makeHost(),
+                  }).getTypeChecker();
+                  return false;
+                } catch (inner) {
+                  if (!isStackLimit(inner)) throw inner;
+                  return true;
+                }
+              })
+          : firstThrowing();
+      // Not reproducible file by file: fail this config's files only.
+      if (!culprits.length)
+        culprits.push(...roots().map((root) => root.slice(1)));
+      for (const path of culprits)
+        if (limit)
+          failures.set(
+            path,
+            "The TypeScript binder exhausted its stack on this file",
+          );
+        else failCompiler(path, compiled.message);
+      replaceHost();
+      return undefined;
+    }
+    // A file failed by the syntax phase is absent from the next build.
+    if (validate?.(compiled.program, failCompiler)) return undefined;
+    // A file whose flow analysis would not return (flow.ts) fails before
+    // any checker query reaches it, and the program is built without it.
+    if (failNonReturning(compiled.program)) return undefined;
+    const failedWarm = warmProgram(compiled.program, compiled.checker);
+    if (failedWarm === undefined) return compiled;
+    // The compiler threw while checking this file: the checker is
+    // untrustworthy; the file fails and the program is built without it.
+    if (!failedWarm.limit) {
+      const blamed = failedWarm.blame;
+      failCompiler(
+        blamed !== undefined && captured.has(blamed) ? blamed : failedWarm.path,
+        failedWarm.message,
+      );
+      return undefined;
+    }
+    if (fullWarmup) warmSkip.add(failedWarm.path);
+    fullWarmup = true;
+    warmed.clear();
+    return undefined;
+  };
   const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
     for (;;) {
-      const compiled = attempt();
-      if ("message" in compiled) {
-        const limit = compiled.limit;
-        // The binder completes a file by setting classifiableNames; the
-        // file it was inside when the stack ran out (or the compiler
-        // threw) has locals but not that. Otherwise, reproduce file by file.
-        const unfinished = (lastProgram?.getSourceFiles() ?? [])
-          .filter((source) => {
-            const state = source as ts.SourceFile & {
-              locals?: unknown;
-              classifiableNames?: unknown;
-            };
-            return !!state.locals && !state.classifiableNames;
-          })
-          .map((source) => fromVirtual(source.fileName))
-          .filter(
-            (path): path is string => path !== undefined && captured.has(path),
-          );
-        lastProgram = undefined;
-        const culprits = unfinished.length
-          ? unfinished
-          : limit
-            ? roots()
-                .map((root) => root.slice(1))
-                .filter((path) => {
-                  try {
-                    // A fresh host per candidate: a fresh parse, a fresh bind.
-                    ts.createProgram({
-                      rootNames: [toVirtual(path)],
-                      options: { ...options, noResolve: true, noLib: true },
-                      host: makeHost(),
-                    }).getTypeChecker();
-                    return false;
-                  } catch (inner) {
-                    if (!isStackLimit(inner)) throw inner;
-                    return true;
-                  }
-                })
-            : firstThrowing();
-        // Not reproducible file by file: fail this config's files only.
-        if (!culprits.length)
-          culprits.push(...roots().map((root) => root.slice(1)));
-        for (const path of culprits)
-          if (limit)
-            failures.set(
-              path,
-              "The TypeScript binder exhausted its stack on this file",
-            );
-          else failCompiler(path, compiled.message);
-        replaceHost();
-        continue;
-      }
-      // A file failed by the syntax phase is absent from the next build.
-      if (validate?.(compiled.program, failCompiler)) continue;
-      // A file whose flow analysis would not return (flow.ts) fails before
-      // any checker query reaches it, and the program is built without it.
-      if (failNonReturning(compiled.program)) continue;
-      const failedWarm = warmProgram(compiled.program, compiled.checker);
-      if (failedWarm === undefined) return compiled;
-      // The compiler threw while checking this file: the checker is
-      // untrustworthy; the file fails and the program is built without it.
-      if (!failedWarm.limit) {
-        const blamed = failedWarm.blame;
-        failCompiler(
-          blamed !== undefined && captured.has(blamed)
-            ? blamed
-            : failedWarm.path,
-          failedWarm.message,
-        );
-        continue;
-      }
-      if (fullWarmup) warmSkip.add(failedWarm.path);
-      fullWarmup = true;
-      warmed.clear();
+      const built = buildOnce();
+      if (built) return built;
     }
   };
   let current: ReturnType<typeof build> | undefined = build();
@@ -670,6 +717,42 @@ function withoutTaint(result: ParseResult): ParseResult {
       return { ...link, data };
     }),
   };
+}
+
+/**
+ * C-52: a link whose failed-file causes include a declaration the taint walk
+ * could not read (UNKNOWN_CAUSE, taint.ts) is unknown when that is its only
+ * cause: unresolved with `taint-budget-exhausted`, no target and no cause.
+ * With real failed files among its causes it stays `invalid-code` with
+ * those.
+ */
+function withoutUnknownCauses(result: ParseResult): ParseResult {
+  if (result.status === "failed") return result;
+  let changed = false;
+  const links = result.links.map((link) => {
+    const data = link.data as { [key: string]: Json } | undefined;
+    const cause = data?.cause as
+      | { file?: string; files?: string[]; via?: string }
+      | undefined;
+    if (!cause) return link;
+    const files = cause.files ?? (cause.file ? [cause.file] : []);
+    if (!files.includes(UNKNOWN_CAUSE)) return link;
+    changed = true;
+    const known = files.filter((file) => file !== UNKNOWN_CAUSE);
+    const next = { ...data };
+    if (!known.length) {
+      delete next.cause;
+      delete next.targets;
+      delete next.libraryFacts;
+      next.reason = "taint-budget-exhausted";
+    } else
+      next.cause = {
+        ...(known.length === 1 ? { file: known[0]! } : { files: known }),
+        ...(cause.via ? { via: cause.via } : {}),
+      };
+    return { ...link, data: next };
+  });
+  return changed ? { ...result, links } : result;
 }
 
 /** Flags the links that rest on the bundler assumption. */
@@ -1262,8 +1345,11 @@ export function typescriptModule(
             ),
           );
       };
-      for (const group of model.groups) {
-        if (!group.roots.length) continue;
+      // Each project group is analysed in its own call: a frame that lives
+      // across groups could keep a finished group's program alive from a
+      // register while the next group builds its own (C-52).
+      const analyzeGroup = (group: (typeof model.groups)[number]): void => {
+        if (!group.roots.length) return;
         const roots = () =>
           group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
         const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
@@ -1327,7 +1413,7 @@ export function typescriptModule(
                 "Installed declarations exceed the TypeScript program's input budget",
               ),
             );
-          continue;
+          return;
         }
         const provenance = new WeakMap<
           ts.Program,
@@ -1516,6 +1602,7 @@ export function typescriptModule(
                 moduleKind: (target) => moduleKind(session, target),
                 anyFailed: unseen.size > 0,
                 failedNames,
+                failedFileSummary,
               },
               libraries,
             );
@@ -1558,7 +1645,7 @@ export function typescriptModule(
               exhaustedSessions.add(session);
               return { result: withoutTaint(result) };
             }
-            return { result };
+            return { result: withoutUnknownCauses(result) };
           } catch (error) {
             if (error instanceof CheckerLimit) return { limit: error.key };
             if (isCompilerAssertion(error))
@@ -1590,7 +1677,7 @@ export function typescriptModule(
             );
             if ("result" in outcome) return outcome.result;
             // A rebuild below inherits a walk that reached its budget.
-            if (taintExhausted(session.checker)) exhaustedSessions.add(session);
+            noteExhausted(session);
             if ("limit" in outcome) {
               if (
                 attempt < MAX_LIMIT_RETRIES &&
@@ -1644,13 +1731,18 @@ export function typescriptModule(
           model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
             ? model.globalNames(path)
             : []);
-        for (const path of [...unseen].sort())
+        const orderedUnseen = [...unseen].sort();
+        let failedFileSummary = orderedUnseen.slice(0, CAUSE_CAP);
+        for (const path of orderedUnseen)
           for (const name of namesOf(path))
             failedNames.set(name, [...(failedNames.get(name) ?? []), path]);
         /** A file the compiler threw on while extracting: unseen from now on. */
         const markUnseen = (path: string) => {
           if (unseen.has(path)) return;
           unseen.add(path);
+          failedFileSummary = [...failedFileSummary, path]
+            .sort()
+            .slice(0, CAUSE_CAP);
           for (const name of namesOf(path))
             failedNames.set(
               name,
@@ -1874,7 +1966,8 @@ export function typescriptModule(
             };
           deliver(path, final);
         }
-      }
+      };
+      for (const group of model.groups) analyzeGroup(group);
       for (const [path, variants] of tiedResults)
         results.push({
           path,

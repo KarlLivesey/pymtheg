@@ -22,7 +22,11 @@ import typescript, {
   statistics,
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
-import { JUDGE_BOUND_REASON } from "../dist/graph/languages/typescript/judge.js";
+import { taintStatistics } from "../dist/graph/languages/typescript/taint.js";
+import {
+  JUDGE_BOUND_REASON,
+  judgeStatistics,
+} from "../dist/graph/languages/typescript/judge.js";
 
 /**
  * Indexes `files` (twice when `twice` is set) and returns the report, the
@@ -509,6 +513,134 @@ test("a receiver that reaches a failed file at depth is taint-budget-exhausted w
     ["use.ts", "unresolved", "taint-budget-exhausted", null],
     ["nested.ts", "unresolved", "taint-budget-exhausted", null],
   ]);
+});
+
+// C-52: microsoft/TypeScript's programs. The walk is linear in the
+// program's dependence graph; a fixed budget stopped it in the fixpoint.
+const CHAIN = {
+  "broken.ts": "export interface Value { m(): void }\nconst = ;\n",
+  "lib.ts": "export function helper() {}\n",
+  "chain.ts": [
+    'import type { Value } from "./broken";',
+    "export interface I0 extends Value {}",
+    ...Array.from(
+      { length: 299 },
+      (_, i) => `export interface I${i + 1} extends I${i} {}`,
+    ),
+    "",
+  ].join("\n"),
+  "use.ts": [
+    'import { helper } from "./lib";',
+    "helper(); // call-helper",
+    'import type { I299 } from "./chain";',
+    "declare const x: I299;",
+    "x.m(); // chain-call",
+    "",
+  ].join("\n"),
+};
+
+test("the walk's budget grows with its dependence graph: a fixpoint a fixed budget would cut finishes", async () => {
+  const before = taintStatistics.log.length;
+  await indexFiles(CHAIN);
+  const walk = taintStatistics.log.at(-1);
+  assert.ok(taintStatistics.log.length > before && walk && !walk.exhausted);
+  const reading = walk.steps.seeds + walk.steps.references;
+  const total = reading + walk.steps.fixpoint;
+  // A budget that covers reading the program but not the fixpoint: under a
+  // fixed budget the walk stopped there, and every link of the program was
+  // `taint-budget-exhausted`.
+  const steps = reading + Math.floor(walk.steps.fixpoint / 2);
+  assert.ok(steps < total);
+  const result = await indexFiles(CHAIN, {
+    module: typescriptModule({ taintSteps: steps }),
+  });
+  const call = linkOn(result, "use.ts", "// call-helper", "helper");
+  assert.equal(call.target, "lib.ts#helper");
+  const chain = linkOn(result, "use.ts", "// chain-call", "m");
+  assert.equal(chain.reason, "invalid-code");
+  assert.deepEqual(chain.cause?.file ?? chain.cause?.files, "broken.ts");
+});
+
+const inside = (node, name) => {
+  for (let at = node; at; at = at.parent)
+    if (
+      at.name?.text === name &&
+      at.kind !== undefined &&
+      at.parent &&
+      "members" in at
+    )
+      return true;
+  return false;
+};
+
+test("a stack limit on one declaration makes only what depends on it unknown, not the program", async () => {
+  let thrown = 0;
+  const result = await indexFiles(
+    {
+      "broken.ts": "export interface Value { m(): void }\nconst = ;\n",
+      "base.ts": "export interface Base { b(): void }\n",
+      "a.ts":
+        'import type { Base } from "./base";\nexport interface Deep extends Base {}\n',
+      "lib.ts": "export function helper() {}\n",
+      "use.ts": [
+        'import { helper } from "./lib";',
+        "helper(); // call-helper",
+        'import type { Deep } from "./a";',
+        "declare const d: Deep;",
+        "d.b(); // deep-call",
+        'import type { Value } from "./broken";',
+        "declare const v: Value;",
+        "v.m(); // broken-call",
+        "",
+      ].join("\n"),
+    },
+    {
+      module: typescriptModule({
+        checkerFault: (method, node) => {
+          if (
+            method === "getSymbolAtLocation" &&
+            inFile(node, "a.ts") &&
+            inside(node, "Deep") &&
+            fromTaint()
+          ) {
+            thrown++;
+            throw new RangeError("Maximum call stack size exceeded");
+          }
+        },
+      }),
+    },
+  );
+  assert.ok(thrown > 0);
+  assert.deepEqual(Object.keys(failedReasons(result)), ["broken.ts"]);
+  const call = linkOn(result, "use.ts", "// call-helper", "helper");
+  assert.equal(call.target, "lib.ts#helper");
+  const deep = linkOn(result, "use.ts", "// deep-call", "b");
+  assert.equal(deep.resolution, "unresolved");
+  assert.equal(deep.reason, "taint-budget-exhausted");
+  assert.equal(deep.cause, null);
+  const broken = linkOn(result, "use.ts", "// broken-call", "m");
+  assert.equal(broken.reason, "invalid-code");
+});
+
+test("a cause the walk propagates names at most 8 failed files; taint is unchanged", async () => {
+  // microsoft/TypeScript's failed test scripts declare the same global names
+  // hundreds of times; a cause set keeps the first 8 the walk reaches.
+  // Through the walk: holder depends on the unread name, the call on holder.
+  const files = {
+    "lib.ts": "export interface Box extends Shared {}\n",
+    "use.ts":
+      'import type { Box } from "./lib";\ndeclare const box: Box;\nbox.run(); // shared-call\n',
+  };
+  for (let i = 0; i < 12; i++)
+    files[`broken${String(i).padStart(2, "0")}.ts`] =
+      "interface Shared { run(): void }\nconst = ;\n";
+  const result = await indexFiles(files);
+  const call = linkOn(result, "use.ts", "// shared-call", "run");
+  assert.equal(call.reason, "invalid-code");
+  const causes = call.cause.files ?? [call.cause.file];
+  assert.equal(causes.length, 8);
+  assert.equal(new Set(causes).size, 8);
+  for (const cause of causes) assert.match(cause, /^broken\d\d\.ts$/);
 });
 
 test("a program with no failed file needs no walk, whatever the budget", async () => {
@@ -1239,6 +1371,167 @@ test("a clean file's stored result does not grow with the number of failed files
     return JSON.stringify(result.stored.get("clean.ts").result).length;
   };
   assert.equal(await stored(200), await stored(2));
+});
+
+test("a failed-file judge fallback bounds the causes stored on every affected link", async () => {
+  const calls = 96;
+  const sample = async (failedCount) => {
+    const failedPaths = Array.from(
+      { length: failedCount },
+      (_, i) => `broken-${String(i).padStart(3, "0")}.ts`,
+    );
+    const files = {
+      "z-known.ts": "export function known() {}\nconst = ;\n",
+      "use.ts": [
+        'import { known } from "./z-known";',
+        "known(); // known-cause",
+        "class Clean { run() {} }",
+        "const instance = new Clean();",
+        ...Array.from({ length: calls }, () => "instance.run();"),
+      ].join("\n"),
+    };
+    for (const [i, path] of failedPaths.entries())
+      files[path] = `declare const Unread${i}: number;\nconst = ;\n`;
+    const result = await indexFiles(files, {
+      module: typescriptModule({
+        checkerFault: (method, node) => {
+          if (
+            method === "getTypeAtLocation" &&
+            inFile(node, "use.ts") &&
+            node.getText() === "instance" &&
+            new Error().stack
+              .split("\n")
+              .find((frame) => frame.includes("/extract.js:"))
+              ?.includes("at structural (")
+          )
+            throw new RangeError("Maximum call stack size exceeded");
+        },
+      }),
+    });
+    assert.deepEqual(result.report.analysisErrors, []);
+    const bounded = result.links.filter(
+      (link) =>
+        link.file === "use.ts" && link.kind === "calls" && link.text === "run",
+    );
+    assert.equal(bounded.length, calls);
+    for (const link of bounded) {
+      assert.equal(link.resolution, "unresolved");
+      assert.equal(link.reason, "invalid-code");
+      assert.equal(link.target, null);
+      assert.equal(
+        link.cause?.via,
+        `the receiver's member set is unknown: ${JUDGE_BOUND_REASON}`,
+      );
+    }
+    const known = linkOn(result, "use.ts", "// known-cause", "known");
+    assert.equal(known.reason, "invalid-code");
+    assert.equal(known.cause?.file, "z-known.ts");
+    return {
+      length: JSON.stringify(result.stored.get("use.ts").result).length,
+      causes: bounded.map((link) => link.cause.files),
+      expected: failedPaths.slice(0, 8),
+    };
+  };
+  const fewer = await sample(12);
+  const more = await sample(48);
+  assert.equal(
+    more.length,
+    fewer.length,
+    "publishing size is independent of failed-file count",
+  );
+  for (const result of [fewer, more])
+    for (const causes of result.causes)
+      assert.deepEqual(causes, result.expected);
+});
+
+test("a failed-file value graph refusal lets the structural judge decide each receiver", async () => {
+  const failedPaths = Array.from(
+    { length: 12 },
+    (_, i) => `broken-${String(i).padStart(2, "0")}.ts`,
+  );
+  const files = {
+    "z-known.ts": "export function known() {}\nconst = ;\n",
+    "use.ts": [
+      'import { known } from "./z-known";',
+      "known();",
+      "class Clean { run() {} }",
+      "const instance = new Clean();",
+      "instance.run(); // clear-receiver",
+      `${"(".repeat(32)}instance${")".repeat(32)}.run(); // bounded-receiver`,
+    ].join("\n"),
+  };
+  for (const path of [...failedPaths].reverse()) files[path] = "const = ;\n";
+
+  // Both arms have the same structural budget. The deeper receiver only
+  // needs a structural judgement when its graph query cannot answer.
+  const control = await indexFiles(files, {
+    module: typescriptModule({ judgeSteps: 24 }),
+  });
+  assert.deepEqual(control.report.analysisErrors, []);
+  const deep = linkOn(control, "use.ts", "// bounded-receiver", "run");
+  assert.equal(deep.target, "use.ts#Clean.run");
+  assert.equal(deep.cause, null);
+
+  const refusals = judgeStatistics.graphBudgetRefusals;
+  const result = await indexFiles(files, {
+    module: typescriptModule({ graphProgramSteps: 0, judgeSteps: 24 }),
+  });
+  assert.deepEqual(result.report.analysisErrors, []);
+  assert.equal(result.report.failed.length, 13);
+  assert.ok(judgeStatistics.graphBudgetRefusals - refusals >= 2);
+  const clear = linkOn(result, "use.ts", "// clear-receiver", "run");
+  assert.equal(clear.resolution, "resolved");
+  assert.equal(clear.target, "use.ts#Clean.run");
+  assert.equal(clear.cause, null);
+  const bounded = linkOn(result, "use.ts", "// bounded-receiver", "run");
+  assert.equal(bounded.resolution, "unresolved");
+  assert.equal(bounded.reason, "invalid-code");
+  assert.equal(bounded.target, null);
+  assert.deepEqual(bounded.cause.files, failedPaths.slice(0, 8));
+  assert.equal(
+    bounded.cause.via,
+    `the receiver's dependence on the failed files is unknown: ${JUDGE_BOUND_REASON}; ${JUDGE_BOUND_REASON}`,
+  );
+});
+
+test("a failed-file type graph refusal withholds an overload and reports unknown dependence", async () => {
+  const files = {
+    "bad.ts": "export class Job { x() {} }\nconst = ;\n",
+    "use.ts": [
+      'import { Job } from "./bad";',
+      "export class A { m() {} }",
+      "export class B { m() {} }",
+      "interface I1 { f(x: Job): A }",
+      "interface I2 { f(x: number): B }",
+      "declare const u12: I1 | I2;",
+      "declare let n: number;",
+      "u12.f(n as never); // overload",
+    ].join("\n"),
+  };
+  const control = await indexFiles(files);
+  assert.deepEqual(control.report.analysisErrors, []);
+  const known = linkOn(control, "use.ts", "// overload", "f");
+  assert.equal(known.resolution, "unresolved");
+  assert.equal(known.reason, "invalid-code");
+  assert.deepEqual(known.cause, {
+    file: "bad.ts",
+    via: "overloaded callee whose parameter types depend on the failed file",
+  });
+
+  const refusals = judgeStatistics.graphBudgetRefusals;
+  const stopped = await indexFiles(files, {
+    module: typescriptModule({ graphSteps: 1 }),
+  });
+  assert.deepEqual(stopped.report.analysisErrors, []);
+  assert.ok(judgeStatistics.graphBudgetRefusals > refusals);
+  const unknown = linkOn(stopped, "use.ts", "// overload", "f");
+  assert.equal(unknown.resolution, "unresolved");
+  assert.equal(unknown.reason, "invalid-code");
+  assert.equal(unknown.target, null);
+  assert.deepEqual(unknown.cause, {
+    file: "bad.ts",
+    via: `overloaded callee whose parameter types' dependence on the failed files is unknown: ${JUDGE_BOUND_REASON}`,
+  });
 });
 
 test("an unchanged re-index reuses stored results when files have failed", async () => {
