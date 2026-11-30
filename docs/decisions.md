@@ -3279,6 +3279,27 @@ proven (D23; `coverage-rules.mjs` `mergedGlobalLevel2`). A member call whose
 signature selection is proven is narrowed first to one declaration, as for
 any merged member. [C-42](changes/C-42.md)
 
+### C-50 The CLI's graph command runs in a worker
+
+The CLI runs `graph` commands and `link` graph requests that may sync in a
+worker thread. Link graph queries with sync disabled run in place. The main thread relays progress and handles SIGINT,
+SIGTERM, SIGHUP and SIGQUIT. A cancel that finds the worker
+inside a language module's synchronous code terminates it; the store is
+left as a killed run leaves it, and the next index repairs it. Anywhere
+else, the run's processes are killed at once (as C-48's server does) and
+the cancel is acknowledged at the command's next checkpoint, as before. The worker and the coordinator use a cancel flag and a section in
+shared memory (the shape of C-48), so no clock decides which. The section
+is a module's synchronous call, and any synchronous stretch the module marks
+after an await (`synchronousStretch`; Go marks its link notes and parse,
+Rust its parse);
+an unmarked stretch is cancelled cooperatively, at the module's next await.
+Child process groups go into C-54's registry and are killed when the worker
+exits. **Rules out:** a wall-clock deadline in place of deterministic
+bounds. Cancellation can terminate marked synchronous module work. A second
+handled signal can end a stalled output drain. A second handled signal exits 130 during an asynchronous drain. A blocked synchronous terminal or file write can delay signal handling until the write returns. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop before its output has drained and the output streams drain or close quietly. A second handled signal before the drain completes exits 130. Any other output write error changes a zero process exit code to 1. An active cooperative
+operation that never reaches another checkpoint can keep the CLI open.
+[C-50](changes/C-50.md)
+
 ### C-47b An expanding generic type ends at the judge's bound
 
 **Decided (C-47b):** a generic type that binds a larger value at every
@@ -3311,6 +3332,34 @@ definite link through a failed file in one order only. An unrelated edit
 changed a renamed file's keys. And a dropped base was taken as read.
 **Rules out:** a per-call memo shared by different callees of that call;
 key hashes of text that depends on other files. [C-60](changes/C-60.md)
+
+### C-62 An overtaken index run writes nothing
+
+**Decided (C-62):** an index run's baseline (data version, mark,
+completion) is read before its directory walk, so any other connection's
+commit after it stops the run at its first write. Its first write is its
+claim (its mark, a new run generation, the completion records removed),
+committed on its own; the transaction of its first rows then checks, under
+its write lock, that the walk and the text of every file the run writes and
+every context file are still on disk as captured, and writes no rows if
+not: another run, even one that wrote nothing because it found the tree
+current, may have seen the newer tree. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing (a stated limit: an install switched and switched back while a run is paused can leave rows overwritten and the store incomplete, repaired by one more index). A failed capture check refuses writes when the claim snapshot contains a
+command completion. Otherwise it may write rows and publishes no
+completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. The claim reads and changes `index-run`, `index-generation`,
+`index-sequence`, `command-complete` and `completion-sequence`;
+`analysis-complete` stays until the run's first graph rows, which remove
+it in their own transaction, so the index after a refused claim re-indexes
+only changed files; a completion carries the sequence value it was
+published at, and an invalidation removes only the one its run observed. A run that wrote and finished leaves a completion that another run, claiming nothing, published at its generation after its claim (it verified the run's rows), and publishes and marks nothing; a foreign write after that publication removes it, and the run still marks interleaved. A claim increments a
+run generation; a run publishes its completion, or the interleaved mark,
+only while no newer run has claimed. A run with no edit still reads the
+baseline only, and claims and writes nothing (C-38A). In an index session
+an overtaken run keeps nothing: a session keeps a run's values only once
+its completion is written, and drops what it had when the store's
+completion record is another run's (C-45, C-55). **Why:** three shapes
+reproduced on C-38A let an overtaken run overwrite a newer run's rows or
+replace its mark. **Rules out:** leases, timeouts or any wall-clock rule;
+trusting a capture that the disk no longer matches. [C-62](changes/C-62.md)
 
 ### C-13 TypeScript program budget and compiler exceptions
 
@@ -3736,3 +3785,57 @@ declaration by its stored id. Under the test suite the decisions cross
 JSON before use. **Why:** C-56 can keep a value, not caches that close over
 a resolver. **Unchanged:** every decision, link, note and stored row.
 See [C-56b](changes/C-56b.md).
+
+### Go lookup answers do not depend on what was looked up before (C-67)
+
+**Decided (C-67):** Go's lookup budget counts type hops from the link that
+asks, 16 for every link: steps into another declaration, not the parts of
+one written expression. A cached type lookup, value type and type
+structure is kept with the hops below it and reused only where they fit
+the budget left; a lookup met again on its own route is a cycle, ends at
+once without spending a hop, and keeps nothing on that route. A
+project-written `iter.Seq` or `iter.Seq2`, including a conversion, has
+unknown range types. Iterator types and returned functions from the
+standard library can depend on type parameters. Their parameter-dependent
+results, and fields and elements typed as parameters, can retain checkout
+candidates. **Why:** a cached answer computed shallow was reused
+deeper, so links depended on lookup order and on whether the implements
+pass had run (C-56's reviews), and the old 12-step limit, spent inside one
+expression, cut ordinary shapes short (Sol's alias, field and inferred
+variables; five package-level copies; golang/tools' cursor chains).
+**Rules out:** clearing the caches after the implements pass (it loses
+targets main finds); a fresh budget per cached lookup that still counts
+expression steps (it lost golang/tools' cursor candidates). **Changes:**
+the Go module version is 34; stored links change on the Go pins as listed
+in the note, with no correct target lost. See [C-67](changes/C-67.md).
+
+### An index session keeps Go's implements decisions (C-56)
+
+**Decided (C-56):** Go's implements decisions (C-56b's value) are kept in
+the index session under C-45's rules. The key is a digest of the resolver
+mode, the Go module version, every context file's path and contents, and
+the complete Go file inventory by path and parse state, with each file's
+package, import, build and test facts, every declaration in source order
+(ordinary functions included, with ids and data), its embeds in order and
+its toolchain status, and the directory-presence facts derived from every
+file supplied to the resolver, non-Go files included. Each build (the
+notes pass, given only Go files, and the resolution, given every file)
+keeps its own value, and the resolver that ignores lossy packages its own
+in each; the session's bound is eight values per module (was four). A different
+key returns nothing and the decisions are made again; a value naming an id
+the build does not have is not used. Under the test suite, and with
+`PYMTHEG_CHECK_KEPT=1`, a reused value is made again and must be
+identical, or the run fails. C-67 makes link resolution independent of
+whether the implements pass ran before it. Cached lookups can be reused
+where their recorded height fits the remaining hop budget. The Go module
+version is 35.
+**Why:** the implements pass weighs about
+0.65 s per build on a cli/cli body edit, and a body edit that changes no
+declaration cannot change its decisions. **Rules out:** a key of file
+surfaces alone (review: it missed a function under another build
+constraint, a function and an alias swapping order, a failed file moving,
+and the resolver mode); running the pass anyway or replaying its lookups;
+answering each memoised lookup from a fresh depth budget (it changed 91
+stored links on the pins, 20 losing their candidates). **Unchanged:**
+without a session, and on every key miss, the pass runs as before. See
+[C-56](changes/C-56.md).
