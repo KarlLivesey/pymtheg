@@ -27,6 +27,7 @@
  * (`libraryPath`). Fields, blanket impls and crate roots are not keyed.
  */
 import type { ParseResult } from "../../types.js";
+import { posix } from "node:path";
 import { parseSymbol, type ParsedSymbol, type ScipDocument } from "./scip.js";
 
 /** One file's text with UTF-16 <-> UTF-8 conversion. */
@@ -116,6 +117,16 @@ export interface JoinFacts {
   procMacroPackages: readonly string[];
   /** `name version` keys more than one package has (see CargoFacts). */
   ambiguousCrates?: readonly string[];
+  selected?: SelectedTarget;
+}
+
+export interface SelectedTarget {
+  /** The binary source relative to the Cargo invocation and the checkout. */
+  document: string;
+  source: string;
+  package: string;
+  version: string;
+  name: string;
 }
 
 /**
@@ -213,6 +224,33 @@ export interface LibraryKey {
 }
 
 const STD = new Set(["std", "core", "alloc", "proc_macro", "test"]);
+
+/** Rebase exactly the one verified binary root. Other paths make no offers. */
+export function selectedDocument(
+  documents: readonly ScipDocument[],
+  target: SelectedTarget,
+): ScipDocument | undefined {
+  const matches = documents.filter(
+    (doc) => posix.normalize(doc.path) === target.document,
+  );
+  const doc = matches[0];
+  if (
+    matches.length !== 1 ||
+    doc?.path !== target.document ||
+    STD.has(target.package.replace(/-/g, "_"))
+  )
+    return;
+  const definitions = doc.occurrences.filter(
+    (o) => o.roles & 1 && !o.symbol.startsWith("local "),
+  );
+  const owner = `rust-analyzer cargo ${target.package} ${target.version} `;
+  if (
+    !definitions.length ||
+    !definitions.every((o) => o.symbol.startsWith(owner))
+  )
+    return;
+  return { ...doc, path: target.source };
+}
 const bare = (name: string) => name.replace(/<.*$/s, "").trim();
 
 /**
@@ -573,6 +611,15 @@ export function joinScip(
         if (!def) {
           if (checkoutCrates.has(`${p.crate} ${p.version}`))
             return "unapplied:generated";
+          // The selected Cargo graph proved a dependency-free binary. An
+          // unknown package or another version of the selected package is
+          // no evidence of an external library.
+          if (
+            facts.selected &&
+            (!STD.has(p.crate) ||
+              !best.symbol.startsWith(`rust-analyzer cargo ${p.crate} `))
+          )
+            return "none:unproven-package";
           // D24: a library answer, keyed by its unit and declaring path.
           // A member written after "." whose descriptor is a term of a type
           // is a field (no symbol names it); a variant is written after "::".

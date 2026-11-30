@@ -23,12 +23,16 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
   constants,
   existsSync,
+  fstatSync,
   lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import {
@@ -54,12 +58,15 @@ import {
   dirname,
   isAbsolute,
   join,
+  posix,
   relative,
   resolve,
   sep,
 } from "node:path";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { readScip, type ScipDocument } from "./scip.js";
+import { selectedDocument, type SelectedTarget } from "./toolchain-join.js";
+import { readToml } from "./toml.js";
 import {
   runProcess,
   type ProcessClock,
@@ -167,6 +174,13 @@ const cancelled = (result: ProcessResult) => {
   if (result.kind === "cancelled") throw Error("Indexing was cancelled");
 };
 
+export function cargoHomeFor(
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  if (isAbsolute(env.CARGO_HOME ?? "")) return env.CARGO_HOME!;
+  return isAbsolute(env.HOME ?? "") ? join(env.HOME!, ".cargo") : "";
+}
+
 /** The installation, asked of itself in a closed environment outside the project. */
 export async function installation(
   setting: unknown,
@@ -206,11 +220,7 @@ export async function installation(
     CARGO_TERM_COLOR: "never",
     RUST_BACKTRACE: "0",
   };
-  const cargoHome = isAbsolute(env.CARGO_HOME ?? "")
-    ? env.CARGO_HOME!
-    : isAbsolute(home)
-      ? join(home, ".cargo")
-      : "";
+  const cargoHome = cargoHomeFor(env);
   if (!cargoHome)
     return {
       unavailable: "no crate cache location (CARGO_HOME or HOME unset)",
@@ -535,12 +545,14 @@ export interface CargoFacts {
    * 3d7fe37e, item 1).
    */
   ambiguousCrates?: string[];
+  selected?: SelectedTarget;
 }
 
 interface MetadataTarget {
   kind: string[];
   name: string;
   src_path: string;
+  "required-features"?: string[];
 }
 interface Metadata {
   packages: {
@@ -548,10 +560,13 @@ interface Metadata {
     name: string;
     version?: string;
     manifest_path?: string;
+    source?: string | null;
     targets: MetadataTarget[];
   }[];
   workspace_members: string[];
+  workspace_root?: string;
   resolve?: {
+    root?: string | null;
     nodes: {
       id: string;
       deps: {
@@ -560,6 +575,103 @@ interface Metadata {
       }[];
     }[];
   } | null;
+}
+
+/** This slice only offers links from the one dependency-free binary root. */
+function selectedBinary(
+  metadata: Metadata,
+  project: string,
+  manifest: string,
+  sources: ReadonlyMap<string, string>,
+): SelectedTarget | undefined {
+  const [pkg] = metadata.packages;
+  const [target] = pkg?.targets ?? [];
+  const cwd = join(project, posix.dirname(manifest));
+  const graph = metadata.resolve;
+  if (
+    !pkg?.name ||
+    !pkg.version ||
+    pkg.source !== null ||
+    metadata.packages.length !== 1 ||
+    metadata.workspace_root !== cwd ||
+    metadata.workspace_members.length !== 1 ||
+    metadata.workspace_members[0] !== pkg.id ||
+    pkg.manifest_path !== join(project, manifest) ||
+    graph?.root !== pkg.id ||
+    graph.nodes.length !== 1 ||
+    graph.nodes[0]?.id !== pkg.id ||
+    graph.nodes[0].deps.length !== 0 ||
+    pkg.targets.length !== 1 ||
+    !target?.name ||
+    target.kind.length !== 1 ||
+    target.kind[0] !== "bin" ||
+    target["required-features"]?.length
+  )
+    return;
+  const document = relative(cwd, target.src_path).split(sep).join("/");
+  const source = posix.join(posix.dirname(manifest), document);
+  const text = sources.get(source);
+  if (
+    !checkoutRelative(document) ||
+    text === undefined ||
+    target.src_path !== join(project, source) ||
+    !confinedFile(target.src_path) ||
+    readFileSync(target.src_path, "utf8") !== text
+  )
+    return;
+  // A binary root under another package is outside this slice.
+  for (let dir = dirname(target.src_path); dir !== cwd; dir = dirname(dir))
+    if (existsSync(join(dir, "Cargo.toml"))) return;
+  return {
+    document,
+    source,
+    package: pkg.name,
+    version: pkg.version,
+    name: target.name,
+  };
+}
+
+/** Cargo check emits the actual source inputs of the normal and test builds. */
+function capturedBinaryInputs(
+  targetDir: string,
+  host: string,
+  project: string,
+  cwd: string,
+  binary: SelectedTarget,
+  sources: ReadonlyMap<string, string>,
+): boolean {
+  const dir = join(targetDir, host, "debug", "deps");
+  try {
+    const prefix = `${binary.name.replace(/-/g, "_")}-`;
+    const depInfo = readdirSync(dir).filter(
+      (path) => path.startsWith(prefix) && path.endsWith(".d"),
+    );
+    return (
+      depInfo.length > 0 &&
+      depInfo.every((path) => {
+        const rule =
+          readFileSync(join(dir, path), "utf8").split("\n", 1)[0] ?? "";
+        const separator = rule.indexOf(": ");
+        if (separator < 0) return false;
+        const files = rule
+          .slice(separator + 2)
+          .trim()
+          .split(/ +/);
+        if (!files.includes(binary.document)) return false;
+        return files.every((file) => {
+          if (!checkoutRelative(file)) return false;
+          const absolute = join(cwd, file);
+          const source = relative(project, absolute).split(sep).join("/");
+          return (
+            confinedFile(absolute) &&
+            sources.get(source) === readFileSync(absolute, "utf8")
+          );
+        });
+      })
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** The build scripts and proc macros the run must produce, counted per name. */
@@ -912,6 +1024,122 @@ export interface PreparedRun {
    * `.cargo/config(.toml)` in a folder above the run. Only the hash is kept.
    */
   outside: string;
+  manifest?: string;
+}
+
+const checkoutRelative = (path: string) =>
+  !/[:\\\0]/.test(path) &&
+  path.split("/").every((part) => part && part !== "." && part !== "..");
+
+function confinedFile(path: string): boolean {
+  try {
+    return lstatSync(path).isFile() && realpathSync(path) === path;
+  } catch {
+    return false;
+  }
+}
+
+/** Use the same captured selection in the command preflight and analysis. */
+export function manifestPlan(
+  root: string,
+  contexts: readonly { path: string; text?: string | undefined }[],
+  selection?: string,
+): Pick<PreparedRun, "manifest"> | Unavailable {
+  if (contexts.some((file) => file.path === "Cargo.toml")) return {};
+  if (selection === undefined)
+    return { unavailable: "no Cargo.toml at the project root" };
+  if (!checkoutRelative(selection) || !selection.endsWith("/Cargo.toml"))
+    return {
+      unavailable:
+        "graph.rustManifest must name a checkout-relative Cargo.toml",
+    };
+  const path = join(root, selection);
+  if (
+    existsSync(join(root, "Cargo.toml")) ||
+    !contexts.some(
+      (file) => file.path === selection && file.text !== undefined,
+    ) ||
+    !confinedFile(path)
+  )
+    return {
+      unavailable: "graph.rustManifest must name a confined captured manifest",
+    };
+  return { manifest: selection };
+}
+
+/** The selected route accepts only direct Cargo configs it can read and key. */
+function selectedCargoConfigKey(
+  root: string,
+  manifest: string,
+  workDir: string,
+  cargoHome: string,
+  run?: string,
+): string | Unavailable {
+  const names = ["config", "config.toml"];
+  const filesIn = (dir: string) =>
+    names.map((name) => join(dir, ".cargo", name));
+  const paths: (string | undefined)[] = [];
+  try {
+    for (let dir = dirname(join(root, manifest)); ; dir = dirname(dir)) {
+      paths.push(...filesIn(dir));
+      if (dir === root) break;
+    }
+    // Cargo sees the run folder between the checkout copy and workDir. It
+    // does not exist in preflight, so both of its expected files are absent.
+    paths.push(...(run ? filesIn(run) : [undefined, undefined]));
+    for (let dir = realpathSync(workDir); ; dir = dirname(dir)) {
+      paths.push(...filesIn(dir));
+      if (dirname(dir) === dir) break;
+    }
+    paths.push(...names.map((name) => join(cargoHome, name)));
+  } catch {
+    return {
+      unavailable:
+        "the selected Rust manifest's Cargo config paths could not be verified",
+    };
+  }
+
+  const digests: string[] = [];
+  const unreadable = {
+    unavailable:
+      "the selected Rust manifest requires readable, regular Cargo config files with supported TOML",
+  };
+  for (const path of paths) {
+    let fd: number | undefined;
+    try {
+      if (path !== undefined)
+        fd = openSync(
+          path,
+          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+        );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return unreadable;
+    }
+    if (fd === undefined) {
+      digests.push("absent");
+      continue;
+    }
+    try {
+      if (!fstatSync(fd).isFile()) return unreadable;
+      const text = new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: true,
+      }).decode(readFileSync(fd));
+      const config = readToml(text);
+      if (!config) return unreadable;
+      if (Object.hasOwn(config, "include"))
+        return {
+          unavailable:
+            "Cargo config includes are unsupported for a selected Rust manifest",
+        };
+      digests.push(sha(text));
+    } catch {
+      return unreadable;
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return sha(...digests);
 }
 
 /**
@@ -926,12 +1154,31 @@ export function prepareRun(
   install: Pick<RustInstallation, "cargoHome">,
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
+  manifest?: string,
 ): PreparedRun | Unavailable {
   if (existsSync(join(root, "rust-project.json")))
     return {
       unavailable:
         "the project has a rust-project.json, which rust-analyzer reads instead of Cargo.toml; the route supports Cargo projects only",
     };
+  if (manifest) {
+    if (!install.cargoHome)
+      return {
+        unavailable: "no crate cache location (CARGO_HOME or HOME unset)",
+      };
+    if (hasAnalyzerProject(root, manifest))
+      return {
+        unavailable:
+          "the selected Rust manifest has a rust-analyzer project override",
+      };
+    const outside = selectedCargoConfigKey(
+      root,
+      manifest,
+      workDir,
+      install.cargoHome,
+    );
+    return typeof outside === "string" ? { manifest, outside } : outside;
+  }
   const read = (path: string) => {
     try {
       return readFileSync(path, "utf8");
@@ -989,6 +1236,18 @@ export function prepareRun(
   };
 }
 
+function hasAnalyzerProject(root: string, manifest: string): boolean {
+  for (let dir = dirname(join(root, manifest)); ; dir = dirname(dir)) {
+    if (
+      ["rust-project.json", ".rust-project.json"].some((file) =>
+        existsSync(join(dir, file)),
+      )
+    )
+      return true;
+    if (dir === root) return false;
+  }
+}
+
 /**
  * The route's key for this snapshot: the route and tool versions, the
  * configuration and build target, the Cargo configuration outside the
@@ -1008,10 +1267,12 @@ export async function routeKey(
     ...sources.map((file) => file.path),
     ...contexts.map((file) => file.path),
   ]);
-  const lock = contexts.find((file) => file.path === "Cargo.lock")?.text;
+  const manifest = prepared.manifest;
+  const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
   const key = sha(
     ROUTE_VERSION,
+    ...(manifest === undefined ? [] : ["c75-3", manifest]),
     install.analyzer,
     install.analyzerVersion,
     install.stamp,
@@ -1034,8 +1295,13 @@ export async function routeKey(
     await treeListing(root, captured, signal),
     crateCache,
   );
-  return { key, crateCache };
+  return { key, crateCache, ...prepared };
 }
+
+const lockPath = (manifest?: string) =>
+  manifest === undefined
+    ? "Cargo.lock"
+    : posix.join(posix.dirname(manifest), "Cargo.lock");
 
 /**
  * A TOML string value written on one line (sixth review C): a basic string
@@ -1385,6 +1651,23 @@ function rerunIfChanged(output: string): string[] {
   );
 }
 
+function analyzerDocuments(
+  scip: Uint8Array,
+  facts: CargoFacts,
+  manifest?: string,
+): ScipDocument[] {
+  const documents = readScip(scip);
+  if (!manifest) return documents;
+  const target = facts.selected;
+  if (
+    !target ||
+    posix.join(posix.dirname(manifest), target.document) !== target.source
+  )
+    return [];
+  const verified = selectedDocument(documents, target);
+  return verified ? [verified] : [];
+}
+
 /** rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run. */
 export async function runAnalyzer(
   root: string,
@@ -1402,13 +1685,24 @@ export async function runAnalyzer(
   expectedKey?: string,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  const { key, crateCache } = route;
+  const { key, crateCache, manifest, outside } = route;
+  const configChanged = {
+    unavailable: "Cargo config changed during the selected Rust toolchain run",
+  };
+  const originalConfigs = () =>
+    manifest &&
+    selectedCargoConfigKey(root, manifest, workDir, install.cargoHome);
   const config = controls.noDefaultFeatures
     ? {
         ...ANALYZER_CONFIG,
         cargo: { ...ANALYZER_CONFIG.cargo, noDefaultFeatures: true },
       }
-    : ANALYZER_CONFIG;
+    : manifest
+      ? {
+          ...ANALYZER_CONFIG,
+          cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
+        }
+      : ANALYZER_CONFIG;
   const stem = join(
     workDir,
     `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
@@ -1430,9 +1724,13 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
+        const documents = analyzerDocuments(scip!, record.facts, manifest);
+        if (manifest && (!documents.length || record.target !== install.host))
+          throw Error("cached SCIP has no verified selected Rust target");
+        if (manifest && originalConfigs() !== outside) return configChanged;
         return {
           scip: scip!,
-          documents: readScip(scip!),
+          documents,
           partial: record.partial,
           withheld: record.withheld ?? {},
           target: record.target,
@@ -1454,11 +1752,12 @@ export async function runAnalyzer(
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
   const id = randomUUID();
-  const run = join(workDir, `run-${id}`);
+  const run = join(manifest ? await realpath(workDir) : workDir, `run-${id}`);
   // Held for the whole run; the operating system releases it if this
   // process dies, so the next run's sweep can remove the folder.
   const lock = lockRun(`${run}.lock`);
   const project = join(run, "project");
+  const cwd = manifest ? join(project, posix.dirname(manifest)) : project;
   const target = join(run, "target");
   const env = {
     ...install.base,
@@ -1467,7 +1766,7 @@ export async function runAnalyzer(
     CARGO_NET_OFFLINE: "true",
   };
   const options = (timeoutMs: number) => ({
-    cwd: project,
+    cwd,
     timeoutMs,
     maxBytes: controls.outputLimit ?? OUTPUT_LIMIT,
     env,
@@ -1479,6 +1778,15 @@ export async function runAnalyzer(
     await mkdir(run, { recursive: true, mode: 0o700 });
     const runReal = await realpath(run);
     await copyProject(root, project, signal);
+    if (
+      manifest &&
+      (!confinedFile(join(project, manifest)) ||
+        hasAnalyzerProject(project, manifest))
+    )
+      return {
+        unavailable:
+          "the selected Rust manifest changed or has a rust-analyzer project override",
+      };
     // The snapshot's Rust files and Cargo contexts (manifests, lockfile,
     // Cargo configuration), as the index captured them: an edit made on disk
     // after the capture never reaches the run (Sol review of 3d7fe37e,
@@ -1493,6 +1801,16 @@ export async function runAnalyzer(
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, file.text);
     }
+    if (
+      manifest &&
+      (existsSync(join(project, "Cargo.toml")) ||
+        (await readFile(join(project, manifest), "utf8")) !==
+          contexts.find((file) => file.path === manifest)?.text)
+    )
+      return {
+        unavailable:
+          "the selected Rust manifest no longer matches the captured checkout",
+      };
     // Seventh review 8, and Sol review item 5: every relative path
     // dependency outside the checkout resolves from the copy as it does from
     // the checkout, transitively (`app -> ../dep -> ../child`): a link at
@@ -1502,7 +1820,9 @@ export async function runAnalyzer(
       placed: string;
       original: string;
       manifests: readonly { path: string; text?: string | undefined }[];
-    }[] = [{ placed: project, original: root, manifests: contexts }];
+    }[] = manifest
+      ? []
+      : [{ placed: project, original: root, manifests: contexts }];
     const linked = new Set<string>();
     while (queue.length) {
       const { placed: from, original: origin, manifests } = queue.shift()!;
@@ -1539,6 +1859,17 @@ export async function runAnalyzer(
       }
     }
     await crateCacheOverlay(install.cargoHome, env.CARGO_HOME);
+    if (manifest) {
+      const staged = selectedCargoConfigKey(
+        project,
+        manifest,
+        workDir,
+        env.CARGO_HOME,
+        run,
+      );
+      if (typeof staged !== "string") return staged;
+      if (staged !== outside) return configChanged;
+    }
     await mkdir(target, { recursive: true });
     signal?.throwIfAborted();
     // Sol review of 3d7fe37e, item 6: Cargo's own reading of its
@@ -1586,6 +1917,11 @@ export async function runAnalyzer(
         unavailable: `the Cargo configuration names a target file (${targets[0]}); the route supports named targets only`,
       };
     const buildFor = targets[0] ?? install.host;
+    if (manifest && (buildFor !== install.host || controls.noDefaultFeatures))
+      return {
+        unavailable:
+          "a selected Rust manifest requires the host target and default features",
+      };
     const partial: string[] = [];
     // cargo metadata as rust-analyzer will ask it; when it fails offline,
     // rust-analyzer silently falls back to the workspace alone.
@@ -1607,6 +1943,9 @@ export async function runAnalyzer(
       procMacroTargets: [],
       libraryRoots: [],
     };
+    const capturedSources = manifest
+      ? new Map(sources.map((file) => [file.path, file.text]))
+      : undefined;
     let units: ExpectedUnits | undefined;
     let cfgFlags: string[] = [];
     const resolvedFolders = new Set<string>();
@@ -1615,6 +1954,20 @@ export async function runAnalyzer(
       try {
         const metadata = JSON.parse(meta.stdout) as Metadata;
         facts = cargoFacts(metadata, project);
+        if (manifest && capturedSources) {
+          const selected = selectedBinary(
+            metadata,
+            project,
+            manifest,
+            capturedSources,
+          );
+          if (!selected)
+            return {
+              unavailable:
+                "the selected Rust manifest must resolve to one standalone, dependency-free binary with a captured root",
+            };
+          facts.selected = selected;
+        }
         // What cargo builds for this configuration (feature-resolved).
         const tree = await runProcess(
           install.cargo,
@@ -1718,6 +2071,38 @@ export async function runAnalyzer(
       partial.push(
         `cargo metadata failed offline (dependencies not in the crate cache?): ${firstLine(meta)}`,
       );
+    if (manifest && capturedSources) {
+      if (partial.length || !facts.selected)
+        return {
+          unavailable:
+            partial[0] ??
+            "the selected Rust configuration could not be verified",
+        };
+      const check = await runProcess(
+        install.cargo,
+        ["check", "--offline", "--all-targets", "--target", buildFor],
+        options(10 * 60_000),
+      );
+      cancelled(check);
+      if (check.kind !== "exited" || check.code !== 0)
+        return {
+          unavailable: `the selected Rust build did not pass cargo check: ${firstLine(check)}`,
+        };
+      if (
+        !capturedBinaryInputs(
+          target,
+          buildFor,
+          project,
+          cwd,
+          facts.selected,
+          capturedSources,
+        )
+      )
+        return {
+          unavailable:
+            "the selected Rust binary has unverified compiler source inputs",
+        };
+    }
     await writeFile(join(run, "analyzer.json"), JSON.stringify(config));
     const output = join(run, "index.scip");
     const started = performance.now();
@@ -1757,7 +2142,7 @@ export async function runAnalyzer(
       options(controls.limitMs ?? RUN_LIMIT_MS),
     );
     cancelled(diagnostics);
-    const failures = procMacroFailures(diagnostics.stdout, project);
+    const failures = procMacroFailures(diagnostics.stdout, cwd);
     if (diagnostics.kind !== "exited" || !failures.complete)
       partial.push(
         `rust-analyzer diagnostics did not finish (${diagnostics.kind === "exited" ? `exited ${diagnostics.code}` : diagnostics.kind}), so proc-macro failures are unknown`,
@@ -1780,7 +2165,7 @@ export async function runAnalyzer(
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
     try {
-      documents = readScip(scip);
+      documents = analyzerDocuments(scip, facts, manifest);
     } catch (error) {
       return {
         unavailable: `rust-analyzer's index cannot be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -1790,6 +2175,10 @@ export async function runAnalyzer(
     // library root the index does not hold makes it partial, so it is
     // never kept, and an explicit index never reuses it.
     const indexedPaths = new Set(documents.map((doc) => doc.path));
+    if (manifest && !documents.length)
+      partial.push(
+        "SCIP has no unique verified document for the selected Rust binary root",
+      );
     for (const path of facts.libraryRoots)
       if (!indexedPaths.has(path))
         partial.push(`crate root ${path} is not in the index`);
@@ -1840,7 +2229,9 @@ export async function runAnalyzer(
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
     };
-    const lockText = contexts.find((file) => file.path === "Cargo.lock")?.text;
+    const lockText = contexts.find(
+      (file) => file.path === lockPath(manifest),
+    )?.text;
     if (
       (await crateCacheState(install.cargoHome, lockText, signal)) !==
       crateCache
@@ -1848,6 +2239,18 @@ export async function runAnalyzer(
       return {
         unavailable: "the Cargo cache changed during the Rust toolchain run",
       };
+    if (
+      manifest &&
+      (originalConfigs() !== outside ||
+        selectedCargoConfigKey(
+          project,
+          manifest,
+          workDir,
+          env.CARGO_HOME,
+          run,
+        ) !== outside)
+    )
+      return configChanged;
     const fingerprint = inputsFingerprint(inputs);
     if (!partial.length && !failures.files.size) {
       const tmp = randomUUID();
