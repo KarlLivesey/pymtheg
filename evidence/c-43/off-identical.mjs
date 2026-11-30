@@ -13,7 +13,7 @@ import { compareRows, storeRows } from "../../scripts/reindex/dump.mjs";
 
 const [out, mainDist, branchDist, storeDir, ...pins] = process.argv.slice(2);
 const MAIN = "47";
-const BRANCH = "49";
+const BRANCH = "50";
 const mapVersion = (rows) =>
   Object.fromEntries(
     Object.entries(rows).map(([table, lines]) => [

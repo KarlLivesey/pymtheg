@@ -65,6 +65,8 @@
     "proven": 69643,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 48.74,
     "withModuleLinksPercent": 48.74
@@ -77,6 +79,8 @@
     "proven": 69643,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 48.74,
     "level2NoneSeenPercent": 48.74,
@@ -110,18 +114,18 @@
     "generated": 859
    },
    "analyzerRun": {
-    "wallS": 374.3,
-    "cpuS": 1106.8,
-    "peakMiB": 9718
+    "wallS": 376.3,
+    "cpuS": 1121.5,
+    "peakMiB": 9721
    },
    "index": {
     "sourceOnly": {
-     "wallS": 428.9,
-     "cpuS": 506.5
+     "wallS": 456.4,
+     "cpuS": 538.9
     },
     "route": {
-     "wallS": 1316,
-     "cpuS": 603.7
+     "wallS": 1279.4,
+     "cpuS": 588.9
     }
    },
    "decided": {},
@@ -129,11 +133,12 @@
     "none:no-name-site": 887,
     "none:kind-not-joined": 16425,
     "answer": 40230,
-    "unapplied:library": 62123,
+    "library": 60099,
     "none:local": 20739,
     "none:no-graph-symbol": 44,
     "filter:collision": 761,
     "none:trait-declaration": 3204,
+    "unapplied:library-blanket": 2024,
     "unapplied:generated": 2683,
     "none:no-occurrence-at-site": 1154,
     "filter:import-names-module": 117,
@@ -155,23 +160,27 @@
     "proven": 38182,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 44.9,
     "withModuleLinksPercent": 44.9
    },
    "route": {
     "links": 90583,
-    "level2": 51521,
-    "level2NoneSeen": 42941,
+    "level2": 73474,
+    "level2NoneSeen": 45117,
     "assumed": 2491,
     "proven": 38182,
-    "toolchainDecided": 10848,
-    "toolchainSeen": 8580,
+    "toolchainDecided": 32801,
+    "toolchainSeen": 28357,
+    "toolchainCheckout": 10848,
+    "toolchainLibrary": 21953,
     "libraryModuleLinks": 0,
-    "level2Percent": 56.88,
-    "level2NoneSeenPercent": 47.41,
-    "withModuleLinksPercent": 56.88,
-    "toolchainDecidedPercent": 11.98
+    "level2Percent": 81.11,
+    "level2NoneSeenPercent": 49.81,
+    "withModuleLinksPercent": 81.11,
+    "toolchainDecidedPercent": 36.21
    },
    "agreement": {
     "confirmed": 14155,
@@ -183,7 +192,7 @@
     "linksAfter": 90583,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 953,
+    "outcomes": 11315,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -191,20 +200,22 @@
     "open": 49651,
     "buckets": {
      "credited": 10848,
-     "no identity: library item": 23187,
+     "credited: library": 21953,
      "gate: trait-method declaration": 1558,
      "no answer: no-name-site": 220,
      "gate: kind/namespace": 51,
      "no identity: local binding": 7954,
      "no identity: generated item": 505,
+     "no identity: library item": 712,
      "no identity: declaration without a graph symbol": 473,
      "gate: known error classes": 40,
      "gate: an import of a name bound in several namespaces": 24,
      "no answer: no-occurrence-at-site": 843,
+     "gate (library answer): opaque-expansion": 522,
      "other: withheld:opaque-expansion": 654,
      "no answer: file-not-indexed": 3294
     },
-    "libraryPassingCfg": 22556,
+    "libraryPassingCfg": 688,
     "notIndexed": {
      "other source": 508,
      "tests": 2786
@@ -286,39 +297,42 @@
     "generated": 505
    },
    "analyzerRun": {
-    "wallS": 112.8,
-    "cpuS": 1083.3,
-    "peakMiB": 2461
+    "wallS": 132.5,
+    "cpuS": 1126.4,
+    "peakMiB": 2452
    },
    "index": {
     "sourceOnly": {
-     "wallS": 86.8,
-     "cpuS": 113.8
+     "wallS": 96.3,
+     "cpuS": 121.1
     },
     "route": {
-     "wallS": 337.5,
-     "cpuS": 138.3
+     "wallS": 351.7,
+     "cpuS": 143.7
     }
    },
    "decided": {
     "definite:definite": 14155,
+    "library:offered": 31535,
     "definite:unresolved": 10825,
     "label:seen": 8580,
     "label:none-seen": 2268,
     "withheld:opaque-expansion": 924,
     "withheld:import-namespaces": 24,
     "kept:source-only-differs": 5,
-    "definite:candidates": 23
+    "definite:candidates": 23,
+    "library:withheld:opaque-expansion": 780
    },
    "join": {
     "filter:import-names-module": 152,
     "answer": 25885,
-    "unapplied:library": 33027,
+    "library": 32315,
     "none:kind-not-joined": 8315,
     "none:local": 14427,
     "unapplied:generated": 1119,
     "none:trait-declaration": 1558,
     "none:no-name-site": 274,
+    "unapplied:library-blanket": 712,
     "none:no-graph-symbol": 473,
     "none:no-occurrence-at-site": 1020,
     "filter:collision": 52,
@@ -341,6 +355,8 @@
     "proven": 39179,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 48.32,
     "withModuleLinksPercent": 48.32
@@ -353,6 +369,8 @@
     "proven": 39179,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 48.32,
     "level2NoneSeenPercent": 48.32,
@@ -386,27 +404,28 @@
     "generated": 651
    },
    "analyzerRun": {
-    "wallS": 105.7,
-    "cpuS": 514.4,
-    "peakMiB": 5200
+    "wallS": 112.4,
+    "cpuS": 539.8,
+    "peakMiB": 5191
    },
    "index": {
     "sourceOnly": {
-     "wallS": 82.9,
-     "cpuS": 111.8
+     "wallS": 84.7,
+     "cpuS": 115.7
     },
     "route": {
-     "wallS": 472.3,
-     "cpuS": 122.1
+     "wallS": 473.2,
+     "cpuS": 123.5
     }
    },
    "decided": {},
    "join": {
-    "unapplied:library": 36543,
+    "library": 35247,
     "none:kind-not-joined": 8335,
     "answer": 17627,
     "none:local": 10971,
     "filter:import-names-module": 116,
+    "unapplied:library-blanket": 1296,
     "none:trait-declaration": 1506,
     "unapplied:generated": 1442,
     "none:no-occurrence-at-site": 3641,
@@ -431,23 +450,27 @@
     "proven": 33116,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 41.81,
     "withModuleLinksPercent": 41.81
    },
    "route": {
     "links": 86640,
-    "level2": 41641,
-    "level2NoneSeen": 37446,
+    "level2": 54868,
+    "level2NoneSeen": 38630,
     "assumed": 3111,
     "proven": 33116,
-    "toolchainDecided": 5414,
-    "toolchainSeen": 4195,
+    "toolchainDecided": 18641,
+    "toolchainSeen": 16238,
+    "toolchainCheckout": 5414,
+    "toolchainLibrary": 13227,
     "libraryModuleLinks": 0,
-    "level2Percent": 48.06,
-    "level2NoneSeenPercent": 43.22,
-    "withModuleLinksPercent": 48.06,
-    "toolchainDecidedPercent": 6.25
+    "level2Percent": 63.33,
+    "level2NoneSeenPercent": 44.59,
+    "withModuleLinksPercent": 63.33,
+    "toolchainDecidedPercent": 21.52
    },
    "agreement": {
     "confirmed": 8622,
@@ -459,7 +482,7 @@
     "linksAfter": 86640,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 11395,
+    "outcomes": 31106,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -469,18 +492,20 @@
      "credited": 5414,
      "no identity: declaration without a graph symbol": 1241,
      "gate: kind/namespace": 272,
-     "no identity: library item": 22834,
+     "credited: library": 13227,
      "other: withheld:opaque-expansion": 9160,
+     "gate (library answer): opaque-expansion": 9190,
      "no identity: generated item": 1040,
      "gate: an import of a name bound in several namespaces": 115,
      "no identity: local binding": 3942,
      "gate: trait-method declaration": 1358,
      "no answer: no-name-site": 254,
+     "no identity: library item": 417,
      "no answer: no-occurrence-at-site": 1856,
      "gate: known error classes": 61,
      "no answer: file-not-indexed": 2397
     },
-    "libraryPassingCfg": 20387,
+    "libraryPassingCfg": 390,
     "notIndexed": {
      "tests": 614,
      "other source": 1783
@@ -562,24 +587,26 @@
     "generated": 1040
    },
    "analyzerRun": {
-    "wallS": 106.6,
-    "cpuS": 307.8,
-    "peakMiB": 3045
+    "wallS": 118.4,
+    "cpuS": 307.4,
+    "peakMiB": 3026
    },
    "index": {
     "sourceOnly": {
-     "wallS": 91.3,
-     "cpuS": 116.7
+     "wallS": 78.6,
+     "cpuS": 104.9
     },
     "route": {
-     "wallS": 276.6,
-     "cpuS": 115.8
+     "wallS": 308.1,
+     "cpuS": 124.2
     }
    },
    "decided": {
     "definite:unresolved": 5411,
     "label:seen": 4195,
+    "library:offered": 23429,
     "withheld:opaque-expansion": 11275,
+    "library:withheld:opaque-expansion": 9509,
     "withheld:import-namespaces": 115,
     "definite:definite": 8622,
     "label:none-seen": 1219,
@@ -591,11 +618,12 @@
     "none:no-graph-symbol": 1241,
     "filter:import-names-module": 488,
     "none:kind-not-joined": 7599,
-    "unapplied:library": 33355,
+    "library": 32938,
     "unapplied:generated": 1810,
     "none:local": 9241,
     "none:trait-declaration": 1358,
     "none:no-name-site": 298,
+    "unapplied:library-blanket": 417,
     "none:no-occurrence-at-site": 2172,
     "answer:trait-associated": 190,
     "filter:collision": 144,
@@ -616,23 +644,27 @@
     "proven": 35113,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 47.77,
     "withModuleLinksPercent": 47.77
    },
    "route": {
     "links": 73731,
-    "level2": 44285,
-    "level2NoneSeen": 35742,
+    "level2": 59488,
+    "level2NoneSeen": 37561,
     "assumed": 110,
     "proven": 35113,
-    "toolchainDecided": 9062,
-    "toolchainSeen": 8543,
+    "toolchainDecided": 24265,
+    "toolchainSeen": 21927,
+    "toolchainCheckout": 9062,
+    "toolchainLibrary": 15203,
     "libraryModuleLinks": 0,
-    "level2Percent": 60.06,
-    "level2NoneSeenPercent": 48.48,
-    "withModuleLinksPercent": 60.06,
-    "toolchainDecidedPercent": 12.29
+    "level2Percent": 80.68,
+    "level2NoneSeenPercent": 50.94,
+    "withModuleLinksPercent": 80.68,
+    "toolchainDecidedPercent": 32.91
    },
    "agreement": {
     "confirmed": 10408,
@@ -644,28 +676,30 @@
     "linksAfter": 73731,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 3390,
+    "outcomes": 15408,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
    "funnel": {
     "open": 38394,
     "buckets": {
-     "no identity: library item": 19167,
+     "credited: library": 15203,
      "no answer: no-name-site": 45,
      "gate: kind/namespace": 54,
      "no identity: local binding": 3416,
      "credited": 9062,
      "no answer: no-occurrence-at-site": 805,
      "gate: trait-method declaration": 1223,
+     "no identity: library item": 363,
      "gate: known error classes": 106,
      "no identity: generated item": 364,
      "no answer: file-not-indexed": 2022,
+     "gate (library answer): opaque-expansion": 3601,
      "other: withheld:opaque-expansion": 2068,
      "no identity: declaration without a graph symbol": 10,
      "gate: an import of a name bound in several namespaces": 52
     },
-    "libraryPassingCfg": 15384,
+    "libraryPassingCfg": 348,
     "notIndexed": {
      "other source": 517,
      "fuzz": 1505
@@ -727,33 +761,35 @@
     "generated": 364
    },
    "analyzerRun": {
-    "wallS": 137.7,
-    "cpuS": 1942.9,
-    "peakMiB": 2061
+    "wallS": 134.9,
+    "cpuS": 1962.4,
+    "peakMiB": 2057
    },
    "index": {
     "sourceOnly": {
-     "wallS": 62.1,
-     "cpuS": 82.6
+     "wallS": 57.7,
+     "cpuS": 77
     },
     "route": {
-     "wallS": 264.4,
-     "cpuS": 93.8
+     "wallS": 258.9,
+     "cpuS": 96
     }
    },
    "decided": {
+    "library:offered": 22912,
     "definite:definite": 10408,
     "definite:unresolved": 8908,
     "label:none-seen": 519,
     "label:seen": 8543,
     "withheld:opaque-expansion": 3308,
+    "library:withheld:opaque-expansion": 4309,
     "withheld:import-namespaces": 54,
     "definite:candidates": 154,
     "kept:source-only-differs": 28
    },
    "join": {
     "none:kind-not-joined": 5481,
-    "unapplied:library": 27584,
+    "library": 27221,
     "none:no-name-site": 46,
     "filter:import-names-module": 86,
     "answer": 22532,
@@ -762,6 +798,7 @@
     "answer:trait-associated": 328,
     "none:no-occurrence-at-site": 1273,
     "none:trait-declaration": 1223,
+    "unapplied:library-blanket": 363,
     "filter:collision": 1088,
     "none:file-not-indexed": 2779,
     "none:no-graph-symbol": 10,
@@ -781,23 +818,27 @@
     "proven": 22761,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 32.57,
     "withModuleLinksPercent": 32.57
    },
    "route": {
     "links": 70802,
-    "level2": 36752,
-    "level2NoneSeen": 25185,
+    "level2": 50038,
+    "level2NoneSeen": 28351,
     "assumed": 299,
     "proven": 22761,
-    "toolchainDecided": 13692,
-    "toolchainSeen": 11567,
+    "toolchainDecided": 26978,
+    "toolchainSeen": 21687,
+    "toolchainCheckout": 13692,
+    "toolchainLibrary": 13286,
     "libraryModuleLinks": 0,
-    "level2Percent": 51.91,
-    "level2NoneSeenPercent": 35.57,
-    "withModuleLinksPercent": 51.91,
-    "toolchainDecidedPercent": 19.34
+    "level2Percent": 70.67,
+    "level2NoneSeenPercent": 40.04,
+    "withModuleLinksPercent": 70.67,
+    "toolchainDecidedPercent": 38.1
    },
    "agreement": {
     "confirmed": 6844,
@@ -809,7 +850,7 @@
     "linksAfter": 70802,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 4552,
+    "outcomes": 13719,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -817,20 +858,22 @@
     "open": 47713,
     "buckets": {
      "no answer: file-not-indexed": 134,
-     "no identity: library item": 18482,
+     "credited: library": 13286,
      "credited": 13692,
      "no answer: no-name-site": 96,
      "no identity: declaration without a graph symbol": 2173,
+     "no identity: library item": 864,
      "no identity: generated item": 1263,
      "gate: trait-method declaration": 1549,
      "gate: kind/namespace": 176,
      "no identity: local binding": 5166,
      "no answer: no-occurrence-at-site": 359,
+     "gate (library answer): opaque-expansion": 4332,
      "other: withheld:opaque-expansion": 4532,
      "gate: known error classes": 47,
      "no answer: kind-not-joined": 44
     },
-    "libraryPassingCfg": 13605,
+    "libraryPassingCfg": 575,
     "notIndexed": {
      "other source": 49,
      "fuzz": 85
@@ -892,35 +935,38 @@
     "generated": 1255
    },
    "analyzerRun": {
-    "wallS": 111.2,
-    "cpuS": 512.8,
-    "peakMiB": 2368
+    "wallS": 123,
+    "cpuS": 511.7,
+    "peakMiB": 2372
    },
    "index": {
     "sourceOnly": {
-     "wallS": 125.3,
-     "cpuS": 157.8
+     "wallS": 117.9,
+     "cpuS": 151.1
     },
     "route": {
-     "wallS": 284.7,
-     "cpuS": 166.6
+     "wallS": 300.9,
+     "cpuS": 165.8
     }
    },
    "decided": {
+    "library:offered": 18108,
     "definite:unresolved": 13692,
     "label:none-seen": 2125,
     "label:seen": 11567,
     "definite:definite": 6844,
+    "library:withheld:opaque-expansion": 4345,
     "withheld:opaque-expansion": 4552
    },
    "join": {
     "none:file-not-indexed": 159,
     "none:kind-not-joined": 7244,
     "filter:import-names-module": 239,
-    "unapplied:library": 23317,
+    "library": 22453,
     "answer": 25051,
     "none:no-name-site": 117,
     "none:no-graph-symbol": 2173,
+    "unapplied:library-blanket": 864,
     "none:local": 8505,
     "unapplied:generated": 1845,
     "none:trait-declaration": 1550,
@@ -943,23 +989,27 @@
     "proven": 20433,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 33.85,
     "withModuleLinksPercent": 33.85
    },
    "route": {
     "links": 60489,
-    "level2": 38598,
-    "level2NoneSeen": 28165,
+    "level2": 50336,
+    "level2NoneSeen": 33507,
     "assumed": 41,
     "proven": 20433,
-    "toolchainDecided": 18124,
-    "toolchainSeen": 10433,
+    "toolchainDecided": 29862,
+    "toolchainSeen": 16829,
+    "toolchainCheckout": 18124,
+    "toolchainLibrary": 11738,
     "libraryModuleLinks": 0,
-    "level2Percent": 63.81,
-    "level2NoneSeenPercent": 46.56,
-    "withModuleLinksPercent": 63.81,
-    "toolchainDecidedPercent": 29.96
+    "level2Percent": 83.22,
+    "level2NoneSeenPercent": 55.39,
+    "withModuleLinksPercent": 83.22,
+    "toolchainDecidedPercent": 49.37
    },
    "agreement": {
     "confirmed": 4961,
@@ -971,7 +1021,7 @@
     "linksAfter": 60489,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 507,
+    "outcomes": 5882,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -980,8 +1030,10 @@
     "buckets": {
      "credited": 18124,
      "other: withheld:opaque-expansion": 427,
-     "no identity: library item": 12185,
+     "gate (library answer): opaque-expansion": 115,
      "no identity: local binding": 2165,
+     "no identity: library item": 332,
+     "credited: library": 11738,
      "gate: known error classes": 454,
      "gate: kind/namespace": 21,
      "no identity: generated item": 363,
@@ -991,7 +1043,7 @@
      "gate: an import of a name bound in several namespaces": 28,
      "no answer: file-not-indexed": 2898
     },
-    "libraryPassingCfg": 10654,
+    "libraryPassingCfg": 307,
     "notIndexed": {
      "other source": 1113,
      "tests": 1785
@@ -1073,24 +1125,26 @@
     "generated": 316
    },
    "analyzerRun": {
-    "wallS": 49.1,
-    "cpuS": 85.7,
-    "peakMiB": 1670
+    "wallS": 49.5,
+    "cpuS": 86.4,
+    "peakMiB": 1669
    },
    "index": {
     "sourceOnly": {
-     "wallS": 47.2,
-     "cpuS": 62.9
+     "wallS": 46.8,
+     "cpuS": 62.2
     },
     "route": {
-     "wallS": 139.4,
-     "cpuS": 70.7
+     "wallS": 150.3,
+     "cpuS": 83.1
     }
    },
    "decided": {
     "definite:unresolved": 17827,
     "label:seen": 10433,
     "withheld:opaque-expansion": 474,
+    "library:withheld:opaque-expansion": 297,
+    "library:offered": 16816,
     "definite:definite": 4961,
     "label:none-seen": 7691,
     "definite:candidates": 297,
@@ -1101,8 +1155,9 @@
     "answer": 23521,
     "none:kind-not-joined": 5897,
     "filter:collision": 528,
-    "unapplied:library": 17445,
+    "library": 17113,
     "none:local": 4553,
+    "unapplied:library-blanket": 332,
     "unapplied:generated": 941,
     "filter:import-names-module": 44,
     "none:no-name-site": 53,
@@ -1126,23 +1181,27 @@
     "proven": 24099,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 42.85,
     "withModuleLinksPercent": 42.85
    },
    "route": {
     "links": 60424,
-    "level2": 37711,
-    "level2NoneSeen": 27576,
+    "level2": 45864,
+    "level2NoneSeen": 28773,
     "assumed": 1793,
     "proven": 24099,
-    "toolchainDecided": 11819,
-    "toolchainSeen": 10135,
+    "toolchainDecided": 19972,
+    "toolchainSeen": 17091,
+    "toolchainCheckout": 11819,
+    "toolchainLibrary": 8153,
     "libraryModuleLinks": 0,
-    "level2Percent": 62.41,
-    "level2NoneSeenPercent": 45.64,
-    "withModuleLinksPercent": 62.41,
-    "toolchainDecidedPercent": 19.56
+    "level2Percent": 75.9,
+    "level2NoneSeenPercent": 47.62,
+    "withModuleLinksPercent": 75.9,
+    "toolchainDecidedPercent": 33.05
    },
    "agreement": {
     "confirmed": 10143,
@@ -1154,18 +1213,20 @@
     "linksAfter": 60424,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 2726,
+    "outcomes": 8088,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
    "funnel": {
     "open": 34256,
     "buckets": {
-     "no identity: library item": 9794,
+     "credited: library": 8153,
      "gate: kind/namespace": 69,
      "credited": 11819,
      "no identity: generated item": 1279,
+     "no identity: library item": 248,
      "gate: trait-method declaration": 1400,
+     "gate (library answer): opaque-expansion": 1393,
      "other: withheld:opaque-expansion": 2202,
      "no identity: local binding": 4104,
      "no identity: declaration without a graph symbol": 601,
@@ -1174,7 +1235,7 @@
      "no answer: file-not-indexed": 530,
      "gate: known error classes": 25
     },
-    "libraryPassingCfg": 9496,
+    "libraryPassingCfg": 244,
     "notIndexed": {
      "examples": 117,
      "other source": 396,
@@ -1237,36 +1298,39 @@
     "generated": 1285
    },
    "analyzerRun": {
-    "wallS": 72,
-    "cpuS": 279.5,
-    "peakMiB": 2859
+    "wallS": 76,
+    "cpuS": 309.8,
+    "peakMiB": 2857
    },
    "index": {
     "sourceOnly": {
-     "wallS": 66.2,
-     "cpuS": 87.4
+     "wallS": 64.7,
+     "cpuS": 86.2
     },
     "route": {
-     "wallS": 200.4,
-     "cpuS": 92.3
+     "wallS": 224.8,
+     "cpuS": 105.1
     }
    },
    "decided": {
+    "library:offered": 12049,
     "definite:unresolved": 11815,
     "label:seen": 10135,
     "definite:definite": 10143,
     "label:none-seen": 1684,
+    "library:withheld:opaque-expansion": 1466,
     "withheld:opaque-expansion": 2725,
     "kept:source-only-differs": 1,
     "definite:candidates": 4
    },
    "join": {
-    "unapplied:library": 13763,
+    "library": 13515,
     "filter:import-names-module": 145,
     "answer": 24566,
     "none:kind-not-joined": 5705,
     "unapplied:generated": 2030,
     "none:local": 8237,
+    "unapplied:library-blanket": 248,
     "none:trait-declaration": 1400,
     "none:no-graph-symbol": 601,
     "none:no-name-site": 163,
@@ -1289,23 +1353,27 @@
     "proven": 22298,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 46.14,
     "withModuleLinksPercent": 46.14
    },
    "route": {
     "links": 54645,
-    "level2": 29974,
-    "level2NoneSeen": 25486,
+    "level2": 42487,
+    "level2NoneSeen": 26345,
     "assumed": 2914,
     "proven": 22298,
-    "toolchainDecided": 4762,
-    "toolchainSeen": 4488,
+    "toolchainDecided": 17275,
+    "toolchainSeen": 16142,
+    "toolchainCheckout": 4762,
+    "toolchainLibrary": 12513,
     "libraryModuleLinks": 0,
-    "level2Percent": 54.85,
-    "level2NoneSeenPercent": 46.64,
-    "withModuleLinksPercent": 54.85,
-    "toolchainDecidedPercent": 8.71
+    "level2Percent": 77.75,
+    "level2NoneSeenPercent": 48.21,
+    "withModuleLinksPercent": 77.75,
+    "toolchainDecidedPercent": 31.61
    },
    "agreement": {
     "confirmed": 8207,
@@ -1317,7 +1385,7 @@
     "linksAfter": 54645,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 2052,
+    "outcomes": 10676,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -1325,20 +1393,22 @@
     "open": 29425,
     "buckets": {
      "gate: kind/namespace": 31,
-     "no identity: library item": 13662,
+     "credited: library": 12513,
      "credited": 4762,
      "no answer: no-occurrence-at-site": 117,
      "gate: trait-method declaration": 1114,
      "no identity: local binding": 6173,
      "no identity: generated item": 745,
+     "no identity: library item": 433,
      "other: withheld:opaque-expansion": 1295,
+     "gate (library answer): opaque-expansion": 716,
      "no answer: no-name-site": 36,
      "no identity: declaration without a graph symbol": 53,
      "no answer: file-not-indexed": 1415,
      "gate: an import of a name bound in several namespaces": 5,
      "gate: known error classes": 17
     },
-    "libraryPassingCfg": 12986,
+    "libraryPassingCfg": 389,
     "notIndexed": {
      "build script": 47,
      "other source": 916,
@@ -1421,31 +1491,33 @@
     "generated": 745
    },
    "analyzerRun": {
-    "wallS": 52.5,
-    "cpuS": 129.9,
-    "peakMiB": 1653
+    "wallS": 58.1,
+    "cpuS": 144.6,
+    "peakMiB": 1656
    },
    "index": {
     "sourceOnly": {
-     "wallS": 48.7,
-     "cpuS": 70.6
+     "wallS": 53.1,
+     "cpuS": 74.7
     },
     "route": {
-     "wallS": 141.5,
-     "cpuS": 75
+     "wallS": 160.3,
+     "cpuS": 89.3
     }
    },
    "decided": {
+    "library:offered": 19922,
     "definite:unresolved": 4758,
     "label:seen": 4488,
     "definite:definite": 8207,
     "definite:candidates": 4,
     "label:none-seen": 274,
     "withheld:opaque-expansion": 2047,
+    "library:withheld:opaque-expansion": 1215,
     "withheld:import-namespaces": 5
    },
    "join": {
-    "unapplied:library": 21570,
+    "library": 21137,
     "filter:import-names-module": 119,
     "answer": 15018,
     "none:no-occurrence-at-site": 134,
@@ -1453,6 +1525,7 @@
     "none:trait-declaration": 1114,
     "none:local": 9138,
     "unapplied:generated": 1104,
+    "unapplied:library-blanket": 433,
     "none:no-name-site": 52,
     "none:no-graph-symbol": 53,
     "none:file-not-indexed": 2274,
@@ -1473,23 +1546,27 @@
     "proven": 15439,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 40.38,
     "withModuleLinksPercent": 40.38
    },
    "route": {
     "links": 41067,
-    "level2": 18120,
-    "level2NoneSeen": 16716,
+    "level2": 22085,
+    "level2NoneSeen": 16927,
     "assumed": 1144,
     "proven": 15439,
-    "toolchainDecided": 1537,
-    "toolchainSeen": 1404,
+    "toolchainDecided": 5502,
+    "toolchainSeen": 5158,
+    "toolchainCheckout": 1537,
+    "toolchainLibrary": 3965,
     "libraryModuleLinks": 0,
-    "level2Percent": 44.12,
-    "level2NoneSeenPercent": 40.7,
-    "withModuleLinksPercent": 44.12,
-    "toolchainDecidedPercent": 3.74
+    "level2Percent": 53.78,
+    "level2NoneSeenPercent": 41.22,
+    "withModuleLinksPercent": 53.78,
+    "toolchainDecidedPercent": 13.4
    },
    "agreement": {
     "confirmed": 2546,
@@ -1501,28 +1578,30 @@
     "linksAfter": 41067,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 3118,
+    "outcomes": 8826,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
    "funnel": {
     "open": 24208,
     "buckets": {
-     "no identity: library item": 6748,
+     "credited: library": 3965,
      "no identity: local binding": 1325,
      "gate: trait-method declaration": 459,
      "credited": 1537,
      "no identity: declaration without a graph symbol": 611,
      "no identity: generated item": 197,
+     "gate (library answer): opaque-expansion": 2698,
      "other: withheld:opaque-expansion": 2593,
      "no answer: no-name-site": 81,
+     "no identity: library item": 85,
      "no answer: no-occurrence-at-site": 178,
      "gate: known error classes": 44,
      "no answer: file-not-indexed": 10376,
      "gate: an import of a name bound in several namespaces": 25,
      "gate: kind/namespace": 34
     },
-    "libraryPassingCfg": 6514,
+    "libraryPassingCfg": 85,
     "notIndexed": {
      "other source": 3712,
      "tests": 1773,
@@ -1605,25 +1684,27 @@
     "generated": 197
    },
    "analyzerRun": {
-    "wallS": 39,
-    "cpuS": 87.7,
+    "wallS": 37.9,
+    "cpuS": 87.1,
     "peakMiB": 1950
    },
    "index": {
     "sourceOnly": {
-     "wallS": 37.9,
-     "cpuS": 54.4
+     "wallS": 37.1,
+     "cpuS": 53.7
     },
     "route": {
-     "wallS": 127,
-     "cpuS": 56.8
+     "wallS": 130.6,
+     "cpuS": 62
     }
    },
    "decided": {
     "definite:definite": 2546,
+    "library:offered": 6930,
     "definite:unresolved": 1526,
     "label:none-seen": 133,
     "label:seen": 1404,
+    "library:withheld:opaque-expansion": 2743,
     "withheld:opaque-expansion": 3093,
     "withheld:import-namespaces": 25,
     "definite:candidates": 11
@@ -1631,7 +1712,7 @@
    "join": {
     "none:kind-not-joined": 4367,
     "answer": 7058,
-    "unapplied:library": 9758,
+    "library": 9673,
     "none:local": 3981,
     "none:trait-declaration": 459,
     "unapplied:generated": 580,
@@ -1639,6 +1720,7 @@
     "filter:import-names-module": 62,
     "answer:trait-associated": 143,
     "none:no-name-site": 84,
+    "unapplied:library-blanket": 85,
     "none:no-occurrence-at-site": 196,
     "filter:extern-crate": 3,
     "none:file-not-indexed": 13442,
@@ -1659,23 +1741,27 @@
     "proven": 26306,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 66.07,
     "withModuleLinksPercent": 66.07
    },
    "route": {
     "links": 39819,
-    "level2": 30418,
-    "level2NoneSeen": 27943,
+    "level2": 36136,
+    "level2NoneSeen": 30506,
     "assumed": 1,
     "proven": 26306,
-    "toolchainDecided": 4111,
-    "toolchainSeen": 2475,
+    "toolchainDecided": 9829,
+    "toolchainSeen": 5630,
+    "toolchainCheckout": 4111,
+    "toolchainLibrary": 5718,
     "libraryModuleLinks": 0,
-    "level2Percent": 76.39,
-    "level2NoneSeenPercent": 70.18,
-    "withModuleLinksPercent": 76.39,
-    "toolchainDecidedPercent": 10.32
+    "level2Percent": 90.75,
+    "level2NoneSeenPercent": 76.61,
+    "withModuleLinksPercent": 90.75,
+    "toolchainDecidedPercent": 24.68
    },
    "agreement": {
     "confirmed": 9894,
@@ -1687,15 +1773,16 @@
     "linksAfter": 39819,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 196,
+    "outcomes": 8437,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
    "funnel": {
     "open": 12255,
     "buckets": {
-     "no identity: library item": 6027,
+     "credited: library": 5718,
      "no identity: local binding": 949,
+     "no identity: library item": 146,
      "credited": 4111,
      "gate: trait-method declaration": 625,
      "no identity: generated item": 125,
@@ -1705,9 +1792,10 @@
      "gate: known error classes": 8,
      "gate: an import of a name bound in several namespaces": 3,
      "no answer: file-not-indexed": 62,
-     "other: withheld:opaque-expansion": 138
+     "other: withheld:opaque-expansion": 138,
+     "gate (library answer): opaque-expansion": 163
     },
-    "libraryPassingCfg": 5786,
+    "libraryPassingCfg": 142,
     "notIndexed": {
      "other source": 61,
      "fuzz": 1
@@ -1739,35 +1827,38 @@
     "generated": 125
    },
    "analyzerRun": {
-    "wallS": 24.2,
-    "cpuS": 47.8,
-    "peakMiB": 1197
+    "wallS": 24.9,
+    "cpuS": 48.9,
+    "peakMiB": 1199
    },
    "index": {
     "sourceOnly": {
-     "wallS": 29.7,
-     "cpuS": 41.5
+     "wallS": 30.9,
+     "cpuS": 42.3
     },
     "route": {
-     "wallS": 70.1,
-     "cpuS": 44.1
+     "wallS": 83,
+     "cpuS": 54.8
     }
    },
    "decided": {
     "definite:definite": 9894,
+    "library:offered": 13761,
     "definite:unresolved": 4106,
     "label:seen": 2475,
     "label:none-seen": 1636,
     "kept:source-only-differs": 2,
     "withheld:import-namespaces": 3,
     "definite:candidates": 5,
+    "library:withheld:opaque-expansion": 198,
     "withheld:opaque-expansion": 191
    },
    "join": {
     "none:kind-not-joined": 4371,
     "answer": 14066,
-    "unapplied:library": 14105,
+    "library": 13959,
     "none:local": 4619,
+    "unapplied:library-blanket": 146,
     "filter:import-names-module": 42,
     "none:trait-declaration": 625,
     "unapplied:generated": 130,
@@ -1791,23 +1882,27 @@
     "proven": 19138,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 56.15,
     "withModuleLinksPercent": 56.15
    },
    "route": {
     "links": 34081,
-    "level2": 22081,
-    "level2NoneSeen": 19150,
+    "level2": 28324,
+    "level2NoneSeen": 20750,
     "assumed": 0,
     "proven": 19138,
-    "toolchainDecided": 2943,
-    "toolchainSeen": 2931,
+    "toolchainDecided": 9186,
+    "toolchainSeen": 7574,
+    "toolchainCheckout": 2943,
+    "toolchainLibrary": 6243,
     "libraryModuleLinks": 0,
-    "level2Percent": 64.79,
-    "level2NoneSeenPercent": 56.19,
-    "withModuleLinksPercent": 64.79,
-    "toolchainDecidedPercent": 8.64
+    "level2Percent": 83.11,
+    "level2NoneSeenPercent": 60.88,
+    "withModuleLinksPercent": 83.11,
+    "toolchainDecidedPercent": 26.95
    },
    "agreement": {
     "confirmed": 1521,
@@ -1819,7 +1914,7 @@
     "linksAfter": 34081,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 60,
+    "outcomes": 5807,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -1827,8 +1922,9 @@
     "open": 14929,
     "buckets": {
      "gate: known error classes": 185,
-     "no identity: library item": 6449,
+     "credited: library": 6243,
      "no answer: ambiguous-package": 4112,
+     "no identity: library item": 20,
      "no answer: no-name-site": 42,
      "gate: trait-method declaration": 227,
      "credited": 2943,
@@ -1839,10 +1935,11 @@
      "no identity: generated item": 18,
      "no identity: declaration without a graph symbol": 10,
      "other: withheld:opaque-expansion": 49,
+     "gate (library answer): opaque-expansion": 186,
      "gate: an import of a name bound in several namespaces": 1,
      "no answer: file-not-indexed": 82
     },
-    "libraryPassingCfg": 6155,
+    "libraryPassingCfg": 19,
     "notIndexed": {
      "other source": 82
     },
@@ -1873,34 +1970,37 @@
     "generated": 42
    },
    "analyzerRun": {
-    "wallS": 37.3,
-    "cpuS": 50.3,
-    "peakMiB": 1251
+    "wallS": 43.4,
+    "cpuS": 57.2,
+    "peakMiB": 1257
    },
    "index": {
     "sourceOnly": {
-     "wallS": 27,
-     "cpuS": 38.8
+     "wallS": 28.2,
+     "cpuS": 38.9
     },
     "route": {
-     "wallS": 81.7,
-     "cpuS": 40.9
+     "wallS": 99.3,
+     "cpuS": 50.7
     }
    },
    "decided": {
+    "library:offered": 11784,
     "definite:definite": 1521,
     "definite:unresolved": 2905,
     "label:seen": 2932,
     "label:none-seen": 12,
     "definite:candidates": 39,
     "withheld:opaque-expansion": 58,
+    "library:withheld:opaque-expansion": 206,
     "withheld:import-namespaces": 1
    },
    "join": {
     "filter:extern-crate": 34,
-    "unapplied:library": 12010,
+    "library": 11990,
     "none:ambiguous-package": 6391,
     "none:kind-not-joined": 3314,
+    "unapplied:library-blanket": 20,
     "none:no-name-site": 62,
     "none:local": 5880,
     "filter:import-names-module": 126,
@@ -1928,6 +2028,8 @@
     "proven": 15225,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 49.3,
     "withModuleLinksPercent": 49.3
@@ -1940,6 +2042,8 @@
     "proven": 15225,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 49.3,
     "level2NoneSeenPercent": 49.3,
@@ -1973,28 +2077,29 @@
     "generated": 830
    },
    "analyzerRun": {
-    "wallS": 34.9,
-    "cpuS": 88.9,
-    "peakMiB": 1695
+    "wallS": 34,
+    "cpuS": 87.2,
+    "peakMiB": 1683
    },
    "index": {
     "sourceOnly": {
-     "wallS": 25.2,
-     "cpuS": 37.4
+     "wallS": 25.7,
+     "cpuS": 38.3
     },
     "route": {
-     "wallS": 105.6,
-     "cpuS": 42.7
+     "wallS": 100.8,
+     "cpuS": 45.7
     }
    },
    "decided": {},
    "join": {
     "filter:import-names-module": 104,
-    "unapplied:library": 9986,
+    "library": 9789,
     "none:kind-not-joined": 2997,
     "answer": 9528,
     "none:local": 4974,
     "none:no-occurrence-at-site": 281,
+    "unapplied:library-blanket": 197,
     "unapplied:generated": 1110,
     "none:trait-declaration": 747,
     "none:no-name-site": 70,
@@ -2018,23 +2123,27 @@
     "proven": 8297,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 27.01,
     "withModuleLinksPercent": 27.01
    },
    "route": {
     "links": 30714,
-    "level2": 13990,
-    "level2NoneSeen": 8500,
+    "level2": 23258,
+    "level2NoneSeen": 9037,
     "assumed": 0,
     "proven": 8297,
-    "toolchainDecided": 5693,
-    "toolchainSeen": 5490,
+    "toolchainDecided": 14961,
+    "toolchainSeen": 14221,
+    "toolchainCheckout": 5693,
+    "toolchainLibrary": 9268,
     "libraryModuleLinks": 0,
-    "level2Percent": 45.55,
-    "level2NoneSeenPercent": 27.67,
-    "withModuleLinksPercent": 45.55,
-    "toolchainDecidedPercent": 18.54
+    "level2Percent": 75.72,
+    "level2NoneSeenPercent": 29.42,
+    "withModuleLinksPercent": 75.72,
+    "toolchainDecidedPercent": 48.71
    },
    "agreement": {
     "confirmed": 591,
@@ -2046,7 +2155,7 @@
     "linksAfter": 30714,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 1424,
+    "outcomes": 3011,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -2054,7 +2163,7 @@
     "open": 22417,
     "buckets": {
      "gate: kind/namespace": 63,
-     "no identity: library item": 10225,
+     "credited: library": 9268,
      "no answer: no-occurrence-at-site": 53,
      "no answer: kind-not-joined": 34,
      "credited": 5693,
@@ -2062,13 +2171,15 @@
      "no identity: generated item": 637,
      "other: withheld:opaque-expansion": 1421,
      "no identity: local binding": 2845,
+     "gate (library answer): opaque-expansion": 865,
      "gate: trait-method declaration": 908,
+     "no identity: library item": 92,
      "gate: an import of a name bound in several namespaces": 1,
      "no identity: declaration without a graph symbol": 12,
      "gate: known error classes": 75,
      "no answer: file-not-indexed": 384
     },
-    "libraryPassingCfg": 8481,
+    "libraryPassingCfg": 87,
     "notIndexed": {
      "other source": 24,
      "tests": 360
@@ -2150,31 +2261,33 @@
     "generated": 777
    },
    "analyzerRun": {
-    "wallS": 25.3,
-    "cpuS": 45.8,
-    "peakMiB": 1146
+    "wallS": 27.6,
+    "cpuS": 50.3,
+    "peakMiB": 1144
    },
    "index": {
     "sourceOnly": {
-     "wallS": 32.7,
-     "cpuS": 47.8
+     "wallS": 36.2,
+     "cpuS": 51.7
     },
     "route": {
-     "wallS": 89.2,
-     "cpuS": 48.2
+     "wallS": 101.8,
+     "cpuS": 57.8
     }
    },
    "decided": {
+    "library:offered": 9990,
     "definite:definite": 591,
     "definite:unresolved": 5693,
     "label:seen": 5490,
     "withheld:opaque-expansion": 1423,
+    "library:withheld:opaque-expansion": 865,
     "withheld:import-namespaces": 1,
     "label:none-seen": 203
    },
    "join": {
     "filter:import-names-module": 72,
-    "unapplied:library": 10947,
+    "library": 10855,
     "none:kind-not-joined": 4090,
     "none:local": 5250,
     "answer": 6510,
@@ -2183,6 +2296,7 @@
     "unapplied:generated": 669,
     "answer:trait-associated": 1198,
     "none:trait-declaration": 908,
+    "unapplied:library-blanket": 92,
     "none:no-graph-symbol": 12,
     "filter:kind-incompatible": 3,
     "filter:collision": 506,
@@ -2202,23 +2316,27 @@
     "proven": 6859,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 52.38,
     "withModuleLinksPercent": 52.38
    },
    "route": {
     "links": 13866,
-    "level2": 8186,
-    "level2NoneSeen": 7704,
+    "level2": 12601,
+    "level2NoneSeen": 8515,
     "assumed": 404,
     "proven": 6859,
-    "toolchainDecided": 923,
-    "toolchainSeen": 482,
+    "toolchainDecided": 5338,
+    "toolchainSeen": 4086,
+    "toolchainCheckout": 923,
+    "toolchainLibrary": 4415,
     "libraryModuleLinks": 0,
-    "level2Percent": 59.04,
-    "level2NoneSeenPercent": 55.56,
-    "withModuleLinksPercent": 59.04,
-    "toolchainDecidedPercent": 6.66
+    "level2Percent": 90.88,
+    "level2NoneSeenPercent": 61.41,
+    "withModuleLinksPercent": 90.88,
+    "toolchainDecidedPercent": 38.5
    },
    "agreement": {
     "confirmed": 2002,
@@ -2230,7 +2348,7 @@
     "linksAfter": 13866,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 36,
+    "outcomes": 2782,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -2238,17 +2356,19 @@
     "open": 6570,
     "buckets": {
      "gate: trait-method declaration": 346,
-     "no identity: library item": 4595,
+     "credited: library": 4415,
      "no identity: generated item": 38,
      "no identity: local binding": 495,
      "credited": 923,
+     "no identity: library item": 155,
      "no answer: no-name-site": 43,
      "gate: kind/namespace": 6,
      "no answer: no-occurrence-at-site": 26,
      "gate: known error classes": 3,
-     "no answer: file-not-indexed": 95
+     "no answer: file-not-indexed": 95,
+     "gate (library answer): opaque-expansion": 25
     },
-    "libraryPassingCfg": 4572,
+    "libraryPassingCfg": 155,
     "notIndexed": {
      "other source": 34,
      "tests": 61
@@ -2330,36 +2450,39 @@
     "generated": 38
    },
    "analyzerRun": {
-    "wallS": 25.9,
-    "cpuS": 103.6,
-    "peakMiB": 1899
+    "wallS": 26.1,
+    "cpuS": 104.7,
+    "peakMiB": 1904
    },
    "index": {
     "sourceOnly": {
-     "wallS": 18.9,
-     "cpuS": 31.2
+     "wallS": 18.8,
+     "cpuS": 32
     },
     "route": {
-     "wallS": 79.9,
-     "cpuS": 33.9
+     "wallS": 85.9,
+     "cpuS": 40.7
     }
    },
    "decided": {
+    "library:offered": 7099,
     "definite:definite": 2002,
     "definite:unresolved": 921,
     "label:none-seen": 441,
     "label:seen": 482,
     "definite:candidates": 2,
+    "library:withheld:opaque-expansion": 62,
     "withheld:opaque-expansion": 36
    },
    "join": {
-    "unapplied:library": 7316,
+    "library": 7161,
     "none:kind-not-joined": 1201,
     "none:trait-declaration": 346,
     "none:local": 1695,
     "answer": 2961,
     "none:no-name-site": 45,
     "unapplied:generated": 78,
+    "unapplied:library-blanket": 155,
     "filter:import-names-module": 45,
     "none:no-occurrence-at-site": 37,
     "filter:kind-incompatible": 1,
@@ -2379,23 +2502,27 @@
     "proven": 5975,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 45.45,
     "withModuleLinksPercent": 45.45
    },
    "route": {
     "links": 13361,
-    "level2": 6481,
-    "level2NoneSeen": 6137,
+    "level2": 7913,
+    "level2NoneSeen": 6406,
     "assumed": 97,
     "proven": 5975,
-    "toolchainDecided": 409,
-    "toolchainSeen": 344,
+    "toolchainDecided": 1841,
+    "toolchainSeen": 1507,
+    "toolchainCheckout": 409,
+    "toolchainLibrary": 1432,
     "libraryModuleLinks": 0,
-    "level2Percent": 48.51,
-    "level2NoneSeenPercent": 45.93,
-    "withModuleLinksPercent": 48.51,
-    "toolchainDecidedPercent": 3.06
+    "level2Percent": 59.22,
+    "level2NoneSeenPercent": 47.95,
+    "withModuleLinksPercent": 59.22,
+    "toolchainDecidedPercent": 13.78
    },
    "agreement": {
     "confirmed": 1320,
@@ -2407,7 +2534,7 @@
     "linksAfter": 13361,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 1632,
+    "outcomes": 4570,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -2415,17 +2542,19 @@
     "open": 7289,
     "buckets": {
      "no answer: file-not-indexed": 1589,
-     "no identity: library item": 2823,
+     "credited: library": 1432,
      "gate: trait-method declaration": 250,
      "no identity: generated item": 86,
      "credited": 409,
      "no answer: no-occurrence-at-site": 193,
      "no identity: local binding": 425,
      "gate: an import of a name bound in several namespaces": 3,
+     "no identity: library item": 71,
      "other: withheld:opaque-expansion": 1498,
+     "gate (library answer): opaque-expansion": 1320,
      "no answer: no-name-site": 13
     },
-    "libraryPassingCfg": 2721,
+    "libraryPassingCfg": 71,
     "notIndexed": {
      "examples": 1273,
      "other source": 316
@@ -2507,9 +2636,9 @@
     "generated": 86
    },
    "analyzerRun": {
-    "wallS": 15.7,
-    "cpuS": 28.5,
-    "peakMiB": 1097
+    "wallS": 15.4,
+    "cpuS": 28,
+    "peakMiB": 1095
    },
    "index": {
     "sourceOnly": {
@@ -2517,28 +2646,31 @@
      "cpuS": 19.1
     },
     "route": {
-     "wallS": 43.7,
-     "cpuS": 20.8
+     "wallS": 49.1,
+     "cpuS": 25.3
     }
    },
    "decided": {
     "definite:definite": 1320,
+    "library:offered": 3050,
     "definite:unresolved": 405,
     "label:none-seen": 65,
     "label:seen": 344,
     "withheld:import-namespaces": 3,
     "definite:candidates": 4,
-    "withheld:opaque-expansion": 1629
+    "withheld:opaque-expansion": 1629,
+    "library:withheld:opaque-expansion": 1320
    },
    "join": {
     "none:file-not-indexed": 2506,
     "none:kind-not-joined": 1123,
     "answer": 3361,
-    "unapplied:library": 4441,
+    "library": 4370,
     "none:local": 1238,
     "unapplied:generated": 207,
     "none:trait-declaration": 250,
     "none:no-occurrence-at-site": 216,
+    "unapplied:library-blanket": 71,
     "none:no-name-site": 13,
     "filter:import-names-module": 1,
     "filter:collision": 5
@@ -2556,23 +2688,27 @@
     "proven": 6113,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 49.68,
     "withModuleLinksPercent": 49.68
    },
    "route": {
     "links": 12911,
-    "level2": 6942,
-    "level2NoneSeen": 6639,
+    "level2": 9018,
+    "level2NoneSeen": 7205,
     "assumed": 301,
     "proven": 6113,
-    "toolchainDecided": 528,
-    "toolchainSeen": 303,
+    "toolchainDecided": 2604,
+    "toolchainSeen": 1813,
+    "toolchainCheckout": 528,
+    "toolchainLibrary": 2076,
     "libraryModuleLinks": 0,
-    "level2Percent": 53.77,
-    "level2NoneSeenPercent": 51.42,
-    "withModuleLinksPercent": 53.77,
-    "toolchainDecidedPercent": 4.09
+    "level2Percent": 69.85,
+    "level2NoneSeenPercent": 55.81,
+    "withModuleLinksPercent": 69.85,
+    "toolchainDecidedPercent": 20.17
    },
    "agreement": {
     "confirmed": 1632,
@@ -2584,7 +2720,7 @@
     "linksAfter": 12911,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 54,
+    "outcomes": 1632,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
@@ -2592,12 +2728,14 @@
     "open": 6412,
     "buckets": {
      "gate: known error classes": 26,
-     "no identity: library item": 2341,
+     "credited: library": 2076,
      "no identity: local binding": 778,
      "gate: trait-method declaration": 121,
+     "no identity: library item": 173,
      "no answer: no-occurrence-at-site": 79,
      "no answer: no-name-site": 30,
      "no identity: declaration without a graph symbol": 131,
+     "gate (library answer): opaque-expansion": 92,
      "credited": 528,
      "no identity: generated item": 20,
      "other: withheld:opaque-expansion": 42,
@@ -2606,7 +2744,7 @@
      "no answer: kind-not-joined": 2,
      "gate: an import of a name bound in several namespaces": 1
     },
-    "libraryPassingCfg": 2317,
+    "libraryPassingCfg": 173,
     "notIndexed": {
      "other source": 2308
     },
@@ -2687,22 +2825,24 @@
     "generated": 20
    },
    "analyzerRun": {
-    "wallS": 35.5,
-    "cpuS": 41.3,
-    "peakMiB": 932
+    "wallS": 38.4,
+    "cpuS": 44.3,
+    "peakMiB": 931
    },
    "index": {
     "sourceOnly": {
-     "wallS": 9.9,
-     "cpuS": 14.5
+     "wallS": 10,
+     "cpuS": 14.9
     },
     "route": {
-     "wallS": 86.3,
-     "cpuS": 15.9
+     "wallS": 96.1,
+     "cpuS": 21.4
     }
    },
    "decided": {
+    "library:offered": 3480,
     "definite:definite": 1632,
+    "library:withheld:opaque-expansion": 174,
     "definite:unresolved": 528,
     "label:seen": 303,
     "label:none-seen": 225,
@@ -2711,12 +2851,13 @@
    },
    "join": {
     "filter:extern-crate": 24,
-    "unapplied:library": 3827,
+    "library": 3654,
     "none:kind-not-joined": 1359,
     "answer": 2201,
     "none:local": 2422,
     "unapplied:generated": 220,
     "none:trait-declaration": 121,
+    "unapplied:library-blanket": 173,
     "none:no-occurrence-at-site": 125,
     "none:no-name-site": 30,
     "none:no-graph-symbol": 131,
@@ -2739,23 +2880,27 @@
     "proven": 3340,
     "toolchainDecided": 0,
     "toolchainSeen": 0,
+    "toolchainCheckout": 0,
+    "toolchainLibrary": 0,
     "libraryModuleLinks": 0,
     "level2Percent": 60.51,
     "withModuleLinksPercent": 60.51
    },
    "route": {
     "links": 5531,
-    "level2": 3596,
-    "level2NoneSeen": 3392,
+    "level2": 4277,
+    "level2NoneSeen": 3495,
     "assumed": 7,
     "proven": 3340,
-    "toolchainDecided": 249,
-    "toolchainSeen": 204,
+    "toolchainDecided": 930,
+    "toolchainSeen": 782,
+    "toolchainCheckout": 249,
+    "toolchainLibrary": 681,
     "libraryModuleLinks": 0,
-    "level2Percent": 65.02,
-    "level2NoneSeenPercent": 61.33,
-    "withModuleLinksPercent": 65.02,
-    "toolchainDecidedPercent": 4.5
+    "level2Percent": 77.33,
+    "level2NoneSeenPercent": 63.19,
+    "withModuleLinksPercent": 77.33,
+    "toolchainDecidedPercent": 16.81
    },
    "agreement": {
     "confirmed": 611,
@@ -2767,26 +2912,28 @@
     "linksAfter": 5531,
     "lost": 0,
     "changedLevel2": 0,
-    "outcomes": 134,
+    "outcomes": 924,
     "outcomeDataDiffers": 0,
     "routeOffDiffers": 0
    },
    "funnel": {
     "open": 2171,
     "buckets": {
-     "no identity: library item": 736,
+     "credited: library": 681,
      "gate: kind/namespace": 6,
+     "no identity: library item": 37,
      "gate: trait-method declaration": 37,
      "gate: known error classes": 51,
      "credited": 249,
      "gate: an import of a name bound in several namespaces": 11,
+     "gate (library answer): opaque-expansion": 18,
      "other: withheld:opaque-expansion": 10,
      "no answer: no-occurrence-at-site": 294,
      "no answer: no-name-site": 5,
      "no identity: local binding": 99,
      "no answer: file-not-indexed": 673
     },
-    "libraryPassingCfg": 635,
+    "libraryPassingCfg": 37,
     "notIndexed": {
      "tests": 324,
      "other source": 337,
@@ -2869,23 +3016,25 @@
     "generated": 0
    },
    "analyzerRun": {
-    "wallS": 14.3,
-    "cpuS": 33.3,
-    "peakMiB": 929
+    "wallS": 14,
+    "cpuS": 33.4,
+    "peakMiB": 931
    },
    "index": {
     "sourceOnly": {
-     "wallS": 6.1,
-     "cpuS": 9.5
+     "wallS": 6.3,
+     "cpuS": 9.6
     },
     "route": {
-     "wallS": 34.1,
-     "cpuS": 11.1
+     "wallS": 38.9,
+     "cpuS": 16.5
     }
    },
    "decided": {
+    "library:offered": 1342,
     "definite:unresolved": 246,
     "label:seen": 204,
+    "library:withheld:opaque-expansion": 129,
     "withheld:import-namespaces": 11,
     "definite:definite": 611,
     "withheld:opaque-expansion": 123,
@@ -2893,10 +3042,11 @@
     "definite:candidates": 3
    },
    "join": {
-    "unapplied:library": 1508,
+    "library": 1471,
     "filter:import-names-module": 27,
     "none:kind-not-joined": 1275,
     "none:local": 365,
+    "unapplied:library-blanket": 37,
     "none:trait-declaration": 37,
     "none:no-occurrence-at-site": 385,
     "filter:extern-crate": 33,
@@ -2912,7 +3062,7 @@
   "pins": 15,
   "links": 688664,
   "sourceOnlyPercent": 43.59,
-  "routePercent": 56.67,
-  "libraryWorthPercent": 20.66
+  "routePercent": 75.53,
+  "libraryWorthPercent": 0.54
  }
 }
