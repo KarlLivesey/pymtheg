@@ -18,7 +18,6 @@ import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import {
   installation,
   prepareRun,
-  resolvedKey,
   routeKey,
   runAnalyzer,
   sweepStaleRuns,
@@ -105,6 +104,7 @@ async function route(
     request.setting,
     request.environment,
     workDir,
+    request.root,
     request.signal,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
@@ -132,9 +132,9 @@ async function route(
     prepared,
     request.signal,
   );
-  // The key as the warm query computes it: with the fingerprint of the
-  // inputs the recorded run resolved (Sol review of 3d7fe37e, item 3).
-  known.key = resolvedKey(workDir, base, controls);
+  // The run reports its verified cache-input key before a fresh attempt.
+  // Do not hash the same cache separately here on every warm index.
+  known.key = base;
   const run = await runAnalyzer(
     root,
     install,
@@ -145,6 +145,9 @@ async function route(
     base,
     request.signal,
     controls,
+    (key) => {
+      known.key = key;
+    },
   );
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
