@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.mjs";
-// C-74: the installed sweep prepares a pin's configured independent package
-// roots (a tracked package.json and lockfile that the checkout root's
-// install does not reach) with the same script-free, frozen installer and
-// completeness rule as the root. The end-to-end case runs the production
-// runRepository on a local git fixture with the built CLI; it needs npm and
-// an unprivileged network namespace (as the installed sweep does).
+// C-74: the installed sweep prepares a pin's one configured independent npm
+// root (a tracked package.json and lockfile that the checkout root's install
+// does not reach) with the same script-free, frozen installer and
+// completeness rule as the checkout root, and declines an attempt whose
+// graph inputs it cannot account for. The end-to-end cases run the
+// production runRepository on a local git fixture with the built CLI; they
+// need npm and an unprivileged network namespace (as the installed sweep
+// does).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -26,11 +28,12 @@ import {
   changedPaths,
   checkedInstallRoots,
   checkoutState,
-  effectiveInstallRoots,
+  effectiveInstallRoot,
   gitEnvironment,
+  installRootFor,
   installRootProblem,
-  installRootsFor,
-  receiptMatchesInstallRoots,
+  nestedDependencyDirectories,
+  receiptMatchesInstallRoot,
   runRepository,
 } from "../scripts/sweep/run.mjs";
 
@@ -77,22 +80,19 @@ const emptyLock = (name) => ({
   packages: { "": { name } },
 });
 
-test("C-74: only exact pins with confined relative roots are selected", () => {
-  const pin = { id: "Owner/Repo", commit, roots: ["packages/b", "core"] };
+test("C-74: one exact pin, one confined relative root", () => {
+  const pin = { id: "Owner/Repo", commit, root: "core" };
   const selected = checkedInstallRoots({ schema: 1, pins: [pin] });
-  assert.deepEqual(installRootsFor(selected, { id: "owner/repo", commit }), [
-    "core",
-    "packages/b",
-  ]);
+  assert.equal(installRootFor(selected, { id: "owner/repo", commit }), "core");
   assert.equal(
-    installRootsFor(selected, { id: "owner/repo", commit: "b".repeat(40) }),
+    installRootFor(selected, { id: "owner/repo", commit: "b".repeat(40) }),
     undefined,
   );
   assert.equal(
-    installRootsFor(selected, { id: "owner/other", commit }),
+    installRootFor(selected, { id: "owner/other", commit }),
     undefined,
   );
-  for (const path of [
+  for (const root of [
     "../core",
     "/core",
     "core/../x",
@@ -104,43 +104,25 @@ test("C-74: only exact pins with confined relative roots are selected", () => {
     "a/.pymtheg",
     "",
     "a b",
+    ["core"],
+    undefined,
   ])
     assert.throws(
-      () =>
-        checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots: [path] }] }),
+      () => checkedInstallRoots({ schema: 1, pins: [{ ...pin, root }] }),
       /relative path/,
-      path,
+      JSON.stringify(root),
     );
-  for (const roots of [
-    ["core", "core/sub"],
-    ["packages/b/c", "packages"],
-  ])
-    assert.throws(
-      () => checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots }] }),
-      /Overlapping install roots/,
-      roots.join(","),
-    );
-  // A shared name prefix is not containment.
-  assert.deepEqual(
-    installRootsFor(
-      checkedInstallRoots({
-        schema: 1,
-        pins: [{ ...pin, roots: ["core", "core-b"] }],
-      }),
-      { id: "owner/repo", commit },
-    ),
-    ["core", "core-b"],
-  );
+  // One root per pin: a list of roots is refused.
   assert.throws(
     () =>
-      checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots: ["a", "a"] }] }),
-    /Duplicate install root/,
+      checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots: ["core"] }] }),
+    /one root/,
   );
   assert.throws(
     () =>
       checkedInstallRoots({
         schema: 1,
-        pins: [pin, { ...pin, id: "owner/repo" }],
+        pins: [pin, { ...pin, id: "owner/repo", root: "lib" }],
       }),
     /Duplicate install root pin/,
   );
@@ -149,72 +131,74 @@ test("C-74: only exact pins with confined relative roots are selected", () => {
       checkedInstallRoots({ schema: 1, pins: [{ ...pin, commit: "main" }] }),
     /full commit/,
   );
-  assert.throws(
-    () => checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots: [] }] }),
-    /non-empty/,
-  );
   assert.throws(() => checkedInstallRoots({ schema: 2, pins: [] }), /schema 1/);
-  const checkedIn = JSON.parse(
-    readFileSync(
-      new URL("../sweep/install-roots.json", import.meta.url),
-      "utf8",
+  const checkedIn = checkedInstallRoots(
+    JSON.parse(
+      readFileSync(
+        new URL("../sweep/install-roots.json", import.meta.url),
+        "utf8",
+      ),
     ),
   );
   const manifest = JSON.parse(
     readFileSync(new URL("../sweep/repos-120.json", import.meta.url), "utf8"),
   );
-  const configured = manifest.filter((repo) =>
-    installRootsFor(checkedInstallRoots(checkedIn), repo),
-  );
   assert.deepEqual(
-    configured.map(({ id }) => id),
-    ["ionic-team/ionic-framework"],
+    manifest
+      .filter((repo) => installRootFor(checkedIn, repo))
+      .map((repo) => [repo.id, installRootFor(checkedIn, repo)]),
+    [["ionic-team/ionic-framework", "core"]],
   );
 });
 
-test("C-74: the effective roots come from the verified selection alone", () => {
+test("C-74: the effective root comes from the verified selection alone", () => {
   const selected = checkedInstallRoots({
     schema: 1,
-    pins: [{ id: "owner/repo", commit, roots: ["core"] }],
+    pins: [{ id: "owner/repo", commit, root: "core" }],
   });
   const row = { id: "owner/repo", commit };
   // A manifest row's own field is never a policy.
-  const leaky = { id: "owner/other", commit, installRoots: ["core"] };
-  assert.deepEqual(effectiveInstallRoots(selected, row, true), ["core"]);
-  assert.equal(effectiveInstallRoots(selected, leaky, true), undefined);
-  assert.equal(effectiveInstallRoots(selected, row, false), undefined);
-  assert.equal(effectiveInstallRoots(undefined, leaky, true), undefined);
+  const leaky = {
+    id: "owner/other",
+    commit,
+    installRoot: "core",
+    installRoots: ["core"],
+  };
+  assert.equal(effectiveInstallRoot(selected, row, true), "core");
+  assert.equal(effectiveInstallRoot(selected, leaky, true), undefined);
+  assert.equal(effectiveInstallRoot(selected, row, false), undefined);
+  assert.equal(effectiveInstallRoot(undefined, leaky, true), undefined);
   const empty = checkedInstallRoots({ schema: 1, pins: [] });
   assert.equal(
-    effectiveInstallRoots(empty, { ...row, installRoots: ["core"] }, true),
+    effectiveInstallRoot(empty, { ...row, installRoot: "core" }, true),
     undefined,
   );
 });
 
 test("C-74: a stored receipt is reused only under the same install-root policy", () => {
   assert.equal(
-    receiptMatchesInstallRoots({ outcome: "finished" }, undefined),
+    receiptMatchesInstallRoot({ outcome: "finished" }, undefined),
     true,
   );
   assert.equal(
-    receiptMatchesInstallRoots({ outcome: "finished" }, ["core"]),
+    receiptMatchesInstallRoot({ outcome: "finished" }, "core"),
     false,
   );
   assert.equal(
-    receiptMatchesInstallRoots({ installRoots: ["core"] }, ["core"]),
+    receiptMatchesInstallRoot({ installRoot: "core" }, "core"),
     true,
   );
   assert.equal(
-    receiptMatchesInstallRoots({ installRoots: ["core"] }, ["core", "docs"]),
+    receiptMatchesInstallRoot({ installRoot: "core" }, "lib"),
     false,
   );
   assert.equal(
-    receiptMatchesInstallRoots({ installRoots: ["core"] }, undefined),
+    receiptMatchesInstallRoot({ installRoot: "core" }, undefined),
     false,
   );
 });
 
-test("C-74: a configured root must be tracked, confined and outside root workspaces", async () => {
+test("C-74: a configured root must be a tracked, confined npm root", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "pym-install-roots-"));
   try {
     const root = join(scratch, "checkout");
@@ -383,18 +367,21 @@ test("C-74: no workspace scope may reach a configured root", async () => {
   }
 });
 
-test("C-74: a checkout state sees changes outside the skipped directories", async () => {
+test("C-74: a checkout state compares bytes, not sizes and times", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "pym-install-state-"));
   try {
-    write(scratch, { "a/x.json": "1", "core/package.json": "{}" });
+    write(scratch, {
+      "a/x.json": "1",
+      "core/package.json": "{}",
+      "src/a.ts": "return 1;\n",
+    });
+    symlinkSync("a/x.json", join(scratch, "link"));
     const before = await checkoutState(scratch);
     mkdirSync(join(scratch, "core/node_modules/dep"), { recursive: true });
     writeFileSync(join(scratch, "core/node_modules/dep/index.js"), "");
+    const skip = new Set(["core/node_modules"]);
     assert.deepEqual(
-      changedPaths(
-        before,
-        await checkoutState(scratch, new Set(["core/node_modules"])),
-      ),
+      changedPaths(before, await checkoutState(scratch, skip)),
       [],
     );
     assert.deepEqual(changedPaths(before, await checkoutState(scratch)), [
@@ -402,15 +389,53 @@ test("C-74: a checkout state sees changes outside the skipped directories", asyn
       "core/node_modules/dep",
       "core/node_modules/dep/index.js",
     ]);
-    writeFileSync(join(scratch, "a/x.json"), "22");
+    // Same size and the same modification time, different bytes (the copy
+    // keeping the time is in the skipped directory).
+    execFileSync("cp", [
+      "-p",
+      join(scratch, "src/a.ts"),
+      join(scratch, "core/node_modules/a.keep"),
+    ]);
+    writeFileSync(join(scratch, "src/a.ts"), "return 2;\n");
+    execFileSync("touch", [
+      "-r",
+      join(scratch, "core/node_modules/a.keep"),
+      join(scratch, "src/a.ts"),
+    ]);
+    rmSync(join(scratch, "link"));
+    symlinkSync("a/y.json", join(scratch, "link"));
     writeFileSync(join(scratch, "left.txt"), "");
-    assert.deepEqual(
-      changedPaths(
-        before,
-        await checkoutState(scratch, new Set(["core/node_modules"])),
-      ),
-      ["a/x.json", "left.txt"],
+    assert.deepEqual(changedPaths(before, await checkoutState(scratch, skip)), [
+      "left.txt",
+      "link",
+      "src/a.ts",
+    ]);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("C-74: every node_modules below a configured root is found", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pym-install-nested-"));
+  try {
+    write(scratch, {
+      "core/package.json": "{}",
+      "core/lib/deep/node_modules/x/package.json": "{}",
+      "core/node_modules/y/package.json": "{}",
+      "core/test/node_modules/.keep": "",
+      "other/node_modules/z/package.json": "{}",
+    });
+    symlinkSync(
+      "../other/node_modules",
+      join(scratch, "core/lib/node_modules"),
     );
+    assert.deepEqual(await nestedDependencyDirectories(scratch, "core"), [
+      "core/lib/deep/node_modules",
+      "core/lib/node_modules",
+      "core/node_modules",
+      "core/test/node_modules",
+    ]);
+    assert.deepEqual(await nestedDependencyDirectories(scratch, "missing"), []);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -423,7 +448,7 @@ const npm = spawnSync("npm", ["--version"]).status === 0;
 const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 
 test(
-  "C-74: the installed sweep prepares configured independent roots and reports each nested outcome",
+  "C-74: the installed sweep prepares the configured root and accounts for every graph input",
   unshare && npm && existsSync(cli)
     ? {}
     : {
@@ -434,7 +459,22 @@ test(
     try {
       const source = join(scratch, "source");
       const cache = join(scratch, "fixture-npm-cache");
-      // A packaged library inside the checkout, depended on by core only.
+      const npmOffline = (cwd) =>
+        execFileSync(
+          "npm",
+          [
+            "install",
+            "--offline",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--cache",
+            cache,
+          ],
+          { cwd },
+        );
+      // Packaged libraries inside the checkout: core depends on greet, the
+      // checkout root on other (which nothing imports).
       write(source, {
         "vendor/greet/package.json": {
           name: "greet",
@@ -443,35 +483,43 @@ test(
         },
         "vendor/greet/index.d.ts":
           "export declare function greet(name: string): string;\n",
+        "vendor/other/package.json": {
+          name: "other",
+          version: "1.0.0",
+          types: "index.d.ts",
+        },
+        "vendor/other/index.d.ts": "export declare const other: number;\n",
       });
-      execFileSync(
-        "npm",
-        [
-          "pack",
-          "--silent",
-          "--cache",
-          cache,
-          "--pack-destination",
-          join(source, "vendor"),
-        ],
-        { cwd: join(source, "vendor/greet") },
-      );
-      rmSync(join(source, "vendor/greet"), { recursive: true });
-      const dependency = { greet: "file:../vendor/greet-1.0.0.tgz" };
+      for (const name of ["greet", "other"]) {
+        execFileSync(
+          "npm",
+          [
+            "pack",
+            "--silent",
+            "--cache",
+            cache,
+            "--pack-destination",
+            join(source, "vendor"),
+          ],
+          { cwd: join(source, `vendor/${name}`) },
+        );
+        rmSync(join(source, `vendor/${name}`), { recursive: true });
+      }
+      const greet = { greet: "file:../vendor/greet-1.0.0.tgz" };
       write(source, {
         "package.json": {
           name: "fixture-root",
           version: "1.0.0",
           private: true,
+          devDependencies: { other: "file:vendor/other-1.0.0.tgz" },
         },
-        "package-lock.json": emptyLock("fixture-root"),
         "src/root.ts":
           "export function rootValue(): number {\n  return 1;\n}\n",
         "core/package.json": {
           name: "fixture-core",
           version: "1.0.0",
           private: true,
-          devDependencies: dependency,
+          devDependencies: greet,
         },
         "core/src/use.ts":
           'import { greet } from "greet";\n\nexport function use(): string {\n  return greet("core");\n}\n',
@@ -480,11 +528,9 @@ test(
           name: "fixture-broken",
           version: "1.0.0",
           private: true,
-          devDependencies: dependency,
+          devDependencies: greet,
         },
         "broken/package-lock.json": emptyLock("fixture-broken"),
-        "broken/src/use.ts":
-          'import { greet } from "greet";\n\nexport const value = greet("broken");\n',
         "nolock/package.json": {
           name: "fixture-nolock",
           version: "1.0.0",
@@ -502,13 +548,24 @@ test(
           private: true,
         },
         "ws/member/package-lock.json": emptyLock("fixture-member"),
-        // A tracked dependency directory this run would not have installed.
+        // Tracked dependency directories this run would not have installed:
+        // at the top of a root, and deep inside one with no lockfile.
         "vendored/package.json": {
           name: "fixture-vendored",
           version: "1.0.0",
           private: true,
         },
+        "vendored/package-lock.json": emptyLock("fixture-vendored"),
         "vendored/node_modules/left/package.json": {
+          name: "left",
+          version: "1.0.0",
+        },
+        "deep/package.json": {
+          name: "fixture-deep",
+          version: "1.0.0",
+          private: true,
+        },
+        "deep/lib/fixtures/node_modules/left/package.json": {
           name: "left",
           version: "1.0.0",
         },
@@ -520,19 +577,9 @@ test(
         },
         "escape/package-lock.json": emptyLock("fixture-escape"),
       });
-      execFileSync(
-        "npm",
-        [
-          "install",
-          "--offline",
-          "--ignore-scripts",
-          "--no-audit",
-          "--no-fund",
-          "--cache",
-          cache,
-        ],
-        { cwd: join(source, "core") },
-      );
+      npmOffline(source);
+      npmOffline(join(source, "core"));
+      rmSync(join(source, "node_modules"), { recursive: true });
       rmSync(join(source, "core/node_modules"), { recursive: true });
       const fixture = committed(source);
       const repo = {
@@ -542,7 +589,7 @@ test(
         language: "typescript",
       };
       const release = { entry: cli };
-      const run = (installRoots, row = repo) =>
+      const run = (installRoot, row = repo) =>
         runRepository(
           row,
           release,
@@ -550,16 +597,17 @@ test(
           1800,
           true,
           undefined,
-          installRoots,
+          installRoot,
         );
-      // The nested installer logs an attempt wrote (none: no installer ran).
+      // The configured root's installer logs (none: no installer ran).
       const rootLogs = async (record) =>
-        (await readdir(join(scratch, record.attempt))).filter((name) =>
-          /^install-root-\d/.test(name),
+        (await readdir(join(scratch, record.attempt))).filter(
+          (name) =>
+            name.startsWith("install-root-") ||
+            name.startsWith("install-root."),
         );
-
-      // What the measured graph stored for each `greet(...)` call, and which
-      // root's node_modules the record's checkout holds.
+      // What the measured graph stored for core's `greet(...)` call, and
+      // which configured roots hold node_modules in the measured checkout.
       const used = (record) => {
         const checkout = join(scratch, record.attempt, "checkout");
         const db = new DatabaseSync(
@@ -567,19 +615,15 @@ test(
           { readOnly: true },
         );
         try {
-          const rows = db
+          const row = db
             .prepare(
-              `SELECT l.file,l.resolution,t.unit,t.version,t.version_source AS source
-               FROM graph_links l LEFT JOIN graph_library_targets t
-               ON t.link=l.id AND t.role='target'
-               WHERE l.kind='calls' AND json_extract(l.body,'$.targetName')='greet'
-               ORDER BY l.file`,
+              `SELECT l.resolution,t.unit,t.version,t.version_source AS source
+               FROM graph_links l LEFT JOIN graph_library_targets t ON t.link=l.id AND t.role='target'
+               WHERE l.file='core/src/use.ts' AND l.kind='calls' AND json_extract(l.body,'$.targetName')='greet'`,
             )
-            .all();
+            .get();
           return {
-            links: Object.fromEntries(
-              rows.map(({ file, ...row }) => [file, { ...row }]),
-            ),
+            core: { ...row },
             installed: [
               "broken",
               "core",
@@ -594,160 +638,95 @@ test(
           db.close();
         }
       };
+      const unresolved = {
+        resolution: "unresolved",
+        unit: null,
+        version: null,
+        source: null,
+      };
       const installedGreet = {
         resolution: "library",
         unit: "greet",
         version: "1.0.0",
         source: "core/node_modules/greet/package.json",
       };
+      // A fake npm on PATH: the real one, plus a shell step for one root.
+      const realNpm = spawnSync("sh", ["-c", "command -v npm"])
+        .stdout.toString()
+        .trim();
+      const withFakeNpm = async (name, directory, after, body) => {
+        const bin = join(scratch, `fake-${name}`);
+        mkdirSync(bin);
+        writeFileSync(
+          join(bin, "npm"),
+          [
+            "#!/bin/sh",
+            `[ "$1" = "--version" ] && exec ${JSON.stringify(realNpm)} "$@"`,
+            `case "$(pwd -P)" in */${directory}) ;; *) exec ${JSON.stringify(realNpm)} "$@" ;; esac`,
+            after,
+            "",
+          ].join("\n"),
+          { mode: 0o755 },
+        );
+        const path = process.env.PATH;
+        process.env.PATH = `${bin}:${path}`;
+        try {
+          return await body();
+        } finally {
+          process.env.PATH = path;
+        }
+      };
+      const declined = (record, reason, unaccounted) => {
+        assert.equal(
+          record.outcome,
+          "install-unavailable",
+          JSON.stringify(record.install),
+        );
+        assert.equal(record.install.status, "installed");
+        assert.equal(record.install.preparation, "declined");
+        assert.equal(record.install.reason, reason);
+        assert.deepEqual(record.install.unaccounted, unaccounted);
+        assert.equal(record.index, undefined);
+      };
 
-      // A manifest row's own installRoots field is not a policy.
-      const plain = await run(undefined, { ...repo, installRoots: ["core"] });
+      // A manifest row's own installRoot field is not a policy.
+      const plain = await run(undefined, {
+        ...repo,
+        installRoot: "core",
+        installRoots: ["core"],
+      });
       assert.equal(
         plain.outcome,
         "finished",
         JSON.stringify(plain.failure ?? plain.install),
       );
-      assert.equal(plain.installRoots, undefined);
-      assert.equal(plain.install.roots, undefined);
+      assert.equal(plain.installRoot, undefined);
+      assert.equal(plain.install.root, undefined);
       assert.equal(plain.install.preparation, undefined);
-      const plainUse = used(plain);
-      assert.deepEqual(plainUse.installed, []);
-      assert.equal(plainUse.links["core/src/use.ts"].resolution, "unresolved");
-      assert.equal(
-        plainUse.links["broken/src/use.ts"].resolution,
-        "unresolved",
-      );
+      assert.deepEqual(used(plain), { core: unresolved, installed: [] });
 
-      const prepared = await run(["broken", "core", "nolock"]);
-      assert.equal(
-        prepared.outcome,
-        "finished",
-        JSON.stringify(prepared.failure ?? prepared.install),
-      );
-      assert.deepEqual(prepared.installRoots, ["broken", "core", "nolock"]);
-      assert.equal(prepared.install.status, "installed");
-      const roots = Object.fromEntries(
-        prepared.install.roots.map((entry) => [entry.path, entry]),
-      );
-      assert.equal(roots.core.status, "installed", JSON.stringify(roots.core));
-      assert.equal(roots.core.manager, "npm");
-      assert.ok(roots.core.args.includes("--ignore-scripts"));
-      assert.equal(roots.broken.status, "failed", JSON.stringify(roots.broken));
-      assert.equal(roots.broken.reason, "EUSAGE");
-      assert.deepEqual(roots.nolock, {
-        path: "nolock",
-        status: "unsupported",
-        reason: "missing-lockfile",
-      });
-      // core stays installed beside the failed roots: the graph is partial
-      // configured preparation, and the receipt names what it used.
-      assert.equal(prepared.install.preparation, "partial-configured-roots");
-      assert.deepEqual(prepared.install.appliedRoots, ["core"]);
-      assert.deepEqual(prepared.install.missingPreparation, [
-        "broken",
-        "nolock",
-      ]);
-      const preparedUse = used(prepared);
-      assert.deepEqual(preparedUse.installed, prepared.install.appliedRoots);
-      assert.deepEqual(preparedUse.links["core/src/use.ts"], installedGreet);
-      assert.equal(
-        preparedUse.links["broken/src/use.ts"].resolution,
-        "unresolved",
-      );
-      assert.equal(JSON.stringify(prepared).includes(scratch), false);
-
-      const complete = await run(["core"]);
+      const complete = await run("core");
       assert.equal(
         complete.outcome,
         "finished",
         JSON.stringify(complete.failure ?? complete.install),
       );
-      assert.equal(complete.install.preparation, "configured-roots");
-      assert.deepEqual(complete.install.appliedRoots, ["core"]);
-      assert.equal(complete.install.missingPreparation, undefined);
-      const completeUse = used(complete);
-      assert.deepEqual(completeUse.installed, ["core"]);
-      assert.deepEqual(completeUse.links["core/src/use.ts"], installedGreet);
-
-      // No configured root prepared: the graph is the root-only one. The
-      // workspace child is refused before any nested installer runs.
-      const none = await run(["nolock", "ws/member"]);
-      assert.equal(none.outcome, "finished", JSON.stringify(none.failure));
-      assert.equal(none.install.preparation, "root-only");
-      assert.deepEqual(none.install.appliedRoots, []);
-      assert.deepEqual(none.install.missingPreparation, [
-        "nolock",
-        "ws/member",
+      assert.equal(complete.installRoot, "core");
+      assert.equal(complete.install.preparation, "configured-root");
+      assert.equal(complete.install.root.path, "core");
+      assert.equal(complete.install.root.status, "installed");
+      assert.equal(complete.install.root.manager, "npm");
+      assert.deepEqual(complete.install.root.args.slice(0, 4), [
+        "ci",
+        "--include=dev",
+        "--ignore-scripts",
+        "--script-shell=/bin/false",
       ]);
-      assert.deepEqual(none.install.roots, [
-        { path: "nolock", status: "unsupported", reason: "missing-lockfile" },
-        {
-          path: "ws/member",
-          status: "unsupported",
-          reason: "ancestor-workspaces",
-        },
-      ]);
-      assert.deepEqual(await rootLogs(none), []);
-      const noneUse = used(none);
-      assert.deepEqual(noneUse.installed, []);
-      assert.equal(noneUse.links["core/src/use.ts"].resolution, "unresolved");
-
-      // A dependency directory in a configured root that the run did not
-      // install: the installed attempt is declined, before any nested
-      // installer runs.
-      const vendored = await run(["core", "vendored"]);
-      assert.equal(
-        vendored.outcome,
-        "install-unavailable",
-        JSON.stringify(vendored.install),
-      );
-      assert.equal(vendored.install.preparation, "declined");
-      assert.equal(vendored.install.reason, "unaccounted-dependencies");
-      assert.deepEqual(vendored.install.unaccounted, ["vendored"]);
-      assert.equal(vendored.index, undefined);
-      assert.deepEqual(await rootLogs(vendored), []);
-
-      // A failed nested attempt that leaves a file outside its root: the
-      // graph input cannot be accounted for, so the attempt is declined.
-      const realNpm = spawnSync("sh", ["-c", "command -v npm"])
-        .stdout.toString()
-        .trim();
-      const fake = join(scratch, "fake-bin");
-      mkdirSync(fake);
-      writeFileSync(
-        join(fake, "npm"),
-        [
-          "#!/bin/sh",
-          'case "$(pwd -P)" in */escape) [ "$1" = "--version" ] || { echo left > ../escaped.txt; echo "npm error code EUSAGE" >&2; exit 1; } ;; esac',
-          `exec ${JSON.stringify(realNpm)} "$@"`,
-          "",
-        ].join("\n"),
-        { mode: 0o755 },
-      );
-      const path = process.env.PATH;
-      process.env.PATH = `${fake}:${path}`;
-      let escaped;
-      try {
-        escaped = await run(["core", "escape"]);
-      } finally {
-        process.env.PATH = path;
-      }
-      assert.equal(
-        escaped.outcome,
-        "install-unavailable",
-        JSON.stringify(escaped.install),
-      );
-      assert.equal(escaped.install.preparation, "declined");
-      assert.equal(escaped.install.reason, "unaccounted-preparation-change");
-      assert.deepEqual(escaped.install.unaccounted, ["escaped.txt"]);
-      assert.deepEqual(escaped.install.appliedRoots, ["core"]);
-      assert.deepEqual(escaped.install.missingPreparation, ["escape"]);
-      assert.equal(
-        escaped.install.roots.find((root) => root.path === "escape").status,
-        "failed",
-      );
-      assert.equal(escaped.index, undefined);
+      assert.deepEqual(used(complete), {
+        core: installedGreet,
+        installed: ["core"],
+      });
+      assert.equal(JSON.stringify(complete).includes(scratch), false);
       // The same source files; core's call now has its installed declaration.
       assert.equal(complete.index.links.total, plain.index.links.total);
       assert.deepEqual(complete.index.fileCounts, plain.index.fileCounts);
@@ -758,6 +737,86 @@ test(
           complete: complete.index.links,
         }),
       );
+
+      // A failed install is removed: the measured graph is root-only.
+      const broken = await run("broken");
+      assert.equal(
+        broken.outcome,
+        "finished",
+        JSON.stringify(broken.failure ?? broken.install),
+      );
+      assert.equal(broken.install.preparation, "root-only");
+      assert.equal(broken.install.root.status, "failed");
+      assert.equal(broken.install.root.reason, "EUSAGE");
+      assert.deepEqual(used(broken), { core: unresolved, installed: [] });
+
+      // Refused before any installer runs.
+      for (const [path, reason] of [
+        ["nolock", "missing-lockfile"],
+        ["ws/member", "ancestor-workspaces"],
+      ]) {
+        const refused = await run(path);
+        assert.equal(
+          refused.outcome,
+          "finished",
+          JSON.stringify(refused.failure ?? refused.install),
+        );
+        assert.equal(refused.install.preparation, "root-only");
+        assert.deepEqual(refused.install.root, {
+          path,
+          status: "unsupported",
+          reason,
+        });
+        assert.deepEqual(await rootLogs(refused), []);
+        assert.deepEqual(used(refused), { core: unresolved, installed: [] });
+      }
+
+      // Dependency directories the run did not install, anywhere below the
+      // configured root, decline the attempt before any installer runs,
+      // whether or not the root itself could have been prepared.
+      const vendored = await run("vendored");
+      declined(vendored, "unaccounted-dependencies", ["vendored/node_modules"]);
+      assert.deepEqual(await rootLogs(vendored), []);
+      const deep = await run("deep");
+      declined(deep, "unaccounted-dependencies", [
+        "deep/lib/fixtures/node_modules",
+      ]);
+      assert.equal(deep.install.root, undefined);
+      assert.deepEqual(await rootLogs(deep), []);
+
+      // A failed attempt that leaves a file outside its root.
+      const escaped = await withFakeNpm(
+        "escape",
+        "escape",
+        'echo left > ../escaped.txt; echo "npm error code EUSAGE" >&2; exit 1',
+        () => run("escape"),
+      );
+      declined(escaped, "unaccounted-preparation-change", ["escaped.txt"]);
+      assert.equal(escaped.install.root.status, "failed");
+
+      // A successful install that also edits a tracked source outside the
+      // root, keeping its size and modification time.
+      const keep = (file, edit) =>
+        `"${realNpm}" "$@" || exit $?; cp -p ${file} "$TMPDIR/keep.$$"; ${edit} ${file}; touch -r "$TMPDIR/keep.$$" ${file}`;
+      const source2 = await withFakeNpm(
+        "source",
+        "core",
+        keep("../src/root.ts", "sed -i 's/return 1/return 2/'"),
+        () => run("core"),
+      );
+      declined(source2, "unaccounted-preparation-change", ["src/root.ts"]);
+      assert.equal(source2.install.root.status, "installed");
+      // A successful install that edits a dependency the checkout root's
+      // install put on disk, in the same way.
+      const dependency = await withFakeNpm(
+        "dependency",
+        "core",
+        keep("../node_modules/other/index.d.ts", "sed -i 's/number/string/'"),
+        () => run("core"),
+      );
+      declined(dependency, "unaccounted-preparation-change", [
+        "node_modules/other/index.d.ts",
+      ]);
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
@@ -765,7 +824,7 @@ test(
 );
 
 test(
-  "C-74: the sweep CLI reuses a stored receipt only under the same effective roots",
+  "C-74: the sweep CLI reuses a stored receipt only under the same effective root",
   unshare && existsSync(cli)
     ? {}
     : { skip: "needs an unprivileged network namespace and the built CLI" },
@@ -783,10 +842,10 @@ test(
       };
       write(scratch, {
         "manifest.json": [pin],
-        "leaky.json": [{ ...pin, installRoots: ["core"] }],
+        "leaky.json": [{ ...pin, installRoot: "core", installRoots: ["core"] }],
         "on.json": {
           schema: 1,
-          pins: [{ id, commit: pin.commit, roots: ["core"] }],
+          pins: [{ id, commit: pin.commit, root: "core" }],
         },
         "off.json": { schema: 1, pins: [] },
       });
@@ -826,7 +885,7 @@ test(
       };
       const first = sweep("manifest.json", "on.json");
       assert.equal(first.pending, 1);
-      assert.deepEqual(first.record.installRoots, ["core"]);
+      assert.equal(first.record.installRoot, "core");
       assert.notEqual(first.record.outcome, "finished");
       assert.equal(
         first.record.failure?.stage,
@@ -838,12 +897,12 @@ test(
         pending: 0,
         recorded: 1,
       });
-      // Disabling the policy reruns the pin, whose record then has no roots.
+      // Disabling the policy reruns the pin, whose record then has no root.
       const off = sweep("manifest.json", "off.json");
       assert.equal(off.pending, 1);
-      assert.equal(off.record.installRoots, undefined);
+      assert.equal(off.record.installRoot, undefined);
       assert.notEqual(off.record.attempt, first.record.attempt);
-      // A manifest row carrying installRoots changes nothing.
+      // A manifest row carrying a root changes nothing.
       assert.deepEqual(sweep("leaky.json", "off.json"), {
         ...off,
         pending: 0,
@@ -851,7 +910,7 @@ test(
       });
       const again = sweep("leaky.json", "on.json");
       assert.equal(again.pending, 1);
-      assert.deepEqual(again.record.installRoots, ["core"]);
+      assert.equal(again.record.installRoot, "core");
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

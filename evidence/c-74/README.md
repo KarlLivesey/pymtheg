@@ -1,4 +1,4 @@
-# C-74 configured independent package roots
+# C-74 configured independent package root
 
 Evidence for [C-74](../../docs/changes/C-74.md). All commands ran on the
 pinned dev server (Node 24.21.0) from a checkout of this change. The coverage-120 graph build `f3f8c17c` was rebuilt
@@ -10,10 +10,13 @@ there and reproduced digest
   `5a3edc359bd8df184a5e59ed4ec8dd87d96f176d`. The first used an empty
   selection (`--install-roots` with `{"schema":1,"pins":[]}`), the second the
   checked-in `sweep/install-roots.json` (`core`). Install arguments show
-  scratch as `$PYM_SCRATCH`.
+  scratch as `$PYM_SCRATCH`. Both come from the first revision of the
+  runner, whose record fields (`installRoots`, `install.roots`) have since
+  become `installRoot` and `install.root`. The graphs are unchanged.
 - `configured-final-results.json` is a replay of the configured run with the
-  final runner (workspace scope checks, checkout walk, `appliedRoots`). It
-  was not declined. Its export again gives
+  final runner (one root per pin, workspace scope checks, dependency search
+  and content-hashed checkout walk). It recorded `configured-root` and was
+  not declined. Its export again gives
   86,081 Level 2 links with 775 merged globals, and `audit.mjs` against the
   same root-only attempt produced a byte-identical `audit.json`.
 - `rootonly-export.json` and `configured-export.json` are their
