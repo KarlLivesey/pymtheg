@@ -28,14 +28,22 @@ The warm index reused the validated SCIP cache. Gain labels were read from
 the provenance of the gained rows, including library offers that were
 applied. The measurement covers this host binary and configuration.
 
-The pinned-server core build, both focused tests, and six existing
-root-route regressions passed. The focused test verified a different
+The pinned-server core build, three focused tests, and six existing
+root-route regressions passed. The command test verified a different
 checkout with a real nested binary. It exercised committed settings without
 local trust, warm reuse without tool launches, stale no-sync withholding,
 source-first sync, explicit refresh, route-off, an overtaken settings edit,
 invalid paths, a cross target, a sibling package dependency and an outside
 compiler source input. The join test checked duplicate and mismatched SCIP
 documents and rejection of an unproved non-standard package.
+
+The review regression added an external Cargo-home config that included a
+second external file. The next sync withdrew the warm answers without
+launching tools. An explicit index refused the include while it still named
+the host configuration. Changing only the included file to name a non-host
+target kept the graph source-only with no tool launches. The config search
+test also covered the selected directory, checkout ancestors, run ancestors,
+both config filenames, and a quoted key with a Unicode escape.
 
 ## Reproduce
 

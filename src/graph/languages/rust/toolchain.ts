@@ -23,9 +23,12 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
   constants,
   existsSync,
+  fstatSync,
   lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -63,6 +66,7 @@ import {
 import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { readScip, type ScipDocument } from "./scip.js";
 import { selectedDocument, type SelectedTarget } from "./toolchain-join.js";
+import { readToml } from "./toml.js";
 import {
   runProcess,
   type ProcessClock,
@@ -170,6 +174,13 @@ const cancelled = (result: ProcessResult) => {
   if (result.kind === "cancelled") throw Error("Indexing was cancelled");
 };
 
+export function cargoHomeFor(
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  if (isAbsolute(env.CARGO_HOME ?? "")) return env.CARGO_HOME!;
+  return isAbsolute(env.HOME ?? "") ? join(env.HOME!, ".cargo") : "";
+}
+
 /** The installation, asked of itself in a closed environment outside the project. */
 export async function installation(
   setting: unknown,
@@ -209,11 +220,7 @@ export async function installation(
     CARGO_TERM_COLOR: "never",
     RUST_BACKTRACE: "0",
   };
-  const cargoHome = isAbsolute(env.CARGO_HOME ?? "")
-    ? env.CARGO_HOME!
-    : isAbsolute(home)
-      ? join(home, ".cargo")
-      : "";
+  const cargoHome = cargoHomeFor(env);
   if (!cargoHome)
     return {
       unavailable: "no crate cache location (CARGO_HOME or HOME unset)",
@@ -1060,6 +1067,81 @@ export function manifestPlan(
   return { manifest: selection };
 }
 
+/** The selected route accepts only direct Cargo configs it can read and key. */
+function selectedCargoConfigKey(
+  root: string,
+  manifest: string,
+  workDir: string,
+  cargoHome: string,
+  run?: string,
+): string | Unavailable {
+  const names = ["config", "config.toml"];
+  const filesIn = (dir: string) =>
+    names.map((name) => join(dir, ".cargo", name));
+  const paths: (string | undefined)[] = [];
+  try {
+    for (let dir = dirname(join(root, manifest)); ; dir = dirname(dir)) {
+      paths.push(...filesIn(dir));
+      if (dir === root) break;
+    }
+    // Cargo sees the run folder between the checkout copy and workDir. It
+    // does not exist in preflight, so both of its expected files are absent.
+    paths.push(...(run ? filesIn(run) : [undefined, undefined]));
+    for (let dir = realpathSync(workDir); ; dir = dirname(dir)) {
+      paths.push(...filesIn(dir));
+      if (dirname(dir) === dir) break;
+    }
+    paths.push(...names.map((name) => join(cargoHome, name)));
+  } catch {
+    return {
+      unavailable:
+        "the selected Rust manifest's Cargo config paths could not be verified",
+    };
+  }
+
+  const digests: string[] = [];
+  const unreadable = {
+    unavailable:
+      "the selected Rust manifest requires readable, regular Cargo config files with supported TOML",
+  };
+  for (const path of paths) {
+    let fd: number | undefined;
+    try {
+      if (path !== undefined)
+        fd = openSync(
+          path,
+          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+        );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return unreadable;
+    }
+    if (fd === undefined) {
+      digests.push("absent");
+      continue;
+    }
+    try {
+      if (!fstatSync(fd).isFile()) return unreadable;
+      const text = new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: true,
+      }).decode(readFileSync(fd));
+      const config = readToml(text);
+      if (!config) return unreadable;
+      if (Object.hasOwn(config, "include"))
+        return {
+          unavailable:
+            "Cargo config includes are unsupported for a selected Rust manifest",
+        };
+      digests.push(sha(text));
+    } catch {
+      return unreadable;
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return sha(...digests);
+}
+
 /**
  * The checks a run makes before it starts, shared with the warm query's key
  * (fifth review): a rust-project.json, and the hash of what the run reads
@@ -1079,11 +1161,24 @@ export function prepareRun(
       unavailable:
         "the project has a rust-project.json, which rust-analyzer reads instead of Cargo.toml; the route supports Cargo projects only",
     };
-  if (manifest && hasAnalyzerProject(root, manifest))
-    return {
-      unavailable:
-        "the selected Rust manifest has a rust-analyzer project override",
-    };
+  if (manifest) {
+    if (!install.cargoHome)
+      return {
+        unavailable: "no crate cache location (CARGO_HOME or HOME unset)",
+      };
+    if (hasAnalyzerProject(root, manifest))
+      return {
+        unavailable:
+          "the selected Rust manifest has a rust-analyzer project override",
+      };
+    const outside = selectedCargoConfigKey(
+      root,
+      manifest,
+      workDir,
+      install.cargoHome,
+    );
+    return typeof outside === "string" ? { manifest, outside } : outside;
+  }
   const read = (path: string) => {
     try {
       return readFileSync(path, "utf8");
@@ -1112,8 +1207,8 @@ export function prepareRun(
   // sources changes the key, as an edit in the checkout does; a dependency
   // it names outside the root in turn is followed too.
   const outsideDependencies: string[] = [];
-  const queue = pathDependencies(manifest ? [] : contexts).map(
-    ({ base, value }) => resolve(root, base, value.replace(/[*?[].*$/, "")),
+  const queue = pathDependencies(contexts).map(({ base, value }) =>
+    resolve(root, base, value.replace(/[*?[].*$/, "")),
   );
   const visited = new Set<string>();
   while (queue.length) {
@@ -1134,7 +1229,6 @@ export function prepareRun(
         queue.push(resolve(at, value.replace(/[*?[].*$/, "")));
   }
   return {
-    ...(manifest === undefined ? {} : { manifest }),
     outside: sha(
       ...[...read2, userPlain, userToml].map((text) => text ?? "\u0000absent"),
       ...outsideDependencies.sort(),
@@ -1178,7 +1272,7 @@ export async function routeKey(
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
   const key = sha(
     ROUTE_VERSION,
-    ...(manifest === undefined ? [] : ["c75-2", manifest]),
+    ...(manifest === undefined ? [] : ["c75-3", manifest]),
     install.analyzer,
     install.analyzerVersion,
     install.stamp,
@@ -1201,7 +1295,7 @@ export async function routeKey(
     await treeListing(root, captured, signal),
     crateCache,
   );
-  return { key, crateCache, manifest };
+  return { key, crateCache, ...prepared };
 }
 
 const lockPath = (manifest?: string) =>
@@ -1591,7 +1685,13 @@ export async function runAnalyzer(
   expectedKey?: string,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  const { key, crateCache, manifest } = route;
+  const { key, crateCache, manifest, outside } = route;
+  const configChanged = {
+    unavailable: "Cargo config changed during the selected Rust toolchain run",
+  };
+  const originalConfigs = () =>
+    manifest &&
+    selectedCargoConfigKey(root, manifest, workDir, install.cargoHome);
   const config = controls.noDefaultFeatures
     ? {
         ...ANALYZER_CONFIG,
@@ -1627,6 +1727,7 @@ export async function runAnalyzer(
         const documents = analyzerDocuments(scip!, record.facts, manifest);
         if (manifest && (!documents.length || record.target !== install.host))
           throw Error("cached SCIP has no verified selected Rust target");
+        if (manifest && originalConfigs() !== outside) return configChanged;
         return {
           scip: scip!,
           documents,
@@ -1758,6 +1859,17 @@ export async function runAnalyzer(
       }
     }
     await crateCacheOverlay(install.cargoHome, env.CARGO_HOME);
+    if (manifest) {
+      const staged = selectedCargoConfigKey(
+        project,
+        manifest,
+        workDir,
+        env.CARGO_HOME,
+        run,
+      );
+      if (typeof staged !== "string") return staged;
+      if (staged !== outside) return configChanged;
+    }
     await mkdir(target, { recursive: true });
     signal?.throwIfAborted();
     // Sol review of 3d7fe37e, item 6: Cargo's own reading of its
@@ -2127,6 +2239,18 @@ export async function runAnalyzer(
       return {
         unavailable: "the Cargo cache changed during the Rust toolchain run",
       };
+    if (
+      manifest &&
+      (originalConfigs() !== outside ||
+        selectedCargoConfigKey(
+          project,
+          manifest,
+          workDir,
+          env.CARGO_HOME,
+          run,
+        ) !== outside)
+    )
+      return configChanged;
     const fingerprint = inputsFingerprint(inputs);
     if (!partial.length && !failures.files.size) {
       const tmp = randomUUID();
