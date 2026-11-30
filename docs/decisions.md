@@ -2434,6 +2434,15 @@ configuration it states. **Rules out:** presenting a route answer as holding
 in a configuration other than the one it records; dropping the route-off
 data of a decided link. See [C-43](changes/C-43.md).
 
+**C-75 scope.** A rootless trusted checkout can select one captured nested
+manifest for a standalone, dependency-free host binary with default features.
+Cargo and the unique SCIP document verify the binary's identity. Answers name
+that manifest and binary in their configuration and keep their route-off data.
+The command checks the direct Cargo config files read-only and refuses
+includes for this selected route. A change to a used route first publishes
+source-only answers. The checkout-root route retains its existing policy.
+[C-75](changes/C-75.md)
+
 ### D22: init asks once whether the repository is trusted
 
 **Decided (Karl, 22 November 2026):** "When the user runs init it should ask
