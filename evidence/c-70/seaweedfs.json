@@ -1,0 +1,98 @@
+{
+  "sourceOnly": {
+    "before": {
+      "failed": [
+        "weed/pb/filer_pb/filer.pb.go",
+        "weed/pb/master_pb/master.pb.go",
+        "weed/pb/volume_server_pb/volume_server.pb.go"
+      ],
+      "links": 847936,
+      "checkout": 455767,
+      "librarySymbols": 284009,
+      "libraryModules": 22078,
+      "invalidCode": 47933
+    },
+    "after": {
+      "failed": [],
+      "links": 863990,
+      "checkout": 511974,
+      "librarySymbols": 289293,
+      "libraryModules": 22093,
+      "invalidCode": 0
+    },
+    "addedByFile": {
+      "weed/admin/dash/types.go": 1,
+      "weed/mount/weedfs_stats.go": 1,
+      "weed/pb/filer_pb/chunk_auth.go": 1,
+      "weed/pb/filer_pb/create_entry_read_only_test.go": 1,
+      "weed/pb/filer_pb/filer.pb.go": 5814,
+      "weed/pb/filer_pb/filer_client_bfs_test.go": 2,
+      "weed/pb/filer_pb/filer_client_snapshot_test.go": 1,
+      "weed/pb/master_pb/master.pb.go": 4144,
+      "weed/pb/volume_server_pb/volume_server.pb.go": 6089
+    },
+    "invalidCodeTransitions": {
+      "resolved": 45290,
+      "library": 2534,
+      "unresolved": 109
+    },
+    "removed": [],
+    "alteredTargets": [],
+    "packageHostMoves": {
+      "weed/pb/master_pb/master_grpc.pb.go → weed/pb/master_pb/master.pb.go": 309,
+      "weed/pb/volume_server_pb/volume_server_grpc.pb.go → weed/pb/volume_server_pb/volume_server.pb.go": 246
+    },
+    "membershipHostMoves": {
+      "weed/pb/master_pb/master_grpc.pb.go → weed/pb/master_pb/master.pb.go": 3,
+      "weed/pb/volume_server_pb/volume_server_grpc.pb.go → weed/pb/volume_server_pb/volume_server.pb.go": 2
+    }
+  },
+  "offlineGo": {
+    "before": {
+      "failed": [
+        "weed/pb/filer_pb/filer.pb.go",
+        "weed/pb/master_pb/master.pb.go",
+        "weed/pb/volume_server_pb/volume_server.pb.go"
+      ],
+      "links": 847936,
+      "checkout": 455809,
+      "librarySymbols": 284256,
+      "libraryModules": 22078,
+      "invalidCode": 47933
+    },
+    "after": {
+      "failed": [],
+      "links": 863990,
+      "checkout": 512016,
+      "librarySymbols": 289540,
+      "libraryModules": 22093,
+      "invalidCode": 0
+    },
+    "addedByFile": {
+      "weed/admin/dash/types.go": 1,
+      "weed/mount/weedfs_stats.go": 1,
+      "weed/pb/filer_pb/chunk_auth.go": 1,
+      "weed/pb/filer_pb/create_entry_read_only_test.go": 1,
+      "weed/pb/filer_pb/filer.pb.go": 5814,
+      "weed/pb/filer_pb/filer_client_bfs_test.go": 2,
+      "weed/pb/filer_pb/filer_client_snapshot_test.go": 1,
+      "weed/pb/master_pb/master.pb.go": 4144,
+      "weed/pb/volume_server_pb/volume_server.pb.go": 6089
+    },
+    "invalidCodeTransitions": {
+      "resolved": 45290,
+      "library": 2534,
+      "unresolved": 109
+    },
+    "removed": [],
+    "alteredTargets": [],
+    "packageHostMoves": {
+      "weed/pb/master_pb/master_grpc.pb.go → weed/pb/master_pb/master.pb.go": 309,
+      "weed/pb/volume_server_pb/volume_server_grpc.pb.go → weed/pb/volume_server_pb/volume_server.pb.go": 246
+    },
+    "membershipHostMoves": {
+      "weed/pb/master_pb/master_grpc.pb.go → weed/pb/master_pb/master.pb.go": 3,
+      "weed/pb/volume_server_pb/volume_server_grpc.pb.go → weed/pb/volume_server_pb/volume_server.pb.go": 2
+    }
+  }
+}
