@@ -118,3 +118,19 @@ traced the analyzer's missing-file error to `lib/napi/Cargo.toml`, a path
 dependency of the CLI. `lib/napi` is an unpopulated Git submodule in the
 sweep checkout. This attempt supplies the source-only fallback under the
 existing sweep inputs.
+
+Mountpoint for Amazon S3's partial route also reached an unpopulated
+Git submodule. `mountpoint-s3-fs/Cargo.toml` names `s3-mock-server` as
+a path dependency under `third_party/aws-s3-transfer-manager-rs`. The
+prefetch failed before it could supply that manifest. The attempt kept
+the fixed sweep checkout and fell back to source-only.
+
+On the Fish pin, the route reported that two extraction proc macros were
+missing. The pinned server's offline, locked Cargo workspace check with
+default features, all targets and `x86_64-unknown-linux-gnu` passed. It
+emitted only `.rmeta` files for `fish_fluent_extraction` and
+`fish_gettext_extraction`. The default reverse Cargo dependency trees
+contained only the macro packages themselves. In the all-features diagnostic
+both reverse trees included Fish. This distinguishes a metadata-only
+workspace member from a macro a selected consumer would need to load.
+The recorded Fish attempt remains partial.
