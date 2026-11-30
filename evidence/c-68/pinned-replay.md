@@ -104,3 +104,9 @@ Of the open links on the 24 warm `used` graphs, 188,678 first report
 `receiver-type-unverified`. The seven replays above use the later
 `b3a8909f` build and include separate native preparation for Dioxus and
 Tauri. An integrated rerun is still required for the acceptance score.
+
+On the fixed Wasmer pin, `cargo metadata --offline --locked --no-deps`
+traced the analyzer's missing-file error to `lib/napi/Cargo.toml`, a path
+dependency of the CLI. `lib/napi` is an unpopulated Git submodule in the
+sweep checkout. This attempt supplies the source-only fallback under the
+existing sweep inputs.
