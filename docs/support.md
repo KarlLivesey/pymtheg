@@ -844,9 +844,13 @@ and never yields a version pin.
   referenced other than by direct calls. Logical assignments follow their
   plain forms; an accessor follows its getter. A binding, array element
   or member written where the walk cannot account for the write (an
-  in-place reorder, an alias, a parameter it is passed to, `any`, an open
+  in-place reorder, an iterator callback that can receive the array, a
+  borrowed method, an alias, a parameter it is passed to, `any`, an open
   spread, a reassigned parameter or loop variable written other than by
   plain assignment, `for await`) gives no definite target from the walk.
+  A whole namespace use or a resolved dynamic import or require can
+  expose a named export. An assigned callable member can expose its
+  receiver.
   Limits: narrowing to an intersection, `require` of a conditional
   `module.exports`, written types derived from inference, a class member
   through a step the walk cannot follow, and containers changed through a
