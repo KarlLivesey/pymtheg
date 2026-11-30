@@ -1,6 +1,6 @@
 {
  "main": "86ca1f2b",
- "note": "cold index by main and by the final head (main merged), same project id; link-diff.mjs counts; embassy run twice, the same counts both times (the second records new rows by resolution)",
+ "note": "pins: 1eb6699b (with the body order) against main; finalHead: the final head (9c0ea1c0 code) against main",
  "pins": {
   "BurntSushi/ripgrep": {
    "linksBefore": 39819,
@@ -109,6 +109,195 @@
    "onlyAfterAs": {
     "unresolved": 236
    }
+  },
+  "fjall-rs/fjall": {
+   "linksBefore": 13361,
+   "linksAfter": 13361,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "helix-editor/helix": {
+   "linksBefore": 90583,
+   "linksAfter": 90583,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 2,
+   "dataOnly": 14
+  },
+  "ratatui/ratatui": {
+   "linksBefore": 60424,
+   "linksAfter": 60424,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "rust-embedded/cortex-m": {
+   "linksBefore": 5531,
+   "linksAfter": 5531,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "rust-lang/mdBook": {
+   "linksBefore": 13866,
+   "linksAfter": 13866,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "rustls/rustls": {
+   "linksBefore": 70802,
+   "linksAfter": 70802,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 679,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 6045
+  },
+  "serde-rs/serde": {
+   "linksBefore": 30714,
+   "linksAfter": 30714,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 4,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 1772
+  },
+  "tauri-apps/tauri": {
+   "linksBefore": 88113,
+   "linksAfter": 88113,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 7,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 3
+  },
+  "tokio-rs/axum": {
+   "linksBefore": 41067,
+   "linksAfter": 41067,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "tree-sitter/tree-sitter": {
+   "linksBefore": 54645,
+   "linksAfter": 54645,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  }
+ },
+ "finalHead": {
+  "BurntSushi/ripgrep": {
+   "linksBefore": 39819,
+   "linksAfter": 39819,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "RustCrypto/hashes": {
+   "linksBefore": 12911,
+   "linksAfter": 12911,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "actix/actix-web": {
+   "linksBefore": 86640,
+   "linksAfter": 86640,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 2,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 4
+  },
+  "alacritty/alacritty": {
+   "linksBefore": 31393,
+   "linksAfter": 31393,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 0,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 0
+  },
+  "cberner/redb": {
+   "linksBefore": 73731,
+   "linksAfter": 73731,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 14,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 2
+  },
+  "clap-rs/clap": {
+   "linksBefore": 60489,
+   "linksAfter": 60489,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 6,
+   "targetChanged": 0,
+   "resolutionChanged": 0,
+   "dataOnly": 3
+  },
+  "crossbeam-rs/crossbeam": {
+   "linksBefore": 34081,
+   "linksAfter": 34081,
+   "onlyBefore": 0,
+   "onlyAfter": 0,
+   "lostLevel2": 0,
+   "gainedLevel2": 27,
+   "targetChanged": 0,
+   "resolutionChanged": 1,
+   "dataOnly": 19
   },
   "fjall-rs/fjall": {
    "linksBefore": 13361,

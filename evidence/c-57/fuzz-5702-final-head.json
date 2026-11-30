@@ -1,0 +1,50 @@
+{
+ "counts": {
+  "seed": 5702,
+  "edits": 1000,
+  "cases": 50,
+  "coldOrderChecks": 100,
+  "comparisons": 1000,
+  "scopedEdits": 319,
+  "cutEdits": 479,
+  "kinds": {
+   "choice-lead-a": 37,
+   "remove-call": 52,
+   "remove-use": 66,
+   "rename-fn": 61,
+   "add-fn": 51,
+   "trailing-comment": 67,
+   "toggle-macro-use": 75,
+   "body-call": 98,
+   "add-util-macro": 55,
+   "chain-call": 22,
+   "whitespace": 63,
+   "add-macro": 51,
+   "chain-doc": 43,
+   "add-glob": 55,
+   "choice-lead-b": 26,
+   "leading-comment": 48,
+   "remove-macro": 58,
+   "cfg-variant": 25,
+   "chain-other": 23,
+   "chain-trait": 24
+  },
+  "shapes": {
+   "glob-cycle": 29,
+   "mutual-pub-use": 26,
+   "macro-shadowed-glob": 30,
+   "macro-use-extern-crate": 29,
+   "serde-helper-alias": 31,
+   "cfg-siblings": 26,
+   "glob-chain-method": 26,
+   "cfg-attr-path-macro": 33
+  },
+  "orders": {
+   "forward": 717,
+   "reversed": 717,
+   "shuffled": 716
+  },
+  "permutedLoops": 3288
+ },
+ "mismatches": []
+}
