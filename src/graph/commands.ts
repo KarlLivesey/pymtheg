@@ -118,8 +118,8 @@ export interface GraphResponse {
   };
   data: Record<string, unknown> | null;
   /**
-   * The opt-in toolchain route (`graph.toolchain` in .pymtheg/settings.json):
-   * absent when the project has not opted in (off).
+   * Trusted toolchain routes for languages in the captured source inventory;
+   * absent when no permitted route is active.
    */
   toolchain?: ToolchainState;
   /**
@@ -285,6 +285,12 @@ export async function executeGraph(
       const local = await readLocalTrust(root);
       toolchains = graphToolchains(config, local);
       ignoredPaths = committedToolPaths(config);
+      // Trust permits routes; only captured source activates them. Filter
+      // before tool checks and checkpoint settings so absent languages do
+      // not launch tools or appear as unavailable routes in graph answers.
+      const languages = new Set(inventory.map((file) => file.module));
+      for (const key of Object.keys(toolchains))
+        if (!languages.has(key)) delete toolchains[key];
       // Defence in depth (D22): a tool path that resolves inside the
       // checkout is the repository's code; it is never run, even when the
       // user's own configuration names it. The route stays off.
