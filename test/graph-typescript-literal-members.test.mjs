@@ -2141,3 +2141,42 @@ test("a method assigned to an expando can expose its receiver", async () => {
     "unresolved:receiver-unverified",
   );
 });
+
+test("callable fields and class receiver assignments can expose the instance", async () => {
+  const setup =
+    "export {};\nconst one = { run() {} }; const two = { run() {} };\n";
+  const snippets = [
+    "class S { h = one; leak = function (this: unknown) { return this; }; }\nconst s = new S();",
+    "class S { h = one; leak!: () => unknown; constructor() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();",
+    "class S { h = one; leak!: () => unknown; init() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();\ns.init();",
+    "function leak(this: unknown) { return this; }\nconst s = { h: one, leak };",
+  ];
+  const actual = [];
+  for (const snippet of snippets) {
+    const links = await outcomes(
+      {
+        "src/use.ts":
+          setup +
+          snippet +
+          "\nconst loose: any = s.leak();\nloose.h = two;\ns.h.run();",
+      },
+      "src/use.ts",
+      true,
+    );
+    actual.push(links["s.h.run(); @s.h.run"]);
+  }
+  assert.deepEqual(
+    actual,
+    snippets.map(() => "unresolved:receiver-unverified"),
+  );
+  const clean = await outcomes(
+    {
+      "src/use.ts":
+        setup +
+        "class S { h = one; }\nconst s = new S();\ndeclare const loose: any;\nloose.h = two;\ns.h.run();",
+    },
+    "src/use.ts",
+    true,
+  );
+  assert.equal(clean["s.h.run(); @s.h.run"], "src/use.ts#one.run");
+});
