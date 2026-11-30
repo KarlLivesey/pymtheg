@@ -138,6 +138,25 @@ func Received(ch chan func()) {
 	f()
 }
 
+func mk2() (func(), error) { return func() {}, nil }
+
+func Redeclared() {
+	f := func() {}
+	g := func() { f() }
+	f, err := mk2()
+	_ = err
+	g()
+}
+
+func Other1() {}
+
+func RedeclaredVar() {
+	var f func()
+	f, n := Other1, 1
+	_ = n
+	f()
+}
+
 var pkg = func() int { return 1 }
 
 var literal = func() int {
@@ -262,6 +281,14 @@ test("calls through one local func literal target the enclosing function; parame
         by(from, name).map((call) => [call.target, call.localBinding]),
         [[null, null]],
         `${from} ${name}`,
+      );
+    // A `:=` that re-declares a name already in scope writes it: a closure
+    // that captured the binding, or a later call, never sees one literal.
+    for (const from of ["Redeclared", "RedeclaredVar"])
+      assert.deepEqual(
+        by(from, "f").map((call) => [call.target, call.localBinding]),
+        [[null, null]],
+        from,
       );
     // A binding of a named func type: a method may write it (`h.Reset()`
     // takes `&h`), so it is never claimed, with a value or written once.
@@ -400,6 +427,72 @@ test("a store whose Go records were made by module version 32 is re-parsed and e
       ).run(key, value);
     db.close();
     assert.ok(rewritten > 0);
+    resetGraphWork();
+    const again = new SqliteGraphStore(path);
+    await indexProject(root, registry, again);
+    again.close();
+    assert.equal(
+      graphWork.counts["parse.go.files"],
+      rewritten,
+      "every Go record is parsed again",
+    );
+    const cold = join(base, "cold.sqlite");
+    const fresh = new SqliteGraphStore(cold, projectId);
+    await indexProject(root, registry, fresh);
+    fresh.close();
+    assert.deepEqual(compareRows(storeRows(path), storeRows(cold)), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// A one-file edit rebuilds Go records written by the previous module
+// version. The store then equals a cold index, including a previously
+// stale link in a different file.
+test("a store written by the previous Go module version is rebuilt by a one-file edit elsewhere and equals a cold index", async () => {
+  const { base, root, write } = tree(source);
+  write("q/q.go", "package q\n\nfunc Q() int { return 1 }\n");
+  const path = join(base, "graph.sqlite");
+  try {
+    const registry = await discoverLanguages();
+    const first = new SqliteGraphStore(path);
+    await indexProject(root, registry, first);
+    const projectId = first.projectId;
+    first.close();
+    const db = new DatabaseSync(path);
+    const meta = db.prepare("SELECT key, value FROM graph_meta").all();
+    let rewritten = 0;
+    for (const row of db.prepare("SELECT path, body FROM graph_files").all()) {
+      const file = JSON.parse(row.body);
+      if (file.module !== "go") continue;
+      file.version = String(Number(file.version) - 1);
+      db.prepare("UPDATE graph_files SET body=? WHERE path=?").run(
+        JSON.stringify(file),
+        row.path,
+      );
+      rewritten++;
+    }
+    // One resolved call in p/p.go stored as the previous version might
+    // have: unresolved, with no target.
+    const stale = db
+      .prepare(
+        "SELECT id, body FROM graph_links WHERE file='p/p.go' AND target IS NOT NULL AND instr(body, '\"resolution\":\"resolved\"') > 0 LIMIT 1",
+      )
+      .get();
+    assert.ok(stale, "a resolved link to make stale");
+    db.prepare("UPDATE graph_links SET target=NULL, body=? WHERE id=?").run(
+      stale.body.replace(
+        '"resolution":"resolved"',
+        '"resolution":"unresolved"',
+      ),
+      stale.id,
+    );
+    for (const { key, value } of meta)
+      db.prepare(
+        "INSERT OR REPLACE INTO graph_meta (key, value) VALUES (?, ?)",
+      ).run(key, value);
+    db.close();
+    write("q/q.go", "package q\n\nfunc Q() int { return 2 }\n");
     resetGraphWork();
     const again = new SqliteGraphStore(path);
     await indexProject(root, registry, again);
