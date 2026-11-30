@@ -228,7 +228,12 @@ export function syntacticSurface(
 
 /** C-41 may read any use of an imported value, including a use in a body. */
 export function receiverSurface(path: string, text: string): string {
-  if (surfaceTesting.omit.has("receiver")) return "";
+  return surfaceTesting.omit.has("receiver")
+    ? ""
+    : wholeFileSurface(path, text);
+}
+
+export function wholeFileSurface(path: string, text: string): string {
   const source = ts.createSourceFile(
     path,
     text,
@@ -362,7 +367,13 @@ export const PROGRAM_READERS: Record<
       "every valid file's declarations and what they refer to, toward failed files",
     feeds: "invalid-code and taint reasons of every file",
     declines:
-      "a loading program reads a failed file that is not quiet, or the edited file uses the shared structural judgement",
+      "a loading program reads a nonquiet failure, reaches a taint limit, or reads a failed file and the edit changes syntax; also the edited file uses the shared structural judgement",
+  },
+  "taint-observation": {
+    where: "taint.ts walk diagnostics",
+    reads: "the program's captured files for size and failure counts",
+    feeds: "the taint walk's diagnostic log",
+    outside: "observation only; no graph decision reads the log",
   },
   "default-lib": {
     where: "judge.ts globalInterface",

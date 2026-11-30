@@ -3344,9 +3344,9 @@ largest files' links, explicitly; a file that trips a compiler assertion
 loses its own. **Rules out:** raising the heap inside the tool, splitting
 the no-config program by import components (it would narrow candidate sets
 that span loose scripts), and failing the whole module on one compiler
-exception. taint.ts's whole-program walk for a program with failed files has
-a fixed step budget (8,000,000: nodes visited, edges followed, causes stored
-or copied). A walk that reaches it is unknown, never empty: every link of
+exception. At C-13, taint.ts's walk for a program with failed files had a
+fixed step budget (8,000,000: nodes visited, edges followed, causes stored
+or copied). C-52 adds an allowance per dependency edge. A walk that reaches it is unknown, never empty: every link of
 that program that could have a target becomes `taint-budget-exhausted`, and
 later checkers of the session skip the walk. The seed walk reads aliases
 from the binder only, and cause sets are shared until they grow. **Rules
@@ -3550,7 +3550,9 @@ depend on what other files asked first, so it is not used when:
   edited file, and the edit changes its syntax or tokens, or both files
   use that program's shared receiver cache;
 - a loading program uses an assumed workspace entry (C-25, C-46);
-- a program it relies on asks for a failed file that a binding reads;
+- a loading program asks for a failed file that a binding reads, reaches
+  a taint limit, or asks for a quiet failed file and the edit changes
+  syntax or tokens (C-52);
 - any compiler limit, drop, rebuild, rename, tie mismatch or exception
   occurs.
 
@@ -3781,8 +3783,10 @@ inference (`typeof x`, `(typeof list)[number]`), a class member through a
 step the walk cannot follow (C-66), containers changed through a method,
 and an array changed in another file. A binding, element or member that
 may be written where the walk cannot account for it gives no definite
-target from the walk; an object whose every reference is known is written
-only through those references. Without
+target from the walk. Iterator callbacks can write through an original
+array they receive. A method that can be read or passed on can write
+through a different receiver. A whole module value can expose its
+exports, and assigning a callable member can expose its receiver. Without
 `strictNullChecks`, `??` and `||` take both sides; logical assignments
 are followed as their plain forms, and any other operator only to a
 primitive. A defaulted parameter is followed only when every reference to
@@ -3961,3 +3965,15 @@ answering each memoised lookup from a fresh depth budget (it changed 91
 stored links on the pins, 20 losing their candidates). **Unchanged:**
 without a session, and on every key miss, the pass runs as before. See
 [C-56](changes/C-56.md).
+
+### C-52 Contain failed-file analysis to the declarations it cannot read
+
+The failed-file walk has a base budget of 8,000,000 steps, increased by
+four per dependency edge once the edges are read. Each propagated cause
+set holds up to eight causes. A stack limit while reading a declaration
+marks its dependence unknown and withholds links that depend on it.
+A budget stop or a stack limit that prevents identifying the declaration
+withholds the program's potentially resolvable links. Links that bind
+failed files directly retain their named cause. A file result holding the
+indexer's analysis placeholder becomes a named transient failure, reported
+as an analysis error. [C-52](changes/C-52.md)

@@ -99,3 +99,30 @@ focused tests on the final code. The focused run covered C-38 re-index
 equality, readers and analysis paths, C-46 build output and entry
 conventions, and C-41 literal member calls. A five-test spot run also
 passed, including scoped crash recovery at all 13 write boundaries.
+
+## Integration with C-52 and C-65
+
+The merge uses preview `cf7a5eb8` and TypeScript module version 55. The
+receiver escape changes from main stay intact, including both C-41
+whole-program reader markers. The C-41 spread regression picks up main's
+formatting fix at `20523b4e`.
+
+C-52's placeholder check runs for both full and scoped analysis results.
+The scoped regression records a transient failure for the edited file,
+checks that the other stored result is intact, and re-indexes to recover.
+A loading program that asks for a quiet failed file can still use scoped
+analysis for a comment edit. Syntax edits take the full path because the
+taint walk charges for syntax even when it finds no failed-file bindings.
+A taint limit also forces the full path. A one-step budget fixture checks
+this when the limited link is in an untouched file and compares with a
+cold index under the same budget.
+
+The C-65 differential pass takes the detached parse cache from the base
+host before dropping the base session. Its memory tests check reuse of the
+parses and release of the base checker before neutral extraction.
+
+The pinned dev server passed the core build, repository format check and
+all 91 reader, re-index, analysis-path, placeholder and memory tests.
+An 11-test spot run also passed for TypeScript index ownership, scoped
+crash recovery at 13 write boundaries, the C-52 taint budget, declaration
+stack limit and cause cap, and the C-41 spread regression.

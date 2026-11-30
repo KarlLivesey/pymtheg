@@ -17,12 +17,14 @@ import {
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import ts from "typescript";
 import typescriptModule, {
+  statistics,
   typescriptModule as typescriptModuleFactory,
 } from "../dist/graph/languages/typescript/index.js";
 import {
   isNameRestorer,
   nameRestorer,
 } from "../dist/graph/languages/typescript/rename.js";
+import { projectModel } from "../dist/graph/languages/typescript/project.js";
 import { storedKeyNames } from "../dist/graph/languages/typescript/symbols.js";
 
 /** Marks every decoded stored file record so live ones can be counted. */
@@ -514,4 +516,107 @@ test("the stored name restorer copies the fresh names and accepts only strings",
       }),
     TypeError,
   );
+});
+
+test("the TypeScript differential host releases the base program while reusing its parses", () => {
+  class BaseProgram {}
+  const model = projectModel(
+    [
+      { path: "changed.ts", text: "export const changed = 1;" },
+      { path: "shared.ts", text: "export const shared = 1;" },
+    ],
+    [{ path: "tsconfig.json", text: '{"compilerOptions":{"noLib":true}}' }],
+  );
+  const [group] = model.groups;
+  const createProgram = (host) =>
+    ts.createProgram({ rootNames: group.roots, options: group.options, host });
+  // Leave both parses unbound to isolate the host wrapper from checker
+  // state TypeScript can store on shared nodes.
+  const createDifferentialHost = () => {
+    const base = model.host(group);
+    const realpath = base.realpath;
+    const program = createProgram(base);
+    assert.notEqual(base.realpath, realpath, "TypeScript wrapped the host");
+    Object.setPrototypeOf(program, BaseProgram.prototype);
+    const variant = model.host(group, {
+      sharedSources: model.parsedFiles(base),
+      texts: new Map([["changed.ts", "export const changed = 2;"]]),
+      failures: new Map(),
+    });
+    const differential = createProgram(variant);
+    assert.ok(program.getSourceFile("/shared.ts"));
+    assert.equal(
+      differential.getSourceFile("/shared.ts"),
+      program.getSourceFile("/shared.ts"),
+    );
+    assert.equal(
+      differential.getSourceFile("/changed.ts")?.text,
+      "export const changed = 2;",
+    );
+    return variant;
+  };
+  const differentialHost = createDifferentialHost();
+  assert.equal(
+    queryObjects(BaseProgram, { format: "count" }),
+    0,
+    "the differential host still retains the base program",
+  );
+  // Keep the differential host live through the collection.
+  assert.equal(differentialHost.realpath("/shared.ts"), "/shared.ts");
+});
+
+test("TypeScript indexing releases the base checker before neutral extraction", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-differential-memory-"));
+  const allocator = ts.objectAllocator;
+  const getTypeConstructor = allocator.getTypeConstructor;
+  class BaseType extends getTypeConstructor() {}
+  const start = statistics.neutralPrograms;
+  let baseTypes;
+  let typesDuringNeutral;
+  let store;
+  try {
+    // Let Node emit queryObjects' experimental warning before any checker
+    // exists. Its deferred warning would otherwise retain the calling stack.
+    assert.equal(queryObjects(BaseType, { format: "count" }), 0);
+    await writeFile(
+      join(root, "tsconfig.json"),
+      '{"compilerOptions":{"noLib":true},"files":["app.mjs"]}',
+    );
+    await writeFile(
+      join(root, "app.mjs"),
+      'export const value = require("absent"); export function own() {} own();',
+    );
+    // This fixture has no libraries, and its only source is replaced for
+    // the neutral pass. Mark only types allocated by the original checker.
+    allocator.getTypeConstructor = () =>
+      statistics.neutralPrograms === start ? BaseType : getTypeConstructor();
+    const module = typescriptModuleFactory({
+      checkerFault() {
+        if (statistics.neutralPrograms === start) {
+          baseTypes ??= queryObjects(BaseType, { format: "count" });
+        } else {
+          typesDuringNeutral ??= queryObjects(BaseType, { format: "count" });
+        }
+      },
+    });
+    store = new SqliteGraphStore(join(root, "graph.sqlite"), "differential");
+    const report = await indexProject(
+      root,
+      new LanguageRegistry([module]),
+      store,
+    );
+    assert.deepEqual(report.analysisErrors, []);
+    assert.deepEqual(report.failed, []);
+    assert.equal(statistics.neutralPrograms - start, 1);
+    assert.ok(baseTypes > 0, "the base checker supplied marked types");
+    assert.equal(
+      typesDuringNeutral,
+      0,
+      "the neutral pass still holds base types",
+    );
+  } finally {
+    allocator.getTypeConstructor = getTypeConstructor;
+    store?.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });
