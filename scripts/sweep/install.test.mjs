@@ -225,6 +225,29 @@ test("C-71 review: only the declared publish directory or dependency path counts
   }
 });
 
+test("C-71 review: a dangling own link falls through to a parent's declared link, as Node resolves", async () => {
+  // Drizzle's drizzle-kit: pnpm resolves `workspace:./drizzle-orm/dist`
+  // under drizzle-kit, so its own link dangles outside drizzle-orm; Node
+  // continues to the root's link, which the root declares with that path.
+  const root = await fixture({
+    "package.json": { devDependencies: { "drizzle-orm": "workspace:./drizzle-orm/dist" } },
+    "pnpm-workspace.yaml": "packages:\n  - drizzle-orm\n  - drizzle-kit\n",
+    "drizzle-orm/package.json": { name: "drizzle-orm" },
+    "drizzle-kit/package.json": { name: "drizzle-kit", devDependencies: { "drizzle-orm": "workspace:./drizzle-orm/dist" } },
+  });
+  try {
+    await link(root, "../drizzle-orm/dist", "drizzle-kit/node_modules/drizzle-orm");
+    assert.deepEqual(await missingPackages(root), [".: drizzle-orm", "drizzle-kit: drizzle-orm"]);
+    await link(root, "../drizzle-orm/dist", "node_modules/drizzle-orm");
+    assert.deepEqual(await missingPackages(root), []);
+    // Without the root's explicit path nothing declares that directory.
+    await writeFile(join(root, "package.json"), JSON.stringify({ devDependencies: { "drizzle-orm": "workspace:*" } }));
+    assert.deepEqual(await missingPackages(root), [".: drizzle-orm", "drizzle-kit: drizzle-orm"]);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
 test("C-71: a link: dependency counts only when its link reaches the declared loadable directory", async () => {
   const root = await fixture({
     "package.json": { devDependencies: { "eslint-plugin-internal": "link:eslint/eslint-plugin-internal" } },
