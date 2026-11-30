@@ -33,3 +33,25 @@ and an assigned expando method that returns its receiver. The previous
 build gave each of these a definite link to the original producer. The
 updated build withholds that target. The earlier corpus figures predate
 these receiver fixes.
+
+At `4210c696` the core build and all 34 literal-member tests passed.
+The class fixture covers a callable field, installation in a constructor
+and installation in a method. It also covers a shorthand callable
+property in an object literal. The old build selected `one.run` in all
+four cases. The updated build withholds those targets and preserves the
+definite call for a plain class without a receiver escape.
+
+At `fff1af4e` the core build and all 279 literal-member, resolution and
+installed TypeScript tests passed. The four added cases exercise an
+inherited method, an inherited callable field across two extends links,
+a spread that copies a method, and a constructor parameter property.
+Each had kept the original producer definite on the preceding build.
+The updated build withholds those targets and keeps the plain-class
+control definite.
+
+The spread reference check now uses the existing four-level containment
+bound and caches results at their entry depth. The core build and all
+35 literal-member tests passed. The new regression verifies that a
+short spread chain keeps its definite target and an over-bound chain
+withholds it in both lookup orders. On `dca7c17d` the over-bound chain
+still produced a definite target.

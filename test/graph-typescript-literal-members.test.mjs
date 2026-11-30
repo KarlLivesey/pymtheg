@@ -2194,3 +2194,70 @@ test("a method assigned to an expando can expose its receiver", async () => {
     "unresolved:receiver-unverified",
   );
 });
+
+test("callable fields and class receiver assignments can expose the instance", async () => {
+  const setup =
+    "export {};\nconst one = { run() {} }; const two = { run() {} };\n";
+  const snippets = [
+    "class S { h = one; leak = function (this: unknown) { return this; }; }\nconst s = new S();",
+    "class S { h = one; leak!: () => unknown; constructor() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();",
+    "class S { h = one; leak!: () => unknown; init() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();\ns.init();",
+    "function leak(this: unknown) { return this; }\nconst s = { h: one, leak };",
+    "class Base { leak() { return this; } }\nclass S extends Base { h = one; }\nconst s = new S();",
+    "class Base { leak = function (this: unknown) { return this; }; }\nclass Middle extends Base {}\nclass S extends Middle { h = one; }\nconst s = new S();",
+    "const mixin = { leak() { return this; } };\nconst s = { h: one, ...mixin };",
+    "class S { h = one; constructor(public leak: () => unknown) {} }\nconst s = new S(function (this: unknown) { return this; });",
+  ];
+  const actual = [];
+  for (const snippet of snippets) {
+    const links = await outcomes(
+      {
+        "src/use.ts":
+          setup +
+          snippet +
+          "\nconst loose: any = s.leak();\nloose.h = two;\ns.h.run();",
+      },
+      "src/use.ts",
+      true,
+    );
+    actual.push(links["s.h.run(); @s.h.run"]);
+  }
+  assert.deepEqual(
+    actual,
+    snippets.map(() => "unresolved:receiver-unverified"),
+  );
+  const clean = await outcomes(
+    {
+      "src/use.ts":
+        setup +
+        "class S { h = one; }\nconst s = new S();\ndeclare const loose: any;\nloose.h = two;\ns.h.run();",
+    },
+    "src/use.ts",
+    true,
+  );
+  assert.equal(clean["s.h.run(); @s.h.run"], "src/use.ts#one.run");
+});
+
+test("spread receiver containment is bounded independently of lookup order", async () => {
+  const header =
+    "export {};\nconst one = { run() {} }; const two = { run() {} };\ndeclare const loose: any; loose.h = two;\nconst o0 = { h: one };\n";
+  const chain = Array.from(
+    { length: 12 },
+    (_, index) => `const o${index + 1} = { ...o${index}, h: one };\n`,
+  ).join("");
+  for (const calls of [
+    "o2.h.run();\no12.h.run();",
+    "o12.h.run();\no2.h.run();",
+  ]) {
+    const links = await outcomes(
+      { "src/use.ts": header + chain + calls },
+      "src/use.ts",
+      true,
+    );
+    assert.equal(links["o2.h.run(); @o2.h.run"], "src/use.ts#one.run");
+    assert.equal(
+      links["o12.h.run(); @o12.h.run"],
+      "unresolved:receiver-unverified",
+    );
+  }
+});
