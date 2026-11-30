@@ -801,3 +801,18 @@ The complete clean-machine gate passed on main `8acd147e` with all nine scenario
 - **C-70, Go generated descriptor nesting.** Owns the Go extraction walk and Go module version, new extractor tests, and `docs/changes/C-70.md` and `evidence/c-70/`. Keep the existing controls on genuine nesting. Recover valid flat concatenations such as the generated protobuf descriptors on SeaweedFS. Check those files and their downstream links and preserve pre-existing definite targets.
 - **C-71, dependency preparation for the expanded TypeScript cohort.** Owns `scripts/sweep/install.mjs`, its new tests, and `docs/changes/C-71.md` and `evidence/c-71/`. Check the declared pins with installed-mode fallbacks. Start with Babel's Yarn catalogs and separate workspace-local package resolution from genuinely missing dependencies on Material UI, Drizzle and TanStack Query. Keep project lifecycle scripts and executable package-manager configuration disabled. Record install completeness before measuring the installed graphs.
 - **C-72, Rust checkouts with several Cargo roots.** Initial diagnosis owns `evidence/c-72/`. Embassy has no top-level Cargo manifest and the current toolchain route is unavailable. Establish which packages, feature sets, targets and inputs Cargo can verify on representative parts of this pin. Size a proof boundary for applying configuration-labelled answers from several independently verified roots before changing the resolver.
+- **C-73, Go cold indexing on the Distribution pin.** Owns `src/graph/languages/go/resolve.ts`, a new regression fixture if needed, and `docs/changes/C-73.md` and `evidence/c-73/`. Distribution reaches Go analysis on all 3,678 Go files and exhausts the default Node heap in the interface implementation pass. The live profile found more than four million entries in the selector memo. Reduce its retained work and verify the same link decisions, including vendor packages, under the default heap. Keep the pin and scoring rules fixed.
+- **C-74, independent TypeScript package installs in the sweep.** Owns the installed-mode wiring in `scripts/sweep/run.mjs`, the explicitly pinned install-root selection, a focused runner test, and `docs/changes/C-74.md` and `evidence/c-74/`. Ionic's root and its `core` package each have a tracked npm lock. Verify both with script-free installs and record their outcomes. Keep all corpus pins and link-scoring rules fixed.
+- **C-75, one selected nested Cargo package.** Owns the Rust toolchain command and route wiring, the setting and its checkpoint fingerprint, the focused tests, and `docs/changes/C-75.md` and `evidence/c-75/`. Start with one explicitly selected standalone host package in a rootless trusted checkout. Validate Cargo target ownership before joining SCIP to checkout coordinates. The scope and recorded configuration govern every accepted answer. Verify the two host controls in [C-72](../evidence/c-72/).
+
+**Baseline and C-68 merged ([PR 87](https://github.com/KarlLivesey/pymtheg/pull/87), `ee62a4f0`).**
+The 120-pin manifest and 240 baseline attempts are recorded. The pinned
+server passed 3,933 package tests and 38 sweep tests on the reviewed tree.
+Six exact-build Rust samples retained their compiler answers on the warm
+index. [Pinned cache replay](../evidence/c-68/pinned-replay.md)
+
+**C-70 merged ([PR 88](https://github.com/KarlLivesey/pymtheg/pull/88), `379ea73f`).**
+The merge tree passed 3,935 package tests and 38 sweep tests on the pinned
+server. SeaweedFS reached 95.30% source-only and 95.33% offline Go Level 2.
+The parser also reads both generated Unicode tables previously rejected on
+the Distribution pin. [SeaweedFS evidence](../evidence/c-70/)

@@ -4058,6 +4058,16 @@ expression steps (it lost golang/tools' cursor candidates). **Changes:**
 the Go module version is 34; stored links change on the Go pins as listed
 in the note, with no correct target lost. See [C-67](changes/C-67.md).
 
+### Flat Go string concatenations preserve extraction depth (C-70)
+
+The extractor walks a flat left-associative chain with string literal right
+operands iteratively. It visits operands in source order and applies the
+existing 500-level guard to nested expressions. Go module 36 refreshes
+stored parse results, including failures from the earlier walk. The
+SeaweedFS comparison preserves existing definite target identities and
+records the package host moves as recovered files become available.
+[C-70](changes/C-70.md)
+
 ### An index session keeps Go's implements decisions (C-56)
 
 **Decided (C-56):** Go's implements decisions (C-56b's value) are kept in

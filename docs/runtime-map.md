@@ -1841,6 +1841,11 @@ its own key for the resolver that ignores lossy packages. C-67 makes
 intra-run lookup reuse independent of whether the interface decision pass
 ran. [C-56](changes/C-56.md)
 
+Go module 36 walks flat string-concatenation chains in source order without
+spending extraction depth on their binary-tree representation. Nested operands
+keep the normal depth check. The new module version re-extracts earlier
+stored files. [C-70](changes/C-70.md)
+
 Module 30 recognizes captured Cargo directory source replacements as checkout
 dependencies, limits patch uncertainty to affected package edges, and protects
 explicit module imports with a proven namespace from opaque items in that same

@@ -325,6 +325,11 @@ toolchain route below. Claims `*.go`; context `go.mod` and
 `go.work`. One `package` symbol per directory and package clause, hosted in one
 file (its ID can change when files are added or removed).
 
+The extractor walks flat chains of string concatenations iteratively, including
+generated protobuf descriptors. Genuinely nested operands still use the
+500-level extraction limit. Go module 36 refreshes earlier parse records.
+[C-70](changes/C-70.md)
+
 - **Definite:** imports of packages in the importing file's module, a `go.work`
   module or a required module's local `replace` whose directory has a go.mod
   (also `=> ..` and `=> .`), when exactly one module provides the package and
