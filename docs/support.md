@@ -844,9 +844,13 @@ and never yields a version pin.
   referenced other than by direct calls. Logical assignments follow their
   plain forms; an accessor follows its getter. A binding, array element
   or member written where the walk cannot account for the write (an
-  in-place reorder, an alias, a parameter it is passed to, `any`, an open
+  in-place reorder, an iterator callback that can receive the array, a
+  borrowed method, an alias, a parameter it is passed to, `any`, an open
   spread, a reassigned parameter or loop variable written other than by
   plain assignment, `for await`) gives no definite target from the walk.
+  A whole namespace use or a resolved dynamic import or require can
+  expose a named export. An assigned callable member can expose its
+  receiver.
   Limits: narrowing to an intersection, `require` of a conditional
   `module.exports`, written types derived from inference, a class member
   through a step the walk cannot follow, and containers changed through a
@@ -1013,11 +1017,16 @@ and never yields a version pin.
   in one program. Both are failed files under the rule below. A
   `package.json` that starts with a UTF-8 byte-order mark is read. Finding
   which links depend on a program's failed files has a deterministic budget
-  of 8,000,000 steps. When it is reached, every link of that program that
-  could have a target is unresolved with `taint-budget-exhausted`, except
-  links that bind a failed file directly, which stay `invalid-code`; no pin
-  outside microsoft/TypeScript comes near it. The structural judgement of a receiver
-  that depends on a failed file is memoised per program and bounded
+  of 8,000,000 steps plus four per dependency edge after the edges are read
+  (C-52). A compiler stack limit while reading a declaration leaves its
+  dependence on failed files unknown. A dependent link is unresolved with
+  `taint-budget-exhausted` if its only cause is unknown. Propagated cause
+  sets keep up to eight causes. A direct failed-file binding stays
+  `invalid-code` with its failed files. If the walk cannot identify the
+  declaration or exhausts its budget, it withholds every link in the
+  program that could have a target, apart from those direct bindings.
+  The structural judgement of a receiver that depends on a failed file
+  is memoised per program and bounded
   (C-47). It allows at most 100 nested judgements over all its recursive
   paths, 200,000 steps per judgement and 8,000,000 per program. A stack
   overflow inside it counts as the bound, and an overflow anywhere in the
@@ -1028,7 +1037,10 @@ and never yields a version pin.
   every checkout file a program loads, imported files included; a file past
   it is left out of that program only (installed declarations have their
   own budget). Invalid extracted UTF-16 ranges use the same per-file
-  containment and report the file as unavailable.
+  containment and report the file as unavailable. If an analyse-only module
+  returns the analysis placeholder as a file result, the index reports a
+  named transient failure for that file and an analysis error for the module
+  ([C-52](changes/C-52.md)).
 - **Files whose analysis would not return (C-26):** a file where the
   compiler's flow analysis would follow a cycle of flow nodes without a
   limit fails, with the line and column, before any query reaches it. The
@@ -1181,7 +1193,10 @@ dependency change, a declaration file, `declare global` or `declare
 module`, a script, a file renamed for the compiler, a compiler limit, a
 failed file a binding reads, a file that reads object producers or uses
 the structural judge, an unfinished run or a missing completion record.
-An assumed workspace entry also requires the full analysis. If another
+An assumed workspace entry also requires the full analysis. In a program
+that asks for a quiet failed file, scoped reuse requires the edited
+file's syntax and tokens to match. A taint limit requires the full pass.
+If another
 file ran the receiver walk in a program that loads the edited file,
 reuse requires the same syntax tree and token text and a file that did
 not use the shared receiver walk cache.

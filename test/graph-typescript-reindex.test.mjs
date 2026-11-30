@@ -32,7 +32,7 @@ const cold = new LanguageRegistry([typescript]);
  * with `scoped` set asserts whether the module took the scoped path, and
  * with `reused` whether it reused every stored result without a program.
  */
-async function equalAfterEdits(files, steps, module) {
+async function equalAfterEdits(files, steps, module, coldRegistry = cold) {
   const base = mkdtempSync(join(tmpdir(), "c38-equality-"));
   const root = join(base, "tree");
   const write = (path, text) => {
@@ -64,7 +64,7 @@ async function equalAfterEdits(files, steps, module) {
       const coldPath = join(base, `cold-${n++}.sqlite`);
       const store = new SqliteGraphStore(coldPath, incremental.projectId);
       try {
-        await indexProject(root, cold, store);
+        await indexProject(root, coldRegistry, store);
       } finally {
         store.close();
       }
@@ -533,9 +533,8 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
 });
 
 // A failed file in the edited file's own program (vite's syntax-error
-// fixtures). Unreferenced and declaring no global name, it leaves the
-// failed-file walk empty: scoped. Imported by another file, or a script
-// whose global names other files may use: not scoped.
+// fixtures). A quiet failure permits a comment edit. A syntax edit can
+// change how much work the failed-file walk does, even for a quiet failure.
 for (const [name, broken, g, scoped] of [
   [
     "an unreferenced failed file in the edited file's program",
@@ -565,6 +564,7 @@ for (const [name, broken, g, scoped] of [
 ])
   test(`TypeScript re-index equals cold: ${name}`, async () => {
     const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
+    const body = f.replace("  return 0;", "  void 0;\n  return 0;");
     await equalAfterEdits(
       {
         "tsconfig.json": tsconfig(),
@@ -575,9 +575,12 @@ for (const [name, broken, g, scoped] of [
       [
         {
           name: "a body-only edit",
-          edit: {
-            "src/f.ts": f.replace("  return 0;", "  void 0;\n  return 0;"),
-          },
+          edit: { "src/f.ts": body },
+          scoped: false,
+        },
+        {
+          name: "a comment beside the failed file",
+          edit: { "src/f.ts": "// moved\n" + body },
           scoped,
         },
         {
@@ -596,6 +599,43 @@ for (const [name, broken, g, scoped] of [
       typescriptModule(),
     );
   });
+
+test("C-52 taint exhaustion in an untouched file prevents scoped re-indexing", async () => {
+  const f = "export function f() {}\n";
+  const limited = typescriptModule({ taintSteps: 1 });
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/f.ts": f,
+      "src/broken.ts": "export const = ;\n",
+      "src/use.ts": 'import { f } from "./f"; f();\n',
+    },
+    [
+      {
+        name: "a comment despite the taint limit in the other file",
+        edit: { "src/f.ts": "// moved\n" + f },
+        scoped: false,
+        check(store, report) {
+          const call = store
+            .analysisLinksAt("typescript", new Set(["src/use.ts"]))
+            .find((link) => link.kind === "calls" && link.targetName === "f");
+          assert.equal(call?.resolution, "unresolved");
+          assert.equal(call.data.reason, "taint-budget-exhausted");
+          assert.equal(call.data.cause, undefined);
+          assert.deepEqual(report.analysisPaths, [
+            {
+              module: "typescript",
+              path: "full",
+              declined: ["a loading program reached a taint limit"],
+            },
+          ]);
+        },
+      },
+    ],
+    limited,
+    new LanguageRegistry([limited]),
+  );
+});
 
 test("C-41 receiver reads: comments stay scoped and a body escape takes the full path", async () => {
   const other = [

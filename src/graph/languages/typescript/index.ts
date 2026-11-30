@@ -32,6 +32,7 @@ import {
   rekey,
   syntacticSurface,
   receiverSurface,
+  wholeFileSurface,
 } from "./scoped.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
 import {
@@ -168,6 +169,14 @@ const isCompilerAssertion = (error: unknown) =>
 /** Sessions whose taint walk reached its budget (see `markTaintExhausted`). */
 const exhaustedSessions = new WeakSet<object>();
 /**
+ * Records a session whose walk reached its budget. Its own frame reads the
+ * checker, so the caller, which rebuilds next, holds no reference to the
+ * old program while the new one is built (C-52).
+ */
+const noteExhausted = (session: { readonly checker: ts.TypeChecker }) => {
+  if (taintExhausted(session.checker)) exhaustedSessions.add(session);
+};
+/**
  * What a module instance is given besides its input. Only tests pass any:
  * a module made with none behaves exactly as the default export.
  */
@@ -185,7 +194,7 @@ export interface TypeScriptModuleOptions {
   /** Called before each file's syntax-phase check; may throw. */
   syntaxFault?: (path: string) => void;
   /**
-   * Test only (C-38): a scoped analysis skips both surface comparisons and
+   * Test only (C-38): a scoped analysis skips the ordinary and receiver surface comparisons and
    * keeps other files' stored results as they are, so the equality tests
    * can show that each comparison is needed.
    */
@@ -238,6 +247,8 @@ import {
   syntaxFailure,
   toVirtual,
 } from "./project.js";
+// C-52: the cause of a declaration the taint walk could not read.
+import { UNKNOWN_CAUSE } from "./taint.js";
 
 /**
  * TypeScript and JavaScript through the TypeScript compiler. Analyze-only: one
@@ -246,8 +257,7 @@ import {
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-// The candidate suffix keeps preview stores separate until the landing version is set.
-const MODULE_VERSION = `54+typescript-${ts.version}+c38-candidate`;
+const MODULE_VERSION = `55+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -291,6 +301,7 @@ interface Scope {
   path: string;
   /** The session of each project that owns the file (several when tied). */
   sessions: Map<ProjectGroup, Session>;
+  sameSyntax: () => boolean;
   broken: boolean;
 }
 
@@ -378,8 +389,18 @@ function openSession(
    */
   const warmed = new Set<string>();
   let lastProgram: ts.Program | undefined;
+  /** Programs this session has built. */
+  let built = 0;
   const compile = () => {
     statistics.programs++;
+    // Every program after the first gets a fresh host and parse cache. The
+    // checker merges script-global declarations (a corpus of thousands of
+    // scripts declaring `marker`) into symbols that live on in the cached
+    // source files, so on a program built over the same cache each merge
+    // appended them again: on microsoft/TypeScript, 14 rebuilds took one
+    // symbol to 34.5 million declarations and the index out of the default
+    // heap (C-52, docs/changes/C-52.md).
+    if (built++ > 0) replaceHost();
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({
       rootNames: roots(),
@@ -535,83 +556,95 @@ function openSession(
     }
     return high > 0 ? [list[high - 1]!.slice(1)] : [];
   };
+  /**
+   * One attempt at a usable program: the program, or undefined to try again
+   * (a file failed and is left out). Each attempt runs in its own call, so
+   * nothing of a discarded program stays in the frame that builds the next
+   * one (C-52: a heap snapshot near the limit held the previous program
+   * from the stack while the next was parsed).
+   */
+  const buildOnce = ():
+    | { program: ts.Program; checker: ts.TypeChecker }
+    | undefined => {
+    const compiled = attempt();
+    if ("message" in compiled) {
+      const limit = compiled.limit;
+      // The binder completes a file by setting classifiableNames; the
+      // file it was inside when the stack ran out (or the compiler
+      // threw) has locals but not that. Otherwise, reproduce file by file.
+      // program-reader: compiler-limits (scoped.ts PROGRAM_READERS)
+      const unfinished = (lastProgram?.getSourceFiles() ?? [])
+        .filter((source) => {
+          const state = source as ts.SourceFile & {
+            locals?: unknown;
+            classifiableNames?: unknown;
+          };
+          return !!state.locals && !state.classifiableNames;
+        })
+        .map((source) => fromVirtual(source.fileName))
+        .filter(
+          (path): path is string => path !== undefined && captured.has(path),
+        );
+      lastProgram = undefined;
+      const culprits = unfinished.length
+        ? unfinished
+        : limit
+          ? roots()
+              .map((root) => root.slice(1))
+              .filter((path) => {
+                try {
+                  // A fresh host per candidate: a fresh parse, a fresh bind.
+                  ts.createProgram({
+                    rootNames: [toVirtual(path)],
+                    options: { ...options, noResolve: true, noLib: true },
+                    host: makeHost(),
+                  }).getTypeChecker();
+                  return false;
+                } catch (inner) {
+                  if (!isStackLimit(inner)) throw inner;
+                  return true;
+                }
+              })
+          : firstThrowing();
+      // Not reproducible file by file: fail this config's files only.
+      if (!culprits.length)
+        culprits.push(...roots().map((root) => root.slice(1)));
+      for (const path of culprits)
+        if (limit)
+          failures.set(
+            path,
+            "The TypeScript binder exhausted its stack on this file",
+          );
+        else failCompiler(path, compiled.message);
+      replaceHost();
+      return undefined;
+    }
+    // A file failed by the syntax phase is absent from the next build.
+    if (validate?.(compiled.program, failCompiler)) return undefined;
+    // A file whose flow analysis would not return (flow.ts) fails before
+    // any checker query reaches it, and the program is built without it.
+    if (failNonReturning(compiled.program)) return undefined;
+    const failedWarm = warmProgram(compiled.program, compiled.checker);
+    if (failedWarm === undefined) return compiled;
+    // The compiler threw while checking this file: the checker is
+    // untrustworthy; the file fails and the program is built without it.
+    if (!failedWarm.limit) {
+      const blamed = failedWarm.blame;
+      failCompiler(
+        blamed !== undefined && captured.has(blamed) ? blamed : failedWarm.path,
+        failedWarm.message,
+      );
+      return undefined;
+    }
+    if (fullWarmup) warmSkip.add(failedWarm.path);
+    fullWarmup = true;
+    warmed.clear();
+    return undefined;
+  };
   const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
     for (;;) {
-      const compiled = attempt();
-      if ("message" in compiled) {
-        const limit = compiled.limit;
-        // The binder completes a file by setting classifiableNames; the
-        // file it was inside when the stack ran out (or the compiler
-        // threw) has locals but not that. Otherwise, reproduce file by file.
-        // program-reader: compiler-limits (scoped.ts PROGRAM_READERS)
-        const unfinished = (lastProgram?.getSourceFiles() ?? [])
-          .filter((source) => {
-            const state = source as ts.SourceFile & {
-              locals?: unknown;
-              classifiableNames?: unknown;
-            };
-            return !!state.locals && !state.classifiableNames;
-          })
-          .map((source) => fromVirtual(source.fileName))
-          .filter(
-            (path): path is string => path !== undefined && captured.has(path),
-          );
-        lastProgram = undefined;
-        const culprits = unfinished.length
-          ? unfinished
-          : limit
-            ? roots()
-                .map((root) => root.slice(1))
-                .filter((path) => {
-                  try {
-                    // A fresh host per candidate: a fresh parse, a fresh bind.
-                    ts.createProgram({
-                      rootNames: [toVirtual(path)],
-                      options: { ...options, noResolve: true, noLib: true },
-                      host: makeHost(),
-                    }).getTypeChecker();
-                    return false;
-                  } catch (inner) {
-                    if (!isStackLimit(inner)) throw inner;
-                    return true;
-                  }
-                })
-            : firstThrowing();
-        // Not reproducible file by file: fail this config's files only.
-        if (!culprits.length)
-          culprits.push(...roots().map((root) => root.slice(1)));
-        for (const path of culprits)
-          if (limit)
-            failures.set(
-              path,
-              "The TypeScript binder exhausted its stack on this file",
-            );
-          else failCompiler(path, compiled.message);
-        replaceHost();
-        continue;
-      }
-      // A file failed by the syntax phase is absent from the next build.
-      if (validate?.(compiled.program, failCompiler)) continue;
-      // A file whose flow analysis would not return (flow.ts) fails before
-      // any checker query reaches it, and the program is built without it.
-      if (failNonReturning(compiled.program)) continue;
-      const failedWarm = warmProgram(compiled.program, compiled.checker);
-      if (failedWarm === undefined) return compiled;
-      // The compiler threw while checking this file: the checker is
-      // untrustworthy; the file fails and the program is built without it.
-      if (!failedWarm.limit) {
-        const blamed = failedWarm.blame;
-        failCompiler(
-          blamed !== undefined && captured.has(blamed)
-            ? blamed
-            : failedWarm.path,
-          failedWarm.message,
-        );
-        continue;
-      }
-      if (fullWarmup) warmSkip.add(failedWarm.path);
-      fullWarmup = true;
-      warmed.clear();
+      const built = buildOnce();
+      if (built) return built;
     }
   };
   let current: ReturnType<typeof build> | undefined = build();
@@ -728,6 +761,42 @@ function withoutTaint(result: ParseResult): ParseResult {
       return { ...link, data };
     }),
   };
+}
+
+/**
+ * C-52: a link whose failed-file causes include a declaration the taint walk
+ * could not read (UNKNOWN_CAUSE, taint.ts) is unknown when that is its only
+ * cause: unresolved with `taint-budget-exhausted`, no target and no cause.
+ * With real failed files among its causes it stays `invalid-code` with
+ * those.
+ */
+function withoutUnknownCauses(result: ParseResult): ParseResult {
+  if (result.status === "failed") return result;
+  let changed = false;
+  const links = result.links.map((link) => {
+    const data = link.data as { [key: string]: Json } | undefined;
+    const cause = data?.cause as
+      | { file?: string; files?: string[]; via?: string }
+      | undefined;
+    if (!cause) return link;
+    const files = cause.files ?? (cause.file ? [cause.file] : []);
+    if (!files.includes(UNKNOWN_CAUSE)) return link;
+    changed = true;
+    const known = files.filter((file) => file !== UNKNOWN_CAUSE);
+    const next = { ...data };
+    if (!known.length) {
+      delete next.cause;
+      delete next.targets;
+      delete next.libraryFacts;
+      next.reason = "taint-budget-exhausted";
+    } else
+      next.cause = {
+        ...(known.length === 1 ? { file: known[0]! } : { files: known }),
+        ...(cause.via ? { via: cause.via } : {}),
+      };
+    return { ...link, data: next };
+  });
+  return changed ? { ...result, links } : result;
 }
 
 /** Flags the links that rest on the bundler assumption. */
@@ -1250,11 +1319,10 @@ export function typescriptModule(
       /**
        * A failed file (its own syntax errors) that declares no global name
        * and that stored links name only as the specifier of an import with
-       * no bindings (`import "./fixture"`): no declaration binds it, so a
-       * program that asks for it has an empty failed-file walk (taint.ts),
-       * before and after an edit that keeps the edited file's imports. Any
-       * other failed file in a program a scoped analysis relies on: no
-       * scoped analysis.
+       * no bindings (`import "./fixture"`). No declaration binds the failed
+       * file, but the walk still charges for the program's syntax (C-52).
+       * Scoped reuse also requires unchanged syntax and no taint limit.
+       * Other failures in a loading program require the full analysis.
        */
       const quietFailures = new Map<string, boolean>();
       let storedResults: { item: GraphFile; links: string }[] | undefined;
@@ -1316,6 +1384,7 @@ export function typescriptModule(
                 candidate.previous,
                 candidate.retried,
                 candidate.sharedReceiverPrograms,
+                candidate.sameSyntax,
               );
           if (scoped) {
             note(candidate.retriedOnly ? "reused" : "scoped");
@@ -1348,6 +1417,22 @@ export function typescriptModule(
               "compiler-limit",
           )
         );
+      }
+      function taintLimited(result: ParseResult): boolean {
+        return result.links.some((link) => {
+          const data = link.data as
+            | {
+                reason?: unknown;
+                byProject?: Record<string, { reason?: unknown }>;
+              }
+            | undefined;
+          return (
+            data?.reason === "taint-budget-exhausted" ||
+            Object.values(data?.byProject ?? {}).some(
+              (variant) => variant.reason === "taint-budget-exhausted",
+            )
+          );
+        });
       }
       /** The owning programs whose extraction walked a receiver in this file. */
       function receiverWalkProjects(result: ParseResult): string[] {
@@ -1383,6 +1468,7 @@ export function typescriptModule(
             /** Nothing but retried failures changed: see `retriedOnly`. */
             retriedOnly?: true;
             sharedReceiverPrograms?: ReadonlySet<string>;
+            sameSyntax?: () => boolean;
           }
         | undefined {
         const previousFiles = context.previousFiles;
@@ -1458,24 +1544,33 @@ export function typescriptModule(
           )
         )
           return declined("a stored result it cannot stand on");
-        // A program that asked for a failed file has a failed-file walk
-        // (taint), which can read the edited file's bodies.
         const loaders = new Set(
           (previous.result.data as { loadedBy: string[] }).loadedBy,
         );
-        if (
-          files.some(
-            (file) =>
-              file.result.status === "failed" &&
-              (
-                (file.result.data as { loadedBy?: string[] } | undefined)
-                  ?.loadedBy ?? []
-              ).some((name) => loaders.has(name)) &&
-              !quiet(file.path),
-          )
-        )
+        const inLoadingProgram = (file: GraphFile): boolean =>
+          (
+            (file.result.data as { loadedBy?: string[] } | undefined)
+              ?.loadedBy ?? []
+          ).some((name) => loaders.has(name));
+        const failedInPrograms = files.filter(
+          (file) => file.result.status === "failed" && inLoadingProgram(file),
+        );
+        if (failedInPrograms.some((file) => !quiet(file.path)))
           return declined("a loading program reads a failed file");
+        if (
+          taintLimited(previous.result) ||
+          (failedInPrograms.length > 0 &&
+            files.some(
+              (file) => inLoadingProgram(file) && taintLimited(file.result),
+            ))
+        )
+          return declined("a loading program reached a taint limit");
         const current = files.find((file) => file.path === path)!;
+        let equalSyntax: boolean | undefined;
+        const sameSyntax = () =>
+          (equalSyntax ??=
+            wholeFileSurface(path, previous.text) ===
+            wholeFileSurface(path, current.text));
         const before = syntacticSurface(path, previous.text);
         if (
           !hooks.trustSurface &&
@@ -1483,6 +1578,10 @@ export function typescriptModule(
             before !== syntacticSurface(path, current.text))
         )
           return declined("syntactic surface");
+        // C-52's walk charges syntax even for a quiet failure. A body edit
+        // could exhaust a walk that an unedited file previously depended on.
+        if (failedInPrograms.length && !sameSyntax())
+          return declined("failed-file walk input");
         // C-41 walks references in other files, even in statements the
         // syntactic surface omits. Only programs with another file doing
         // such a walk need the full token comparison.
@@ -1508,7 +1607,7 @@ export function typescriptModule(
           )
             return declined("shared receiver walks");
         }
-        return { path, previous, retried, sharedReceiverPrograms };
+        return { path, previous, retried, sharedReceiverPrograms, sameSyntax };
       }
       /**
        * Nothing changed but failed files the core retries on every index
@@ -1545,6 +1644,7 @@ export function typescriptModule(
         previous: GraphFile,
         retried: readonly GraphFile[],
         sharedReceiverPrograms?: ReadonlySet<string>,
+        sameSyntax = () => false,
       ): ScopedAnalysis | undefined {
         const model = buildModel();
         if (model.omitted.size || model.failures.has(path))
@@ -1585,7 +1685,12 @@ export function typescriptModule(
           loaders.some((group) => !group)
         )
           return declined("loading programs unknown");
-        const scope: Scope = { path, sessions: new Map(), broken: false };
+        const scope: Scope = {
+          path,
+          sessions: new Map(),
+          broken: false,
+          sameSyntax,
+        };
         // Failures the programs below find (a syntax error, a compiler
         // exception) other than a quiet failed file: then no scoped result.
         const failuresBefore = new Set(model.parseFailures.keys());
@@ -1614,6 +1719,8 @@ export function typescriptModule(
           )
         )
           return declined("shared receiver walks");
+        if (taintLimited(item.result))
+          return declined("edited file reached a taint limit");
         const virtual = toVirtual(path);
         for (const group of hooks.trustSurface
           ? []
@@ -1632,12 +1739,11 @@ export function typescriptModule(
               : {}),
           });
           const source = now.getSourceFile(virtual);
-          // A program that asks for a failed file other than a quiet one has
-          // a failed-file walk (taint), which can read the edited file's
-          // bodies: no scoped analysis.
+          const requested = model.requested(host);
           if (
             !source ||
-            [...model.requested(host)].some((asked) => !quiet(asked))
+            [...requested].some((asked) => !quiet(asked)) ||
+            (requested.size > 0 && !sameSyntax())
           )
             return declined("a loading program");
           if (
@@ -1813,20 +1919,21 @@ export function typescriptModule(
               ),
             );
         };
-        for (const group of model.groups) {
-          if (!group.roots.length) continue;
-          if (scope && !group.roots.includes(toVirtual(scope.path))) continue;
+        // Keep a finished group's program out of the next group's frame (C-52).
+        const analyzeGroup = (group: ProjectGroup): void => {
+          if (!group.roots.length) return;
+          if (scope && !group.roots.includes(toVirtual(scope.path))) return;
           const roots = () =>
             group.roots.filter(
               (root) => !model.parseFailures.has(root.slice(1)),
             );
           const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
-          let latestHost: ts.CompilerHost | undefined;
+          let latestRequested: ReadonlySet<string> | undefined;
           /** Compiler failures of other projects that this program loads. */
           const inherited = () => {
-            if (!latestHost) return 0;
+            if (!latestRequested) return 0;
             let count = 0;
-            for (const path of model.requested(latestHost))
+            for (const path of latestRequested)
               if (
                 !ownRoots.has(path) &&
                 model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
@@ -1837,7 +1944,11 @@ export function typescriptModule(
           let normal: Session | undefined = openSession(
             roots,
             group.options,
-            () => (latestHost = model.host(group)),
+            () => {
+              const host = model.host(group);
+              latestRequested = model.requested(host);
+              return host;
+            },
             model.parseFailures,
             captured,
             group.references,
@@ -1878,7 +1989,7 @@ export function typescriptModule(
                   "Installed declarations exceed the TypeScript program's input budget",
                 ),
               );
-            continue;
+            return;
           }
           // program-reader: module-resolution (scoped.ts PROGRAM_READERS)
           const provenance = new WeakMap<
@@ -2138,7 +2249,7 @@ export function typescriptModule(
                 exhaustedSessions.add(session);
                 return { result: withoutTaint(result) };
               }
-              return { result };
+              return { result: withoutUnknownCauses(result) };
             } catch (error) {
               if (error instanceof CheckerLimit) return { limit: error.key };
               if (isCompilerAssertion(error))
@@ -2170,8 +2281,7 @@ export function typescriptModule(
               );
               if ("result" in outcome) return outcome.result;
               // A rebuild below inherits a walk that reached its budget.
-              if (taintExhausted(session.checker))
-                exhaustedSessions.add(session);
+              noteExhausted(session);
               if ("limit" in outcome) {
                 if (
                   attempt < MAX_LIMIT_RETRIES &&
@@ -2209,7 +2319,7 @@ export function typescriptModule(
           // Failed files this program would include (roots, or imported): any of
           // them might have declared something that changes a link.
           const unseen = new Set([
-            ...model.requested(normal.host),
+            ...(latestRequested ?? []),
             ...group.roots
               .map((root) => root.slice(1))
               .filter((path) => model.parseFailures.has(path)),
@@ -2315,11 +2425,16 @@ export function typescriptModule(
                 ),
             ),
           );
-          askedBy.set(group, new Set(model.requested(normal.host)));
-          // The differential pass shares the original parse cache. Its lookups
-          // do not need the original program or checker.
-          const baseHost = normal.host;
-          const projectedEntries = model.unbuiltEntries(baseHost);
+          askedBy.set(group, unseen);
+          // Share the parse cache directly. Read the host in a short-lived
+          // frame, since TypeScript's realpath wrapper holds its program.
+          const { sharedSources, projectedEntries } = (() => {
+            const host = normal!.host;
+            return {
+              sharedSources: model.parsedFiles(host),
+              projectedEntries: model.unbuiltEntries(host),
+            };
+          })();
           const workspaceAssumed =
             projectedEntries &&
             [...projectedEntries.values()].some((entry) => entry.assumed);
@@ -2331,11 +2446,13 @@ export function typescriptModule(
               normal.drops ||
               normal.rebuilds ||
               [...unseen].some((asked) => !quiet(asked)) ||
+              (unseen.size > 0 && !scope.sameSyntax()) ||
+              exhaustedSessions.has(normal) ||
               assumedTexts.size ||
               workspaceAssumed
             ) {
               scope.broken = true;
-              return results;
+              return;
             }
           }
           // Only files that can see an assumed entry differ without it: those
@@ -2362,7 +2479,7 @@ export function typescriptModule(
               () =>
                 model.host(group, {
                   texts,
-                  base: baseHost,
+                  sharedSources,
                   failures,
                   plainWorkspaceEntries,
                 }),
@@ -2472,7 +2589,8 @@ export function typescriptModule(
               };
             deliver(path, final);
           }
-        }
+        };
+        for (const group of model.groups) analyzeGroup(group);
         for (const [path, variants] of tiedResults)
           results.push({
             path,

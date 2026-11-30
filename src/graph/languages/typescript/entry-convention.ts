@@ -355,13 +355,14 @@ function readBundlerConfig(
     ): boolean => {
       if (depth > 8) return false;
       const value = skipOuter(expression);
-      if (
-        ts.isObjectLiteralExpression(value) ||
-        ts.isArrayLiteralExpression(value)
-      ) {
+      if (ts.isObjectLiteralExpression(value)) {
         if (bindings !== topLevel) callbackData.set(value, bindings);
         return true;
       }
+      if (ts.isArrayLiteralExpression(value))
+        return value.elements.every((item) =>
+          literal(item, depth + 1, bindings),
+        );
       if (ts.isCallExpression(value))
         return (
           value.arguments.length > 0 &&

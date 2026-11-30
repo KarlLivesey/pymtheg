@@ -76,7 +76,7 @@ const TOOLCHAIN_SOURCES = [
 const SCENARIOS = [
   { id: "a-node-only", image: BASE, proves: "Node only: install from the tarball with npx, then init, doctor, check/verify/simulate, a broken design, graph (TypeScript, Go and Rust source-only), requirement links, MCP over stdio and Studio over HTTP; no backend or toolchain process and no Java/Quint/TLC wording." },
   { id: "b-node-git", image: BASE, setup: "git", proves: "Same as (a) in a git repository (git installed with apt before the install step), plus exactly what init does to git state." },
-  { id: "c-node-go-rust", image: BASE, setup: "toolchains", proves: "Same as (a) with Go and Rust toolchains (copied from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; with graph.toolchain.go on, `go` runs and links are upgraded." },
+  { id: "c-node-go-rust", image: BASE, setup: "toolchains", proves: "Same as (a) with Go and Rust toolchains (copied from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; on a separately trusted Go checkout, `go` runs and upgrades links until the route is turned off." },
   { id: "d-global", image: BASE, proves: "npm install --global of the tarball: the binary resolves grammars, web assets and helpers from the installed location." },
   { id: "d-local", image: BASE, proves: "npm install of the tarball as a dependency of another package, then npx pymtheg." },
   { id: "e-node-24.0.0", image: "node:24.0.0-bookworm-slim", proves: "Lowest Node release engines \">=24\" allows: install, doctor and the core commands." },
