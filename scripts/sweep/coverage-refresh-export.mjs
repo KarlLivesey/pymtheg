@@ -134,7 +134,8 @@ function scan(attempt, repo, audit) {
 }
 
 function publicRun(repo) {
-  const { id, language, commit, outcome, wallSeconds, peakRssKiB, cold, warm, install, toolchain, failure, index } = repo;
+  const { id, language, commit, outcome, wallSeconds, peakRssKiB, cold, warm, install, toolchain, failure, index,
+    documentationPreview, warmToolchainState } = repo;
   const failedFiles = index?.failedFileCount;
   const failedModules = index && Object.fromEntries(modules.map((module) => [module,
     index.failures.filter(({ language }) => language === module).reduce((sum, { count }) => sum + count, 0)]));
@@ -158,6 +159,8 @@ function publicRun(repo) {
     /unexpected argument '(--[a-z-]+)' found/.exec(line)?.[1]).find(Boolean);
   const publicInstall = rejectedOption && !install?.reason ? { ...install, reason: `rejected ${rejectedOption}` } : install;
   return { id, language, commit, outcome, wallSeconds, peakRssKiB, cold, warm, failedFiles, failedModules, indexErrors,
+    ...(documentationPreview && { documentationPreview }),
+    ...(warmToolchainState && { warmToolchainState }),
     install: publicInstall, ...(invalidUtf16Files && { invalidUtf16Files }),
     ...(compilerAssertion && { compilerAssertion: "Debug Failure. False expression." }),
     ...(toolchain && { toolchain: publicToolchain }), ...(failureDetails && { failure: failureDetails }) };

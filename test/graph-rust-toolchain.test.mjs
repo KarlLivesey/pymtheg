@@ -173,6 +173,11 @@ if (a[0] === "tree") {
 if (a[0] === "metadata") {
   fs.writeFileSync(path.join(__dirname, "cargo-args.json"), JSON.stringify(a));
   if (!b.metadata) { console.error("error: failed to get \`dep\` as a dependency (offline)"); process.exit(101); }
+  if (b.extractedManifest) {
+    const file = b.extractedManifest.replaceAll("@ROOT@", process.cwd());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '[package]\\nname = "dependency"\\nversion = "0.1.0"\\n');
+  }
   console.log(JSON.stringify(b.metadata).replaceAll("@ROOT@", process.cwd()));
   process.exit(0);
 }
@@ -3222,6 +3227,55 @@ test("C-43 source-first: changed inputs publish current source rows, and only an
     );
   });
 });
+
+const extractedManifest =
+  "@ROOT@/../cargo-home/registry/src/test/dependency-0.1.0/Cargo.toml";
+for (const [name, behaviour, setup] of [
+  [
+    "workspace root membership",
+    {},
+    (project) =>
+      writeFileSync(
+        join(project, "Cargo.toml"),
+        GATES["Cargo.toml"] + '\n[workspace]\nmembers = ["."]\n',
+      ),
+  ],
+  [
+    "registry extraction",
+    {
+      extractedManifest,
+      metadata: metadata({
+        packages: [
+          {
+            id: "dependency 0.1.0",
+            name: "dependency",
+            version: "0.1.0",
+            manifest_path: extractedManifest,
+            targets: [],
+          },
+        ],
+      }),
+    },
+    undefined,
+  ],
+]) {
+  test(`Rust ${name} preserves trusted answers on an unchanged index`, async () => {
+    await scratch(async (root) => {
+      await withTrustedTools(root, behaviour, setup, async (project, tools) => {
+        const request = { command: "index", root: project };
+        const first = await executeGraph(request);
+        assert.equal(first.toolchain.rust.state, "used");
+        assert.ok(first.toolchain.rust.upgradedLinks > 0);
+        const processes = readFileSync(tools.processCalls, "utf8");
+        const second = await executeGraph(request);
+        assert.equal(second.toolchain.rust.state, "used");
+        assert.equal(second.toolchain.rust.cached, true);
+        assert.deepEqual(second.counts, first.counts);
+        assert.equal(readFileSync(tools.processCalls, "utf8"), processes);
+      });
+    });
+  });
+}
 
 test("C-43 source-first: cancelling an edit before resolution preserves the pending refresh", async () => {
   await scratch(async (root) => {

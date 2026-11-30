@@ -48,7 +48,7 @@ const commands = [
   ],
   [
     "mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]",
-    "Let coding agents check designs and read architecture.",
+    `Let coding agents check designs and read architecture. Run ${identity.cli} mcp from the project directory. Pass a directory to start from elsewhere.`,
   ],
   [
     "import-architecture SOURCE --into PROJECT [--name LABEL] [--source-id ID|--new-source] [--source-name LABEL] [--resolutions FILE.json] [--preview] [--format text|json] [--allow-broken-links]",
@@ -66,7 +66,7 @@ const commands = [
 export const commandNames = commands.map(([syntax]) => syntax.split(" ")[0]!);
 export function help() {
   return (
-    `${identity.cli}\nStart here: ${identity.cli} init .\nThen: ${identity.cli} doctor; ${identity.cli} studio .; ${identity.cli} mcp .\n\n` +
+    `${identity.cli}\nStart here: ${identity.cli} init .\nThen: ${identity.cli} doctor; ${identity.cli} studio .; ${identity.cli} mcp\n\n` +
     commands
       .map(([syntax, purpose]) => `${identity.cli} ${syntax}\n  ${purpose}`)
       .join("\n\n") +
