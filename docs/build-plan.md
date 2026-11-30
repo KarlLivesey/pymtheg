@@ -818,3 +818,9 @@ The merge tree passed 3,935 package tests and 38 sweep tests on the pinned
 server. SeaweedFS reached 95.30% source-only and 95.33% offline Go Level 2.
 The parser also reads both generated Unicode tables previously rejected on
 the Distribution pin. [SeaweedFS evidence](../evidence/c-70/)
+
+**C-70 and C-73 combined replay.** Distribution finished source-only and
+offline cold and warm runs at the default heap, with zero failed files.
+The paired calculation across all 40 Go pins is 90.73% source-only and
+91.73% with offline Go. It substitutes the two replays into the frozen
+baseline. [Integration evidence](../evidence/c-73/integration.md)
