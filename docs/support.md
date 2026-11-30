@@ -1029,29 +1029,41 @@ and never yields a version pin.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
   False expression.") fails alone, with the compiler's message as the reason,
-  and its program is rebuilt without it; after 100 such files a program's
-  remaining files fail with that reason. A project (a config's files, or the
+  and its program is rebuilt without it. Rebuilds within the session use
+  fresh hosts and parsed project files to avoid accumulating merged script
+  declarations. After 100 such files a program's remaining files fail with
+  that reason. A project (a config's files, or the
   files no config includes) with more than 50,000,000 characters of source
   leaves out its largest files, failed with the reason, until the rest fits
   in one program. Both are failed files under the rule below. A
   `package.json` that starts with a UTF-8 byte-order mark is read. Finding
   which links depend on a program's failed files has a deterministic budget
-  of 8,000,000 steps. When it is reached, every link of that program that
-  could have a target is unresolved with `taint-budget-exhausted`, except
-  links that bind a failed file directly, which stay `invalid-code`; no pin
-  outside microsoft/TypeScript comes near it. The structural judgement of a receiver
-  that depends on a failed file is memoised per program and bounded
-  (C-47). It allows at most 100 nested judgements over all its recursive
-  paths, 200,000 steps per judgement and 8,000,000 per program. A stack
-  overflow inside it counts as the bound, and an overflow anywhere in the
-  failed-file checks is unknown, never an answer. A link whose judgement or
-  dependence a bound left unknown is `invalid-code`, with the failed files
-  as its cause and the reason `judge-budget-exhausted`. It is never treated
-  as clean. The program budget counts
+  of 8,000,000 steps plus four per dependency edge after the edges are read
+  (C-52). A compiler stack limit while reading a declaration leaves its
+  dependence on failed files unknown. A dependent link is unresolved with
+  `taint-budget-exhausted` if its only cause is unknown. Propagated cause
+  sets keep up to eight causes. A direct failed-file binding stays
+  `invalid-code` with a named failed-file cause. If the walk cannot identify the
+  declaration or exhausts its budget, it withholds every link in the
+  program that could have a target, apart from those direct bindings.
+  The value and type dependence graphs share a separate budget of 200,000
+  steps per query and 8,000,000 per program (C-52). A stopped graph leaves
+  dependence unknown. The structural judgement can still decide a
+  receiver whose dependence is unknown. It is memoised and has its own
+  limits of 100 nested judgements, 200,000 steps per judgement and
+  8,000,000 per program (C-47). A stack overflow counts as a bound. When a
+  graph or judgement bound prevents an answer, the link is `invalid-code`
+  with `judge-budget-exhausted` in the explanation. Known dependence keeps
+  its causal paths. Unknown dependence shows up to eight sorted example
+  paths from the project's failed files.
+  The program's source budget counts
   every checkout file a program loads, imported files included; a file past
   it is left out of that program only (installed declarations have their
   own budget). Invalid extracted UTF-16 ranges use the same per-file
-  containment and report the file as unavailable.
+  containment and report the file as unavailable. If an analyse-only module
+  returns the analysis placeholder as a file result, the index reports a
+  named transient failure for that file and an analysis error for the module
+  ([C-52](changes/C-52.md)).
 - **Files whose analysis would not return (C-26):** a file where the
   compiler's flow analysis would follow a cycle of flow nodes without a
   limit fails, with the line and column, before any query reaches it. The

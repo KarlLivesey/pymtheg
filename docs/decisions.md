@@ -3446,9 +3446,9 @@ largest files' links, explicitly; a file that trips a compiler assertion
 loses its own. **Rules out:** raising the heap inside the tool, splitting
 the no-config program by import components (it would narrow candidate sets
 that span loose scripts), and failing the whole module on one compiler
-exception. taint.ts's whole-program walk for a program with failed files has
-a fixed step budget (8,000,000: nodes visited, edges followed, causes stored
-or copied). A walk that reaches it is unknown, never empty: every link of
+exception. At C-13, taint.ts's walk for a program with failed files had a
+fixed step budget (8,000,000: nodes visited, edges followed, causes stored
+or copied). C-52 adds an allowance per dependency edge. A walk that reaches it is unknown, never empty: every link of
 that program that could have a target becomes `taint-budget-exhausted`, and
 later checkers of the session skip the walk. The seed walk reads aliases
 from the binder only, and cause sets are shared until they grow. **Rules
@@ -4027,3 +4027,32 @@ answering each memoised lookup from a fresh depth budget (it changed 91
 stored links on the pins, 20 losing their candidates). **Unchanged:**
 without a session, and on every key miss, the pass runs as before. See
 [C-56](changes/C-56.md).
+
+### C-52 Contain failed-file analysis to the declarations it cannot read
+
+Rebuilds within a TypeScript analysis session use fresh hosts and parsed
+project files. Reusing a parsed file after checker binding can accumulate
+script-global declarations across rebuilds. The retry helper carries the
+exception kind and message, and each project group's analysis runs in
+its own call.
+
+The failed-file walk has a base budget of 8,000,000 steps, increased by
+four per dependency edge once the edges are read. Each propagated cause
+set holds up to eight causes. A stack limit while reading a declaration
+marks its dependence unknown and withholds links that depend on it.
+A budget stop or a stack limit that prevents identifying the declaration
+withholds the program's potentially resolvable links. Links that bind
+failed files directly retain their named cause. A file result holding the
+indexer's analysis placeholder becomes a named transient failure, reported
+as an analysis error.
+
+The value and type dependence graphs share a separate budget of 200,000
+steps per query and 8,000,000 per program. The budget counts work on
+interrupted queries. Only completed propagation is cached. Graph work
+uses no steps from C-47's structural judgement budget, so a stopped
+receiver gate can still use the judgement. If a bound prevents an
+answer, the link reports `judge-budget-exhausted`. An unknown dependence
+carries up to eight sorted example paths from the project's failed files.
+The project shares the sample across file extractions and updates it after
+a drop. Known dependence still carries its causal paths.
+[C-52](changes/C-52.md)
