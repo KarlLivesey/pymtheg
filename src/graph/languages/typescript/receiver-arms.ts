@@ -1207,8 +1207,21 @@ export function receiverArms(
     if (known !== undefined) return known ?? undefined;
     referenceCache.set(node, null);
     const found = depth > 4 ? undefined : computeReferences(node, depth);
-    // `this` in the literal's own methods is the object too.
+    // `this` in the literal's own methods is the object too. A callable
+    // installed through a value can expose the object outside those bodies.
     if (found && ts.isObjectLiteralExpression(node)) {
+      if (
+        node.properties.some((property) => {
+          if (ts.isShorthandPropertyAssignment(property))
+            return callableValueMayExposeReceiver(property.name);
+          return (
+            ts.isPropertyAssignment(property) &&
+            !ts.isFunctionExpression(property.initializer) &&
+            callableValueMayExposeReceiver(property.initializer)
+          );
+        })
+      )
+        return undefined;
       const visit = (child: ts.Node): void => {
         if (
           child.kind === ts.SyntaxKind.ThisKeyword &&
@@ -1255,7 +1268,11 @@ export function receiverArms(
       ].includes(assignment.operatorToken.kind)
     )
       return false;
-    const value = skipParentheses(assignment.right);
+    return callableValueMayExposeReceiver(assignment.right);
+  }
+
+  function callableValueMayExposeReceiver(expression: ts.Expression): boolean {
+    const value = skipParentheses(expression);
     if (ts.isArrowFunction(value)) return false;
     const type = checker.getTypeAtLocation(value);
     return (
@@ -1564,6 +1581,16 @@ export function receiverArms(
     depth: number,
   ): Set<ts.Node> | undefined {
     if (!ts.isClassDeclaration(cls) || !cls.name) return undefined;
+    if (
+      cls.members.some(
+        (member) =>
+          ts.isPropertyDeclaration(member) &&
+          !(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) &&
+          member.initializer &&
+          callableValueMayExposeReceiver(member.initializer),
+      )
+    )
+      return undefined;
     const uses = nameReferences(cls);
     if (!uses) return undefined;
     const found = new Set<ts.Node>();
@@ -1615,7 +1642,8 @@ export function receiverArms(
         child.kind === ts.SyntaxKind.ThisKeyword &&
         thisOwner(child) === cls
       ) {
-        if (!memberUse(child)) escapes = true;
+        if (!memberUse(child) || assignedMethodMayExposeReceiver(child))
+          escapes = true;
         else found.add(child);
       }
       ts.forEachChild(child, visit);
