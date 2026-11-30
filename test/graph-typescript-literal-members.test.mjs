@@ -2066,3 +2066,29 @@ test("review 4: the escape check, rule by rule", async () => {
   }
   assert.deepEqual(got, want);
 });
+
+test("array callbacks and borrowed methods can write a receiver", async () => {
+  const header = "const one = { run() {} };\nconst two = { run() {} };\n";
+  const cases = [
+    "const list = [one];\nlist.forEach((_value, _index, array) => { array[0] = two; });\nlist[0]!.run();",
+    "const list = [one];\nlist.reduce((value, _item, _index, array) => { array[0] = two; return value; }, one);\nlist[0]!.run();",
+    "const state = { item: one };\nconst writer = { replace(this: any) { this.item = two; } };\nwriter.replace.call(state);\nstate.item.run();",
+    "const writer = { item: one, replace() { this.item = two; } };\nconst state = { item: one, replace: writer.replace };\nstate.replace();\nstate.item.run();",
+  ];
+  const actual = [];
+  for (const body of cases) {
+    const links = await outcomes(
+      { "src/use.ts": header + body },
+      "src/use.ts",
+      true,
+    );
+    const outcome = Object.entries(links).find(([key]) =>
+      key.endsWith(".run"),
+    )?.[1];
+    actual.push(outcome);
+  }
+  assert.deepEqual(
+    actual,
+    cases.map(() => "unresolved:receiver-unverified"),
+  );
+});

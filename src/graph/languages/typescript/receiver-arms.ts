@@ -104,7 +104,7 @@ const ELEMENT_CALLBACKS = new Set([
 
 /** Array methods that return one of the array's elements. */
 const ELEMENT_RESULTS = new Set(["find", "findLast", "at", "pop", "shift"]);
-/** Array methods that do not change the array. */
+/** Array methods that perform no direct writes. */
 const READ_ONLY_ARRAY = new Set([
   "at",
   "concat",
@@ -255,6 +255,7 @@ export function receiverArms(
   const referenceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
   /** Known references of a class's instances (see instanceReferences). */
   const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
+  const fixedReceiverCache = new WeakMap<ts.Node, boolean>();
   const mutationCache = new WeakMap<
     ts.Node,
     { values: ts.Expression[]; reordered: boolean } | null
@@ -923,14 +924,14 @@ export function receiverArms(
         ? undefined
         : declaration.parent;
     const mayHold = (receiver: ts.Expression): boolean => {
-      // `this` in a class's member is an instance of that class: it holds
-      // this member's object only if that is the class or a subclass of it.
-      // In an object literal's method, it is that literal.
+      // A method's lexical owner identifies its receiver only while the
+      // method is called through that owner. A borrowed method can write
+      // even to an otherwise contained object.
       if (receiver.kind === ts.SyntaxKind.ThisKeyword) {
         const owner = thisOwner(receiver);
-        if (owner && ts.isObjectLiteralExpression(owner))
-          return owner === ownObject;
-        if (owner && ts.isClassLike(owner))
+        if (!owner || !hasFixedReceiver(receiver, owner)) return true;
+        if (ts.isObjectLiteralExpression(owner)) return owner === ownObject;
+        if (ts.isClassLike(owner))
           return (
             ts.isClassLike(declaration.parent) &&
             inherits(declaration.parent, owner)
@@ -1042,6 +1043,96 @@ export function receiverArms(
       if (ts.isSourceFile(at) || ts.isModuleBlock(at)) return undefined;
     }
     return undefined;
+  }
+
+  /** Whether a method or accessor can only receive its own object. */
+  function hasFixedReceiver(receiver: ts.Expression, owner: ts.Node): boolean {
+    const member = ts.findAncestor(
+      receiver.parent,
+      (node) =>
+        (!ts.isArrowFunction(node) && ts.isFunctionLike(node)) ||
+        ts.isPropertyDeclaration(node) ||
+        ts.isClassStaticBlockDeclaration(node),
+    );
+    if (
+      !member ||
+      !(
+        ts.isMethodDeclaration(member) ||
+        ts.isFunctionExpression(member) ||
+        ts.isGetAccessorDeclaration(member) ||
+        ts.isSetAccessorDeclaration(member)
+      )
+    )
+      return true;
+    const cached = fixedReceiverCache.get(member);
+    if (cached !== undefined) return cached;
+    const refs = ts.isClassLike(owner)
+      ? instanceReferences(owner)
+      : references(owner);
+    const name =
+      ts.isFunctionExpression(member) && ts.isPropertyAssignment(member.parent)
+        ? staticName(member.parent.name)
+        : !ts.isFunctionExpression(member)
+          ? staticName(member.name)
+          : undefined;
+    const classUses = ts.isClassDeclaration(owner)
+      ? nameReferences(owner)
+      : undefined;
+    const canBorrowThroughClass =
+      classUses &&
+      [...classUses].some((ref) => {
+        const use = outerOf(ref);
+        const parent = use.parent;
+        return (
+          (ts.isPropertyAccessExpression(parent) &&
+            parent.expression === use &&
+            parent.name.text === "prototype") ||
+          (ts.isElementAccessExpression(parent) && parent.expression === use) ||
+          (ts.isExpressionWithTypeArguments(parent) &&
+            ts.isHeritageClause(parent.parent) &&
+            parent.parent.token === ts.SyntaxKind.ExtendsKeyword)
+        );
+      });
+    const accessor =
+      ts.isGetAccessorDeclaration(member) ||
+      ts.isSetAccessorDeclaration(member);
+    const fixed =
+      !!refs &&
+      name !== undefined &&
+      !canBorrowThroughClass &&
+      (accessor ||
+        [...refs].every((ref) => {
+          const use = outerOf(ref);
+          const access = use.parent;
+          let key: string;
+          if (
+            ts.isPropertyAccessExpression(access) &&
+            access.expression === use
+          )
+            key = access.name.text;
+          else if (
+            ts.isElementAccessExpression(access) &&
+            access.expression === use
+          ) {
+            if (!ts.isStringLiteralLike(access.argumentExpression))
+              return false;
+            key = access.argumentExpression.text;
+          } else
+            return !(
+              ts.isSpreadAssignment(access) ||
+              ts.isSpreadElement(access) ||
+              (ts.isVariableDeclaration(access) &&
+                ts.isObjectBindingPattern(access.name))
+            );
+          if (key !== name || isWrite(access)) return true;
+          const callee = outerOf(access);
+          return (
+            ts.isCallExpression(callee.parent) &&
+            callee.parent.expression === callee
+          );
+        }));
+    fixedReceiverCache.set(member, fixed);
+    return fixed;
   }
 
   /** Whether the class `derived` is `base` or extends it (through any chain). */
@@ -2731,11 +2822,40 @@ export function receiverArms(
         !isWrite(parent)) ||
       (ts.isPropertyAccessExpression(parent) &&
         parent.expression === at &&
-        (READ_ONLY_ARRAY.has(parent.name.text) ||
-          parent.name.text === "length")) ||
+        (parent.name.text === "length" ||
+          (ts.isCallExpression(parent.parent) &&
+            parent.parent.expression === parent &&
+            readOnlyArrayCall(parent.name.text, parent.parent)))) ||
       (ts.isForOfStatement(parent) && parent.expression === at) ||
       ts.isSpreadElement(parent)
     );
+  }
+
+  /** Iterators pass the original array to their callback. */
+  function readOnlyArrayCall(method: string, call: ts.CallExpression): boolean {
+    if (!READ_ONLY_ARRAY.has(method)) return false;
+    const visible = ELEMENT_CALLBACKS.has(method)
+      ? 2
+      : method === "reduce" || method === "reduceRight"
+        ? 3
+        : undefined;
+    if (visible === undefined) return true;
+    const callback = call.arguments[0] && skipParentheses(call.arguments[0]);
+    if (
+      !callback ||
+      !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) ||
+      callback.parameters.length > visible ||
+      callback.parameters.some((param) => param.dotDotDotToken)
+    )
+      return false;
+    // A function can read the array through arguments without naming a
+    // parameter. Arrows have no arguments object of their own.
+    const exposesArguments = (node: ts.Node): boolean =>
+      (ts.isIdentifier(node) &&
+        (node.text === "arguments" || node.text === "eval")) ||
+      (ts.forEachChild(node, (child) => exposesArguments(child) || undefined) ??
+        false);
+    return ts.isArrowFunction(callback) || !exposesArguments(callback);
   }
 
   /**
@@ -2752,7 +2872,7 @@ export function receiverArms(
       const call = parent.parent;
       if (!ts.isCallExpression(call) || call.expression !== parent)
         return method === "length" && !isWrite(parent) ? none : undefined;
-      if (READ_ONLY_ARRAY.has(method)) return none;
+      if (readOnlyArrayCall(method, call)) return none;
       const added =
         method === "push" || method === "unshift"
           ? call.arguments
