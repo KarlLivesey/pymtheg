@@ -219,8 +219,12 @@ const bare = (name: string) => name.replace(/<.*$/s, "").trim();
  * D24: the normalised declaring path of a SCIP symbol in its crate. Module
  * segments are joined with `::`. An inherent impl's item is
  * `module::Type::item`, a trait impl's `<module::Type as Trait>::item`, with
- * generic arguments dropped. Returns undefined for a blanket impl (its self
- * type is a type parameter: no nameable owner) or a crate root.
+ * generic arguments dropped. A trait impl's bare self name is ambiguous:
+ * SCIP encodes a concrete type and a blanket parameter identically. Such
+ * owners are withheld, whatever their spelling. Inherent impls cannot be
+ * on a type parameter (Rust E0118), so their owner is concrete. A trait impl
+ * with a simple type constructor (`Type<...>`) is also concrete;
+ * Rust has no higher-kinded type parameters. Other self forms are withheld.
  */
 export function libraryPath(p: ParsedSymbol): string | undefined {
   const modules: string[] = [];
@@ -230,10 +234,17 @@ export function libraryPath(p: ParsedSymbol): string | undefined {
   if (i >= p.path.length) return undefined;
   const prefix = (name: string) => [...modules, name].join("::");
   if (p.path[i] === "impl" && p.kinds[i] === "type") {
-    const self = p.kinds[i + 1] === "typeparam" ? bare(p.path[i + 1]!) : "";
-    if (!self || /^[A-Z]$/.test(self)) return undefined;
+    const writtenSelf = p.kinds[i + 1] === "typeparam" ? p.path[i + 1]! : "";
+    const self = bare(writtenSelf);
+    if (!self) return undefined;
     const trait =
       p.kinds[i + 2] === "typeparam" ? bare(p.path[i + 2]!) : undefined;
+    // A same-named type occurrence elsewhere cannot disambiguate a generic
+    // parameter shadowing it in this impl. The index has no external impl
+    // declarations, so a bare trait-impl owner has no proof here.
+    const nominal = /^[A-Za-z_][A-Za-z0-9_]*(?:<.*>)?$/s;
+    if (!nominal.test(writtenSelf)) return undefined;
+    if (trait && !writtenSelf.includes("<")) return undefined;
     const rest = p.path.slice(i + (trait ? 3 : 2));
     if (!rest.length) return undefined;
     const owner = trait ? `<${prefix(self)} as ${trait}>` : prefix(self);
