@@ -180,6 +180,19 @@ for (const [configName, entry, output] of [
     );
   });
 
+test("an empty callback config array leaves the source twin available", () => {
+  assert.equal(
+    routeOf(
+      {
+        ...sources,
+        "/p/tsup.config.ts": "export default defineConfig(() => []);",
+      },
+      "/p/dist/index.d.ts",
+    ),
+    "/p/src/index.ts",
+  );
+});
+
 test("a callback config array with an opaque element cannot use a source twin", () => {
   assert.equal(
     routeOf(

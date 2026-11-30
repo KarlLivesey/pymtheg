@@ -360,9 +360,8 @@ function readBundlerConfig(
         return true;
       }
       if (ts.isArrayLiteralExpression(value))
-        return (
-          value.elements.length > 0 &&
-          value.elements.every((item) => literal(item, depth + 1, bindings))
+        return value.elements.every((item) =>
+          literal(item, depth + 1, bindings),
         );
       if (ts.isCallExpression(value))
         return (
