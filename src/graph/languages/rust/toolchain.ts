@@ -56,6 +56,7 @@ import {
   resolve,
   sep,
 } from "node:path";
+import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { readScip, type ScipDocument } from "./scip.js";
 import {
   runProcess,
@@ -64,7 +65,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-4";
+export const ROUTE_VERSION = "c43-5";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -169,10 +170,15 @@ export async function installation(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
   workDir: string,
+  root: string,
   signal?: AbortSignal,
 ): Promise<RustInstallation | Unavailable> {
   const tools = locate(setting, env);
   if ("unavailable" in tools) return tools;
+  // Guard discovery as well as explicit settings, before any version probe.
+  // Keep the original invocation path: rustup proxies dispatch by basename.
+  if (await toolInsideCheckout(tools.analyzer, root))
+    return { unavailable: "rust-analyzer resolves inside the checkout" };
   const scratch = join(workDir, "env");
   await mkdir(scratch, { recursive: true });
   const home = env.HOME ?? "";
@@ -1134,6 +1140,44 @@ export function inputsFingerprint(inputs: ResolvedInputs): string {
   );
 }
 
+/** Metadata is accepted only together with the exact bytes it describes. */
+interface CacheRecord {
+  partial: string[];
+  facts: CargoFacts;
+  withheld?: Record<string, string>;
+  target: string;
+  cfgFlags?: string[];
+  inputs?: ResolvedInputs;
+  inputsFingerprint?: string;
+  scipHash: string;
+}
+
+const scipHash = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * A single captured pair, shared by indexing and report freshness checks.
+ * Renames may interleave or a writer may die between them. A mismatched pair
+ * (including legacy records without a digest) is a miss, never an answer.
+ * Readers do not unlink misses: another writer may already have replaced them.
+ */
+function readAnalyzerCache(
+  stem: string,
+): { record: CacheRecord; scip: Buffer } | undefined {
+  try {
+    const record = JSON.parse(
+      readFileSync(`${stem}.json`, "utf8"),
+    ) as CacheRecord;
+    if (!record.target || typeof record.scipHash !== "string") return undefined;
+    if (statSync(`${stem}.scip`).size > SCIP_LIMIT) return undefined;
+    const scip = readFileSync(`${stem}.scip`);
+    if (scipHash(scip) !== record.scipHash) return undefined;
+    return { record, scip };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The key a snapshot's index is reported under: the route key and, when an
  * index for it was recorded, the fingerprint of the inputs that run
@@ -1145,15 +1189,14 @@ export function resolvedKey(
   controls: RunControls = {},
 ): string {
   try {
-    const record = JSON.parse(
-      readFileSync(
-        join(
-          workDir,
-          `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}.json`,
-        ),
-        "utf8",
+    const entry = readAnalyzerCache(
+      join(
+        workDir,
+        `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
       ),
-    ) as { inputs?: ResolvedInputs };
+    );
+    if (!entry) return key;
+    const { record } = entry;
     return record.inputs ? sha(key, inputsFingerprint(record.inputs)) : key;
   } catch {
     return key;
@@ -1192,19 +1235,10 @@ export async function runAnalyzer(
     workDir,
     `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
   );
-  if (existsSync(`${stem}.json`) && existsSync(`${stem}.scip`)) {
-    // Sixth review D: a cached pair that cannot be read (a damaged or
-    // foreign file) is discarded and the run goes ahead, once.
+  const entry = readAnalyzerCache(stem);
+  if (entry) {
     try {
-      const record = JSON.parse(await readFile(`${stem}.json`, "utf8")) as {
-        partial: string[];
-        facts: CargoFacts;
-        withheld?: Record<string, string>;
-        target?: string;
-        cfgFlags?: string[];
-        inputs?: ResolvedInputs;
-        inputsFingerprint?: string;
-      };
+      const { record, scip } = entry;
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
@@ -1213,7 +1247,6 @@ export async function runAnalyzer(
         record.target &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
-        const scip = await readFile(`${stem}.scip`);
         return {
           scip,
           documents: readScip(scip),
@@ -1228,8 +1261,7 @@ export async function runAnalyzer(
         };
       }
     } catch {
-      await rm(`${stem}.json`, { force: true });
-      await rm(`${stem}.scip`, { force: true });
+      // Corrupt entries are misses; never remove a competing writer's files.
     }
   }
   const id = randomUUID();
@@ -1632,6 +1664,7 @@ export async function runAnalyzer(
           cfgFlags,
           inputs,
           inputsFingerprint: fingerprint,
+          scipHash: scipHash(scip),
         }),
       );
       await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);

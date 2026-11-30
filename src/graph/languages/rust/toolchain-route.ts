@@ -94,6 +94,7 @@ async function route(
     request.setting,
     request.environment,
     workDir,
+    request.root,
     request.signal,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);

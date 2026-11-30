@@ -293,7 +293,13 @@ export async function rustToolchainKey(
     if (!contexts.some((file) => file.path === "Cargo.toml"))
       return "unavailable:no Cargo.toml at the project root";
     const dir = join(workDir, "rust");
-    const install = await rustInstallation(setting, process.env, dir, signal);
+    const install = await rustInstallation(
+      setting,
+      process.env,
+      dir,
+      root,
+      signal,
+    );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {
