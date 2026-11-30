@@ -12,7 +12,8 @@ there and reproduced digest
   checked-in `sweep/install-roots.json` (`core`). Install arguments show
   scratch as `$PYM_SCRATCH`.
 - `configured-final-results.json` is a replay of the configured run with the
-  final runner, whose record also has `appliedRoots`. Its export again gives
+  final runner (workspace scope checks, checkout walk, `appliedRoots`). It
+  was not declined. Its export again gives
   86,081 Level 2 links with 775 merged globals, and `audit.mjs` against the
   same root-only attempt produced a byte-identical `audit.json`.
 - `rootonly-export.json` and `configured-export.json` are their
