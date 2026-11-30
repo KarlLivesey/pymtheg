@@ -331,25 +331,57 @@ export async function checkoutState(checkout, skip = new Set()) {
   return state;
 }
 
-/** Every directory named node_modules under a checkout directory. */
+/**
+ * What a configured root could load that this run did not install. Only a
+ * real, confined root is searched: a root that is (or passes through) a
+ * symbolic link is never followed, so a refused root cannot lead outside the
+ * checkout. Inside the root, a symbolic link whose target stays in the
+ * checkout is followed as an alias (each real directory once, so cycles
+ * end), and a link that leaves the checkout is reported as external.
+ * Returns the `node_modules` directories found, under the paths through
+ * which they are reached, and the external links.
+ */
 export async function nestedDependencyDirectories(checkout, path) {
   const found = [];
-  const walk = async (base) => {
-    let entries;
-    try {
-      entries = await readdir(join(checkout, base), { withFileTypes: true });
-    } catch {
-      return;
-    }
+  const external = [];
+  const top = await realpath(checkout);
+  let directory = checkout;
+  for (const part of path.split("/")) {
+    directory = join(directory, part);
+    const stat = await lstat(directory).catch(() => undefined);
+    if (!stat?.isDirectory()) return { found, external };
+  }
+  const inside = (real) => real === top || real.startsWith(`${top}/`);
+  if (!inside(await realpath(directory))) return { found, external };
+  const seen = new Set();
+  const walk = async (shown, actual) => {
+    const real = await realpath(actual);
+    if (seen.has(real)) return;
+    seen.add(real);
+    const entries = await readdir(actual, { withFileTypes: true });
     for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
-      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
-      const child = `${base}/${entry.name}`;
-      if (entry.name === "node_modules") found.push(child);
-      else if (entry.isDirectory()) await walk(child);
+      const childShown = `${shown}/${entry.name}`;
+      let childActual = join(actual, entry.name);
+      if (entry.isSymbolicLink()) {
+        let target;
+        try {
+          target = await realpath(childActual);
+        } catch {
+          continue; // A dangling link loads nothing.
+        }
+        if (!inside(target)) {
+          external.push(childShown);
+          continue;
+        }
+        if (!(await lstat(target)).isDirectory()) continue;
+        childActual = target;
+      } else if (!entry.isDirectory()) continue;
+      if (entry.name === "node_modules") found.push(childShown);
+      else await walk(childShown, childActual);
     }
   };
-  await walk(path);
-  return found;
+  await walk(path, directory);
+  return { found, external };
 }
 
 export function changedPaths(before, after) {
@@ -608,8 +640,10 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
         // Dependency directories anywhere in the configured root that this
         // run did not install (tracked, or made by the root install) would
         // be analysed as if prepared.
-        const present = await nestedDependencyDirectories(root, path);
-        if (present.length) return decline("unaccounted-dependencies", { unaccounted: present.slice(0, 5) });
+        // A link out of the checkout could load anything.
+        const reachable = await nestedDependencyDirectories(root, path);
+        if (reachable.external.length) return decline("unaccounted-external-link", { unaccounted: reachable.external.slice(0, 5) });
+        if (reachable.found.length) return decline("unaccounted-dependencies", { unaccounted: reachable.found.slice(0, 5) });
         // The root install must have left the configured root as checked out.
         const status = await git("install-roots-status", "status", "--porcelain=v1", "-z", "--untracked-files=all",
           "--ignored=matching", "--", path);
@@ -627,7 +661,12 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
           if (nested.outcome) await rm(join(root, path, "node_modules"), { recursive: true, force: true });
           record.install.preparation = nested.outcome ? "root-only" : "configured-root";
           // Only the prepared root's node_modules may differ, byte for byte.
-          const after = await checkoutState(root, new Set(nested.outcome ? [] : [`${path}/node_modules`]));
+          // The prepared root's node_modules is exempt only when it is that
+          // root's own real directory, not a link to dependencies elsewhere.
+          const modules = join(root, path, "node_modules");
+          const own = !nested.outcome && (await lstat(modules).catch(() => undefined))?.isDirectory() &&
+            await realpath(modules) === join(await realpath(root), path, "node_modules");
+          const after = await checkoutState(root, new Set(own ? [`${path}/node_modules`] : []));
           const changed = changedPaths(before, after);
           if (changed.length) return decline("unaccounted-preparation-change", {
             unaccounted: changed.slice(0, 5).map(redact), unaccountedCount: changed.length });

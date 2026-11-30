@@ -415,29 +415,66 @@ test("C-74: a checkout state compares bytes, not sizes and times", async () => {
   }
 });
 
-test("C-74: every node_modules below a configured root is found", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "pym-install-nested-"));
+test("C-74: every node_modules a configured root can reach is found, without leaving the checkout", async () => {
+  const base = await mkdtemp(join(tmpdir(), "pym-install-nested-"));
   try {
+    const scratch = join(base, "checkout");
+    const outside = join(base, "outside");
+    write(outside, { "node_modules/q/package.json": "{}" });
     write(scratch, {
       "core/package.json": "{}",
       "core/lib/deep/node_modules/x/package.json": "{}",
       "core/node_modules/y/package.json": "{}",
       "core/test/node_modules/.keep": "",
+      "core/a/.keep": "",
       "other/node_modules/z/package.json": "{}",
+      "shared/node_modules/w/package.json": "{}",
+      "plain/package.json": "{}",
     });
+    // A link named node_modules, an internal alias, a cycle back to the
+    // root, a self-loop, a dangling link and links out of the checkout.
     symlinkSync(
-      "../other/node_modules",
+      "../../other/node_modules",
       join(scratch, "core/lib/node_modules"),
     );
-    assert.deepEqual(await nestedDependencyDirectories(scratch, "core"), [
-      "core/lib/deep/node_modules",
-      "core/lib/node_modules",
-      "core/node_modules",
-      "core/test/node_modules",
-    ]);
-    assert.deepEqual(await nestedDependencyDirectories(scratch, "missing"), []);
+    symlinkSync("../shared", join(scratch, "core/alias"));
+    symlinkSync("..", join(scratch, "core/a/back"));
+    symlinkSync(".", join(scratch, "core/loop"));
+    symlinkSync("missing", join(scratch, "core/dangling"));
+    symlinkSync(outside, join(scratch, "core/ext"));
+    symlinkSync(
+      join(outside, "node_modules/q/package.json"),
+      join(scratch, "core/file"),
+    );
+    assert.deepEqual(await nestedDependencyDirectories(scratch, "core"), {
+      found: [
+        "core/alias/node_modules",
+        "core/lib/deep/node_modules",
+        "core/lib/node_modules",
+        "core/node_modules",
+        "core/test/node_modules",
+      ],
+      external: ["core/ext", "core/file"],
+    });
+    assert.deepEqual(await nestedDependencyDirectories(scratch, "plain"), {
+      found: [],
+      external: [],
+    });
+    assert.deepEqual(await nestedDependencyDirectories(scratch, "missing"), {
+      found: [],
+      external: [],
+    });
+    // A selected root that is itself a link is never followed, inside or out.
+    symlinkSync(outside, join(scratch, "away"));
+    symlinkSync("shared", join(scratch, "inner"));
+    for (const path of ["away", "inner", "away/node_modules"])
+      assert.deepEqual(
+        await nestedDependencyDirectories(scratch, path),
+        { found: [], external: [] },
+        path,
+      );
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true });
   }
 });
 
@@ -576,11 +613,48 @@ test(
           private: true,
         },
         "escape/package-lock.json": emptyLock("fixture-escape"),
+        // Roots with links: an internal alias to a directory holding
+        // node_modules, cycles, and a link out of the checkout.
+        "shared/node_modules/x/package.json": { name: "x", version: "1.0.0" },
+        "aliased/package.json": {
+          name: "fixture-aliased",
+          version: "1.0.0",
+          private: true,
+        },
+        "cyclic/package.json": {
+          name: "fixture-cyclic",
+          version: "1.0.0",
+          private: true,
+        },
+        "cyclic/a/.keep": "",
+        "outward/package.json": {
+          name: "fixture-outward",
+          version: "1.0.0",
+          private: true,
+        },
+        // Declarations of greet at another version, outside any node_modules.
+        "fixtures/wrong-modules/greet/package.json": {
+          name: "greet",
+          version: "9.9.9",
+          types: "index.d.ts",
+        },
+        "fixtures/wrong-modules/greet/index.d.ts":
+          "export declare function greet(name: string): string;\n",
       });
       npmOffline(source);
       npmOffline(join(source, "core"));
       rmSync(join(source, "node_modules"), { recursive: true });
       rmSync(join(source, "core/node_modules"), { recursive: true });
+      const outside = join(scratch, "outside");
+      write(outside, {
+        "node_modules/q/package.json": { name: "q", version: "1.0.0" },
+      });
+      symlinkSync("../shared", join(source, "aliased/lib"));
+      symlinkSync(".", join(source, "cyclic/loop"));
+      symlinkSync("..", join(source, "cyclic/a/back"));
+      symlinkSync(outside, join(source, "outward/ext"));
+      // A selected root that is itself a link out of the checkout.
+      symlinkSync(outside, join(source, "away"));
       const fixture = committed(source);
       const repo = {
         id: "fixture/roots",
@@ -783,6 +857,51 @@ test(
       ]);
       assert.equal(deep.install.root, undefined);
       assert.deepEqual(await rootLogs(deep), []);
+
+      // Through an internal alias, a loadable node_modules is found.
+      declined(await run("aliased"), "unaccounted-dependencies", [
+        "aliased/lib/node_modules",
+      ]);
+      // Cycles end, and a root with nothing reachable stays root-only.
+      const cyclic = await run("cyclic");
+      assert.equal(
+        cyclic.outcome,
+        "finished",
+        JSON.stringify(cyclic.failure ?? cyclic.install),
+      );
+      assert.equal(cyclic.install.preparation, "root-only");
+      assert.equal(cyclic.install.root.reason, "missing-lockfile");
+      // A link out of the checkout inside the root could load anything.
+      declined(await run("outward"), "unaccounted-external-link", [
+        "outward/ext",
+      ]);
+      // A refused root that is itself a link out of the checkout is never
+      // followed: its target's node_modules is not part of this checkout.
+      const away = await run("away");
+      assert.equal(
+        away.outcome,
+        "finished",
+        JSON.stringify(away.failure ?? away.install),
+      );
+      assert.equal(away.install.preparation, "root-only");
+      assert.deepEqual(away.install.root, {
+        path: "away",
+        status: "unsupported",
+        reason: "untracked-manifest",
+      });
+      assert.deepEqual(await rootLogs(away), []);
+
+      // A "successful" install whose node_modules is a link to declarations
+      // of another version: complete by the package check, but not the
+      // root's own directory, so it is not exempt and the attempt declines.
+      const linked = await withFakeNpm(
+        "linked",
+        "core",
+        "ln -s ../fixtures/wrong-modules node_modules; exit 0",
+        () => run("core"),
+      );
+      declined(linked, "unaccounted-preparation-change", ["core/node_modules"]);
+      assert.equal(linked.install.root.status, "installed");
 
       // A failed attempt that leaves a file outside its root.
       const escaped = await withFakeNpm(
