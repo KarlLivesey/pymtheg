@@ -65,6 +65,55 @@ function mappings(input: unknown, base: string): Mapping[] | undefined {
   return result.sort((a, b) => b.key.length - a.key.length);
 }
 
+/**
+ * A config's top-level `exclude` list as a path test relative to the config
+ * directory, or undefined when no path is excluded or the list cannot be
+ * read exactly. Deno applies `exclude` to file discovery for its
+ * subcommands. An excluded file is still resolved through the config when
+ * Deno reaches it, so callers decide what an exclusion proves (C-69).
+ *
+ * Supported entries are checkout paths and globs with `*`, `**` and `?`. An
+ * entry matches a file or any of its ancestor directories. Negated entries
+ * can re-include files, so a list containing one excludes nothing here.
+ * Other entries are skipped: a missed exclusion keeps Deno's route.
+ */
+function exclusions(
+  data: Record<string, unknown>,
+): ((path: string) => boolean) | undefined {
+  const list = data.exclude;
+  if (!Array.isArray(list) || data.include !== undefined) return undefined;
+  const patterns: RegExp[] = [];
+  for (const entry of list) {
+    if (typeof entry !== "string" || entry.startsWith("!")) return undefined;
+    const path = entry.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
+    if (
+      !path ||
+      path.startsWith("/") ||
+      protocol(path) ||
+      /[\\%#[\]{}]/.test(path) ||
+      path.split("/").some((part) => part === "." || part === ".." || !part)
+    )
+      continue;
+    const parts = path.split("/");
+    const source = parts
+      .map((part, i) =>
+        part === "**"
+          ? i === parts.length - 1
+            ? ".*"
+            : "(?:[^/]+/)*"
+          : part
+              .replace(/[.+^$()|]/g, "\\$&")
+              .replace(/\*/g, "[^/]*")
+              .replace(/\?/g, "[^/]") + (i === parts.length - 1 ? "" : "/"),
+      )
+      .join("");
+    patterns.push(new RegExp(`^${source}(?:/.*)?$`));
+  }
+  return patterns.length
+    ? (path) => patterns.some((pattern) => pattern.test(path))
+    : undefined;
+}
+
 function mapFile(
   file: ContextFile,
   data: Record<string, unknown>,
@@ -106,12 +155,30 @@ function mapFile(
   return { imports, scoped };
 }
 
-/** A selected snapshot specifier or undefined if Deno's route is unverified. */
-export function denoImports(contexts: readonly ContextFile[]) {
+/** A checkout path relative to a config directory that contains it. */
+const relativeTo = (root: string, from: string) =>
+  root === "." ? from : from.slice(root.length + 1);
+
+/**
+ * A selected snapshot specifier or undefined if Deno's route is unverified.
+ *
+ * `configOwned` tells whether a TypeScript or JavaScript config owns a
+ * checkout file. Such a file that the governing Deno config excludes is
+ * analysed by that config's route: its written specifier is kept when no
+ * Deno map entry binds it. A Deno binding for the same specifier would give
+ * the two applicable configs different answers, so it is withheld (C-69).
+ */
+export function denoImports(
+  contexts: readonly ContextFile[],
+  configOwned: (path: string) => boolean = () => false,
+) {
   const byPath = new Map(contexts.map((item) => [item.path, item]));
   const mapNames: readonly string[] = importMapNames;
   const configNames: readonly string[] = denoConfigNames;
-  type MapFile = NonNullable<ReturnType<typeof mapFile>>;
+  type MapFile = NonNullable<ReturnType<typeof mapFile>> & {
+    root: string;
+    excluded: ((path: string) => boolean) | undefined;
+  };
   const configurations = new Map<
     string,
     { variants: ContextFile[]; standalone: ContextFile[] }
@@ -128,9 +195,14 @@ export function denoImports(contexts: readonly ContextFile[]) {
     if (variant) choices.variants.push(file);
     else if (standalone) choices.standalone.push(file);
   }
-  function readMap(file: ContextFile, root: string, config: boolean) {
+  function readMap(
+    file: ContextFile,
+    root: string,
+    config: boolean,
+  ): MapFile | null {
     let source = file;
     let data = read(file);
+    const excluded = config && data ? exclusions(data) : undefined;
     if (config && typeof data?.importMap === "string") {
       const reference = data.importMap;
       const path =
@@ -145,7 +217,8 @@ export function denoImports(contexts: readonly ContextFile[]) {
         data = read(captured);
       }
     } else if (config && data?.importMap !== undefined) data = undefined;
-    return (data && mapFile(source, data, config && source === file)) ?? null;
+    const map = data && mapFile(source, data, config && source === file);
+    return map ? { ...map, root, excluded } : null;
   }
   const maps = new Map<string, (MapFile | null)[]>();
   for (const [root, { variants, standalone }] of configurations) {
@@ -178,6 +251,10 @@ export function denoImports(contexts: readonly ContextFile[]) {
     from: string,
   ): string | undefined {
     if (!map) return undefined;
+    const excluded =
+      map.excluded !== undefined &&
+      map.excluded(relativeTo(map.root, from)) &&
+      configOwned(from);
     const name = relative(specifier)
       ? checkoutPath(posix.dirname(from), specifier)
       : specifier;
@@ -192,7 +269,7 @@ export function denoImports(contexts: readonly ContextFile[]) {
         prefix ? name.startsWith(key) : name === key,
       );
       if (!entry) continue;
-      if (entry.target === undefined) return undefined;
+      if (entry.target === undefined || excluded) return undefined;
       const suffix = entry.prefix ? name.slice(entry.key.length) : "";
       if (
         entry.prefix &&
@@ -206,7 +283,9 @@ export function denoImports(contexts: readonly ContextFile[]) {
       const path = posix.relative(posix.dirname(from), target);
       return relative(path) ? path : "./" + path;
     }
-    return relative(specifier) || /^(?:npm|jsr|node):/.test(specifier)
+    return excluded ||
+      relative(specifier) ||
+      /^(?:npm|jsr|node):/.test(specifier)
       ? specifier
       : undefined;
   }
