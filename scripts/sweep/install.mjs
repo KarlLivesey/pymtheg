@@ -2,8 +2,8 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, mkdir, mkdtemp, readFile, readlink, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -192,6 +192,13 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
     ? exact[2].startsWith("1.")
     : /^# yarn lockfile v1/m.test(lock);
   const yarn = exact ? declared : classic ? "yarn@1.22.22" : "yarn@4.9.2";
+  if (!classic) {
+    // The project's .yarnrc.yml stays unread (it can name plugins and a
+    // yarnPath). Its declarative catalog and cache-key settings go into the
+    // sweep's own configuration file, which Yarn parses itself.
+    const settings = yarnSettings((await read(".yarnrc.yml")) ?? "");
+    if (settings) await writeFile(join(root, env.YARN_RC_FILENAME), settings, { flag: "wx" });
+  }
   return {
     manager,
     command: "corepack",
@@ -212,6 +219,30 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
         : ["--immutable", "--mode=skip-build"]),
     ],
   };
+}
+
+/**
+ * C-71: the top-level blocks of a .yarnrc.yml that only declare data. The
+ * default (`catalog`) and named (`catalogs`) catalogs map `catalog:`
+ * dependency ranges to registry ranges, and `compressionLevel` sets the
+ * lockfile's cache key, which an immutable install must reproduce. Each
+ * block is copied as written (its key line and the indented, blank or
+ * comment lines that follow) for Yarn to parse. Every other setting,
+ * including plugins, yarnPath and anything that runs code, is left out.
+ */
+const yarnDeclarative = new Set(["catalog", "catalogs", "compressionLevel"]);
+
+export function yarnSettings(text) {
+  const kept = [];
+  let keep = false;
+  for (const line of text.replace(/^﻿/, "").split(/\r?\n/)) {
+    const key = /^(["']?)([\w-]+)\1\s*:/.exec(line);
+    if (key) keep = yarnDeclarative.has(key[2]);
+    else if (/^\S/.test(line) && !line.startsWith("#")) keep = false;
+    if (keep) kept.push(line);
+  }
+  while (kept.length && !kept.at(-1).trim()) kept.pop();
+  return kept.length ? `${kept.join("\n")}\n` : "";
 }
 
 /**
@@ -268,7 +299,12 @@ export async function missingPackages(root) {
       const next = [];
       for (const base of found)
         if (part === "*") next.push(...(await directories(base)));
-        else if (part === "**") {
+        else if (part.includes("*") && part !== "**") {
+          // A wildcard inside a segment, as in TanStack Query's `!examples/vue/2*`.
+          const match = new RegExp(`^${part.split("*").map((text) =>
+            text.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")}$`);
+          next.push(...(await directories(base)).filter((path) => match.test(path.slice(path.lastIndexOf("/") + 1))));
+        } else if (part === "**") {
           const all = [base];
           for (let i = 0; i < all.length; i++)
             all.push(...(await directories(all[i])));
@@ -286,9 +322,50 @@ export async function missingPackages(root) {
     for (const path of await expand(pattern))
       if (!skip.has(path) && (await read(`${path}/package.json`)) !== undefined)
         workspaces.add(path);
-  const resolves = async (from, name) => {
-    for (let path = from; ; path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "") {
-      if ((await read(`${path ? `${path}/` : ""}node_modules/${name}/package.json`)) !== undefined)
+  const named = new Map();
+  for (const workspace of workspaces) {
+    const name = manifest(await read(`${workspace ? `${workspace}/` : ""}package.json`))?.name;
+    if (typeof name === "string") named.set(name, workspace);
+  }
+  const linkTarget = async (path) => {
+    const link = join(root, path);
+    try {
+      if ((await lstat(link)).isSymbolicLink()) return resolve(dirname(link), await readlink(link));
+    } catch {}
+    return undefined;
+  };
+  const exists = (path) => lstat(path).then(() => true, (error) =>
+    error.code === "ENOENT" ? false : Promise.reject(error));
+  // pnpm links a workspace dependency to the package's publish directory
+  // (`publishConfig.directory`, or a `workspace:./pkg/dist` path), which only
+  // the project's build creates: Material UI's `packages/mui-material/build`,
+  // Drizzle's `drizzle-orm/dist`. Such a link counts as installed when it is
+  // a symbolic link to that same-named workspace or a directory inside it
+  // that does not exist yet. A `link:` dependency counts when its symbolic
+  // link points at the declared directory and Node can load that directory
+  // without a manifest, from its index file (Drizzle's
+  // `link:eslint/eslint-plugin-drizzle-internal` holds only an index.js).
+  // Anything else at that path is still missing.
+  const linked = async (entry, name, workspace, specifier) => {
+    const target = await linkTarget(entry);
+    if (target === undefined) return false;
+    if (typeof specifier === "string" && specifier.startsWith("link:")) {
+      if (target !== resolve(root, workspace, specifier.slice(5))) return false;
+      for (const index of ["index.js", "index.json", "index.node"])
+        if (await exists(join(target, index))) return true;
+      return false;
+    }
+    const owner = named.get(name);
+    if (owner === undefined) return false;
+    const inside = relative(join(root, owner), target);
+    if (inside === "") return true;
+    if (inside === ".." || inside.startsWith("../") || isAbsolute(inside)) return false;
+    return !(await exists(target));
+  };
+  const resolves = async (workspace, name, specifier) => {
+    for (let path = workspace; ; path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "") {
+      const entry = `${path ? `${path}/` : ""}node_modules/${name}`;
+      if ((await read(`${entry}/package.json`)) !== undefined || (await linked(entry, name, workspace, specifier)))
         return true;
       if (!path) return false;
     }
@@ -297,8 +374,8 @@ export async function missingPackages(root) {
   for (const workspace of [...workspaces].sort()) {
     const own = manifest(await read(`${workspace ? `${workspace}/` : ""}package.json`)) ?? {};
     for (const field of ["dependencies", "devDependencies"])
-      for (const name of Object.keys(own[field] ?? {}).sort())
-        if (!(await resolves(workspace, name)))
+      for (const [name, specifier] of Object.entries(own[field] ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        if (!(await resolves(workspace, name, specifier)))
           missing.push(`${workspace || "."}: ${name}`);
   }
   return missing;
