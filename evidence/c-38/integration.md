@@ -170,3 +170,9 @@ on the merged code.
 The pinned dev server passed the core build, format check and all 27
 focused tests. The bounded-fallback fixture confirmed the same serialized
 result size with 12 and 48 failed files, and the C-38 cases matched cold.
+
+The full suite at `b5743c75` passed 3,791 tests with zero failures or skips.
+The follow-on integration at `aada80e5` adds the two C-52 refusal fixtures
+and their optional test hooks. The core build, repository format check and
+five selected checks passed, including both refusal paths, the bounded
+fallback and the reader audit.
