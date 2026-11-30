@@ -353,7 +353,8 @@ export async function missingPackages(root) {
       if (target !== resolve(root, workspace, specifier.slice(5))) return false;
       for (const index of ["index.js", "index.json", "index.node"])
         if (await exists(join(target, index))) return true;
-      return false;
+      // Otherwise only the unbuilt publish directory below (Drizzle's
+      // integrations declare `link:../drizzle-orm/dist`).
     }
     const owner = named.get(name);
     if (owner === undefined) return false;
