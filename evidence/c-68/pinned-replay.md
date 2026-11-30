@@ -65,6 +65,22 @@ Calls through local values were counted separately.
 | Nushell | 45,500 |
 
 The probe verified each cached SCIP digest and reconciled its local
-binding counts to the production join. A production answer would still
-need a captured declaration, its lexical scope and a stable graph
-identity. These counts size that work and leave the replay scores intact.
+binding counts to the production join. A stricter pass required the
+stored parse result to contain a `localBinding` or `typeParameter` fact
+whose name and full declaration range matched the unique SCIP definition.
+It also required that the fact's existing graph owner contain that
+declaration. [Anchor audit](local-anchor-audit.mjs)
+
+| Pin | Exact captured anchors |
+| --- | ---: |
+| ripgrep | 448 |
+| Crossbeam | 171 |
+| jj | 20,127 |
+| Meilisearch | 16,310 |
+| Nushell | 43,604 |
+| Total | 80,660 |
+
+Of the 80,660 exact matches, 88 are type parameters. These are eligible
+inputs for a narrower implementation experiment. The counts precede
+the production route's checks on opaque expansion, source-only precedence
+and candidate sets, so they leave the replay scores intact.
