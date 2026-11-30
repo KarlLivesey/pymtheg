@@ -1555,6 +1555,51 @@ export class GoExtractor {
     for (const child of node.namedChildren) if (child) this.walk(child);
   }
 
+  private walkBinary(node: Node): void {
+    // A flat `base + "a" + "b" + ...` is a left spine in tree-sitter.
+    // Walk its operands at one level, in the same order as walkChildren.
+    // Read raw fields so parentheses and other operators keep their depth.
+    const appendsString = (expression: Node): boolean => {
+      if (expression.childForFieldName("operator")?.type !== "+") return false;
+      const left = expression.childForFieldName("left");
+      if (
+        left?.type !== "binary_expression" ||
+        left.childForFieldName("operator")?.type !== "+"
+      )
+        return false;
+      const right = expression.childForFieldName("right")?.type;
+      return (
+        right === "interpreted_string_literal" || right === "raw_string_literal"
+      );
+    };
+    if (!appendsString(node)) return this.walkChildren(node);
+
+    const cursor = node.walk();
+    try {
+      // The left operand is the first child of a binary expression. Stop at
+      // the final uncollapsed node, then visit the remaining siblings as we
+      // ascend. The cursor avoids recursion along the spine.
+      let levels = 0;
+      while (appendsString(cursor.currentNode) && cursor.gotoFirstChild()) {
+        if (cursor.currentFieldName !== "left") {
+          cursor.gotoParent();
+          break;
+        }
+        levels++;
+      }
+      this.walkChildren(cursor.currentNode);
+      for (; levels > 0; levels--) {
+        while (cursor.gotoNextSibling()) {
+          const child = cursor.currentNode;
+          if (child.isNamed) this.walk(child);
+        }
+        cursor.gotoParent();
+      }
+    } finally {
+      cursor.delete();
+    }
+  }
+
   private walkDepth = 0;
   /**
    * Set when nesting is deeper than `MAX_WALK_DEPTH`: the file cannot be read in
@@ -1586,6 +1631,8 @@ export class GoExtractor {
     switch (node.type) {
       case "comment":
         return;
+      case "binary_expression":
+        return this.walkBinary(node);
       case "short_var_declaration": {
         const left = named(fieldOf(node, "left"));
         const right = named(fieldOf(node, "right"));
