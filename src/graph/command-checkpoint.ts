@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import type { SqliteGraphStore } from "./store.js";
 import type { CapturedPath } from "./command-snapshot.js";
+import type { ToolchainState } from "./command-toolchain.js";
 export const checkpointSchema = "pymtheg.graph-complete/v1";
 export interface CommandMetadata {
   files: ReturnType<SqliteGraphStore["fileInventory"]>;
@@ -15,6 +16,7 @@ export interface CommandCheckpoint extends CommandMetadata {
   inventory: CapturedPath[];
   configuration: unknown;
   settings: unknown;
+  toolchain?: ToolchainState;
 }
 export const zeroCounts = () => ({
   files: 0,

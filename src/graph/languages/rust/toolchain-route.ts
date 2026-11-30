@@ -51,6 +51,9 @@ export const setRunControls = (next: RunControls) => {
   controls = next;
 };
 
+const stale = (request: ToolchainRequest, reason: string) =>
+  request.note({ status: "stale", reason });
+
 /**
  * The route never makes the source-only result worse (C-43 review): any
  * failure other than cancellation is reported as `unavailable` with its
@@ -65,14 +68,23 @@ export async function rustRoute(
   files: readonly GraphFile[],
   contextFiles: readonly ContextFile[],
 ): Promise<RouteAnswers | undefined> {
+  if (request.rustRefresh?.mode === "defer") {
+    stale(request, "Rust toolchain answers are pending refresh");
+    return undefined;
+  }
   const known: { key?: string } = {};
   try {
     return await route(request, projectId, files, contextFiles, known);
   } catch (error) {
     if (request.signal?.aborted) throw error;
+    const reason = `the toolchain route failed: ${error instanceof Error ? error.message : String(error)}`;
+    if (request.rustRefresh?.mode === "check") {
+      stale(request, reason);
+      return undefined;
+    }
     request.note({
       status: "unavailable",
-      reason: `the toolchain route failed: ${error instanceof Error ? error.message : String(error)}`,
+      reason,
       ...(known.key === undefined ? {} : { key: known.key }),
     });
     return undefined;
@@ -87,7 +99,13 @@ async function route(
   /** The route's key once it is known, for a failure after that point. */
   known: { key?: string },
 ): Promise<RouteAnswers | undefined> {
+  const previous =
+    request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
   const unavailable = (reason: string) => {
+    if (previous) {
+      stale(request, reason);
+      return undefined;
+    }
     request.note({
       status: "unavailable",
       reason,
@@ -95,6 +113,7 @@ async function route(
     });
     return undefined;
   };
+  if (!files.length) return unavailable("no Rust files");
   if (!contextFiles.some((file) => file.path === "Cargo.toml"))
     return unavailable("no Cargo.toml at the project root");
   const workDir = resolve(request.workDir, "rust");
@@ -106,6 +125,7 @@ async function route(
     workDir,
     request.root,
     request.signal,
+    previous?.probe,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
   let root: string;
@@ -132,8 +152,7 @@ async function route(
     prepared,
     request.signal,
   );
-  // The run reports its verified cache-input key before a fresh attempt.
-  // Do not hash the same cache separately here on every warm index.
+  // The verified cache load reports its key and retains its exact bytes.
   known.key = base;
   const run = await runAnalyzer(
     root,
@@ -148,6 +167,7 @@ async function route(
     (key) => {
       known.key = key;
     },
+    previous?.key,
   );
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
@@ -185,6 +205,18 @@ async function route(
     rustAnalyzer: install.analyzer,
     version: install.analyzerVersion,
     rustc: install.rustcVersion,
+    probe: {
+      stamp: install.stamp,
+      analyzerVersion: install.analyzerVersion,
+      rustcVersion: install.rustcVersion,
+      sysroot: install.sysroot,
+      host: install.host,
+      identity: install.identity,
+      configuration: install.configuration,
+      ...(install.rustupToolchain
+        ? { rustupToolchain: install.rustupToolchain }
+        : {}),
+    },
     ...(install.rustupToolchain ? { toolchain: install.rustupToolchain } : {}),
     configuration: configurationFor(install, run.target, run.cfgFlags),
     target: run.target,

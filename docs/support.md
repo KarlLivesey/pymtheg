@@ -1379,9 +1379,14 @@ root missing from the index), in which case no answer is used, or
 `unavailable` with the reason (no `Cargo.toml` at the root, a
 `rust-project.json`, more than one build target or a target file, no
 rust-analyzer, cargo or rustc, no `rust-src`, a failed or timed-out run, or
-any other failure of the route). An edit re-runs
-rust-analyzer in full (a cache miss); applying library answers is C-43's second
-part and re-indexing an edit source-only first, with a `stale` state, its third.
+any other failure of the route). If the recorded inputs of a used Rust route
+change, the first sync publishes current source-only links and reports
+`stale` without launching rust-analyzer. Auto-sync keeps those source-only
+answers current. The next explicit `graph index` or MCP `code_graph`
+`index` can refresh the trusted route. A first index can run the toolchain
+immediately. A query with sync disabled withholds graph results when the
+stored Rust toolchain rows are known stale. Status and no-sync queries do
+not check external toolchain inputs.
 
 **Trust at init (decision D22, C-44).** `init` asks once whether the
 repository is trusted and records the answer for this checkout on this
@@ -1406,9 +1411,8 @@ user's own file (warning `tool-path-inside-checkout`). The question and how each
 
 #### Not built yet
 
-In the Rust toolchain route: source-only re-indexing of an edit with a
-`stale` state (C-43's third part), partial
-indexes used in part, and the network; `go.work` workspaces in the Go
+In the Rust toolchain route: partial indexes used in part and the network;
+`go.work` workspaces in the Go
 toolchain route, the join with model declarations, the explore query, a Studio
 screen for the graph, and Lua.
 
