@@ -3938,4 +3938,12 @@ A budget stop or a stack limit that prevents identifying the declaration
 withholds the program's potentially resolvable links. Links that bind
 failed files directly retain their named cause. A file result holding the
 indexer's analysis placeholder becomes a named transient failure, reported
-as an analysis error. [C-52](changes/C-52.md)
+as an analysis error.
+
+The value and type dependence graphs share a separate budget of 200,000
+steps per query and 8,000,000 per program. The budget counts work on
+interrupted queries. Only completed propagation is cached. Graph work
+uses no steps from C-47's structural judgement budget, so a stopped
+receiver gate can still use the judgement. If a bound prevents an
+answer, the link reports `judge-budget-exhausted`.
+[C-52](changes/C-52.md)

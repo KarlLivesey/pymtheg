@@ -25,3 +25,20 @@ node --import ./test/isolated-config.mjs --test --test-concurrency=4 \
 
 The core build succeeded and all 62 selected tests passed. The corpus
 measurement remains a separate acceptance check.
+
+## Graph budget isolation
+
+A regression fixture creates 60 distinct aliases of a function with 30,000
+flat expression statements and a failed-file cause at the end. On
+`2189fac1`, the graph queries all reached a step bound and the subsequent
+structural judgement of `small()` also reached its step bound.
+
+With independent budgets, the same attempts spend the graph program
+allowance. Even the graph query for `small()` then reaches the bound,
+while its structural judgement succeeds. The converse check exhausts
+the structural judgement budget and still retrieves a graph cause. The
+small-budget graph check exercises the shared allowance across both
+value and type queries.
+
+The core build and all 64 focused tests passed with pinned Node v24.21.0
+using the command above.
