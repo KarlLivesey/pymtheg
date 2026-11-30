@@ -64,7 +64,9 @@ export function formatGraph(response: GraphResponse): string {
           ? `Toolchain rust: partial (${rust.version}), source-only links: ${rust.reason}`
           : rust.state === "unavailable"
             ? `Toolchain rust: unavailable, source-only links: ${rust.reason}`
-            : "Toolchain rust: on, not indexed yet",
+            : rust.state === "stale"
+              ? `Toolchain rust: stale (${rust.reason}). Run graph index to refresh.`
+              : "Toolchain rust: on, not indexed yet",
     );
   lines.push(`Failed files (${response.failedFiles.length}):`);
   for (const file of response.failedFiles)

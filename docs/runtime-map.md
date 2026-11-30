@@ -1690,6 +1690,15 @@ scoped resolve reads file facts and embedding links from a projection of
 the same stored parse records. Validation reads the symbol IDs named by its
 result. Neither projection adds persisted data or a write boundary.
 
+**Rust source-first reindexing (C-43).** The command takes the Rust route
+state from the index run's SQLite ownership baseline. For a used route,
+Rust compares the existing route and resolved-input keys with the captured
+snapshot and can reuse a matching SCIP index. A mismatch triggers the full
+source-only analysis, which clears previous upgrades and library offers.
+The completion publishes `stale` with those rows. Only an explicit index
+can refresh a stale route. The same publication transaction remembers the
+last completed Rust route for recovery if a later run is interrupted.
+
 Queries: `pymtheg graph uses UNIT [SYMBOL]` and MCP `code_graph` action `uses`
 (`query`, optional `symbol`). Every link answer shows certainty `library` and
 the library's unit, symbol and `outside-project` place, never a missing local

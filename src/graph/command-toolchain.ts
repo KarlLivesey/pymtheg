@@ -10,6 +10,7 @@ import {
   prepareRun as rustPrepareRun,
   resolvedKey as rustResolvedKey,
   routeKey as rustRouteKey,
+  type RustProbe,
 } from "./languages/rust/toolchain.js";
 import { matchesPattern } from "./registry.js";
 
@@ -18,9 +19,10 @@ export interface ToolchainModuleState {
   /**
    * used: answers merged; partial: the toolchain ran but its index is
    * incomplete, so no answer is used (Rust); unavailable: source-only, with
-   * the reason; not-indexed: no index with the setting yet.
+   * the reason; stale: current source rows await an explicit Rust refresh;
+   * not-indexed: no index with the setting yet.
    */
-  state: "used" | "partial" | "unavailable" | "not-indexed";
+  state: "used" | "partial" | "unavailable" | "stale" | "not-indexed";
   reason?: string;
   /**
    * What the answers were computed from: the route's cache key, or
@@ -32,6 +34,7 @@ export interface ToolchainModuleState {
   rustAnalyzer?: string;
   version?: string;
   rustc?: string;
+  rustProbe?: RustProbe;
   configuration?: string;
   cached?: boolean;
   packages?: { total: number; clean: number };
@@ -127,6 +130,8 @@ function rustState(
   notes: readonly { module: string; note: Json }[] | undefined,
 ): ToolchainModuleState {
   const own = notesOf("rust", notes);
+  const stale = own.find((note) => note.status === "stale");
+  if (stale) return { state: "stale", reason: String(stale.reason) };
   const unavailable = own.find((note) => note.status === "unavailable");
   // A failure after the route's key was known records that key (fifth
   // review): an unchanged checkout is then current, not re-run per query.
@@ -154,6 +159,7 @@ function rustState(
     rustAnalyzer: String(available.rustAnalyzer),
     version: String(available.version),
     rustc: String(available.rustc),
+    ...(available.probe ? { rustProbe: available.probe as RustProbe } : {}),
     configuration: String(available.configuration),
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
@@ -195,7 +201,7 @@ function rustState(
 export function toolchainState(
   setting: Record<string, boolean | string>,
   notes: readonly { module: string; note: Json }[] | undefined,
-  stored?: {
+  stored?: () => {
     upgradedSeen: number;
     upgradedNoneSeen: number;
     confirmed: number;
@@ -203,10 +209,11 @@ export function toolchainState(
 ): ToolchainState {
   const rust = setting.rust !== undefined ? rustState(notes) : undefined;
   if (rust?.state === "used" && stored) {
-    rust.upgradedLinks = stored.upgradedSeen + stored.upgradedNoneSeen;
-    rust.upgradedSeen = stored.upgradedSeen;
-    rust.upgradedNoneSeen = stored.upgradedNoneSeen;
-    rust.confirmedLinks = stored.confirmed;
+    const counts = stored();
+    rust.upgradedLinks = counts.upgradedSeen + counts.upgradedNoneSeen;
+    rust.upgradedSeen = counts.upgradedSeen;
+    rust.upgradedNoneSeen = counts.upgradedNoneSeen;
+    rust.confirmedLinks = counts.confirmed;
   }
   return {
     setting,
@@ -279,6 +286,7 @@ export async function rustToolchainKey(
   contextPatterns: readonly string[],
   workDir: string,
   signal?: AbortSignal,
+  recordedProbe?: RustProbe,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -289,7 +297,7 @@ export async function rustToolchainKey(
       )
         continue;
       if (file.reason) return null;
-      const bytes = await readFile(join(root, file.path));
+      const bytes = await readFile(join(root, file.path), { signal });
       if (contentHash(bytes) !== file.hash) return null;
       contexts.push({
         path: file.path,
@@ -307,6 +315,7 @@ export async function rustToolchainKey(
       dir,
       root,
       signal,
+      recordedProbe,
     );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; hash: string }[] = [];

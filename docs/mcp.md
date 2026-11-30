@@ -176,7 +176,9 @@ expect(statusPage.state === "complete");
 
 Queries auto-sync by content/context/module state, not mtimes. `noSync:true`
 returns the historical index with stale/incomplete warnings; a missing completed
-index is explicitly unverified. `status` never indexes. Locations describe indexed
+index is explicitly unverified. Queries with `noSync:true` withhold graph
+results when the stored Rust toolchain rows are known stale. `status` never
+indexes. Locations describe indexed
 snapshots, using 1-based lines and UTF-16 columns; offsets are retained. Reuse a
 symbol's `ref` unchanged in later queries and in `requirement_links`. Refs
 survive ordinary reindexing, but deleting/replacing graph.sqlite can reset its
