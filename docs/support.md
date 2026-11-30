@@ -1010,8 +1010,10 @@ and never yields a version pin.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
   False expression.") fails alone, with the compiler's message as the reason,
-  and its program is rebuilt without it; after 100 such files a program's
-  remaining files fail with that reason. A project (a config's files, or the
+  and its program is rebuilt without it. Rebuilds within the session use
+  fresh hosts and parsed project files to avoid accumulating merged script
+  declarations. After 100 such files a program's remaining files fail with
+  that reason. A project (a config's files, or the
   files no config includes) with more than 50,000,000 characters of source
   leaves out its largest files, failed with the reason, until the rest fits
   in one program. Both are failed files under the rule below. A
@@ -1022,7 +1024,7 @@ and never yields a version pin.
   dependence on failed files unknown. A dependent link is unresolved with
   `taint-budget-exhausted` if its only cause is unknown. Propagated cause
   sets keep up to eight causes. A direct failed-file binding stays
-  `invalid-code` with its failed files. If the walk cannot identify the
+  `invalid-code` with a named failed-file cause. If the walk cannot identify the
   declaration or exhausts its budget, it withholds every link in the
   program that could have a target, apart from those direct bindings.
   The structural judgement of a receiver that depends on a failed file

@@ -3910,6 +3910,12 @@ without a session, and on every key miss, the pass runs as before. See
 
 ### C-52 Contain failed-file analysis to the declarations it cannot read
 
+Rebuilds within a TypeScript analysis session use fresh hosts and parsed
+project files. Reusing a parsed file after checker binding can accumulate
+script-global declarations across rebuilds. The retry helper carries the
+exception kind and message, and each project group's analysis runs in
+its own call.
+
 The failed-file walk has a base budget of 8,000,000 steps, increased by
 four per dependency edge once the edges are read. Each propagated cause
 set holds up to eight causes. A stack limit while reading a declaration
