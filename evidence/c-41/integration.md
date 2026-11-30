@@ -10,3 +10,17 @@ passed. All 62 literal-member and entry-convention tests passed, with no
 failures or skips. Earlier integration previews also passed the broader
 285-test TypeScript selection and an 85-test combined feature selection.
 C-41's corpus comparisons in the change note predate this integration.
+
+## Mutable callbacks and borrowed methods
+
+The full unit suite passed on `4f242bc7` (3,695 passed, zero failures and
+zero skips). Review then found that an array iterator can receive the
+original array and that a borrowed method can write through a different
+`this`.
+
+At `b644a6ed` the core build and changed-file formatting passed. All 276
+literal-member, resolution and installed TypeScript tests passed. The new
+fixture covers writes through a `forEach` callback, a `reduce` callback,
+a method called with an explicit receiver and a method stored on a
+different object. The preceding build reported `one.run` in all four
+cases. The new build withholds those four definite targets.
