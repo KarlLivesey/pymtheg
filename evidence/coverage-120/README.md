@@ -183,7 +183,10 @@ The local fix treats the checkout root as internal and excludes package paths
 that resolve inside the run from its persistent external-input fingerprint.
 Cargo archives are already represented in the cache key. External overrides
 and vendor directories that resolve outside the run still enter the fingerprint.
-The route key version changed to invalidate older cache entries.
+The route key includes Cargo's cached Git refs, which can move between
+offline resolutions. A fresh run discards its toolchain results if it detects
+a change to the Cargo cache during indexing. The route key version changed
+to invalidate older cache entries.
 
 Both regression fixtures reported `stale` on main. They pass on the fix,
 with trusted rows held on the unchanged second index and no new tool launch.
@@ -214,3 +217,8 @@ and all 3,931 unit tests. The tests cover cache reuse, external inputs,
 MCP launch with no directory argument, and shell quoting in the commands
 printed by `init`. The full rerun used a shorter scratch path for the Unix
 socket fixtures.
+
+The review follow-up also checks a changed cached branch before and during
+an index, and an older sweep record whose warm response reports `stale` or
+has no route. The exporter takes the route state from the response it uses
+to verify the stored counts. See [the follow-up evidence](../c-68/cache-review.md).
