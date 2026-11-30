@@ -30,6 +30,104 @@ import { setJudgeBudget, setJudgeProgramBudget } from "./judge.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import { entryProvenance } from "./workspace-entries.js";
 import { unbuiltEntryAssumption } from "./entry-build.js";
+import { type Convention, conventionAssumptions } from "./entry-convention.js";
+
+/** Every assumption an unbuilt workspace entry can rest on (C-25, C-46). */
+const unbuiltAssumptions = new Set([
+  unbuiltEntryAssumption,
+  ...Object.values(conventionAssumptions),
+]);
+/** The assumption a projected entry rests on: its convention, or C-25's. */
+const entryAssumption = (entry: { proof?: string } | undefined) =>
+  conventionAssumptions[entry?.proof as Convention] ?? unbuiltEntryAssumption;
+
+/**
+ * The checkout files that can see an assumed workspace entry (C-25, C-46):
+ * the entries' sources and every file that imports one of them, directly
+ * or through other files (an import or a `/// <reference path>`), by the
+ * program's module resolution. Undefined (every file) when one of them
+ * declares globals or augments a module, which reaches files that do not
+ * import it. Files the route brings into the program by any other way are
+ * caught by comparing the program without the route (`declaringFiles`).
+ */
+function assumedDependents(
+  program: ts.Program,
+  entries: ReadonlyMap<ts.ResolvedModuleFull, { assumed?: true }>,
+): Set<string> | undefined {
+  const seeds = new Set<string>();
+  for (const [resolved, entry] of entries)
+    if (entry.assumed) seeds.add(resolved.resolvedFileName);
+  const checker = program.getTypeChecker();
+  const importers = new Map<string, Set<string>>();
+  const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {
+    if (!to || to === from) return;
+    const list = importers.get(to.fileName) ?? new Set();
+    list.add(from.fileName);
+    importers.set(to.fileName, list);
+  };
+  const moduleSource = (name: ts.StringLiteralLike) =>
+    checker.getSymbolAtLocation(name)?.declarations?.find(ts.isSourceFile);
+  for (const file of program.getSourceFiles()) {
+    const imports =
+      (file as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
+        .imports ?? [];
+    for (const specifier of imports) edge(file, moduleSource(specifier));
+    if (ts.isExternalModule(file))
+      for (const statement of file.statements)
+        if (
+          ts.isModuleDeclaration(statement) &&
+          ts.isStringLiteral(statement.name)
+        )
+          edge(file, moduleSource(statement.name));
+    for (const reference of file.referencedFiles)
+      edge(
+        file,
+        program.getSourceFile(
+          posix.resolve(posix.dirname(file.fileName), reference.fileName),
+        ),
+      );
+  }
+  const reached = new Set(seeds);
+  const queue = [...seeds];
+  while (queue.length) {
+    const file = queue.pop()!;
+    const source = program.getSourceFile(file);
+    if (source && declaresBeyondItself(source)) return undefined;
+    for (const importer of importers.get(file) ?? [])
+      if (!reached.has(importer)) {
+        reached.add(importer);
+        queue.push(importer);
+      }
+  }
+  return new Set(
+    [...reached]
+      .map((file) => fromVirtual(file))
+      .filter((path): path is string => path !== undefined),
+  );
+}
+
+/** A script, or a module that augments another or declares globals. */
+function declaresBeyondItself(source: ts.SourceFile): boolean {
+  return (
+    !ts.isExternalModule(source) ||
+    source.statements.some(
+      (statement) =>
+        ts.isModuleDeclaration(statement) &&
+        (ts.isStringLiteral(statement.name) ||
+          !!(statement.flags & ts.NodeFlags.GlobalAugmentation)),
+    )
+  );
+}
+
+/** The files of `program` that declare beyond themselves (by name). */
+function declaringFiles(program: ts.Program): Set<string> {
+  return new Set(
+    program
+      .getSourceFiles()
+      .filter(declaresBeyondItself)
+      .map((source) => source.fileName),
+  );
+}
 
 /** Program rebuilds per file after checker stack overflows before giving up. */
 const MAX_LIMIT_RETRIES = 25;
@@ -126,7 +224,7 @@ import {
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `51+typescript-${ts.version}`;
+const MODULE_VERSION = `52+typescript-${ts.version}`;
 
 /** Observation counters for tests (programs built, files extracted). Not a correctness input. */
 export const statistics = {
@@ -624,7 +722,9 @@ function withWorkspaceAssumptions(
       if (link.kind === "contains") return link;
       const previous = existing.get(key(link));
       const data = { ...((link.data ?? {}) as { [key: string]: Json }) };
-      const entry = data.unbuiltEntry as { assumed?: true } | undefined;
+      const entry = data.unbuiltEntry as
+        | { assumed?: true; proof?: string }
+        | undefined;
       const changed = !previous || outcomeOf(previous) !== outcomeOf(link);
       const before = previous?.data as
         | {
@@ -642,6 +742,17 @@ function withWorkspaceAssumptions(
         (changed || entry?.assumed)
       )
         return previous;
+      // The same outcome with library facts that differ elsewhere (Puppeteer's
+      // `mime`: the same version at another install location, reached from
+      // the routed source): the facts without the route stand (C-46 review 6).
+      if (
+        previous &&
+        !changed &&
+        !entry?.assumed &&
+        JSON.stringify(before?.libraryFacts ?? null) !==
+          JSON.stringify(data.libraryFacts ?? null)
+      )
+        return previous;
       if (changed || entry?.assumed) {
         if (!entry?.assumed) {
           if (previous) return previous;
@@ -651,7 +762,7 @@ function withWorkspaceAssumptions(
           data.reason = "workspace-build-output-missing";
           return { ...link, data };
         }
-        assume(data, unbuiltEntryAssumption);
+        assume(data, entryAssumption(entry));
         return { ...link, data };
       }
       return link;
@@ -925,12 +1036,12 @@ export function mergeTied(
       ),
     );
     const assumptions = merged.assumes as string[] | undefined;
-    if (assumptions?.includes(unbuiltEntryAssumption)) {
+    if (assumptions?.some((name) => unbuiltAssumptions.has(name))) {
       const entries = new Map(
         datas
           .filter((data) =>
-            (data.assumes as string[] | undefined)?.includes(
-              unbuiltEntryAssumption,
+            (data.assumes as string[] | undefined)?.some((name) =>
+              unbuiltAssumptions.has(name),
             ),
           )
           .map((data) => [
@@ -947,7 +1058,7 @@ export function mergeTied(
         delete merged.mergedGlobal;
         merged.reason = "ambiguous-project";
         merged.assumes = assumptions.filter(
-          (name) => name !== unbuiltEntryAssumption,
+          (name) => !unbuiltAssumptions.has(name),
         );
       }
     }
@@ -1620,6 +1731,17 @@ export function typescriptModule(
         const workspaceAssumed =
           projectedEntries &&
           [...projectedEntries.values()].some((entry) => entry.assumed);
+        // Only files that can see an assumed entry differ without it: those
+        // that import its source, directly or through other checkout files
+        // (C-46 review: the neutral pass extracted every file).
+        let dependents = workspaceAssumed
+          ? assumedDependents(normal.program, projectedEntries!)
+          : undefined;
+        // What the routed program declares beyond its own files, by file:
+        // compared below with the program without the route (C-46 review 6).
+        const routedDeclaring = workspaceAssumed
+          ? declaringFiles(normal.program)
+          : undefined;
         normal = undefined;
         const differential = (
           texts: ReadonlyMap<string, string>,
@@ -1644,7 +1766,7 @@ export function typescriptModule(
             undefined,
             hooks,
           );
-          return (path: string) => {
+          const extract = (path: string) => {
             const renamed = model.renames.get(path);
             // The assumed loader becomes an undeclared name (see rename.ts).
             const context: Renamed | undefined =
@@ -1659,6 +1781,11 @@ export function typescriptModule(
             statistics.neutralExtracted++;
             return other;
           };
+          return Object.assign(extract, {
+            files: new Set(
+              neutral.program.getSourceFiles().map((source) => source.fileName),
+            ),
+          });
         };
         if (assumedTexts.size) {
           const withoutBundler = differential(assumedTexts, false);
@@ -1669,19 +1796,33 @@ export function typescriptModule(
               : labelled(result, differing(result, withoutBundler(path))),
           ]);
         }
-        if (workspaceAssumed) {
+        if (workspaceAssumed && dependents?.size !== 0) {
           const withoutWorkspace = differential(new Map(), true);
+          // A file in the program only because of an assumed route, however
+          // it got there (an import, a `/// <reference>` of any kind, a type
+          // package), that declares globals or augments a module reaches
+          // files that never import the route: every file is checked.
+          if (
+            [...routedDeclaring!].some(
+              (file) => !withoutWorkspace.files.has(file),
+            )
+          )
+            dependents = undefined;
           let plain: [string, ParseResult][] = analysed.map(
             ([path, result]) => [
               path,
-              result.status === "failed" ? result : withoutWorkspace(path),
+              result.status === "failed" ||
+              (dependents !== undefined && !dependents.has(path))
+                ? result
+                : withoutWorkspace(path),
             ],
           );
           if (assumedTexts.size) {
             const withoutEither = differential(assumedTexts, true);
             plain = plain.map(([path, result]) => [
               path,
-              result.status === "failed"
+              result.status === "failed" ||
+              (dependents !== undefined && !dependents.has(path))
                 ? result
                 : labelled(result, differing(result, withoutEither(path))),
             ]);
