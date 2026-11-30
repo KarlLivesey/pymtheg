@@ -99,9 +99,9 @@ The full support matrix is in [docs/support.md](docs/support.md).
   `.pymtheg/shared/` (requirements, decisions, history) and
   `.pymtheg/rebuildable/` (graph cache), which the generated `.gitignore`
   excludes. Details: [docs/project-init.md](docs/project-init.md#local-state-and-sharing).
-- The acceptance gate checks that a whole session creates or changes no file
-  outside the project folders, npm's own cache and Node's compile cache, and
-  nothing inside the installed package.
+- The acceptance gate checks that a session writes only to project folders,
+  the user's repository trust files, npm's own folders and Node's compile
+  cache. It also checks that the installed package stays byte-for-byte intact.
 - Optional toolchains: with `go` (1.22 or newer) installed and the Go toolchain
   route turned on in `.pymtheg/settings.json`, indexing also asks `go` for type
   facts, which can make more Go calls definite. It runs with network off. Rust

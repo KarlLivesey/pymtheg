@@ -10,7 +10,6 @@
 // Each step appends one JSON line to /acc/out/results.jsonl. Nothing here
 // asserts on elapsed time; durations and sizes are observations only.
 // Uses only Node built-ins (the container has nothing else).
-import "../isolated-home.mjs";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -1187,6 +1186,7 @@ async function networkOff() {
  *  - npm's own cache, logs, npx store and update-notifier stamp
  *    (~/.npm/_cacache, _logs, _npx, _update-notifier-last-checked): npm and
  *    npx write there on every invocation, not Pymtheg;
+ *  - the checkout trust answers and their SQLite lock (D22);
  *  - /tmp/node-compile-cache: Node's module compile cache, which the npm CLI
  *    enables for itself (Pymtheg's source never calls enableCompileCache);
  *  (Nothing for Go: the product runs go in a closed environment without HOME,
@@ -1197,21 +1197,26 @@ async function networkOff() {
 async function writesOutside() {
   const npmOwn = ["_cacache/", "_logs/", "_npx/", "_update-notifier-last-checked"].map((p) => `${HOME}/.npm/${p}`);
   const allowed = [`${PROJECT}/`, `${HOME}/legacy/`, `${GO_PROJECT}/`, `${HOME}/restic/`, `${APP}/`, ...npmOwn, "/tmp/node-compile-cache/", "/acc/"];
+  const trustFiles = new Set(
+    ["trust.json", "trust.lock.sqlite"].map((file) => join(HOME, ".config", "pymtheg", file)),
+  );
+  const allowedLocation = (path) =>
+    trustFiles.has(path) ? path : allowed.find((prefix) => path.startsWith(prefix));
   await step({
     id: "writes-outside-project",
-    display: "no file created or modified outside the project folders and npm's own folders; nothing inside the installed package",
+    display: "writes stay in project folders, trust files, npm and Node caches, and harness files; nothing inside the installed package",
     harnessOutput: true,
     cmd: ["sh", "-c", `find / -xdev \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -newer ${OUT}/.marker \\( -type f -o -type l \\) -print 2>/dev/null`],
     expect: (r) => {
       // Never inside the installed package, wherever it is installed (also
       // checked byte-for-byte by install-unchanged).
-      const outside = r.stdout.split("\n").filter(Boolean).filter((p) => p.includes("/node_modules/pymtheg/") || !allowed.some((a) => p.startsWith(a)));
+      const outside = r.stdout.split("\n").filter(Boolean).filter((p) => p.includes("/node_modules/pymtheg/") || !allowedLocation(p));
       return outside.length ? `written outside the allowed places: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` (+${outside.length - 8})` : ""}` : null;
     },
     note: (r) => {
       const counts = {};
       for (const p of r.stdout.split("\n").filter(Boolean)) {
-        const a = allowed.find((x) => p.startsWith(x)) ?? "other";
+        const a = allowedLocation(p) ?? "other";
         counts[a] = (counts[a] ?? 0) + 1;
       }
       return "all inside allowed places: " + Object.entries(counts).map(([k, v]) => `${k.replace(HOME, "~")} ${v}`).join("; ");
