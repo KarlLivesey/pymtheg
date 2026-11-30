@@ -1782,7 +1782,7 @@ export function resolveRust(
     if (seen.has(m.id)) return [];
     seen = new Set([...seen, m.id]);
     const result: TextMacro[] = [];
-    for (const [bodyIndex, body] of (modulePlaces.get(m.id) ?? []).entries()) {
+    for (const body of modulePlaces.get(m.id) ?? []) {
       const failed = failedFiles.has(body.file);
       const guards = [
         ...((data(m).macroUseConditions ?? []) as string[][]),
@@ -1840,11 +1840,14 @@ export function resolveRust(
           file: m.file,
           scope: str(data(m).scope),
           start: m.range.end,
-          // C-57: entries of different module files are ordered by the body
-          // they come from, never by offsets in different files; earlier
-          // alternatives are ordered last (the entries are read latest
-          // first). Offsets order entries within one file only.
-          order: [m.range.end, bodyIndex, ...entry.order],
+          // C-57: the module files `cfg_attr(path)` alternatives choose are
+          // mutually exclusive (the first active `path` wins, and each
+          // entry carries its file's placement guard), so no offset in one
+          // decides against another. No body index is added: it decided no
+          // result, and it kept identical unseen entries reached through
+          // different bodies from collapsing (rustls indexed 30 times
+          // slower).
+          order: [m.range.end, ...entry.order],
         });
       }
     }
