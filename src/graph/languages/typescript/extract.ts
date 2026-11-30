@@ -108,12 +108,16 @@ export interface RenameContext {
   failedNames: ReadonlyMap<string, readonly string[]>;
 }
 /** One structural judgement per program (its checker), shared by its files. */
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const judges = new WeakMap<ts.TypeChecker, Judge>();
+// program-reader: node-evidence (scoped.ts PROGRAM_READERS)
 const programNodeEvidence = new WeakMap<ts.Program, boolean>();
+// program-reader: test-setups (scoped.ts PROGRAM_READERS)
 const programTestSetups = new WeakMap<
   ts.Program,
   { units: ReadonlySet<string>; competitors: ReadonlySet<string> }
 >();
+// program-reader: object-producers (scoped.ts PROGRAM_READERS)
 const producerReaders = new WeakMap<
   ts.Program,
   ReturnType<typeof objectProducers>
@@ -235,6 +239,7 @@ interface NodeDiagnostics {
  * deny by default, review round 3). It shares the
  * program's parsed and bound files; only its type caches are its own.
  */
+// program-reader: typings-conflicts (scoped.ts PROGRAM_READERS)
 const declarationCheckers = new WeakMap<ts.Program, NodeDiagnostics>();
 /**
  * C-42: the units in conflict, once per program (`conflictingUnitPairs`):
@@ -243,6 +248,7 @@ const declarationCheckers = new WeakMap<ts.Program, NodeDiagnostics>();
 interface UnitConflicts {
   troubled: Set<string>;
 }
+// program-reader: typings-conflicts (scoped.ts PROGRAM_READERS)
 const unitConflictsByProgram = new WeakMap<ts.Program, UnitConflicts>();
 function checkingDeclarations(program: ts.Program): NodeDiagnostics {
   let known = declarationCheckers.get(program);
@@ -351,6 +357,7 @@ const requiredProperty = (element: ts.BindingElement) =>
     ? undefined
     : staticName(element.propertyName ?? element.name);
 
+// program-reader: fresh-names (scoped.ts PROGRAM_READERS)
 const namedPrograms = new WeakSet<ts.Program>();
 export function extractFile(
   file: ts.SourceFile,
@@ -370,6 +377,7 @@ export function extractFile(
     // Made outside this function (C-64): a closure made here would hold
     // this program and checker in every file's entry, lib files included.
     const restorer = nameRestorer(context.fresh);
+    // program-reader: fresh-names (scoped.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles())
       setKeyNames(source, restorer);
   }
@@ -709,6 +717,7 @@ export function extractFile(
       return undefined;
     }
     if (found.construct || insideWith(at)) return undefined;
+    // program-reader: test-setups (scoped.ts PROGRAM_READERS)
     let setups = programTestSetups.get(program);
     if (!setups) {
       const units = new Set(globals.missingTestFrameworks);
@@ -791,6 +800,7 @@ export function extractFile(
     // compiler symbols, with an unqualified lookup selecting only the first.
     if (!capturedFrameworkGlobals) {
       const globals = new Map<string, LibraryTarget[]>();
+      // program-reader: test-globals (scoped.ts PROGRAM_READERS)
       for (const source of program.getSourceFiles()) {
         const unit = importer.declarationUnit(source);
         if (unit?.ecosystem !== "npm" || !isTestFramework(unit.unit)) continue;
@@ -997,6 +1007,7 @@ export function extractFile(
     count("typescript.conflictScans");
     const byName = new Map<string, GlobalDeclaration[]>();
     const byFile = new Map<ts.SourceFile, GlobalDeclaration[]>();
+    // program-reader: typings-conflicts (scoped.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles()) {
       const fileUnit = importer.declarationUnit(source);
       if (!fileUnit) continue;
@@ -1526,6 +1537,7 @@ export function extractFile(
       }
     }
     if (!external && !local && verifyObjectProducers) {
+      // program-reader: object-producers (scoped.ts PROGRAM_READERS)
       let producers = producerReaders.get(program);
       if (!producers) {
         producers = objectProducers(
@@ -1805,6 +1817,7 @@ export function extractFile(
       const files = new Set<string>();
       for (const causes of taint.all.values())
         for (const file of causes) files.add(file);
+      // program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
       for (const source of program.getSourceFiles()) {
         const path = fromVirtual(source.fileName);
         if (path !== undefined && context.moduleKind(path) === "invalid")
@@ -3805,6 +3818,7 @@ export function extractFile(
         throw error;
       }
     };
+    // program-reader: node-evidence (scoped.ts PROGRAM_READERS)
     let expected = programNodeEvidence.get(program);
     if (expected === undefined) {
       const sources = program.getSourceFiles().filter((source) => {

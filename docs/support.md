@@ -1017,8 +1017,9 @@ selector forms per language and its limits are in [the code guide](code-guide.md
 and has files in the index, the path its analysis took:
 `sync.report.analysisPaths` in the JSON, and an `Analysis MODULE: PATH`
 line in the CLI's text (`Analysis typescript: full (no previous index)`).
-TypeScript reports `full` or `reused`; Go and Rust report none yet. The
-note `no previous index` means no run finished completely before this one.
+TypeScript reports `full`, `scoped` or `reused`. A full TypeScript analysis
+can include scoped decline reasons. Go and Rust report no path. The note
+`no previous index` means no run finished completely before this one.
 TypeScript adds `no previous index` to its path (`full`, or `reused` for an index that is not a verified no-edit one) when its baseline contains neither an `index-completed` record nor recorded completed incremental analysis. A verified no-edit index reports `reused`. A successful run that claimed the store records history at indexer finish.
 A regular run that reuses analysis without a claim leaves history unwritten.
 [C-38A](changes/C-38A.md)
@@ -1102,6 +1103,28 @@ an unfinished previous run. No answer the resolver caches depends on its
 caller, and the scoped path is used only when the edited file's decisions
 meet no cut. The same file tree therefore produces the same graph after a
 fresh or incremental index. [C-36](changes/C-36.md)
+
+TypeScript can reuse every other file's stored result after a one-file edit
+that other files cannot see. The edited file is then extracted again in
+the projects that own it, and nothing else is. What other files can see is
+compared between the old and new text in every program that loads the
+file: its tokens outside function bodies (in a JavaScript file, inside
+them too), what whole-program scans read inside them (returns, writes,
+initialisers, module references), and the inferred types, with every
+declaration they reach. A body-local named declaration reached by an
+inferred type uses the full analysis. Other files' target facts follow the
+file's moved declarations. Anything else uses the full analysis: a changed
+surface, an added, removed or renamed file, a config, manifest or
+dependency change, a declaration file, `declare global` or `declare
+module`, a script, a file renamed for the compiler, a compiler limit, a
+failed file a binding reads, a file that reads object producers or uses
+the structural judge, an unfinished run or a missing completion record.
+A broken config elsewhere,
+retried on every index, does not block it. The same file tree produces the
+same graph after a fresh or incremental index. The index report names the
+path taken and why a scoped analysis was declined. Seeded edits scoped
+49–65% on the original C-38 branch. The zustand replay scoped 2 of 30
+real single-file commits on that branch. [C-38](changes/C-38.md)
 
 **CLI cancellation (C-50).** `pymtheg graph` and the graph work of
 `pymtheg link` that may sync run in a worker thread. SIGINT, SIGTERM,
