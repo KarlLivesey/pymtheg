@@ -1,0 +1,136 @@
+# C-76: installed Babel warm-up memory diagnosis
+
+Diagnosis only. Product source is unchanged from `379ea73f`; no PR or heap
+increase is proposed. The exact public Babel pin is
+`3e887fb0745da8aeaeb519a15434c189c355a2ba`, from `sweep/repos-120.json`.
+The input was a copy of the manager's completed C-71 script-free installation.
+The copied checkout's tracked source diff was empty. The manager's input and
+its evidence were not modified. All installs, builds and runs used the pinned
+dev-server environment; no browser or further agents were used.
+
+## Located operation
+
+The production coordinator returns exit 3, `Worker terminated due to reaching
+memory limit: JS heap out of memory`. The largest real group has 17,336 roots
+among 163 groups over 19,195 captured files. Syntactic validation rebuilds it
+with 13,250 roots. Our builds loaded 15,099 and 14,146 files respectively;
+these loaded-file totals are observations of this copied installation, not an
+assertion of equality to the manager's earlier 15,091 / 14,138 observation.
+Only the largest group was selected. No groups were split and no roots,
+pins, scores or production diagnostics were changed. This is a diagnostic
+subset, not a completed corpus index or coverage measurement.
+
+Sparse synchronous writes locate the first failure in warm-up file 1,556:
+`packages/babel-helper-replace-supers/src/index.ts`. Warm-up operation 64,529
+is `getReturnTypeOfSignature` for **`looseHandlers.call`**, with UTF-16 source
+positions 7424..7634 (method name on line 280). Its `this` parameter is
+`Handler & typeof specHandlers`; the returned expression is:
+
+```ts
+return optimiseCall(this.get(superMember), thisExpression(), args, false);
+```
+
+This is the method in the `looseHandlers` object, not the earlier
+`specHandlers` object whose type its `this` parameter names. The preceding
+`getSignatureFromDeclaration` completed; the return query never did. Earlier
+methods in this same file completed. The instrumented module logs file
+boundaries, and individual query boundaries only for this one file.
+
+## Retained work in the active checker
+
+An isolated scratch copy of TypeScript 5.9.3 logs compiler counters every
+50,000 created types. At the last completed earlier file it had created
+264,553 types and performed 862,380 instantiations. Inside the failing return
+query it reached 1,550,000 types, 5,102,977 cumulative instantiations,
+564,953 entries in `intersectionTypes`, 56,894 in `unionTypes`, and about
+3,983 MiB of JS heap before exit 3. Symbol-link and node-link array lengths
+were nearly flat during the later growth. Those lengths are slot maxima,
+not counts of live objects.
+
+In the pinned compiler, `getIntersectionType` stores constructed types in the
+checker closure's strong `intersectionTypes` Map; the constructed objects
+retain constituent types through `.types`. `getUnionType` and generic target
+`.instantiations` maps also memoize type objects. The measured growing
+intersection cache is therefore a concrete strong retention path in the
+**current** checker, while return inference is still active. The failure occurs before this group reaches extraction or resolution.
+This is a source-and-counter diagnosis, not a heap-dominator measurement;
+it does not quantify every retained byte or prove that one cache owns all
+of the heap.
+
+## Diagnostic hypotheses and controls
+
+1. **Fresh library ASTs at validation rebuild.** The documented shared library
+   cache can retain a checker, so the scratch variant clears it only when
+   discarding a program and replacing its host. It still reaches the same
+   operation and exits 3. This does not fix this Babel failure. Heap samples
+   around builds vary with GC and are observations, not timing/memory
+   assertions or proof that the old checker was live at a particular sample.
+2. **Defer eager return inference for explicit `this` intersections containing
+   a `typeof` object reference.** This scratch-only variant leaves the AST walk,
+   variable queries, syntax validation and later extraction intact. It defers
+   just these methods' eager return queries. It passes the original expensive
+   query, then reaches another
+   return-inference hotspot in the same file: the contextual `boundGet` method,
+   positions 10104–10345, line 366, operation 64,541. Its return expression is
+   `callExpression(memberExpression(this.get(superMember), identifier("bind")),
+   [thisExpression()])`. It also exits 3 with heap exhaustion; this limited
+   deferral moves the failure and does not fix it. It is not an accepted
+   production change.
+
+`controls.mjs` compares complete analysis records, without column exclusions
+or normalization, for baseline, fresh-library and deferral modes independently.
+The final fixture has eight files and 2,056 links, covering typed and unknown
+receivers, duplicate loose-script names, JS-only syntax failure requiring a
+rebuild, a 1,000-function return chain, self-referencing handler `this`, and a
+handler whose `this` references a sibling object (the Babel shape). It checks
+literal receiver targets and failed syntax in addition to exact equality.
+The three analyses build six programs in total; equality passes.
+
+Seven existing resolution tests cover member chains/open receivers,
+source-order warm-up/stack containment, whole-file syntax failure,
+TypeScript-only JS syntax, structural receiver judgement, failed-file member
+sets, and generic `this` receivers. The fresh-library variant passes all seven.
+The deferral variant also passes all seven. These controls do not
+establish full Babel source/installed equality after a successful index.
+
+A preliminary deferral selected only `typeof` references to the containing
+object itself. It did not match Babel's sibling-object `this` reference and
+was explicitly cancelled (exit 130); it is preserved as an exploratory run,
+not counted as evidence of a fix.
+
+## Ownership boundary
+
+Keep C-69's TypeScript product-source ownership intact until its current work
+lands. A subsequent C-76 implementation should own the **eager warm-up query
+policy in `index.ts` / `openSession` / `warmProgram` and its source/receiver
+regressions**, coordinated with C-69 for any shared checker lifecycle changes.
+Do not alter Deno ownership, captured snapshots, group membership, installed
+input budgets, link scoring, pins or compiler diagnostics. The rejected
+library-cache hypothesis does not justify a `project.ts` cache change here.
+Do not patch the installed compiler as a product fix or raise its heap.
+
+Before accepting any warm-up policy change, run full source and installed
+analysis to completion with the production coordinator, preserving all
+failures and comparing complete stored outcomes and targets. A warm-up-only
+stop, an OOM, a cancellation or a wall limit remains unresolved evidence.
+
+## Reproduction and evidence
+
+Build the exact base with `npm run build:core` in a named dev-server mirror.
+Put copied inputs and isolated runtime builds under `$PYM_SCRATCH`.
+`instrument.mjs` takes the path to a **fresh scratch** compiled TypeScript
+module; it checks every replacement anchor. It instruments only that file.
+`prepare-profile.sh` creates a separate compiler-package copy before applying
+`instrument-compiler.mjs`; shared dependencies are never edited.
+`run.sh LABEL BUILD [ENV=VALUE ...]` uses the production CLI/coordinator and
+records its exit, stdout and resource observations. `C76_STOP=1` stops a worker
+only after the chosen group's warm-up completes (exit 76); it is a diagnostic
+stage marker, never an indexing success. No heap-size flags are used.
+
+`summary.jsonl` and the compressed structured traces contain only public,
+relative corpus paths and counters. Raw machine-specific logs remain outside
+Git. `summarize.py` selects structured events; no raw stderr is published.
+
+No production support or contract changed; the support matrix and decision
+ledger are unchanged. Both diagnostic hypotheses failed to complete the
+largest-group warm-up. Babel indexing remains unresolved at the default heap.

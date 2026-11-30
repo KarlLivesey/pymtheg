@@ -1,0 +1,27 @@
+{
+  "equal": true,
+  "comparisons": [
+    "fresh-library",
+    "defer-typeof-this"
+  ],
+  "files": 8,
+  "links": 2056,
+  "programs": 6,
+  "syntaxFailurePreserved": true,
+  "typedReceiverPreserved": true,
+  "unknownReceiverUnresolved": true,
+  "deepReturnChainPreserved": true,
+  "buildCore": "passed",
+  "receiver-controls": {
+    "passed": 7,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "defer-receiver-controls": {
+    "passed": 7,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0
+  }
+}
