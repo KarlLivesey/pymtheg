@@ -65,17 +65,20 @@ function assumedDependents(
     list.add(from.fileName);
     importers.set(to.fileName, list);
   };
+  const moduleSource = (name: ts.StringLiteralLike) =>
+    checker.getSymbolAtLocation(name)?.declarations?.find(ts.isSourceFile);
   for (const file of program.getSourceFiles()) {
     const imports =
       (file as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
         .imports ?? [];
-    for (const specifier of imports)
-      edge(
-        file,
-        checker
-          .getSymbolAtLocation(specifier)
-          ?.declarations?.find(ts.isSourceFile),
-      );
+    for (const specifier of imports) edge(file, moduleSource(specifier));
+    if (ts.isExternalModule(file))
+      for (const statement of file.statements)
+        if (
+          ts.isModuleDeclaration(statement) &&
+          ts.isStringLiteral(statement.name)
+        )
+          edge(file, moduleSource(statement.name));
     for (const reference of file.referencedFiles)
       edge(
         file,

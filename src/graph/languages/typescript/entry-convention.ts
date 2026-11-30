@@ -337,7 +337,21 @@ function readBundlerConfig(
   // and local constants; `defineConfig(baseConfig)` with `baseConfig`
   // imported says nothing of its entry: not data (C-46 review 6).
   if (!json) {
-    const literal = (expression: ts.Expression, depth = 0): boolean => {
+    type Bindings = ReadonlyMap<
+      string,
+      { expression: ts.Expression; scope: Bindings }
+    >;
+    const topLevel = new Map<
+      string,
+      { expression: ts.Expression; scope: Bindings }
+    >();
+    for (const [name, expression] of constants)
+      topLevel.set(name, { expression, scope: topLevel });
+    const literal = (
+      expression: ts.Expression,
+      depth = 0,
+      bindings: Bindings = topLevel,
+    ): boolean => {
       if (depth > 8) return false;
       const value = skipOuter(expression);
       if (
@@ -348,13 +362,47 @@ function readBundlerConfig(
       if (ts.isCallExpression(value))
         return (
           value.arguments.length > 0 &&
-          value.arguments.every((argument) => literal(argument, depth + 1))
+          value.arguments.every((argument) =>
+            literal(argument, depth + 1, bindings),
+          )
         );
-      if (ts.isArrowFunction(value) || ts.isFunctionExpression(value))
-        return !ts.isBlock(value.body) ? literal(value.body, depth + 1) : true;
+      if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) {
+        const local = new Map(bindings);
+        const shadow = (name: ts.BindingName) => {
+          if (ts.isIdentifier(name)) local.delete(name.text);
+          else
+            for (const element of name.elements)
+              if (ts.isBindingElement(element)) shadow(element.name);
+        };
+        for (const parameter of value.parameters) shadow(parameter.name);
+        if (ts.isFunctionExpression(value) && value.name) shadow(value.name);
+        if (!ts.isBlock(value.body))
+          return literal(value.body, depth + 1, local);
+        // The return must be straight-line data, with optional local constants.
+        const statements = value.body.statements;
+        const last = statements.at(-1);
+        if (!last || !ts.isReturnStatement(last) || !last.expression)
+          return false;
+        for (const statement of statements.slice(0, -1)) {
+          if (
+            !ts.isVariableStatement(statement) ||
+            !(statement.declarationList.flags & ts.NodeFlags.Const)
+          )
+            return false;
+          for (const declaration of statement.declarationList.declarations) {
+            if (!ts.isIdentifier(declaration.name) || !declaration.initializer)
+              return false;
+            local.set(declaration.name.text, {
+              expression: declaration.initializer,
+              scope: local,
+            });
+          }
+        }
+        return literal(last.expression, depth + 1, local);
+      }
       if (ts.isIdentifier(value)) {
-        const bound = constants.get(value.text);
-        return !!bound && literal(bound, depth + 1);
+        const bound = bindings.get(value.text);
+        return !!bound && literal(bound.expression, depth + 1, bound.scope);
       }
       return false;
     };
@@ -418,12 +466,10 @@ export function entryConventions(
   named: ReadonlyMap<string, readonly string[]> = new Map(),
   /** The package's name (its manifest's `name`), for API Extractor tokens. */
   packageName: (root: string) => string | undefined = () => undefined,
-  /**
-   * Whether the package's scripts run a declaration roll-up tool (API
-   * Extractor, `dts-bundle-generator`): with no readable roll-up config, the
-   * twin could name declarations the roll-up drops.
-   */
-  rollupNamed: (root: string) => boolean = () => false,
+  /** The declaration producer named by the package's scripts, if one is visible. */
+  declarationTool: (
+    root: string,
+  ) => "api-extractor" | "dts-bundle-generator" | undefined = () => undefined,
 ) {
   const bundlers = new Map<string, ConfigData[]>();
   const extractors = new Map<
@@ -628,8 +674,9 @@ export function entryConventions(
   function rollupEntry(
     root: string,
     output: string,
-  ): ConventionRoute | "conflicting" | undefined {
+  ): ConventionRoute | "conflicting" | "other-output" | undefined {
     const routes = new Set<string>();
+    let knownOutput = false;
     let config = "";
     const trims = new Set<"internal" | "alpha" | "beta">();
     for (const { path, json } of extractors.get(root) ?? []) {
@@ -673,6 +720,12 @@ export function entryConventions(
           ? posix.join(root, value.replace("<projectFolder>/", ""))
           : undefined;
       };
+      const entry = posix.join(
+        root,
+        (main as string).replace("<projectFolder>/", ""),
+      );
+      if (!below(entry, root) || !/\.d\.[cm]?ts$/.test(entry))
+        return "conflicting";
       const level = (
         [
           ["untrimmedFilePath", []],
@@ -680,15 +733,11 @@ export function entryConventions(
           ["betaTrimmedFilePath", ["internal", "alpha"]],
           ["publicTrimmedFilePath", ["internal", "alpha", "beta"]],
         ] as const
-      ).find(([field]) => at(field) === output);
-      if (!level) continue;
-      for (const tag of level[1]) trims.add(tag);
-      const entry = posix.join(
-        root,
-        (main as string).replace("<projectFolder>/", ""),
-      );
-      if (!below(entry, root) || !/\.d\.[cm]?ts$/.test(entry))
-        return "conflicting";
+      ).map(([field, tags]) => ({ path: at(field), tags }));
+      knownOutput ||= level.some(({ path }) => path !== undefined);
+      const matching = level.find(({ path }) => path === output);
+      if (!matching) continue;
+      for (const tag of matching.tags) trims.add(tag);
       routes.add(entry);
       config = path;
     }
@@ -700,7 +749,9 @@ export function entryConventions(
           config,
           trims: [...trims],
         }
-      : undefined;
+      : knownOutput
+        ? "other-output"
+        : undefined;
   }
 
   /** The route for a missing output, or why there is none. */
@@ -709,20 +760,15 @@ export function entryConventions(
     output: string,
     manifest: string,
   ): ConventionRoute | "conflicting" | undefined => {
+    const tool = /\.d\.[cm]?ts$/.test(output)
+      ? declarationTool(root)
+      : undefined;
+    // API Extractor's config cannot account for another producer's output.
+    if (tool === "dts-bundle-generator") return "conflicting";
     const rollup = rollupEntry(root, output);
     if (unreadableRollup.has(root)) return "conflicting";
-    if (rollup) return rollup;
-    // A declaration roll-up tool runs, and no readable config of it says what
-    // it writes: it decides the declaration surface, so neither a runtime
-    // bundler's entry nor the twin names it (Sol 6.2: rollup builds
-    // `dist/index.js` from `src/index.ts` while `dts-bundle-generator`
-    // writes `dist/index.d.ts` from `src/public.ts`).
-    if (
-      /\.d\.[cm]?ts$/.test(output) &&
-      rollupNamed(root) &&
-      !extractors.get(root)?.length
-    )
-      return "conflicting";
+    if (rollup && rollup !== "other-output") return rollup;
+    if (tool === "api-extractor" && !rollup) return "conflicting";
     const bundled = bundlerEntry(root, output);
     if (bundled === "conflicting") return "conflicting";
     if (bundled && bundled !== "none") return bundled;

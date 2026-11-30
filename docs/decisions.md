@@ -3473,9 +3473,11 @@ the compiler's own facts, or a build that is plain `tsc`, stands; a rewrite
 of the output, two configs naming different sources, or readable entries
 that list only other outputs give no route. A bundler entry that is
 present but not data, or a roll-up tool (API Extractor,
-dts-bundle-generator) run with no readable config, blocks the `src/` twin
-and decides before a runtime bundler. An entry taken from a shared config,
-an object with a spread and no entry after it, glob patterns, and output
+dts-bundle-generator) run with no readable configuration for that producer
+blocks the `src/` twin and the runtime bundler for declaration outputs.
+API Extractor accounts for its own enabled roll-up outputs. An entry taken
+from a shared config, including from a callback, is opaque. So are an
+object with a spread and no entry after it, glob patterns, and output
 names that are not the entry's key (Vite's `fileName`, Rollup's
 `entryFileNames` other than `[name]` and an extension) are not data.
 A trimmed roll-up withholds `@internal` declarations one by one and
@@ -3484,8 +3486,8 @@ config read completely that covers the source, the package's own included,
 through package `extends`. A package config that was not read completely
 (a base not installed or missing, a JSON syntax error in it or its base),
 or no config of its own under such a root config, gives no route. Links
-that can see an assumed entry are those importing its source; when a file
-only the route brings into the program (found by comparing the program
+that can see an assumed entry include its importers, reference dependents
+and direct module augmentations. When a file only the route brings into the program (found by comparing the program
 with and without the route, however it got in) declares globals or
 augments a module, every file is checked without the route. Configs are read as
 syntax or JSON, never executed. **Trade:** a convention can name the wrong

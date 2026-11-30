@@ -1266,3 +1266,88 @@ test("PR 67 review 6, mutation pass: a compiler config that strips internals ove
   }
   assert.equal(got["app.ts:hidden"][0], "unresolved");
 });
+
+test("PR 67 follow-up: a block-bodied config must return a readable entry", async () => {
+  const got = await calls({
+    "shared.ts": 'export default { entry: ["src/main.ts"] };',
+    "packages/p/package.json": pkg("p", {
+      types: "./dist/index.d.ts",
+      scripts: { build: "tsup" },
+    }),
+    "packages/p/tsup.config.ts":
+      'import baseConfig from "../../shared"; export default defineConfig(() => { return baseConfig; });',
+    "packages/p/src/index.ts": "export function fromShared() {}",
+    "packages/p/src/main.ts": "export function fromShared() {}",
+    "packages/q/package.json": pkg("q", {
+      types: "./dist/index.d.ts",
+      scripts: { build: "tsup" },
+    }),
+    "packages/q/tsup.config.ts":
+      'export default defineConfig(() => { const cfg = { entry: { index: "src/main.ts" } }; return cfg; });',
+    "packages/q/src/main.ts": "export function fromLiteral() {}",
+    "packages/r/package.json": pkg("r", {
+      types: "./dist/index.d.ts",
+      scripts: { build: "tsup" },
+    }),
+    "packages/r/tsup.config.ts":
+      'import baseConfig from "../../shared"; const alias = baseConfig; export default defineConfig(() => { const baseConfig = {}; return alias; });',
+    "packages/r/src/index.ts": "export function fromAlias() {}",
+    "app.ts":
+      'import { fromShared } from "p"; import { fromLiteral } from "q"; import { fromAlias } from "r"; fromShared(); fromLiteral(); fromAlias();',
+  });
+  assert.match(got.fromShared, /^unresolved:/);
+  assert.match(got.fromAlias, /^unresolved:/);
+  assert.deepEqual(got.fromLiteral, [
+    "packages/q/src/main.ts#fromLiteral",
+    ["ts-unbuilt-entry-is-bundler-entry"],
+    "packages/q/src/main.ts",
+  ]);
+});
+
+test("PR 67 follow-up: a disabled extractor config cannot account for a declaration generator", async () => {
+  const got = await calls({
+    "packages/p/package.json": pkg("p", {
+      types: "./dist/index.d.ts",
+      scripts: {
+        build:
+          "rollup -c && dts-bundle-generator -o dist/index.d.ts src/public.ts",
+      },
+    }),
+    "packages/p/api-extractor.json": JSON.stringify({
+      mainEntryPointFilePath: "<projectFolder>/lib/index.d.ts",
+      dtsRollup: { enabled: false },
+    }),
+    "packages/p/rollup.config.mjs":
+      'export default { input: "src/index.ts", output: { file: "dist/index.js" } };',
+    "packages/p/src/index.ts": "export function runtimeOnly() {}",
+    "packages/p/src/public.ts": "export function publicApi() {}",
+    "app.ts": 'import { runtimeOnly } from "p"; runtimeOnly();',
+  });
+  assert.match(got.runtimeOnly, /^unresolved:/);
+});
+
+test("PR 67 follow-up: a direct augmentation can depend on an assumed entry", async () => {
+  const got = await outcomesIn(
+    {
+      "tsconfig.json":
+        '{"compilerOptions":{"strict":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022"},"files":["app.ts","aug.ts"]}',
+      "packages/p/package.json": pkg("p", {
+        types: "./dist/index.d.ts",
+        scripts: { build: "tsup" },
+      }),
+      "packages/p/src/index.ts":
+        "export interface Base { run(): void }\nexport interface Api {}\nexport function open() {}",
+      "app.ts": 'import { open } from "p"; open();',
+      "aug.ts":
+        'export {}; declare module "p" { interface Api extends Base {} }',
+    },
+    ["app.ts", "aug.ts"],
+  );
+  assert.deepEqual(got["app.ts:open"], [
+    "resolved",
+    "",
+    ["ts-unbuilt-entry-is-src-twin"],
+  ]);
+  const [resolution, , assumes] = got["aug.ts:Base"];
+  assert.ok(resolution === "unresolved" || assumes.length, JSON.stringify(got));
+});

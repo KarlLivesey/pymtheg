@@ -33,7 +33,7 @@ function routeOf(files, output, options = {}) {
     packageOf,
     options.named ?? new Map(),
     () => options.name,
-    () => !!options.rollupNamed,
+    () => options.declarationTool,
   );
   const found = route(options.root ?? "/p", output, "/p/package.json");
   return typeof found === "object" ? (found.source ?? found.entry) : found;
@@ -351,6 +351,29 @@ test("an API Extractor roll-up that is not enabled gives no roll-up route", () =
       "/p/dist/index.d.ts",
     ),
     "/p/lib/index.d.ts",
+  );
+});
+
+test("PR 67 follow-up: a named declaration producer must be accounted for", () => {
+  const output = "/p/dist/index.d.ts";
+  const config = (rollup) => ({
+    ...sources,
+    "/p/api-extractor.json": extractor({}, rollup),
+  });
+  const api = { declarationTool: "api-extractor" };
+  assert.equal(routeOf(config({ enabled: false }), output, api), "conflicting");
+  assert.equal(routeOf(config({}), output, api), "/p/lib/index.d.ts");
+  assert.equal(
+    routeOf(config({}), output, { declarationTool: "dts-bundle-generator" }),
+    "conflicting",
+  );
+  assert.equal(
+    routeOf(
+      config({ untrimmedFilePath: "<projectFolder>/dist/other.d.ts" }),
+      output,
+      api,
+    ),
+    "/p/src/index.ts",
   );
 });
 

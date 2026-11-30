@@ -220,11 +220,13 @@ export function workspaceEntries(
     },
     (root) => {
       const manifest = packages.get(root);
-      if (!manifest) return false;
+      if (!manifest) return undefined;
       const named =
         JSON.stringify(scriptsOf(manifest) ?? {}) +
         JSON.stringify(manifest.json.wireit ?? {});
-      return /\b(?:api-extractor|dts-bundle-generator)\b/.test(named);
+      if (/\bdts-bundle-generator\b/.test(named)) return "dts-bundle-generator";
+      if (/\bapi-extractor\b/.test(named)) return "api-extractor";
+      return undefined;
     },
   );
   /** Outputs whose tsc mapping a build guard refused for another producer,
