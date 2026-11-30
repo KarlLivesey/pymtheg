@@ -15,6 +15,11 @@ const fixture = async (files) => {
   return root;
 };
 
+const link = async (root, target, path) => {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await symlink(target, join(root, path));
+};
+
 // Babel's pinned .yarnrc.yml, shortened: catalogs, a cache-key setting and
 // settings the sweep must not apply.
 const babelSettings = [
@@ -36,38 +41,79 @@ const babelSettings = [
   "",
   "enableScripts: true",
   "plugins:",
-  "  - path: .yarn/plugins/@yarnpkg/plugin-conditions.cjs",
+  "  - checksum: 59f435b8",
+  "    path: .yarn/plugins/@yarnpkg/plugin-conditions.cjs",
   "    spec: \"https://example.invalid/plugin-conditions.js\"",
+  "releaseTool:",
+  "  ignoreChanges:",
+  '    - "@(!(native-modules|built-ins)).json"',
   "yarnPath: .yarn/releases/yarn-4.17.0.cjs",
   "",
 ].join("\n");
 
-test("C-71: only the declarative catalog and cache-key blocks of .yarnrc.yml are kept", () => {
-  assert.equal(yarnSettings(babelSettings), [
-    "catalog:",
-    '  "@cspotcode/source-map-support": ^0.8.1',
-    "  flru: 1.0.2 # pinned",
-    "",
-    "catalogs:",
-    "  dev:",
-    "    typescript: 6.0.2",
-    "",
-    "  # Used in the eslint-version-test workflow",
-    "  babel-eslint--9:",
-    "    eslint: 9.0.0",
-    "",
-    "compressionLevel: mixed",
-    "",
-  ].join("\n"));
-  assert.equal(yarnSettings(`﻿yarnPath: x.cjs\r\ncatalog: {left-pad: ^1.3.0}\r\nplugins: []\r\n`),
-    "catalog: {left-pad: ^1.3.0}\n");
-  // A top-level comment does not end a block; the next top-level key does.
-  assert.equal(yarnSettings("catalog:\n# note\n  a: ^1.0.0\nnpmScopes:\n  x: {}\n"), "catalog:\n# note\n  a: ^1.0.0\n");
+const babelOutput = [
+  "catalog:",
+  '  "@cspotcode/source-map-support": "^0.8.1"',
+  '  "flru": "1.0.2"',
+  "catalogs:",
+  '  "dev":',
+  '    "typescript": "6.0.2"',
+  '  "babel-eslint--9":',
+  '    "eslint": "9.0.0"',
+  "compressionLevel: mixed",
+  "",
+].join("\n");
+
+test("C-71: catalogs and compressionLevel are read as data and written afresh", () => {
+  assert.equal(yarnSettings(babelSettings), babelOutput);
+  // CRLF, a byte order mark, a column-0 sequence and quoted values.
+  assert.equal(yarnSettings("\uFEFFplugins:\r\n- path: p.cjs\r\ncatalog:\r\n  'a': \"*\"\r\ncompressionLevel: 0\r\n"),
+    'catalog:\n  "a": "*"\ncompressionLevel: 0\n');
+  // `npm:` aliases are registry ranges.
+  assert.equal(yarnSettings("catalog:\n  b: npm:@scope/b@^2.0.0\n"), 'catalog:\n  "b": "npm:@scope/b@^2.0.0"\n');
   assert.equal(yarnSettings("plugins:\n  - path: p.cjs\nyarnPath: y.cjs\n"), "");
   assert.equal(yarnSettings(""), "");
 });
 
-test("C-71: a Yarn 4 install reads the copied settings from its own configuration file", async () => {
+test("C-71 review: no other setting survives any YAML line break", () => {
+  // A lone CR is a YAML line break: the old copier kept `plugins` here.
+  for (const text of [
+    "catalog:\n  a: ^1.0.0\rplugins:\n  - path: evil.cjs\n",
+    "catalog:\r  a: ^1.0.0\ryarnPath: evil.cjs\r",
+    "catalog:\r\n  a: ^1.0.0\r\nyarnPath: evil.cjs\r\n",
+  ]) assert.equal(yarnSettings(text), 'catalog:\n  "a": "^1.0.0"\n');
+  // Other characters some parsers break lines on are refused outright.
+  for (const separator of ["\u0085", "\u2028", "\u2029", "\v", "\f"])
+    assert.equal(yarnSettings(`catalog:\n  a: ^1.0.0${separator}yarnPath: evil.cjs\n`), undefined);
+});
+
+test("C-71 review: shapes outside the supported subset are refused, not copied", () => {
+  for (const text of [
+    "catalog: {a: ^1.0.0}\n", // flow mapping
+    "catalog: &shared\n  a: ^1.0.0\n", // anchor
+    "catalog:\n  a: *shared\n", // alias
+    "catalog:\n  a: !!str ^1\n", // tag
+    "catalog:\n  a: |\n    ^1\n", // block scalar
+    "catalog:\n  <<: {a: ^1}\n", // merge key
+    "catalog:\n  a: ^1.0.0\n  a: ^2.0.0\n", // duplicate entry
+    "catalog:\n  a: ^1.0.0\ncatalog:\n  b: ^1.0.0\n", // duplicate block
+    "catalog:\n  a:\n    b: ^1.0.0\n", // nested beyond a catalog
+    "catalogs:\n  dev:\n    a: ^1.0.0\n   b: ^2.0.0\n", // uneven indentation
+    "catalog:\n\ta: ^1.0.0\n", // tab indentation
+    "catalog:\n  a: exec:./generate.js\n", // a protocol that runs code
+    "catalog:\n  a: file:../a\n",
+    "catalog:\n  a: null\n",
+    "catalog:\n  \"bad name!\": ^1.0.0\n",
+    "compressionLevel: 12\n",
+    "foo: \"open\ncatalog:\n  a: ^1.0.0\"\n", // a quoted scalar over several lines
+    "foo: [a,\ncatalog: b]\n", // a flow collection over several lines
+    "%YAML 1.2\n---\ncatalog:\n  a: ^1.0.0\n",
+  ]) assert.equal(yarnSettings(text), undefined, JSON.stringify(text));
+  // Outside the subset but never naming the settings: nothing to copy.
+  assert.equal(yarnSettings("plugins: [\n  a]\n"), "");
+});
+
+test("C-71: a Yarn 4 install reads only the rewritten settings from its own file", async () => {
   const root = await fixture({
     "package.json": { packageManager: "yarn@4.17.0", devDependencies: { typescript: "catalog:dev" } },
     "yarn.lock": "__metadata:\n  version: 10\n  cacheKey: 10\n",
@@ -79,27 +125,38 @@ test("C-71: a Yarn 4 install reads the copied settings from its own configuratio
     assert.equal(setup.env.YARN_IGNORE_PATH, "1");
     assert.equal(setup.env.YARN_ENABLE_SCRIPTS, "false");
     assert.match(setup.env.YARN_RC_FILENAME, /^\.pymtheg-sweep-[\da-f-]+\.yarnrc$/);
-    const written = await readFile(join(root, setup.env.YARN_RC_FILENAME), "utf8");
-    assert.equal(written, yarnSettings(babelSettings));
-    assert.doesNotMatch(written, /plugins|yarnPath|enableScripts/);
+    assert.equal(await readFile(join(root, setup.env.YARN_RC_FILENAME), "utf8"), babelOutput);
   } finally {
     await rm(root, { recursive: true });
   }
-  // Without declarative settings no file is written.
+  // Without catalogs or a compression level no file is written.
   const plain = await fixture({
     "package.json": { packageManager: "yarn@4.9.2" },
     "yarn.lock": "__metadata:\n  version: 8\n",
     ".yarnrc.yml": "yarnPath: .yarn/releases/yarn.cjs\n",
   });
   try {
-    await installation(plain, plain);
+    assert.equal((await installation(plain, plain)).command, "corepack");
     assert.deepEqual((await readdir(plain)).sort(), [".yarnrc.yml", "package.json", "yarn.lock"]);
   } finally {
     await rm(plain, { recursive: true });
   }
+  // Settings it cannot read safely make the install unavailable, with no file.
+  const refused = await fixture({
+    "package.json": { packageManager: "yarn@4.17.0" },
+    "yarn.lock": "__metadata:\n  version: 10\n",
+    ".yarnrc.yml": "catalog: {a: ^1.0.0}\n",
+  });
+  try {
+    assert.deepEqual(await installation(refused, refused),
+      { manager: "yarn", status: "unsupported", reason: "unsupported-yarn-settings" });
+    assert.deepEqual((await readdir(refused)).sort(), [".yarnrc.yml", "package.json", "yarn.lock"]);
+  } finally {
+    await rm(refused, { recursive: true });
+  }
 });
 
-test("C-71: a pnpm link to a same-named workspace's unbuilt publish directory is installed", async () => {
+test("C-71: a link to a same-named workspace's declared, unbuilt publish directory is installed", async () => {
   const root = await fixture({
     "package.json": { devDependencies: { "drizzle-orm": "workspace:./drizzle-orm/dist" } },
     "pnpm-workspace.yaml": "packages:\n  - drizzle-orm\n  - drizzle-zod\n  - packages/*\n  - other\n",
@@ -115,36 +172,54 @@ test("C-71: a pnpm link to a same-named workspace's unbuilt publish directory is
     "other/build/readme.txt": "built output without a manifest",
   });
   try {
-    await mkdir(join(root, "node_modules/@mui"), { recursive: true });
-    await mkdir(join(root, "packages/system/node_modules/@mui"), { recursive: true });
-    await symlink("../drizzle-orm/dist", join(root, "node_modules/drizzle-orm"));
-    await mkdir(join(root, "drizzle-zod/node_modules"));
-    await symlink("../../drizzle-orm/dist", join(root, "drizzle-zod/node_modules/drizzle-orm"));
-    await symlink("../../../material/build", join(root, "packages/system/node_modules/@mui/material"));
+    await link(root, "../drizzle-orm/dist", "node_modules/drizzle-orm");
+    await link(root, "../../drizzle-orm/dist", "drizzle-zod/node_modules/drizzle-orm");
+    await link(root, "../../../material/build", "packages/system/node_modules/@mui/material");
     assert.deepEqual(await missingPackages(root), ["packages/system: @mui/types", "packages/system: react"]);
 
     // Linked to the workspace itself (an ordinary workspace link).
-    await symlink("../../../types", join(root, "packages/system/node_modules/@mui/types"));
+    await link(root, "../../../types", "packages/system/node_modules/@mui/types");
+    // A dangling link to a different workspace is missing.
+    await link(root, "../../../other/build", "packages/system/node_modules/react");
     assert.deepEqual(await missingPackages(root), ["packages/system: react"]);
 
-    // A dangling link to a different workspace, or to anything outside the
-    // named workspace, is missing; so is a link whose target exists but is not
-    // a package (a partial build).
-    await mkdir(join(root, "packages/system/node_modules"), { recursive: true });
-    await symlink("../../../other/build", join(root, "packages/system/node_modules/react"));
-    assert.deepEqual(await missingPackages(root), ["packages/system: react"]);
+    // Outside the named workspace, or an existing directory without a manifest.
     await rm(join(root, "node_modules/drizzle-orm"));
-    await symlink("../other/dist", join(root, "node_modules/drizzle-orm"));
+    await link(root, "../other/dist", "node_modules/drizzle-orm");
     assert.deepEqual(await missingPackages(root), [".: drizzle-orm", "packages/system: react"]);
     await rm(join(root, "node_modules/drizzle-orm"));
     await mkdir(join(root, "drizzle-orm/dist"));
-    await symlink("../drizzle-orm/dist", join(root, "node_modules/drizzle-orm"));
+    await link(root, "../drizzle-orm/dist", "node_modules/drizzle-orm");
     const partial = [".: drizzle-orm", "drizzle-zod: drizzle-orm", "packages/system: react"];
     assert.deepEqual(await missingPackages(root), partial);
-    // A plain directory without a manifest is missing.
     await rm(join(root, "node_modules/drizzle-orm"));
     await mkdir(join(root, "node_modules/drizzle-orm"));
     assert.deepEqual(await missingPackages(root), partial);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test("C-71 review: only the declared publish directory or dependency path counts", async () => {
+  const root = await fixture({
+    "package.json": {
+      devDependencies: { "@mui/material": "workspace:^", "drizzle-orm": "workspace:*", "@mui/types": "workspace:^" },
+    },
+    "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+    "packages/material/package.json": { name: "@mui/material", publishConfig: { directory: "build" } },
+    "packages/drizzle/package.json": { name: "drizzle-orm" },
+    "packages/types/package.json": { name: "@mui/types", publishConfig: { directory: "../../outside" } },
+  });
+  try {
+    // Missing subdirectories that nothing declares.
+    await link(root, "../../packages/material/anything", "node_modules/@mui/material");
+    await link(root, "../packages/drizzle/dist", "node_modules/drizzle-orm");
+    // A declared publish directory that leaves the workspace.
+    await link(root, "../../outside", "node_modules/@mui/types");
+    assert.deepEqual(await missingPackages(root), [".: @mui/material", ".: @mui/types", ".: drizzle-orm"]);
+    await rm(join(root, "node_modules/@mui/material"));
+    await link(root, "../../packages/material/build", "node_modules/@mui/material");
+    assert.deepEqual(await missingPackages(root), [".: @mui/types", ".: drizzle-orm"]);
   } finally {
     await rm(root, { recursive: true });
   }
@@ -158,17 +233,41 @@ test("C-71: a link: dependency counts only when its link reaches the declared lo
   });
   try {
     assert.deepEqual(await missingPackages(root), [".: eslint-plugin-internal"]);
-    await mkdir(join(root, "node_modules"));
-    await symlink("../eslint/eslint-plugin-internal", join(root, "node_modules/eslint-plugin-internal"));
+    await link(root, "../eslint/eslint-plugin-internal", "node_modules/eslint-plugin-internal");
     assert.deepEqual(await missingPackages(root), []);
     // The wrong directory, or one Node cannot load, is missing.
     await rm(join(root, "node_modules/eslint-plugin-internal"));
-    await symlink("../eslint/empty", join(root, "node_modules/eslint-plugin-internal"));
+    await link(root, "../eslint/empty", "node_modules/eslint-plugin-internal");
     assert.deepEqual(await missingPackages(root), [".: eslint-plugin-internal"]);
     await rm(join(root, "eslint/eslint-plugin-internal/index.js"));
     await rm(join(root, "node_modules/eslint-plugin-internal"));
-    await symlink("../eslint/eslint-plugin-internal", join(root, "node_modules/eslint-plugin-internal"));
+    await link(root, "../eslint/eslint-plugin-internal", "node_modules/eslint-plugin-internal");
     assert.deepEqual(await missingPackages(root), [".: eslint-plugin-internal"]);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test("C-71 review: a link: entry must be the declared path even when it holds a package", async () => {
+  const root = await fixture({
+    "package.json": { devDependencies: { plugin: "link:tools/plugin", escape: "link:../outside" } },
+    "tools/plugin/index.js/.keep": "", // a directory named index.js is not loadable
+    "tools/other/package.json": { name: "plugin" },
+  });
+  try {
+    await link(root, "../tools/other", "node_modules/plugin");
+    await link(root, "../../outside", "node_modules/escape");
+    assert.deepEqual(await missingPackages(root), [".: escape", ".: plugin"]);
+    await rm(join(root, "node_modules/plugin"));
+    await link(root, "../tools/plugin", "node_modules/plugin");
+    assert.deepEqual(await missingPackages(root), [".: escape", ".: plugin"]);
+    await writeFile(join(root, "tools/plugin/index.json"), "{}");
+    assert.deepEqual(await missingPackages(root), [".: escape"]);
+    // A plain directory copy at the declared name is not the declared link.
+    await rm(join(root, "node_modules/plugin"));
+    await mkdir(join(root, "node_modules/plugin"));
+    await writeFile(join(root, "node_modules/plugin/package.json"), "{}");
+    assert.deepEqual(await missingPackages(root), [".: escape", ".: plugin"]);
   } finally {
     await rm(root, { recursive: true });
   }
@@ -186,6 +285,25 @@ test("C-71: workspace patterns with a wildcard inside a segment include and excl
   });
   try {
     assert.deepEqual(await missingPackages(root), ["examples/vue/basic: vue", "tools/build-kit: esbuild"]);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test("C-71 review: equivalent workspace spellings include and exclude the same directories", async () => {
+  const root = await fixture({
+    "package.json": { workspaces: ["./packages/*", "packages//b/", "!./packages/2*", "!packages/skip/"] },
+    "packages/a/package.json": { dependencies: { a: "^1.0.0" } },
+    "packages/b/package.json": { dependencies: { b: "^1.0.0" } },
+    "packages/2.6/package.json": { dependencies: { two: "^1.0.0" } },
+    "packages/skip/package.json": { dependencies: { skip: "^1.0.0" } },
+    "outside/package.json": { dependencies: { outside: "^1.0.0" } },
+  });
+  try {
+    assert.deepEqual(await missingPackages(root), ["packages/a: a", "packages/b: b"]);
+    await writeFile(join(root, "package.json"), JSON.stringify({ workspaces: ["packages/*", "!./packages/./a", "../outside"] }));
+    assert.deepEqual(await missingPackages(root),
+      ["packages/2.6: two", "packages/b: b", "packages/skip: skip"]);
   } finally {
     await rm(root, { recursive: true });
   }
