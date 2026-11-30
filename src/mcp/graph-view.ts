@@ -9,11 +9,25 @@ import {
   unbuiltEntryAssumption,
   unbuiltEntryAssumptionText,
 } from "../graph/languages/typescript/entry-build.js";
+import {
+  bundlerEntryAssumption,
+  bundlerEntryAssumptionText,
+  rollupEntryAssumption,
+  rollupEntryAssumptionText,
+  srcTwinAssumption,
+  srcTwinAssumptionText,
+  wrappedEmitAssumption,
+  wrappedEmitAssumptionText,
+} from "../graph/languages/typescript/entry-convention.js";
 import { textPage } from "./text-pages.js";
 
 const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
   [unbuiltEntryAssumption, unbuiltEntryAssumptionText],
+  [bundlerEntryAssumption, bundlerEntryAssumptionText],
+  [srcTwinAssumption, srcTwinAssumptionText],
+  [rollupEntryAssumption, rollupEntryAssumptionText],
+  [wrappedEmitAssumption, wrappedEmitAssumptionText],
 ]);
 
 const record = (v: unknown): Record<string, any> =>
@@ -286,11 +300,24 @@ export class GraphView {
     const toolchainView = toolchainClipped
       ? {
           setting: toolchain.setting,
-          go: {
-            state: toolchain.go.state,
-            reason: clip(toolchain.go.reason, 400),
-            errorCount: toolchain.go.errors?.length ?? 0,
-          },
+          ...(toolchain.go
+            ? {
+                go: {
+                  state: toolchain.go.state,
+                  reason: clip(toolchain.go.reason, 400),
+                  errorCount: toolchain.go.errors?.length ?? 0,
+                },
+              }
+            : {}),
+          ...(toolchain.rust
+            ? {
+                rust: {
+                  state: toolchain.rust.state,
+                  reason: clip(toolchain.rust.reason, 400),
+                  partialCount: toolchain.rust.partial?.length ?? 0,
+                },
+              }
+            : {}),
           detailRef: this.detail("toolchain", toolchain),
         }
       : (toolchain ?? null);
