@@ -1,0 +1,80 @@
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf52833.rs:195: impl_spim!(TWISPI1, SPIM1, TWISPI1);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] macros impl_saadc_input
+  site   embassy-nrf/src/chips/nrf54l05_app.rs:749: impl_saadc_input!(P1_12, 1, 12);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/saadc.rs:915: macro_rules! impl_saadc_input { | embassy-nrf/src/saadc.rs:930: macro_rules! impl_saadc_input {
+[resolutionChanged] types VoltageScale
+  site   embassy-stm32/src/rcc/u5.rs:142: pub voltage_range: VoltageScale,
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/f247.rs:75: pub enum VoltageScale { | embassy-stm32/src/rcc/h.rs:42: pub enum VoltageScale { | embassy-stm32/src/rcc/n6.rs:48: pub enum VoltageScale { | embassy-stm32/src/rcc/u3.rs:14: pub enum VoltageScale {
+  after  unresolved (opaque-item-may-shadow-name) 
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf54l05_app.rs:705: impl_spim!(
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf52833.rs:197: impl_spim!(SPI3, SPIM3, SPIM3);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] imports crate::eth::_version::InterruptHandler
+  site   embassy-stm32/src/eth/mod.rs:24: pub use crate::eth::_version::{InterruptHandler, *};
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/eth/v2/mod.rs:72: pub struct InterruptHandler<T: Instance> { | embassy-stm32/src/eth/v1/mod.rs:35: pub struct InterruptHandler<T: Instance> {
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf54lm20_app.rs:806: impl_spim!(SERIAL21, SPIM21, SERIAL21, 16_000_000);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] patterns VoltageScale::Scale1
+  site   embassy-stm32/src/rcc/h.rs:1175: (VoltageScale::Scale1, ..=200_000_000) => (2, 2),
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/n6.rs:50: Scale1, | embassy-stm32/src/rcc/h.rs:44: Scale1,
+  after  unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name) 
+[resolutionChanged] macros impl_saadc_input
+  site   embassy-nrf/src/chips/nrf54l10_app.rs:746: impl_saadc_input!(P1_06, 1, 6);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/saadc.rs:915: macro_rules! impl_saadc_input { | embassy-nrf/src/saadc.rs:930: macro_rules! impl_saadc_input {
+[resolutionChanged] macros impl_saadc_input
+  site   embassy-nrf/src/chips/nrf54l05_app.rs:746: impl_saadc_input!(P1_06, 1, 6);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/saadc.rs:915: macro_rules! impl_saadc_input { | embassy-nrf/src/saadc.rs:930: macro_rules! impl_saadc_input {
+[resolutionChanged] types Pll
+  site   embassy-stm32/src/rcc/l.rs:48: pub pll: Option<Pll>,
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/f247.rs:54: pub struct Pll { | embassy-stm32/src/rcc/n6.rs:109: pub enum Pll { | embassy-stm32/src/rcc/g4.rs:36: pub struct Pll { | embassy-stm32/src/rcc/h.rs:73: pub struct Pll { | embassy-stm32/src/rcc/u5.rs:41: pub struct Pll { | embassy-stm32/src/rcc/f013.rs:47: pub struct Pll { | embassy-stm32/src/rcc/wba.rs:28: pub struct Pll { | embassy-stm32/src/rcc/g0.rs:44: pub struct Pll {
+  after  unresolved (opaque-item-may-shadow-name) 
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf52833.rs:194: impl_spim!(TWISPI0, SPIM0, TWISPI0);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] macros impl_saadc_input
+  site   embassy-nrf/src/chips/nrf9160.rs:364: impl_saadc_input!(P0_16, AnalogInput3);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/saadc.rs:915: macro_rules! impl_saadc_input { | embassy-nrf/src/saadc.rs:930: macro_rules! impl_saadc_input {
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf9160.rs:267: impl_spim!(SERIAL0, SPIM0, SERIAL0);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] macros impl_saadc_input
+  site   embassy-nrf/src/chips/nrf9120.rs:362: impl_saadc_input!(P0_14, AnalogInput1);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/saadc.rs:915: macro_rules! impl_saadc_input { | embassy-nrf/src/saadc.rs:930: macro_rules! impl_saadc_input {
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf54l15_app.rs:716: impl_spim!(
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] macros impl_spim
+  site   embassy-nrf/src/chips/nrf52832.rs:171: impl_spim!(TWISPI0, SPIM0, TWISPI0);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/spim.rs:795: macro_rules! impl_spim { | embassy-nrf/src/spim.rs:816: macro_rules! impl_spim {
+[resolutionChanged] macros impl_saadc_input
+  site   embassy-nrf/src/chips/nrf54l10_app.rs:748: impl_saadc_input!(P1_11, 1, 11);
+  before unresolved (conditional-name-may-be-absent) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/saadc.rs:915: macro_rules! impl_saadc_input { | embassy-nrf/src/saadc.rs:930: macro_rules! impl_saadc_input {
+[resolutionChanged] types VoltageScale
+  site   embassy-stm32/src/rcc/wba.rs:81: pub voltage_scale: VoltageScale,
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/f247.rs:75: pub enum VoltageScale { | embassy-stm32/src/rcc/h.rs:42: pub enum VoltageScale { | embassy-stm32/src/rcc/n6.rs:48: pub enum VoltageScale { | embassy-stm32/src/rcc/u3.rs:14: pub enum VoltageScale {
+  after  unresolved (opaque-item-may-shadow-name) 
+[resolutionChanged] patterns VoltageScale::Scale1
+  site   embassy-stm32/src/rcc/h.rs:1148: (VoltageScale::Scale1, ..=225_000_000) => (3, 2),
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/n6.rs:50: Scale1, | embassy-stm32/src/rcc/h.rs:44: Scale1,
+  after  unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name) 

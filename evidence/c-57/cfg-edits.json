@@ -1,0 +1,98 @@
+{
+ "serde": {
+  "seed": 5703,
+  "mode": "eight accumulated edits",
+  "steps": [
+   {
+    "step": 0,
+    "kind": "swap-path-alternatives",
+    "detail": "serde_derive_internals/lib.rs:50",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 1,
+    "kind": "negate-path-predicate",
+    "detail": "serde_derive_internals/lib.rs:50",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 2,
+    "kind": "drop-path-alternative",
+    "detail": "serde_core/src/crate_root.rs:135 #[cfg_attr(all(docsrs, if_docsrs_then_no_serde_core), path = \"core/de/mod.rs\")]",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 3,
+    "kind": "comment-in-path-file",
+    "detail": "serde_derive/src/internals/mod.rs",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 4,
+    "kind": "cfg-on-item-in-path-file",
+    "detail": "serde_derive/src/internals/mod.rs:19",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 5,
+    "kind": "negate-module-cfg",
+    "detail": "serde/src/private/mod.rs:1",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 6,
+    "kind": "negate-item-cfg",
+    "detail": "serde_derive/src/de/struct_.rs:512",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 7,
+    "kind": "remove-item-cfg",
+    "detail": "serde/src/private/ser.rs:107 #[cfg(not(any(feature = \"std\", feature = \"alloc\")))]",
+    "equal": true,
+    "differences": []
+   }
+  ]
+ },
+ "embassy": {
+  "seed": 5704,
+  "mode": "--only K from one cold store of the unedited pin",
+  "steps": [
+   {
+    "step": 0,
+    "kind": "swap-path-alternatives",
+    "detail": "embassy-stm32/src/rcc/mod.rs:38",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 1,
+    "kind": "negate-path-predicate",
+    "detail": "embassy-stm32/src/crc/mod.rs:4",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 2,
+    "kind": "drop-path-alternative",
+    "detail": "embassy-stm32/src/time_driver/mod.rs:41 #[cfg_attr(not(feature = \"_lp-time-driver\"), path = \"tim.rs\")]",
+    "equal": true,
+    "differences": []
+   },
+   {
+    "step": 3,
+    "kind": "comment-in-path-file",
+    "detail": "embassy-executor/src/platform/spin.rs",
+    "equal": true,
+    "differences": []
+   }
+  ]
+ }
+}
