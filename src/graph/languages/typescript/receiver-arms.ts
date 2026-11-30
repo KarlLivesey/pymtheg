@@ -1141,6 +1141,20 @@ export function receiverArms(
     return fixed;
   }
 
+  /** The class declarations named by an extends clause, if provable. */
+  function baseClasses(cls: ts.ClassLikeDeclaration) {
+    const clause = cls.heritageClauses?.find(
+      (item) => item.token === ts.SyntaxKind.ExtendsKeyword,
+    );
+    const expression = clause?.types[0]?.expression;
+    if (!expression) return [];
+    let symbol = checker.getSymbolAtLocation(expression);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+      symbol = checker.getAliasedSymbol(symbol);
+    const declarations = symbol?.declarations?.filter(ts.isClassLike);
+    return declarations?.length ? declarations : undefined;
+  }
+
   /** Whether the class `derived` is `base` or extends it (through any chain). */
   function inherits(derived: ts.ClassLikeDeclaration, base: ts.Node): boolean {
     const seen = new Set<ts.Node>();
@@ -1148,18 +1162,8 @@ export function receiverArms(
       if (node === base) return true;
       if (seen.has(node)) return false;
       seen.add(node);
-      const clause = node.heritageClauses?.find(
-        (item) => item.token === ts.SyntaxKind.ExtendsKeyword,
-      );
-      const expression = clause?.types[0]?.expression;
-      if (!expression) return false;
-      // A base the walk cannot name (a mixin call): it may be anything.
-      let symbol = checker.getSymbolAtLocation(expression);
-      if (symbol && symbol.flags & ts.SymbolFlags.Alias)
-        symbol = checker.getAliasedSymbol(symbol);
-      const declarations = symbol?.declarations?.filter(ts.isClassLike);
-      if (!declarations?.length) return true;
-      return declarations.some(visit);
+      // An unproven base, such as a mixin call, may be the one sought.
+      return baseClasses(node)?.some(visit) ?? true;
     };
     return visit(derived);
   }
@@ -1212,6 +1216,25 @@ export function receiverArms(
     if (found && ts.isObjectLiteralExpression(node)) {
       if (
         node.properties.some((property) => {
+          if (ts.isSpreadAssignment(property)) {
+            const sources = freshObjects(property.expression);
+            return (
+              !sources ||
+              [...sources].some(
+                (source) =>
+                  !ts.isObjectLiteralExpression(source) ||
+                  !references(source) ||
+                  source.properties.some(
+                    (item) =>
+                      ts.isMethodDeclaration(item) ||
+                      ts.isGetAccessorDeclaration(item) ||
+                      ts.isSetAccessorDeclaration(item) ||
+                      (ts.isPropertyAssignment(item) &&
+                        callableValueMayExposeReceiver(item.initializer)),
+                  ),
+              )
+            );
+          }
           if (ts.isShorthandPropertyAssignment(property))
             return callableValueMayExposeReceiver(property.name);
           return (
@@ -1274,7 +1297,10 @@ export function receiverArms(
   function callableValueMayExposeReceiver(expression: ts.Expression): boolean {
     const value = skipParentheses(expression);
     if (ts.isArrowFunction(value)) return false;
-    const type = checker.getTypeAtLocation(value);
+    return callableTypeMayExposeReceiver(checker.getTypeAtLocation(value));
+  }
+
+  function callableTypeMayExposeReceiver(type: ts.Type): boolean {
     return (
       open(type) ||
       (type.isUnion() ? type.types : [type]).some(
@@ -1581,16 +1607,6 @@ export function receiverArms(
     depth: number,
   ): Set<ts.Node> | undefined {
     if (!ts.isClassDeclaration(cls) || !cls.name) return undefined;
-    if (
-      cls.members.some(
-        (member) =>
-          ts.isPropertyDeclaration(member) &&
-          !(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) &&
-          member.initializer &&
-          callableValueMayExposeReceiver(member.initializer),
-      )
-    )
-      return undefined;
     const uses = nameReferences(cls);
     if (!uses) return undefined;
     const found = new Set<ts.Node>();
@@ -1634,22 +1650,53 @@ export function receiverArms(
         continue;
       return undefined;
     }
-    // `this` in its own members, used only to reach into the instance.
-    let escapes = false;
-    const visit = (child: ts.Node): void => {
-      if (escapes) return;
+    // Inherited members can expose the same receiver as its own members.
+    const classes = new Set<ts.ClassLikeDeclaration>([cls]);
+    for (const owner of classes) {
       if (
-        child.kind === ts.SyntaxKind.ThisKeyword &&
-        thisOwner(child) === cls
-      ) {
-        if (!memberUse(child) || assignedMethodMayExposeReceiver(child))
-          escapes = true;
-        else found.add(child);
-      }
-      ts.forEachChild(child, visit);
-    };
-    visit(cls);
-    return escapes ? undefined : found;
+        owner.getSourceFile().isDeclarationFile ||
+        ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Ambient
+      )
+        return undefined;
+      const bases = baseClasses(owner);
+      if (!bases) return undefined;
+      for (const base of bases) classes.add(base);
+      if (
+        owner.members.some((member) => {
+          if (ts.isConstructorDeclaration(member))
+            return member.parameters.some(
+              (parameter) =>
+                ts.isParameterPropertyDeclaration(parameter, member) &&
+                callableTypeMayExposeReceiver(
+                  checker.getTypeAtLocation(parameter),
+                ),
+            );
+          return (
+            ts.isPropertyDeclaration(member) &&
+            !(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) &&
+            member.initializer !== undefined &&
+            callableValueMayExposeReceiver(member.initializer)
+          );
+        })
+      )
+        return undefined;
+      let escapes = false;
+      const visit = (child: ts.Node): void => {
+        if (escapes) return;
+        if (
+          child.kind === ts.SyntaxKind.ThisKeyword &&
+          thisOwner(child) === owner
+        ) {
+          if (!memberUse(child) || assignedMethodMayExposeReceiver(child))
+            escapes = true;
+          else found.add(child);
+        }
+        ts.forEachChild(child, visit);
+      };
+      visit(owner);
+      if (escapes) return undefined;
+    }
+    return found;
   }
 
   /** Whether `ref` (an expression that is the object) only reaches into it. */
