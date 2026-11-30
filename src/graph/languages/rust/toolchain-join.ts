@@ -16,7 +16,8 @@
  *   proc-macro  a non-macro item of a proc-macro crate, referenced from
  *               another package, is not credited
  *   trait       a trait-method declaration (dispatch) is not a single target
- *   local       a local binding or generic parameter has no graph symbol
+ *   local       a value or type reference needs its exact captured binding
+ *               and existing owner (C-77)
  * The gates that need the source-only answer and the cfg conditions run in
  * the analysis (index.ts). SCIP positions are UTF-8 bytes within lines;
  * Pymtheg ranges are UTF-16 offsets, converted per file.
@@ -82,9 +83,22 @@ class FileText {
     return lo;
   }
   /** Absolute byte offset of a SCIP (line, byte column), or -1 outside the text. */
-  offset(line: number, column: number): number {
-    if (line < 0 || line >= this.lines.length) return -1;
+  offset(line: number, column: number, exact = false): number {
+    if (
+      line < 0 ||
+      line >= this.lines.length ||
+      (exact && !Number.isSafeInteger(line))
+    )
+      return -1;
     const at = this.lines[line]! + column;
+    if (
+      exact &&
+      (!Number.isSafeInteger(column) ||
+        column < 0 ||
+        at >= (this.lines[line + 1] ?? this.length + 1) ||
+        this.byte(this.unit(at)) !== at)
+    )
+      return -1;
     return at > this.length ? -1 : at;
   }
   slice(startByte: number, endByte: number): string {
@@ -157,6 +171,8 @@ export interface LinkTrace {
 export interface JoinOutcome {
   /** Per file, per parsed link index: the checkout symbol the toolchain names. */
   answers: Map<string, Map<number, string>>;
+  /** Checkout offers proved by a captured local or generic binding. */
+  localAnswers: Map<string, Set<number>>;
   /** Per file, per parsed link index: the library key the toolchain names (D24). */
   libraryAnswers: Map<string, Map<number, LibraryKey>>;
   /**
@@ -362,20 +378,27 @@ export function joinScip(
   const checkoutCrates = new Set<string>();
   const fileCrate = new Map<string, string>();
   const seen = new Set<string>();
+  const duplicateDocuments = new Set<string>();
   for (const doc of documents) {
     const t = texts.get(doc.path);
-    if (!t || seen.has(doc.path)) continue;
+    if (!t) continue;
+    if (seen.has(doc.path)) {
+      duplicateDocuments.add(doc.path);
+      continue;
+    }
     seen.add(doc.path);
     const list: Occurrence[] = [];
     for (const o of doc.occurrences) {
-      const s = t.offset(o.range[0], o.range[1]);
-      const e = t.offset(o.range[2], o.range[3]);
-      if (s < 0 || e < s) continue;
       const local = o.symbol.startsWith("local ");
       const key = local ? `${doc.path}\u0000${o.symbol}` : o.symbol;
       const def = (o.roles & 1) !== 0;
+      // An invalid second local definition still makes the ID ambiguous.
+      if (def && local) defCount.set(key, (defCount.get(key) ?? 0) + 1);
+      const s = t.offset(o.range[0], o.range[1], local);
+      const e = t.offset(o.range[2], o.range[3], local);
+      if (s < 0 || e < s) continue;
       if (def) {
-        defCount.set(key, (defCount.get(key) ?? 0) + 1);
+        if (!local) defCount.set(key, (defCount.get(key) ?? 0) + 1);
         if (!defs.has(key)) defs.set(key, { path: doc.path, s, e });
         if (!local) {
           const q = parseSymbol(o.symbol);
@@ -547,11 +570,18 @@ export function joinScip(
   };
   // ---- every parsed link
   const answers = new Map<string, Map<number, string>>();
+  const localAnswers = new Map<string, Set<number>>();
   const libraryAnswers = new Map<string, Map<number, LibraryKey>>();
   const reasons = explain ? new Map<string, string[]>() : undefined;
+  const offer = (file: string, index: number, id: string) => {
+    let group = answers.get(file);
+    if (!group) answers.set(file, (group = new Map()));
+    group.set(index, id);
+  };
   for (const f of files) {
     const t = texts.get(f.path)!;
     const list = occurrences.get(f.path);
+    let ownerIndices: Map<string, number> | undefined;
     f.result.links.forEach((link, index) => {
       const why = ((): string => {
         const allowed = KINDS[link.kind];
@@ -577,7 +607,79 @@ export function joinScip(
         const best = at.find((o) => !o.def) ?? at[0]!;
         const p = parseSymbol(best.symbol);
         const cat = category(p);
-        if (p.local) return "none:local";
+        if (p.local) {
+          if (link.kind !== "values" && link.kind !== "types")
+            return "none:local";
+          if (duplicateDocuments.has(f.path))
+            return "none:local-duplicate-document";
+          if (
+            at.some((o) => o.def) ||
+            best.symbol === "local " ||
+            site.s !== link.range.start ||
+            site.e !== link.range.end
+          )
+            return "none:local-reference-site";
+          const def = defs.get(best.key);
+          if (!def || def.path !== f.path || defCount.get(best.key) !== 1)
+            return "none:local-definition";
+          const data = link.data as
+            | {
+                localBinding?: { name: string; start: number; end: number };
+                typeParameter?: { name: string; start: number; end: number };
+                typeParameterNamespace?: string;
+                typeParameterOwner?: string;
+                namespaceUnknown?: boolean;
+              }
+            | undefined;
+          const namespace = link.kind === "values" ? "value" : "type";
+          const binding =
+            namespace === "value" ? data?.localBinding : undefined;
+          const parameter =
+            data?.typeParameterNamespace === namespace
+              ? data.typeParameter
+              : undefined;
+          const anchor = binding ?? parameter;
+          if (!anchor || data?.namespaceUnknown || (binding && parameter))
+            return "none:local-anchor";
+          const written = f.text.slice(site.s, site.e).replace(/^r#/, "");
+          if (
+            link.targetName !== written ||
+            anchor.name !== written ||
+            !Number.isSafeInteger(anchor.start) ||
+            !Number.isSafeInteger(anchor.end) ||
+            anchor.start < 0 ||
+            anchor.end > f.text.length ||
+            anchor.start >= anchor.end ||
+            t.byte(anchor.start) !== def.s ||
+            t.byte(anchor.end) !== def.e ||
+            f.text.slice(anchor.start, anchor.end).replace(/^r#/, "") !==
+              written
+          )
+            return "none:local-anchor-mismatch";
+          const ownerKey = binding ? link.sourceKey : data?.typeParameterOwner;
+          ownerIndices ??= new Map(
+            f.result.symbols.map((symbol, i) => [symbol.key, i]),
+          );
+          const ownerIndex = ownerKey ? ownerIndices.get(ownerKey) : undefined;
+          if (ownerIndex === undefined) return "none:local-owner";
+          const owner = f.result.symbols[ownerIndex]!;
+          if (
+            (binding && owner.kind !== "function" && owner.kind !== "method") ||
+            owner.range.start > Math.min(anchor.start, site.s) ||
+            owner.range.end < Math.max(anchor.end, site.e)
+          )
+            return "none:local-owner";
+          const id = f.symbolIds[ownerIndex];
+          if (!id) return "none:local-owner";
+          offer(f.path, index, id);
+          let locals = localAnswers.get(f.path);
+          if (!locals) localAnswers.set(f.path, (locals = new Set()));
+          locals.add(index);
+          recordTrace(f, link, index, site.s, e);
+          return binding
+            ? "answer:local-binding"
+            : `answer:${namespace === "type" ? "type" : "const"}-parameter`;
+        }
         if (
           /^\s*(pub(\([^)]*\))?\s+)?extern\s+crate\b/.test(
             t.lineAt(link.range.start),
@@ -650,9 +752,7 @@ export function joinScip(
           .replace(/^r#/, "");
         const found = symbolAt(def.path, def.s, name, GRAPH_KINDS[cat]);
         if (!found) return "none:no-graph-symbol";
-        let group = answers.get(f.path);
-        if (!group) answers.set(f.path, (group = new Map()));
-        group.set(index, found.id);
+        offer(f.path, index, found.id);
         recordTrace(f, link, index, site.s, e);
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the
@@ -675,6 +775,7 @@ export function joinScip(
   }
   return {
     answers,
+    localAnswers,
     libraryAnswers,
     traces,
     functionTraces,
