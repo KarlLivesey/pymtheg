@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { libraryModuleLinks, modules } from "./coverage-rules.mjs";
-import { auditRange, baselineScore, compare, firstBlocker, itemRange, mergedGlobalCount, missGroups, pairedRepos, sampleSize, schema, score, seed, verifyModes, verifyReview } from "./coverage-refresh-data.mjs";
+import { auditRange, baselineScore, compare, firstBlocker, itemRange, mergedGlobalCount, missGroups, pairedRepos, sampleSize, schema, score, seed, usedToolchain, verifyModes, verifyReview } from "./coverage-refresh-data.mjs";
 
 const languageNames = { go: "Go", rust: "Rust", typescript: "TypeScript / JavaScript" };
 const number = (n) => n.toLocaleString("en-US");
@@ -20,10 +20,9 @@ function selectedModes(modes) {
   const go = modes["go-toolchain"].repos;
   // C-43: the opt-in Rust route, when the sweep measured it.
   const rust = modes["rust-toolchain"]?.repos ?? [];
-  const used = (repos) => repos.filter((repo) => repo.counts && repo.toolchain?.state === "used");
   return { bare, installed, go, rust, pairedInstalled: pairedRepos(bare, installed, "installed"),
-    pairedGo: pairedRepos(bare, go, "go-toolchain"), goUsed: used(go),
-    pairedRust: pairedRepos(bare, rust, "rust-toolchain"), rustUsed: used(rust) };
+    pairedGo: pairedRepos(bare, go, "go-toolchain"), goUsed: go.filter(usedToolchain),
+    pairedRust: pairedRepos(bare, rust, "rust-toolchain"), rustUsed: rust.filter(usedToolchain) };
 }
 
 export function scoreTable(modes, base, own = false) {
@@ -59,7 +58,7 @@ export function scoreTable(modes, base, own = false) {
     goUsed.length ? render("go", "Opt-in offline toolchain", pairedGo) : "| Go | Opt-in offline toolchain | — | not measured in this sweep | — | — |",
     render("rust", "Source only", bare),
     // C-43: shown once a sweep has the opt-in Rust mode; earlier sweeps did not run it.
-    ...(modes["rust-toolchain"] ? [rustUsed.length ? render("rust", "Opt-in offline toolchain", pairedRust) : "| Rust | Opt-in offline toolchain | — | not measured in this sweep | — | — |"] : []),
+    ...(modes["rust-toolchain"] ? [rustUsed.length ? render("rust", "Opt-in offline toolchain", pairedRust) : "| Rust | Opt-in offline toolchain | — | no usable warm route | — | — |"] : []),
     render("typescript", "Bare", bare),
     render("typescript", "Installed declarations", pairedInstalled),
   ].join("\n");
@@ -152,7 +151,7 @@ export function runTables(modes) {
     ...Object.entries(modes).flatMap(([mode, { repos }]) => ["", `## ${mode}`, "",
       "| Pin | Outcome | Level 2 | Wall (s) | Peak (MiB) | Cold (s) | Cold peak (MiB) | Detail |",
       "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
-      ...repos.map(({ id, language, outcome, wallSeconds, peakRssKiB, cold, failure, install, toolchain, failedFiles, failedModules, indexErrors, compilerAssertion, invalidUtf16Files, measuredCommit }) => {
+      ...repos.map(({ id, language, outcome, wallSeconds, peakRssKiB, cold, failure, install, toolchain, warmToolchainState, failedFiles, failedModules, indexErrors, compilerAssertion, invalidUtf16Files, measuredCommit }) => {
         const stage = failure?.stage;
         const selected = picked[mode].get(id);
         const languageCount = selected?.counts?.[language];
@@ -165,6 +164,7 @@ export function runTables(modes) {
           stage && [stage, failure.exit != null && `exit ${failure.exit}`, failure.progress, failure.memory].filter(Boolean).join(" · "),
           toolchain && [toolchain.state, toolchain.reason, toolchain.packages && `${toolchain.packages.clean}/${toolchain.packages.total} clean packages`,
             toolchain.upgradedLinks !== undefined && toolchain.packages === undefined && `${number(toolchain.upgradedLinks)} links upgraded`].filter(Boolean).join(" · "),
+          warmToolchainState && warmToolchainState !== toolchain?.state && `warm route ${warmToolchainState}`,
           indexErrors?.analysisErrors && `${indexErrors.analysisErrors} analysis error${indexErrors.analysisErrors === 1 ? "" : "s"}`,
           compilerAssertion && `TypeScript compiler assertion (${compilerAssertion})`,
           invalidUtf16Files && `${number(invalidUtf16Files)} files marked failed due to an invalid UTF-16 range`,

@@ -539,20 +539,23 @@ test("printed next commands quote shell metacharacters literally", () =>
   fixture(async (scratch) => {
     const root = join(scratch, "project $USER `id` 'quoted'");
     await mkdir(root);
-    const output = ok(cli(root, "init", ".")).stdout;
-    for (const command of ["studio", "mcp"]) {
-      const line = output
-        .split("\n")
-        .find((line) => line.includes(`pymtheg ${command} `))
-        .trim();
-      // Replace only the executable with printf to inspect shell parsing without
-      // launching another server or executing the quoted path's contents.
-      const parsed = spawnSync(
-        "sh",
-        ["-c", line.replace(`pymtheg ${command}`, "printf '%s'")],
-        { encoding: "utf8" },
-      );
+    const output = ok(cli(scratch, "init", root)).stdout;
+    const lines = output.split("\n").map((line) => line.trim());
+    const studio = lines.find((line) => line.startsWith("pymtheg studio "));
+    const mcp = lines.find((line) => line.endsWith("&& pymtheg mcp)"));
+    assert.ok(studio);
+    assert.ok(mcp);
+    // Check the shell's argument and working directory without launching either server.
+    for (const command of [
+      studio.replace("pymtheg studio", "printf '%s'"),
+      mcp.replace("pymtheg mcp", "printf '%s' \"$PWD\""),
+    ]) {
+      const parsed = spawnSync("sh", ["-c", command], {
+        cwd: scratch,
+        encoding: "utf8",
+      });
       assert.equal(parsed.status, 0, parsed.stderr);
       assert.equal(parsed.stdout, root);
     }
+    assert.match(ok(cli(root, "init", ".")).stdout, /^\s+pymtheg mcp$/m);
   }));

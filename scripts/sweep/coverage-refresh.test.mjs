@@ -79,7 +79,7 @@ test("C-43: an opted-in Rust sweep adds its row beside source only; partial and 
   // Each finished Rust pin: the first upgrades 100 misses to Level 2, the second is partial, the rest unavailable.
   const rustPins = archive.modes.bare.repos.filter((repo) => repo.language === "rust");
   const finishedRust = rustPins.filter((repo) => repo.counts);
-  const [first, second] = finishedRust;
+  const [first, second, third] = finishedRust;
   // D17 clarified: 30 of every 100 upgrades are labelled seen; the export
   // counts them among the Level 2 links (`seen`).
   const upgraded = (repo, n) => ({ ...repo, toolchain: { state: "used", upgradedLinks: n, upgradedSeen: (3 * n) / 10, upgradedNoneSeen: (7 * n) / 10 },
@@ -92,11 +92,13 @@ test("C-43: an opted-in Rust sweep adds its row beside source only; partial and 
   });
   const rust = rustPins.map((repo) => repo === first ? upgraded(repo, 100)
     : repo === second ? { ...upgraded(repo, 50), toolchain: { state: "partial", reason: "offline toolchain index partial" } }
+    : repo === third ? { ...upgraded(repo, 50), warmToolchainState: "stale" }
     : { ...repo, toolchain: { state: "unavailable", reason: "offline toolchain unavailable" } });
   const modes = { ...archive.modes, "rust-toolchain": { ...archive.modes["go-toolchain"], mode: "rust-toolchain", repos: rust } };
   verifyModes(modes, pins);
   const paired = pairedRepos(archive.modes.bare.repos, rust, "rust-toolchain");
   assert.equal(paired.find((repo) => repo.id === second.id), second);
+  assert.equal(paired.find((repo) => repo.id === third.id), third);
   assert.equal(score(paired, "rust").level2, score(archive.modes.bare.repos, "rust").level2 + 100);
   assert.equal(score(paired, "rust").seen, 30);
   const table = scoreTable(modes, base).split("\n");
@@ -116,9 +118,9 @@ test("C-43: an opted-in Rust sweep adds its row beside source only; partial and 
     [],
   );
   assert.match(runTables(modes), /## rust-toolchain/);
-  const unmeasured = rustPins.map((repo) => ({ ...repo, toolchain: { state: "unavailable" } }));
-  assert.match(scoreTable({ ...modes, "rust-toolchain": { ...modes["rust-toolchain"], repos: unmeasured } }, base),
-    /\| Rust \| Opt-in offline toolchain \| — \| not measured in this sweep/);
+  const unavailable = rustPins.map((repo) => ({ ...repo, toolchain: { state: "unavailable" } }));
+  assert.match(scoreTable({ ...modes, "rust-toolchain": { ...modes["rust-toolchain"], repos: unavailable } }, base),
+    /\| Rust \| Opt-in offline toolchain \| — \| no usable warm route/);
   assert.throws(() => verifyModes({ ...modes, "rust-toolchain": { ...modes["rust-toolchain"], repos: rust.slice(1) } }, pins),
     /Expected \d+ unique rust-toolchain attempts/);
 });

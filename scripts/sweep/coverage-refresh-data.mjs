@@ -54,11 +54,17 @@ export function baselineScore(repos, module, own = false) {
   return { links: total, level2: resolved + symbol, assumed: assumedLevel2 };
 }
 
+export function usedToolchain(repo) {
+  return Boolean(repo?.counts) && (repo.warmToolchainState ?? repo.toolchain?.state) === "used";
+}
+
 export function pairedRepos(bare, alternate, mode) {
   const byId = new Map(alternate.map((repo) => [repo.id, repo]));
   return bare.map((repo) => {
     const candidate = byId.get(repo.id);
-    const usable = candidate?.counts && (mode === "installed" ? candidate.install?.status === "installed" : candidate.toolchain?.state === "used");
+    const usable = mode === "installed"
+      ? candidate?.counts && candidate.install?.status === "installed"
+      : usedToolchain(candidate);
     return usable ? candidate : repo;
   });
 }

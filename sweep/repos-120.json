@@ -1,0 +1,962 @@
+[
+  {
+    "id": "swc-project/swc",
+    "language": "rust",
+    "url": "https://github.com/swc-project/swc.git",
+    "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+    "category": "compiler / dev tool",
+    "why": "Large TypeScript compiler workspace with proc macros and build-time code generation."
+  },
+  {
+    "id": "microsoft/TypeScript",
+    "language": "typescript",
+    "url": "https://github.com/microsoft/TypeScript.git",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "category": "compiler / dev tool",
+    "why": "Language compiler repository with a Go compiler port, large TypeScript and JavaScript fixtures, and intentional negative tests."
+  },
+  {
+    "id": "embassy-rs/embassy",
+    "language": "rust",
+    "url": "https://github.com/embassy-rs/embassy.git",
+    "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+    "category": "library / workspace",
+    "why": "Large no_std embedded workspace with build scripts and target-specific examples."
+  },
+  {
+    "id": "golang/tools",
+    "language": "go",
+    "url": "https://github.com/golang/tools.git",
+    "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+    "category": "compiler / multi-module",
+    "why": "Large collection of Go analysis tools with gopls and additional nested modules."
+  },
+  {
+    "id": "cli/cli",
+    "language": "go",
+    "url": "https://github.com/cli/cli.git",
+    "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+    "category": "CLI app",
+    "why": "Large command tree with internal command packages and generated documentation."
+  },
+  {
+    "id": "pingdotgg/t3code",
+    "language": "typescript",
+    "url": "https://github.com/pingdotgg/t3code.git",
+    "commit": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+    "category": "UI / app monorepo",
+    "why": "Agent orchestration app with React TSX and multiple apps and packages in a Turbo monorepo."
+  },
+  {
+    "id": "protocolbuffers/protobuf-go",
+    "language": "go",
+    "url": "https://github.com/protocolbuffers/protobuf-go.git",
+    "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+    "category": "library / code generator",
+    "why": "Protobuf runtime and generator with checked-in .pb.go output."
+  },
+  {
+    "id": "withastro/astro",
+    "language": "typescript",
+    "url": "https://github.com/withastro/astro.git",
+    "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+    "category": "web / server framework",
+    "why": "Site framework with pnpm workspaces, package aliases and integrations."
+  },
+  {
+    "id": "cockroachdb/pebble",
+    "language": "go",
+    "url": "https://github.com/cockroachdb/pebble.git",
+    "commit": "a995e890c06ef86c583927906e16e7f313083a3f",
+    "category": "database / storage",
+    "why": "LSM storage engine with range-key iterator and internal packages."
+  },
+  {
+    "id": "nestjs/nest",
+    "language": "typescript",
+    "url": "https://github.com/nestjs/nest.git",
+    "commit": "085f83a168e9edbedfe9560428dcfd270073ae00",
+    "category": "web / server framework",
+    "why": "Decorator-heavy server framework with dependency injection and cross-package path aliases."
+  },
+  {
+    "id": "excalidraw/excalidraw",
+    "language": "typescript",
+    "url": "https://github.com/excalidraw/excalidraw.git",
+    "commit": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+    "category": "UI / app",
+    "why": "React drawing app with TSX, workspace packages and cross-package imports."
+  },
+  {
+    "id": "vitest-dev/vitest",
+    "language": "typescript",
+    "url": "https://github.com/vitest-dev/vitest.git",
+    "commit": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+    "category": "monorepo / dev tool",
+    "why": "Test runner with pnpm workspace packages and TypeScript and JavaScript fixtures."
+  },
+  {
+    "id": "mermaid-js/mermaid",
+    "language": "typescript",
+    "url": "https://github.com/mermaid-js/mermaid.git",
+    "commit": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+    "category": "compiler / dev tool",
+    "why": "Diagram parsing and rendering with generated parser inputs and workspace packages."
+  },
+  {
+    "id": "DioxusLabs/dioxus",
+    "language": "rust",
+    "url": "https://github.com/DioxusLabs/dioxus.git",
+    "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+    "category": "UI / app framework",
+    "why": "UI workspace with proc macros and macro-heavy RSX examples."
+  },
+  {
+    "id": "trpc/trpc",
+    "language": "typescript",
+    "url": "https://github.com/trpc/trpc.git",
+    "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+    "category": "web / server framework",
+    "why": "Inference-heavy RPC client/server library with cross-workspace examples."
+  },
+  {
+    "id": "gofiber/fiber",
+    "language": "go",
+    "url": "https://github.com/gofiber/fiber.git",
+    "commit": "3ad98ff611fc72db358339125c0987d1096ebfc1",
+    "category": "web / server framework",
+    "why": "Server framework and client with adapters and generic APIs."
+  },
+  {
+    "id": "evanw/esbuild",
+    "language": "go",
+    "url": "https://github.com/evanw/esbuild.git",
+    "commit": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
+    "category": "compiler / dev tool",
+    "why": "JavaScript bundler with separate parsers, compiler packages and generated tables."
+  },
+  {
+    "id": "pocketbase/pocketbase",
+    "language": "go",
+    "url": "https://github.com/pocketbase/pocketbase.git",
+    "commit": "7f2773ec234b62d0b80ca47c508397cb3d0da3ea",
+    "category": "web / app",
+    "why": "Backend app with an embedded admin UI and JavaScript extension interface."
+  },
+  {
+    "id": "puppeteer/puppeteer",
+    "language": "typescript",
+    "url": "https://github.com/puppeteer/puppeteer.git",
+    "commit": "e82d656004488cc2f635f878da7cede1b4631235",
+    "category": "library / dev tool",
+    "why": "Browser automation API with protocol packages and multiple tsconfig files."
+  },
+  {
+    "id": "tauri-apps/tauri",
+    "language": "rust",
+    "url": "https://github.com/tauri-apps/tauri.git",
+    "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+    "category": "UI / app framework",
+    "why": "Desktop app framework with proc macros, platform dependencies and build scripts."
+  },
+  {
+    "id": "helix-editor/helix",
+    "language": "rust",
+    "url": "https://github.com/helix-editor/helix.git",
+    "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+    "category": "UI / app",
+    "why": "Editor workspace with terminal UI and build.rs."
+  },
+  {
+    "id": "colinhacks/zod",
+    "language": "typescript",
+    "url": "https://github.com/colinhacks/zod.git",
+    "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+    "category": "library",
+    "why": "Schema validation with heavily generic types and type-level tests."
+  },
+  {
+    "id": "vitejs/vite",
+    "language": "typescript",
+    "url": "https://github.com/vitejs/vite.git",
+    "commit": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+    "category": "compiler / dev tool",
+    "why": "Dev server and bundler with a large fixture tree mixing JavaScript, TS and TSX."
+  },
+  {
+    "id": "reduxjs/redux-toolkit",
+    "language": "typescript",
+    "url": "https://github.com/reduxjs/redux-toolkit.git",
+    "commit": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+    "category": "library",
+    "why": "State management with TypeScript and React entry points across packages."
+  },
+  {
+    "id": "honojs/hono",
+    "language": "typescript",
+    "url": "https://github.com/honojs/hono.git",
+    "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+    "category": "web / server framework",
+    "why": "Server framework with runtime-specific adapters and routing types."
+  },
+  {
+    "id": "react-hook-form/react-hook-form",
+    "language": "typescript",
+    "url": "https://github.com/react-hook-form/react-hook-form.git",
+    "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+    "category": "UI library",
+    "why": "Generic React hooks with TSX and broad form fixtures."
+  },
+  {
+    "id": "actix/actix-web",
+    "language": "rust",
+    "url": "https://github.com/actix/actix-web.git",
+    "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+    "category": "web / server framework",
+    "why": "Web framework workspace with route proc macros and HTTP fixtures."
+  },
+  {
+    "id": "restic/restic",
+    "language": "go",
+    "url": "https://github.com/restic/restic.git",
+    "commit": "74f00280e21a67b6dd80de7a6b4a79db3b2770e5",
+    "category": "CLI / storage",
+    "why": "Backup CLI with multiple storage backends and restore logic."
+  },
+  {
+    "id": "ratatui/ratatui",
+    "language": "rust",
+    "url": "https://github.com/ratatui/ratatui.git",
+    "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+    "category": "UI library",
+    "why": "Terminal UI widgets and multiple workspace crates with examples."
+  },
+  {
+    "id": "rustls/rustls",
+    "language": "rust",
+    "url": "https://github.com/rustls/rustls.git",
+    "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+    "category": "library",
+    "why": "TLS library with conditional providers and platform and no_std code."
+  },
+  {
+    "id": "clap-rs/clap",
+    "language": "rust",
+    "url": "https://github.com/clap-rs/clap.git",
+    "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+    "category": "CLI library",
+    "why": "Command-line parser with derive proc macros and builder crates."
+  },
+  {
+    "id": "vercel/turborepo",
+    "language": "typescript",
+    "url": "https://github.com/vercel/turborepo.git",
+    "commit": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+    "category": "monorepo / dev tool",
+    "why": "Turbo and pnpm monorepo examples, TypeScript tooling, and mixed Rust and JavaScript."
+  },
+  {
+    "id": "cilium/ebpf",
+    "language": "go",
+    "url": "https://github.com/cilium/ebpf.git",
+    "commit": "6951718af7885e1aeaf98624960ca88c86112303",
+    "category": "library / dev tool",
+    "why": "eBPF library with generated bindings, build tags and platform-specific files."
+  },
+  {
+    "id": "cberner/redb",
+    "language": "rust",
+    "url": "https://github.com/cberner/redb.git",
+    "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+    "category": "database / storage",
+    "why": "Embedded database with typed table APIs, storage and fuzz fixtures."
+  },
+  {
+    "id": "tree-sitter/tree-sitter",
+    "language": "rust",
+    "url": "https://github.com/tree-sitter/tree-sitter.git",
+    "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+    "category": "compiler / dev tool",
+    "why": "Parser generator and bindings spanning Rust and C with build scripts."
+  },
+  {
+    "id": "BurntSushi/ripgrep",
+    "language": "rust",
+    "url": "https://github.com/BurntSushi/ripgrep.git",
+    "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+    "category": "CLI tool",
+    "why": "Search CLI with multiple crates and platform dispatch."
+  },
+  {
+    "id": "samber/lo",
+    "language": "go",
+    "url": "https://github.com/samber/lo.git",
+    "commit": "6f5a63afb19f34755bea97f2b37a0a7f3814f80c",
+    "category": "library",
+    "why": "Generic collections and functional helpers with pervasive type parameters."
+  },
+  {
+    "id": "tokio-rs/axum",
+    "language": "rust",
+    "url": "https://github.com/tokio-rs/axum.git",
+    "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+    "category": "web / server framework",
+    "why": "Async web framework using generic handlers and proc macros."
+  },
+  {
+    "id": "crossbeam-rs/crossbeam",
+    "language": "rust",
+    "url": "https://github.com/crossbeam-rs/crossbeam.git",
+    "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+    "category": "library",
+    "why": "Concurrency workspace and declarative macros across crates."
+  },
+  {
+    "id": "labstack/echo",
+    "language": "go",
+    "url": "https://github.com/labstack/echo.git",
+    "commit": "f275a6b1109ee90f288b51a5e2a6fcc617491255",
+    "category": "web / server framework",
+    "why": "Routing and middleware with interfaces and HTTP examples."
+  },
+  {
+    "id": "serde-rs/serde",
+    "language": "rust",
+    "url": "https://github.com/serde-rs/serde.git",
+    "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+    "category": "library",
+    "why": "Serialization trait library with derive proc macros and macro_rules-heavy internals."
+  },
+  {
+    "id": "dexie/Dexie.js",
+    "language": "typescript",
+    "url": "https://github.com/dexie/Dexie.js.git",
+    "commit": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+    "category": "database / storage",
+    "why": "IndexedDB wrapper with TypeScript library code and JavaScript tests and examples."
+  },
+  {
+    "id": "junegunn/fzf",
+    "language": "go",
+    "url": "https://github.com/junegunn/fzf.git",
+    "commit": "4499615fe9c06c0651aa5650e5d0d0a5face99a8",
+    "category": "UI / app",
+    "why": "Interactive fuzzy finder with terminal and platform-specific implementations."
+  },
+  {
+    "id": "alacritty/alacritty",
+    "language": "rust",
+    "url": "https://github.com/alacritty/alacritty.git",
+    "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+    "category": "UI / app",
+    "why": "Terminal emulator with platform code and a multi-crate workspace."
+  },
+  {
+    "id": "changesets/changesets",
+    "language": "typescript",
+    "url": "https://github.com/changesets/changesets.git",
+    "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+    "category": "CLI tool",
+    "why": "Release-management CLI with multiple published packages and fixture projects."
+  },
+  {
+    "id": "stretchr/testify",
+    "language": "go",
+    "url": "https://github.com/stretchr/testify.git",
+    "commit": "87a7b9d57689f6579db2da795ab8deeab29cb724",
+    "category": "library / dev tool",
+    "why": "Assertions, mocks, test suites and generated assertion helpers."
+  },
+  {
+    "id": "oclif/core",
+    "language": "typescript",
+    "url": "https://github.com/oclif/core.git",
+    "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+    "category": "CLI tool",
+    "why": "CLI framework with CommonJS and ESM plugin-loading examples."
+  },
+  {
+    "id": "go-task/task",
+    "language": "go",
+    "url": "https://github.com/go-task/task.git",
+    "commit": "bb2a8adae96a43af1fc8bddb9efd6e4e68ca3b38",
+    "category": "CLI tool",
+    "why": "Task runner with configuration packages and tool modules."
+  },
+  {
+    "id": "etcd-io/bbolt",
+    "language": "go",
+    "url": "https://github.com/etcd-io/bbolt.git",
+    "commit": "622eada16b5e733bc3bcacf17ca394452fc621f0",
+    "category": "database / storage",
+    "why": "Small embedded key-value store with architecture-specific files."
+  },
+  {
+    "id": "gin-gonic/gin",
+    "language": "go",
+    "url": "https://github.com/gin-gonic/gin.git",
+    "commit": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+    "category": "web / server framework",
+    "why": "Small routing and middleware framework."
+  },
+  {
+    "id": "RustCrypto/hashes",
+    "language": "rust",
+    "url": "https://github.com/RustCrypto/hashes.git",
+    "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+    "category": "library",
+    "why": "no_std crypto primitives with shared macro_rules and separate crates."
+  },
+  {
+    "id": "wagoodman/dive",
+    "language": "go",
+    "url": "https://github.com/wagoodman/dive.git",
+    "commit": "75dea9077a4f0c0328cf0084d9b1e32f2f22df87",
+    "category": "UI / app",
+    "why": "Container image inspection app with a terminal UI."
+  },
+  {
+    "id": "rust-lang/mdBook",
+    "language": "rust",
+    "url": "https://github.com/rust-lang/mdBook.git",
+    "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+    "category": "CLI / dev tool",
+    "why": "Documentation compiler with CLI, rendering and preprocessors."
+  },
+  {
+    "id": "fjall-rs/fjall",
+    "language": "rust",
+    "url": "https://github.com/fjall-rs/fjall.git",
+    "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+    "category": "database / storage",
+    "why": "Small embeddable LSM key-value storage library."
+  },
+  {
+    "id": "spf13/cobra",
+    "language": "go",
+    "url": "https://github.com/spf13/cobra.git",
+    "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+    "category": "CLI library",
+    "why": "Small command framework with independent command and completion implementations."
+  },
+  {
+    "id": "mattn/go-sqlite3",
+    "language": "go",
+    "url": "https://github.com/mattn/go-sqlite3.git",
+    "commit": "8ff398bed68d13ffdacad010ad6f65c6993de6b2",
+    "category": "database / storage",
+    "why": "cgo bridge to an embedded C SQLite implementation."
+  },
+  {
+    "id": "charmbracelet/bubbletea",
+    "language": "go",
+    "url": "https://github.com/charmbracelet/bubbletea.git",
+    "commit": "6b30ecf3280d88d949dcc916bb91fc5e9d56f667",
+    "category": "UI library",
+    "why": "Terminal UI and component examples in a small codebase."
+  },
+  {
+    "id": "rust-embedded/cortex-m",
+    "language": "rust",
+    "url": "https://github.com/rust-embedded/cortex-m.git",
+    "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+    "category": "library",
+    "why": "Small no_std hardware library with architecture gates and build scripts."
+  },
+  {
+    "id": "pmndrs/zustand",
+    "language": "typescript",
+    "url": "https://github.com/pmndrs/zustand.git",
+    "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+    "category": "library",
+    "why": "Small state library with generic middleware and React examples."
+  },
+  {
+    "id": "yargs/yargs",
+    "language": "typescript",
+    "url": "https://github.com/yargs/yargs.git",
+    "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+    "category": "CLI library",
+    "why": "Small command-line parsing library with ESM and CommonJS entry points."
+  },
+  {
+    "id": "hashicorp/raft",
+    "language": "go",
+    "url": "https://github.com/hashicorp/raft.git",
+    "commit": "dd4346dbb127604c840301273c1441db09728bad",
+    "category": "distributed systems",
+    "why": "Raft consensus with persistence interfaces, transports and timers."
+  },
+  {
+    "id": "prometheus/client_golang",
+    "language": "go",
+    "url": "https://github.com/prometheus/client_golang.git",
+    "commit": "4d062752e5d67f8674b6c03b826bc450ac151d99",
+    "category": "observability / library",
+    "why": "Metrics collectors and instrumentation use interfaces, generated models and registry composition."
+  },
+  {
+    "id": "syncthing/syncthing",
+    "language": "go",
+    "url": "https://github.com/syncthing/syncthing.git",
+    "commit": "76540b6d21c800b81bfd464459ee464b986a3bf3",
+    "category": "filesystem / sync",
+    "why": "File synchronization with platform-specific watchers, databases and networking."
+  },
+  {
+    "id": "rclone/rclone",
+    "language": "go",
+    "url": "https://github.com/rclone/rclone.git",
+    "commit": "13afa4832ed9182d8163a114eec63fd827eee679",
+    "category": "filesystem / CLI",
+    "why": "Virtual filesystem, many storage backends, interface dispatch and build-tag variants."
+  },
+  {
+    "id": "go-git/go-git",
+    "language": "go",
+    "url": "https://github.com/go-git/go-git.git",
+    "commit": "430ab14f7c831939b56626c83128ad3bdac07094",
+    "category": "version control / library",
+    "why": "Git object storage and transport implementations with filesystem abstractions."
+  },
+  {
+    "id": "nats-io/nats-server",
+    "language": "go",
+    "url": "https://github.com/nats-io/nats-server.git",
+    "commit": "8c05b1dd91ee389f5889d5555e14fc31ea3b85f1",
+    "category": "messaging / server",
+    "why": "Messaging and streaming server with clustered state and extensive integration tests."
+  },
+  {
+    "id": "go-chi/chi",
+    "language": "go",
+    "url": "https://github.com/go-chi/chi.git",
+    "commit": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d",
+    "category": "web / server framework",
+    "why": "Small routed HTTP and middleware library with interfaces and examples."
+  },
+  {
+    "id": "uber-go/zap",
+    "language": "go",
+    "url": "https://github.com/uber-go/zap.git",
+    "commit": "4892335e05f14bce8a98a69a577fcf3844a42623",
+    "category": "observability / library",
+    "why": "Structured logging with wrappers, typed fields and encoder interfaces."
+  },
+  {
+    "id": "grpc/grpc-go",
+    "language": "go",
+    "url": "https://github.com/grpc/grpc-go.git",
+    "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+    "category": "networking / generated code",
+    "why": "RPC transport and generated protocol implementations with a broad interface surface."
+  },
+  {
+    "id": "open-telemetry/opentelemetry-go",
+    "language": "go",
+    "url": "https://github.com/open-telemetry/opentelemetry-go.git",
+    "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+    "category": "observability / multi-module",
+    "why": "Tracing and metrics SDKs with nested modules and public interfaces."
+  },
+  {
+    "id": "kubernetes/klog",
+    "language": "go",
+    "url": "https://github.com/kubernetes/klog.git",
+    "commit": "8edf7b7bd0ce661a7e9283e0d1f52ec358d12469",
+    "category": "observability / library",
+    "why": "Logging adapter, contextual APIs and helper packages."
+  },
+  {
+    "id": "google/go-containerregistry",
+    "language": "go",
+    "url": "https://github.com/google/go-containerregistry.git",
+    "commit": "6d0f5a521645568a3f32c1711bc7a290673ac700",
+    "category": "container tooling",
+    "why": "Registry clients, OCI image layers and command-line tools."
+  },
+  {
+    "id": "hypermodeinc/badger",
+    "language": "go",
+    "url": "https://github.com/hypermodeinc/badger.git",
+    "commit": "78b99b8b0f014b539455186404697a0ff58c55f2",
+    "category": "database / storage",
+    "why": "Embedded key-value engine with generated protocol types, mmap and transactions."
+  },
+  {
+    "id": "blevesearch/bleve",
+    "language": "go",
+    "url": "https://github.com/blevesearch/bleve.git",
+    "commit": "9e42b97598fbf4748cae407b72609d38f1d7a8d9",
+    "category": "search / storage",
+    "why": "Search indexing with interchangeable storage, filters and analyzers."
+  },
+  {
+    "id": "duckdb/duckdb-go",
+    "language": "go",
+    "url": "https://github.com/duckdb/duckdb-go.git",
+    "commit": "6266d4e4d4a50ef79c1d43f1de51908653bc40a9",
+    "category": "database / FFI",
+    "why": "SQL driver with cgo bindings and platform-specific native library selection."
+  },
+  {
+    "id": "golang-migrate/migrate",
+    "language": "go",
+    "url": "https://github.com/golang-migrate/migrate.git",
+    "commit": "a746b101346e08a053e579a1a9259b79ecd8a9fd",
+    "category": "database / CLI",
+    "why": "Migration drivers across multiple databases and source backends."
+  },
+  {
+    "id": "distribution/distribution",
+    "language": "go",
+    "url": "https://github.com/distribution/distribution.git",
+    "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+    "category": "storage / server",
+    "why": "OCI registry storage drivers, HTTP routes and authentication."
+  },
+  {
+    "id": "containerd/nerdctl",
+    "language": "go",
+    "url": "https://github.com/containerd/nerdctl.git",
+    "commit": "1ff57e35db52c01c2f3a5d01423c7dad7c8cbe97",
+    "category": "containers / CLI",
+    "why": "Container CLI with platform paths, lifecycle commands and plugins."
+  },
+  {
+    "id": "seaweedfs/seaweedfs",
+    "language": "go",
+    "url": "https://github.com/seaweedfs/seaweedfs.git",
+    "commit": "bf14326c3cba7d3bbd87e7cb55da38da10122955",
+    "category": "filesystem / distributed storage",
+    "why": "Distributed filesystem with service RPCs, generated code and many storage adapters."
+  },
+  {
+    "id": "gohugoio/hugo",
+    "language": "go",
+    "url": "https://github.com/gohugoio/hugo.git",
+    "commit": "74c421b779746060fe40f476e93c04f2d2100e5b",
+    "category": "site generator / CLI",
+    "why": "Site compiler with templates, content pipelines and optional build features."
+  },
+  {
+    "id": "wasmerio/wasmer",
+    "language": "rust",
+    "url": "https://github.com/wasmerio/wasmer.git",
+    "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+    "category": "runtime / workspace",
+    "why": "WebAssembly runtime with compiler backends, feature selection and native integration."
+  },
+  {
+    "id": "pola-rs/polars",
+    "language": "rust",
+    "url": "https://github.com/pola-rs/polars.git",
+    "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+    "category": "data engine / workspace",
+    "why": "Columnar data engine with generic kernels, Cargo features and generated methods."
+  },
+  {
+    "id": "tikv/tikv",
+    "language": "rust",
+    "url": "https://github.com/tikv/tikv.git",
+    "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+    "category": "database / distributed storage",
+    "why": "Distributed key-value store with many crates, async services and build options."
+  },
+  {
+    "id": "apache/arrow-rs",
+    "language": "rust",
+    "url": "https://github.com/apache/arrow-rs.git",
+    "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+    "category": "data / workspace",
+    "why": "Columnar array, IPC and Parquet libraries with generic numeric code."
+  },
+  {
+    "id": "nix-rust/nix",
+    "language": "rust",
+    "url": "https://github.com/nix-rust/nix.git",
+    "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+    "category": "systems / FFI",
+    "why": "POSIX bindings with dense target conditions and typed system calls."
+  },
+  {
+    "id": "bytecodealliance/rustix",
+    "language": "rust",
+    "url": "https://github.com/bytecodealliance/rustix.git",
+    "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+    "category": "systems / FFI",
+    "why": "Portability layer with separate syscall and libc backends selected by cfg paths."
+  },
+  {
+    "id": "smol-rs/async-executor",
+    "language": "rust",
+    "url": "https://github.com/smol-rs/async-executor.git",
+    "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+    "category": "async / library",
+    "why": "Small async runtime building block with task scheduling and generics."
+  },
+  {
+    "id": "EmbarkStudios/cargo-deny",
+    "language": "rust",
+    "url": "https://github.com/EmbarkStudios/cargo-deny.git",
+    "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+    "category": "developer tool / CLI",
+    "why": "Cargo dependency inspection, policy and diagnostics."
+  },
+  {
+    "id": "nushell/nushell",
+    "language": "rust",
+    "url": "https://github.com/nushell/nushell.git",
+    "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+    "category": "shell / workspace",
+    "why": "Shell and language implementation with plugin protocols and command crates."
+  },
+  {
+    "id": "starship/starship",
+    "language": "rust",
+    "url": "https://github.com/starship/starship.git",
+    "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+    "category": "shell / CLI",
+    "why": "Cross-platform shell prompt with many conditionally built modules."
+  },
+  {
+    "id": "jj-vcs/jj",
+    "language": "rust",
+    "url": "https://github.com/jj-vcs/jj.git",
+    "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+    "category": "version control / workspace",
+    "why": "Version control command and storage library with trait-based backend APIs."
+  },
+  {
+    "id": "hyperium/hyper",
+    "language": "rust",
+    "url": "https://github.com/hyperium/hyper.git",
+    "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+    "category": "networking / library",
+    "why": "HTTP state machines with async I/O, generics and a feature matrix."
+  },
+  {
+    "id": "tower-rs/tower",
+    "language": "rust",
+    "url": "https://github.com/tower-rs/tower.git",
+    "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+    "category": "networking / workspace",
+    "why": "Service traits, middleware layers and feature-gated combinators."
+  },
+  {
+    "id": "rayon-rs/rayon",
+    "language": "rust",
+    "url": "https://github.com/rayon-rs/rayon.git",
+    "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+    "category": "concurrency / library",
+    "why": "Parallel iterators, generics and work-stealing runtime."
+  },
+  {
+    "id": "Peternator7/strum",
+    "language": "rust",
+    "url": "https://github.com/Peternator7/strum.git",
+    "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+    "category": "proc macros / workspace",
+    "why": "Published enum derive macros and their companion trait library."
+  },
+  {
+    "id": "bevyengine/bevy",
+    "language": "rust",
+    "url": "https://github.com/bevyengine/bevy.git",
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "category": "game engine / workspace",
+    "why": "ECS, asset and rendering crates with derive macros and many examples."
+  },
+  {
+    "id": "meilisearch/meilisearch",
+    "language": "rust",
+    "url": "https://github.com/meilisearch/meilisearch.git",
+    "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+    "category": "database / storage",
+    "why": "Search server and indexing engine with internal crates and async APIs."
+  },
+  {
+    "id": "vectordotdev/vector",
+    "language": "rust",
+    "url": "https://github.com/vectordotdev/vector.git",
+    "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+    "category": "observability / workspace",
+    "why": "Large pipeline with connectors, feature-gated crates and integration fixtures."
+  },
+  {
+    "id": "awslabs/mountpoint-s3",
+    "language": "rust",
+    "url": "https://github.com/awslabs/mountpoint-s3.git",
+    "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+    "category": "filesystem / FFI",
+    "why": "Object-backed filesystem with concurrent I/O and native client bindings."
+  },
+  {
+    "id": "fish-shell/fish-shell",
+    "language": "rust",
+    "url": "https://github.com/fish-shell/fish-shell.git",
+    "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+    "category": "shell / systems",
+    "why": "Shell runtime with parser, terminal APIs and generated completion tooling."
+  },
+  {
+    "id": "remix-run/react-router",
+    "language": "typescript",
+    "url": "https://github.com/remix-run/react-router.git",
+    "commit": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+    "category": "web / workspace",
+    "why": "Router and server rendering packages with route typing and generated tests."
+  },
+  {
+    "id": "sveltejs/svelte",
+    "language": "typescript",
+    "url": "https://github.com/sveltejs/svelte.git",
+    "commit": "26a7166e2303bf321b2806b735149977f28dd5bd",
+    "category": "compiler / workspace",
+    "why": "Compiler and runtime with generated fixtures and multiple source dialects."
+  },
+  {
+    "id": "vuejs/core",
+    "language": "typescript",
+    "url": "https://github.com/vuejs/core.git",
+    "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+    "category": "web / workspace",
+    "why": "Reactive framework with runtime, compiler and TypeScript API tests."
+  },
+  {
+    "id": "nuxt/nuxt",
+    "language": "typescript",
+    "url": "https://github.com/nuxt/nuxt.git",
+    "commit": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+    "category": "web / workspace",
+    "why": "Framework modules, code generation and framework configuration conventions."
+  },
+  {
+    "id": "denoland/fresh",
+    "language": "typescript",
+    "url": "https://github.com/denoland/fresh.git",
+    "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+    "category": "web / runtime",
+    "why": "Deno framework with import maps, JSX and runtime-specific module resolution."
+  },
+  {
+    "id": "ionic-team/ionic-framework",
+    "language": "typescript",
+    "url": "https://github.com/ionic-team/ionic-framework.git",
+    "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+    "category": "UI / workspace",
+    "why": "Web components with decorators and framework binding packages."
+  },
+  {
+    "id": "babel/babel",
+    "language": "typescript",
+    "url": "https://github.com/babel/babel.git",
+    "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+    "category": "compiler / workspace",
+    "why": "Compiler plugins and transforms with extensive mixed-language test fixtures."
+  },
+  {
+    "id": "rollup/rollup",
+    "language": "typescript",
+    "url": "https://github.com/rollup/rollup.git",
+    "commit": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+    "category": "compiler / dev tool",
+    "why": "Bundler with parser assets, plugin interfaces and mixed test fixtures."
+  },
+  {
+    "id": "storybookjs/storybook",
+    "language": "typescript",
+    "url": "https://github.com/storybookjs/storybook.git",
+    "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+    "category": "UI / tooling workspace",
+    "why": "Component tooling with framework adapters and workspace entry points."
+  },
+  {
+    "id": "drizzle-team/drizzle-orm",
+    "language": "typescript",
+    "url": "https://github.com/drizzle-team/drizzle-orm.git",
+    "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+    "category": "database / library",
+    "why": "Typed SQL and dialect adapters with generics and integration fixtures."
+  },
+  {
+    "id": "TanStack/query",
+    "language": "typescript",
+    "url": "https://github.com/TanStack/query.git",
+    "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+    "category": "UI / workspace",
+    "why": "Data fetching library with multiple framework adapters and shared core types."
+  },
+  {
+    "id": "mui/material-ui",
+    "language": "typescript",
+    "url": "https://github.com/mui/material-ui.git",
+    "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+    "category": "UI / workspace",
+    "why": "Component packages with TypeScript declarations, examples and mixed implementation files."
+  },
+  {
+    "id": "radix-ui/primitives",
+    "language": "typescript",
+    "url": "https://github.com/radix-ui/primitives.git",
+    "commit": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+    "category": "UI / workspace",
+    "why": "Component primitives with cross-package imports and React type composition."
+  },
+  {
+    "id": "floating-ui/floating-ui",
+    "language": "typescript",
+    "url": "https://github.com/floating-ui/floating-ui.git",
+    "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+    "category": "UI / workspace",
+    "why": "Platform-independent positioning core and browser and framework adapters."
+  },
+  {
+    "id": "date-fns/date-fns",
+    "language": "typescript",
+    "url": "https://github.com/date-fns/date-fns.git",
+    "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+    "category": "library / generated code",
+    "why": "Date utilities with generated public exports, locales and many tests."
+  },
+  {
+    "id": "effect-ts/effect",
+    "language": "typescript",
+    "url": "https://github.com/effect-ts/effect.git",
+    "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+    "category": "library / workspace",
+    "why": "Effect runtime with advanced generic types and separately published packages."
+  },
+  {
+    "id": "typescript-eslint/typescript-eslint",
+    "language": "typescript",
+    "url": "https://github.com/typescript-eslint/typescript-eslint.git",
+    "commit": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+    "category": "compiler / dev tool",
+    "why": "Typed analysis, parser and lint rules with TypeScript program fixtures."
+  },
+  {
+    "id": "unjs/nitro",
+    "language": "typescript",
+    "url": "https://github.com/unjs/nitro.git",
+    "commit": "925c1355988810051163e76baccf361270037ecd",
+    "category": "web / server framework",
+    "why": "Server build outputs, adapters and generated virtual imports."
+  },
+  {
+    "id": "pnpm/pnpm",
+    "language": "typescript",
+    "url": "https://github.com/pnpm/pnpm.git",
+    "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+    "category": "package manager / workspace",
+    "why": "Package resolution, filesystem store and many internal package boundaries."
+  },
+  {
+    "id": "directus/directus",
+    "language": "typescript",
+    "url": "https://github.com/directus/directus.git",
+    "commit": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+    "category": "application / workspace",
+    "why": "Data platform with API, frontend, SDK and extension package boundaries."
+  }
+]

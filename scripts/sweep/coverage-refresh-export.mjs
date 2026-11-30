@@ -27,7 +27,8 @@ function retain(list, rank, make, limit) {
   if (list.length > limit) list.pop();
 }
 
-function scan(attempt, repo, audit) {
+function scan(attempt, repo, mode) {
+  const audit = mode.startsWith("source-only");
   const db = new DatabaseSync(join(attempt, "checkout/.pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
   try {
     if (db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value !== "4") {
@@ -122,11 +123,13 @@ function scan(attempt, repo, audit) {
       }) }), sampleSize);
       shortlist.set(bucket, candidates);
     }
-    const warm = JSON.parse(readFileSync(join(attempt, "warm.out"), "utf8")).counts;
-    if (!storedTotalsAgree([...byOutcome].map(([outcome, links]) => [, , outcome, , , , , links]), warm)) {
+    const warm = JSON.parse(readFileSync(join(attempt, "warm.out"), "utf8"));
+    if (!storedTotalsAgree([...byOutcome].map(([outcome, links]) => [, , outcome, , , , , links]), warm.counts)) {
       throw Error(`Stored link totals disagree with the warm CLI for ${repo.id}`);
     }
+    const route = mode === "rust-toolchain" ? "rust" : mode === "go-toolchain" ? "go" : undefined;
     return { counts, inventory: [...inventory].sort(([a], [b]) => compare(a, b)).map(([, row]) => row),
+      ...(route && { warmToolchainState: warm.toolchain?.[route]?.state ?? "absent" }),
       examples: Object.fromEntries(examples), shortlist: Object.fromEntries(shortlist) };
   } finally {
     db.close();
@@ -134,7 +137,8 @@ function scan(attempt, repo, audit) {
 }
 
 function publicRun(repo) {
-  const { id, language, commit, outcome, wallSeconds, peakRssKiB, cold, warm, install, toolchain, failure, index } = repo;
+  const { id, language, commit, outcome, wallSeconds, peakRssKiB, cold, warm, install, toolchain, failure, index,
+    documentationPreview, warmToolchainState } = repo;
   const failedFiles = index?.failedFileCount;
   const failedModules = index && Object.fromEntries(modules.map((module) => [module,
     index.failures.filter(({ language }) => language === module).reduce((sum, { count }) => sum + count, 0)]));
@@ -158,6 +162,8 @@ function publicRun(repo) {
     /unexpected argument '(--[a-z-]+)' found/.exec(line)?.[1]).find(Boolean);
   const publicInstall = rejectedOption && !install?.reason ? { ...install, reason: `rejected ${rejectedOption}` } : install;
   return { id, language, commit, outcome, wallSeconds, peakRssKiB, cold, warm, failedFiles, failedModules, indexErrors,
+    ...(documentationPreview && { documentationPreview }),
+    ...(warmToolchainState && { warmToolchainState }),
     install: publicInstall, ...(invalidUtf16Files && { invalidUtf16Files }),
     ...(compilerAssertion && { compilerAssertion: "Debug Failure. False expression." }),
     ...(toolchain && { toolchain: publicToolchain }), ...(failureDetails && { failure: failureDetails }) };
@@ -180,10 +186,10 @@ export function exportRefresh(input, output, selectAttempt) {
     const entry = publicRun(repo);
     if (repo.outcome === "finished") {
       const attempt = selectAttempt(repo);
-      const path = join(cache, `${hash("sha256", `${exporter}\0${attempt}\0${input.release.sha256}`)}.json`);
+      const path = join(cache, `${hash("sha256", `${exporter}\0${attempt}\0${input.release.sha256}\0${input.mode}`)}.json`);
       if (!existsSync(path)) {
         console.error(`Exporting ${repo.id}`);
-        save(path, scan(attempt, repo, input.mode.startsWith("source-only")));
+        save(path, scan(attempt, repo, input.mode));
       }
       Object.assign(entry, JSON.parse(readFileSync(path, "utf8")));
     }
