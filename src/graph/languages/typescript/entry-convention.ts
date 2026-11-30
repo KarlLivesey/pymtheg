@@ -99,24 +99,26 @@ function outputFiles(value: ts.Expression): string[] {
 const below = (file: string, root: string) =>
   file.startsWith(root === "/" ? "/" : root + "/");
 
-/** Literal data of an entry value: a string, an array of strings, an
- * object of strings, an identifier bound by a top-level `const` to one of
- * those, or a call whose single argument is one of those. */
+type ConfigBinding =
+  | { expression: ts.Expression; scope: ConfigBindings }
+  | { json: Record<string, unknown> };
+type ConfigBindings = ReadonlyMap<string, ConfigBinding>;
+
+/** Read a string, a list or map of strings, or a lexical constant or wrapper
+ * that supplies such data. Relative JSON imports can supply string fields. */
 function entryData(
   value: ts.Expression,
-  constants: ReadonlyMap<string, ts.Expression>,
+  bindings: ConfigBindings,
   depth = 0,
-  /** Names bound to an imported or required JSON file (`pkg`), as data. */
-  json: ReadonlyMap<string, Record<string, unknown>> = new Map(),
 ): EntryList | undefined {
   if (depth > 4) return undefined;
-  // `pkg.source` of `import pkg from "./package.json"`: a field as data.
   if (
     ts.isPropertyAccessExpression(value) &&
-    ts.isIdentifier(value.expression) &&
-    json.has(value.expression.text)
+    ts.isIdentifier(value.expression)
   ) {
-    const field = json.get(value.expression.text)![value.name.text];
+    const bound = bindings.get(value.expression.text);
+    const field =
+      bound && "json" in bound ? bound.json[value.name.text] : undefined;
     return typeof field === "string" && literalPath.test(field)
       ? { entries: [{ path: field }] }
       : undefined;
@@ -126,7 +128,7 @@ function entryData(
     ts.isAsExpression(value) ||
     ts.isSatisfiesExpression(value)
   )
-    return entryData(value.expression, constants, depth + 1, json);
+    return entryData(value.expression, bindings, depth + 1);
   if (ts.isStringLiteralLike(value))
     return literalPath.test(value.text)
       ? { entries: [{ path: value.text }] }
@@ -155,11 +157,13 @@ function entryData(
     return entries.length ? { entries } : undefined;
   }
   if (ts.isIdentifier(value)) {
-    const bound = constants.get(value.text);
-    return bound && entryData(bound, constants, depth + 1, json);
+    const bound = bindings.get(value.text);
+    return bound && "expression" in bound
+      ? entryData(bound.expression, bound.scope, depth + 1)
+      : undefined;
   }
   if (ts.isCallExpression(value) && value.arguments.length === 1)
-    return entryData(value.arguments[0]!, constants, depth + 1, json);
+    return entryData(value.arguments[0]!, bindings, depth + 1);
   return undefined;
 }
 
@@ -185,7 +189,7 @@ function readBundlerConfig(
   const source = json
     ? ts.parseJsonText(path, text)
     : ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const constants = new Map<string, ts.Expression>();
+  const topLevel = new Map<string, ConfigBinding>();
   if (!json)
     for (const statement of source.statements)
       if (
@@ -194,9 +198,11 @@ function readBundlerConfig(
       )
         for (const declaration of statement.declarationList.declarations)
           if (ts.isIdentifier(declaration.name) && declaration.initializer)
-            constants.set(declaration.name.text, declaration.initializer);
+            topLevel.set(declaration.name.text, {
+              expression: declaration.initializer,
+              scope: topLevel,
+            });
   // Names bound to a relative JSON file, read as data (`pkg.source`).
-  const jsonFiles = new Map<string, Record<string, unknown>>();
   const bindJson = (name: string, specifier: string) => {
     if (!specifier.startsWith(".") || !specifier.endsWith(".json")) return;
     const text = readFile(posix.join(posix.dirname(path), specifier));
@@ -204,7 +210,7 @@ function readBundlerConfig(
     try {
       const value: unknown = JSON.parse(text);
       if (value && typeof value === "object")
-        jsonFiles.set(name, value as Record<string, unknown>);
+        topLevel.set(name, { json: value as Record<string, unknown> });
     } catch {}
   };
   if (!path.endsWith(".json"))
@@ -238,7 +244,11 @@ function readBundlerConfig(
   const pairs: ConfigData["pairs"] = [];
   let opaque = false;
   const ENTRY_KEYS = new Set(["entry", "entries", "input"]);
-  const visit = (node: ts.Node) => {
+  const callbackScopes = new Map<ts.Node, ConfigBindings>();
+  const visit = (node: ts.Node, enclosing: ConfigBindings | undefined) => {
+    const bindings = ts.isFunctionLike(node)
+      ? callbackScopes.get(node)
+      : enclosing;
     // A spread with no own entry list after it may bring the entry from
     // elsewhere (changesets' `defineConfig({ ...baseConfig })`): not data
     // (C-46 review 6).
@@ -310,7 +320,7 @@ function readBundlerConfig(
       const input = named("input");
       const output = named("output");
       const entries =
-        input && entryData(input.initializer, constants, 0, jsonFiles);
+        input && bindings && entryData(input.initializer, bindings);
       const files = output ? outputFiles(output.initializer) : [];
       if (entries && files.length) pairs.push({ entries, files });
     }
@@ -320,7 +330,7 @@ function readBundlerConfig(
     ) {
       const name = node.name.text;
       if (name === "entry" || name === "entries" || name === "input") {
-        const data = entryData(node.initializer, constants, 0, jsonFiles);
+        const data = bindings && entryData(node.initializer, bindings);
         if (data) lists.push(data);
         else opaque = true;
       } else if (
@@ -330,27 +340,16 @@ function readBundlerConfig(
       )
         dirs.add(node.initializer.text.replace(/^\.\//, "").replace(/\/$/, ""));
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, bindings));
   };
-  visit(source);
   // The exported config must reach an object or array literal through calls
   // and local constants; `defineConfig(baseConfig)` with `baseConfig`
   // imported says nothing of its entry: not data (C-46 review 6).
   if (!json) {
-    type Bindings = ReadonlyMap<
-      string,
-      { expression: ts.Expression; scope: Bindings }
-    >;
-    const topLevel = new Map<
-      string,
-      { expression: ts.Expression; scope: Bindings }
-    >();
-    for (const [name, expression] of constants)
-      topLevel.set(name, { expression, scope: topLevel });
     const literal = (
       expression: ts.Expression,
       depth = 0,
-      bindings: Bindings = topLevel,
+      bindings: ConfigBindings = topLevel,
     ): boolean => {
       if (depth > 8) return false;
       const value = skipOuter(expression);
@@ -376,6 +375,7 @@ function readBundlerConfig(
         };
         for (const parameter of value.parameters) shadow(parameter.name);
         if (ts.isFunctionExpression(value) && value.name) shadow(value.name);
+        callbackScopes.set(value, local);
         if (!ts.isBlock(value.body))
           return literal(value.body, depth + 1, local);
         // The return must be straight-line data, with optional local constants.
@@ -402,7 +402,11 @@ function readBundlerConfig(
       }
       if (ts.isIdentifier(value)) {
         const bound = bindings.get(value.text);
-        return !!bound && literal(bound.expression, depth + 1, bound.scope);
+        return (
+          !!bound &&
+          "expression" in bound &&
+          literal(bound.expression, depth + 1, bound.scope)
+        );
       }
       return false;
     };
@@ -419,6 +423,7 @@ function readBundlerConfig(
       if (exported && !literal(exported)) opaque = true;
     }
   }
+  visit(source, topLevel);
   return {
     path,
     lists: opaque ? undefined : lists,

@@ -111,6 +111,35 @@ test("an exported config reached through a function or a constant is data", () =
     );
 });
 
+test("callback entries use the scope where the entry and its aliases were declared", () => {
+  for (const [config, expected] of [
+    [
+      'const entries = { index: "src/index.ts" }; export default defineConfig(() => { const entries = { index: "src/main.ts" }; return { entry: entries }; });',
+      "/p/src/main.ts",
+    ],
+    [
+      'const entries = { index: "src/main.ts" }; const alias = entries; export default defineConfig(() => { const entries = { index: "src/index.ts" }; return { entry: alias }; });',
+      "/p/src/main.ts",
+    ],
+    [
+      'import pkg from "./package.json"; export default defineConfig((pkg) => ({ entry: pkg.source }));',
+      "conflicting",
+    ],
+  ])
+    assert.equal(
+      routeOf(
+        {
+          ...sources,
+          "/p/package.json": '{"source":"src/index.ts"}',
+          "/p/tsup.config.ts": config,
+        },
+        "/p/dist/index.d.ts",
+      ),
+      expected,
+      config,
+    );
+});
+
 test("a JSON field is read only from a relative JSON file", () => {
   const files = {
     ...sources,
