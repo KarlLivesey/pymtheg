@@ -68,6 +68,9 @@ const OPEN_DATA = [
   "opaqueAttributes",
   "cause",
   "assumes",
+  "blocked",
+  "receiverGap",
+  "stdFallbackBlocked",
 ];
 
 const cargoInputs = (files: readonly ContextFile[]) =>
@@ -107,6 +110,16 @@ export function analysisInput(
     result: {
       ...f.result,
       links: f.result.links.map((l) => {
+        const previous = (l.data ?? {}) as Record<string, Json>;
+        const record = (previous.toolchainLibrary ?? previous.toolchain) as
+          | Record<string, Json>
+          | undefined;
+        // Restore cleared parse facts without losing this run's freshly
+        // joined tc/tcl/trace or any newer facts on the incoming link.
+        const source = {
+          ...((record?.routeOff ?? {}) as Record<string, Json>),
+          ...previous,
+        };
         const {
           targets,
           targetCount,
@@ -125,7 +138,7 @@ export function analysisInput(
           // run that is partial, failed or off.
           toolchainLibrary: _toolchainLibrary,
           ...rest
-        } = (l.data ?? {}) as Record<string, Json>;
+        } = source;
         void _toolchain;
         void _toolchainOutcome;
         void _toolchainLibrary;
@@ -312,7 +325,8 @@ function decideToolchain(
   /**
    * D24: a library answer is offered here and decided in the resolve phase.
    * The analysis cannot see source-only library targets: the resolver proves
-   * those in the resolve phase only. Here only the cfg-link gate applies; an
+   * those in the resolve phase only. Here opaque sites and complete cfg target
+   * sets gate offers; an
    * answer that passes it is recorded as `toolchainLibrary` (the key, the
    * written path, the run), which claims nothing on its own. The resolve
    * phase applies it where the final source-only answer is still open.
@@ -323,6 +337,23 @@ function decideToolchain(
     file: string,
   ) => {
     const { tcl, tcTrace, ...rest } = data;
+    // A complete list of cfg-conditional checkout targets cannot contain an
+    // external library item. Mirror the checkout outside-candidate-set gate.
+    if (
+      ((rest.targets ?? []) as Json[]).length &&
+      uncertaintyReasons(rest.uncertainty).includes(
+        "conditional-name-may-be-absent",
+      )
+    ) {
+      bump("library:kept:outside-candidate-set");
+      return {
+        ...l,
+        data: {
+          ...rest,
+          toolchainOutcome: "library:kept:outside-candidate-set",
+        },
+      };
+    }
     // Sol review of 3d7fe37e, item 2: a site inside an item under an
     // attribute macro the route cannot see through takes no answer.
     if (
@@ -372,6 +403,7 @@ function decideToolchain(
           ...(selection ? { selectionReason: selection } : {}),
           // The complete route-off data (D17 clarified).
           routeOff: { ...rest },
+          clears: OPEN_DATA.filter((key) => key in rest),
         },
       } as Record<string, Json>,
     };
