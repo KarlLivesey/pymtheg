@@ -8,16 +8,18 @@ pinned dev server (Node 24.21.0) with the coverage-120 graph build,
 - `probe.mjs` checks out one pin from `sweep/repos-120.json`, runs the sweep's
   installed preparation and prints the install result and the missing-package
   list. It produced the diagnosis in the change note.
-- `runs.json` holds the `run.mjs --installed` records for the five pins:
-  the first run (Babel, Material UI, TanStack Query and Fresh), and the Drizzle
-  rerun with the final checker. Install arguments show scratch as
-  `$PYM_SCRATCH`.
+- `runs.json` holds the `run.mjs --installed` records with the commit and
+  `install.mjs` digest of each run. The five-pin run used `0fd6170b`; the
+  Drizzle rerun and the final completeness check used `14309ed3`.
 - `delta.mjs` recomputes the coverage-120 paired TypeScript score from
-  `../coverage-120/results.json`. It fails unless the stored totals match.
-  Then it substitutes every usable installed attempt from the given
-  `coverage-export.mjs --refresh` exports.
-- `delta.json` is its output for the Material UI, TanStack Query and Drizzle
-  exports.
+  `../coverage-120/results.json` and fails unless the stored totals match.
+  Each export must be an installed-mode export of the coverage-120 build,
+  and each of its attempts must match its pin in `sweep/repos-120.json`
+  (repository, commit and TypeScript language), with no pin repeated. It then
+  substitutes every usable installed attempt. `delta.test.mjs` covers the
+  mismatches (`node --test evidence/c-71/delta.test.mjs`).
+- `delta.json` is its output for the Material UI and TanStack Query exports
+  of the five-pin run and the Drizzle rerun's export.
 
 Reproduce: build `f3f8c17c`, then run
 `node scripts/sweep/run.mjs --local-build "$BUILD" --manifest PINS --installed`.

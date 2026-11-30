@@ -5,245 +5,263 @@
     "sha256": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
     "node": "v24.21.0"
   },
-  "firstRun": {
-    "installSha256": "df39d56b01f660703209f26ddd4d729b88946b5a7ca9adcf11470165f2dd280e (install.mjs + run.mjs record key)",
-    "repos": [
-      {
-        "id": "TanStack/query",
-        "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
-        "outcome": "finished",
-        "wallSeconds": 485.575,
-        "peakRssKiB": 2551188,
-        "install": {
-          "manager": "pnpm",
-          "args": [
-            "install",
-            "--frozen-lockfile",
-            "--ignore-scripts",
-            "--ignore-pnpmfile",
-            "--store-dir",
-            "$PYM_SCRATCH/install-cache/pnpm"
-          ],
-          "status": "installed",
-          "version": "12.18.0",
-          "exitCode": 0
+  "runs": [
+    {
+      "name": "five-pin run",
+      "commit": "0fd6170b",
+      "installMjsSha256": "fc20187e4fd084638c93cd8423a40925db4e31997c1d6c7b8fcc1968b2fc3aa9",
+      "runMjsSha256": "4e8e1437a2463a63913d7b3edb7a927817f771b68ff7983b29ebd409b67bef91",
+      "repos": [
+        {
+          "id": "TanStack/query",
+          "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+          "outcome": "finished",
+          "wallSeconds": 512.615,
+          "peakRssKiB": 2745752,
+          "install": {
+            "manager": "pnpm",
+            "args": [
+              "install",
+              "--frozen-lockfile",
+              "--ignore-scripts",
+              "--ignore-pnpmfile",
+              "--store-dir",
+              "$PYM_SCRATCH/install-cache/pnpm"
+            ],
+            "status": "installed",
+            "version": "12.18.0",
+            "exitCode": 0
+          },
+          "cold": {
+            "wallSeconds": 449.327,
+            "cpuSeconds": 606.02,
+            "peakRssKiB": 2745752,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": {
+            "wallSeconds": 15.047,
+            "cpuSeconds": 18.45,
+            "peakRssKiB": 805504,
+            "exitCode": 2,
+            "status": "incomplete",
+            "unchanged": 2178
+          },
+          "links": {
+            "total": 148255,
+            "resolved": 60534,
+            "ambiguous": 1569,
+            "unresolved": 13237,
+            "library": 72915,
+            "percentages": {
+              "resolved": 40.83,
+              "ambiguous": 1.06,
+              "unresolved": 8.93,
+              "library": 49.18
+            }
+          },
+          "failedFileCount": 123
         },
-        "cold": {
-          "wallSeconds": 421.823,
-          "cpuSeconds": 586.28,
-          "peakRssKiB": 2551188,
-          "exitCode": 2,
-          "status": "incomplete"
-        },
-        "warm": {
-          "wallSeconds": 17.144,
-          "cpuSeconds": 20.45,
-          "peakRssKiB": 857960,
-          "exitCode": 2,
-          "status": "incomplete",
-          "unchanged": 2178
-        },
-        "links": {
-          "total": 148255,
-          "resolved": 60534,
-          "ambiguous": 1569,
-          "unresolved": 13237,
-          "library": 72915,
-          "percentages": {
-            "resolved": 40.83,
-            "ambiguous": 1.06,
-            "unresolved": 8.93,
-            "library": 49.18
+        {
+          "id": "babel/babel",
+          "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+          "outcome": "crashed",
+          "wallSeconds": 1976.883,
+          "peakRssKiB": 4441672,
+          "install": {
+            "manager": "yarn",
+            "args": [
+              "install",
+              "--immutable",
+              "--mode=skip-build"
+            ],
+            "status": "installed",
+            "version": "4.17.0",
+            "exitCode": 0
+          },
+          "failure": {
+            "code": 3,
+            "wallSeconds": 1918.783,
+            "peakRssKiB": 4441672,
+            "cpuSeconds": 2413.9500000000003,
+            "lastProgress": "graph analyze typescript: 0/19195",
+            "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+            "stderrTail": [
+              "graph inventory: 19195/19195 \"yarn.config.cjs\"",
+              "graph analyze go: 0/0",
+              "graph analyze go: 0/0",
+              "graph analyze rust: 0/0",
+              "graph analyze rust: 0/0",
+              "graph analyze typescript: 0/19195"
+            ],
+            "stage": "cold"
           }
         },
-        "failedFileCount": 123
-      },
-      {
-        "id": "babel/babel",
-        "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
-        "outcome": "crashed",
-        "wallSeconds": 1866.737,
-        "peakRssKiB": 4459068,
-        "install": {
-          "manager": "yarn",
-          "args": [
-            "install",
-            "--immutable",
-            "--mode=skip-build"
-          ],
-          "status": "installed",
-          "version": "4.17.0",
-          "exitCode": 0
-        },
-        "failure": {
-          "code": 3,
-          "wallSeconds": 1809.052,
-          "peakRssKiB": 4459068,
-          "cpuSeconds": 2297.23,
-          "lastProgress": "graph analyze typescript: 0/19195",
-          "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
-          "stderrTail": [
-            "graph inventory: 19195/19195 \"yarn.config.cjs\"",
-            "graph analyze go: 0/0",
-            "graph analyze go: 0/0",
-            "graph analyze rust: 0/0",
-            "graph analyze rust: 0/0",
-            "graph analyze typescript: 0/19195"
-          ],
-          "stage": "cold"
-        }
-      },
-      {
-        "id": "denoland/fresh",
-        "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
-        "outcome": "install-unavailable",
-        "wallSeconds": 1.505,
-        "peakRssKiB": 15884,
-        "install": {
-          "status": "unsupported",
-          "reason": "missing-manifest"
-        }
-      },
-      {
-        "id": "drizzle-team/drizzle-orm",
-        "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
-        "outcome": "install-unavailable",
-        "wallSeconds": 16.069,
-        "peakRssKiB": 3496260,
-        "install": {
-          "manager": "pnpm",
-          "args": [
-            "install",
-            "--frozen-lockfile",
-            "--ignore-scripts",
-            "--ignore-pnpmfile",
-            "--config.manage-package-manager-versions=false",
-            "--virtual-store-dir=node_modules/.pnpm",
-            "--config.cache-dir=$PYM_SCRATCH/install-cache/pnpm-meta",
-            "--store-dir",
-            "$PYM_SCRATCH/install-cache/pnpm"
-          ],
-          "status": "incomplete",
-          "version": "10.6.3",
-          "exitCode": 0,
-          "reason": "incomplete-install",
-          "missing": [
-            ".: eslint-plugin-drizzle-internal"
-          ],
-          "missingCount": 1
-        },
-        "failure": {
-          "stage": "install"
-        }
-      },
-      {
-        "id": "mui/material-ui",
-        "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
-        "outcome": "finished",
-        "wallSeconds": 927.827,
-        "peakRssKiB": 4388580,
-        "install": {
-          "manager": "pnpm",
-          "args": [
-            "install",
-            "--frozen-lockfile",
-            "--ignore-scripts",
-            "--ignore-pnpmfile",
-            "--store-dir",
-            "$PYM_SCRATCH/install-cache/pnpm"
-          ],
-          "status": "installed",
-          "version": "12.21.0",
-          "exitCode": 0
-        },
-        "cold": {
-          "wallSeconds": 828.166,
-          "cpuSeconds": 999.38,
-          "peakRssKiB": 4388580,
-          "exitCode": 2,
-          "status": "incomplete"
-        },
-        "warm": {
-          "wallSeconds": 10.918,
-          "cpuSeconds": 12.809999999999999,
-          "peakRssKiB": 425564,
-          "exitCode": 2,
-          "status": "incomplete",
-          "unchanged": 28585
-        },
-        "links": {
-          "total": 479866,
-          "resolved": 247604,
-          "ambiguous": 1108,
-          "unresolved": 72826,
-          "library": 158328,
-          "percentages": {
-            "resolved": 51.6,
-            "ambiguous": 0.23,
-            "unresolved": 15.18,
-            "library": 32.99
+        {
+          "id": "denoland/fresh",
+          "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+          "outcome": "install-unavailable",
+          "wallSeconds": 1.266,
+          "peakRssKiB": 15348,
+          "install": {
+            "status": "unsupported",
+            "reason": "missing-manifest"
           }
         },
-        "failedFileCount": 1
-      }
-    ]
-  },
-  "drizzleRun": {
-    "installMjsSha256": "8e61ad3a9e8a6fe2c0e12c7d0b08f9783c6650ecc51b805946d3309518156dbc",
-    "repos": [
-      {
-        "id": "drizzle-team/drizzle-orm",
-        "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
-        "outcome": "finished",
-        "wallSeconds": 217.005,
-        "peakRssKiB": 3435312,
-        "install": {
-          "manager": "pnpm",
-          "args": [
-            "install",
-            "--frozen-lockfile",
-            "--ignore-scripts",
-            "--ignore-pnpmfile",
-            "--config.manage-package-manager-versions=false",
-            "--virtual-store-dir=node_modules/.pnpm",
-            "--config.cache-dir=$PYM_SCRATCH/install-cache/pnpm-meta",
-            "--store-dir",
-            "$PYM_SCRATCH/install-cache/pnpm"
-          ],
-          "status": "installed",
-          "version": "10.6.3",
-          "exitCode": 0
-        },
-        "cold": {
-          "wallSeconds": 184.338,
-          "cpuSeconds": 253,
-          "peakRssKiB": 3111864,
-          "exitCode": 0,
-          "status": "ok"
-        },
-        "warm": {
-          "wallSeconds": 2.5,
-          "cpuSeconds": 2.97,
-          "peakRssKiB": 233596,
-          "exitCode": 0,
-          "status": "ok",
-          "unchanged": 972
-        },
-        "links": {
-          "total": 188916,
-          "resolved": 78991,
-          "ambiguous": 1527,
-          "unresolved": 58155,
-          "library": 50243,
-          "percentages": {
-            "resolved": 41.81,
-            "ambiguous": 0.81,
-            "unresolved": 30.78,
-            "library": 26.6
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+          "outcome": "install-unavailable",
+          "wallSeconds": 20.304,
+          "peakRssKiB": 3380836,
+          "install": {
+            "manager": "pnpm",
+            "args": [
+              "install",
+              "--frozen-lockfile",
+              "--ignore-scripts",
+              "--ignore-pnpmfile",
+              "--config.manage-package-manager-versions=false",
+              "--virtual-store-dir=node_modules/.pnpm",
+              "--config.cache-dir=$PYM_SCRATCH/install-cache/pnpm-meta",
+              "--store-dir",
+              "$PYM_SCRATCH/install-cache/pnpm"
+            ],
+            "status": "incomplete",
+            "version": "10.6.3",
+            "exitCode": 0,
+            "reason": "incomplete-install",
+            "missing": [
+              "drizzle-kit: drizzle-orm",
+              "drizzle-seed: drizzle-orm"
+            ],
+            "missingCount": 2
+          },
+          "failure": {
+            "stage": "install"
           }
         },
-        "failedFileCount": 0
-      }
-    ]
+        {
+          "id": "mui/material-ui",
+          "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+          "outcome": "finished",
+          "wallSeconds": 1013.661,
+          "peakRssKiB": 4256836,
+          "install": {
+            "manager": "pnpm",
+            "args": [
+              "install",
+              "--frozen-lockfile",
+              "--ignore-scripts",
+              "--ignore-pnpmfile",
+              "--store-dir",
+              "$PYM_SCRATCH/install-cache/pnpm"
+            ],
+            "status": "installed",
+            "version": "12.21.0",
+            "exitCode": 0
+          },
+          "cold": {
+            "wallSeconds": 890.58,
+            "cpuSeconds": 1051.3999999999999,
+            "peakRssKiB": 4256836,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": {
+            "wallSeconds": 12.297,
+            "cpuSeconds": 14.48,
+            "peakRssKiB": 422740,
+            "exitCode": 2,
+            "status": "incomplete",
+            "unchanged": 28585
+          },
+          "links": {
+            "total": 479866,
+            "resolved": 247604,
+            "ambiguous": 1108,
+            "unresolved": 72826,
+            "library": 158328,
+            "percentages": {
+              "resolved": 51.6,
+              "ambiguous": 0.23,
+              "unresolved": 15.18,
+              "library": 32.99
+            }
+          },
+          "failedFileCount": 1
+        }
+      ]
+    },
+    {
+      "name": "Drizzle rerun",
+      "commit": "14309ed3",
+      "installMjsSha256": "1bedb09436b34c18d4a18425e8de7519b2ff08a5d0ad8fce241ff20959df7fe9",
+      "runMjsSha256": "4e8e1437a2463a63913d7b3edb7a927817f771b68ff7983b29ebd409b67bef91",
+      "repos": [
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+          "outcome": "finished",
+          "wallSeconds": 231.506,
+          "peakRssKiB": 3482996,
+          "install": {
+            "manager": "pnpm",
+            "args": [
+              "install",
+              "--frozen-lockfile",
+              "--ignore-scripts",
+              "--ignore-pnpmfile",
+              "--config.manage-package-manager-versions=false",
+              "--virtual-store-dir=node_modules/.pnpm",
+              "--config.cache-dir=$PYM_SCRATCH/install-cache/pnpm-meta",
+              "--store-dir",
+              "$PYM_SCRATCH/install-cache/pnpm"
+            ],
+            "status": "installed",
+            "version": "10.6.3",
+            "exitCode": 0
+          },
+          "cold": {
+            "wallSeconds": 190.535,
+            "cpuSeconds": 241.51000000000002,
+            "peakRssKiB": 3166880,
+            "exitCode": 0,
+            "status": "ok"
+          },
+          "warm": {
+            "wallSeconds": 2.161,
+            "cpuSeconds": 2.71,
+            "peakRssKiB": 241412,
+            "exitCode": 0,
+            "status": "ok",
+            "unchanged": 972
+          },
+          "links": {
+            "total": 188916,
+            "resolved": 78991,
+            "ambiguous": 1527,
+            "unresolved": 58155,
+            "library": 50243,
+            "percentages": {
+              "resolved": 41.81,
+              "ambiguous": 0.81,
+              "unresolved": 30.78,
+              "library": 26.6
+            }
+          },
+          "failedFileCount": 0
+        }
+      ]
+    }
+  ],
+  "finalCheck": {
+    "installMjsSha256": "1bedb09436b34c18d4a18425e8de7519b2ff08a5d0ad8fce241ff20959df7fe9",
+    "missing": {
+      "babel/babel": 0,
+      "mui/material-ui": 0,
+      "TanStack/query": 0,
+      "drizzle-team/drizzle-orm": 0
+    }
   }
 }
