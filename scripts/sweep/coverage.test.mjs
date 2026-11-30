@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
-import { readLabels } from "./coverage-refresh-data.mjs";
+import { readLabels, usedToolchain } from "./coverage-refresh-data.mjs";
 import { aggregate, auditDesign, estimateCoverage, failedRustInfluence, installedCoverage, median, stratumShare } from "./coverage.mjs";
 import { classify, columns, externalIdentity, goImports, libraryModuleLinks, libraryModuleRow, libraryScore, mergedGlobalLevel2, repositoryScore, reviewQuotas, rustImports, sampleKey, sampleStratum, sourceScope, workspaceNames } from "./coverage-rules.mjs";
 
@@ -622,6 +622,31 @@ test("D23: a merged environment global counts when it names the symbol and every
   assert.equal(mergedGlobalLevel2(merged, [dom, { ...dom, symbol: "Console.log" }], 0), false);
   assert.equal(mergedGlobalLevel2(merged, [dom, { ...node, symbol: undefined }], 0), false);
   assert.equal(mergedGlobalLevel2(merged, [dom], 0), false);
+});
+
+test("a resumed toolchain export scores the warm state even when its record only has a cold state", async () => {
+  const { SqliteGraphStore } = await import("../../dist/graph/index.js");
+  const { exportRefresh } = await import("./coverage-refresh-export.mjs");
+  const scratch = mkdtempSync(join(tmpdir(), "pymtheg-warm-export-"));
+  try {
+    const storage = join(scratch, "checkout/.pymtheg/rebuildable");
+    mkdirSync(storage, { recursive: true });
+    new SqliteGraphStore(join(storage, "graph.sqlite")).close();
+    const counts = { links: 0, resolved: 0, ambiguous: 0, unresolved: 0, library: 0 };
+    const record = { id: "fixture/warm", language: "rust", commit: "0", outcome: "finished", toolchain: { state: "used" } };
+    for (const state of ["stale", "absent"]) {
+      const toolchain = state === "absent" ? {} : { rust: { state } };
+      writeFileSync(join(scratch, "warm.out"), JSON.stringify({ counts, toolchain }));
+      const output = join(scratch, `${state}.json`);
+      exportRefresh({ mode: "rust-toolchain", release: { sha256: "warm" }, repos: [record] }, output, () => scratch);
+      const [repo] = JSON.parse(readFileSync(output, "utf8")).repos;
+      assert.equal(repo.toolchain.state, "used");
+      assert.equal(repo.warmToolchainState, state);
+      assert.equal(usedToolchain(repo), false);
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
 
 test("D23: merged environment globals are summed per language from the counts", async () => {

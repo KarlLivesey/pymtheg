@@ -2393,7 +2393,10 @@ links the source-only route leaves open, under the strict join and the gates
 candidate sets). Since [C-43's third part](changes/C-43-source-first.md),
 a change to the recorded inputs of a used route first publishes current
 source-only rows with state `stale`. The next explicit index can refresh
-the trusted route. **Why:** the owner's standing rule is that a
+the trusted route. The cache key includes Cargo's cached Git refs, since an
+offline Git dependency can select a different commit when a cached branch
+moves. A change in Cargo cache state detected during a fresh run leaves
+source-only rows in place. **Why:** the owner's standing rule is that a
 language's own build chain is an allowed dependency; source-only Rust stays
 near 43% because most open links need type inference. **Rules out:** running
 the route on a project that has not opted in; reporting the opted-in figure
