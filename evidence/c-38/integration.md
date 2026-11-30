@@ -176,3 +176,8 @@ The follow-on integration at `aada80e5` adds the two C-52 refusal fixtures
 and their optional test hooks. The core build, repository format check and
 five selected checks passed, including both refusal paths, the bounded
 fallback and the reader audit.
+
+The final integration at `b2b48510` merges the landed C-52 and toolchain
+changes. Its production source, tests, scripts, grammars and package build
+inputs match combined preview `78133d6c`, on which the pinned dev server
+passed formatting and all 3,929 unit tests with zero failures or skips.
