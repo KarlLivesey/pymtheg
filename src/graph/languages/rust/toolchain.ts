@@ -23,6 +23,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  constants,
   existsSync,
   lstatSync,
   readdirSync,
@@ -37,6 +38,7 @@ import {
   link,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
@@ -699,6 +701,8 @@ export interface RunControls {
   limitMs?: number;
   /** The output limit (tests: the over-limit path without 256 MiB). */
   outputLimit?: number;
+  /** Test handshake after each bounded SCIP cache read. */
+  cacheRead?: (bytesRead: number) => void | Promise<void>;
   /**
    * Tests only (design B's oracle): run without the default features, so a
    * test can compare the answers of two configurations. Never set by the
@@ -1152,53 +1156,121 @@ interface CacheRecord {
   scipHash: string;
 }
 
-const scipHash = (bytes: Uint8Array): string =>
-  createHash("sha256").update(bytes).digest("hex");
-
 /**
  * A single captured pair, shared by indexing and report freshness checks.
  * Renames may interleave or a writer may die between them. A mismatched pair
  * (including legacy records without a digest) is a miss, never an answer.
  * Readers do not unlink misses: another writer may already have replaced them.
  */
-function readAnalyzerCache(
-  stem: string,
-): { record: CacheRecord; scip: Buffer } | undefined {
+async function readCacheFile(
+  path: string,
+  limit: number,
+  retain: boolean,
+  signal?: AbortSignal,
+  onChunk?: (bytesRead: number) => void | Promise<void>,
+): Promise<{ bytes: Buffer | undefined; hash: string }> {
+  signal?.throwIfAborted();
+  // Nonblocking open lets fstat reject non-files without waiting on a FIFO.
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    const record = JSON.parse(
-      readFileSync(`${stem}.json`, "utf8"),
-    ) as CacheRecord;
+    signal?.throwIfAborted();
+    const info = await file.stat();
+    signal?.throwIfAborted();
+    if (!info.isFile() || info.size > limit) throw Error("invalid cache size");
+    const bytes = retain ? Buffer.allocUnsafe(info.size) : undefined;
+    const chunk = Buffer.allocUnsafe(64 * 1024);
+    const hash = createHash("sha256");
+    let total = 0;
+    for (;;) {
+      signal?.throwIfAborted();
+      // Read at most one byte beyond the opened file's recorded size, to
+      // detect growth without allocating or hashing an unbounded stream.
+      const { bytesRead } = await file.read(
+        chunk,
+        0,
+        Math.min(chunk.length, info.size - total + 1),
+        total,
+      );
+      signal?.throwIfAborted();
+      if (!bytesRead) break;
+      total += bytesRead;
+      if (total > limit || total > info.size)
+        throw Error("cache grew during read");
+      const part = chunk.subarray(0, bytesRead);
+      hash.update(part);
+      bytes?.set(part, total - bytesRead);
+      await onChunk?.(total);
+      signal?.throwIfAborted();
+    }
+    const after = await file.stat();
+    signal?.throwIfAborted();
+    if (total !== info.size || after.size !== info.size)
+      throw Error("cache size changed during read");
+    return { bytes, hash: hash.digest("hex") };
+  } finally {
+    await file.close();
+  }
+}
+
+async function readAnalyzerCache(
+  stem: string,
+  retain: boolean,
+  signal?: AbortSignal,
+  controls: RunControls = {},
+): Promise<{ record: CacheRecord; scip: Buffer | undefined } | undefined> {
+  try {
+    // Metadata is small and bounded separately from the index.
+    const metadata = await readCacheFile(
+      `${stem}.json`,
+      16 * 1024 * 1024,
+      true,
+      signal,
+    );
+    signal?.throwIfAborted();
+    const record = JSON.parse(metadata.bytes!.toString("utf8")) as CacheRecord;
     if (!record.target || typeof record.scipHash !== "string") return undefined;
-    if (statSync(`${stem}.scip`).size > SCIP_LIMIT) return undefined;
-    const scip = readFileSync(`${stem}.scip`);
-    if (scipHash(scip) !== record.scipHash) return undefined;
-    return { record, scip };
+    const scip = await readCacheFile(
+      `${stem}.scip`,
+      SCIP_LIMIT,
+      retain,
+      signal,
+      controls.cacheRead,
+    );
+    signal?.throwIfAborted();
+    if (scip.hash !== record.scipHash) return undefined;
+    return { record, scip: scip.bytes };
   } catch {
+    signal?.throwIfAborted();
     return undefined;
   }
 }
 
 /**
- * The key a snapshot's index is reported under: the route key and, when an
- * index for it was recorded, the fingerprint of the inputs that run
- * resolved, as they are now. Shared by the run and the warm query.
+ * The key a snapshot's index is reported under. Report queries verify the
+ * exact bytes with bounded streaming memory; indexing retains its one read.
  */
-export function resolvedKey(
+export async function resolvedKey(
   workDir: string,
   key: string,
   controls: RunControls = {},
-): string {
+  signal?: AbortSignal,
+): Promise<string> {
   try {
-    const entry = readAnalyzerCache(
+    const entry = await readAnalyzerCache(
       join(
         workDir,
         `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
       ),
+      false,
+      signal,
+      controls,
     );
     if (!entry) return key;
-    const { record } = entry;
-    return record.inputs ? sha(key, inputsFingerprint(record.inputs)) : key;
+    return entry.record.inputs
+      ? sha(key, inputsFingerprint(entry.record.inputs))
+      : key;
   } catch {
+    signal?.throwIfAborted();
     return key;
   }
 }
@@ -1222,6 +1294,8 @@ export async function runAnalyzer(
   key: string,
   signal?: AbortSignal,
   controls: RunControls = {},
+  /** Report the verified cache inputs before a miss starts a fresh run. */
+  noteKey?: (key: string) => void,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
   void prepared;
@@ -1235,7 +1309,8 @@ export async function runAnalyzer(
     workDir,
     `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
   );
-  const entry = readAnalyzerCache(stem);
+  const entry = await readAnalyzerCache(stem, true, signal, controls);
+  if (!entry) noteKey?.(key);
   if (entry) {
     try {
       const { record, scip } = entry;
@@ -1243,13 +1318,15 @@ export async function runAnalyzer(
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
       const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
+      noteKey?.(now === undefined ? key : sha(key, now));
+      signal?.throwIfAborted();
       if (
         record.target &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
         return {
-          scip,
-          documents: readScip(scip),
+          scip: scip!,
+          documents: readScip(scip!),
           partial: record.partial,
           withheld: record.withheld ?? {},
           target: record.target,
@@ -1261,6 +1338,7 @@ export async function runAnalyzer(
         };
       }
     } catch {
+      signal?.throwIfAborted();
       // Corrupt entries are misses; never remove a competing writer's files.
     }
   }
@@ -1556,7 +1634,8 @@ export async function runAnalyzer(
     }
     if (size > SCIP_LIMIT)
       return { unavailable: `the index is larger than ${SCIP_LIMIT} bytes` };
-    const scip = await readFile(output);
+    const captured = await readCacheFile(output, SCIP_LIMIT, true, signal);
+    const scip = captured.bytes!;
     if (units) partial.push(...(await unfinished(target, units)));
     // Proc macros that failed to expand, per file. The same target folder,
     // so build scripts and proc macros are not built again.
@@ -1664,7 +1743,7 @@ export async function runAnalyzer(
           cfgFlags,
           inputs,
           inputsFingerprint: fingerprint,
-          scipHash: scipHash(scip),
+          scipHash: captured.hash,
         }),
       );
       await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);

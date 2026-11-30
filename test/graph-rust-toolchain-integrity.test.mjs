@@ -3,7 +3,12 @@ import "./isolated-config.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   chmodSync,
+  closeSync,
+  ftruncateSync,
+  openSync,
+  renameSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -175,8 +180,8 @@ test("cache: index and report reads reject torn, legacy and competing pairs, inc
         dir,
         `scip-${key.slice(0, 32)}${noDefaultFeatures ? "-nodefault" : ""}`,
       );
-      // A pre-aborted fresh run must throw. Only a valid cache can return.
-      const read = () =>
+      // Valid entries return exact bytes; rejected reads still respect cancellation.
+      const read = (signal, noteKey) =>
         runAnalyzer(
           dir,
           { base: {} },
@@ -185,19 +190,26 @@ test("cache: index and report reads reject torn, legacy and competing pairs, inc
           dir,
           {},
           key,
-          AbortSignal.abort(),
+          signal,
           controls,
+          noteKey,
         );
       const miss = async () => {
-        assert.equal(resolvedKey(dir, key, controls), key);
-        await assert.rejects(read(), { name: "AbortError" });
+        assert.equal(await resolvedKey(dir, key, controls), key);
+        const controller = new AbortController();
+        await assert.rejects(
+          read(controller.signal, (reported) => {
+            if (reported === key) controller.abort();
+          }),
+          { name: "AbortError" },
+        );
       };
       const publish = (metadata, bytes) => {
         writeFileSync(`${stem}.json`, JSON.stringify(metadata));
         writeFileSync(`${stem}.scip`, bytes);
       };
       publish(a, bytesA);
-      const aKey = resolvedKey(dir, key, controls);
+      const aKey = await resolvedKey(dir, key, controls);
       assert.notEqual(aKey, key);
       assert.equal((await read()).target, "A");
       // Writer B dies after replacing bytes; A's inputs then revert.
@@ -208,13 +220,13 @@ test("cache: index and report reads reject torn, legacy and competing pairs, inc
       await miss();
       // A completed B pair stays stale while its inputs are A.
       publish(b, bytesB);
-      assert.equal(resolvedKey(dir, key, controls), aKey);
-      await assert.rejects(read(), { name: "AbortError" });
+      assert.equal(await resolvedKey(dir, key, controls), aKey);
+      await assert.rejects(read(AbortSignal.abort()), { name: "AbortError" });
       putInput("B");
       const accepted = await read();
       assert.equal(accepted.target, "B");
       assert.deepEqual(accepted.scip, bytesB);
-      assert.equal(accepted.key, resolvedKey(dir, key, controls));
+      assert.equal(accepted.key, await resolvedKey(dir, key, controls));
       putInput("A");
       publish(a, bytesA);
       assert.equal((await read()).target, "A");
@@ -230,5 +242,121 @@ test("cache: index and report reads reject torn, legacy and competing pairs, inc
         "readers never unlink another writer's metadata",
       );
     }
+  });
+});
+
+test("cache: warm report and index reads abort at a deterministic chunk boundary", async () => {
+  await scratch(async (dir) => {
+    const key = "b".repeat(64);
+    const stem = join(dir, `scip-${key.slice(0, 32)}`);
+    const bytes = Buffer.alloc(256 * 1024);
+    writeFileSync(`${stem}.scip`, bytes);
+    writeFileSync(
+      `${stem}.json`,
+      JSON.stringify({
+        target: "host",
+        partial: [],
+        facts: {},
+        inputs: { folders: [], files: [] },
+        scipHash: digest(bytes),
+      }),
+    );
+    for (const indexing of [false, true]) {
+      const controller = new AbortController();
+      const reads = [];
+      const controls = {
+        cacheRead: async (total) => {
+          reads.push(total);
+          await new Promise(setImmediate);
+          controller.abort();
+        },
+      };
+      await assert.rejects(
+        indexing
+          ? runAnalyzer(
+              dir,
+              { base: {} },
+              [],
+              [],
+              dir,
+              {},
+              key,
+              controller.signal,
+              controls,
+            )
+          : resolvedKey(dir, key, controls, controller.signal),
+        { name: "AbortError" },
+      );
+      assert.deepEqual(reads, [64 * 1024]);
+    }
+    await assert.rejects(resolvedKey(dir, key, {}, AbortSignal.abort()), {
+      name: "AbortError",
+    });
+  });
+});
+
+test("cache: report hashing uses one opened file and rejects growth and oversized files", async () => {
+  await scratch(async (dir) => {
+    const key = "c".repeat(64);
+    const stem = join(dir, `scip-${key.slice(0, 32)}`);
+    const bytes = Buffer.alloc(128 * 1024);
+    const record = {
+      target: "host",
+      inputs: { folders: [], files: [] },
+      scipHash: digest(bytes),
+    };
+    writeFileSync(`${stem}.json`, JSON.stringify(record));
+    writeFileSync(`${stem}.scip`, bytes);
+    const expected = await resolvedKey(dir, key);
+    assert.notEqual(expected, key);
+    const reads = [];
+    const actual = await resolvedKey(dir, key, {
+      cacheRead: (total) => {
+        reads.push(total);
+        if (reads.length === 1) {
+          renameSync(`${stem}.scip`, `${stem}.old`);
+          writeFileSync(`${stem}.scip`, "replacement");
+        }
+      },
+    });
+    assert.equal(
+      actual,
+      expected,
+      "renames cannot switch the file being hashed",
+    );
+    assert.deepEqual(reads, [64 * 1024, 128 * 1024]);
+    writeFileSync(`${stem}.scip`, bytes);
+    const growing = [];
+    assert.equal(
+      await resolvedKey(dir, key, {
+        cacheRead: (total) => {
+          growing.push(total);
+          if (growing.length === 1)
+            appendFileSync(`${stem}.scip`, Buffer.alloc(64 * 1024));
+        },
+      }),
+      key,
+    );
+    assert.deepEqual(growing, [64 * 1024, 128 * 1024]);
+    const fd = openSync(`${stem}.scip`, "w");
+    try {
+      ftruncateSync(fd, 1024 * 1024 * 1024 + 1);
+    } finally {
+      closeSync(fd);
+    }
+    let chunks = 0;
+    assert.equal(
+      await resolvedKey(dir, key, {
+        cacheRead: () => {
+          chunks++;
+        },
+      }),
+      key,
+    );
+    assert.equal(
+      chunks,
+      0,
+      "opened-file size is checked before allocating or reading chunks",
+    );
   });
 });
