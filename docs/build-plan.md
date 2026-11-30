@@ -826,3 +826,18 @@ offline cold and warm runs at the default heap, with zero failed files.
 The paired calculation across all 40 Go pins is 90.73% source-only and
 91.73% with offline Go. It substitutes the two replays into the frozen
 baseline. [Integration evidence](../evidence/c-73/integration.md)
+
+**C-73 merged ([PR 91](https://github.com/KarlLivesey/pymtheg/pull/91), `296b9be4`).**
+Both reviewers cleared `f06456ab`. The resolver's bounded memo matched all
+956,405 stored links and the other canonical rows in a matching-ID
+comparison on Distribution. The combined run with C-70 and C-75 passed
+3,939 package tests and formatting on the same tree subsequently merged
+to main. [Resolver evidence](../evidence/c-73/)
+
+**C-75 merged ([PR 93](https://github.com/KarlLivesey/pymtheg/pull/93), `35c8a2b2`).**
+Both reviewers cleared `9684d2a7` and reproduced the selected Embassy
+firmware result. Level 2 grew from 24 to 41 of 47 firmware links, 13
+sibling rows were identical, the warm run reused its cache, and turning
+off the route restored all 60 rows in the control. The pinned server
+passed 3,939 package tests and formatting on the merged tree.
+[Selected-manifest evidence](../evidence/c-75/)
