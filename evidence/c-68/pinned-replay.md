@@ -41,6 +41,14 @@ reported `used` cold and warm with no unfinished build scripts. Tauri
 also went from `partial` with 16 unfinished scripts to `used` in both
 passes with the same preparation.
 
+The same scratch SDK supplied FreeType and fontconfig on the exact
+Alacritty pin `aa5d942f46c40184a3f214830ff5f7989f4733a1`. The earlier
+prefetched run was partial. The offline cold and warm runs on `b3a8909f`
+both reported `used`. Warm reused the cache and the SQLite export
+reported 23,842 of 31,393 links at Level 2 (75.95%), up from 15,477
+(49.30%) source-only. The report records one disagreement. The
+source-only definite answer is preserved by the route.
+
 For jj, a replay of the production join over the verified cached SCIP
 bytes reproduced the recorded 33,100 local bindings. Matching its
 per-link explanation to the published SQLite rows found 24,872 unresolved
