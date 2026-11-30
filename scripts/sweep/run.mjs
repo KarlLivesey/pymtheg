@@ -452,7 +452,7 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
     const warm = await graph("warm", "index");
     record.warm = { wallSeconds: warm.wallSeconds, cpuSeconds: warm.cpuSeconds, peakRssKiB: warm.peakRssKiB, exitCode: warm.code,
       status: warm.body.status, unchanged: warm.body.sync.report.unchanged };
-    if (toolchain) record.warmToolchainState = warm.body.toolchain?.[toolchain]?.state;
+    if (toolchain) record.warmToolchainState = warm.body.toolchain?.[toolchain]?.state ?? "absent";
     await query("status");
     const found = await query("search", "init");
     const sample = selectSearchSample(found?.matches, repo.language);

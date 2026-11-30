@@ -190,6 +190,7 @@ if (a[0] === "diagnostics") {
 }
 if (a[0] === "scip") {
   fs.appendFileSync(b.runs, "run\\n");
+  if (b.changeGitRef) fs.writeFileSync(b.changeGitRef, "b".repeat(40) + "\\n");
   fs.writeFileSync(b.seen, JSON.stringify({ cwd: process.cwd(), env: process.env, config: JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")),
     files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null,
     manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
@@ -3276,6 +3277,80 @@ for (const [name, behaviour, setup] of [
     });
   });
 }
+
+test("a changed cached Cargo Git ref withdraws warm Rust answers without launching tools", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(
+      root,
+      {},
+      (project) =>
+        writeFileSync(
+          join(project, "Cargo.toml"),
+          GATES["Cargo.toml"] +
+            '\n[dependencies]\ndependency = { git = "https://example.invalid/dependency", branch = "main" }\n',
+        ),
+      async (project, tools) => {
+        await rm(join(project, "Cargo.lock"));
+        const database = join(
+          process.env.CARGO_HOME,
+          "git/db/dependency-cache",
+        );
+        const ref = join(database, "refs/remotes/origin/main");
+        mkdirSync(dirname(ref), { recursive: true });
+        writeFileSync(ref, `${"a".repeat(40)}\n`);
+        const request = { command: "index", root: project };
+        assert.equal(
+          (await executeGraph(request)).toolchain.rust.state,
+          "used",
+        );
+        const warm = await executeGraph(request);
+        assert.equal(warm.toolchain.rust.state, "used");
+        assert.equal(warm.toolchain.rust.cached, true);
+        const processes = readFileSync(tools.processCalls, "utf8");
+        writeFileSync(ref, `${"b".repeat(40)}\n`);
+        const result = await executeGraph({
+          command: "search",
+          args: ["caller"],
+          root: project,
+        });
+        assert.equal(result.toolchain.rust.state, "stale");
+        assert.equal(result.sync.complete, true);
+        assert.equal(readFileSync(tools.processCalls, "utf8"), processes);
+      },
+    );
+  });
+});
+
+test("a Cargo Git ref change during indexing prevents publishing toolchain answers", async () => {
+  await scratch(async (root) => {
+    const ref = join(
+      root,
+      "cargo-home/git/db/dependency-cache/refs/heads/main",
+    );
+    mkdirSync(dirname(ref), { recursive: true });
+    writeFileSync(ref, `${"a".repeat(40)}\n`);
+    await withTrustedTools(
+      root,
+      { changeGitRef: ref },
+      undefined,
+      async (project, tools) => {
+        const request = { command: "index", root: project };
+        const changed = await executeGraph(request);
+        assert.equal(changed.toolchain.rust.state, "unavailable");
+        assert.match(changed.toolchain.rust.reason, /Cargo cache changed/);
+        assert.equal(runs(tools), 1);
+        // A subsequent run sees stable inputs and can publish a reusable index.
+        const stable = await executeGraph(request);
+        assert.equal(stable.toolchain.rust.state, "used");
+        assert.equal(runs(tools), 2);
+        const warm = await executeGraph(request);
+        assert.equal(warm.toolchain.rust.state, "used");
+        assert.equal(warm.toolchain.rust.cached, true);
+        assert.equal(runs(tools), 2);
+      },
+    );
+  });
+});
 
 test("C-43 source-first: cancelling an edit before resolution preserves the pending refresh", async () => {
   await scratch(async (root) => {

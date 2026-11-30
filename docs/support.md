@@ -1365,10 +1365,11 @@ cache folder (outside the checkout, as for the Go route), keyed by the rust-anal
 -vV` output, the configuration, every
 captured manifest, lockfile and Cargo configuration, every captured Rust file,
 every other project file's path, size and time, which lockfile crates are
-in the crate cache, and every file of each `path` dependency outside the
+in the crate cache, the refs of Cargo's cached Git repositories, and every file of each `path` dependency outside the
 checkout (path, size and time; Rust and Cargo files by content); the route
 records the target and default-feature build, and changes to inputs
-represented by the cache key cause a new run. The key a query compares also
+represented by the cache key cause a new run. A fresh run whose Cargo cache
+state changes before it completes reports `unavailable`. The key a query compares also
 follows what the recorded run resolved: every package folder Cargo reported
 outside the checkout and the crate cache (a `[patch]`, a `paths` override, a
 vendor directory) and every `rerun-if-changed` input a build script
