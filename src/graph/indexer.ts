@@ -71,6 +71,7 @@ export interface IndexOptions {
    * .pymtheg/settings.json). A module not listed runs source-only.
    */
   toolchains?: Readonly<Record<string, Json>>;
+  rustManifest?: string;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
   toolchainDirectory?: string;
   /** The environment a toolchain is located from (default process.env). */
@@ -564,6 +565,9 @@ export async function indexProject(
           : {
               root,
               setting,
+              ...(module.id === "rust" && options.rustManifest !== undefined
+                ? { rustManifest: options.rustManifest }
+                : {}),
               workDir:
                 options.toolchainDirectory ?? toolchainWorkDirectory(root),
               environment: options.environment ?? process.env,

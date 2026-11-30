@@ -41,6 +41,7 @@ export const projectTrustValues: readonly ProjectTrust[] = [
 export interface GraphConfig {
   trust?: ProjectTrust;
   toolchain?: { go?: boolean | string; rust?: boolean | string };
+  rustManifest?: string;
 }
 export interface ProjectConfig {
   version: 1;
@@ -52,7 +53,7 @@ export interface ProjectConfig {
 export function graphConfig(value: unknown): GraphConfig {
   if (!object(value)) throw Error("graph must be an object");
   for (const key of Object.keys(value))
-    if (key !== "toolchain" && key !== "trust")
+    if (key !== "toolchain" && key !== "trust" && key !== "rustManifest")
       throw Error(`Unknown graph setting: ${key}`);
   const trust = value.trust;
   if (
@@ -60,7 +61,15 @@ export function graphConfig(value: unknown): GraphConfig {
     !projectTrustValues.includes(trust as ProjectTrust)
   )
     throw Error('graph.trust must be "trusted" or "source-only"');
-  const answered = trust === undefined ? {} : { trust: trust as ProjectTrust };
+  const rustManifest = value.rustManifest;
+  if (rustManifest !== undefined && typeof rustManifest !== "string")
+    throw Error(
+      "graph.rustManifest must be a checkout-relative Cargo.toml path",
+    );
+  const answered = {
+    ...(trust === undefined ? {} : { trust: trust as ProjectTrust }),
+    ...(rustManifest === undefined ? {} : { rustManifest }),
+  };
   if (value.toolchain === undefined) return answered;
   const toolchain = value.toolchain;
   if (!object(toolchain)) throw Error("graph.toolchain must be an object");
