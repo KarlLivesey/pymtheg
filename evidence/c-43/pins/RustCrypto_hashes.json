@@ -1,0 +1,223 @@
+{
+ "pin": "RustCrypto_hashes",
+ "state": "used",
+ "partialCauses": 0,
+ "analyzer": {
+  "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+  "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+  "documents": 145
+ },
+ "sourceOnly": {
+  "links": 12911,
+  "level2": 6414,
+  "level2NoneSeen": 6414,
+  "assumed": 301,
+  "proven": 6113,
+  "toolchainDecided": 0,
+  "toolchainSeen": 0,
+  "toolchainCheckout": 0,
+  "toolchainLibrary": 0,
+  "libraryModuleLinks": 0,
+  "level2Percent": 49.68,
+  "withModuleLinksPercent": 49.68
+ },
+ "route": {
+  "links": 12911,
+  "level2": 9018,
+  "level2NoneSeen": 7205,
+  "assumed": 301,
+  "proven": 6113,
+  "toolchainDecided": 2604,
+  "toolchainSeen": 1813,
+  "toolchainCheckout": 528,
+  "toolchainLibrary": 2076,
+  "libraryModuleLinks": 0,
+  "level2Percent": 69.85,
+  "level2NoneSeenPercent": 55.81,
+  "withModuleLinksPercent": 69.85,
+  "toolchainDecidedPercent": 20.17
+ },
+ "decided": {
+  "library:offered": 3480,
+  "definite:definite": 1632,
+  "library:withheld:opaque-expansion": 174,
+  "definite:unresolved": 528,
+  "label:seen": 303,
+  "label:none-seen": 225,
+  "withheld:opaque-expansion": 53,
+  "withheld:import-namespaces": 1
+ },
+ "join": {
+  "filter:extern-crate": 24,
+  "library": 3654,
+  "none:kind-not-joined": 1359,
+  "answer": 2201,
+  "none:local": 2422,
+  "unapplied:generated": 220,
+  "none:trait-declaration": 121,
+  "unapplied:library-blanket": 173,
+  "none:no-occurrence-at-site": 125,
+  "none:no-name-site": 30,
+  "none:no-graph-symbol": 131,
+  "filter:import-names-module": 33,
+  "answer:trait-associated": 13,
+  "filter:kind-incompatible": 2,
+  "none:file-not-indexed": 2316,
+  "filter:collision": 2
+ },
+ "agreement": {
+  "confirmed": 1632,
+  "differs": 0,
+  "percent": 100
+ },
+ "disagreements": [],
+ "library": {
+  "offered": 3480,
+  "applied": 2076,
+  "agree": 409,
+  "unverified": 995,
+  "sourceOnlyCheckout": 0,
+  "candidates": 0,
+  "notApplied": 0
+ },
+ "check": {
+  "linksBefore": 12911,
+  "linksAfter": 12911,
+  "lost": 0,
+  "changedLevel2": 0,
+  "outcomes": 1632,
+  "outcomeDataDiffers": 0,
+  "routeOffDiffers": 0
+ },
+ "design": {
+  "decided": 528,
+  "path": {
+   "decided": 474,
+   "kept": 470
+  },
+  "receiver": {
+   "decided": 54,
+   "keptNames": 54,
+   "keptTraceable": 28
+  }
+ },
+ "analyzerRun": {
+  "wallS": 38.4,
+  "cpuS": 44.3,
+  "peakMiB": 931
+ },
+ "index": {
+  "sourceOnly": {
+   "wallS": 10,
+   "cpuS": 14.9
+  },
+  "route": {
+   "wallS": 96.1,
+   "cpuS": 21.4
+  }
+ },
+ "errors": {
+  "sourceOnly": [],
+  "route": []
+ },
+ "funnel": {
+  "open": 6412,
+  "buckets": {
+   "gate: known error classes": 26,
+   "credited: library": 2076,
+   "no identity: local binding": 778,
+   "gate: trait-method declaration": 121,
+   "no identity: library item": 173,
+   "no answer: no-occurrence-at-site": 79,
+   "no answer: no-name-site": 30,
+   "no identity: declaration without a graph symbol": 131,
+   "gate (library answer): opaque-expansion": 92,
+   "credited": 528,
+   "no identity: generated item": 20,
+   "other: withheld:opaque-expansion": 42,
+   "gate: kind/namespace": 5,
+   "no answer: file-not-indexed": 2308,
+   "no answer: kind-not-joined": 2,
+   "gate: an import of a name bound in several namespaces": 1
+  },
+  "libraryPassingCfg": 173,
+  "notIndexed": {
+   "other source": 2308
+  },
+  "notIndexedFiles": 17,
+  "notIndexedTop": [
+   {
+    "path": "sha2/src/sha512/aarch64_sha3.rs",
+    "links": 578,
+    "class": "other source"
+   },
+   {
+    "path": "sha1/src/compress/aarch64_sha2.rs",
+    "links": 433,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha256/wasm32_simd128.rs",
+    "links": 203,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha256/aarch64_sha2.rs",
+    "links": 202,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha512/riscv_zknh/unroll.rs",
+    "links": 188,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha256/riscv_zknh/unroll.rs",
+    "links": 187,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha512/wasm32_simd128.rs",
+    "links": 148,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha256/soft/compact.rs",
+    "links": 83,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha512/soft/compact.rs",
+    "links": 80,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha256/riscv_zknh/compact.rs",
+    "links": 50,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha512/riscv_zknh/compact.rs",
+    "links": 50,
+    "class": "other source"
+   },
+   {
+    "path": "sha2/src/sha256/riscv_zknh.rs",
+    "links": 21,
+    "class": "other source"
+   }
+  ]
+ },
+ "c19": {
+  "links": 12911,
+  "level2": 6160,
+  "gainCheckout": 1349,
+  "gainLibrary": 2716,
+  "gatedPercent": 78.06,
+  "gatedLinks": 10078,
+  "percentCheckoutOnly": 58.16,
+  "trait": 121,
+  "underCfg": 26,
+  "generated": 20
+ }
+}

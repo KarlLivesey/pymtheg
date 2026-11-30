@@ -1,0 +1,217 @@
+{
+ "pin": "rust-lang_mdBook",
+ "state": "used",
+ "partialCauses": 0,
+ "analyzer": {
+  "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+  "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+  "documents": 87
+ },
+ "sourceOnly": {
+  "links": 13866,
+  "level2": 7263,
+  "level2NoneSeen": 7263,
+  "assumed": 404,
+  "proven": 6859,
+  "toolchainDecided": 0,
+  "toolchainSeen": 0,
+  "toolchainCheckout": 0,
+  "toolchainLibrary": 0,
+  "libraryModuleLinks": 0,
+  "level2Percent": 52.38,
+  "withModuleLinksPercent": 52.38
+ },
+ "route": {
+  "links": 13866,
+  "level2": 12601,
+  "level2NoneSeen": 8515,
+  "assumed": 404,
+  "proven": 6859,
+  "toolchainDecided": 5338,
+  "toolchainSeen": 4086,
+  "toolchainCheckout": 923,
+  "toolchainLibrary": 4415,
+  "libraryModuleLinks": 0,
+  "level2Percent": 90.88,
+  "level2NoneSeenPercent": 61.41,
+  "withModuleLinksPercent": 90.88,
+  "toolchainDecidedPercent": 38.5
+ },
+ "decided": {
+  "library:offered": 7099,
+  "definite:definite": 2002,
+  "definite:unresolved": 921,
+  "label:none-seen": 441,
+  "label:seen": 482,
+  "definite:candidates": 2,
+  "library:withheld:opaque-expansion": 62,
+  "withheld:opaque-expansion": 36
+ },
+ "join": {
+  "library": 7161,
+  "none:kind-not-joined": 1201,
+  "none:trait-declaration": 346,
+  "none:local": 1695,
+  "answer": 2961,
+  "none:no-name-site": 45,
+  "unapplied:generated": 78,
+  "unapplied:library-blanket": 155,
+  "filter:import-names-module": 45,
+  "none:no-occurrence-at-site": 37,
+  "filter:kind-incompatible": 1,
+  "filter:extern-crate": 3,
+  "none:file-not-indexed": 105
+ },
+ "agreement": {
+  "confirmed": 2002,
+  "differs": 0,
+  "percent": 100
+ },
+ "disagreements": [],
+ "library": {
+  "offered": 7099,
+  "applied": 4415,
+  "agree": 406,
+  "unverified": 2278,
+  "sourceOnlyCheckout": 0,
+  "candidates": 0,
+  "notApplied": 0
+ },
+ "check": {
+  "linksBefore": 13866,
+  "linksAfter": 13866,
+  "lost": 0,
+  "changedLevel2": 0,
+  "outcomes": 2782,
+  "outcomeDataDiffers": 0,
+  "routeOffDiffers": 0
+ },
+ "design": {
+  "decided": 923,
+  "path": {
+   "decided": 229,
+   "kept": 190
+  },
+  "receiver": {
+   "decided": 694,
+   "keptNames": 486,
+   "keptTraceable": 329
+  }
+ },
+ "analyzerRun": {
+  "wallS": 26.1,
+  "cpuS": 104.7,
+  "peakMiB": 1904
+ },
+ "index": {
+  "sourceOnly": {
+   "wallS": 18.8,
+   "cpuS": 32
+  },
+  "route": {
+   "wallS": 85.9,
+   "cpuS": 40.7
+  }
+ },
+ "errors": {
+  "sourceOnly": [],
+  "route": []
+ },
+ "funnel": {
+  "open": 6570,
+  "buckets": {
+   "gate: trait-method declaration": 346,
+   "credited: library": 4415,
+   "no identity: generated item": 38,
+   "no identity: local binding": 495,
+   "credited": 923,
+   "no identity: library item": 155,
+   "no answer: no-name-site": 43,
+   "gate: kind/namespace": 6,
+   "no answer: no-occurrence-at-site": 26,
+   "gate: known error classes": 3,
+   "no answer: file-not-indexed": 95,
+   "gate (library answer): opaque-expansion": 25
+  },
+  "libraryPassingCfg": 155,
+  "notIndexed": {
+   "other source": 34,
+   "tests": 61
+  },
+  "notIndexedFiles": 12,
+  "notIndexedTop": [
+   {
+    "path": "tests/testsuite/includes/all_includes/src/multiline/linear_search.rs",
+    "links": 45,
+    "class": "tests"
+   },
+   {
+    "path": "guide/src/for_developers/mdbook-wordcount/src/main.rs",
+    "links": 34,
+    "class": "other source"
+   },
+   {
+    "path": "tests/testsuite/test/failing_tests/src/test1.rs",
+    "links": 3,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/test/passing_tests/src/test2.rs",
+    "links": 3,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/includes/all_includes/src/partially-included-test-with-anchors.rs",
+    "links": 2,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/includes/all_includes/src/partially-included-test.rs",
+    "links": 2,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/includes/all_includes/src/hello_world.rs",
+    "links": 1,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/includes/all_includes/src/multiline/another-included-test.rs",
+    "links": 1,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/includes/all_includes/src/multiline/main.rs",
+    "links": 1,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/includes/all_includes/src/multiline/myfn.rs",
+    "links": 1,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/test/passing_tests/src/test1.rs",
+    "links": 1,
+    "class": "tests"
+   },
+   {
+    "path": "tests/testsuite/test/passing_tests/src/test3.rs",
+    "links": 1,
+    "class": "tests"
+   }
+  ]
+ },
+ "c19": {
+  "links": 12557,
+  "level2": 6705,
+  "gainCheckout": 1009,
+  "gainLibrary": 4597,
+  "gatedPercent": 95.25,
+  "gatedLinks": 11960,
+  "percentCheckoutOnly": 61.43,
+  "trait": 323,
+  "underCfg": 29,
+  "generated": 38
+ }
+}

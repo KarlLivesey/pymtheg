@@ -2390,12 +2390,46 @@ configuration, the project never written, no claim of a security boundary.
 The measured shape is in [C-19](changes/C-19.md): answers are taken only for
 links the source-only route leaves open, under the strict join and the gates
 (no answers under a cfg condition other than `test`; trait methods stay
-candidate sets); an edit re-indexes source-only at once and no stale toolchain
-answer is shown as definite. **Why:** the owner's standing rule is that a
+candidate sets). Since [C-43's third part](changes/C-43-source-first.md),
+a change to the recorded inputs of a used route first publishes current
+source-only rows with state `stale`. The next explicit index can refresh
+the trusted route. **Why:** the owner's standing rule is that a
 language's own build chain is an allowed dependency; source-only Rust stays
 near 43% because most open links need type inference. **Rules out:** running
 the route on a project that has not opted in; reporting the opted-in figure
 without also giving the source-only one.
+
+### D17 and D21 clarified: toolchain links are per configuration
+
+**Decided (manager, 24 November 2026, as the manager's reading of D17):** a
+toolchain answer is definite for the build configuration it records, and
+only for it. D17 already keys every toolchain-backed link by its
+configuration; D16's rule that a wrong definite link blocks is met by a link
+that is right for the configuration it is keyed by. So the Rust route
+decides every answer that passes the gates that do not depend on the
+configuration: trust, a complete index for the crate, the strict join
+(generated or opaque sites it cannot place), import namespaces, a graph
+symbol for the answer, agreement with a source-only definite answer, and the
+library key rules. It may answer an open link and narrow a candidate set. D21's
+gate "no answers under a cfg condition other than `test`" is replaced by this
+contract. An upgraded link carries its configuration and complete route-off
+data. A confirmation adds its configuration and label to the existing
+source-only data. A route-decided link counts at Level 2. C-43's design B, the trace of
+build-condition selections, is kept as a label only: `selection: "seen"`
+with a reason from a closed set, or `"none-seen"`, which means the label's
+checks found nothing and is no claim about any other configuration. The
+coverage scoreboard shows Level 2 source-only, with the route, and with only
+`none-seen` upgrades. The route state, CLI and sweep run record report
+upgrade counts by label. **What still blocks:** an answer wrong for its own
+configuration (an import of a name bound in two namespaces, a join that
+places an answer on the wrong site, an answer kept after an edit or a change
+of configuration). A changed target, feature set or Cargo configuration is
+in the key, so it re-answers and never reuses. **Why:** every review round
+found another way a cfg-chosen binding reaches a site; no finite trace is
+sound for every configuration, while each answer is exact for the
+configuration it states. **Rules out:** presenting a route answer as holding
+in a configuration other than the one it records; dropping the route-off
+data of a decided link. See [C-43](changes/C-43.md).
 
 ### D22: init asks once whether the repository is trusted
 
@@ -2466,6 +2500,46 @@ diagnostic with related locations, all in one unit key, is dropped (two
 location always counts against its unit. The mark is for environment globals: the language
 library, DOM, workers, Node and compatible runtimes, and packages that
 augment them.
+
+### D24: a Rust library answer is keyed by its unit and declaring path
+
+**Decided (manager, 23 November 2026):** when the opt-in Rust toolchain route
+(C-43) names an item outside the checkout, the link takes a library target
+keyed by the source-only unit (`cargo` and the dependency's package, or
+`rust-std` and `std`, `core`, `alloc`, `proc_macro` or `test`) and the
+item's normalised declaring path in that unit (modules joined with `::`; an inherent impl's
+item `module::Type::item`, a trait impl's `<module::Type as Trait>::item`,
+generic arguments dropped), with evidence `toolchain-declaring-path`,
+`decidedBy: "toolchain"` and the run's configuration. A dependency's version
+is recorded only when the root `Cargo.lock` states that package at exactly
+the version rust-analyzer resolved; a standard-library target has none. The
+path the code writes is recorded beside it (`toolchainLibrary.written`). An
+offer the stored link does not take leaves the link, which keeps its
+route-off data and records why in `toolchainOutcome` (ruling on PR 70).
+**Why:** rust-analyzer proves the declaration; its declaring path is the one
+name it gives, and a public-path table (C-19's `rustpath.mjs`) would be a
+second resolver. **Rules out:** changing a source-only library target (it
+stays: an identical key counts as agreement, any other as unverified, and the
+item is counted as having two keys); narrowing a candidate set except to a
+library target it already holds; fields, locals, blanket impls (no nameable
+owner) and crate roots; trait-method declarations (dispatch); answers from a
+partial index. (The rule against answers on a link under a cfg condition
+other than `test` was replaced on 24 November 2026: library answers are per
+configuration and labelled, as in "D17 and D21 clarified".)
+**A cfg twin inside the dependency** is the dependency's own business: the
+SCIP data names the external item by its path and carries no cfg
+information about the dependency's source, so the twin cannot be seen. The
+one configuration's answer is taken as that crate's item path, which names
+the item in every configuration where the path exists. The twin rules of
+C-43 apply to items in the checkout only.
+
+The external SCIP descriptor must establish a concrete impl owner. A bare
+trait-impl self type has the same descriptor as a blanket parameter, so
+both are withheld. A complete listed checkout target set under a
+conditional name withholds an external offer. A stored library answer
+reports its toolchain provenance and keeps the open-link facts in
+`toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
+and [library settlement](changes/C-43-library-settlement.md).
 
 ### D19: coverage is judged with dependencies installed
 
@@ -3531,6 +3605,47 @@ without a source rejects a module's whole output, so a namespace that is
 no symbol passes its members to the next container out. **Rules out:**
 time limits where a deterministic property exists. See [C-26](changes/C-26.md).
 
+### C-46 Conventions for missing workspace build output
+
+**Decided (C-46).** Where C-25 has no compiler proof for a missing workspace
+entry, the module follows it to the one source a stated convention names,
+each under its own assumption: the package's bundler config entry list read
+as data (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's
+main entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the
+output path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
+configuration under a Wireit wrapper or beside a roll-up of another entry
+(`ts-unbuilt-entry-is-wrapped-compiler-emit`). The links are assumption-marked
+Level 2, never proven. Existing output and declarations win; a refusal from
+the compiler's own facts, or a build that is plain `tsc`, stands; a rewrite
+of the output, two configs naming different sources, or readable entries
+that list only other outputs give no route. A bundler entry that is
+present but not data, or a roll-up tool (API Extractor,
+dts-bundle-generator) run with no readable configuration for that producer
+blocks the `src/` twin and the runtime bundler for declaration outputs.
+API Extractor accounts for its own enabled roll-up outputs. An entry taken
+from a shared config, including from a callback, is opaque. So are an
+object with a spread and no entry after it, glob patterns, and output
+names that are not the entry's key (Vite's `fileName`, Rollup's
+`entryFileNames` other than `[name]` and an extension) are not data.
+A trimmed roll-up withholds `@internal` declarations one by one and
+refuses `@alpha` and `@beta` trimming; `stripInternal` is read from every
+config read completely that covers the source, the package's own included,
+through package `extends`. A package config that was not read completely
+(a base not installed or missing, a JSON syntax error in it or its base),
+or no config of its own under such a root config, gives no route. Links
+that can see an assumed entry include its importers, reference dependents
+and direct module augmentations. When a file only the route brings into the program (found by comparing the program
+with and without the route, however it got in) declares globals or
+augments a module, every file is checked without the route. Configs are read as
+syntax or JSON, never executed. **Trade:** a convention can name the wrong
+source where a build does something the convention does not see; on the
+two packages built for real, 788 links agreed in round 1: 545 on
+`@trpc/server`, still followed, and 243 on `@reduxjs/toolkit`, no longer
+followed (its entry is not data). On the 19 pins (review round 6) no
+definite link is lost and 10,290 are gained, each assumption-marked.
+**Rules out:** executing build configs or scripts to learn their
+outputs. See [C-46](changes/C-46.md).
+
 ### C-37 Graph index writes commit in bounded batches
 
 **Decided (C-37):** under the write-ahead log, an index run's writes (parse
@@ -3668,6 +3783,82 @@ full collection and reports its live heap (77 to 132 MiB on four pins),
 and a worker above 512 MiB is ended when the job finishes. **Rules out:** a wall-clock wait that decides a
 result; the 30 s grace only bounds how long an unanswering worker is
 given. See [C-48](changes/C-48.md).
+
+### C-41 TypeScript type-literal members as call targets
+
+**Decided (C-41).** Members of a type literal written in a type position
+are graph symbols: the type of a module-level declaration or of a class or
+interface member, nested union, intersection, array, tuple and
+type-argument positions (each place in the identity, an index that shifts
+when a part is inserted before it), and a named parameter's written type
+when the function is a symbol. Inside a function body the same holds for a
+local variable's written type and a local function's parameters, under the
+body's `[local]` name path; these links are kept. A type literal's
+overloads are one symbol, and a file's listing shows type-literal members
+after its other symbols. Every member call (interface, type-literal, class
+and object-literal members alike) links definitely only when every step
+of its receiver is a kind proven to have one producer (default-deny; the
+kinds are listed in the note): the chain is walked to its producers (conditionals, `??`, `||`, array elements,
+`for…of` variables, array callbacks' parameters, `const` initialisers, a
+`let`'s assignments in its file, object-literal properties, inferred
+returns). A written step (a type annotation, a call with a written return
+type, an assertion) is one arm; a generic call's arguments and a
+contextually typed parameter's call must be one arm each. If the arms'
+members are the checker's, its answer stands; otherwise they replace it, a
+candidate set for several arms or the right single member. A receiver the
+walk cannot follow is unresolved (`receiver-unverified`) for an object- or
+type-literal member, as is an arm member without a symbol (`reduced-receiver`). Destructured bindings,
+untyped locals and parameters, local type aliases and interfaces, and
+object literals in call arguments get no symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
+type-literal member unresolved (an interface member keeps the checker's
+answer, and so does a class member, a limit); on the 19 pins 90 of main's definite links change (1
+to a candidate set where main named one of two declarations; 89 now
+unresolved, objects that may escape in programs that write through an open
+type; none retargeted) against 4,206 gained, a walked choice is not
+narrowed beyond what assignability shows, and a member read that is not
+called keeps the checker's answer. Three shapes keep the checker's
+reduced answer (limits in the note): narrowing to an intersection,
+`require` of a conditional `module.exports`, written types derived from
+inference (`typeof x`, `(typeof list)[number]`), a class member through a
+step the walk cannot follow (C-66), containers changed through a method,
+and an array changed in another file. A binding, element or member that
+may be written where the walk cannot account for it gives no definite
+target from the walk. Iterator callbacks can write through an original
+array they receive. A method that can be read or passed on can write
+through a different receiver. A whole module value can expose its
+exports, and assigning a callable member can expose its receiver. Without
+`strictNullChecks`, `??` and `||` take both sides; logical assignments
+are followed as their plain forms, and any other operator only to a
+primitive. A defaulted parameter is followed only when every reference to
+its function is a direct call, and an open type parameter of a generic body
+never supplies a member. **Rules out:** a
+definite link to one member of a union the checker reduced where the walk
+enumerates the producers: interfaces (`pick ? ia : ib`) and object
+literals (`[csv, tsv][1]`). Where the walk cannot follow the receiver, an
+object- or type-literal member is unresolved, while an interface member
+keeps the checker's answer (`[ia, ib].reduce((x, y) => y).run()` →
+`IA.run`): it is one declaration whatever the producer. A class member
+reached through a step the walk cannot follow also keeps the checker's
+answer under C-41, which can be one of two classes of the same shape.
+C-66 below changes this fallback. A binding, array element or member written where the walk
+cannot account for the write gives no definite target from the walk
+(review round 4, deny by default; the claimed forms are listed in the
+note). A walk stops after computing 100,000 expressions or at 200
+nested steps (a cached result counted at the depth it reached), both
+unresolved, so the outcome never depends on the stack. See [C-41](changes/C-41.md).
+
+### C-66 Unverified receiver walks withhold TypeScript class members
+
+**Decided (C-66).** For a member call routed through the C-41 receiver
+walk, an unverified verdict and any class-owned declaration among the
+checker's selected members yield `receiver-unverified`. For example,
+`byName.get(name)!.format()` can select `JsonFormatter.format` even when
+the map also stores a structurally identical `YamlFormatter`. The rule
+also withholds a class member if the value has one producer that the
+walk cannot establish. Successful walk verdicts retain their existing
+targets, and the fallback for interface declarations and the separate
+library-only lookup retain their existing behavior. See
+[C-66](changes/C-66.md).
 
 ### C-38A The early claim covers modules reusing their analysis; the report names the analysis path
 

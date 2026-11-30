@@ -337,11 +337,11 @@ test("C-57 review item 1: a store whose Rust files were parsed by an earlier mod
     });
     const storePath = join(dir, "g.sqlite");
     await indexInto(project, storePath);
-    // As main (Rust module 47) stored it: no pathAlternatives.
-    assert.notEqual(rust.version, "47");
+    // As the preceding Rust module (version 52) stored it: no pathAlternatives.
+    assert.notEqual(rust.version, "52");
     const db = new DatabaseSync(storePath);
     db.exec(
-      "UPDATE graph_files SET body = json_set(body, '$.version', '47') WHERE json_extract(body, '$.module') = 'rust'",
+      "UPDATE graph_files SET body = json_set(body, '$.version', '52') WHERE json_extract(body, '$.module') = 'rust'",
     );
     db.exec(
       "UPDATE graph_symbols SET body = json_remove(body, '$.data.pathAlternatives')",

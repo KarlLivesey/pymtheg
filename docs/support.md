@@ -25,7 +25,7 @@ backend exists; `check` starts no other program.
 | Latency/peak live memory                                               | reserved metric names rejected                                                                        | no additive-work pretence                                                                                                       | unsupported                                                                                    |
 | SMT/proof, liveness/fairness, code extraction/conformance, LSP, caches | deferred                                                                                              | no claims                                                                                                                       | no claims                                                                                      |
 | Agent-facing MCP                                                       | implemented local stdio                                                                               | same worker, root-confined reads, paged explanations/evidence                                                                   | built-in search (verify) and sampler (simulate), source-mapped trace steps                     |
-| Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP `code_graph`, `graph_result`, `requirement_links`, `link_result` | definite, candidate-set and unresolved links with possible callers; source-only unless the Go toolchain route is turned on      | not applicable; links record reviewed intent, never proof                                      |
+| Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP `code_graph`, `graph_result`, `requirement_links`, `link_result` | definite, candidate-set and unresolved links with possible callers; source-only unless a Go or Rust toolchain route is turned on | not applicable; links record reviewed intent, never proof                                      |
 | TypeScript / Rust / Go scaffolds                                       | one normalized contract document from checked IR                                                      | fail-fast stubs by default; optional empty bodies; arbitrary precision, explicit dependencies/omissions                         | no runtime implementation or conformance claim                                                 |
 | Language emitter plugins                                               | explicitly registered local module; versioned API                                                     | bounded process, validated output/identities; JavaScript example                                                                | trusted executable code; registered launch targets work in CLI/MCP/GUI; no automatic discovery |
 | Local Studio                                                           | implemented                                                                                           | real compiler workers, typed scenario forms, source/durable-draft conflict saves                                                | built-in search (verify) and sampler (simulate), same scopes; replay player; three cached runs |
@@ -250,7 +250,7 @@ unchanged) and read as having no library targets when opened read-only. Any
 other graph database is refused with a rebuild message; 0.1.0 refuses a
 schema-4 graph the same way. Nothing runs project code.
 Nothing runs a language toolchain unless the project is trusted at init
-(D22) or opts in to the Go toolchain route (below); nothing reads or writes `.codegraph/`. Language
+(D22) or opts in to the Go or Rust toolchain route (below); nothing reads or writes `.codegraph/`. Language
 modules are discovered from `src/graph/languages/*/`;
 production discovery offers `go`, `rust` and `typescript` (the `toy` fixture is
 test-only). Each module's current version, and the versions the index was built
@@ -460,7 +460,8 @@ character in a comment or string there is read). Sources: [W2-B](https://github.
 
 #### Rust
 
-No-toolchain module; nothing runs `cargo` or `rustc`, and macros are not expanded.
+Source-only unless the opt-in Rust toolchain route is on (below); without it
+nothing runs `cargo`, `rustc` or `rust-analyzer`, and macros are not expanded.
 Claims `*.rs`; captures `Cargo.toml`, `Cargo.lock` and `.cargo/config.toml`
 or `.cargo/config` as context, read by a snapshot-only
 TOML reader (an unsupported or invalid manifest, including any TOML datetime,
@@ -841,6 +842,50 @@ and never yields a version pin.
   graph anchor. Opaque producers stay unresolved (`object-producer-unverified`).
   Several visible producers with missing anchors stay unresolved
   (`multiple-object-producers`).
+- **Reduced receivers:** every member call's receiver chain is walked to
+  its producers (conditionals, `??`, `||`, array elements, `for…of`
+  variables, array callbacks' parameters, initialisers, a `let`'s
+  assignments, object-literal properties and fields with every plain
+  assignment to them,
+  inferred returns, a defaulted parameter's call sites). Only listed step
+  kinds can give a definite link; any other step is unresolved. Written steps (annotations,
+  written return types, assertions) are one arm. Several arms give each
+  arm's member as candidates; one arm gives its own member, also where the
+  checker named another (`[csv, tsv][1].format()` → `tsv.format`). A
+  receiver the walk cannot follow (an expando, a `let` written by
+  destructuring, a generic call with a reduced argument) leaves an
+  object- or type-literal member unresolved (`receiver-unverified`). The
+  same rule applies to class members on this lookup path (C-66),
+  including when the checker finds just one member or the value has
+  only one producer the walk cannot prove. An interface member keeps
+  the existing checker declaration behavior (`[ia, ib].reduce((x, y) => y).run()` links
+  `IA.run`). A defaulted parameter whose function is referenced other
+  than by direct calls is also unverified. Logical assignments follow their
+  plain forms; an accessor follows its getter. A binding, array element
+  or member written where the walk cannot account for the write (an
+  in-place reorder, an iterator callback that can receive the array, a
+  borrowed method, an alias, a parameter it is passed to, `any`, an open
+  spread, a reassigned parameter or loop variable written other than by
+  plain assignment, `for await`) gives no definite target from the walk.
+  A whole namespace use or a resolved dynamic import or require can
+  expose a named export. An assigned callable member can expose its
+  receiver.
+  Limits: narrowing to an intersection, `require` of a conditional
+  `module.exports`, written types derived from inference, containers
+  changed through a method and arrays changed in another file can keep
+  the checker's reduced answer when the walk accepts the step.
+  A walk stops after 100,000 computed expressions or 200 nested steps
+  (unresolved)
+  ([C-41](changes/C-41.md), [C-66](changes/C-66.md)).
+- **Type-literal members:** members of a written type literal are
+  symbols, including nested union, intersection, array, tuple and
+  type-argument positions, a named parameter's written type, and inside a
+  function body a local variable's written type and a local function's
+  parameters; overloads are one symbol, listed after a file's other
+  symbols. A call links to one when every step of its receiver is a
+  proven kind (above); a written union gives candidates. Local type aliases have no
+  member symbols. Index signatures and mapped types have no member to link
+  ([C-41](changes/C-41.md)).
   Factory fallthrough and bare returns can contribute `undefined`, including
   after `await`. Static object destructuring follows named properties,
   renames, nested patterns, and defaults that can run. Passing a produced
@@ -911,7 +956,7 @@ and never yields a version pin.
     global declaration of a name that two or more units declare: any
     diagnostic, of any code, that lies there or whose related information
     lies in that unit's declaration files (deny by default). A statement
-    whose name only one unit declares is not checked, so a diagnostic
+    none of whose names two or more unit keys declare is not checked, so a diagnostic
     there (for example TS2430, an interface that incorrectly extends
     another) leaves the set marked: a stated limit of C-42. A diagnostic with related
     locations, all in one unit key, is dropped (a location in no unit, a
@@ -939,6 +984,27 @@ and never yields a version pin.
   that supplied its receiver type when the declaring file is also imported
   directly.
   [C-25](changes/C-25.md)
+  Where no compiler proof exists, a stated convention can name the source,
+  each link carrying its own assumption: the bundler config's literal entry
+  list (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's main
+  entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the output
+  path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
+  configuration under a Wireit wrapper or beside a roll-up
+  (`ts-unbuilt-entry-is-wrapped-compiler-emit`). Existing output wins; a plain
+  `tsc` build, the compiler's own refusals, rewrites and conflicting configs
+  leave the link unresolved. A bundler entry that is not data, or a roll-up
+  tool with no readable config, blocks the `src/` twin; `stripInternal` is
+  read from every completely read config covering the source; a package
+  config not read completely (an unread or missing base, a JSON syntax
+  error) gives no route. An entry that is not data includes one taken
+  from a shared config, even when a callback returns it. Spreads without
+  an entry after them, glob patterns and output names that are not the
+  entry's key leave the route opaque. A named `dts-bundle-generator`
+  blocks declaration conventions. A named API Extractor needs readable,
+  enabled roll-up output information. The differential pass tracks direct
+  augmentations of routed modules alongside imports and references. A
+  reached file or a file brought into the program by the route that declares
+  globals or augments a module sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
   (`external`, `external-package`); computed `require` or `import()` specifiers;
   bare test globals with an overlapping unmodelled type request
@@ -1012,7 +1078,7 @@ and never yields a version pin.
   augmented module into candidate sets. Sources: [W2-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-D.md),
   [W2-U](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-U.md).
 
-#### Graph commands and the Go toolchain route
+#### Graph commands and the toolchain routes
 
 `pymtheg graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL]`
 (`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`,
@@ -1188,9 +1254,10 @@ in its own process group, recorded in memory the server owns. Cancelling a
 server that exits ends them too, and the CLI (and `pymtheg mcp`) turns
 SIGINT, SIGTERM, SIGHUP and SIGQUIT into an orderly end that does the same;
 a cancel kills the job's children at once, whatever its worker does. Only a
-death the process cannot observe (SIGKILL, a crash of the runtime) leaves
-children running. Closing the MCP server's stdin during a Go toolchain
-run leaves one Go build directory behind. On Windows the recorded
+death the process runs no code for leaves children running: SIGKILL, a
+crash of the runtime, or a signal that ends Node with no handler (such as
+SIGUSR2). Closing the MCP server's stdin during a Go toolchain run leaves
+one Go build directory behind. On Windows the recorded
 process is killed, not its children. [C-54](changes/C-54.md)
 
 **Go toolchain route (opt-in, decisions D17 and D22).** On a checkout trusted
@@ -1206,17 +1273,151 @@ older than 1.22; `not-indexed`). Turning it on or off makes the next query sync.
 An unreadable `.pymtheg/settings.json` keeps every route off with a
 `settings-unreadable` warning.
 
+**Rust toolchain route (opt-in, C-43; decisions D17, D21, D22).** On a
+checkout trusted on this machine (below), indexing runs `rust-analyzer` from
+`PATH`, or the absolute path named in your own trust answer file (never one
+that resolves inside the checkout), as `rust-analyzer scip`, and joins its
+index to the parsed Rust links. `cargo` and `rustc` are taken beside it, then
+from `PATH`; every process is pinned (`RUSTUP_TOOLCHAIN`) to the toolchain
+`rustc` names outside the project, by its rustup name, or by its sysroot path
+when it is not under rustup's `toolchains/` folder (a linked or standalone
+toolchain), so a toolchain file in the project cannot choose another; that
+toolchain needs `rust-src`. Policy: offline (`CARGO_NET_OFFLINE`); one
+configuration (the host target, or the one build target Cargo reports from
+its configuration, `cargo config get build.target`; default features, all
+targets, `cfg(test)` on, build scripts and proc macros on), recorded on every
+link it decides with the cfg flags the Cargo configuration's rustflags add as
+Cargo applies them (its `cargo rustc --print cfg`, less the same print with
+every rustflags source overridden); the toolchain runs in a copy with
+writable directories, regular files and symlinks confined to the copy
+(without `target/`, `.git`, `node_modules`, `.pymtheg`, FIFOs, devices or
+unreadable files; the snapshot's Rust files and captured Cargo files written
+over it, so an edit during a run never reaches it; every relative path
+dependency outside the checkout, transitively, linked beside it) with a throwaway target directory and a
+crate-cache overlay, all outside the project and removed afterwards (a run
+folder left by a killed run is removed by the next run, which can tell it is
+no longer live from a lock the operating system releases); the crate archives
+and git databases are symbolic links to the user's own folders, which offline
+cargo only reads; the user's `PATH` follows the toolchain's, since build
+scripts link and may call `cc` or `pkg-config`. A build script that probes
+the system (libraries, `pkg-config`, tools on `PATH`) is not in the key: a
+change there is not noticed while an index is in use. A relative `#[path]` or `include!` that reaches outside the checkout does not resolve from the run's copy; its links get no answer. Running it runs the
+project's build scripts and proc macros, as building it would; there is no
+sandbox. Each subprocess is bounded, not the run as a whole: `cargo metadata`
+ten minutes (past it the index is `partial`), `cargo tree` ten minutes
+(past it, or on failure, the expected build units come from `cargo
+metadata`’s resolved graph, which errs towards `partial`),
+`rust-analyzer scip` and `diagnostics` one hour each (past it `unavailable`
+and `partial`), 256 MiB of output each, and a 1 GiB index. The run is
+cancellable: in the CLI the index's signal kills the process groups; over MCP
+a cancel asks the job to abort and then terminates its worker, and the server
+kills every process group the job recorded, on cancel and when it exits. A
+CLI killed with SIGKILL runs no code, so its toolchain processes are left to
+end on their own. An incomplete index reports `partial`. Other route
+failures report `unavailable` with a reason. Both states leave source-only
+rows in place. A partial index is never cached. The index is cached in the user's
+cache folder (outside the checkout, as for the Go route), keyed by the rust-analyzer path and version, the full `rustc -vV` and `cargo
+-vV` output, the configuration, every
+captured manifest, lockfile and Cargo configuration, every captured Rust file,
+every other project file's path, size and time, which lockfile crates are
+in the crate cache, and every file of each `path` dependency outside the
+checkout (path, size and time; Rust and Cargo files by content); the route
+records the target and default-feature build, and changes to inputs
+represented by the cache key cause a new run. The key a query compares also
+follows what the recorded run resolved: every package folder Cargo reported
+outside the checkout and the crate cache (a `[patch]`, a `paths` override, a
+vendor directory) and every `rerun-if-changed` input a build script
+declared, as they are now. Answers are taken under C-19's strict join: the occurrence
+at the link's own name site, the one symbol there, a kind that fits the link,
+no module answer for a `use`, no `extern crate` or crate root, no symbol
+defined more than once, no non-macro item of a proc-macro crate from another
+package, no local binding, no trait-method declaration (dispatch stays open or
+a candidate set), no answer under a `name version` that two packages share
+(a checkout package and a vendored one: SCIP names both alike;
+`none:ambiguous-package`), and no answer inside an item under an attribute
+macro the route cannot see through (its expansion may not keep the written
+code; `withheld:opaque-expansion`). **Links are per configuration** (D17 as clarified, decided
+by the manager): with the Rust toolchain route on, links are those of the
+default-feature build for the recorded target. A link the route decides is
+right for the configuration it records and makes no claim about any other
+feature set, target or cfg; changing one of them re-runs the route, and no
+earlier answer is reused. An import decides only when the imported name is
+bound in one namespace where it comes from (`withheld:import-namespaces`).
+Every decided link carries a label ([C-43](changes/C-43.md)):
+`selection: "seen"` with a `selectionReason` (`cfg-link`, `opaque-shadow`,
+`selected-binding`, `selected-receiver`, `trace-incomplete`,
+`dependency-on-trace`) when the route saw a build-condition selection on the
+way to the site, or `"none-seen"`, which means only that these checks found
+none: it is not a promise that another configuration gives the same answer.
+The checks do not follow getters, associated types, `Deref` targets or
+aliases of aliases, a re-export chosen by cfg and reached through a glob in
+another file, a cfg-chosen trait in a prelude, build-script output or
+`include!` beyond where rust-analyzer names them, or fields at struct-literal
+and pattern sites. An upgraded link also stores `routeOff`, its complete data
+as source-only left it, so the configuration-free view can always be read
+back. The route’s state (`toolchain.rust` in graph answers) counts the
+upgrades by label (`upgradedSeen`, `upgradedNoneSeen`); the CLI line shows
+them and the sweep’s public record carries them. The coverage scoreboard’s
+opt-in Rust row gives Level 2 with the route and Level 2 counting only the
+route’s none-seen answers, counted from the stored links’ labels, beside the
+source-only figure.
+The answer's graph symbol must be of a kind
+the SCIP descriptor allows. A trait's associated type or const named in
+generic code (`S::Error`) is answered with the trait's declaration and
+counted apart. A source-only definite target the toolchain disagrees with is
+kept and counted; a source-only library target is kept. An unresolved link, or
+a candidate set holding the answer, becomes definite and records
+`toolchain: {origin: "toolchain", rustAnalyzer, configuration, upgrade, from,
+target, selection, selectionReason?, routeOff}`; a confirmed source-only link
+records `from: "definite"` and the label. An answer
+naming another crate (D24) takes a library target keyed by the source-only
+unit (`cargo` and the package, or `rust-std` and `std`, `core`, `alloc`,
+`proc_macro` or `test`) and the item's normalised declaring path
+(`module::Type::item` or `<module::Type as Trait>::item`), with evidence
+`toolchain-declaring-path`,
+the lockfile's version when the root `Cargo.lock` states that exact package
+version, and the written path, the label and the route-off data recorded
+beside it (`toolchainLibrary`); a library answer is per configuration like
+a checkout one; a source-only library
+target is kept (an identical key counts as agreement, another as unverified).
+An external item cannot replace a complete list of checkout targets under
+a conditional name. Applied library answers report `decidedBy: "toolchain"`
+and keep the open-link facts in the saved route-off data. Fields, crate
+roots and impls with unproved self types take no library answer. The
+impl limit includes blanket impls and bare trait-impl owners, whose SCIP
+descriptors cannot distinguish a concrete type from a type parameter.
+Every answer reports
+`toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
+withheld by gate, library answers), `partial` with the causes (offline
+`cargo metadata` failed, so rust-analyzer fell back to the workspace alone;
+a build script or proc macro the configuration needs, from `cargo metadata`'s
+resolved graph, that did not finish or was not built, read from the target
+directory because rust-analyzer exits 0 and says nothing; a proc macro that
+failed to expand in some file, from `rust-analyzer diagnostics`; a library
+root missing from the index), in which case no answer is used, or
+`unavailable` with the reason (no `Cargo.toml` at the root, a
+`rust-project.json`, more than one build target or a target file, no
+rust-analyzer, cargo or rustc, no `rust-src`, a failed or timed-out run, or
+any other failure of the route). If the recorded inputs of a used Rust route
+change, the first sync publishes current source-only links and reports
+`stale` without launching rust-analyzer. Auto-sync keeps those source-only
+answers current. The next explicit `graph index` or MCP `code_graph`
+`index` can refresh the trusted route. A first index can run the toolchain
+immediately. A query with sync disabled withholds graph results when the
+stored Rust toolchain rows are known stale. Status and no-sync queries do
+not check external toolchain inputs.
+
 **Trust at init (decision D22, C-44).** `init` asks once whether the
 repository is trusted and records the answer for this checkout on this
 machine in the user's own configuration (`$PYMTHEG_CONFIG_HOME` or the
 platform's config folder, `trust.json`, user-only), never under a checkout;
 `pymtheg trust` lists and `--revoke` removes answers. A trusted checkout runs
-the Go route above with its default policy. A source-only checkout, or one
+the Go and Rust routes above with their default policies. A source-only checkout, or one
 with no answer on this machine (`unanswered`: a clone, a copy, a moved
 checkout), runs nothing. Nothing committed can grant trust: a committed
 `graph.trust: "source-only"` binds on every machine, a committed
 `"trusted"` is only init's preselected answer, a committed
-`graph.toolchain.go: false` turns Go off, and a committed tool path is never
+`graph.toolchain.go: false` or `graph.toolchain.rust: false` turns that route off, and a committed tool path is never
 run (warning `committed-tool-path-ignored`). Graph answers of an initialised
 project report `trust` (`trusted`, `source-only` or `unanswered`, then with
 `trustAnswer`). **Behaviour change (C-44):** a committed
@@ -1229,8 +1430,8 @@ user's own file (warning `tool-path-inside-checkout`). The question and how each
 
 #### Not built yet
 
-Toolchain-backed Rust links (`cargo`/`rustc`; investigation
-[W2-L](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-L.md)), `go.work` workspaces in the Go
+In the Rust toolchain route: partial indexes used in part and the network;
+`go.work` workspaces in the Go
 toolchain route, the join with model declarations, the explore query, a Studio
 screen for the graph, and Lua.
 
