@@ -1,0 +1,120 @@
+[gainedLevel2] macros impl_ppi_channel
+  site   embassy-nrf/src/chips/nrf5340_app.rs:457: impl_ppi_channel!(PPI_CH2, DPPIC, 2 => configurable);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/ppi/mod.rs:260: macro_rules! impl_ppi_channel {
+[gainedLevel2] types Instance
+  site   embassy-stm32/src/can/bxcan/mod.rs:988: pub fn on_interrupt<T: Instance>(&self, fifo: RxFifo) {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/can/fdcan.rs:1230: pub trait Instance: SealedInstance + PeripheralType + RccPeripheral + 'static { | embassy-stm32/src/can/bxcan/mod.rs:1204: pub trait Instance: SealedInstance + PeripheralType + RccPeripheral + 'static {
+  after  resolved embassy-stm32/src/can/bxcan/mod.rs:1204: pub trait Instance: SealedInstance + PeripheralType + RccPeripheral + 'static {
+[gainedLevel2] imports super::common::BufferedCanSender
+  site   embassy-stm32/src/can/fdcan.rs:23: pub use super::common::{BufferedCanReceiver, BufferedCanSender};
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-stm32/src/can/common.rs:60: pub type BufferedCanSender = BufferedSender<'static, Frame>;
+[gainedLevel2] calls Self::new_inner
+  site   embassy-nrf/src/qdec.rs:84: Self::new_inner(qdec, Flex::new(a), Flex::new(b), Some(Flex::new(led)), config)
+  before unresolved (inherent-applicability-unverified) 
+  after  resolved embassy-nrf/src/qdec.rs:87: fn new_inner<T: Instance>(
+[gainedLevel2] calls self.info.regs
+  site   embassy-mcxa/src/sgi/mod.rs:329: self.info.regs().sgi_ctrl().write(|w| {
+  before unresolved (inherent-applicability-unverified) 
+  after  resolved embassy-mcxa/src/sgi/mod.rs:45: fn regs(&self) -> nxp_pac::sgi::Sgi {
+[gainedLevel2] macros impl_ppi_channel
+  site   embassy-nrf/src/chips/nrf52811.rs:211: impl_ppi_channel!(PPI_CH1, PPI, 1 => configurable);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/ppi/mod.rs:260: macro_rules! impl_ppi_channel {
+[gainedLevel2] types RingBufferedAdc
+  site   embassy-stm32/src/adc/mod.rs:1156: ) -> RingBufferedAdc<'a, T::Regs> {
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved embassy-stm32/src/adc/ringbuffered.rs:20: pub struct RingBufferedAdc<'d, R: AdcRegs> {
+[gainedLevel2] values TAG_LEN
+  site   embassy-nrf/src/crypto/symmetric/chacha_cracen.rs:173: output_chain.push(tag.as_mut_ptr(), TAG_LEN, 0, 0);
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/symmetric/chacha_cryptocell.rs:62: const TAG_LEN: usize = 16; | embassy-nrf/src/crypto/symmetric/chacha_cracen.rs:63: const TAG_LEN: usize = 16;
+  after  resolved embassy-nrf/src/crypto/symmetric/chacha_cracen.rs:63: const TAG_LEN: usize = 16;
+[gainedLevel2] types PllInstance
+  site   embassy-stm32/src/rcc/l.rs:650: pub(super) fn init_pll(instance: PllInstance, config: Option<Pll>, input: &PllInput) -> PllOutput {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/l.rs:590: enum PllInstance { | embassy-stm32/src/rcc/u5.rs:601: enum PllInstance { | embassy-stm32/src/rcc/f247.rs:398: enum PllInstance {
+  after  resolved embassy-stm32/src/rcc/l.rs:590: enum PllInstance {
+[gainedLevel2] types Future
+  site   embassy-executor/src/lib.rs:120: type Fut: Future<Output: TaskReturnValue> + 'static;
+  before unresolved (opaque-item-may-shadow-name) 
+  after  library (opaque-item-may-shadow-name) rust-std core future::Future
+[gainedLevel2] macros impl_ppi_channel
+  site   embassy-nrf/src/chips/nrf54l10_app.rs:622: impl_ppi_channel!(PPI10_CH13, DPPIC10, 13 => configurable);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/ppi/mod.rs:260: macro_rules! impl_ppi_channel {
+[gainedLevel2] macros impl_ppi_channel
+  site   embassy-nrf/src/chips/nrf54l05_app.rs:640: impl_ppi_channel!(PPI20_CH5, DPPIC20, 5 => configurable);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/ppi/mod.rs:260: macro_rules! impl_ppi_channel {
+[gainedLevel2] macros impl_ppi_channel
+  site   embassy-nrf/src/chips/nrf52810.rs:239: impl_ppi_channel!(PPI_CH31, PPI, 31 => static);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/ppi/mod.rs:260: macro_rules! impl_ppi_channel {
+[gainedLevel2] values STATE_SPAWNED
+  site   embassy-executor/src/raw/state_atomics_arm.rs:49: STATE_SPAWNED | STATE_RUN_QUEUED,
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-executor/src/raw/state_atomics_arm.rs:14: pub(crate) const STATE_SPAWNED: u32 = 1 << 0; | embassy-executor/src/raw/state_atomics.rs:25: pub(crate) const STATE_SPAWNED: StateBits = 1 << 0; | embassy-executor/src/raw/state_critical_section.rs:12: pub(crate) const STATE_SPAWNED: StateBits = 1 << 0;
+  after  resolved embassy-executor/src/raw/state_atomics_arm.rs:14: pub(crate) const STATE_SPAWNED: u32 = 1 << 0;
+[gainedLevel2] types Self
+  site   embassy-executor/src/platform/riscv.rs:38: pub fn new() -> Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-executor/src/platform/wasm.rs:44: pub struct Executor { | embassy-executor/src/platform/avr.rs:29: pub struct Executor { | embassy-executor/src/platform/spin.rs:23: pub struct Executor { | embassy-executor/src/platform/cortex_m.rs:75: pub struct Executor { | embassy-executor/src/platform/riscv.rs:31: pub struct Executor { | embassy-executor/src/platform/std.rs:27: pub struct Executor { | embassy-executor/src/platform/aarch32.rs:55: pub struct Executor {
+  after  resolved embassy-executor/src/platform/riscv.rs:31: pub struct Executor {
+[gainedLevel2] calls tag_data
+  site   embassy-nrf/src/crypto/symmetric/hash_cracen.rs:15: const TAG_DATA: u32 = tag_data(ENGINE_HASH, 0);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/crypto/cracen/cmdma.rs:34: pub(crate) const fn tag_data(engine: u32, datatype: u32) -> u32 {
+[gainedLevel2] macros impl_ppi_channel
+  site   embassy-nrf/src/chips/nrf54lm20_app.rs:737: impl_ppi_channel!(PPI30_CH0, DPPIC30, 0 => configurable);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/ppi/mod.rs:260: macro_rules! impl_ppi_channel {
+[gainedLevel2] types Self
+  site   embassy-nrf/src/crypto/rng/cracen.rs:20: pub fn new_blocking(_peri: crate::Peri<'d, crate::peripherals::CRYPTO_RNG>) -> Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/rng/cryptocell.rs:69: pub struct Rng<'d, M: Mode> { | embassy-nrf/src/crypto/rng/cracen.rs:12: pub struct Rng<'d, M: Mode> {
+  after  resolved embassy-nrf/src/crypto/rng/cracen.rs:12: pub struct Rng<'d, M: Mode> {
+[gainedLevel2] calls self.start
+  site   embassy-stm32/src/dma/gpdma/mod.rs:1188: self.start();
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved embassy-stm32/src/dma/gpdma/mod.rs:915: fn start(&self) {
+[gainedLevel2] imports scenario::input
+  site   embassy-boot/tests/power_fail.rs:26: use scenario::{DEFAULT_LAYOUT, Step, hex, input, model, run, scenarios};
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-boot/tests/power_fail/scenario.rs:109: pub fn input(model: usize, layout: [u8; 4], steps: &[Step]) -> Vec<u8> {
+[gainedLevel2] calls self.init_timer
+  site   embassy-stm32/src/time_driver/lptim.rs:264: self.init_timer(cs);
+  before unresolved (inherent-applicability-unverified) 
+  after  resolved embassy-stm32/src/time_driver/lptim.rs:156: pub(crate) fn init_timer(&'static self, cs: critical_section::CriticalSection) {
+[gainedLevel2] calls self.info.regs
+  site   embassy-mcxa/src/lpuart/bbq.rs:1417: self.info.regs().baud().modify(|w| w.set_rdmae(false));
+  before unresolved (inherent-applicability-unverified) 
+  after  resolved embassy-mcxa/src/lpuart/mod.rs:109: fn regs(&self) -> crate::pac::lpuart::Lpuart {
+[gainedLevel2] types Self
+  site   embassy-stm32/src/rcc/f013.rs:130: pub const fn new() -> Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/rcc/g4.rs:59: pub struct Config { | embassy-stm32/src/rcc/c0.rs:44: pub struct Config { | embassy-stm32/src/rcc/u3.rs:132: pub struct Config { | embassy-stm32/src/rcc/h.rs:206: pub struct Config { | embassy-stm32/src/rcc/c5.rs:32: pub struct Config { | embassy-stm32/src/rcc/u5.rs:114: pub struct Config { | embassy-stm32/src/rcc/f247.rs:89: pub struct Config { | embassy-stm32/src/rcc/wba.rs:62: pub struct Config { | embassy-stm32/src/rcc/g0.rs:96: pub struct Config { | embassy-stm32/src/rcc/l.rs:39: pub struct Config { | embassy-stm32/src/rcc/n6.rs:126: pub struct Config { | embassy-stm32/src/rcc/f013.rs:90: pub struct Config {
+  after  resolved embassy-stm32/src/rcc/f013.rs:90: pub struct Config {
+[gainedLevel2] macros impl_spis
+  site   embassy-nrf/src/chips/nrf54l10_app.rs:732: impl_spis!(SERIAL20, SPIS20, SERIAL20);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/spis.rs:674: macro_rules! impl_spis {
+[gainedLevel2] types Instance
+  site   embassy-mspm0/src/i2c_target.rs:179: pub fn new_blocking<T: Instance>(
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved embassy-mspm0/src/i2c.rs:1012: pub trait Instance: SealedInstance + PeripheralType {
+[gainedLevel2] types AtomicWaker
+  site   embassy-sync/src/waitqueue/atomic_waker.rs:281: impl Default for AtomicWaker {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-sync/src/waitqueue/atomic_waker_turbo.rs:11: pub struct AtomicWaker { | embassy-sync/src/waitqueue/atomic_waker.rs:114: pub struct AtomicWaker {
+  after  resolved embassy-sync/src/waitqueue/atomic_waker.rs:114: pub struct AtomicWaker {
+[gainedLevel2] macros impl_twis
+  site   embassy-nrf/src/chips/nrf54l05_app.rs:695: impl_twis!(SERIAL20, TWIS20, SERIAL20);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved embassy-nrf/src/twis.rs:875: macro_rules! impl_twis {
+[gainedLevel2] types Self
+  site   embassy-stm32/src/usb/otg.rs:261: Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: embassy-stm32/src/usb/otg.rs:49: pub struct Driver<'d, T: Instance> { | embassy-stm32/src/usb/usb.rs:590: pub struct Driver<'d, T: Instance> {
+  after  resolved embassy-stm32/src/usb/otg.rs:49: pub struct Driver<'d, T: Instance> {
+[gainedLevel2] types i2c::Config
+  site   embassy-mspm0/src/i2c_target.rs:121: type Config = (i2c::Config, i2c_target::Config);
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name) 
+  after  resolved embassy-mspm0/src/i2c.rs:146: pub struct Config {
+[gainedLevel2] calls Block::new
+  site   embassy-rp/src/block.rs:182: Block::new([self.items[0], self.items[1], word])
+  before unresolved (inherent-applicability-unverified) 
+  after  resolved embassy-rp/src/block.rs:135: pub const fn new(items: [u32; N]) -> Block<N> {

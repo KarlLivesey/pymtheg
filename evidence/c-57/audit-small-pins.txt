@@ -1,0 +1,148 @@
+== serde-rs__serde
+[gainedLevel2] imports crate::internals::ungroup
+  site   serde_derive/src/bound.rs:2: use crate::internals::{attr, ungroup};
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved serde_derive/src/internals/mod.rs:23: pub fn ungroup(mut ty: &Type) -> &Type {
+[gainedLevel2] calls ungroup
+  site   serde_derive/src/bound.rs:120: if let syn::Type::Path(ty) = ungroup(&field.ty) {
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved serde_derive/src/internals/mod.rs:23: pub fn ungroup(mut ty: &Type) -> &Type {
+[gainedLevel2] calls ser::expand_derive_serialize
+  site   serde_derive/src/lib.rs:116: ser::expand_derive_serialize(&mut input)
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved serde_derive/src/ser.rs:13: pub fn expand_derive_serialize(input: &mut syn::DeriveInput) -> syn::Result<TokenStream> {
+[gainedLevel2] calls de::expand_derive_deserialize
+  site   serde_derive/src/lib.rs:124: de::expand_derive_deserialize(&mut input)
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved serde_derive/src/de.rs:25: pub fn expand_derive_deserialize(input: &mut syn::DeriveInput) -> syn::Result<TokenStream> {
+== crossbeam-rs__crossbeam
+[gainedLevel2] types FnOnce
+  site   crossbeam-epoch/src/lib.rs:113: pub(crate) fn with<R>(&self, f: impl FnOnce(*const T) -> R) -> R {
+  before unresolved (name-binding-unverified) 
+  after  library rust-std core ops::FnOnce
+[gainedLevel2] types FnOnce
+  site   crossbeam-epoch/src/lib.rs:118: pub(crate) fn with_mut<R>(&self, f: impl FnOnce(*mut T) -> R) -> R {
+  before unresolved (name-binding-unverified) 
+  after  library rust-std core ops::FnOnce
+[gainedLevel2] macros Debug
+  site   crossbeam-epoch/src/lib.rs:97: #[derive(Debug)]
+  before unresolved (name-binding-unverified) 
+  after  library rust-std core #[derive(fmt::Debug)]
+[resolutionChanged] calls SeqLock::new
+  site   crossbeam-utils/src/atomic/atomic_cell.rs:957: const L: CachePadded<SeqLock> = CachePadded::new(SeqLock::new());
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock_wide.rs:24: pub(crate) const fn new() -> Self { | crossbeam-utils/src/atomic/seq_lock.rs:18: pub(crate) const fn new() -> Self {
+  after  unresolved (inherent-applicability-unverified) 
+[gainedLevel2] types SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock.rs:17: impl SeqLock {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock {
+[gainedLevel2] types Self
+  site   crossbeam-utils/src/atomic/seq_lock.rs:18: pub(crate) const fn new() -> Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock {
+[gainedLevel2] types Self
+  site   crossbeam-utils/src/atomic/seq_lock.rs:19: Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock.rs:45: pub(crate) fn write(&'static self) -> SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock.rs:53: return SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] types SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock.rs:67: lock: &'static SeqLock,
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock.rs:73: impl SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock.rs:85: impl Drop for SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] calls self.state.wrapping_add
+  site   crossbeam-utils/src/atomic/seq_lock.rs:91: .store(self.state.wrapping_add(2), Ordering::Release);
+  before unresolved (receiver-type-unverified) 
+  after  library rust-std core usize::wrapping_add
+[gainedLevel2] imports super::SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock.rs:97: use super::SeqLock;
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock {
+[gainedLevel2] types SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock.rs:101: static LK: SeqLock = SeqLock::new();
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock {
+[gainedLevel2] calls SeqLock::new
+  site   crossbeam-utils/src/atomic/seq_lock.rs:101: static LK: SeqLock = SeqLock::new();
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock_wide.rs:24: pub(crate) const fn new() -> Self { | crossbeam-utils/src/atomic/seq_lock.rs:18: pub(crate) const fn new() -> Self {
+  after  resolved crossbeam-utils/src/atomic/seq_lock.rs:18: pub(crate) const fn new() -> Self {
+[gainedLevel2] types SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:23: impl SeqLock {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+[gainedLevel2] types Self
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:24: pub(crate) const fn new() -> Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+[gainedLevel2] types Self
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:25: Self {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:81: pub(crate) fn write(&'static self) -> SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:91: return SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] types SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:105: lock: &'static SeqLock,
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:111: impl SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] types SeqLockWriteGuard
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:120: impl Drop for SeqLockWriteGuard {
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:65: pub(crate) struct SeqLockWriteGuard { | crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:103: pub(crate) struct SeqLockWriteGuard {
+[gainedLevel2] calls self.state_lo.wrapping_add
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:123: let state_lo = self.state_lo.wrapping_add(2);
+  before unresolved (receiver-type-unverified) 
+  after  library rust-std core usize::wrapping_add
+[gainedLevel2] imports super::SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:144: use super::SeqLock;
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+[gainedLevel2] types SeqLock
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:148: static LK: SeqLock = SeqLock::new();
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock.rs:9: pub(crate) struct SeqLock { | crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:12: pub(crate) struct SeqLock {
+[gainedLevel2] calls SeqLock::new
+  site   crossbeam-utils/src/atomic/seq_lock_wide.rs:148: static LK: SeqLock = SeqLock::new();
+  before ambiguous (multiple-checkout-candidates)  candidates: crossbeam-utils/src/atomic/seq_lock_wide.rs:24: pub(crate) const fn new() -> Self { | crossbeam-utils/src/atomic/seq_lock.rs:18: pub(crate) const fn new() -> Self {
+  after  resolved crossbeam-utils/src/atomic/seq_lock_wide.rs:24: pub(crate) const fn new() -> Self {
+== helix-editor__helix
+[resolutionChanged] calls chown
+  site   helix-stdx/src/faccess.rs:78: if from_gid != to_gid && chown(to, None, Some(from_gid)).is_err() {
+  before unresolved (opaque-item-may-shadow-name) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: helix-stdx/src/faccess.rs:63: fn chown(p: &Path, uid: Option<u32>, gid: Option<u32>) -> io::Result<()> { | helix-stdx/src/faccess.rs:385: fn chown(p: &Path, sd: SecurityDescriptor) -> io::Result<()> {
+[resolutionChanged] calls chown
+  site   helix-stdx/src/faccess.rs:436: chown(to, sd)?;
+  before unresolved (opaque-item-may-shadow-name) 
+  after  ambiguous (multiple-checkout-candidates)  candidates: helix-stdx/src/faccess.rs:63: fn chown(p: &Path, uid: Option<u32>, gid: Option<u32>) -> io::Result<()> { | helix-stdx/src/faccess.rs:385: fn chown(p: &Path, sd: SecurityDescriptor) -> io::Result<()> {
+== DioxusLabs__dioxus
+[gainedLevel2] calls crate::utils::format_type_string
+  site   packages/vdom-macro/src/component.rs:316: let arg_type = crate::utils::format_type_string(arg_type);
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved packages/vdom-macro/src/utils.rs:25: pub fn format_type_string(ty: &Type) -> String {
+[gainedLevel2] types crate::utils::DeprecatedAttribute
+  site   packages/vdom-macro/src/component.rs:403: deprecation: Option<crate::utils::DeprecatedAttribute>,
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved packages/vdom-macro/src/utils.rs:39: pub struct DeprecatedAttribute {

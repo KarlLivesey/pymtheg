@@ -1079,13 +1079,21 @@ async function createHelper(): Promise<Helper> {
         paths: string[];
         pathExplicit: boolean;
         pathOpaque: boolean;
+        pathAlternatives?: { path: string; conditions: string[] }[];
       } {
         const paths: string[] = [];
+        // C-57: each `cfg_attr(…, path = …)` alternative keeps the predicate
+        // that selects it; the resolver makes the file conditional on it.
+        const alternatives: { path: string; conditions: string[] }[] = [];
         let path = "",
           pathExplicit = false,
           pathOpaque = false,
           firstCertainPath = false;
-        const read = (m: Meta, conditional: boolean): void => {
+        const read = (
+          m: Meta,
+          conditional: boolean,
+          guards: readonly string[],
+        ): void => {
           if (m.name !== "path" || firstCertainPath) return;
           if (!conditional) firstCertainPath = true;
           let value: string | undefined;
@@ -1103,19 +1111,33 @@ async function createHelper(): Promise<Helper> {
             return;
           }
           paths.push(value);
+          if (conditional)
+            alternatives.push({ path: value, conditions: [...guards] });
           if (!conditional) {
             if (paths.length === 1 && !pathOpaque) {
               path = value;
               pathExplicit = true;
-            } else pathOpaque = true;
+            } else if (alternatives.length && !pathOpaque)
+              // C-57 (Sol review of eb77db7b, item 2): an unconditional
+              // `#[path]` after conditional ones is the fallback: the module
+              // where no earlier one applies (the first active one wins).
+              alternatives.push({ path: value, conditions: [] });
+            else pathOpaque = true;
           }
         };
         for (const app of effectiveAttributes(n))
           read(
             app.meta,
             app.guards.some((c) => !implies(explicitConditionsOn(n), c)),
+            app.guards,
           );
-        return { path, paths: [...new Set(paths)], pathExplicit, pathOpaque };
+        return {
+          path,
+          paths: [...new Set(paths)],
+          pathExplicit,
+          pathOpaque,
+          ...(alternatives.length ? { pathAlternatives: alternatives } : {}),
+        };
       }
       const argumentSyntaxCache = new Map<number, string>();
       function argumentSyntax(type: Node | null): string {

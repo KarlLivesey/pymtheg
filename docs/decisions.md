@@ -3059,7 +3059,27 @@ follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
 through the glob. A module chosen only by `cfg_attr(…, path = …)`, with no
 plain module file in the checkout, is exactly its captured alternatives: a
-build enabling none of them does not compile (E0583).
+build enabling none of them does not compile (E0583). The first active
+`path` attribute is the module, as in Rust (C-57): each alternative is the
+module only where its own predicate holds and no earlier one's does, an
+unconditional `#[path]` after them is the fallback, and the plain file is
+the module only where none applies. A conditional path naming the plain
+file keeps both placements and both module directories, and a route no
+build takes (judged with the declaration's own `#[cfg]`) is no placement.
+An item a lookup finds in an alternative, or in a file under one, counts
+only where that file's placement (its own and its ancestors' routes) can
+hold. No offset in one alternative is compared with
+another's, a failed alternative is cited only where its predicate can
+hold, and a site is looked up only in the places of its file where its own
+conditions can hold (a file both alternatives declare, or inline modules of
+one name under opposite cfgs). A guessed module placement (an unverified
+`#[path]` directory) makes an item possibly absent only for lookups from a
+crate that has that placement, or from a crate with no placement of the
+file. Predicates are compared syntactically: Cargo's feature graph and
+build-script cfgs are not read, so a selection that holds only through them
+is never one definite target. On embassy this removed 42 false definite
+links main gave (names bound to another alternative's item) and one true
+one (`fsel_from_freq`, selected through the build-script cfg `otg`).
 With no lockfile, a dependency declared by registry version requirement
 alone resolves from the default registry, together with the facade's own
 registry dependencies, unless the root manifest patches or replaces the
@@ -3087,8 +3107,12 @@ external effect assumption. [C-18](changes/C-18.md)
 ### C-34 Fixed impl items in Rust macro transcribers
 
 A resolved `macro_rules!` definition can bound its lexical output to no
-names when every arm consists of fixed `impl` items and the invocation
-passes only identifiers and commas. The written impl bodies delimit the
+names when it is the only definition that can reach the invocation (C-57: a
+macro two `cfg_attr(path)` alternatives define is one definite target only
+where the invocation's own conditions exclude the other alternative;
+elsewhere it is never one definite target, so neither bounds the output)
+and every arm consists of fixed `impl` items and the invocation passes only
+identifiers and commas. The written impl bodies delimit the
 associated items. Repetitions cannot supply an item boundary or join tokens
 with a separator other than a comma. Inside a body, `inline`, `allow` and
 `cfg` preserve or remove the annotated item. Other attributes and nested
