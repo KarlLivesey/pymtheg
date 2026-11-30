@@ -9,6 +9,7 @@ import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { SqliteGraphStore } from "../dist/graph/store.js";
+import { prepareRun } from "../dist/graph/languages/rust/toolchain.js";
 import {
   joinScip,
   selectedDocument,
@@ -87,6 +88,48 @@ test("selected SCIP roots need unique documents and Cargo owners", () => {
   assert.equal(joined.libraryAnswers.size, 0);
 });
 
+test("selected manifests reject includes throughout Cargo's direct config search", async (t) => {
+  const work = await mkdtemp(join(tmpdir(), "pym-rust-config-"));
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const root = join(work, "checkout");
+  const cargoHome = join(work, "cargo-home");
+  const workDir = join(work, "cache", "rust");
+  mkdirSync(workDir, { recursive: true });
+  const prepare = (manifest) =>
+    prepareRun(root, { cargoHome }, [], workDir, manifest);
+  const manifest = "packages/app/Cargo.toml";
+  const target = join(work, "target.toml");
+  writeFileSync(target, "[build]\n");
+  const include = JSON.stringify(target);
+  for (const [path, text] of [
+    [
+      join(root, "packages/app/.cargo/config.toml"),
+      String.raw`"\u0069nclude" = [${include}]`,
+    ],
+    [join(root, "packages/.cargo/config"), `'include' = [${include}]`],
+    [join(root, ".cargo/config.toml"), `include = [${include}]`],
+    [join(work, "cache/.cargo/config.toml"), `include = [${include}]`],
+    [join(cargoHome, "config"), `include = [${include}]`],
+  ]) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+    assert.match(
+      prepare(manifest).unavailable,
+      /Cargo config includes are unsupported/,
+    );
+    assert.equal(prepare().unavailable, undefined);
+    await rm(path);
+  }
+  const checked = join(cargoHome, "config.toml");
+  writeFileSync(checked, '[env]\ninclude = "ordinary environment value"\n');
+  assert.equal(prepare(manifest).manifest, manifest);
+  writeFileSync(checked, "timestamp = 1979-05-27T07:32:00Z\n");
+  assert.match(prepare(manifest).unavailable, /supported TOML/);
+  await rm(checked);
+  symlinkSync(target, checked);
+  assert.match(prepare(manifest).unavailable, /regular Cargo config files/);
+});
+
 const haveTools = ["rust-analyzer", "cargo"].every((tool) =>
   (process.env.PATH ?? "")
     .split(delimiter)
@@ -99,6 +142,14 @@ test(
   async (t) => {
     const work = await mkdtemp(join(tmpdir(), "pym-nested-rust-"));
     t.after(() => rm(work, { recursive: true, force: true }));
+    const savedCargoHome = process.env.CARGO_HOME;
+    const cargoHome = join(work, "cargo-home");
+    mkdirSync(cargoHome);
+    process.env.CARGO_HOME = cargoHome;
+    t.after(() => {
+      if (savedCargoHome === undefined) delete process.env.CARGO_HOME;
+      else process.env.CARGO_HOME = savedCargoHome;
+    });
     const root = join(work, "checkout");
     const manifest = "app/Cargo.toml";
     const source = "app/src/main.rs";
@@ -202,6 +253,32 @@ test(
     assert.equal(launches, 0);
     assert.deepEqual(rows(), bare);
     assert.equal((await index()).toolchain.rust.cached, false);
+    assert.deepEqual(rows(), decided);
+
+    const config = join(cargoHome, "config.toml");
+    const included = join(work, "target.toml");
+    writeFileSync(included, "[build]\n");
+    writeFileSync(config, `include = [${JSON.stringify(included)}]\n`);
+    launches = 0;
+    // An external-only change bypasses the captured file inventory. The
+    // read-only preflight must publish source-only rows before any refresh.
+    assert.equal((await file()).toolchain.rust.state, "stale");
+    assert.equal(launches, 0);
+    assert.deepEqual(rows(), bare);
+    const assertRefused = (answer) => {
+      assert.equal(answer.toolchain.rust.state, "unavailable");
+      assert.match(
+        answer.toolchain.rust.reason,
+        /Cargo config includes are unsupported/,
+      );
+      assert.equal(launches, 0);
+      assert.deepEqual(rows(), bare);
+    };
+    assertRefused(await index());
+    writeFileSync(included, '[build]\ntarget = "wasm32-unknown-unknown"\n');
+    assertRefused(await file());
+    await rm(config);
+    assert.equal((await index()).toolchain.rust.cached, true);
     assert.deepEqual(rows(), decided);
 
     select(manifest, false);

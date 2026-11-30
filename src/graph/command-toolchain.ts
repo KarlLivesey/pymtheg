@@ -6,6 +6,7 @@ import type { Json } from "./types.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import { installation, runHelper } from "./languages/go/toolchain.js";
 import {
+  cargoHomeFor as rustCargoHome,
   installation as rustInstallation,
   manifestPlan as rustManifestPlan,
   prepareRun as rustPrepareRun,
@@ -312,6 +313,17 @@ export async function rustToolchainKey(
     const plan = rustManifestPlan(real, contexts, rustManifest);
     if ("unavailable" in plan) return `unavailable:${plan.unavailable}`;
     const dir = join(workDir, "rust");
+    const selected = plan.manifest
+      ? rustPrepareRun(
+          real,
+          { cargoHome: rustCargoHome(process.env) },
+          contexts,
+          dir,
+          plan.manifest,
+        )
+      : undefined;
+    if (selected && "unavailable" in selected)
+      return `unavailable:${selected.unavailable}`;
     const install = await rustInstallation(
       setting,
       process.env,
@@ -328,13 +340,7 @@ export async function rustToolchainKey(
       sources.push({ path: file.path, hash: file.hash });
     }
     // The run's own cheap checks (a rust-project.json, the build target).
-    const prepared = rustPrepareRun(
-      real,
-      install,
-      contexts,
-      dir,
-      plan.manifest,
-    );
+    const prepared = selected ?? rustPrepareRun(real, install, contexts, dir);
     if ("unavailable" in prepared) return `unavailable:${prepared.unavailable}`;
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.

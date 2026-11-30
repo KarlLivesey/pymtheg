@@ -5,7 +5,7 @@
  * and returns each link's checkout answer, with a report note saying what
  * happened. Source-only links stand wherever there is no answer.
  */
-import { realpath } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import type {
   ContextFile,
@@ -16,6 +16,7 @@ import type {
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import {
+  cargoHomeFor,
   installation,
   manifestPlan,
   prepareRun,
@@ -133,6 +134,18 @@ async function route(
   const workDir = resolve(request.workDir, "rust");
   // Folders of runs that are no longer live (killed, or not cleaned up).
   await sweepStaleRuns(workDir);
+  if (plan.manifest && !previous) await mkdir(workDir, { recursive: true });
+  const selected = plan.manifest
+    ? prepareRun(
+        root,
+        { cargoHome: cargoHomeFor(request.environment) },
+        contexts,
+        workDir,
+        plan.manifest,
+      )
+    : undefined;
+  if (selected && "unavailable" in selected)
+    return unavailable(selected.unavailable);
   const install = await installation(
     request.setting,
     request.environment,
@@ -143,7 +156,7 @@ async function route(
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
   // The cheap checks, as the warm query's key makes them.
-  const prepared = prepareRun(root, install, contexts, workDir, plan.manifest);
+  const prepared = selected ?? prepareRun(root, install, contexts, workDir);
   if ("unavailable" in prepared) return unavailable(prepared.unavailable);
   const base = await routeKey(
     root,
@@ -194,10 +207,10 @@ async function route(
   ];
   // Files where a proc macro failed to expand give no answers.
   const withheld = run.withheld;
-  const selected = run.facts.selected;
+  const binary = run.facts.selected;
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
-    (selected ? `, manifest ${plan.manifest}, bin ${selected.name}` : "");
+    (binary ? `, manifest ${plan.manifest}, bin ${binary.name}` : "");
   const joined = joinScip(
     documents,
     rust
