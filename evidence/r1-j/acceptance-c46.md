@@ -10,3 +10,6 @@ The harness recorded 466 passes, 23 expected failures and 11 observations.
 The tarball contained 947 files and was 2.30 MiB packed. This run exercised
 the default source-only graph for Go, Rust and TypeScript and the trusted
 Go fixture's optional toolchain route.
+
+The backend integration suite also passed on the same source revision
+with 97 tests and zero failures or skips.
