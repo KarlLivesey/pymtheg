@@ -61,3 +61,7 @@ passed in `graph-index-memory.test.mjs` and the
 The live-object result isolates the base host path. It supplies no
 measurement of the qualified library-target path or of peak memory on
 the unfinished corpus repository.
+
+After C-41 merged, the integration at `f5a277da` passed the core build,
+repository formatting and all 100 memory, build-output and installed
+TypeScript tests, with zero failures or skips.
