@@ -473,7 +473,26 @@ makes that whole manifest unknown). Private items are ordinary symbols.
 - **cfg-chosen module files:** a `mod` declared only with
   `cfg_attr(…, path = …)` alternatives, with no plain module file in the
   checkout, is exactly those alternatives (a build enabling none of them does
-  not compile, E0583). A glob imports only what its own module can see, so a
+  not compile, E0583). The first active `path` attribute is the module, as
+  in Rust: each alternative is the module only where its own predicate holds
+  and no earlier one's does; an unconditional `#[path]` after them is the
+  fallback; and the plain file is the module only where none applies. A
+  conditional path naming the plain file keeps both placements
+  ([C-57](changes/C-57.md)), and a route no build takes (judged with the
+  declaration's own `#[cfg]`) is no placement. An item a lookup finds in an
+  alternative, or in a file under one, counts only where that file's
+  placement (its own and its ancestors' routes) can hold. A site is
+  looked up only in the places of its file where its own conditions can
+  hold. A name or macro two mutually exclusive alternatives define is one
+  definite target only at a site whose own conditions exclude every other
+  alternative, and otherwise never one definite target. No offset in one
+  alternative decides against another, and a failed alternative is cited
+  only where its predicate can hold where the access is. A file another
+  crate reaches only by a guessed placement stays certain in the crate that
+  places it. Cargo's feature graph and build-script cfgs are not read: a
+  site whose predicate selects an alternative only through them gets a
+  candidate set or stays unresolved, never that alternative as one definite
+  target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
   glob ([C-24](changes/C-24.md)).
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
