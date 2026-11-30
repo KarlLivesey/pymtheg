@@ -619,9 +619,62 @@ test("local trusted with a committed toolchain.go false keeps Go off; a committe
       await writeSettings(project, graph);
       const response = await executeGraph({ command: "index", root: project });
       assert.equal(response.trust, trust);
-      // Go is off either way (C-43: with "off" the Rust route stays on, with no Rust files).
-      assert.equal(response.toolchain?.go, undefined);
+      assert.equal(response.toolchain, undefined);
       assert.equal(decided(project), 0);
+      for (const command of ["status", "search", "index"]) {
+        const answer = await executeGraph({
+          command,
+          root: project,
+          ...(command === "search" ? { args: ["main"] } : {}),
+        });
+        assert.equal(answer.trust, trust);
+        assert.equal(answer.toolchain, undefined);
+        assert.equal(answer.sync.complete, true);
+      }
+    }
+  });
+});
+
+test("trusted graph commands activate only languages in the captured source inventory", async () => {
+  await scratch(async (root) => {
+    for (const languages of [[], ["rust"], ["go"], ["go", "rust"]]) {
+      const project = join(root, languages.join("-") || "empty");
+      mkdirSync(project);
+      for (const language of languages)
+        await writeFile(
+          join(project, language === "rust" ? "lib.rs" : "main.go"),
+          language === "rust"
+            ? "pub fn run() {}"
+            : "package main\nfunc main() {}",
+        );
+      // Context files alone do not activate either route. Missing root
+      // manifests keep these route-selection checks independent of tools.
+      await writeFile(join(project, "Cargo.lock"), "version = 4\n");
+      await writeFile(join(project, "go.sum"), "");
+      await initializeWorkspace(project, undefined, trusted);
+      for (const command of ["index", "status", "search"]) {
+        const answer = await executeGraph({
+          command,
+          root: project,
+          ...(command === "search" ? { args: ["run"] } : {}),
+        });
+        assert.equal(answer.trust, "trusted");
+        assert.equal(answer.sync.complete, true);
+        if (!languages.length) assert.equal(answer.toolchain, undefined);
+        else {
+          assert.deepEqual(
+            answer.toolchain.setting,
+            Object.fromEntries(languages.map((language) => [language, true])),
+          );
+          for (const language of languages) {
+            assert.equal(answer.toolchain[language].state, "unavailable");
+            assert.match(
+              answer.toolchain[language].reason,
+              /no (Cargo.toml|go.mod)/,
+            );
+          }
+        }
+      }
     }
   });
 });

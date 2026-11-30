@@ -2461,7 +2461,11 @@ and checkout paths are often predictable). Nothing
 committed can grant trust: a committed `graph.trust: "trusted"` is at most
 init's preselected answer, while a committed `"source-only"` binds on every
 machine. The committed per-language settings of D17 may only turn a route off;
-a committed tool path is never run, and tool paths are local only. A checkout
+a committed tool path is never run, and tool paths are local only. Graph commands
+activate these permitted routes only for languages present in the first captured
+source inventory, before tool checks and fingerprinting. Absent languages are
+omitted from the toolchain report, without changing the trust answer or the
+source-first protection against old Rust facts after source removal. A checkout
 with no answer runs nothing and reports `unanswered` with how to answer. The
 answer is shown in graph answers; `pymtheg trust` lists answers and
 `pymtheg trust --revoke` removes one. **Why:** running a toolchain on a project

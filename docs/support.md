@@ -1248,7 +1248,8 @@ trust answer file, (`go list` and a `go/types` helper) in a
 closed environment with network, cgo and telemetry off, and merges its facts:
 it can upgrade unresolved or candidate links to definite, confirm source-only
 links or verify candidate sets; such links carry `decidedBy: "toolchain"`.
-Every answer reports `toolchain.go.state` (`used` with counts, `unavailable` with
+Every answer with an active Go route reports `toolchain.go.state` (`used`
+with counts, `unavailable` with
 the reason, such as no `go.mod` at the project root, `go.work`, no `go`, or Go
 older than 1.22; `not-indexed`). Turning it on or off makes the next query sync.
 An unreadable `.pymtheg/settings.json` keeps every route off with a
@@ -1367,7 +1368,7 @@ and keep the open-link facts in the saved route-off data. Fields, crate
 roots and impls with unproved self types take no library answer. The
 impl limit includes blanket impls and bare trait-impl owners, whose SCIP
 descriptors cannot distinguish a concrete type from a type parameter.
-Every answer reports
+Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
 withheld by gate, library answers), `partial` with the causes (offline
 `cargo metadata` failed, so rust-analyzer fell back to the workspace alone;
@@ -1393,7 +1394,12 @@ repository is trusted and records the answer for this checkout on this
 machine in the user's own configuration (`$PYMTHEG_CONFIG_HOME` or the
 platform's config folder, `trust.json`, user-only), never under a checkout;
 `pymtheg trust` lists and `--revoke` removes answers. A trusted checkout runs
-the Go and Rust routes above with their default policies. A source-only checkout, or one
+the Go and Rust routes above with their default policies when the captured
+source inventory contains that language. A language with no captured source
+has no active route and is omitted from `toolchain`, including its `setting`;
+when neither route is active, `toolchain` is omitted. Trust is still reported.
+Removing Rust source still withholds old toolchain facts until sync removes
+them. A source-only checkout, or one
 with no answer on this machine (`unanswered`: a clone, a copy, a moved
 checkout), runs nothing. Nothing committed can grant trust: a committed
 `graph.trust: "source-only"` binds on every machine, a committed
