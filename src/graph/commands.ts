@@ -30,6 +30,7 @@ import {
 import { queryGraph, type QueryCommand } from "./command-queries.js";
 import {
   goToolchainKey,
+  rustToolchainKey,
   toolchainState,
   type ToolchainState,
 } from "./command-toolchain.js";
@@ -406,24 +407,46 @@ export async function executeGraph(
     // files the index does not capture) are outside the inventory: a query
     // that would otherwise be answered unchanged recomputes the Go route's
     // key (its fingerprint pass) and syncs unless it equals the recorded one.
-    const recordedKey = (previousState as { toolchain?: ToolchainState } | null)
-      ?.toolchain?.go.key;
+    const recorded = (previousState as { toolchain?: ToolchainState } | null)
+      ?.toolchain;
+    // Each enabled route's key, computed as its analysis would (C-43: Rust
+    // without running rust-analyzer), against the recorded one.
+    const routeCurrent = async (id: "go" | "rust"): Promise<boolean> => {
+      const setting = toolchains[id];
+      if (setting === undefined) return true;
+      const key = recorded?.[id]?.key;
+      if (key === undefined) return false;
+      // A key that runs the toolchain goes through toolchainCall, as every
+      // other toolchain call does.
+      return (
+        (await toolchainCall(() =>
+          id === "go"
+            ? goToolchainKey(
+                root,
+                setting,
+                inventory,
+                toolchainDirectory,
+                signal,
+              )
+            : rustToolchainKey(
+                root,
+                setting,
+                inventory,
+                registry.modules.find((m) => m.id === "rust")?.contextFiles ??
+                  [],
+                toolchainDirectory,
+                signal,
+              ),
+        )) === key
+      );
+    };
     const toolchainCurrent =
       wouldIndex ||
       !toolchainOn ||
       request.command === "status" ||
       request.noSync
         ? true
-        : recordedKey !== undefined &&
-          (await toolchainCall(() =>
-            goToolchainKey(
-              root,
-              toolchains.go!,
-              inventory,
-              toolchainDirectory,
-              signal,
-            ),
-          )) === recordedKey;
+        : (await routeCurrent("go")) && (await routeCurrent("rust"));
     const shouldIndex = wouldIndex || !toolchainCurrent;
     let report: IndexReport | null = null;
     let durationMs: number | null = null;
@@ -629,7 +652,13 @@ export async function executeGraph(
               ...metadata,
               fingerprint: currentFingerprint(),
               ...(toolchainOn
-                ? { toolchain: toolchainState(toolchains, indexed.toolchains) }
+                ? {
+                    toolchain: toolchainState(
+                      toolchains,
+                      indexed.toolchains,
+                      currentStore.toolchainLinkCounts("rust"),
+                    ),
+                  }
                 : {}),
             },
             dataVersion,
@@ -780,7 +809,11 @@ export async function executeGraph(
       }
       if (toolchainOn)
         response.toolchain = report
-          ? toolchainState(toolchains, report.toolchains)
+          ? toolchainState(
+              toolchains,
+              report.toolchains,
+              store?.toolchainLinkCounts("rust"),
+            )
           : ((finalState as { toolchain?: ToolchainState } | null)
               ?.toolchain ?? {
               setting: toolchains,
