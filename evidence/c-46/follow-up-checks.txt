@@ -36,3 +36,14 @@ the wrong source on the integrated 2a2cc0fa build. They now select the
 returned config's source.
 The 2a2cc0fa code also passed the 300 tests in build-output, entry-convention,
 installed and resolution.
+
+Returned config array follow-up
+
+Source commit: eb3d7fa23596e3a2c2492c9c714cd8af7e19207a
+Main: 86ca1f2b8ef7b1ff33b7d16ba8e6222e2ccca9a6
+Tested merge tree: b1154cd242a83e7127d461d4abc1fa53e6bb3575
+
+Core build and changed-file formatting passed. All 60 build-output and
+entry-convention tests passed. The new Rollup array, tsup array and opaque
+array cases all took the wrong twin at 017c0970. The Rollup and tsup
+cases now use the returned entry and the opaque case withholds the route.
