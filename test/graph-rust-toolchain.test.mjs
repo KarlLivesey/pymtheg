@@ -7,6 +7,7 @@ import "./isolated-config.mjs";
 // signal or a controlled clock after a readiness handshake.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -4213,8 +4214,15 @@ async function productRoute(project, home) {
     '{"version":1,"scenarios":{},"graph":{"toolchain":{"go":false}}}',
   );
   const saved = process.env.CARGO_HOME;
+  const spawning = channel("child_process");
+  let launches = 0;
+  const onSpawn = () => {
+    launches++;
+  };
   const run = async (command) => {
+    launches = 0;
     if (home) process.env.CARGO_HOME = home;
+    spawning.subscribe(onSpawn);
     try {
       return await executeGraph({
         command,
@@ -4222,6 +4230,7 @@ async function productRoute(project, home) {
         ...(command === "file" ? { args: ["src/lib.rs"] } : {}),
       });
     } finally {
+      spawning.unsubscribe(onSpawn);
       if (home) {
         if (saved === undefined) delete process.env.CARGO_HOME;
         else process.env.CARGO_HOME = saved;
@@ -4238,7 +4247,31 @@ async function productRoute(project, home) {
       store.close();
     }
   };
-  return { run, target };
+  const assertSourceOnly = async (response) => {
+    assert.equal(response.sync.complete, true);
+    assert.equal(response.toolchain.rust.state, "stale");
+    assert.deepEqual(response.staleFiles, []);
+    assert.equal(launches, 0, "source-first sync starts no child process");
+    const current = new SqliteGraphStore(
+      storagePath(project, "graph"),
+      undefined,
+      { readOnly: true },
+    );
+    const source = new SqliteGraphStore(
+      join(dirname(project), "source-only.sqlite"),
+      current.projectId,
+    );
+    try {
+      await indexProject(project, new LanguageRegistry([rust]), source, {
+        excludeDirectories: [".pymtheg"],
+      });
+      assert.deepEqual(current.moduleLinks("rust"), source.moduleLinks("rust"));
+    } finally {
+      source.close();
+      current.close();
+    }
+  };
+  return { run, target, assertSourceOnly, launches: () => launches };
 }
 
 for (const [name, setup] of [
@@ -4302,7 +4335,7 @@ for (const [name, setup] of [
   ],
 ]) {
   test(
-    `real rust-analyzer, Sol review item 3: an edit to the source ${name} selects re-runs the route and re-answers`,
+    `real rust-analyzer, Sol review item 3: an edit to the source ${name} selects syncs source-first and then re-answers`,
     needsAnalyzer,
     async () => {
       await scratch(async (root) => {
@@ -4326,6 +4359,10 @@ for (const [name, setup] of [
           route.target("common::wrap(1u8).go") ?? "",
           /Go for common::A/,
         );
+        assert.ok(
+          route.launches() > 0,
+          "the cold index launches the toolchain",
+        );
         writeFileSync(edited, solShapes("B"));
         const second = await route.run("file");
         assert.equal(
@@ -4333,7 +4370,10 @@ for (const [name, setup] of [
           "updated",
           "the key follows the resolved source",
         );
-        assert.equal(second.toolchain.rust.state, "used");
+        await route.assertSourceOnly(second);
+        assert.equal(route.target("common::wrap(1u8).go"), null);
+        const refreshed = await route.run("index");
+        assert.equal(refreshed.toolchain.rust.state, "used");
         assert.match(
           route.target("common::wrap(1u8).go") ?? "",
           /Go for common::B/,
@@ -4344,7 +4384,7 @@ for (const [name, setup] of [
 }
 
 test(
-  "real rust-analyzer, Sol review item 3: an edit to a build script's declared rerun-if-changed input re-runs the route and re-answers",
+  "real rust-analyzer, Sol review item 3: an edit to a build script's declared rerun-if-changed input syncs source-first and then re-answers",
   needsAnalyzer,
   async () => {
     await scratch(async (root) => {
@@ -4370,6 +4410,7 @@ test(
         JSON.stringify(first.toolchain.rust),
       );
       assert.equal(route.target("make().go"), "impl A::go");
+      assert.ok(route.launches() > 0, "the cold index launches the toolchain");
       writeFileSync(input, "B");
       const second = await route.run("file");
       assert.equal(
@@ -4377,6 +4418,10 @@ test(
         "updated",
         "the key follows the declared input",
       );
+      await route.assertSourceOnly(second);
+      assert.equal(route.target("make().go"), null);
+      const refreshed = await route.run("index");
+      assert.equal(refreshed.toolchain.rust.state, "used");
       assert.equal(route.target("make().go"), "impl B::go");
     });
   },
