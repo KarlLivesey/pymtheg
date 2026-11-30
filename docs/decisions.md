@@ -3727,7 +3727,8 @@ and an array changed in another file. A binding, element or member that
 may be written where the walk cannot account for it gives no definite
 target from the walk. Iterator callbacks can write through an original
 array they receive. A method that can be read or passed on can write
-through a different receiver. Without
+through a different receiver. A whole module value can expose its
+exports, and assigning a callable member can expose its receiver. Without
 `strictNullChecks`, `??` and `||` take both sides; logical assignments
 are followed as their plain forms, and any other operator only to a
 primitive. A defaulted parameter is followed only when every reference to

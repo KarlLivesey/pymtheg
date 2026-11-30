@@ -250,12 +250,17 @@ export function receiverArms(
           { file: ts.SourceFile; item: ts.ExportDeclaration }[]
         >;
         commonJs: ts.SourceFile[];
+        wholeImports: Set<ts.SourceFile>;
       }
     | undefined;
   const referenceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
   /** Known references of a class's instances (see instanceReferences). */
   const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
   const fixedReceiverCache = new WeakMap<ts.Node, boolean>();
+  const namespaceCache = new WeakMap<
+    ts.NamespaceImport,
+    Map<string, ts.Expression[]> | null
+  >();
   const mutationCache = new WeakMap<
     ts.Node,
     { values: ts.Expression[]; reordered: boolean } | null
@@ -927,9 +932,10 @@ export function receiverArms(
       // A method's lexical owner identifies its receiver only while the
       // method is called through that owner. A borrowed method can write
       // even to an otherwise contained object.
-      if (receiver.kind === ts.SyntaxKind.ThisKeyword) {
-        const owner = thisOwner(receiver);
-        if (!owner || !hasFixedReceiver(receiver, owner)) return true;
+      const origin = skipParentheses(receiver);
+      if (origin.kind === ts.SyntaxKind.ThisKeyword) {
+        const owner = thisOwner(origin);
+        if (!owner || !hasFixedReceiver(origin, owner)) return true;
         if (ts.isObjectLiteralExpression(owner)) return owner === ownObject;
         if (ts.isClassLike(owner))
           return (
@@ -940,7 +946,7 @@ export function receiverArms(
       // An object whose every reference is known (it never escapes) is
       // written only through those references.
       const refs = ownObject && references(ownObject);
-      if (refs) return refs.has(skipParentheses(receiver));
+      if (refs) return refs.has(origin);
       // An instance field of a class whose instances never escape: written
       // only through those instances' references.
       if (
@@ -951,7 +957,7 @@ export function receiverArms(
           ?.some((item) => item.kind === ts.SyntaxKind.StaticKeyword)
       ) {
         const instances = instanceReferences(declaration.parent);
-        if (instances) return instances.has(skipParentheses(receiver));
+        if (instances) return instances.has(origin);
       }
       // A name bound to fresh objects (`const state = { … }`, `new C()`,
       // `const test = mk()` where `mk` returns one) holds those only.
@@ -1213,9 +1219,51 @@ export function receiverArms(
       };
       visit(node);
     }
-    if (!found || ![...found].every(memberUse)) return undefined;
+    if (
+      !found ||
+      ![...found].every(
+        (ref) => memberUse(ref) && !assignedMethodMayExposeReceiver(ref),
+      )
+    )
+      return undefined;
     referenceCache.set(node, found);
     return found;
+  }
+
+  /** A function installed on an object can expose its dynamic receiver. */
+  function assignedMethodMayExposeReceiver(ref: ts.Node): boolean {
+    const use = outerOf(ref);
+    const access = use.parent;
+    if (
+      !(
+        ts.isPropertyAccessExpression(access) ||
+        ts.isElementAccessExpression(access)
+      ) ||
+      access.expression !== use
+    )
+      return false;
+    const target = outerOf(access);
+    const assignment = target.parent;
+    if (
+      !ts.isBinaryExpression(assignment) ||
+      assignment.left !== target ||
+      ![
+        ts.SyntaxKind.EqualsToken,
+        ts.SyntaxKind.QuestionQuestionEqualsToken,
+        ts.SyntaxKind.BarBarEqualsToken,
+        ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+      ].includes(assignment.operatorToken.kind)
+    )
+      return false;
+    const value = skipParentheses(assignment.right);
+    if (ts.isArrowFunction(value)) return false;
+    const type = checker.getTypeAtLocation(value);
+    return (
+      open(type) ||
+      (type.isUnion() ? type.types : [type]).some(
+        (part) => part.getCallSignatures().length > 0,
+      )
+    );
   }
 
   function computeReferences(
@@ -1286,6 +1334,59 @@ export function receiverArms(
         return undefined;
     }
     return found;
+  }
+
+  /** A known namespace may supply named member references, or escape whole. */
+  function namespaceReferences(binding: ts.NamespaceImport) {
+    const cached = namespaceCache.get(binding);
+    if (cached !== undefined) return cached ?? undefined;
+    const symbol = checker.getSymbolAtLocation(binding.name);
+    if (!symbol) return undefined;
+    const members = new Map<string, ts.Expression[]>();
+    let escaped = false;
+    const visit = (node: ts.Node): void => {
+      if (escaped) return;
+      if (
+        ts.isIdentifier(node) &&
+        node !== binding.name &&
+        node.text === binding.name.text
+      ) {
+        const parent = node.parent;
+        const target = ts.isShorthandPropertyAssignment(parent)
+          ? checker.getShorthandAssignmentValueSymbol(parent)
+          : ts.isExportSpecifier(parent) &&
+              !parent.parent.parent.moduleSpecifier
+            ? checker.getExportSpecifierLocalTargetSymbol(parent)
+            : checker.getSymbolAtLocation(node);
+        if (target === symbol) {
+          const use = outerOf(node);
+          const access = use.parent;
+          const key =
+            ts.isPropertyAccessExpression(access) && access.expression === use
+              ? access.name.text
+              : ts.isElementAccessExpression(access) &&
+                  access.expression === use &&
+                  ts.isStringLiteralLike(access.argumentExpression)
+                ? access.argumentExpression.text
+                : undefined;
+          if (key !== undefined && ts.isExpression(access)) {
+            const items = members.get(key) ?? [];
+            items.push(access);
+            members.set(key, items);
+          } else if (
+            !ts.isTypeQueryNode(access) &&
+            !ts.isQualifiedName(access) &&
+            !ts.isTypeOfExpression(access) &&
+            !ts.isVoidExpression(access)
+          )
+            escaped = true;
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(binding.getSourceFile());
+    namespaceCache.set(binding, escaped ? null : members);
+    return escaped ? undefined : members;
   }
 
   /**
@@ -1376,15 +1477,22 @@ export function receiverArms(
         const key = module.fileName + "\0" + exported;
         if (seen.has(key)) return true;
         seen.add(key);
-        if (depth > 8) return false;
+        if (depth > 8 || index.wholeImports.has(module)) return false;
         for (const [other, items] of index.importers.get(module) ?? []) {
           // The names `other` imports it under, from this module.
           const texts = new Set<string>();
           for (const item of items) {
             if (ts.isImportEqualsDeclaration(item)) return false;
             const bindings = item.importClause?.namedBindings;
-            // `import * as ns`: `ns.state` names it by its own name.
-            if (bindings && ts.isNamespaceImport(bindings)) texts.add(exported);
+            if (
+              bindings &&
+              ts.isNamespaceImport(bindings) &&
+              !item.importClause?.isTypeOnly
+            ) {
+              const members = namespaceReferences(bindings);
+              if (!members) return false;
+              for (const ref of members.get(exported) ?? []) found.add(ref);
+            }
             if (bindings && ts.isNamedImports(bindings))
               for (const element of bindings.elements)
                 if ((element.propertyName ?? element.name).text === exported)
@@ -1562,12 +1670,25 @@ export function receiverArms(
       { file: ts.SourceFile; item: ts.ExportDeclaration }[]
     >();
     const commonJs: ts.SourceFile[] = [];
+    const wholeImports = new Set<ts.SourceFile>();
     for (const other of program?.getSourceFiles() ?? []) {
       if (other.isDeclarationFile) continue;
       if (
         (other as { commonJsModuleIndicator?: ts.Node }).commonJsModuleIndicator
       )
         commonJs.push(other);
+      const specifiers =
+        (other as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
+          .imports ?? [];
+      for (const specifier of specifiers) {
+        // The compiler captures literal import() and require() specifiers.
+        // Their result can expose the module object.
+        if (!ts.isCallExpression(specifier.parent)) continue;
+        const target = checker
+          .getSymbolAtLocation(specifier)
+          ?.declarations?.find(ts.isSourceFile);
+        if (target) wholeImports.add(target);
+      }
       for (const item of other.statements) {
         const specifier =
           ts.isImportDeclaration(item) ||
@@ -1595,7 +1716,7 @@ export function receiverArms(
         importers.set(target, files);
       }
     }
-    importIndex = { importers, reexports, commonJs };
+    importIndex = { importers, reexports, commonJs, wholeImports };
     return importIndex;
   }
 
