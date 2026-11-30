@@ -273,7 +273,8 @@ interface Place {
   libraryModuleMember?: boolean;
   /**
    * C-57: the predicate under which this file is the module's file, when
-   * `cfg_attr(…, path = …)` alternatives choose it (also in `conditions`).
+   * `cfg_attr(…, path = …)` alternatives choose it or one of its ancestor
+   * module files (also in `conditions`).
    */
   pathPredicate?: string[];
 }
@@ -1463,7 +1464,19 @@ export function resolveRust(
                     []) as string[]),
                   ...predicate,
                 ],
-                ...(predicate.length ? { pathPredicate: predicate } : {}),
+                // A file under a chosen file is placed only where its
+                // ancestors' routes hold too: `fast/mod.rs` and
+                // `slow/mod.rs` both declaring `pub mod fs` give two `fs`
+                // files of one module path, each under its parent's
+                // predicate. Inline modules inherit it with the place.
+                ...(place.pathPredicate?.length || predicate.length
+                  ? {
+                      pathPredicate: [
+                        ...(place.pathPredicate ?? []),
+                        ...predicate,
+                      ],
+                    }
+                  : {}),
                 opaqueAttributes: [
                   ...(place.opaqueAttributes ?? []),
                   ...((data(s).opaqueItemAttributes ?? []) as string[]),
@@ -1575,8 +1588,8 @@ export function resolveRust(
   };
   attributeContextReady = true;
   // C-57 (Sol review of eb77db7b, item 4): each file's placement guard, from
-  // its places: a file a `cfg_attr(path)` route makes the module is that
-  // module only under its route's predicate. Items are found by module path,
+  // its places: a file a `cfg_attr(path)` route makes the module, or a file
+  // under one, is that module only under its routes' predicates. Items are found by module path,
   // so a lookup in one alternative also sees the other alternative's items:
   // their file's guard must hold with the lookup's conditions.
   const placementGuards = new Map<string, string[][] | null>();
@@ -1588,6 +1601,17 @@ export function resolveRust(
       else
         placementGuards.set(dest.file, [...(known ?? []), dest.pathPredicate]);
     }
+  // C-57: the crates where a module lookup depends on the access's own
+  // conditions: a module file there has a placement guard or failed. The
+  // module filter below reads the access's conditions only for such files
+  // in the access's own crate, so only there are they part of the lookup
+  // key (elsewhere they split the memo for nothing: dioxus indexed twice as
+  // slowly).
+  const accessSensitiveCrates = new Set<string>();
+  for (const list of [...modulePlaces.values(), [...roots.values()]])
+    for (const dest of list)
+      if (dest.pathPredicate?.length || failedFiles.has(dest.file))
+        accessSensitiveCrates.add(dest.crate.root);
   const placementOf = (file: string): string[] => {
     const guards = placementGuards.get(file);
     if (!guards?.length) return [];
@@ -2339,9 +2363,10 @@ export function resolveRust(
           ? [roots.get(s.file)!].filter(Boolean)
           : (modulePlaces.get(s.id) ?? [])
       ).filter((dest) => {
+        // In the form the lookup key holds them (sorted, once each).
         const access =
           accessFrom?.crate.root === dest.crate.root
-            ? (accessFrom.conditions ?? [])
+            ? [...new Set(accessFrom.conditions ?? [])].sort()
             : [];
         // Sol review of eb77db7b, item 4: a readable file is searched only
         // where its placement guard (the `cfg_attr(path)` route that makes it
@@ -3349,8 +3374,12 @@ export function resolveRust(
       accessFrom?.viaGlobs?.map((via) => `${via.crate.root}|${via.scope}`),
       loc.conditions,
       // C-57: a module's files are filtered by their placement guards
-      // against the access's own conditions, so they are part of the key.
-      accessFrom?.conditions,
+      // against the access's own conditions, so they are part of the key
+      // where that filter can read them.
+      accessFrom?.conditions?.length &&
+      accessSensitiveCrates.has(accessFrom.crate.root)
+        ? [...new Set(accessFrom.conditions)].sort()
+        : undefined,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;

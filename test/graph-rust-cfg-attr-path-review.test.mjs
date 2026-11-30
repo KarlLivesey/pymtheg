@@ -396,3 +396,54 @@ test("C-57: a default route no build takes is no place (locals in usb/mod.rs res
     }
   });
 });
+
+test("C-57: a child of a cfg_attr(path) file keeps its parent's placement (fast/fs.rs never binds slow/fs.rs)", async () => {
+  await scratch(async (dir) => {
+    const project = join(dir, "p");
+    await write(project, {
+      "Cargo.toml": CARGO,
+      "src/lib.rs":
+        attr(fast, "fast/mod.rs") +
+        attr(`not(${fast})`, "slow/mod.rs") +
+        "pub mod backend;\npub mod helpers;\n",
+      "src/helpers.rs": "pub fn helper() -> u8 { 1 }\n",
+      "src/fast/mod.rs": "pub mod fs;\n",
+      "src/slow/mod.rs": "pub mod fs;\n",
+      "src/fast/fs.rs":
+        "use std::fs::File;\nuse crate::helpers::helper;\n" +
+        "pub fn open() -> Option<File> { None }\n" +
+        "pub fn run() -> u8 { helper() }\n",
+      "src/slow/fs.rs":
+        "pub struct File;\npub fn open() -> Option<File> { None }\n" +
+        "pub fn helper() -> u8 { 2 }\npub fn run() -> u8 { helper() }\n",
+    });
+    const store = new SqliteGraphStore(join(dir, "g.sqlite"), "c57r");
+    try {
+      await indexProject(project, new LanguageRegistry([rust]), store);
+      const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
+      const target = (l) =>
+        l.resolution === "resolved"
+          ? symbols.get(l.targetId)?.file
+          : l.resolution;
+      const named = (file, name, kind) => {
+        const found = store
+          .linksForFile(file)
+          .filter((l) => l.targetName === name && l.kind === kind);
+        assert.ok(found.length, `${file} ${kind} ${name}`);
+        return found;
+      };
+      // Cargo with --features fast: std's File and helpers.rs's helper.
+      for (const l of named("src/fast/fs.rs", "File", "types"))
+        assert.equal(target(l), "library", JSON.stringify(l));
+      for (const l of named("src/fast/fs.rs", "helper", "calls"))
+        assert.equal(target(l), "src/helpers.rs", JSON.stringify(l));
+      // Without it: slow/fs.rs's own File and helper.
+      for (const l of named("src/slow/fs.rs", "File", "types"))
+        assert.equal(target(l), "src/slow/fs.rs", JSON.stringify(l));
+      for (const l of named("src/slow/fs.rs", "helper", "calls"))
+        assert.equal(target(l), "src/slow/fs.rs", JSON.stringify(l));
+    } finally {
+      store.close();
+    }
+  });
+});
