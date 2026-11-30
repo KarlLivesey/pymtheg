@@ -102,8 +102,9 @@ test("C-71: a Yarn 4 install reads the copied settings from its own configuratio
 test("C-71: a pnpm link to a same-named workspace's unbuilt publish directory is installed", async () => {
   const root = await fixture({
     "package.json": { devDependencies: { "drizzle-orm": "workspace:./drizzle-orm/dist" } },
-    "pnpm-workspace.yaml": "packages:\n  - drizzle-orm\n  - packages/*\n  - other\n",
+    "pnpm-workspace.yaml": "packages:\n  - drizzle-orm\n  - drizzle-zod\n  - packages/*\n  - other\n",
     "drizzle-orm/package.json": { name: "drizzle-orm" },
+    "drizzle-zod/package.json": { name: "drizzle-zod", devDependencies: { "drizzle-orm": "link:../drizzle-orm/dist" } },
     "packages/material/package.json": { name: "@mui/material", publishConfig: { directory: "build" } },
     "packages/system/package.json": {
       name: "@mui/system",
@@ -117,6 +118,8 @@ test("C-71: a pnpm link to a same-named workspace's unbuilt publish directory is
     await mkdir(join(root, "node_modules/@mui"), { recursive: true });
     await mkdir(join(root, "packages/system/node_modules/@mui"), { recursive: true });
     await symlink("../drizzle-orm/dist", join(root, "node_modules/drizzle-orm"));
+    await mkdir(join(root, "drizzle-zod/node_modules"));
+    await symlink("../../drizzle-orm/dist", join(root, "drizzle-zod/node_modules/drizzle-orm"));
     await symlink("../../../material/build", join(root, "packages/system/node_modules/@mui/material"));
     assert.deepEqual(await missingPackages(root), ["packages/system: @mui/types", "packages/system: react"]);
 
@@ -136,11 +139,12 @@ test("C-71: a pnpm link to a same-named workspace's unbuilt publish directory is
     await rm(join(root, "node_modules/drizzle-orm"));
     await mkdir(join(root, "drizzle-orm/dist"));
     await symlink("../drizzle-orm/dist", join(root, "node_modules/drizzle-orm"));
-    assert.deepEqual(await missingPackages(root), [".: drizzle-orm", "packages/system: react"]);
+    const partial = [".: drizzle-orm", "drizzle-zod: drizzle-orm", "packages/system: react"];
+    assert.deepEqual(await missingPackages(root), partial);
     // A plain directory without a manifest is missing.
     await rm(join(root, "node_modules/drizzle-orm"));
     await mkdir(join(root, "node_modules/drizzle-orm"));
-    assert.deepEqual(await missingPackages(root), [".: drizzle-orm", "packages/system: react"]);
+    assert.deepEqual(await missingPackages(root), partial);
   } finally {
     await rm(root, { recursive: true });
   }
