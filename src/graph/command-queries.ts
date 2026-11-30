@@ -6,7 +6,7 @@ import type { GraphLink, GraphSymbol } from "./types.js";
 import { stdDeclaredBy } from "./languages/go/stdlib.js";
 
 /**
- * Whether the Go toolchain route decided a link: a parsed link it upgraded,
+ * Whether a toolchain route decided a link: a parsed link it upgraded,
  * confirmed or verified records `data.toolchain.origin`; an `implements`
  * pair it added records `data.origin` (W3-L).
  */
@@ -14,9 +14,21 @@ const decidedByToolchain = (link: GraphLink): boolean => {
   const data = link.data as {
     origin?: string;
     toolchain?: { origin?: string };
+    toolchainLibrary?: {
+      library?: { ecosystem?: string; unit?: string; symbol?: string };
+    };
   } | null;
+  const offer = data?.toolchainLibrary?.library;
+  const stored = link.libraries?.[0];
   return (
-    data?.toolchain?.origin === "toolchain" || data?.origin === "toolchain"
+    data?.toolchain?.origin === "toolchain" ||
+    data?.origin === "toolchain" ||
+    (link.resolution === "library" &&
+      stored?.evidence === "toolchain-declaring-path" &&
+      offer !== undefined &&
+      stored.ecosystem === offer.ecosystem &&
+      stored.unit === offer.unit &&
+      stored.symbol === offer.symbol)
   );
 };
 

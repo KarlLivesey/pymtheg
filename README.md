@@ -75,13 +75,14 @@ Read the answers with their limits:
   in a file that could not be read, or members that are not verified. An
   unresolved call has no target. A failed link depends on a file that could
   not be read; Pymtheg never guesses its target.
-- Graph answers come from reading source. Pymtheg never runs your code. Only Go
-  can optionally use the project's own `go` toolchain for more definite answers.
+- The default graph reads source without running project code. A checkout you
+  trust can use installed Go or Rust tools for more definite answers. The
+  Rust route can run the project's build scripts and procedural macros.
 - A sampled `simulate` run that finds nothing is not a proof. Only a completed
   `verify` covers every reachable state, and only of the finite design you wrote.
 - A design check is not a proof that production code follows the design.
-- Not built yet: toolchain-backed Rust links, a Studio screen for the graph,
-  links from `.pym` declarations to code, live team synchronisation.
+- Not built yet: a Studio screen for the graph, links from `.pym` declarations
+  to code, live team synchronisation.
 
 The full support matrix is in [docs/support.md](docs/support.md).
 
@@ -103,10 +104,11 @@ The full support matrix is in [docs/support.md](docs/support.md).
   the user's repository trust files, the optional toolchain cache, npm's own
   folders and Node's compile cache. It also checks that the installed package
   stays byte-for-byte intact.
-- Optional toolchains: with `go` (1.22 or newer) installed and the Go toolchain
-  route turned on in `.pymtheg/settings.json`, indexing also asks `go` for type
-  facts, which can make more Go calls definite. It runs with network off. Rust
-  is source-only: `cargo` and `rustc` are not used.
+- Optional toolchains use the tools already installed on your machine. Go
+  uses `go` 1.22 or newer with network access disabled. Rust uses
+  `rust-analyzer` and the toolchain's `rust-src` component, with dependencies
+  already cached for offline use. Both routes require your checkout's trust
+  answer. See [the code guide](docs/code-guide.md#the-rust-toolchain-route).
 
 ## Quick start
 

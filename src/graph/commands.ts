@@ -19,7 +19,7 @@ import {
 import { SqliteGraphStore } from "./store.js";
 import { indexProject, type IndexReport } from "./indexer.js";
 import type { IndexSession, SessionRun } from "./session.js";
-import type { LanguageModule } from "./types.js";
+import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
 import {
   captureInventory,
@@ -30,6 +30,7 @@ import {
 import { queryGraph, type QueryCommand } from "./command-queries.js";
 import {
   goToolchainKey,
+  rustToolchainKey,
   toolchainState,
   type ToolchainState,
 } from "./command-toolchain.js";
@@ -117,8 +118,8 @@ export interface GraphResponse {
   };
   data: Record<string, unknown> | null;
   /**
-   * The opt-in toolchain route (`graph.toolchain` in .pymtheg/settings.json):
-   * absent when the project has not opted in (off).
+   * Trusted toolchain routes for languages in the captured source inventory;
+   * absent when no permitted route is active.
    */
   toolchain?: ToolchainState;
   /**
@@ -275,6 +276,7 @@ export async function executeGraph(
     // D22: the trust that applies on this machine, reported for an
     // initialised project. Only the local answer can turn routes on.
     let trust: TrustState | undefined;
+    let effectiveTrust: TrustState = "unanswered";
     let ignoredPaths: string[] = [];
     const insidePaths: string[] = [];
     const hardLinked: string[] = [];
@@ -282,8 +284,15 @@ export async function executeGraph(
     try {
       const { config } = await loadConfig(root);
       const local = await readLocalTrust(root);
+      effectiveTrust = trustState(config, local);
       toolchains = graphToolchains(config, local);
       ignoredPaths = committedToolPaths(config);
+      // Trust permits routes; only captured source activates them. Filter
+      // before tool checks and checkpoint settings so absent languages do
+      // not launch tools or appear as unavailable routes in graph answers.
+      const languages = new Set(inventory.map((file) => file.module));
+      for (const key of Object.keys(toolchains))
+        if (!languages.has(key)) delete toolchains[key];
       // Defence in depth (D22): a tool path that resolves inside the
       // checkout is the repository's code; it is never run, even when the
       // user's own configuration names it. The route stays off.
@@ -302,14 +311,16 @@ export async function executeGraph(
           // A second name for the same file could live in the checkout.
           hardLinked.push(key);
       }
-      if (await readWorkspace(root).catch(() => null))
-        trust = trustState(config, local);
+      if (await readWorkspace(root).catch(() => null)) trust = effectiveTrust;
     } catch (error) {
       settingsError = error instanceof Error ? error.message : String(error);
     }
     const toolchainOn = Object.keys(toolchains).length > 0;
     const settings = {
       excludes: [".git", "node_modules", ".codegraph", ".pymtheg"],
+      // Trust is a session/checkpoint boundary even with no active routes.
+      // Persist only the effective enum, never the local answer's details.
+      trust: effectiveTrust,
       toolchains: toolchainOn ? toolchains : "disabled",
     };
     const configuration = registry.modules.map((m) => ({
@@ -406,26 +417,58 @@ export async function executeGraph(
     // files the index does not capture) are outside the inventory: a query
     // that would otherwise be answered unchanged recomputes the Go route's
     // key (its fingerprint pass) and syncs unless it equals the recorded one.
-    const recordedKey = (previousState as { toolchain?: ToolchainState } | null)
-      ?.toolchain?.go.key;
+    const recorded = previousState?.toolchain;
+    let invalidatedRustKey: string | undefined;
+    // Each enabled route's key, computed as its analysis would (C-43: Rust
+    // without running rust-analyzer), against the recorded one.
+    const routeCurrent = async (id: "go" | "rust"): Promise<boolean> => {
+      const setting = toolchains[id];
+      if (setting === undefined) return true;
+      if (id === "rust" && recorded?.rust?.state === "stale") return true;
+      const key = recorded?.[id]?.key;
+      if (key === undefined) return false;
+      const rust = id === "rust" ? recorded?.rust : undefined;
+      if (rust?.state === "used" && !rust.rustProbe) {
+        invalidatedRustKey = key;
+        return false;
+      }
+      // A key that runs the toolchain goes through toolchainCall, as every
+      // other toolchain call does.
+      const current =
+        (await toolchainCall(() =>
+          id === "go"
+            ? goToolchainKey(
+                root,
+                setting,
+                inventory,
+                toolchainDirectory,
+                signal,
+              )
+            : rustToolchainKey(
+                root,
+                setting,
+                inventory,
+                registry.modules.find((m) => m.id === "rust")?.contextFiles ??
+                  [],
+                toolchainDirectory,
+                signal,
+                rust?.state === "used" ? rust.rustProbe : undefined,
+              ),
+        )) === key;
+      if (!current && id === "rust" && recorded?.rust?.state === "used")
+        invalidatedRustKey = key;
+      return current;
+    };
     const toolchainCurrent =
       wouldIndex ||
       !toolchainOn ||
       request.command === "status" ||
       request.noSync
         ? true
-        : recordedKey !== undefined &&
-          (await toolchainCall(() =>
-            goToolchainKey(
-              root,
-              toolchains.go!,
-              inventory,
-              toolchainDirectory,
-              signal,
-            ),
-          )) === recordedKey;
+        : (await routeCurrent("go")) && (await routeCurrent("rust"));
     const shouldIndex = wouldIndex || !toolchainCurrent;
     let report: IndexReport | null = null;
+    let reportedToolchain: ToolchainState | undefined;
     let durationMs: number | null = null;
     if (shouldIndex) {
       if (verifyFirst && store) {
@@ -461,6 +504,7 @@ export async function executeGraph(
       ).length;
       const inModule = <T>(call: () => T | Promise<T>): Promise<T> =>
         moduleCall(call);
+      let rustRefresh: ToolchainRequest["rustRefresh"];
       const tracked = new LanguageRegistry(
         registry.modules.map((module) => ({
           ...module,
@@ -496,7 +540,20 @@ export async function executeGraph(
                     total: context.files.length,
                     module: module.id,
                   });
-                  const result = await inModule(() => module.analyze!(context));
+                  const result = await inModule(() => {
+                    if (module.id !== "rust" || !rustRefresh)
+                      return module.analyze!(context);
+                    if (context.toolchain)
+                      return module.analyze!({
+                        ...context,
+                        toolchain: { ...context.toolchain, rustRefresh },
+                      });
+                    // When trust or settings turn the route off, even an
+                    // edit eligible for scoped analysis must clear every
+                    // Rust toolchain record.
+                    const { previousFiles: _previous, ...full } = context;
+                    return module.analyze!(full);
+                  });
                   options.progress?.({
                     phase: "analyze",
                     done: context.files.length,
@@ -542,13 +599,23 @@ export async function executeGraph(
             // C-45: kept state is confirmed against the completion record
             // the run's ownership baseline read, in the same snapshot; the
             // record read before the run began can be stale.
-            if (key === "beginIndexRun")
-              sessionRun?.confirm(
-                checkpointFrom(
-                  currentStore.baselineCommandState(),
-                  currentStore.projectId,
-                )?.fingerprint ?? null,
+            if (key === "beginIndexRun") {
+              const baseline = checkpointFrom(
+                currentStore.baselineCommandState(),
+                currentStore.projectId,
               );
+              sessionRun?.confirm(baseline?.fingerprint ?? null);
+              const rust = baseline?.toolchain?.rust;
+              const state =
+                rust?.state ?? currentStore.baselineRustToolchainState();
+              if (state === "used")
+                rustRefresh =
+                  rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
+                    ? { mode: "check", key: rust.key, probe: rust.rustProbe }
+                    : { mode: "defer" };
+              if (state === "stale" && request.command !== "index")
+                rustRefresh = { mode: "defer" };
+            }
             return result;
           };
         },
@@ -597,6 +664,16 @@ export async function executeGraph(
       report = indexed;
       signal.throwIfAborted();
       const dataVersion = store.commandDataVersion();
+      if (toolchainOn) {
+        reportedToolchain = toolchainState(toolchains, indexed.toolchains, () =>
+          currentStore.toolchainLinkCounts("rust"),
+        );
+        if (
+          reportedToolchain.rust?.state === "stale" &&
+          rustRefresh?.mode === "check"
+        )
+          invalidatedRustKey = rustRefresh.key;
+      }
       durationMs = performance.now() - started;
       exists = true;
       // A second hash check reports edits made during a long index instead of claiming freshness.
@@ -628,9 +705,7 @@ export async function executeGraph(
               inventory,
               ...metadata,
               fingerprint: currentFingerprint(),
-              ...(toolchainOn
-                ? { toolchain: toolchainState(toolchains, indexed.toolchains) }
-                : {}),
+              ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
             },
             dataVersion,
           );
@@ -778,14 +853,52 @@ export async function executeGraph(
         response.trust = trust;
         if (trust === "unanswered") response.trustAnswer = trustAnswerHow;
       }
-      if (toolchainOn)
-        response.toolchain = report
-          ? toolchainState(toolchains, report.toolchains)
-          : ((finalState as { toolchain?: ToolchainState } | null)
-              ?.toolchain ?? {
-              setting: toolchains,
-              go: { state: "not-indexed" },
-            });
+      const finalToolchain = finalState?.toolchain;
+      const lastRust = finalState
+        ? finalToolchain?.rust?.state
+        : store?.lastRustToolchainState();
+      // A no-sync query cannot rebuild known stale rows. An interrupted or
+      // overtaken run can also leave rows with no matching completion.
+      const withholdRust =
+        (invalidatedRustKey !== undefined &&
+          finalToolchain?.rust?.key === invalidatedRustKey) ||
+        (finalToolchain?.rust?.state === "used" &&
+          !finalToolchain.rust.rustProbe) ||
+        ((!trusted || toolchains.rust === undefined) &&
+          (lastRust === "used" ||
+            (!finalState && reportedToolchain?.rust?.state === "used") ||
+            (!finalState &&
+              files.some((file) => file.module === "rust") &&
+              store?.hasRustToolchainLinks() === true)));
+      if (toolchainOn) {
+        const state = finalToolchain ?? reportedToolchain;
+        response.toolchain = {
+          setting: toolchains,
+          ...(toolchains.go === undefined
+            ? {}
+            : { go: state?.go ?? { state: "not-indexed" } }),
+          ...(toolchains.rust === undefined
+            ? {}
+            : { rust: state?.rust ?? { state: "not-indexed" } }),
+        };
+      }
+      if (withholdRust) {
+        response.sync.complete = false;
+        if (response.toolchain && toolchains.rust !== undefined)
+          response.toolchain = {
+            ...response.toolchain,
+            rust: {
+              state: "stale",
+              reason: "the Rust toolchain rows have no current completion",
+            },
+          };
+        response.warnings.push({
+          code: "rust-toolchain-rows-stale",
+          message:
+            "Stored Rust toolchain links are stale. Sync the graph to get current source-only answers.",
+          files: [],
+        });
+      }
       // status and --no-sync never run the toolchain: whatever its inputs did
       // since the last sync (Go version, go.sum, a local replace target, Go
       // files the index does not capture) is not seen. Say so.
@@ -793,7 +906,7 @@ export async function executeGraph(
         response.warnings.push({
           code: "toolchain-inputs-not-rechecked",
           message:
-            "Toolchain-backed facts are as recorded at the last sync; the toolchain's inputs (Go version, go.mod/go.sum, local replace targets, Go files outside the index) were not re-checked. Sync (a query without --no-sync, or graph index) to re-check them.",
+            "Toolchain-backed facts are as recorded at the last sync; external toolchain inputs were not re-checked. Sync (a query without --no-sync, or graph index) to re-check them.",
           files: [],
         });
       if (cacheInside)
@@ -876,7 +989,7 @@ export async function executeGraph(
             .filter((f) => f.status === "failed" && !f.cacheable)
             .map((f) => f.path),
         };
-      else if (request.command !== "index" && store) {
+      else if (request.command !== "index" && store && !withholdRust) {
         // C-48 review: every store read of a query is a checkpoint, so a
         // cancel during query evaluation is acted on at the next read.
         const reading = store;
@@ -944,6 +1057,7 @@ export async function executeGraph(
         !!report?.errors.length ||
         !!report?.analysisErrors.length ||
         !!report?.resolutionErrors.length ||
+        (withholdRust && request.command !== "status") ||
         (request.command === "index" && !trusted) ||
         (request.command !== "status" && (!store || !finalState));
       if (executionFailure) {
