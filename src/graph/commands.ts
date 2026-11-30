@@ -276,6 +276,7 @@ export async function executeGraph(
     // D22: the trust that applies on this machine, reported for an
     // initialised project. Only the local answer can turn routes on.
     let trust: TrustState | undefined;
+    let effectiveTrust: TrustState = "unanswered";
     let ignoredPaths: string[] = [];
     const insidePaths: string[] = [];
     const hardLinked: string[] = [];
@@ -283,6 +284,7 @@ export async function executeGraph(
     try {
       const { config } = await loadConfig(root);
       const local = await readLocalTrust(root);
+      effectiveTrust = trustState(config, local);
       toolchains = graphToolchains(config, local);
       ignoredPaths = committedToolPaths(config);
       // Trust permits routes; only captured source activates them. Filter
@@ -309,14 +311,16 @@ export async function executeGraph(
           // A second name for the same file could live in the checkout.
           hardLinked.push(key);
       }
-      if (await readWorkspace(root).catch(() => null))
-        trust = trustState(config, local);
+      if (await readWorkspace(root).catch(() => null)) trust = effectiveTrust;
     } catch (error) {
       settingsError = error instanceof Error ? error.message : String(error);
     }
     const toolchainOn = Object.keys(toolchains).length > 0;
     const settings = {
       excludes: [".git", "node_modules", ".codegraph", ".pymtheg"],
+      // Trust is a session/checkpoint boundary even with no active routes.
+      // Persist only the effective enum, never the local answer's details.
+      trust: effectiveTrust,
       toolchains: toolchainOn ? toolchains : "disabled",
     };
     const configuration = registry.modules.map((m) => ({
