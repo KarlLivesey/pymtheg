@@ -1,0 +1,38 @@
+C-46 build-output follow-up
+
+Source commit: 0da2cdb975cd43bf76c9d4d09b3000ca4581483c
+Main: 86ca1f2b8ef7b1ff33b7d16ba8e6222e2ccca9a6
+Tested merge tree: 661228bf5b6ce0a69e93199b115f7fd727608ea2
+
+Core build and format check passed.
+Targeted config callback, declaration producer and augmentation checks: 4 passed.
+TypeScript graph tests: 309 passed, 0 failed, 0 skipped.
+
+The previous integrated head at 8c5e4a2f passed its existing 305 TypeScript
+graph tests. All three new production regressions failed there as expected.
+The 19-pin comparison and 3,527-test suite in the change note predate this
+follow-up.
+
+Callback entry scope follow-up
+
+Source commit: 1b49b2df8837fe6bb5d9918f950387ff63e59399
+Main: 86ca1f2b8ef7b1ff33b7d16ba8e6222e2ccca9a6
+Merge tree: 2cf30c4d2efa9a9772c1ebea4c639aec837fface
+
+Core build passed with the changed source and tests on the integrated tree.
+Formatting passed for all three modified source and test files.
+The focused entry-convention and package-indexing checks passed (2 of 2).
+Both reproduced the file-scope target on the integrated 466d719f build.
+
+Returned config follow-up
+
+Source commit: 435a53c70056915352311a3a813edab241fcaf33
+Main: 86ca1f2b8ef7b1ff33b7d16ba8e6222e2ccca9a6
+Merge tree: 7b3991c8bf3a37d16732f9434c69844972b3892a
+
+Core build passed. The three callback scope checks passed.
+The two new checks (default parameter and unused local) both selected
+the wrong source on the integrated 2a2cc0fa build. They now select the
+returned config's source.
+The 2a2cc0fa code also passed the 300 tests in build-output, entry-convention,
+installed and resolution.
