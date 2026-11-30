@@ -1532,23 +1532,18 @@ export function extractFile(
         receiverReaders.set(program, arms);
       }
       const verdict = arms(receiver, found.name, found.symbol);
-      // A receiver the walk cannot follow: a member declared on an
-      // interface or class (or in a library) is one declaration whatever
-      // producer supplied the value, so the checker's answer stands. Only a
-      // member of an object or type literal, where each producer has its own
-      // declaration, is unresolved (C-41 review 2).
+      // Keep the existing interface fallback. A class member, like a
+      // literal member, can belong to just one producer of a reduced
+      // receiver type (C-66).
       if (verdict === "unverified") {
         const declarations = found.symbol.declarations ?? [];
-        const ownDeclaration = (declaration: ts.Declaration) =>
+        const needsProducer = (declaration: ts.Declaration) =>
           ts.isObjectLiteralExpression(declaration.parent) ||
-          ts.isTypeLiteralNode(declaration.parent);
-        if (!declarations.length || declarations.some(ownDeclaration))
+          ts.isTypeLiteralNode(declaration.parent) ||
+          ts.isClassLike(declaration.parent);
+        if (!declarations.length || declarations.some(needsProducer))
           return { targets: [], reason: "receiver-unverified", receiver };
-        if (
-          declarations.some((declaration) => ts.isClassLike(declaration.parent))
-        )
-          receiverStatistics.keptClass++;
-        else receiverStatistics.keptOther++;
+        receiverStatistics.keptOther++;
         visit(found.symbol, 0);
       } else if (verdict) {
         for (const member of verdict) visit(member, 0);

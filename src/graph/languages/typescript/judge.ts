@@ -80,10 +80,10 @@ const SAME_CLASS_OVERLOADS = true;
  * C-47: the most steps one judgement may take, and the deepest nesting of
  * its recursive paths (type, expression, taint check and key). A step is one
  * type, expression, taint check or checker-type judgement actually computed
- * (a memoised answer costs none). Every answer that does not depend on a
- * judgement still in progress is memoised for the program, so the work is
- * proportional to the distinct judgements reached; the bounds are the
- * backstop. The counts depend only on the source and on the judgements made
+ * (a memoised answer costs none), or an operation in a dependence graph
+ * (C-52). Completed graph facts and judgements independent of any
+ * judgement still in progress are memoised for the program. The counts
+ * depend only on the source and on the judgements made
  * before in the same program, which the module makes in a fixed order. The
  * depth bound counts every recursive path of the judgement, so a deep
  * judgement ends at the count, not at the engine's stack; the checker's own
@@ -117,6 +117,8 @@ export const judgeStatistics = {
   maxSteps: 0,
   maxDepth: 0,
   exhausted: 0,
+  /** Cumulative storage allocated to dependence graph causes, in 32-bit words. */
+  causeWordsAllocated: 0,
 };
 export const JUDGE_BOUND_REASON =
   "the structural judgement reached its bound (judge-budget-exhausted)";
@@ -618,9 +620,9 @@ export function createJudge(input: JudgeInput): Judge {
     const bindings = relevant(
       judged.env,
       judged.k === "literal"
-        ? judged.node.members.flatMap(typeNodesOf)
+        ? judged.node.members.flatMap((node) => typeNodesOf(node))
         : judged.k === "function"
-          ? judged.decls.flatMap(typeNodesOf)
+          ? judged.decls.flatMap((node) => typeNodesOf(node))
           : undefined,
     )
       .map(([symbol, value]) => `${idOf(symbol)}=${valueKeyOf(value())}`)
@@ -751,7 +753,7 @@ export function createJudge(input: JudgeInput): Judge {
     }
   }
   /** The declared type nodes of a member or signature. */
-  function typeNodesOf(node: ts.Node): ts.TypeNode[] {
+  function typeNodesOf(node: ts.Node, step?: () => void): ts.TypeNode[] {
     const nodes: ts.TypeNode[] = [];
     const add = (part: ts.TypeNode | undefined) => {
       if (part) nodes.push(part);
@@ -760,14 +762,23 @@ export function createJudge(input: JudgeInput): Judge {
       add(node.type);
     if (ts.isFunctionLike(node)) {
       add(node.type);
-      for (const parameter of node.parameters) add(parameter.type);
-      for (const parameter of node.typeParameters ?? [])
+      for (const parameter of node.parameters) {
+        step?.();
+        add(parameter.type);
+      }
+      for (const parameter of node.typeParameters ?? []) {
+        step?.();
         add(parameter.constraint);
+      }
     }
     return nodes;
   }
 
   // ---------------- dependence on a failed file, at any depth ----------------
+  const graphStep = () => charge(1);
+  const blockWords = 8;
+  const blockBits = blockWords * 32;
+  type CauseBits = Map<number, Uint32Array>;
   /**
    * A dependency graph over symbols, built lazily and once per program:
    * each symbol's direct failed files and the symbols its declarations name
@@ -776,46 +787,84 @@ export function createJudge(input: JudgeInput): Judge {
    * answer is the complete union over everything reachable, whatever the
    * order of the questions.
    */
-  function dependenceGraph(partsOf: (symbol: ts.Symbol) => ts.Node[]) {
-    // Each symbol's failed files as a bitset over the files met so far: a
-    // `Set` of paths per symbol held 881 MiB on microsoft/TypeScript (7,695
-    // symbols reaching thousands of its 12,477 failed files each, C-52).
+  function dependenceGraph(partsOf: (symbol: ts.Symbol) => Iterable<ts.Node>) {
+    // Intern paths once. Allocate only populated blocks, so dense sets keep
+    // the bitset compression without a prefix of zeros for sparse sets.
     const fileIndex = new Map<string, number>();
     const fileNames: string[] = [];
-    const bitsOf = (files: Iterable<string>): Uint32Array => {
-      let bits = new Uint32Array(0);
+    const allocate = () => {
+      judgeStatistics.causeWordsAllocated += blockWords;
+      return new Uint32Array(blockWords);
+    };
+    const bitsOf = (files: Iterable<string>): CauseBits => {
+      const bits: CauseBits = new Map();
       for (const file of files) {
+        graphStep();
         let index = fileIndex.get(file);
         if (index === undefined) {
           index = fileNames.length;
           fileNames.push(file);
           fileIndex.set(file, index);
         }
-        const word = index >>> 5;
-        if (word >= bits.length) {
-          const grown = new Uint32Array(word + 1);
-          grown.set(bits);
-          bits = grown;
-        }
-        bits[word] = (bits[word] ?? 0) | (1 << (index & 31));
+        const block = Math.floor(index / blockBits);
+        let words = bits.get(block);
+        if (!words) bits.set(block, (words = allocate()));
+        const word = index % blockBits >>> 5;
+        words[word] = words[word]! | (1 << (index & 31));
       }
       return bits;
     };
-    const namesOf = function* (bits: Uint32Array): Generator<string> {
-      for (let word = 0; word < bits.length; word++)
-        for (let bit = 0, value = bits[word] ?? 0; value; bit++, value >>>= 1)
-          if (value & 1) yield fileNames[word * 32 + bit]!;
-    };
-    const empty = (bits: Uint32Array) => bits.every((word) => word === 0);
-    const explored = new Map<ts.Symbol, Uint32Array>();
-    const dependents = new Map<ts.Symbol, ts.Symbol[]>();
+    function addNames(bits: CauseBits, files: Set<string>): void {
+      for (const [block, words] of bits) {
+        graphStep();
+        for (let word = 0; word < blockWords; word++) {
+          let value = words[word]!;
+          while (value) {
+            graphStep();
+            const bit = 31 - Math.clz32(value & -value);
+            files.add(fileNames[block * blockBits + word * 32 + bit]!);
+            value &= value - 1;
+          }
+        }
+      }
+    }
+    function merge(target: CauseBits, source: CauseBits): boolean {
+      let changed = false;
+      for (const [block, words] of source) {
+        graphStep();
+        let into = target.get(block);
+        if (!into) {
+          into = allocate();
+          into.set(words);
+          target.set(block, into);
+          changed = true;
+          continue;
+        }
+        for (let word = 0; word < blockWords; word++) {
+          const added = words[word]! & ~into[word]!;
+          if (added) {
+            into[word] = into[word]! | added;
+            changed = true;
+          }
+        }
+      }
+      return changed;
+    }
+    const explored = new Map<ts.Symbol, CauseBits>();
     /** The failed files and symbols a node names directly. */
     const direct = (
       node: ts.Node,
       files: Set<string>,
       symbols: Set<ts.Symbol>,
     ) => {
+      const addFiles = (paths: Iterable<string>) => {
+        for (const path of paths) {
+          graphStep();
+          files.add(path);
+        }
+      };
       const visit = (child: ts.Node): void => {
+        graphStep();
         const specifier =
           ts.isCallExpression(child) &&
           (child.expression.kind === ts.SyntaxKind.ImportKeyword ||
@@ -826,13 +875,19 @@ export function createJudge(input: JudgeInput): Judge {
               ? child.argument.literal
               : undefined;
         const module = specifier && input.failedModule(specifier);
-        if (module) files.add(module);
+        if (module) {
+          graphStep();
+          files.add(module);
+        }
         // `this` and `super` name their class (its heritage and members).
         if (
           child.kind === ts.SyntaxKind.ThisKeyword ||
           child.kind === ts.SyntaxKind.SuperKeyword
         ) {
-          const owner = ts.findAncestor(child.parent, ts.isClassLike);
+          const owner = ts.findAncestor(child.parent, (ancestor) => {
+            graphStep();
+            return ts.isClassLike(ancestor);
+          });
           const symbol = owner?.name ? symbolAt(owner.name) : undefined;
           if (symbol) symbols.add(symbol);
           return;
@@ -845,17 +900,16 @@ export function createJudge(input: JudgeInput): Judge {
           const symbol0 = symbolAt(child);
           if (!symbol0 || unknownSymbol(symbol0)) {
             if (ts.isIdentifier(child))
-              for (const file of failedNames.get(child.text) ?? [])
-                files.add(file);
+              addFiles(failedNames.get(child.text) ?? []);
             return;
           }
-          for (const step of aliasChain(checker, symbol0))
-            for (const file of [
-              ...(taint.seeds.get(step) ?? []),
-              ...causesOfSymbol(taint.all, step),
-              ...causesOfSymbol(taint.weak, step),
-            ])
+          for (const step of aliasChain(checker, symbol0, graphStep)) {
+            addFiles(taint.seeds.get(step) ?? []);
+            for (const file of causesOfSymbol(taint.all, step, graphStep))
               files.add(file);
+            for (const file of causesOfSymbol(taint.weak, step, graphStep))
+              files.add(file);
+          }
           symbols.add(resolved(symbol0));
           return;
         }
@@ -866,86 +920,88 @@ export function createJudge(input: JudgeInput): Judge {
     /** Explores everything reachable from `roots` (iteratively), then propagates. */
     function explore(roots: Iterable<ts.Symbol>): void {
       const stack = [...roots];
-      const fresh: ts.Symbol[] = [];
-      // Already explored symbols that gained a dependent: their files must
-      // reach it.
+      const fresh = new Map<ts.Symbol, CauseBits>();
+      const dependents = new Map<ts.Symbol, ts.Symbol[]>();
       const touched = new Set<ts.Symbol>();
       while (stack.length) {
+        graphStep();
         const symbol = stack.pop()!;
-        if (explored.has(symbol)) continue;
+        if (explored.has(symbol) || fresh.has(symbol)) continue;
         const files = new Set<string>();
         const symbols = new Set<ts.Symbol>();
-        if ((symbol.declarations ?? []).some((d) => !library(d)))
-          for (const part of partsOf(symbol)) direct(part, files, symbols);
-        explored.set(symbol, bitsOf(files));
-        fresh.push(symbol);
+        for (const part of partsOf(symbol)) direct(part, files, symbols);
+        fresh.set(symbol, bitsOf(files));
         for (const next of symbols) {
+          graphStep();
           if (next === symbol) continue;
           const list = dependents.get(next) ?? [];
           list.push(symbol);
           dependents.set(next, list);
           if (explored.has(next)) touched.add(next);
-          else stack.push(next);
+          else if (!fresh.has(next)) stack.push(next);
         }
       }
-      const queue = [...fresh, ...touched];
-      while (queue.length) {
-        const symbol = queue.pop()!;
-        const files = explored.get(symbol)!;
-        if (empty(files)) continue;
+      // Completed symbols already cover all their outgoing dependencies.
+      // Only fresh symbols can gain causes, and a bound discards this batch
+      // before any of its incomplete facts enter the cache.
+      const queue = touched;
+      for (const [symbol, files] of fresh) {
+        graphStep();
+        if (files.size) queue.add(symbol);
+      }
+      for (const symbol of queue) {
+        graphStep();
+        queue.delete(symbol);
+        const files = (fresh.get(symbol) ?? explored.get(symbol))!;
+        if (!files.size) continue;
         for (const dependent of dependents.get(symbol) ?? []) {
-          let target = explored.get(dependent)!;
-          if (target.length < files.length) {
-            const grown = new Uint32Array(files.length);
-            grown.set(target);
-            target = grown;
-            explored.set(dependent, target);
-          }
-          let grew = false;
-          for (let word = 0; word < files.length; word++) {
-            const added = (files[word] ?? 0) & ~(target[word] ?? 0);
-            if (added) {
-              target[word] = (target[word] ?? 0) | added;
-              grew = true;
-            }
-          }
-          if (grew) queue.push(dependent);
+          graphStep();
+          if (merge(fresh.get(dependent)!, files)) queue.add(dependent);
         }
       }
+      if (fresh.size) charge(fresh.size);
+      for (const [symbol, files] of fresh) explored.set(symbol, files);
     }
-    return (node: ts.Node, extra: ts.Node[] = []): string[] => {
-      const files = new Set<string>();
-      const symbols = new Set<ts.Symbol>();
-      for (const part of [node, ...extra]) direct(part, files, symbols);
-      explore(symbols);
-      for (const symbol of symbols) {
-        const bits = explored.get(symbol);
-        if (bits) for (const file of namesOf(bits)) files.add(file);
+    return (parts: Iterable<ts.Node>): string[] => {
+      try {
+        const files = new Set<string>();
+        const symbols = new Set<ts.Symbol>();
+        for (const part of parts) direct(part, files, symbols);
+        explore(symbols);
+        for (const symbol of symbols) {
+          graphStep();
+          addNames(explored.get(symbol)!, files);
+        }
+        return [...files].sort();
+      } catch (error) {
+        overflow(error);
+        throw error;
       }
-      return [...files].sort();
     };
   }
   /** Everything a symbol's value can depend on (the gate (i)). */
-  function valueParts(symbol: ts.Symbol): ts.Node[] {
-    const parts: ts.Node[] = [];
+  function* valueParts(symbol: ts.Symbol): Generator<ts.Node> {
     for (const declaration of symbol.declarations ?? []) {
+      graphStep();
       if (library(declaration)) continue;
-      parts.push(declaration);
+      yield declaration;
       // A destructured name: the whole declaration it comes from.
       let root: ts.Node = declaration;
       while (
         ts.isBindingElement(root) ||
         ts.isObjectBindingPattern(root) ||
         ts.isArrayBindingPattern(root)
-      )
+      ) {
+        graphStep();
         root = root.parent;
-      if (root !== declaration) parts.push(root);
+      }
+      if (root !== declaration) yield root;
       // A `for … of` / `for … in` variable: the iterated expression.
       const loop = ts.isVariableDeclaration(root)
         ? root.parent?.parent
         : undefined;
       if (loop && (ts.isForOfStatement(loop) || ts.isForInStatement(loop)))
-        parts.push(loop.expression);
+        yield loop.expression;
       // An untyped callback parameter: what types it contextually (the
       // call, variable or property its function is given to).
       if (
@@ -965,15 +1021,16 @@ export function createJudge(input: JudgeInput): Judge {
           ts.isSpreadElement(holder) ||
           ts.isConditionalExpression(holder) ||
           ts.isBinaryExpression(holder)
-        )
+        ) {
+          graphStep();
           holder = holder.parent;
-        parts.push(holder);
+        }
+        yield holder;
       }
     }
-    return parts;
   }
   /** The type-level parts of a class, interface or alias (O2). */
-  function typeParts(symbol: ts.Symbol): ts.Node[] {
+  function* typeParts(symbol: ts.Symbol): Generator<ts.Node> {
     if (
       !(
         symbol.flags &
@@ -983,29 +1040,28 @@ export function createJudge(input: JudgeInput): Judge {
           ts.SymbolFlags.TypeParameter)
       )
     )
-      return [];
-    const parts: ts.Node[] = [];
+      return;
     for (const declaration of symbol.declarations ?? []) {
+      graphStep();
       if (library(declaration)) continue;
-      if (ts.isTypeAliasDeclaration(declaration)) parts.push(declaration.type);
+      if (ts.isTypeAliasDeclaration(declaration)) yield declaration.type;
       if (ts.isTypeParameterDeclaration(declaration)) {
-        if (declaration.constraint) parts.push(declaration.constraint);
-        if (declaration.default) parts.push(declaration.default);
+        if (declaration.constraint) yield declaration.constraint;
+        if (declaration.default) yield declaration.default;
       }
       if (
         ts.isClassLike(declaration) ||
         ts.isInterfaceDeclaration(declaration)
       ) {
-        parts.push(...(declaration.heritageClauses ?? []));
-        for (const member of declaration.members)
-          parts.push(...typeNodesOf(member));
+        yield* declaration.heritageClauses ?? [];
+        for (const member of declaration.members) {
+          graphStep();
+          yield* typeNodesOf(member, graphStep);
+        }
       }
-      for (const parameter of (
-        declaration as { typeParameters?: ts.NodeArray<ts.Node> }
-      ).typeParameters ?? [])
-        parts.push(parameter);
+      yield* (declaration as { typeParameters?: ts.NodeArray<ts.Node> })
+        .typeParameters ?? [];
     }
-    return parts;
   }
   // Under an unknown taint (the walk stopped at its budget) these graphs are
   // not explored, for cost: on microsoft/TypeScript one exploration from
@@ -1017,21 +1073,18 @@ export function createJudge(input: JudgeInput): Judge {
   const unknown = taintUnknown(taint);
   const reachesGraph = unknown ? () => [] : dependenceGraph(valueParts);
   const typesGraph = unknown ? () => [] : dependenceGraph(typeParts);
-  function reaches(node: ts.Node): string[] {
-    return reachesGraph(node);
-  }
-  function signatureDependsOnFailed(
+  function* signatureParts(
     signature: ts.SignatureDeclaration,
-  ): string[] {
-    const parts: ts.Node[] = [
-      ...signature.parameters.flatMap((parameter) =>
-        parameter.type ? [parameter.type] : [],
-      ),
-      ...(signature.typeParameters ?? []),
-    ];
-    const [first, ...rest] = parts;
-    return first ? typesGraph(first, rest) : [];
+  ): Generator<ts.Node> {
+    for (const parameter of signature.parameters) {
+      graphStep();
+      if (parameter.type) yield parameter.type;
+    }
+    yield* signature.typeParameters ?? [];
   }
+  const signatureDependsOnFailed = entry((signature: ts.SignatureDeclaration) =>
+    typesGraph(signatureParts(signature)),
+  );
 
   // ---------------- types ----------------
   function type(node: ts.TypeNode, context: TypeContext): Judged {
@@ -2886,6 +2939,6 @@ export function createJudge(input: JudgeInput): Judge {
     expression: entry(expression),
     tainted: entry((judged: Judged) => tainted(judged)),
     signatureDependsOnFailed,
-    reaches,
+    reaches: entry((node: ts.Node) => reachesGraph([node])),
   };
 }

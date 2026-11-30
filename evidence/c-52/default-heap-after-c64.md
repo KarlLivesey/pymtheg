@@ -28,3 +28,7 @@ preview predates the final C-41 receiver corrections.
 
 The earlier installed corpus comparison in the change note was a
 separate run.
+
+The integration at `a1c4d68f`, after the final C-41 merge, passed the
+core build, repository formatting and all 65 failed-file, placeholder
+and build-output tests, with zero failures or skips.

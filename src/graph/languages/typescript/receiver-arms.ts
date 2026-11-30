@@ -204,12 +204,7 @@ export const receiverStatistics = {
   /** Calls that reached MAX_STEPS or MAX_DEPTH. */
   budgetCuts: 0,
   depthCuts: 0,
-  /**
-   * Calls whose receiver the walk could not follow that keep the checker's
-   * member (extract.ts): a class member, which can be one of two classes of
-   * the same shape (C-66), and an interface or library member.
-   */
-  keptClass: 0,
+  /** Unverified receiver walks that keep the checker's declaration. */
   keptOther: 0,
 };
 
@@ -2047,13 +2042,63 @@ export function receiverArms(
     }
     const own = callbackElement(declaration);
     if (own !== null) return own;
-    if (contextOf(fn)) return WRITTEN;
+    if (contextOf(fn) || agreedCallbackParameter(declaration)) return WRITTEN;
     // Typed by a generic call whose instantiation the walk cannot prove
     // unreduced: the parameter keeps its type as the signature declares it.
     const declared = contextualDeclared(fn, fn.parameters.indexOf(declaration));
     return declared
       ? [{ type: typeAt(declaration.name), generic: declared }]
       : undefined;
+  }
+
+  /** Every callee arm writes the same type for this direct callback parameter. */
+  function agreedCallbackParameter(
+    declaration: ts.ParameterDeclaration,
+  ): boolean {
+    const fn = declaration.parent;
+    const argument = outerOf(fn);
+    const call = argument.parent;
+    if (!ts.isCallExpression(call)) return false;
+    const position = call.arguments.indexOf(argument as ts.Expression);
+    if (position < 0 || call.arguments.some(ts.isSpreadElement)) return false;
+    const callees = arms(call.expression);
+    if (!callees || callees.length < 2) return false;
+    const first = fn.parameters[0]?.name;
+    const explicitThis =
+      first && ts.isIdentifier(first) && first.text === "this";
+    const index = fn.parameters.indexOf(declaration) - (explicitThis ? 1 : 0);
+    const expected = typeAt(declaration.name);
+    return callees.every((arm) => {
+      if (arm.generic || arm.type.isUnionOrIntersection()) return false;
+      const signatures = arm.type.getCallSignatures();
+      if (signatures.length !== 1) return false;
+      const signature = signatures[0]!;
+      const parameter = signature.parameters[position];
+      if (!parameter || signature.getTypeParameters()?.length) return false;
+      const written = parameter.valueDeclaration;
+      if (
+        !written ||
+        !ts.isParameter(written) ||
+        !written.type ||
+        written.dotDotDotToken
+      )
+        return false;
+      const callback = checker.getTypeOfSymbol(parameter);
+      if (callback.isUnionOrIntersection()) return false;
+      const callbacks = callback.getCallSignatures();
+      if (callbacks.length !== 1 || callbacks[0]!.getTypeParameters()?.length)
+        return false;
+      const own = callbacks[0]!.parameters[index];
+      const binding = own?.valueDeclaration;
+      return (
+        !!own &&
+        !!binding &&
+        ts.isParameter(binding) &&
+        !!binding.type &&
+        !binding.dotDotDotToken &&
+        checker.getTypeOfSymbol(own) === expected
+      );
+    });
   }
 
   /**
@@ -2637,30 +2682,40 @@ export function receiverArms(
     }
     const callees = arms(callee);
     if (!callees) return undefined;
-    if (callees.length > 1)
-      // Several callees: each one's written return type.
+    if (callees.length > 1) {
+      // Each arm must supply a written return. For an overloaded function,
+      // the selected declaration has to identify that arm's own signature.
       return merge(
         callees.map((arm) => {
-          const signatures = checker.getSignaturesOfType(
-            arm.type,
-            ts.SignatureKind.Call,
-          );
-          const declaration =
-            signatures.length === 1 ? signatures[0]!.declaration : undefined;
-          return declaration &&
+          const type = checker.getNonNullableType(arm.type);
+          const signatures = type.getCallSignatures();
+          let signature = signatures[0];
+          if (signatures.length > 1) {
+            if (arm.generic || type.isUnionOrIntersection()) return undefined;
+            const selected = checker.getResolvedSignature(node)?.declaration;
+            if (!selected || !ts.isFunctionDeclaration(selected))
+              return undefined;
+            const matches = signatures.filter(
+              (one) => one.declaration === selected,
+            );
+            if (matches.length !== 1) return undefined;
+            signature = matches[0];
+          }
+          const declaration = signature?.declaration;
+          return signature &&
+            declaration &&
             !ts.isJSDocSignature(declaration) &&
             declaration.type &&
             !declaration.typeParameters?.length
             ? [
                 {
-                  type: checker.getNonNullableType(
-                    signatures[0]!.getReturnType(),
-                  ),
+                  type: checker.getNonNullableType(signature.getReturnType()),
                 },
               ]
             : undefined;
         }),
       );
+    }
     const declaration = checker.getResolvedSignature(node)?.declaration;
     // No declaration (`require` in JavaScript, an untyped callee) or a JSDoc
     // signature: the type is not inferred from returns.

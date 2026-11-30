@@ -3799,13 +3799,27 @@ object- or type-literal member is unresolved, while an interface member
 keeps the checker's answer (`[ia, ib].reduce((x, y) => y).run()` →
 `IA.run`): it is one declaration whatever the producer. A class member
 reached through a step the walk cannot follow also keeps the checker's
-answer, which can be one of two classes of the same shape (a limit; C-66
-is to deny it). A binding, array element or member written where the walk
+answer under C-41, which can be one of two classes of the same shape.
+C-66 below changes this fallback. A binding, array element or member written where the walk
 cannot account for the write gives no definite target from the walk
 (review round 4, deny by default; the claimed forms are listed in the
 note). A walk stops after computing 100,000 expressions or at 200
 nested steps (a cached result counted at the depth it reached), both
 unresolved, so the outcome never depends on the stack. See [C-41](changes/C-41.md).
+
+### C-66 Unverified receiver walks withhold TypeScript class members
+
+**Decided (C-66).** For a member call routed through the C-41 receiver
+walk, an unverified verdict and any class-owned declaration among the
+checker's selected members yield `receiver-unverified`. For example,
+`byName.get(name)!.format()` can select `JsonFormatter.format` even when
+the map also stores a structurally identical `YamlFormatter`. The rule
+also withholds a class member if the value has one producer that the
+walk cannot establish. Successful walk verdicts retain their existing
+targets, and the fallback for interface declarations and the separate
+library-only lookup retain their existing behavior. See
+[C-66](changes/C-66.md).
+
 ### C-38A The early claim covers modules reusing their analysis; the report names the analysis path
 
 **Decided (C-38A):** the early store claim (C-53) is made whenever any
@@ -3967,6 +3981,12 @@ without a session, and on every key miss, the pass runs as before. See
 [C-56](changes/C-56.md).
 
 ### C-52 Contain failed-file analysis to the declarations it cannot read
+
+Rebuilds within a TypeScript analysis session use fresh hosts and parsed
+project files. Reusing a parsed file after checker binding can accumulate
+script-global declarations across rebuilds. The retry helper carries the
+exception kind and message, and each project group's analysis runs in
+its own call.
 
 The failed-file walk has a base budget of 8,000,000 steps, increased by
 four per dependency edge once the edges are read. Each propagated cause
