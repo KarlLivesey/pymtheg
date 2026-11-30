@@ -2,6 +2,7 @@
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { synchronousStretch } from "../../sections.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
   AnalyzedFile,
@@ -17,7 +18,7 @@ import { GoExtractor } from "./extract.js";
 import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
 import { affectedFiles, surface } from "./incremental.js";
-import type { FileFact } from "./model.js";
+import { GO_MODULE_VERSION, type FileFact } from "./model.js";
 import { linkNotes, resolveGo } from "./resolve.js";
 import { installation, runHelper } from "./toolchain.js";
 import {
@@ -90,7 +91,8 @@ async function parse(source: SourceInput): Promise<ParseResult> {
   const tags = await parser();
   pending = source;
   try {
-    return tags.parse(source.text);
+    // C-50: synchronous work after an await is inside the module call.
+    return synchronousStretch(() => tags.parse(source.text));
   } finally {
     pending = undefined;
   }
@@ -356,14 +358,22 @@ async function analyze(
   // Over-cap candidate sets (left unresolved) and real builtin calls are only known
   // project-wide; record them on the links themselves.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
+  // C-50: project-wide synchronous work after the toolchain's await is
+  // inside the module call, so a cancel can end it.
   const notes = await stage("analyze.go.notes", () =>
-    linkNotes(
-      ID,
-      files.map((file) =>
-        next.has(file.path) ? { ...file, result: next.get(file.path)! } : file,
+    synchronousStretch(() =>
+      linkNotes(
+        context.projectId,
+        ID,
+        files.map((file) =>
+          next.has(file.path)
+            ? { ...file, result: next.get(file.path)! }
+            : file,
+        ),
+        contextFiles,
+        scope,
+        context.kept,
       ),
-      contextFiles,
-      scope,
     ),
   );
   for (const [path, group] of notes) {
@@ -468,7 +478,7 @@ async function analyze(
 
 const go: LanguageModule = {
   id: ID,
-  version: "33",
+  version: GO_MODULE_VERSION,
   extensions: [".go"],
   contextFiles: ["go.mod", "go.work", "**/vendor/modules.txt"],
   incrementalAnalysis: true,

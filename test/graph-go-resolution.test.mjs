@@ -488,3 +488,34 @@ test("method identities are receiver-qualified; generics and multiple init keep 
     "var:y#0",
   ]);
 });
+
+test("a lookup's answer does not depend on which file was resolved first (C-56 review)", async () => {
+  // One file reaches Base through the full chain and exceeds the hop
+  // budget. The shorter route fits, regardless of which lookup runs first.
+  const chain = Array.from(
+    { length: 20 },
+    (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i + 1}`}`,
+  ).join("\n");
+  const types = `package p\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }\n\n${chain}\n`;
+  const deep = "package p\n\nfunc Deep(v T0) int { return v.M() }\n";
+  const shallow = "package p\n\nfunc Shallow(w T8) int { return w.M() }\n";
+  const targets = async (files) => {
+    const { links } = await project({
+      "go.mod": MOD,
+      "p/types.go": types,
+      ...files,
+    });
+    return links
+      .filter((link) => link.kind === "calls")
+      .map((link) => [link.at, link.target])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  };
+  // File order decides which call is resolved first.
+  const deepFirst = await targets({ "p/a.go": deep, "p/b.go": shallow });
+  const shallowFirst = await targets({ "p/a.go": shallow, "p/b.go": deep });
+  assert.deepEqual(deepFirst, [
+    ["v.M", null],
+    ["w.M", "p/types.go:method:(Base).M"],
+  ]);
+  assert.deepEqual(shallowFirst, deepFirst);
+});

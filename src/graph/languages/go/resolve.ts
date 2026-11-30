@@ -13,7 +13,8 @@ import type {
   ResolutionResult,
 } from "../../types.js";
 import { count, stageSync } from "../../work.js";
-import { fileFacts } from "../../identity.js";
+import { contentHash, fileFacts } from "../../identity.js";
+import type { KeptState } from "../../session.js";
 import {
   directoryOf,
   directoryOfImport,
@@ -40,6 +41,7 @@ import {
 } from "./constraints.js";
 import {
   BUILTIN_FUNCTIONS,
+  GO_MODULE_VERSION,
   PREDECLARED_TYPES,
   PREDECLARED_VALUES,
   TYPE_KINDS,
@@ -54,6 +56,24 @@ export const CANDIDATE_LIMIT = 20;
 /** Interface dispatch lists a proven set (the method and its structural implementers): a higher cap. */
 export const DISPATCH_LIMIT = 50;
 const MAX_DEPTH = 12;
+/**
+ * C-67: the type hops one lookup may follow from the link that asks: steps
+ * into another declaration (a value's declared type or initialiser, a named
+ * type, an alias's target, a called function's result, an underlying type).
+ * Steps through the parts of one written expression are not hops.
+ */
+const MAX_HOPS = 16;
+/** C-67: a kept lookup answer and the hops below it that computing it took. */
+interface Kept<T> {
+  value: T;
+  height: number;
+}
+/**
+ * C-67 test seam: resolve the links in reverse order, or forget the lookups
+ * the implements pass made before resolving links. Neither may change any
+ * answer; the tests compare whole stores.
+ */
+export const lookupProbe: { reverse?: boolean; forget?: boolean } = {};
 /** Embedding depth and per-depth path limits for selector search; beyond them: not known. */
 const MAX_EMBED_DEPTH = 6;
 const MAX_EMBED_PATHS = 64;
@@ -104,7 +124,17 @@ type TypeValue =
    * `std` (C-17): the standard-library type the table proves it to be; only
    * library targets use it, every other decision treats the value as external.
    */
-  | { kind: "external"; name: string; shadowable?: true; std?: StdType }
+  /**
+   * `written` (C-67): a type written in project source, whose type arguments
+   * (not recorded) may be project types.
+   */
+  | {
+      kind: "external";
+      name: string;
+      shadowable?: true;
+      std?: StdType;
+      written?: true;
+    }
   | { kind: "cont"; e: Desc; key?: Desc; ch?: boolean; file: string }
   | { kind: "func"; r: Desc[]; file: string }
   | { kind: "tparam"; c?: TypeRef; file: string }
@@ -130,6 +160,8 @@ type Entity =
 const NONE: Entity = { e: "none" };
 const UNSEEN: Entity = { e: "unknown" };
 const UNKNOWN: TypeValue = { kind: "unknown" };
+/** C-67: a type structure met again while it is being worked out. */
+const CYCLE_VIEW: View = { members: () => [], embedded: [], unknown: true };
 const OPAQUE: TypeValue = { kind: "opaque" };
 /** Result of Go's selector rule for one name on a type. */
 type Selection =
@@ -399,20 +431,18 @@ export interface LinkNote {
 }
 
 /**
- * The project id the notes pass computes its symbols' ids under. It changes
- * no output: the ids stay inside the pass, and the notes it returns are
- * keyed by file and link index, never by a symbol id.
- */
-const NOTES_PROJECT = "go-overflow";
-/**
  * C-56a: a file's symbols as the notes pass names them: the ids the core
  * gives stored symbols (kind, identity, and the ordinal among symbols that
- * share both, by source order), under the notes pass's own project id.
+ * share both, by source order). C-56b: under the store's project id, so
+ * they are the ids the store gives them, and both builds of the global
+ * index name each declaration alike. The project id changes no output of
+ * the pass: its notes are keyed by file and link index, never by an id.
  */
 export function notesSymbols(
+  projectId: string,
   file: Pick<GraphFile, "path" | "module" | "result">,
 ): GraphSymbol[] {
-  return fileFacts(NOTES_PROJECT, file).symbols;
+  return fileFacts(projectId, file).symbols;
 }
 /**
  * Runs the same resolution over the symbols' notes ids (`notesSymbols`, C-56a)
@@ -420,11 +450,21 @@ export function notesSymbols(
  * only phase that may write link data, so the reason is recorded on the link
  * itself.
  */
+/**
+ * Test seam (C-56b review): when set, receives the symbols each notes pass
+ * names, so a test can check through `analyze` that they carry the stored
+ * ids. Unset in production.
+ */
+export const notesProbe: {
+  symbols?: (symbols: readonly GraphSymbol[]) => void;
+} = {};
 export function linkNotes(
+  projectId: string,
   moduleId: string,
   files: readonly GraphFile[],
   contextFiles: readonly ContextFile[],
   resolutionFiles?: ReadonlySet<string>,
+  kept?: KeptState,
 ): Map<string, Map<number, LinkNote>> {
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
@@ -440,7 +480,7 @@ export function linkNotes(
   const id = (path: string, key: string) => ids.get(`${path}\u0000${key}`)!;
   for (const file of files) {
     if (file.module !== moduleId || file.result.status === "failed") continue;
-    for (const symbol of notesSymbols(file)) {
+    for (const symbol of notesSymbols(projectId, file)) {
       ids.set(`${file.path}\u0000${symbol.key}`, symbol.id);
       symbols.push(symbol);
     }
@@ -462,13 +502,24 @@ export function linkNotes(
       }),
     );
   }
+  notesProbe.symbols?.(symbols);
   const resolver = new GoResolver(moduleId, {
-    projectId: NOTES_PROJECT,
+    projectId,
     files,
     contextFiles,
     symbols,
     links,
     ...(resolutionFiles ? { resolutionFiles } : {}),
+    // C-56: the notes build's own values (it is given only Go files, so its
+    // directory facts differ from the resolution build's).
+    ...(kept
+      ? {
+          kept: {
+            get: (name, key) => kept.get(`notes:${name}`, key),
+            set: (name, key, value) => kept.set(`notes:${name}`, key, value),
+          },
+        }
+      : {}),
   });
   resolver.run();
   const output = new Map<string, Map<number, LinkNote>>();
@@ -503,12 +554,44 @@ class FileMemo<T> {
   nextFile(): void {
     this.local = new Map();
   }
+  /** C-67 test seam (`lookupProbe.forget`): forget every shared answer. */
+  clearShared(): void {
+    this.shared.clear();
+  }
   get(key: string): T | undefined {
     return this.local?.get(key) ?? this.shared.get(key);
   }
   set(key: string, value: T): void {
     (this.local ?? this.shared).set(key, value);
   }
+}
+
+/** C-56: the name a build's implements decisions are kept under. */
+const IMPLEMENTS = "go:implements";
+/** C-56: the lossless resolver's own value (its decisions differ). */
+const IMPLEMENTS_LOSSLESS = "go:implements:lossless";
+/** C-56: whether a kept value is made again and compared before use. */
+const checkKept = () =>
+  process.env.PYMTHEG_TEST === "1" || process.env.PYMTHEG_CHECK_KEPT === "1";
+
+/**
+ * C-56b: the implements pass's decisions, by symbol id, in the order made:
+ * interfaces with a known, nonempty source-only method set (`complete`);
+ * type/interface pairs that remain possible (`possible`); and pairs that
+ * pass the source-only structural check (`implementers`), each with a
+ * pointer-receiver flag and a signature-identity annotation of
+ * `identical`, `different` or `unknown`. Structural matches, not verified
+ * implementations.
+ */
+export interface ImplementsDecisions {
+  complete: string[];
+  possible: [type: string, iface: string][];
+  implementers: [
+    type: string,
+    iface: string,
+    pointerReceiver: boolean,
+    identity: "identical" | "different" | "unknown",
+  ][];
 }
 
 class GoResolver {
@@ -555,16 +638,75 @@ class GoResolver {
   private possible = new Map<string, GraphSymbol[]>();
   /** Interfaces whose method set is fully known, so their implementer list is complete. */
   private complete = new Set<string>();
-  private memo = new FileMemo<TypeValue>();
+  private memo = new FileMemo<Kept<TypeValue>>();
+  /** C-67: the type of a value, field or constant symbol, by id. */
+  private values = new FileMemo<Kept<TypeValue>>();
+  /** C-67: lookups being answered; one met again on its own route is a cycle. */
+  private inProgress = new Set<string>();
   /**
-   * How many answers the depth limit or a cycle guard has cut short. A cached
-   * answer (`memo`, `views`, `hiddenMemo`, `externalMemo`) is kept only when
-   * none was cut short while computing it, so the order in which deep and
-   * shallow routes first reach a type cannot change any answer.
+   * How many answers the hop budget or a cycle has cut short. A cached
+   * answer (`memo`, `values`, `views`, `selections`, `hiddenMemo`,
+   * `externalMemo`) is kept only when none was cut short while computing it.
+   *
+   * C-67: that alone did not make an answer independent of what was looked
+   * up before. An answer computed with hops to spare was reused by a lookup
+   * asked deeper, which computed afresh would have been cut short, so a warm
+   * cache resolved links a cold one did not (C-56 review). A kept type
+   * lookup or value type now records the hops below it (`height`), and is
+   * reused only where those hops fit the budget left; otherwise it is
+   * computed again, as a cold run would. Every answer is then a function of
+   * the snapshot, the query and its depth alone.
    */
   private cutoffs = 0;
   private cut<T>(value: T): T {
     this.cutoffs++;
+    return value;
+  }
+  /** C-67: the deepest hop reached while computing the current answer. */
+  private peak = 0;
+  /** C-67: whether a hop at this depth is over the budget; records the hop. */
+  private over(depth: number): boolean {
+    if (depth > this.peak) this.peak = depth;
+    if (depth <= MAX_HOPS) return false;
+    count("go.hopLimit");
+    return true;
+  }
+  /**
+   * C-67: a cached lookup. A kept answer is reused only when its hops fit
+   * what is left of the budget at this depth. A lookup met again while it is
+   * being answered is a cycle: it ends at once with `cycle` (no hop is
+   * spent), and, like a cut, nothing on that route is kept, so which member
+   * of a cycle is asked first cannot change any answer.
+   */
+  private kept<T>(
+    memo: FileMemo<Kept<T>>,
+    key: string,
+    depth: number,
+    cycle: T,
+    compute: () => T,
+  ): T {
+    const hit = memo.get(key);
+    if (hit && depth + hit.height <= MAX_HOPS) {
+      this.over(depth + hit.height);
+      return hit.value;
+    }
+    if (this.inProgress.has(key)) {
+      count("go.lookupCycles");
+      return this.cut(cycle);
+    }
+    const cutoffs = this.cutoffs;
+    const peak = this.peak;
+    this.peak = depth;
+    this.inProgress.add(key);
+    let value: T;
+    try {
+      value = compute();
+    } finally {
+      this.inProgress.delete(key);
+    }
+    const height = this.peak - depth;
+    this.peak = Math.max(peak, this.peak);
+    if (this.cutoffs === cutoffs) memo.set(key, { value, height });
     return value;
   }
   private selections = new FileMemo<Selection>();
@@ -575,6 +717,7 @@ class GoResolver {
     this.decisionFile = path;
     for (const memo of [
       this.memo,
+      this.values,
       this.views,
       this.selections,
       this.hiddenMemo,
@@ -593,9 +736,8 @@ class GoResolver {
      */
     private readonly ignoreLossy = false,
   ) {
-    // One fixed order, whatever order the store supplies: the caches and the
-    // depth limit make which route reaches a type first matter, so the
-    // outcome must not depend on how the files were read.
+    // One fixed order, whatever order the store supplies. (C-67: lookup
+    // answers no longer depend on the order; this keeps the output's.)
     this.context = ordered(context);
     this.layout = readLayout(context.contextFiles);
   }
@@ -621,7 +763,10 @@ class GoResolver {
             });
         }
     const resolutions: LinkResolution[] = [];
-    for (const link of this.context.links) {
+    const links = lookupProbe.reverse
+      ? [...this.context.links].reverse()
+      : this.context.links;
+    for (const link of links) {
       this.beginDecisionFile(link.file);
       const name = link.data as { builtinName?: boolean } | undefined;
       let decision: Decision;
@@ -1133,8 +1278,7 @@ class GoResolver {
     const base = this.denote(staticDesc(desc.x), link.file, 0);
     let type: TypeValue | undefined;
     if (base.e === "value") type = base.type;
-    else if (base.e === "external")
-      type = { kind: "external", name: base.name };
+    else if (base.e === "external") type = externalValue(base);
     else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
       type = this.sameType(
         base.syms.map((symbol) => this.valueType(symbol, 1)),
@@ -1235,6 +1379,7 @@ class GoResolver {
   /** The project without lossy packages (only to name reasons). */
   private shadow(path: string): GoResolver {
     if (!this.shadowResolver) {
+      count("go.shadowResolvers");
       this.shadowResolver = new GoResolver(this.moduleId, this.context, true);
       this.shadowResolver.indexGlobalFacts([]);
     }
@@ -1248,6 +1393,16 @@ class GoResolver {
     stageSync("go.globalIndex", () => {
       this.index();
       this.implementsLinks(added);
+      if (lookupProbe.forget)
+        for (const memo of [
+          this.memo,
+          this.values,
+          this.views,
+          this.selections,
+          this.hiddenMemo,
+          this.externalMemo,
+        ])
+          memo.clearShared();
     });
   }
 
@@ -1766,7 +1921,7 @@ class GoResolver {
   }
 
   private typeFromRef(ref: TypeRef, from: string, depth: number): TypeValue {
-    if (depth > MAX_DEPTH) return this.cut(UNKNOWN);
+    if (this.over(depth)) return this.cut(UNKNOWN);
     if (ref.l !== undefined) {
       // A function-local type: its symbol in the same file (scope resolved at parse).
       const local = this.localTypes.get(`${from}\u0000${ref.l}`);
@@ -1789,60 +1944,54 @@ class GoResolver {
             }
           : { kind: "external", name: ref.n };
     }
-    const key = `${from}\u0000${ref.q ?? ""}\u0000${ref.n}`;
-    const cached = this.memo.get(key);
-    if (cached) return cached;
-    const cutoffs = this.cutoffs;
-    let value: TypeValue = UNKNOWN;
-    if (depth >= MAX_DEPTH) this.cutoffs++;
-    else {
+    const key = `t\u0000${from}\u0000${ref.q ?? ""}\u0000${ref.n}`;
+    return this.kept(this.memo, key, depth, UNKNOWN, () => {
       if (ref.q !== undefined) {
         const base = this.lookupName(ref.q, from);
         // A qualifier that is no project import can only be an external import
         // (a valid file's imports are all known).
         const std = this.stdTypeNamed(ref.q, ref.n, from);
         if (base.e === "none" || base.e === "external")
-          value = {
+          return {
             kind: "external",
             name: `${ref.q}.${ref.n}`,
             ...(std && base.e === "none" ? { std } : {}),
+            written: true,
           };
-        else if (base.e === "unknown" && base.cause)
-          value = { kind: "failed", cause: base.cause };
-        else if (base.e === "pkg") {
+        if (base.e === "unknown" && base.cause)
+          return { kind: "failed", cause: base.cause };
+        if (base.e === "pkg") {
           const reader = this.files.get(from);
           const found = reader
             ? this.scopeLookup(base.pkgs, ref.n, reader, true)
             : { syms: [], cause: [] };
-          value = !base.pkgs.length
+          return !base.pkgs.length
             ? {
                 kind: "external",
                 name: `${base.path}.${ref.n}`,
                 ...(std ? { std } : {}),
+                written: true,
               }
             : found.cause.length
               ? { kind: "failed", cause: found.cause }
-              : this.typeSyms(found.syms, depth);
+              : this.typeSyms(found.syms, depth + 1);
         }
-      } else {
-        const found = this.lookupName(ref.n, from);
-        if (found.e === "syms") value = this.typeSyms(found.syms, depth);
-        else if (found.e === "external")
-          value = { kind: "external", name: ref.n };
-        else if (found.e === "unknown" && found.cause)
-          value = { kind: "failed", cause: found.cause };
+        return UNKNOWN;
       }
-    }
-    // An answer cut short by the depth limit is not this name's type: not kept.
-    if (this.cutoffs === cutoffs) this.memo.set(key, value);
-    return value;
+      const found = this.lookupName(ref.n, from);
+      if (found.e === "syms") return this.typeSyms(found.syms, depth + 1);
+      if (found.e === "external") return { kind: "external", name: ref.n };
+      if (found.e === "unknown" && found.cause)
+        return { kind: "failed", cause: found.cause };
+      return UNKNOWN;
+    });
   }
 
   /** Aliases being followed: a cycle (`type A = B; type B = A`) is unknown. */
   private aliasesFollowed = new Set<string>();
   /** Follows aliases; non-type symbols give an unknown type. */
   private typeSyms(syms: GraphSymbol[], depth: number): TypeValue {
-    if (depth > MAX_DEPTH) return this.cut(UNKNOWN);
+    if (this.over(depth)) return this.cut(UNKNOWN);
     const out: GraphSymbol[] = [];
     for (const symbol of syms) {
       if (!TYPE_KINDS.has(symbol.kind)) return UNKNOWN;
@@ -1867,7 +2016,9 @@ class GoResolver {
         this.aliasesFollowed.add(symbol.id);
         let target: TypeValue;
         try {
-          target = this.typeFromRef(data.underlying, symbol.file, depth + 1);
+          // The alias's target is part of its declaration: the next
+          // declaration it names is the hop (`typeSyms`).
+          target = this.typeFromRef(data.underlying, symbol.file, depth);
         } finally {
           this.aliasesFollowed.delete(symbol.id);
         }
@@ -1902,7 +2053,7 @@ class GoResolver {
       };
       if (symbol.kind !== "alias" || data.shape || !data.underlying)
         return false;
-      const other = this.typeFromRef(data.underlying, symbol.file, depth + 1);
+      const other = this.typeFromRef(data.underlying, symbol.file, depth);
       return other.kind === "external" && JSON.stringify(other.std) === std;
     });
     if (agree) return target;
@@ -1913,7 +2064,10 @@ class GoResolver {
 
   /** The type of a value description evaluated in `file`. */
   private typeOf(desc: Desc, file: string, depth: number): TypeValue {
-    const entity = this.denote(staticDesc(desc), file, depth + 1);
+    if (this.over(depth)) return this.cut(UNKNOWN);
+    // The parts of one written expression are not hops; a declaration it
+    // names is (`valueType`).
+    const entity = this.denote(staticDesc(desc), file, depth);
     if (entity.e === "value") return entity.type;
     if (entity.e === "external") return externalValue(entity);
     if (entity.e === "unknown" && entity.cause)
@@ -1927,16 +2081,19 @@ class GoResolver {
 
   /** Type of a variable, constant or field symbol, evaluated in its own file. */
   private valueType(symbol: GraphSymbol, depth: number): TypeValue {
-    if (depth > MAX_DEPTH) return this.cut(UNKNOWN);
-    const data = (symbol.data ?? {}) as { d?: Desc; t?: TypeRef; v?: Desc };
-    if (symbol.kind === "field") {
-      if (data.v) return this.typeOf(data.v, symbol.file, depth + 1);
-      if (data.t) return this.typeFromRef(data.t, symbol.file, depth + 1);
-    }
-    if ((symbol.kind === "var" || symbol.kind === "const") && data.d)
-      return this.typeOf(data.d, symbol.file, depth + 1);
-    if (TYPE_KINDS.has(symbol.kind)) return UNKNOWN;
-    return UNKNOWN;
+    if (this.over(depth)) return this.cut(UNKNOWN);
+    // C-67: kept by symbol (it is evaluated in its own file); the step into
+    // the symbol's declaration is the hop its callers count.
+    return this.kept(this.values, `v\u0000${symbol.id}`, depth, UNKNOWN, () => {
+      const data = (symbol.data ?? {}) as { d?: Desc; t?: TypeRef; v?: Desc };
+      if (symbol.kind === "field") {
+        if (data.v) return this.typeOf(data.v, symbol.file, depth);
+        if (data.t) return this.typeFromRef(data.t, symbol.file, depth);
+      }
+      if ((symbol.kind === "var" || symbol.kind === "const") && data.d)
+        return this.typeOf(data.d, symbol.file, depth);
+      return UNKNOWN;
+    });
   }
 
   private sameType(values: TypeValue[]): TypeValue {
@@ -1979,12 +2136,13 @@ class GoResolver {
 
   /** What an expression denotes: a package, declarations, an external thing, or a typed value. */
   private denote(desc: Desc, from: string, depth: number): Entity {
-    if (depth > MAX_DEPTH) return this.cut(NONE);
+    // C-67: the parts of one written expression are not hops: `depth` passes
+    // unchanged to them, and grows only where a step enters a declaration.
     switch (desc.k) {
       case "name":
         return this.lookupName(desc.n, from);
       case "val":
-        return { e: "value", type: this.typeFromRef(desc.t, from, depth + 1) };
+        return { e: "value", type: this.typeFromRef(desc.t, from, depth) };
       case "cont":
         return {
           e: "value",
@@ -2012,24 +2170,28 @@ class GoResolver {
         return desc.sym !== undefined
           ? {
               e: "value",
-              type: this.typeFromRef(
-                { n: desc.sym, l: desc.sym },
-                from,
-                depth + 1,
-              ),
+              type: this.typeFromRef({ n: desc.sym, l: desc.sym }, from, depth),
             }
           : { e: "value", type: UNKNOWN };
       case "elem":
       case "key": {
-        let container = this.typeOf(desc.x, from, depth + 1);
+        let container = this.typeOf(desc.x, from, depth);
         // A defined type over a container literal (`type R map[string][]T`).
         if (container.kind === "project")
           container = this.underlyingContainer(container.syms, depth + 1);
         if (container.kind === "external") {
-          // A standard-library slice, array, map or channel (C-17): its
-          // element or key; anything else keeps no standard-library type.
           const { std, ...rest } = container;
+          // A project-written iterator or one returned with parameter-dependent
+          // arguments may yield checkout values. Concrete library iterators
+          // keep their external range variables.
+          if (
+            std?.k === "named" &&
+            std.pkg === "iter" &&
+            (container.written || std.parametric)
+          )
+            return { e: "value", type: UNKNOWN };
           const item = std && stdItem(std, desc.k === "key");
+          if (stdProjectParameter(item)) return { e: "value", type: UNKNOWN };
           return { e: "value", type: item ? { ...rest, std: item } : rest };
         }
         if (container.kind === "failed") return { e: "value", type: container };
@@ -2049,13 +2211,13 @@ class GoResolver {
       }
       case "var": {
         // The declaration fixes the static type; a func value's identity needs every write.
-        const declared = this.denote(desc.d, from, depth + 1);
+        const declared = this.denote(desc.d, from, depth);
         if (declared.e !== "syms" || declared.syms.every(isTypeSymbol))
           return declared;
         if (!desc.alts) return NONE;
         const syms: GraphSymbol[] = [];
         for (const alt of desc.alts) {
-          const value = this.denote(alt, from, depth + 1);
+          const value = this.denote(alt, from, depth);
           if (value.e !== "syms") return NONE;
           syms.push(...value.syms);
         }
@@ -2066,7 +2228,7 @@ class GoResolver {
       case "inst": {
         // Only a generic function is called through `x[…]`; an element of a
         // map/slice/array of funcs is a value whose identity is not tracked.
-        const base = this.denote(desc.x, from, depth + 1);
+        const base = this.denote(desc.x, from, depth);
         return base.e === "syms" &&
           base.syms.every(
             (symbol) => symbol.kind === "function" || symbol.kind === "method",
@@ -2085,7 +2247,7 @@ class GoResolver {
           // A conversion `(*T)(x)` is a `*T`: its members are T's. Under more
           // than one `*`, or when T is itself a pointer type (`type A = *T`,
           // `type P *T`), the value has no members to follow.
-          const named = this.denote(written, from, depth + 1);
+          const named = this.denote(written, from, depth);
           if (named.e === "syms" && named.syms.every(isTypeSymbol))
             return {
               e: "value",
@@ -2095,7 +2257,7 @@ class GoResolver {
                   : UNKNOWN,
             };
         }
-        return this.denote({ k: "call", f: written, i: 0 }, from, depth + 1);
+        return this.denote({ k: "call", f: written, i: 0 }, from, depth);
       }
       default:
         return { e: "value", type: UNKNOWN };
@@ -2110,15 +2272,15 @@ class GoResolver {
    * not proved a container) is unknown.
    */
   private underlyingContainer(syms: GraphSymbol[], depth: number): TypeValue {
-    if (depth > MAX_DEPTH) return this.cut(UNKNOWN);
+    if (this.over(depth)) return this.cut(UNKNOWN);
     return this.sameType(
       syms.map((symbol) => {
         if (symbol.kind !== "type") return UNKNOWN;
         const data = (symbol.data ?? {}) as { v?: Desc; underlying?: TypeRef };
         if (data.v?.k === "cont")
-          return this.typeOf(data.v, symbol.file, depth + 1);
+          return this.typeOf(data.v, symbol.file, depth);
         if (!data.underlying) return UNKNOWN;
-        const next = this.typeFromRef(data.underlying, symbol.file, depth + 1);
+        const next = this.typeFromRef(data.underlying, symbol.file, depth);
         return next.kind === "project"
           ? this.underlyingContainer(next.syms, depth + 1)
           : next.kind === "failed"
@@ -2133,27 +2295,26 @@ class GoResolver {
     from: string,
     depth: number,
   ): TypeValue {
-    const callee = this.denote(desc.f, from, depth + 1);
+    const callee = this.denote(desc.f, from, depth);
     if (callee.e === "external") {
-      // A standard-library function's or method's result, or a conversion
-      // to a standard-library type (C-17).
-      const std =
-        callee.std?.t === "func"
-          ? callee.std.results[desc.i]
-          : callee.std?.t === "type" && desc.i === 0
-            ? callee.std.type
-            : undefined;
-      return {
-        kind: "external",
-        name: `${callee.name}()`,
-        ...(std && std.k !== "unknown" ? { std } : {}),
-      };
+      const name = `${callee.name}()`;
+      if (callee.std?.t === "type" && desc.i === 0) {
+        // A conversion writes the type in project source, as a declaration does.
+        return { kind: "external", name, std: callee.std.type, written: true };
+      }
+      const std = callee.std;
+      if (std?.t === "value" && std.type.k === "func")
+        return externalType(name, std.type.results[desc.i]);
+      return externalType(
+        name,
+        std?.t === "func" ? std.results[desc.i] : undefined,
+      );
     }
     if (callee.e === "unknown" && callee.cause)
       return { kind: "failed", cause: callee.cause };
     // The builtin itself (no declaration shadows the name): its evident result.
     if (callee.e === "none")
-      return desc.b ? this.typeOf(desc.b, from, depth + 1) : UNKNOWN;
+      return desc.b ? this.typeOf(desc.b, from, depth) : UNKNOWN;
     if (callee.e === "value")
       return this.funcResult(callee.type, desc.i, depth);
     if (callee.e !== "syms") return UNKNOWN;
@@ -2251,6 +2412,8 @@ class GoResolver {
           return result ? this.typeOf(result, symbol.file, depth + 1) : UNKNOWN;
         }),
       );
+    if (type.kind === "external" && type.std?.k === "func")
+      return externalType(`${type.name}()`, type.std.results[i]);
     return type.kind === "external" || type.kind === "failed" ? type : UNKNOWN;
   }
 
@@ -2261,7 +2424,7 @@ class GoResolver {
     depth: number,
     fields = false,
   ): Entity {
-    const base = this.denote(staticDesc(desc.x), from, depth + 1);
+    const base = this.denote(staticDesc(desc.x), from, depth);
     if (base.e === "pkg") {
       if (!base.pkgs.length)
         return this.withStd(
@@ -2276,13 +2439,14 @@ class GoResolver {
       if (found.cause.length) return { e: "unknown", cause: found.cause };
       return { e: "syms", syms: found.syms };
     }
-    if (base.e === "external")
+    if (base.e === "external") {
+      const std = base.std?.t === "value" ? base.std.type : undefined;
+      if (stdProjectParameter(std)) return NONE;
       return this.withStd(
         { e: "external", name: `${base.name}.${desc.n}` },
-        base.std?.t === "value"
-          ? this.stdSelect(base.std.type, desc.n, from)
-          : undefined,
+        std ? this.stdSelect(std, desc.n, from) : undefined,
       );
+    }
     if (base.e === "unknown") return base.cause ? base : NONE;
     // `q.X` with q neither local nor declared in the package: q can only be one of
     // this file's imports; not a project import, so it is external.
@@ -2403,7 +2567,7 @@ class GoResolver {
     return false;
   }
 
-  private views = new FileMemo<View>();
+  private views = new FileMemo<Kept<View>>();
   /**
    * The structure of any project type, used by every consumer (selection and
    * promotion, method sets, `implements`, dispatch, carriers):
@@ -2419,9 +2583,14 @@ class GoResolver {
    * external type is unknown: irrelevant for project packages' unexported names).
    */
   private view(type: GraphSymbol, depth = 0): View {
-    const cached = this.views.get(type.id);
-    if (cached) return cached;
-    const cutoffs = this.cutoffs;
+    // C-67: kept with the hops below it; a cycle (`type A B; type B A`,
+    // invalid Go) is a structure that cannot be determined.
+    return this.kept(this.views, `w\u0000${type.id}`, depth, CYCLE_VIEW, () =>
+      this.computeView(type, depth),
+    );
+  }
+
+  private computeView(type: GraphSymbol, depth: number): View {
     const data = (type.data ?? {}) as {
       shape?: string;
       underlying?: TypeRef;
@@ -2472,7 +2641,7 @@ class GoResolver {
       ...(externalOnly ? { externalOnly: true } : {}),
     });
     let result: View;
-    if (depth > MAX_DEPTH) result = this.cut(unknown());
+    if (this.over(depth)) result = this.cut(unknown());
     else if (
       pkg &&
       this.uncertainMethodSets.has(pkg.key) &&
@@ -2493,7 +2662,7 @@ class GoResolver {
       )
         result = unknown();
       else {
-        const target = this.typeFromRef(data.underlying, type.file, depth + 1);
+        const target = this.typeFromRef(data.underlying, type.file, depth);
         // A predeclared basic type (int, string, …) has no fields or promoted
         // methods: only the defined type's own declared methods. `error`, `any` and
         // `comparable` are interfaces, so they stay unknown (external).
@@ -2561,7 +2730,6 @@ class GoResolver {
       result = { members: known, declared: known, embedded: [], unknown: true };
     }
     if (variants && !result.iface) result = { ...result, uncertain };
-    if (this.cutoffs === cutoffs) this.views.set(type.id, result);
     return result;
   }
 
@@ -3357,6 +3525,174 @@ class GoResolver {
   }
 
   private implementsLinks(added: AddedLink[]): void {
+    // C-56: a session keeps the decisions under a key of everything they
+    // are made from; a different key returns nothing, and they are made
+    // again. Each build keeps its own: the notes build sees only Go files,
+    // the resolution build every stored file, so their directory facts (in
+    // the key) differ wherever a directory holds no Go file. The resolver
+    // that ignores lossy packages keeps its own as well (its decisions
+    // differ).
+    const kept = this.context.kept;
+    const name = this.ignoreLossy ? IMPLEMENTS_LOSSLESS : IMPLEMENTS;
+    const key = kept ? this.implementsKey() : undefined;
+    const held = key
+      ? (kept!.get(name, key) as ImplementsDecisions | undefined)
+      : undefined;
+    let decisions: ImplementsDecisions;
+    if (held && this.knowsAll(held)) {
+      count("go.implementsReused");
+      decisions = held;
+      // Under the tests, and when asked (seeded edits), the kept value is
+      // made again and must be identical, or the run fails.
+      if (checkKept()) {
+        if (JSON.stringify(this.implementsDecisions()) !== JSON.stringify(held))
+          throw Error(
+            "C-56: the kept implements decisions differ from a recomputation",
+          );
+        count("go.implementsChecked");
+      }
+    } else {
+      count("go.implementsMade");
+      decisions = this.implementsDecisions();
+    }
+    if (key) kept!.set(name, key, decisions);
+    // Under the test suite the decisions cross JSON before they are used, so
+    // every Go test shows they are plain data, as a kept value must be.
+    this.applyImplements(
+      process.env.PYMTHEG_TEST === "1"
+        ? (JSON.parse(JSON.stringify(decisions)) as ImplementsDecisions)
+        : decisions,
+      added,
+    );
+  }
+
+  /**
+   * C-56: what the implements decisions are made from (review: the first
+   * key, file surfaces, missed a function added under another build
+   * constraint, the order of a function and a same-named alias, a failed
+   * file moving, and the resolver mode). It is a digest of:
+   * - the resolver mode, the Go module version and the module id;
+   * - every context file's path, content hash, status and dependency stamp;
+   * - the complete Go file inventory, each by path and parse state, with
+   *   its package, imports, build constraints, GOOS/GOARCH and test
+   *   membership, every declaration in source order (ordinary functions
+   *   included: kind, name, identity, id and data, which hold signatures,
+   *   fields, receivers and types), its embeds in order (owner, target,
+   *   pointer, coinciding starts) and its toolchain status.
+   * Positions are not in it, only order, so a body edit that changes no
+   * declaration keeps it. Every type id the value can name is a
+   * declaration's id.
+   */
+  private implementsKey(): string {
+    const byFile = new Map<string, GraphSymbol[]>();
+    for (const symbol of this.context.symbols)
+      if (symbol.module === this.moduleId) push2(byFile, symbol.file, symbol);
+    const place = (a: GraphSymbol, b: GraphSymbol) =>
+      a.range.start - b.range.start ||
+      a.range.end - b.range.end ||
+      compareText(a.key, b.key);
+    const files = this.context.files
+      .filter((file) => file.module === this.moduleId)
+      .map((file) => {
+        const data = file.result.data as
+          | { go?: FileFact; toolchain?: unknown }
+          | undefined;
+        const fact = data?.go;
+        const symbols = [...(byFile.get(file.path) ?? [])].sort(place);
+        const position = new Map(
+          symbols.map((symbol, index) => [symbol.key, index]),
+        );
+        const embeds = file.result.links
+          .filter((link) => link.kind === "embeds")
+          .sort(
+            (a, b) =>
+              a.range.start - b.range.start ||
+              a.range.end - b.range.end ||
+              compareText(a.targetName, b.targetName),
+          );
+        return [
+          file.path,
+          file.result.status,
+          fact
+            ? [
+                fact.package ?? null,
+                fact.imports.map((item) => [item.path, item.alias ?? null]),
+                fact.build ?? null,
+                fact.goos ?? null,
+                fact.goarch ?? null,
+                fact.test,
+              ]
+            : null,
+          symbols.map((symbol) => [
+            symbol.kind,
+            symbol.name,
+            symbol.identity,
+            symbol.id,
+            symbol.data ?? null,
+          ]),
+          embeds.map((link, index) => {
+            const embed = link.data as
+              | { t?: unknown; pointer?: boolean }
+              | undefined;
+            return [
+              position.get(link.sourceKey ?? "") ?? null,
+              link.targetName,
+              embed?.t ?? null,
+              embed?.pointer ?? null,
+              link.range.start === embeds[index - 1]?.range.start,
+            ];
+          }),
+          data?.toolchain ?? null,
+        ];
+      })
+      .sort((a, b) => compareText(a[0] as string, b[0] as string));
+    const contexts = this.context.contextFiles
+      .map(
+        (file) =>
+          [file.path, file.hash, file.status, file.dependency ?? null] as const,
+      )
+      .sort((a, b) => compareText(a[0], b[0]));
+    // Facts derived from every file this resolver is given, Go or not
+    // (review: a TypeScript fixture in testdata/src/io makes `io` a checkout
+    // directory, not the standard library).
+    const directories = [...this.fileDirectories].sort(compareText);
+    const vendorRoots = [...this.vendorRoots].sort(compareText);
+    return contentHash(
+      JSON.stringify([
+        "C-56",
+        this.ignoreLossy ? "lossless" : "normal",
+        GO_MODULE_VERSION,
+        this.moduleId,
+        contexts,
+        directories,
+        vendorRoots,
+        files,
+      ]),
+    );
+  }
+
+  /** Every id the decisions name is a symbol of this build. */
+  private knowsAll(decisions: ImplementsDecisions): boolean {
+    const has = (id: string) => this.symbolsById.has(id);
+    return (
+      decisions.complete.every(has) &&
+      decisions.possible.every(([type, iface]) => has(type) && has(iface)) &&
+      decisions.implementers.every(([type, iface]) => has(type) && has(iface))
+    );
+  }
+
+  /**
+   * C-56b: the implements pass as a value: every decision it makes, by
+   * symbol id and in the order it makes them, with nothing that closes over
+   * this resolver. `applyImplements` turns it into this run's dispatch sets
+   * and links.
+   */
+  implementsDecisions(): ImplementsDecisions {
+    const decisions: ImplementsDecisions = {
+      complete: [],
+      possible: [],
+      implementers: [],
+    };
     const interfaces: {
       iface: GraphSymbol;
       methods: Map<string, InterfaceMethod>;
@@ -3391,7 +3727,7 @@ class GoResolver {
             methods,
             firstName: methods.values().next().value!.name,
           });
-          this.complete.add(symbol.id);
+          decisions.complete.push(symbol.id);
         }
       } else if (
         symbol.kind !== "alias" ||
@@ -3468,42 +3804,68 @@ class GoResolver {
         }
         if (refuted) continue;
         // Not refuted: a possible implementer, so dispatch must list its method.
-        push2(this.possible, iface.id, type);
+        decisions.possible.push([type.id, iface.id]);
         // A type whose every interface method is matched by name and count gets
         // an `implements` link, never definite (no-toolchain fallback): it is
         // unresolved with the interface kept in `data.interfaceId`, and the
         // identity comparison only annotates it.
         if (unknown) continue;
-        push2(this.implementers, iface.id, type);
-        if (
-          this.context.resolutionFiles &&
-          !this.context.resolutionFiles.has(type.file)
-        )
-          continue;
-        added.push({
-          key: `implements:${type.key}:${iface.id}`,
-          file: type.file,
-          sourceId: type.id,
-          kind: "implements",
-          targetName: iface.name,
-          range: type.range,
-          data: {
-            pointerReceiver: !byValue,
-            structural: true,
-            unverified: "structural-match-unverified",
-            interfaceId: iface.id,
-            identity:
-              identity === true
-                ? "identical"
-                : identity === false
-                  ? "different"
-                  : "unknown",
-          },
-        });
+        decisions.implementers.push([
+          type.id,
+          iface.id,
+          !byValue,
+          identity === true
+            ? "identical"
+            : identity === false
+              ? "different"
+              : "unknown",
+        ]);
       }
     }
     count("go.typeInterfacePairs", types.length * interfaces.length);
     count("go.typeInterfacePairsSkipped", skipped);
+    return decisions;
+  }
+
+  /** This run's dispatch sets and `implements` links from the decisions. */
+  private applyImplements(
+    decisions: ImplementsDecisions,
+    added: AddedLink[],
+  ): void {
+    const symbol = (id: string) => this.symbolsById.get(id)!;
+    for (const id of decisions.complete) this.complete.add(id);
+    for (const [type, iface] of decisions.possible)
+      push2(this.possible, iface, symbol(type));
+    for (const [
+      typeId,
+      ifaceId,
+      pointerReceiver,
+      identity,
+    ] of decisions.implementers) {
+      const type = symbol(typeId);
+      const iface = symbol(ifaceId);
+      push2(this.implementers, ifaceId, type);
+      if (
+        this.context.resolutionFiles &&
+        !this.context.resolutionFiles.has(type.file)
+      )
+        continue;
+      added.push({
+        key: `implements:${type.key}:${iface.id}`,
+        file: type.file,
+        sourceId: type.id,
+        kind: "implements",
+        targetName: iface.name,
+        range: type.range,
+        data: {
+          pointerReceiver,
+          structural: true,
+          unverified: "structural-match-unverified",
+          interfaceId: iface.id,
+          identity,
+        },
+      });
+    }
   }
 
   private addMember(pkg: Pkg, name: string, symbol: GraphSymbol): void {
@@ -4336,8 +4698,7 @@ class GoResolver {
       if (base.e === "unknown" && base.cause) return failed(base.cause);
       let type: TypeValue | undefined;
       if (base.e === "value") type = base.type;
-      else if (base.e === "external")
-        type = { kind: "external", name: base.name };
+      else if (base.e === "external") type = externalValue(base);
       else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
         type = this.sameType(
           base.syms.map((symbol) => this.valueType(symbol, 1)),
@@ -4945,9 +5306,25 @@ function countsMatch(a: GraphSymbol, b: GraphSymbol): boolean {
 /** A reassigned local's static type comes from its declaration. */
 /** The value an external entity denotes, with its standard-library type. */
 function externalValue(entity: Extract<Entity, { e: "external" }>): TypeValue {
-  return entity.std?.t === "value" && entity.std.type.k !== "unknown"
-    ? { kind: "external", name: entity.name, std: entity.std.type }
-    : { kind: "external", name: entity.name };
+  return externalType(
+    entity.name,
+    entity.std?.t === "value" ? entity.std.type : undefined,
+  );
+}
+
+/** The library can return or hold a caller-supplied checkout type. */
+function externalType(name: string, std: StdType | undefined): TypeValue {
+  if (stdProjectParameter(std)) return UNKNOWN;
+  return std && std.k !== "unknown"
+    ? { kind: "external", name, std }
+    : { kind: "external", name };
+}
+
+/** A type argument may be a checkout type, including behind one pointer. */
+function stdProjectParameter(type: StdType | undefined): boolean {
+  return (
+    type?.k === "parameter" || (type?.k === "ptr" && type.e.k === "parameter")
+  );
 }
 
 /** An element (or with `key`, the key) of a standard-library container. */
