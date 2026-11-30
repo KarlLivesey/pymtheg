@@ -140,6 +140,26 @@ test("callback entries use the scope where the entry and its aliases were declar
     );
 });
 
+for (const [label, config] of [
+  [
+    "a default parameter",
+    'const entry = "./src/index.ts"; export default defineConfig((opts = { input: entry, output: { file: "dist/index.js" } }) => { const entry = "./src/main.ts"; return { ...opts, input: "./src/index.ts" }; });',
+  ],
+  [
+    "an unused local",
+    'export default defineConfig(() => { const unused = { input: "./src/main.ts", output: { file: "dist/index.js" } }; return { input: "./src/index.ts" }; });',
+  ],
+])
+  test(`callback output ignores ${label}`, () => {
+    assert.equal(
+      routeOf(
+        { ...sources, "/p/rollup.config.mjs": config },
+        "/p/dist/index.js",
+      ),
+      "/p/src/index.ts",
+    );
+  });
+
 test("a JSON field is read only from a relative JSON file", () => {
   const files = {
     ...sources,

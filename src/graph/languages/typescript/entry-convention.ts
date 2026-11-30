@@ -244,11 +244,13 @@ function readBundlerConfig(
   const pairs: ConfigData["pairs"] = [];
   let opaque = false;
   const ENTRY_KEYS = new Set(["entry", "entries", "input"]);
-  const callbackScopes = new Map<ts.Node, ConfigBindings>();
+  const configCallbacks = new Set<ts.Node>();
+  const callbackData = new Map<ts.Expression, ConfigBindings>();
   const visit = (node: ts.Node, enclosing: ConfigBindings | undefined) => {
-    const bindings = ts.isFunctionLike(node)
-      ? callbackScopes.get(node)
-      : enclosing;
+    // Follow the callback's returned data below. Defaults and unused locals
+    // may contain config-shaped objects that the bundler never receives.
+    if (configCallbacks.has(node)) return;
+    const bindings = ts.isFunctionLike(node) ? undefined : enclosing;
     // A spread with no own entry list after it may bring the entry from
     // elsewhere (changesets' `defineConfig({ ...baseConfig })`): not data
     // (C-46 review 6).
@@ -356,8 +358,10 @@ function readBundlerConfig(
       if (
         ts.isObjectLiteralExpression(value) ||
         ts.isArrayLiteralExpression(value)
-      )
+      ) {
+        if (bindings !== topLevel) callbackData.set(value, bindings);
         return true;
+      }
       if (ts.isCallExpression(value))
         return (
           value.arguments.length > 0 &&
@@ -375,7 +379,7 @@ function readBundlerConfig(
         };
         for (const parameter of value.parameters) shadow(parameter.name);
         if (ts.isFunctionExpression(value) && value.name) shadow(value.name);
-        callbackScopes.set(value, local);
+        configCallbacks.add(value);
         if (!ts.isBlock(value.body))
           return literal(value.body, depth + 1, local);
         // The return must be straight-line data, with optional local constants.
@@ -424,6 +428,7 @@ function readBundlerConfig(
     }
   }
   visit(source, topLevel);
+  for (const [value, bindings] of callbackData) visit(value, bindings);
   return {
     path,
     lists: opaque ? undefined : lists,
