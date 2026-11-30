@@ -2150,6 +2150,10 @@ test("callable fields and class receiver assignments can expose the instance", a
     "class S { h = one; leak!: () => unknown; constructor() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();",
     "class S { h = one; leak!: () => unknown; init() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();\ns.init();",
     "function leak(this: unknown) { return this; }\nconst s = { h: one, leak };",
+    "class Base { leak() { return this; } }\nclass S extends Base { h = one; }\nconst s = new S();",
+    "class Base { leak = function (this: unknown) { return this; }; }\nclass Middle extends Base {}\nclass S extends Middle { h = one; }\nconst s = new S();",
+    "const mixin = { leak() { return this; } };\nconst s = { h: one, ...mixin };",
+    "class S { h = one; constructor(public leak: () => unknown) {} }\nconst s = new S(function (this: unknown) { return this; });",
   ];
   const actual = [];
   for (const snippet of snippets) {
