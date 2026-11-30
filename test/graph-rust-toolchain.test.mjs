@@ -42,6 +42,9 @@ import { tomlString } from "../dist/graph/languages/rust/toolchain.js";
 import { storagePath } from "../dist/storage/local.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 import { decideLink } from "../dist/graph/analysis.js";
+import { queryGraph } from "../dist/graph/command-queries.js";
+import { formatGraph } from "../dist/cli/graph.js";
+import { GraphView } from "../dist/mcp/graph-view.js";
 import {
   generate as generateOracle,
   REVIEW_SHAPES,
@@ -442,6 +445,9 @@ async function index(project, work, options = {}) {
     return {
       report,
       links,
+      ...(options.query
+        ? { query: queryGraph(store, "callees", options.query, 5, 100) }
+        : {}),
       state: toolchainState(
         { rust: true },
         report.toolchains,
@@ -485,6 +491,7 @@ async function gateCase(answer, overrides = {}, behaviour = {}) {
     });
     const dump = await index(project, root, {
       environment: environment(tools),
+      query: behaviour.query,
     });
     const [caller, gated] = goLinks(dump).sort(
       (x, y) => x.range.start - y.range.start,
@@ -723,6 +730,14 @@ test("D24 (PR 70 ruling): an offer the stored link does not take leaves it, and 
   const offData = {
     scope: "f",
     uncertainty: "multiple-checkout-candidates",
+    targets: ["s1"],
+    targetCount: 1,
+    blocked: true,
+    receiverGap: "unverified",
+    stdFallbackBlocked: true,
+    opaqueAttributes: ["attribute"],
+    cause: "unverified",
+    assumes: ["unverified"],
     conditions: [],
   };
   const offer = {
@@ -730,6 +745,10 @@ test("D24 (PR 70 ruling): an offer the stored link does not take leaves it, and 
     written: "fmt",
     rustAnalyzer: "rust-analyzer (fake)",
     configuration: "host",
+    routeOff: { ...offData },
+    clears: Object.keys(offData).filter(
+      (key) => !["scope", "conditions"].includes(key),
+    ),
   };
   const link = {
     id: "l1",
@@ -764,6 +783,41 @@ test("D24 (PR 70 ruling): an offer the stored link does not take leaves it, and 
   );
   assert.equal(applied.data.toolchainLibrary.written, "fmt");
   assert.equal(applied.data.toolchainOutcome, undefined);
+  assert.deepEqual(Object.keys(applied.data), [
+    "scope",
+    "conditions",
+    "toolchainLibrary",
+  ]);
+  assert.deepEqual(applied.data.toolchainLibrary.routeOff, offData);
+  assert.equal(applied.data.toolchainLibrary.clears, undefined);
+  const restored = analysisInput(
+    {
+      path: link.file,
+      result: {
+        symbols: [],
+        links: [
+          {
+            ...applied,
+            data: {
+              ...applied.data,
+              tcl: { ecosystem: "cargo", unit: "next", symbol: "f" },
+              tcTrace: { receiver: false },
+            },
+          },
+        ],
+      },
+    },
+    new Map(),
+  );
+  assert.deepEqual(restored.result.links[0].data, {
+    scope: "f",
+    blocked: true,
+    receiverGap: "unverified",
+    stdFallbackBlocked: true,
+    conditions: [],
+    tcl: { ecosystem: "cargo", unit: "next", symbol: "f" },
+    tcTrace: { receiver: false },
+  });
   for (const [decision, outcome] of [
     [library("fmt::Debug::fmt", "qualified-path"), "library:agrees"],
     [library("fmt::Display::fmt", "qualified-path"), "library:kept-other-key"],
@@ -963,6 +1017,48 @@ test("gates: an answer outside the source-only candidate set is kept as the set,
   assert.equal(say.data.toolchain, undefined);
   assert.equal(say.data.toolchainOutcome, "kept:outside-candidate-set");
   assert.equal(decided["kept:outside-candidate-set"], 1);
+});
+
+test("D24 gates: a library answer outside a complete conditional target set is withheld", async () => {
+  const base = await gateCase([GO]);
+  const { dump, decided } = await gateCase([GO], {
+    say: "rust-analyzer cargo core 1.98.1 mem/swap().",
+  });
+  const site = (value) =>
+    value.links.find(
+      (link) =>
+        link.file === "src/lib.rs" &&
+        link.kind === "calls" &&
+        link.targetName === "plat",
+    );
+  const kept = site(dump);
+  const original = site(base.dump);
+  assert.ok(original.data.targets.length > 0);
+  assert.match(original.data.uncertainty, /conditional-name-may-be-absent/);
+  assert.equal(kept.data.toolchainLibrary, undefined);
+  assert.equal(
+    kept.data.toolchainOutcome,
+    "library:kept:outside-candidate-set",
+  );
+  const { toolchainOutcome, ...data } = kept.data;
+  assert.deepEqual(data, original.data);
+  assert.equal(kept.resolution, original.resolution);
+  assert.equal(decided["library:kept:outside-candidate-set"], 1);
+});
+
+test("D24: a kept source-only library target has no toolchain query label", async () => {
+  const { dump } = await gateCase(
+    [GO],
+    { vecNew: "rust-analyzer cargo core 1.98.1 mem/swap()." },
+    { query: ["make"] },
+  );
+  const kept = dump.links.find(
+    (link) => link.file === "src/lib.rs" && link.targetName === "Vec::new",
+  );
+  assert.equal(kept.data.toolchainLibrary, undefined);
+  assert.equal(kept.data.toolchainOutcome, "library:kept-other-key");
+  const queried = dump.query.data.links.find((link) => link.id === kept.id);
+  assert.equal(queried.decidedBy, undefined);
 });
 
 test("gates: a source-only library target is kept when the toolchain names a checkout symbol", async () => {
@@ -1371,8 +1467,23 @@ async function libraryCase(root, answer) {
     scip,
     metadata: metadata(),
   });
-  const dump = await index(project, root, { environment: environment(tools) });
+  const dump = await index(project, root, {
+    environment: environment(tools),
+    store: "library.sqlite",
+    query: ["caller"],
+  });
   assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+  const off = await index(project, root, {
+    environment: environment(tools),
+    store: "library.sqlite",
+    toolchains: null,
+  });
+  const cold = await index(project, root, {
+    environment: environment(tools),
+    store: "cold.sqlite",
+    toolchains: null,
+  });
+  sameRows(off, cold);
   const [caller, gated] = goLinks(dump).sort(
     (x, y) => x.range.start - y.range.start,
   );
@@ -1401,6 +1512,45 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
     // phase (the stored target's evidence records it).
     assert.equal(caller.data.toolchainLibrary.written, "t.go");
     assert.equal(caller.data.toolchain, undefined);
+    const queried = dump.query.data.links.find((link) => link.id === caller.id);
+    assert.equal(queried.decidedBy, "toolchain");
+    const response = {
+      ...dump.query,
+      command: "callees",
+      indexExists: true,
+      counts: {
+        files: 3,
+        symbols: 0,
+        links: dump.links.length,
+        unresolved: 0,
+        ambiguous: 0,
+        library: 1,
+      },
+      sync: { mode: "unchanged", durationMs: null },
+      failedFiles: [],
+      staleFiles: [],
+      warnings: [],
+      modules: [],
+    };
+    assert.match(formatGraph(response), /library \(toolchain\) calls:/);
+    const mcp = new GraphView(response)
+      .page("links", 0, 100)
+      .items.find((row) => row.ref === caller.id);
+    assert.equal(mcp.decidedBy, "toolchain");
+    for (const key of [
+      "uncertainty",
+      "targets",
+      "targetCount",
+      "opaqueAttributes",
+      "cause",
+      "assumes",
+      "blocked",
+      "receiverGap",
+      "stdFallbackBlocked",
+    ])
+      assert.equal(caller.data[key], undefined, key);
+    assert.equal(caller.data.toolchainLibrary.routeOff.blocked, true);
+    assert.equal(caller.data.toolchainLibrary.clears, undefined);
     assert.ok(dump.state.libraryOffered >= 1, JSON.stringify(dump.state));
     // D17 clarified: the label and the complete route-off data.
     assert.equal(caller.data.toolchainLibrary.selection, "none-seen");
