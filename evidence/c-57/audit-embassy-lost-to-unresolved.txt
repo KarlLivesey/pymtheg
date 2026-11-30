@@ -1,0 +1,120 @@
+[lostLevel2] types hw::GcmState
+  site   embassy-nrf/src/crypto/symmetric/aes.rs:493: gcm: hw::GcmState,
+  before resolved embassy-nrf/src/crypto/symmetric/aes_cracen.rs:173: pub(crate) struct GcmState {
+  after  unresolved (conditional-name-may-be-absent) 
+[lostLevel2] calls hw::gcm_init
+  site   embassy-nrf/src/crypto/symmetric/aes.rs:569: Params::Gcm { iv } => ctx.gcm = hw::gcm_init(&key, iv, dir),
+  before resolved embassy-nrf/src/crypto/symmetric/aes_cracen.rs:258: pub(super) fn gcm_init(_key: &Key, iv: &[u8; 12], dir: Direction) -> GcmState {
+  after  unresolved (conditional-name-may-be-absent) 
+[lostLevel2] calls hw::gcm_aad
+  site   embassy-nrf/src/crypto/symmetric/aes.rs:608: ctx.mac.absorb(aad, false, |_, blocks| hw::gcm_aad(gcm, &key, blocks));
+  before resolved embassy-nrf/src/crypto/symmetric/aes_cracen.rs:269: pub(super) fn gcm_aad(st: &mut GcmState, key: &Key, blocks: &[u8]) {
+  after  unresolved (conditional-name-may-be-absent) 
+[lostLevel2] calls hw::gcm_aad
+  site   embassy-nrf/src/crypto/symmetric/aes.rs:632: ctx.mac.flush(|_, blocks| hw::gcm_aad(gcm, &key, blocks));
+  before resolved embassy-nrf/src/crypto/symmetric/aes_cracen.rs:269: pub(super) fn gcm_aad(st: &mut GcmState, key: &Key, blocks: &[u8]) {
+  after  unresolved (conditional-name-may-be-absent) 
+[lostLevel2] calls hw::gcm_payload
+  site   embassy-nrf/src/crypto/symmetric/aes.rs:752: hw::gcm_payload(
+  before resolved embassy-nrf/src/crypto/symmetric/aes_cracen.rs:274: pub(super) unsafe fn gcm_payload(
+  after  unresolved (conditional-name-may-be-absent) 
+[lostLevel2] calls hw::gcm_finish
+  site   embassy-nrf/src/crypto/symmetric/aes.rs:812: Ok(Some(hw::gcm_finish(&mut ctx.gcm, &key, ctx.aad_len, ctx.payload_len)?))
+  before resolved embassy-nrf/src/crypto/symmetric/aes_cracen.rs:294: pub(super) fn gcm_finish(
+  after  unresolved (conditional-name-may-be-absent) 
+[lostLevel2] types Endpoint
+  site   embassy-nrf/src/usb/usbhs.rs:86: type EndpointOut = Endpoint<'d, Out>;
+  before resolved embassy-nrf/src/usb/mod.rs:554: pub struct Endpoint<'d, Dir> {
+  after  unresolved (dependency-presence-unverified) 
+[lostLevel2] types Out
+  site   embassy-nrf/src/usb/usbhs.rs:86: type EndpointOut = Endpoint<'d, Out>;
+  before resolved embassy-nrf/src/usb/mod.rs:504: pub enum Out {}
+  after  unresolved (dependency-presence-unverified) 
+[lostLevel2] types Endpoint
+  site   embassy-nrf/src/usb/usbhs.rs:87: type EndpointIn = Endpoint<'d, In>;
+  before resolved embassy-nrf/src/usb/mod.rs:554: pub struct Endpoint<'d, Dir> {
+  after  unresolved (dependency-presence-unverified) 
+[lostLevel2] types In
+  site   embassy-nrf/src/usb/usbhs.rs:87: type EndpointIn = Endpoint<'d, In>;
+  before resolved embassy-nrf/src/usb/mod.rs:507: pub enum In {}
+  after  unresolved (dependency-presence-unverified) 
+[lostLevel2] implements Driver
+  site   embassy-nxp/src/time_driver/rtc.rs:142: impl Driver for RtcDriver {
+  before resolved embassy-nxp/src/time_driver/pit.rs:26: struct Driver {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types Driver
+  site   embassy-nxp/src/time_driver/rtc.rs:142: impl Driver for RtcDriver {
+  before resolved embassy-nxp/src/time_driver/pit.rs:26: struct Driver {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/f247.rs:94: pub pll_src: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/f247.rs:382: source: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/g0.rs:46: pub source: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/g4.rs:38: pub source: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/h.rs:75: pub source: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types MSIRange
+  site   embassy-stm32/src/rcc/l.rs:41: pub msi: Option<MSIRange>,
+  before resolved embassy-stm32/src/rcc/u3.rs:22: pub enum MSIRange {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types MSIRange
+  site   embassy-stm32/src/rcc/l.rs:163: fn msi_enable(range: MSIRange) {
+  before resolved embassy-stm32/src/rcc/u3.rs:22: pub enum MSIRange {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types MSIRange
+  site   embassy-stm32/src/rcc/l.rs:566: fn msirange_to_hertz(range: MSIRange) -> Hertz {
+  before resolved embassy-stm32/src/rcc/u3.rs:22: pub enum MSIRange {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types MSIRange
+  site   embassy-stm32/src/rcc/l.rs:571: fn msirange_to_hertz(range: MSIRange) -> Hertz {
+  before resolved embassy-stm32/src/rcc/u3.rs:22: pub enum MSIRange {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/u5.rs:43: pub source: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types MSIRange
+  site   embassy-stm32/src/rcc/u5.rs:116: pub msis: Option<MSIRange>,
+  before resolved embassy-stm32/src/rcc/u3.rs:22: pub enum MSIRange {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types MSIRange
+  site   embassy-stm32/src/rcc/u5.rs:117: pub msik: Option<MSIRange>,
+  before resolved embassy-stm32/src/rcc/u3.rs:22: pub enum MSIRange {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types PllSource
+  site   embassy-stm32/src/rcc/wba.rs:30: pub source: PllSource,
+  before resolved embassy-stm32/src/rcc/f013.rs:37: pub enum PllSource {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] calls fsel_from_freq
+  site   embassy-stm32/src/usb/mod.rs:30: let _ = fsel_from_freq(freq);
+  before resolved embassy-stm32/src/usb/otg.rs:484: pub(super) fn fsel_from_freq(freq: crate::time::Hertz) -> crate::pac::usbphyc::vals::Fsel {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types Endpoint
+  site   embassy-stm32/src/usb/otg.rs:269: type EndpointOut = Endpoint<'d, Out>;
+  before resolved embassy-stm32/src/usb/usb.rs:1393: pub struct Endpoint<'d, T: Instance, D> {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types Out
+  site   embassy-stm32/src/usb/otg.rs:269: type EndpointOut = Endpoint<'d, Out>;
+  before resolved embassy-stm32/src/usb/usb.rs:1372: pub enum Out {}
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types Endpoint
+  site   embassy-stm32/src/usb/otg.rs:270: type EndpointIn = Endpoint<'d, In>;
+  before resolved embassy-stm32/src/usb/usb.rs:1393: pub struct Endpoint<'d, T: Instance, D> {
+  after  unresolved (opaque-item-may-shadow-name) 
+[lostLevel2] types In
+  site   embassy-stm32/src/usb/otg.rs:270: type EndpointIn = Endpoint<'d, In>;
+  before resolved embassy-stm32/src/usb/usb.rs:1364: pub enum In {}
+  after  unresolved (opaque-item-may-shadow-name) 

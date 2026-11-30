@@ -1,0 +1,52 @@
+[lostLevel2] calls hw::ecc_double
+  site   embassy-nrf/src/crypto/pka/driver.rs:187: with_pka(|_| expect(hw::ecc_double(curve, &p.x, &p.y, &mut r.x, &mut r.y)));
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> { | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:746: pub(crate) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+[lostLevel2] calls hw::ecc_add
+  site   embassy-nrf/src/crypto/pka/driver.rs:189: with_pka(|_| expect(hw::ecc_add(curve, &p.x, &p.y, &q.x, &q.y, &mut r.x, &mut r.y)));
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:320: pub(super) fn ecc_add(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:320: pub(super) fn ecc_add( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:710: pub(crate) fn ecc_add(
+[lostLevel2] calls hw::ecdsa_sign
+  site   embassy-nrf/src/crypto/pka/driver.rs:290: match hw::ecdsa_sign(curve, k, &nonce, digest, &mut r, &mut s) {
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:367: pub(super) fn ecdsa_sign(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:367: pub(super) fn ecdsa_sign( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:486: pub(crate) fn ecdsa_sign(
+[lostLevel2] calls hw::ecdsa_sign
+  site   embassy-nrf/src/crypto/pka/mod.rs:477: match hw::ecdsa_sign(curve, private_key, k, h, signature.r, signature.s) {
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:367: pub(super) fn ecdsa_sign(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:367: pub(super) fn ecdsa_sign( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:486: pub(crate) fn ecdsa_sign(
+[lostLevel2] calls hw::ecdsa_sign
+  site   embassy-nrf/src/crypto/pka/mod.rs:520: hw::ecdsa_sign(curve, private_key, k, h, signature.r, signature.s)
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:367: pub(super) fn ecdsa_sign(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:367: pub(super) fn ecdsa_sign( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:486: pub(crate) fn ecdsa_sign(
+[lostLevel2] calls hw::ecdsa_verify
+  site   embassy-nrf/src/crypto/pka/mod.rs:563: if hw::ecdsa_verify(curve, qx, qy, r, s, hash, u1, u2)? {
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:405: pub(super) fn ecdsa_verify(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:405: pub(super) fn ecdsa_verify( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:556: pub(crate) fn ecdsa_verify(
+[lostLevel2] calls hw::ecc_add
+  site   embassy-nrf/src/crypto/pka/mod.rs:584: hw::ecc_add(curve, ax, ay, bx, by, rx, ry)?;
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:320: pub(super) fn ecc_add(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:320: pub(super) fn ecc_add( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:710: pub(crate) fn ecc_add(
+[lostLevel2] calls hw::ecc_double
+  site   embassy-nrf/src/crypto/pka/mod.rs:586: hw::ecc_double(curve, ax, ay, rx, ry)?;
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> { | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:746: pub(crate) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+[lostLevel2] calls hw::ecc_mul
+  site   embassy-nrf/src/crypto/pka/mod.rs:619: if hw::ecc_mul(curve, k, px, py, rx, ry, blind)? {
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:293: pub(super) fn ecc_mul(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:459: pub(crate) fn ecc_mul( | embassy-nrf/src/crypto/pka/cracen.rs:293: pub(super) fn ecc_mul(
+[lostLevel2] calls hw::ecc_double
+  site   embassy-nrf/src/crypto/pka/mod.rs:640: hw::ecc_double(curve, ax, ay, tx, ty)?;
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> { | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:746: pub(crate) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+[lostLevel2] calls hw::ecc_double
+  site   embassy-nrf/src/crypto/pka/mod.rs:651: hw::ecc_double(curve, ax, ay, tx, ty)?;
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:347: pub(super) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> { | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:746: pub(crate) fn ecc_double(curve: &Curve, px: &[u8], py: &[u8], rx: &mut [u8], ry: &mut [u8]) -> Result<(), Error> {
+[lostLevel2] calls hw::ecc_add
+  site   embassy-nrf/src/crypto/pka/mod.rs:662: hw::ecc_add(curve, ax, ay, px, py, tx, ty)?;
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:320: pub(super) fn ecc_add(
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cracen.rs:320: pub(super) fn ecc_add( | embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:710: pub(crate) fn ecc_add(
+[lostLevel2] calls hw::point_check
+  site   embassy-nrf/src/crypto/pka/mod.rs:700: hw::point_check(curve, x, y)
+  before resolved embassy-nrf/src/crypto/pka/cracen.rs:355: pub(super) fn point_check(curve: &Curve, x: &[u8], y: &[u8]) -> Result<(), Error> {
+  after  ambiguous (multiple-checkout-candidates)  candidates: embassy-nrf/src/crypto/pka/cryptocell/ecc.rs:807: pub(crate) fn point_check(curve: &Curve, x: &[u8], y: &[u8]) -> Result<(), Error> { | embassy-nrf/src/crypto/pka/cracen.rs:355: pub(super) fn point_check(curve: &Curve, x: &[u8], y: &[u8]) -> Result<(), Error> {
