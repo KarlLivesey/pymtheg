@@ -224,7 +224,7 @@ import {
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `53+typescript-${ts.version}`;
+const MODULE_VERSION = `54+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics } from "./receiver-arms.js";
@@ -1267,12 +1267,12 @@ export function typescriptModule(
         const roots = () =>
           group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
         const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
-        let latestHost: ts.CompilerHost | undefined;
+        let latestRequested: ReadonlySet<string> | undefined;
         /** Compiler failures of other projects that this program loads. */
         const inherited = () => {
-          if (!latestHost) return 0;
+          if (!latestRequested) return 0;
           let count = 0;
-          for (const path of model.requested(latestHost))
+          for (const path of latestRequested)
             if (
               !ownRoots.has(path) &&
               model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
@@ -1283,7 +1283,11 @@ export function typescriptModule(
         let normal: Session | undefined = openSession(
           roots,
           group.options,
-          () => (latestHost = model.host(group)),
+          () => {
+            const host = model.host(group);
+            latestRequested = model.requested(host);
+            return host;
+          },
           model.parseFailures,
           captured,
           group.references,
@@ -1624,7 +1628,7 @@ export function typescriptModule(
         // Failed files this program would include (roots, or imported): any of
         // them might have declared something that changes a link.
         const unseen = new Set([
-          ...model.requested(normal.host),
+          ...(latestRequested ?? []),
           ...group.roots
             .map((root) => root.slice(1))
             .filter((path) => model.parseFailures.has(path)),
@@ -1727,10 +1731,15 @@ export function typescriptModule(
               ),
           ),
         );
-        // The differential pass shares the original parse cache. Its lookups
-        // do not need the original program or checker.
-        const baseHost = normal.host;
-        const projectedEntries = model.unbuiltEntries(baseHost);
+        // Share the parse cache directly. Read the host in a short-lived
+        // frame, since TypeScript's realpath wrapper holds its program.
+        const { sharedSources, projectedEntries } = (() => {
+          const host = normal!.host;
+          return {
+            sharedSources: model.parsedFiles(host),
+            projectedEntries: model.unbuiltEntries(host),
+          };
+        })();
         const workspaceAssumed =
           projectedEntries &&
           [...projectedEntries.values()].some((entry) => entry.assumed);
@@ -1758,7 +1767,7 @@ export function typescriptModule(
             () =>
               model.host(group, {
                 texts,
-                base: baseHost,
+                sharedSources,
                 failures,
                 plainWorkspaceEntries,
               }),

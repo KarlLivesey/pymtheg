@@ -155,6 +155,10 @@ export interface ProjectModel {
   globalNames: (path: string) => readonly string[];
   /** Failed files a host was asked for (roots or imports): unseen declarations. */
   requested: (host: ts.CompilerHost) => ReadonlySet<string>;
+  /** A host's parses, reusable without retaining the host. */
+  parsedFiles: (
+    host: ts.CompilerHost,
+  ) => ReadonlyMap<string, ts.SourceFile> | undefined;
   /** A compiler host over the snapshot; a variant replaces some files' text. */
   host: (group: ProjectGroup, variant?: HostVariant) => ts.CompilerHost;
   unbuiltEntries: (
@@ -404,8 +408,8 @@ function heritageErrors(
 export interface HostVariant {
   /** Replacement compiler text by captured path. */
   texts: ReadonlyMap<string, string>;
-  /** Reuses this host's parsed files for files whose text is not replaced. */
-  base?: ts.CompilerHost;
+  /** Reusable parses for files whose text is not replaced. */
+  sharedSources: ReadonlyMap<string, ts.SourceFile> | undefined;
   /** Where parser failures of this variant are recorded (not the model's). */
   failures: Map<string, string>;
   plainWorkspaceEntries?: boolean;
@@ -1349,7 +1353,7 @@ export function projectModel(
     budgets.set(group, budget);
     const sources = new Map<string, ts.SourceFile>();
     const failures = variant?.failures ?? parseFailures;
-    const shared = variant?.base && caches.get(variant.base);
+    const shared = variant?.sharedSources;
     const requested = new Set<string>();
     const created: ts.CompilerHost & {
       useSourceOfProjectReferenceRedirect: () => boolean;
@@ -1763,6 +1767,7 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),
+    parsedFiles: (host) => caches.get(host),
     omitted,
     refusedIn: (group, path) => loads.get(group)?.refused.get(path),
     globalNames: (path) => {
