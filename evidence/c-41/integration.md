@@ -33,3 +33,10 @@ and an assigned expando method that returns its receiver. The previous
 build gave each of these a definite link to the original producer. The
 updated build withholds that target. The earlier corpus figures predate
 these receiver fixes.
+
+At `4210c696` the core build and all 34 literal-member tests passed.
+The class fixture covers a callable field, installation in a constructor
+and installation in a method. It also covers a shorthand callable
+property in an object literal. The old build selected `one.run` in all
+four cases. The updated build withholds those targets and preserves the
+definite call for a plain class without a receiver escape.
