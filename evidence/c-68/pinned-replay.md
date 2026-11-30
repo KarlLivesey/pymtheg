@@ -84,3 +84,23 @@ Of the 80,660 exact matches, 88 are type parameters. These are eligible
 inputs for a narrower implementation experiment. The counts precede
 the production route's checks on opaque expansion, source-only precedence
 and candidate sets, so they leave the replay scores intact.
+
+## Earlier 40-pin prefetched replay
+
+The separate all-pin run used `33c88ae8` with prefetched Cargo inputs and
+the 60-minute allowance per pin. It finished 33 attempts. Of those, 24
+exported warm toolchain answers, six were partial, two were unavailable
+and one was stale. Seven attempts reached their wall limit. Every one of
+the 40 attempts and its outcome is retained. [Per-pin record](prefetched-replay.json)
+
+On the 24 `used` pins the matched source-only figure is 688,775 of
+1,731,604 links (39.78%). Offline Rust yields 1,223,397 (70.65%). The
+comparison with source-only fallbacks covers 35 pins with scored graphs,
+giving 1,834,528 of 3,457,705 links (53.06%), against 37.59% source-only.
+The five remaining pins have no scored graph in this comparison.
+
+Of the open links on the 24 warm `used` graphs, 188,678 first report
+`opaque-item-may-shadow-name` and 165,974 first report
+`receiver-type-unverified`. The seven replays above use the later
+`b3a8909f` build and include separate native preparation for Dioxus and
+Tauri. An integrated rerun is still required for the acceptance score.
