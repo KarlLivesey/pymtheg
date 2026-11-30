@@ -479,7 +479,8 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   conditional path naming the plain file keeps both placements
   ([C-57](changes/C-57.md)), and a route no build takes (judged with the
   declaration's own `#[cfg]`) is no placement. An item a lookup finds in an
-  alternative counts only where that file's placement can hold. A site is
+  alternative, or in a file under one, counts only where that file's
+  placement (its own and its ancestors' routes) can hold. A site is
   looked up only in the places of its file where its own conditions can
   hold. A name or macro two mutually exclusive alternatives define is one
   definite target only at a site whose own conditions exclude every other
