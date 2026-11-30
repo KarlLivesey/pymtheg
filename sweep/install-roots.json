@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "pins": [
+    {
+      "id": "ionic-team/ionic-framework",
+      "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+      "roots": ["core"],
+      "why": "No root workspaces. core has its own tracked package.json and package-lock.json, which the root install does not reach."
+    }
+  ]
+}
