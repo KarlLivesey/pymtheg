@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { auditRange, combineLabels, firstBlocker, itemRange, missColumns, overlayInstalled, pairedRepos, proportionalQuotas, score, storedReasons, verifyModes } from "./coverage-refresh-data.mjs";
 import { runTables, scoreTable } from "./coverage-refresh-plan.mjs";
+import { selectAttempt } from "./coverage-refresh-export.mjs";
 
 test("multiple stored reasons count the first blocker and preserve secondary reasons", () => {
   const fixture = JSON.parse(readFileSync(new URL("fixtures/protobuf-open-call.json", import.meta.url), "utf8"));
@@ -123,4 +126,53 @@ test("C-43: an opted-in Rust sweep adds its row beside source only; partial and 
     /\| Rust \| Opt-in offline toolchain \| — \| no usable warm route/);
   assert.throws(() => verifyModes({ ...modes, "rust-toolchain": { ...modes["rust-toolchain"], repos: rust.slice(1) } }, pins),
     /Expected \d+ unique rust-toolchain attempts/);
+});
+
+test("C-71 review 2: a receipt exports only its own repository and commit's checkout", () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "sweep-attempts-")));
+  const commit = "a".repeat(40);
+  const other = "b".repeat(40);
+  const attempt = (id, at, name, head = `${at}\n`) => {
+    const path = join(scratch, "work", ...id.split("/"), at, name);
+    mkdirSync(join(path, "checkout", ".git"), { recursive: true });
+    writeFileSync(join(path, "checkout", ".git", "HEAD"), head);
+    writeFileSync(join(path, "warm.out"), "{}");
+    writeFileSync(join(path, "query-status.out"), "{}");
+    return path;
+  };
+  try {
+    const own = attempt("owner/app", commit, "11111111-1111-4111-8111-111111111111");
+    const foreign = attempt("owner/other", commit, "22222222-2222-4222-8222-222222222222");
+    const older = attempt("owner/app", other, "33333333-3333-4333-8333-333333333333");
+    const record = (fields) => ({ id: "owner/app", commit, ...fields });
+    const relative = (path) => path.slice(scratch.length + 1);
+
+    // Valid: the run's own attempt path, and the legacy single-attempt search.
+    assert.equal(selectAttempt(scratch, record({ attempt: relative(own) })), own);
+    assert.equal(selectAttempt(scratch, record({})), own);
+
+    // Another repository's or commit's attempt, a nested or escaping path.
+    for (const path of [relative(foreign), relative(older), `${relative(own)}/checkout`,
+      `${relative(own)}/../../${other}/33333333-3333-4333-8333-333333333333`, "work/owner/app"])
+      assert.throws(() => selectAttempt(scratch, record({ attempt: path })), /is not an attempt of owner\/app@/, path);
+    // A link in the right directory to another checkout.
+    const alias = join(scratch, "work", "owner", "app", commit, "44444444-4444-4444-8444-444444444444");
+    symlinkSync(foreign, alias);
+    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(alias) })), /is not an attempt of/);
+    rmSync(alias);
+
+    // The checkout's HEAD must be the record's commit, detached.
+    writeFileSync(join(own, "checkout/.git/HEAD"), `${other}\n`);
+    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(own) })), /is not at a{40}/);
+    writeFileSync(join(own, "checkout/.git/HEAD"), "ref: refs/heads/main\n");
+    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(own) })), /is not at/);
+    rmSync(join(own, "checkout/.git"), { recursive: true });
+    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(own) })), /has no Git checkout/);
+
+    // Records must name a repository and a full commit.
+    assert.throws(() => selectAttempt(scratch, { id: "owner/app", commit: "abc", attempt: relative(own) }), /Invalid repository or commit/);
+    assert.throws(() => selectAttempt(scratch, { id: "../app", commit, attempt: relative(own) }), /Invalid repository or commit/);
+  } finally {
+    rmSync(scratch, { recursive: true });
+  }
 });

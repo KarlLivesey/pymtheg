@@ -225,6 +225,38 @@ test("C-71 review: only the declared publish directory or dependency path counts
   }
 });
 
+test("C-71 review 2: an absent output behind a link that leaves the checkout stays missing", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "sweep-outside-"));
+  const root = await fixture({
+    "package.json": { devDependencies: { "@mui/material": "workspace:^", "@mui/system": "workspace:^" } },
+    "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+    "packages/material/package.json": { name: "@mui/material", publishConfig: { directory: "out/build" } },
+    "packages/system/package.json": { name: "@mui/system", publishConfig: { directory: "build" } },
+  });
+  try {
+    // The declared output is lexically inside the workspace, but `out` is an
+    // existing link to a directory outside the checkout.
+    await symlink(outside, join(root, "packages/material/out"));
+    await link(root, "../../packages/material/out/build", "node_modules/@mui/material");
+    // The same for the link's own directory: `node_modules/@mui` leads outside.
+    await mkdir(join(outside, "scope"));
+    await symlink("../../packages/system/build", join(outside, "scope/system"));
+    await rm(join(root, "node_modules/@mui"), { recursive: true });
+    await symlink(join(outside, "scope"), join(root, "node_modules/@mui"));
+    await symlink("../../packages/material/out/build", join(outside, "scope/material"));
+    assert.deepEqual(await missingPackages(root), [".: @mui/material", ".: @mui/system"]);
+    // Inside the checkout the same layout counts.
+    await rm(join(root, "packages/material/out"));
+    await rm(join(root, "node_modules/@mui"));
+    await link(root, "../../packages/material/out/build", "node_modules/@mui/material");
+    await link(root, "../../packages/system/build", "node_modules/@mui/system");
+    assert.deepEqual(await missingPackages(root), []);
+  } finally {
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+  }
+});
+
 test("C-71 review: a dangling own link falls through to a parent's declared link, as Node resolves", async () => {
   // Drizzle's drizzle-kit: pnpm resolves `workspace:./drizzle-orm/dist`
   // under drizzle-kit, so its own link dangles outside drizzle-orm; Node

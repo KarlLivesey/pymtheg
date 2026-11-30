@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, stat, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -517,6 +517,7 @@ export async function missingPackages(root) {
     if (typeof own.name === "string") named.set(own.name, workspace);
   }
   const top = resolve(root);
+  const topReal = await realpath(top);
   const within = (base, path) => {
     const inside = relative(base, path);
     return inside === "" || (inside !== ".." && !inside.startsWith("../") && !isAbsolute(inside));
@@ -526,7 +527,7 @@ export async function missingPackages(root) {
   // A loadable file: a regular file (after links) that stays in the checkout.
   const loadable = async (path) => {
     try {
-      return (await stat(path)).isFile() && within(top, await realpath(path));
+      return (await stat(path)).isFile() && within(topReal, await realpath(path));
     } catch {
       return false;
     }
@@ -552,7 +553,7 @@ export async function missingPackages(root) {
       (/^workspace:(\.\.?\/.*)$/.exec(specifier) ?? /^link:([^/].*)$/.exec(specifier));
     return path ? resolve(top, owner, path[1]) : undefined;
   };
-  const unbuilt = async (target, name, workspace, specifier, level) => {
+  const unbuilt = async (entry, target, name, workspace, specifier, level) => {
     const owner = named.get(name);
     if (owner === undefined) return false;
     const ownerDirectory = resolve(top, owner);
@@ -563,7 +564,44 @@ export async function missingPackages(root) {
     if (holder && level !== workspace)
       declared.push(explicitPath(level, holder.dependencies?.[name] ?? holder.devDependencies?.[name]));
     if (!declared.includes(target) || target === ownerDirectory || !within(ownerDirectory, target)) return false;
-    return !(await exists(target));
+    // The same check where the files really are: the workspace, the link's
+    // own directory and the missing output's nearest existing ancestor with
+    // their links followed. An existing link on the way that leaves the
+    // workspace (`build -> /elsewhere`) makes the output missing.
+    let ownerReal, linkReal;
+    try {
+      ownerReal = await realpath(ownerDirectory);
+      linkReal = resolve(await realpath(dirname(entry)), await readlink(entry));
+    } catch {
+      return false;
+    }
+    if (!within(topReal, ownerReal)) return false;
+    const actual = await absentLocation(linkReal);
+    return actual !== undefined && actual === (await absentLocation(target)) &&
+      actual !== ownerReal && within(ownerReal, actual);
+  };
+  // Where a missing path would be: its nearest existing ancestor with links
+  // followed, then the missing rest. Undefined when the path exists or an
+  // ancestor cannot be resolved.
+  const absentLocation = async (path) => {
+    const rest = [];
+    for (let current = path; ; ) {
+      try {
+        await lstat(current);
+      } catch (error) {
+        const parent = dirname(current);
+        if (error.code !== "ENOENT" || parent === current) return undefined;
+        rest.unshift(basename(current));
+        current = parent;
+        continue;
+      }
+      if (!rest.length) return undefined;
+      try {
+        return join(await realpath(current), ...rest);
+      } catch {
+        return undefined;
+      }
+    }
   };
   const linkTarget = async (path) => {
     try {
@@ -589,10 +627,10 @@ export async function missingPackages(root) {
           if (target !== declared) return false;
           for (const file of ["package.json", "index.js", "index.json", "index.node"])
             if (await loadable(join(target, file))) return true;
-          return unbuilt(target, name, workspace, specifier, path);
+          return unbuilt(entry, target, name, workspace, specifier, path);
         }
       } else if ((await read(relative(top, join(entry, "package.json")))) !== undefined ||
-          (target !== undefined && (await unbuilt(target, name, workspace, specifier, path))))
+          (target !== undefined && (await unbuilt(entry, target, name, workspace, specifier, path))))
         return true;
       if (!path) return false;
     }
