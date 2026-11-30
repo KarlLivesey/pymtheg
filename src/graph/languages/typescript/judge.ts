@@ -99,6 +99,7 @@ export const JUDGE_BUDGET = 200_000;
 export const JUDGE_PROGRAM_BUDGET = 8_000_000;
 export const JUDGE_DEPTH = 100;
 /** Budgets other than the defaults, per checker (a test passes them in). */
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const judgeBudgetFor = new WeakMap<ts.TypeChecker, number>();
 const judgeProgramBudgetFor = new WeakMap<ts.TypeChecker, number>();
 export function setJudgeBudget(checker: ts.TypeChecker, steps: number): void {
@@ -444,6 +445,7 @@ export function createJudge(input: JudgeInput): Judge {
   function globalInterface(name: string): ts.Symbol | undefined {
     if (globals.has(name)) return globals.get(name);
     let found: ts.Symbol | undefined;
+    // program-reader: default-lib (scoped.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles()) {
       if (!program.isSourceFileDefaultLibrary(source)) continue;
       for (const statement of source.statements)

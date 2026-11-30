@@ -4,7 +4,8 @@
 // right after the <n>th store write commits (a transaction, a file removal,
 // or the completion record's invalidation). Prints "not killed <writes>
 // commits <commits> scoped <files>" when the index returns first, with the
-// number of Rust files it re-decided alone (C-36). With [batch rows] the
+// number of Rust files it re-decided alone (C-36), followed by the number
+// of scoped TypeScript analyses (C-38). With [batch rows] the
 // store's write batches (C-37) end after that many rows, so a small fixture
 // has several batch boundaries; the end of each batch scope, where its last
 // batch commits, is a kill point of its own.
@@ -12,6 +13,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import { SqliteGraphStore } from "../dist/graph/store.js";
+import { statistics } from "../dist/graph/languages/typescript/index.js";
 import { graphWork } from "../dist/graph/work.js";
 
 const [root, limit, batchRows] = process.argv.slice(2);
@@ -61,5 +63,5 @@ for (const name of [
 await executeGraph({ command: "index", root });
 // C-36: how many Rust files the unkilled run re-decided alone.
 process.stdout.write(
-  `not killed ${writes} commits ${commits} scoped ${graphWork.counts["analyze.rust.scopedFiles"] ?? 0}\n`,
+  `not killed ${writes} commits ${commits} scoped ${graphWork.counts["analyze.rust.scopedFiles"] ?? 0} typescript scoped ${statistics.scoped}\n`,
 );
