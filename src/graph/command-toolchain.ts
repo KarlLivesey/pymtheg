@@ -301,7 +301,13 @@ export async function rustToolchainKey(
     if (!contexts.some((file) => file.path === "Cargo.toml"))
       return "unavailable:no Cargo.toml at the project root";
     const dir = join(workDir, "rust");
-    const install = await rustInstallation(setting, process.env, dir, signal);
+    const install = await rustInstallation(
+      setting,
+      process.env,
+      dir,
+      root,
+      signal,
+    );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {
@@ -315,9 +321,11 @@ export async function rustToolchainKey(
     if ("unavailable" in prepared) return `unavailable:${prepared.unavailable}`;
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
-    return rustResolvedKey(
+    return await rustResolvedKey(
       dir,
       await rustRouteKey(real, install, sources, contexts, prepared, signal),
+      {},
+      signal,
     );
   } catch (error) {
     signal?.throwIfAborted();
