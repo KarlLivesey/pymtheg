@@ -2,6 +2,7 @@
 """Compare the canonical graph rows, streaming without printing source or paths."""
 import itertools
 import json
+from pathlib import Path
 import sqlite3
 import sys
 
@@ -48,7 +49,10 @@ def compare(left, right):
 def main():
     if len(sys.argv) != 3:
         raise SystemExit("Usage: compare-stores.py LEFT RIGHT")
-    databases = [sqlite3.connect(path) for path in sys.argv[1:]]
+    databases = [
+        sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+        for path in sys.argv[1:]
+    ]
     try:
         for db in databases:
             db.execute("PRAGMA query_only=ON")

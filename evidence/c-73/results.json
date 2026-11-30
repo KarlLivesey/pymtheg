@@ -1,0 +1,372 @@
+{
+  "base": "b3a8909fc03e791ea43e804732f6e8d8b4dcc296",
+  "implementationCommit": "19a9f09ff2e21beb602451698270f5c27da151ff",
+  "corpus": {
+    "repository": "distribution/distribution",
+    "pin": "83264b36678b830a36faebd2d89a877fd207eeb0"
+  },
+  "runtime": {
+    "node": "v24.21.0",
+    "defaultHeapLimitBytes": 4496293888
+  },
+  "resolverSha256": "7bc7d4db95725f77873b71a2eb7c4e4a14b7320067aa8a8657ac80dac78c2eec",
+  "runs": {
+    "fixed-cold": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "indexExists": true,
+      "counts": {
+        "files": 3720,
+        "symbols": 255636,
+        "links": 956405,
+        "failed": 2,
+        "partial": 0,
+        "unresolved": 191618,
+        "ambiguous": 18446,
+        "library": 144839
+      },
+      "failedFiles": [
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables15.0.0.go",
+          "language": "go",
+          "reason": "line 6964, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 339726,
+            "end": 365929
+          }
+        },
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables17.0.0.go",
+          "language": "go",
+          "reason": "line 7141, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 346392,
+            "end": 373729
+          }
+        }
+      ],
+      "report": {
+        "discovered": 4624,
+        "claimed": 3720,
+        "indexed": 3720,
+        "unchanged": 0,
+        "removed": 0,
+        "analyzed": 2759,
+        "symbols": 255636,
+        "links": 956405,
+        "unresolved": 191618,
+        "ambiguous": 18446,
+        "library": 144839,
+        "contextFiles": 3,
+        "unclaimedCount": 901,
+        "failedCount": 2,
+        "partialCount": 0
+      },
+      "errorCounts": {
+        "errors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "resources": {
+        "userSeconds": 951.91,
+        "systemSeconds": 117.7,
+        "wallSeconds": 925.04,
+        "peakRssKiB": 3614304,
+        "processExitCode": 2
+      },
+      "heapOverride": false
+    },
+    "fixed-warm": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "indexExists": true,
+      "counts": {
+        "files": 3720,
+        "symbols": 255636,
+        "links": 956405,
+        "failed": 2,
+        "partial": 0,
+        "unresolved": 191618,
+        "ambiguous": 18446,
+        "library": 144839
+      },
+      "failedFiles": [
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables15.0.0.go",
+          "language": "go",
+          "reason": "line 6964, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 339726,
+            "end": 365929
+          }
+        },
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables17.0.0.go",
+          "language": "go",
+          "reason": "line 7141, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 346392,
+            "end": 373729
+          }
+        }
+      ],
+      "report": {
+        "discovered": 4624,
+        "claimed": 3720,
+        "indexed": 0,
+        "unchanged": 3720,
+        "removed": 0,
+        "analyzed": 0,
+        "symbols": 255636,
+        "links": 956405,
+        "unresolved": 191618,
+        "ambiguous": 18446,
+        "library": 144839,
+        "contextFiles": 3,
+        "unclaimedCount": 901,
+        "failedCount": 2,
+        "partialCount": 0
+      },
+      "errorCounts": {
+        "errors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "resources": {
+        "userSeconds": 2.3,
+        "systemSeconds": 0.74,
+        "wallSeconds": 2.56,
+        "peakRssKiB": 181036,
+        "processExitCode": 2
+      },
+      "heapOverride": false
+    },
+    "reference": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "indexExists": true,
+      "counts": {
+        "files": 3720,
+        "symbols": 255636,
+        "links": 956405,
+        "failed": 2,
+        "partial": 0,
+        "unresolved": 191618,
+        "ambiguous": 18446,
+        "library": 144839
+      },
+      "failedFiles": [
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables15.0.0.go",
+          "language": "go",
+          "reason": "line 6964, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 339726,
+            "end": 365929
+          }
+        },
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables17.0.0.go",
+          "language": "go",
+          "reason": "line 7141, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 346392,
+            "end": 373729
+          }
+        }
+      ],
+      "report": {
+        "discovered": 4624,
+        "claimed": 3720,
+        "indexed": 3720,
+        "unchanged": 0,
+        "removed": 0,
+        "analyzed": 2759,
+        "symbols": 255636,
+        "links": 956405,
+        "unresolved": 191618,
+        "ambiguous": 18446,
+        "library": 144839,
+        "contextFiles": 3,
+        "unclaimedCount": 901,
+        "failedCount": 2,
+        "partialCount": 0
+      },
+      "errorCounts": {
+        "errors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "resources": {
+        "userSeconds": 942.45,
+        "systemSeconds": 141.85,
+        "wallSeconds": 977.36,
+        "peakRssKiB": 10267192,
+        "processExitCode": 2
+      },
+      "oldSpaceMiB": 16384
+    },
+    "offline-cold": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "indexExists": true,
+      "counts": {
+        "files": 3720,
+        "symbols": 255636,
+        "links": 956335,
+        "failed": 2,
+        "partial": 0,
+        "unresolved": 187065,
+        "ambiguous": 18261,
+        "library": 144973
+      },
+      "failedFiles": [
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables15.0.0.go",
+          "language": "go",
+          "reason": "line 6964, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 339726,
+            "end": 365929
+          }
+        },
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables17.0.0.go",
+          "language": "go",
+          "reason": "line 7141, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 346392,
+            "end": 373729
+          }
+        }
+      ],
+      "report": {
+        "discovered": 4624,
+        "claimed": 3720,
+        "indexed": 3720,
+        "unchanged": 0,
+        "removed": 0,
+        "analyzed": 3718,
+        "symbols": 255636,
+        "links": 956335,
+        "unresolved": 187065,
+        "ambiguous": 18261,
+        "library": 144973,
+        "contextFiles": 3,
+        "unclaimedCount": 901,
+        "failedCount": 2,
+        "partialCount": 0
+      },
+      "errorCounts": {
+        "errors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "toolchain": {
+        "state": "used",
+        "version": "go1.27.4",
+        "configuration": "linux/amd64, cgo off, GOAMD64=v1, no tags",
+        "cached": false,
+        "packages": {
+          "total": 95,
+          "clean": 95
+        },
+        "universeClean": true,
+        "upgradedLinks": 4244,
+        "confirmedLinks": 15247,
+        "verifiedSets": 307,
+        "disagreements": 0,
+        "errorCount": 0
+      },
+      "resources": {
+        "userSeconds": 1028.75,
+        "systemSeconds": 140.05,
+        "wallSeconds": 977.37,
+        "peakRssKiB": 3678040,
+        "processExitCode": 2
+      },
+      "heapOverride": false
+    },
+    "offline-warm": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "indexExists": true,
+      "counts": {
+        "files": 3720,
+        "symbols": 255636,
+        "links": 956335,
+        "failed": 2,
+        "partial": 0,
+        "unresolved": 187065,
+        "ambiguous": 18261,
+        "library": 144973
+      },
+      "failedFiles": [
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables15.0.0.go",
+          "language": "go",
+          "reason": "line 6964, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 339726,
+            "end": 365929
+          }
+        },
+        {
+          "path": "vendor/golang.org/x/text/unicode/norm/tables17.0.0.go",
+          "language": "go",
+          "reason": "line 7141, column 25: nesting deeper than 500 levels",
+          "range": {
+            "start": 346392,
+            "end": 373729
+          }
+        }
+      ],
+      "report": {
+        "discovered": 4624,
+        "claimed": 3720,
+        "indexed": 0,
+        "unchanged": 3720,
+        "removed": 0,
+        "analyzed": 42,
+        "symbols": 255636,
+        "links": 956335,
+        "unresolved": 187065,
+        "ambiguous": 18261,
+        "library": 144973,
+        "contextFiles": 3,
+        "unclaimedCount": 901,
+        "failedCount": 2,
+        "partialCount": 0
+      },
+      "errorCounts": {
+        "errors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "toolchain": {
+        "state": "used",
+        "version": "go1.27.4",
+        "configuration": "linux/amd64, cgo off, GOAMD64=v1, no tags",
+        "cached": true,
+        "packages": {
+          "total": 95,
+          "clean": 95
+        },
+        "universeClean": true,
+        "upgradedLinks": 4244,
+        "confirmedLinks": 15247,
+        "verifiedSets": 307,
+        "disagreements": 0,
+        "errorCount": 0
+      },
+      "resources": {
+        "userSeconds": 753.18,
+        "systemSeconds": 39.18,
+        "wallSeconds": 660.27,
+        "peakRssKiB": 3668044,
+        "processExitCode": 2
+      },
+      "heapOverride": false
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "equal": true,
+  "tables": {
+    "graph_files": {
+      "rows": [
+        3720,
+        3720
+      ],
+      "differentPositions": 0
+    },
+    "graph_contexts": {
+      "rows": [
+        7,
+        7
+      ],
+      "differentPositions": 0
+    },
+    "graph_parse_failures": {
+      "rows": [
+        2,
+        2
+      ],
+      "differentPositions": 0
+    },
+    "graph_symbols": {
+      "rows": [
+        255636,
+        255636
+      ],
+      "differentPositions": 0
+    },
+    "graph_links": {
+      "rows": [
+        956405,
+        956405
+      ],
+      "differentPositions": 0
+    },
+    "graph_candidates": {
+      "rows": [
+        88732,
+        88732
+      ],
+      "differentPositions": 0
+    },
+    "graph_library_targets": {
+      "rows": [
+        145086,
+        145086
+      ],
+      "differentPositions": 0
+    },
+    "project": {
+      "equal": true
+    }
+  }
+}

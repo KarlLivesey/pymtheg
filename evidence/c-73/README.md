@@ -87,28 +87,90 @@ a clean corpus or complete answers for those files.
 | Fixed cold | default | 925.04 | 3,614,304 | 2 |
 | Fixed warm | default | 2.56 | 181,036 | 2 |
 | Original diagnostic reference | 16 GiB | 958.80 | 11,067,644 | 2 |
+| Matching-ID original reference | 16 GiB | 977.36 | 10,267,192 | 2 |
 
 These timings are observations, not correctness thresholds. The default V8
 heap limit measured on the pinned Node 24.21.0 runtime is 4,496,293,888 bytes.
 
-All three runs report 3,720 files, 255,636 symbols, 956,405 links, 191,618
+All source-only runs report 3,720 files, 255,636 symbols, 956,405 links, 191,618
 unresolved links, 18,446 ambiguous links, 144,839 library links and the same two
 failed files. The warm report has zero indexed/analyzed files and 3,720
 unchanged files. Source-only runs report no toolchain route.
 
-## Pending at draft publication
+## Whole-store equivalence
 
-**Whole-store equivalence: pending.** The first diagnostic reference was created
-with an independently generated SQLite project id. The strict comparator
-correctly rejected the differing hashed symbol/link ids: file, context and
-parse-failure rows were identical, but this is not a completed outcome/target
-comparison. The original unbounded reference is being rerun cold with the fixed
-store's explicit project id, initialized with zero graph rows. The comparison
-will use [compare-stores.py](compare-stores.py), which streams every canonical
-stored column, including candidates, library targets and failure markers. No
-identity normalization or excluded outcome fields are used.
+**Passed.** The original unbounded reference was run cold with the fixed store's
+explicit project id, initialized with zero graph rows. The read-only streaming
+[comparator](compare-stores.py) found every canonical stored column identical:
+3,720 file rows, 7 contexts, 2 parse-failure markers, 255,636 symbols, 956,405
+links, 88,732 candidates and 145,086 library-target rows. The project ids also
+match. There is no identity normalization or excluded outcome/target field.
+[Exact comparison output](source-comparison.json).
 
-**Offline Go cold/warm: pending.** A separate exact-pin copy uses the production
-trusted route, an isolated configuration/cache, `GOPROXY=off`, `GOSUMDB=off`,
-`GOTOOLCHAIN=local`, and the default Node heap. It has reached final Go resolution;
-no final result is claimed here.
+A preliminary diagnostic reference used an independently generated project id.
+The comparator correctly rejected its differing hashed ids; only its file,
+context and failure rows were identical. That attempt was not accepted as an
+outcome/target comparison. The matching-ID run above replaces it as the exact
+reference.
+
+[Structured run results](results.json) record the implementation commit and
+resolver SHA-256, default heap limit, all four fixed cold/warm runs and the
+matching-ID diagnostic reference. The reference heap override is diagnostic
+only; all fixed runs use the default heap.
+
+## Offline Go cold and warm results
+
+A separate exact-pin copy uses the production trusted route, an isolated
+configuration/cache, `GOPROXY=off`, `GOSUMDB=off`, `GOTOOLCHAIN=local`, and the
+default Node heap. The cold index returned normal graph JSON with the same two
+extractor failures, honestly `incomplete`/exit 2. It stored 956,335 links,
+187,065 unresolved links, 18,261 ambiguous links and 144,973 library links.
+
+The production helper reported `used`, Go 1.27.4, Linux/amd64, cgo off,
+GOAMD64=v1, no tags; universe clean; 95/95 packages clean; no helper errors;
+4,244 upgraded links, 15,247 confirmed links, 307 verified sets and zero
+disagreements. Cold wall time was 977.37 seconds and peak RSS 3,678,040 KiB.
+This proves the helper route ran under the default heap, not complete answers
+for the two failed files. No offline outcome/target comparison is claimed.
+
+The warm index also returned normal graph JSON under the default heap,
+`incomplete`/exit 2, with exactly the same stored counts and helper outcome
+counts. Its route remained `used`, with `cached: true`, 95/95 clean packages,
+no helper errors and zero disagreements. Warm wall time was 660.27 seconds;
+peak RSS was 3,668,044 KiB.
+
+The warm attempt's initial 600-second wall allowance was corrected because the
+trusted route repeats full Go analysis. That attempt was explicitly cancelled
+(exit 130), is not counted as a result, and was restarted with the same
+1,800-second wall allowance as cold. Neither attempt uses a heap override.
+
+## Reproduction commands
+
+Run the heavy commands through the pinned dev-server helper in a fresh mirror:
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npx --no-install prettier --check src/graph/languages/go/resolve.ts test/graph-go-selection-cache.test.mjs
+node --import ./test/isolated-config.mjs --test --test-concurrency=2 test/graph-go*.test.mjs
+```
+
+Use separate copies of the exact corpus pin for source-only and trusted offline
+runs. Clear only each copy's rebuildable graph directory for a cold index; retain
+it for warm. Source-only indexing uses:
+
+```sh
+env -u NODE_OPTIONS node dist/cli/main.js graph index --root "$PYM_SCRATCH/corpus" --json
+```
+
+For the unbounded diagnostic, retain the original base build before applying
+C-73 and invoke its CLI with `--max-old-space-size=16384`. Before that cold run,
+create its empty `SqliteGraphStore` with the fixed store's `projectId`, rather
+than allowing another random project id. A larger heap is used only for this
+reference. After both indexes terminate, compare:
+
+```sh
+python3 evidence/c-73/compare-stores.py \
+  "$PYM_SCRATCH/corpus/.pymtheg/rebuildable/graph.sqlite" \
+  "$PYM_SCRATCH/reference-corpus/.pymtheg/rebuildable/graph.sqlite"
+```
