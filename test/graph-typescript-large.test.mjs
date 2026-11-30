@@ -1370,6 +1370,77 @@ test("a clean file's stored result does not grow with the number of failed files
   assert.equal(await stored(200), await stored(2));
 });
 
+test("a failed-file judge fallback bounds the causes stored on every affected link", async () => {
+  const calls = 96;
+  const sample = async (failedCount) => {
+    const failedPaths = Array.from(
+      { length: failedCount },
+      (_, i) => `broken-${String(i).padStart(3, "0")}.ts`,
+    );
+    const files = {
+      "z-known.ts": "export function known() {}\nconst = ;\n",
+      "use.ts": [
+        'import { known } from "./z-known";',
+        "known(); // known-cause",
+        "class Clean { run() {} }",
+        "const instance = new Clean();",
+        ...Array.from({ length: calls }, () => "instance.run();"),
+      ].join("\n"),
+    };
+    for (const [i, path] of failedPaths.entries())
+      files[path] = `declare const Unread${i}: number;\nconst = ;\n`;
+    const result = await indexFiles(files, {
+      module: typescriptModule({
+        checkerFault: (method, node) => {
+          if (
+            method === "getTypeAtLocation" &&
+            inFile(node, "use.ts") &&
+            node.getText() === "instance" &&
+            new Error().stack
+              .split("\n")
+              .find((frame) => frame.includes("/extract.js:"))
+              ?.includes("at structural (")
+          )
+            throw new RangeError("Maximum call stack size exceeded");
+        },
+      }),
+    });
+    assert.deepEqual(result.report.analysisErrors, []);
+    const bounded = result.links.filter(
+      (link) =>
+        link.file === "use.ts" && link.kind === "calls" && link.text === "run",
+    );
+    assert.equal(bounded.length, calls);
+    for (const link of bounded) {
+      assert.equal(link.resolution, "unresolved");
+      assert.equal(link.reason, "invalid-code");
+      assert.equal(link.target, null);
+      assert.equal(
+        link.cause?.via,
+        `the receiver's member set is unknown: ${JUDGE_BOUND_REASON}`,
+      );
+    }
+    const known = linkOn(result, "use.ts", "// known-cause", "known");
+    assert.equal(known.reason, "invalid-code");
+    assert.equal(known.cause?.file, "z-known.ts");
+    return {
+      length: JSON.stringify(result.stored.get("use.ts").result).length,
+      causes: bounded.map((link) => link.cause.files),
+      expected: failedPaths.slice(0, 8),
+    };
+  };
+  const fewer = await sample(12);
+  const more = await sample(48);
+  assert.equal(
+    more.length,
+    fewer.length,
+    "publishing size is independent of failed-file count",
+  );
+  for (const result of [fewer, more])
+    for (const causes of result.causes)
+      assert.deepEqual(causes, result.expected);
+});
+
 test("an unchanged re-index reuses stored results when files have failed", async () => {
   let reusedBefore;
   const { first, second } = await indexFiles(

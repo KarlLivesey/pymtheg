@@ -107,6 +107,8 @@ export interface RenameContext {
    * with those files: an unseen declaration can only introduce such a name.
    */
   failedNames: ReadonlyMap<string, readonly string[]>;
+  /** Sorted sample of unseen paths for a dependence a bound left unknown. */
+  failedFileSummary: readonly string[];
 }
 /** One structural judgement per program (its checker), shared by its files. */
 const judges = new WeakMap<ts.TypeChecker, Judge>();
@@ -1683,6 +1685,9 @@ export function extractFile(
     return result;
   }
   // ----- failed (invalid) files: nothing in them is a target -----
+  const unknownCauses = context.failedFileSummary.length
+    ? (context.failedFileSummary as Causes)
+    : undefined;
   const currentTaint = (): Taint =>
     taintOf(
       {
@@ -1745,7 +1750,7 @@ export function extractFile(
     } catch (error) {
       // C-47: an overflow is not "no failed member set": it is unknown.
       if (!(error instanceof JudgeLimit) && !isLimit(error)) throw error;
-      return unknownDependence(taint, "the receiver's member set");
+      return unknownDependence("the receiver's member set");
     }
     const files = causesOf(membership);
     if (!files) return undefined;
@@ -1809,10 +1814,7 @@ export function extractFile(
       // C-47: an overflow is not "no tainted name": it is unknown, so the
       // receiver is judged (and fails at the bound if the judgement does).
       if (!(error instanceof JudgeLimit) && !isLimit(error)) throw error;
-      return unknownDependence(
-        taint,
-        "whether a name in the receiver is tainted",
-      );
+      return unknownDependence("whether a name in the receiver is tainted");
     }
     return found;
   }
@@ -1828,48 +1830,19 @@ export function extractFile(
     } catch (error) {
       // C-47: an overflow is not "does not reach": the dependence is unknown.
       if (!(error instanceof JudgeLimit) && !isLimit(error)) throw error;
-      const causes = causesOf(programFailedFiles(taint));
-      return (
-        causes && {
-          causes,
-          via: `the receiver's dependence on the failed files is unknown: ${JUDGE_BOUND_REASON}`,
-        }
-      );
+      return unknownDependence("the receiver's dependence on the failed files");
     }
     const causes = causesOf(files);
     return causes && { causes, via: "the receiver depends on the failed file" };
   }
-  /** C-47: a dependence a bound left unknown: every failed file, with the bound. */
-  function unknownDependence(
-    taint: Taint,
-    what: string,
-  ): Dependence | undefined {
-    const causes = causesOf(programFailedFiles(taint));
+  /** C-52: report a bounded sample when the failed-file dependence is unknown. */
+  function unknownDependence(what: string): Dependence | undefined {
     return (
-      causes && { causes, via: `${what} is unknown: ${JUDGE_BOUND_REASON}` }
-    );
-  }
-  /**
-   * C-47: every failed file of this program, every failed file its bindings
-   * reach (a failed file is not itself in the program), and every file a
-   * failed name is declared in.
-   */
-  let failedInProgram: string[] | undefined;
-  function programFailedFiles(taint: Taint): string[] {
-    if (!failedInProgram) {
-      const files = new Set<string>();
-      for (const causes of taint.all.values())
-        for (const file of causes) files.add(file);
-      for (const source of program.getSourceFiles()) {
-        const path = fromVirtual(source.fileName);
-        if (path !== undefined && context.moduleKind(path) === "invalid")
-          files.add(path);
+      unknownCauses && {
+        causes: unknownCauses,
+        via: `${what} is unknown: ${JUDGE_BOUND_REASON}`,
       }
-      for (const list of context.failedNames.values())
-        for (const file of list) files.add(file);
-      failedInProgram = [...files].sort();
-    }
-    return failedInProgram;
+    );
   }
   function judgeOf(taint: Taint): Judge {
     const known = judges.get(checker);
@@ -2089,7 +2062,7 @@ export function extractFile(
     } catch (error) {
       // C-47: an overflow is not "no cause": the causes are unknown.
       if (!(error instanceof JudgeLimit) && !isLimit(error)) throw error;
-      return unknownDependence(taint, "the receiver's causes");
+      return unknownDependence("the receiver's causes");
     }
     const found = causesOf(causes);
     if (found) return { causes: found, via: via! };
@@ -3246,7 +3219,7 @@ export function extractFile(
         } catch (error) {
           // C-47: an overflow is not "depends on none": the dependence is unknown.
           if (!(error instanceof JudgeLimit) && !isLimit(error)) throw error;
-          files = causesOf(programFailedFiles(taint));
+          files = unknownCauses;
           unknown = true;
         }
         if (files)

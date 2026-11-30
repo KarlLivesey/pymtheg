@@ -3945,5 +3945,8 @@ steps per query and 8,000,000 per program. The budget counts work on
 interrupted queries. Only completed propagation is cached. Graph work
 uses no steps from C-47's structural judgement budget, so a stopped
 receiver gate can still use the judgement. If a bound prevents an
-answer, the link reports `judge-budget-exhausted`.
+answer, the link reports `judge-budget-exhausted`. An unknown dependence
+carries up to eight sorted example paths from the project's failed files.
+The project shares the sample across file extractions and updates it after
+a drop. Known dependence still carries its causal paths.
 [C-52](changes/C-52.md)
