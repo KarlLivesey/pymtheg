@@ -22,7 +22,7 @@ Comment and body edits extracted one file and took the scoped path. An
 export edit took the full path and extracted both files. Each store matched
 its cold index row for row.
 
-## TypeScript changes in flight
+## Compatibility before merging the local preview
 
 - C-46 at `466d719f` overlaps in `docs/decisions.md` and
   `src/graph/languages/typescript/index.ts`. Carry its differential analysis
@@ -65,3 +65,37 @@ Index once, replace `void 0;` with `consume(s);`, then re-index and compare
 with a cold index of the edited tree using the same project ID. The scratch
 merge reported `scoped` and kept the resolved call to `one.run` in
 `use.ts`. The cold index reported that call as `receiver-unverified`.
+
+## Integration with the C-46 and C-41 preview
+
+The merge uses preview `ba5e7d73`, which combines main `86ca1f2b`,
+C-46 `017c0970` and C-41 `b305a8e6` at TypeScript module version 53.
+The integration keeps the candidate suffix for isolation from the landing
+version.
+
+C-46's differential keeps the reverse-import dependency filter and the
+check for source files that declare globals or augment modules only in the
+routed program. A scoped attempt declines when an owning or loading program
+uses an assumed workspace entry. The new reader sites are registered with
+that decline rule.
+
+C-41 can use bodies in files other than the caller. Results record the
+owning programs in which the extractor walked a receiver, through
+`receiverWalk` on each result or tied variant. If another file ran that
+walk in a program loading the edited file, both source trees must have the
+same syntax and token text. An edited file that also used the same
+program's walk before or after the edit needs a full analysis because the
+walk's step count depends on its shared cache.
+
+The regression above now checks a scoped comment edit, a full escape edit
+and cold equality after each. Omitting only the receiver surface reproduces
+the stale target. A body edit in an independent program still takes the
+scoped path. A C-46 regression checks a comment edit beside an assumed
+entry, with the assumption-marked call retained and the full store equal
+to cold.
+
+The dev server passed the core build, repository format check and all 165
+focused tests on the final code. The focused run covered C-38 re-index
+equality, readers and analysis paths, C-46 build output and entry
+conventions, and C-41 literal member calls. A five-test spot run also
+passed, including scoped crash recovery at all 13 write boundaries.

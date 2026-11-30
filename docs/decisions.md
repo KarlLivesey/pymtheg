@@ -3546,6 +3546,10 @@ depend on what other files asked first, so it is not used when:
 - the file's extraction reads object producers, whose memo is shared and
   whose cut lookups depend on order, or the structural judge, whose memo
   and budget are shared across files;
+- another file ran the C-41 receiver walk in a program that loads the
+  edited file, and the edit changes its syntax or tokens, or both files
+  use that program's shared receiver cache;
+- a loading program uses an assumed workspace entry (C-25, C-46);
 - a program it relies on asks for a failed file that a binding reads;
 - any compiler limit, drop, rebuild, rename, tie mismatch or exception
   occurs.
@@ -3558,6 +3562,47 @@ The stored result fields require a module version bump. **Rules out:**
 a stored per-file type fingerprint, whose printed form would depend on
 the order types were created in.
 See [C-38](changes/C-38.md).
+
+### C-46 Conventions for missing workspace build output
+
+**Decided (C-46).** Where C-25 has no compiler proof for a missing workspace
+entry, the module follows it to the one source a stated convention names,
+each under its own assumption: the package's bundler config entry list read
+as data (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's
+main entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the
+output path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
+configuration under a Wireit wrapper or beside a roll-up of another entry
+(`ts-unbuilt-entry-is-wrapped-compiler-emit`). The links are assumption-marked
+Level 2, never proven. Existing output and declarations win; a refusal from
+the compiler's own facts, or a build that is plain `tsc`, stands; a rewrite
+of the output, two configs naming different sources, or readable entries
+that list only other outputs give no route. A bundler entry that is
+present but not data, or a roll-up tool (API Extractor,
+dts-bundle-generator) run with no readable configuration for that producer
+blocks the `src/` twin and the runtime bundler for declaration outputs.
+API Extractor accounts for its own enabled roll-up outputs. An entry taken
+from a shared config, including from a callback, is opaque. So are an
+object with a spread and no entry after it, glob patterns, and output
+names that are not the entry's key (Vite's `fileName`, Rollup's
+`entryFileNames` other than `[name]` and an extension) are not data.
+A trimmed roll-up withholds `@internal` declarations one by one and
+refuses `@alpha` and `@beta` trimming; `stripInternal` is read from every
+config read completely that covers the source, the package's own included,
+through package `extends`. A package config that was not read completely
+(a base not installed or missing, a JSON syntax error in it or its base),
+or no config of its own under such a root config, gives no route. Links
+that can see an assumed entry include its importers, reference dependents
+and direct module augmentations. When a file only the route brings into the program (found by comparing the program
+with and without the route, however it got in) declares globals or
+augments a module, every file is checked without the route. Configs are read as
+syntax or JSON, never executed. **Trade:** a convention can name the wrong
+source where a build does something the convention does not see; on the
+two packages built for real, 788 links agreed in round 1: 545 on
+`@trpc/server`, still followed, and 243 on `@reduxjs/toolkit`, no longer
+followed (its entry is not data). On the 19 pins (review round 6) no
+definite link is lost and 10,290 are gained, each assumption-marked.
+**Rules out:** executing build configs or scripts to learn their
+outputs. See [C-46](changes/C-46.md).
 
 ### C-37 Graph index writes commit in bounded batches
 
@@ -3697,6 +3742,66 @@ and a worker above 512 MiB is ended when the job finishes. **Rules out:** a wall
 result; the 30 s grace only bounds how long an unanswering worker is
 given. See [C-48](changes/C-48.md).
 
+### C-41 TypeScript type-literal members as call targets
+
+**Decided (C-41).** Members of a type literal written in a type position
+are graph symbols: the type of a module-level declaration or of a class or
+interface member, nested union, intersection, array, tuple and
+type-argument positions (each place in the identity, an index that shifts
+when a part is inserted before it), and a named parameter's written type
+when the function is a symbol. Inside a function body the same holds for a
+local variable's written type and a local function's parameters, under the
+body's `[local]` name path; these links are kept. A type literal's
+overloads are one symbol, and a file's listing shows type-literal members
+after its other symbols. Every member call (interface, type-literal, class
+and object-literal members alike) links definitely only when every step
+of its receiver is a kind proven to have one producer (default-deny; the
+kinds are listed in the note): the chain is walked to its producers (conditionals, `??`, `||`, array elements,
+`for…of` variables, array callbacks' parameters, `const` initialisers, a
+`let`'s assignments in its file, object-literal properties, inferred
+returns). A written step (a type annotation, a call with a written return
+type, an assertion) is one arm; a generic call's arguments and a
+contextually typed parameter's call must be one arm each. If the arms'
+members are the checker's, its answer stands; otherwise they replace it, a
+candidate set for several arms or the right single member. A receiver the
+walk cannot follow is unresolved (`receiver-unverified`) for an object- or
+type-literal member, as is an arm member without a symbol (`reduced-receiver`). Destructured bindings,
+untyped locals and parameters, local type aliases and interfaces, and
+object literals in call arguments get no symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
+type-literal member unresolved (an interface member keeps the checker's
+answer, and so does a class member, a limit); on the 19 pins 90 of main's definite links change (1
+to a candidate set where main named one of two declarations; 89 now
+unresolved, objects that may escape in programs that write through an open
+type; none retargeted) against 4,206 gained, a walked choice is not
+narrowed beyond what assignability shows, and a member read that is not
+called keeps the checker's answer. Three shapes keep the checker's
+reduced answer (limits in the note): narrowing to an intersection,
+`require` of a conditional `module.exports`, written types derived from
+inference (`typeof x`, `(typeof list)[number]`), a class member through a
+step the walk cannot follow (C-66), containers changed through a method,
+and an array changed in another file. A binding, element or member that
+may be written where the walk cannot account for it gives no definite
+target from the walk; an object whose every reference is known is written
+only through those references. Without
+`strictNullChecks`, `??` and `||` take both sides; logical assignments
+are followed as their plain forms, and any other operator only to a
+primitive. A defaulted parameter is followed only when every reference to
+its function is a direct call, and an open type parameter of a generic body
+never supplies a member. **Rules out:** a
+definite link to one member of a union the checker reduced where the walk
+enumerates the producers: interfaces (`pick ? ia : ib`) and object
+literals (`[csv, tsv][1]`). Where the walk cannot follow the receiver, an
+object- or type-literal member is unresolved, while an interface member
+keeps the checker's answer (`[ia, ib].reduce((x, y) => y).run()` →
+`IA.run`): it is one declaration whatever the producer. A class member
+reached through a step the walk cannot follow also keeps the checker's
+answer, which can be one of two classes of the same shape (a limit; C-66
+is to deny it). A binding, array element or member written where the walk
+cannot account for the write gives no definite target from the walk
+(review round 4, deny by default; the claimed forms are listed in the
+note). A walk stops after computing 100,000 expressions or at 200
+nested steps (a cached result counted at the depth it reached), both
+unresolved, so the outcome never depends on the stack. See [C-41](changes/C-41.md).
 ### C-38A The early claim covers modules reusing their analysis; the report names the analysis path
 
 **Decided (C-38A):** the early store claim (C-53) is made whenever any

@@ -48,7 +48,7 @@ async function equalAfterEdits(files, steps, module) {
     const compare = async (name, scoped, reused, differs) => {
       const before = statistics.scoped;
       const reusedBefore = statistics.reused;
-      await indexProject(root, registry, incremental);
+      const report = await indexProject(root, registry, incremental);
       if (scoped !== undefined)
         assert.equal(
           statistics.scoped - before,
@@ -73,12 +73,18 @@ async function equalAfterEdits(files, steps, module) {
       // then differs from cold (the part is needed).
       if (differs) assert.notDeepEqual(rows, [], `after ${name}: differs`);
       else assert.deepEqual(rows, [], `after ${name}`);
+      return report;
     };
     await compare("first index");
     for (const step of steps) {
       for (const [path, text] of Object.entries(step.edit)) write(path, text);
-      await compare(step.name, step.scoped, step.reused, step.differs);
-      step.check?.(incremental);
+      const report = await compare(
+        step.name,
+        step.scoped,
+        step.reused,
+        step.differs,
+      );
+      step.check?.(incremental, report);
     }
   } finally {
     incremental.close();
@@ -123,6 +129,7 @@ const SHAPES = [
   {
     name: "an inferred return type changed by a body edit",
     file: "src/f.ts",
+    bodyScoped: false,
     files: {
       "src/f.ts":
         "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport function make(x: A | B) {\n  if (x instanceof A) return x;\n  throw 0;\n}\n" +
@@ -147,6 +154,7 @@ const SHAPES = [
   {
     name: "declaration merging",
     file: "src/f.ts",
+    bodyScoped: false,
     files: {
       "src/f.ts":
         "export function f() {}\nexport namespace f {\n  export const x = { a() {} };\n}\n" +
@@ -176,6 +184,7 @@ const SHAPES = [
   {
     name: "an enum member",
     file: "src/f.ts",
+    bodyScoped: false,
     files: {
       // The member's value selects the overload another file calls.
       "src/f.ts": "export enum E {\n  A = 1,\n}\n" + TOUCH,
@@ -189,6 +198,7 @@ const SHAPES = [
   {
     name: "a class member used through inheritance elsewhere",
     file: "src/f.ts",
+    bodyScoped: false,
     files: {
       "src/f.ts":
         "export class Root {\n  m() {}\n}\nexport class Base extends Root {\n  m() {}\n}\n" +
@@ -216,6 +226,7 @@ const SHAPES = [
   {
     name: "a default export",
     file: "src/f.ts",
+    bodyScoped: false,
     files: {
       "src/f.ts": "export default {\n  a() {},\n};\n" + TOUCH,
       "src/g.ts": 'import d from "./f";\nd.a();\n',
@@ -235,6 +246,7 @@ const SHAPES = [
   {
     name: "a type-only import",
     file: "src/f.ts",
+    bodyScoped: false,
     files: {
       "src/f.ts": "export interface T {\n  a(): void;\n}\n" + TOUCH,
       "src/g.ts":
@@ -287,6 +299,7 @@ for (const shape of SHAPES) {
   const files = { "tsconfig.json": tsconfig(shape.include), ...shape.files };
   const text = shape.files[shape.file];
   const scoped = shape.scoped ?? true;
+  // C-41 can read body tokens in files that feed another file's receiver walk.
   const bodyScoped = shape.bodyScoped ?? scoped;
   test(`TypeScript re-index equals cold: ${shape.name}`, async () => {
     await equalAfterEdits(
@@ -583,6 +596,145 @@ for (const [name, broken, g, scoped] of [
       typescriptModule(),
     );
   });
+
+test("C-41 receiver reads: comments stay scoped and a body escape takes the full path", async () => {
+  const other = [
+    'import { state as s, two } from "./state";',
+    "declare const loose: any;",
+    "declare function consume(value: unknown): void;",
+    "loose.h = two;",
+    "export function pass(): void { void 0; }",
+    "",
+  ].join("\n");
+  const escaped = other.replace("void 0;", "consume(s);");
+  const files = {
+    "tsconfig.json": tsconfig(),
+    "src/state.ts": [
+      "export const one = { run() {} };",
+      "export const two = { run() {} };",
+      "export const state = { h: one };",
+      "",
+    ].join("\n"),
+    "src/use.ts": 'import { state } from "./state";\nstate.h.run();\n',
+    "src/other.ts": other,
+  };
+  const call = (store) =>
+    store
+      .analysisLinksAt("typescript", new Set(["src/use.ts"]))
+      .find(
+        (link) => link.kind === "calls" && link.targetName === "state.h.run",
+      );
+  await equalAfterEdits(
+    files,
+    [
+      {
+        name: "a comment in the importing file",
+        edit: { "src/other.ts": "// a comment\n" + other },
+        scoped: true,
+        check(store, report) {
+          assert.equal(call(store)?.resolution, "resolved");
+          assert.deepEqual(report.analysisPaths, [
+            { module: "typescript", path: "scoped" },
+          ]);
+        },
+      },
+      {
+        name: "an imported value escapes in a function body",
+        edit: { "src/other.ts": "// a comment\n" + escaped },
+        scoped: false,
+        check(store, report) {
+          assert.equal(call(store)?.resolution, "unresolved");
+          assert.equal(call(store).data.reason, "receiver-unverified");
+          assert.deepEqual(report.analysisPaths, [
+            {
+              module: "typescript",
+              path: "full",
+              declined: ["receiver walk input"],
+            },
+          ]);
+        },
+      },
+    ],
+    typescriptModule(),
+  );
+  surfaceTesting.omit.add("receiver");
+  try {
+    await equalAfterEdits(
+      files,
+      [
+        {
+          name: "omitting the receiver check keeps the stale call",
+          edit: { "src/other.ts": escaped },
+          scoped: true,
+          differs: true,
+          check(store) {
+            assert.equal(call(store)?.resolution, "resolved");
+          },
+        },
+      ],
+      typescriptModule(),
+    );
+  } finally {
+    surfaceTesting.omit.delete("receiver");
+  }
+});
+
+test("C-41 receiver reads in another program leave a body edit scoped", async () => {
+  const edited = "export function f(): void { void 0; }\n";
+  await equalAfterEdits(
+    {
+      "edited/tsconfig.json": tsconfig(["."]),
+      "edited/f.ts": edited,
+      "other/tsconfig.json": tsconfig(["."]),
+      "other/use.ts": "const obj = { run() {} }; obj.run(); export {};\n",
+    },
+    [
+      {
+        name: "a body edit outside the receiver's program",
+        edit: { "edited/f.ts": edited.replace("void 0;", "void 1;") },
+        scoped: true,
+        check(store) {
+          assert.equal(
+            store.getFile("other/use.ts").result.data.receiverWalk,
+            true,
+          );
+        },
+      },
+    ],
+    typescriptModule(),
+  );
+});
+
+test("C-46 assumed workspace entry requires full analysis after an edit", async () => {
+  const app = 'import { open } from "fixture-kit"; open();\n';
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(["src"]),
+      "package.json": '{"private":true,"workspaces":["packages/*"]}',
+      "packages/kit/package.json":
+        '{"name":"fixture-kit","version":"1.0.0","types":"./dist/index.d.ts","scripts":{"build":"tsup"}}',
+      "packages/kit/src/index.ts": "export function open() {}\n",
+      "src/app.ts": app,
+    },
+    [
+      {
+        name: "a comment beside a missing workspace entry",
+        edit: { "src/app.ts": "// moved\n" + app },
+        scoped: false,
+        check(store) {
+          const link = store
+            .analysisLinksAt("typescript", new Set(["src/app.ts"]))
+            .find(
+              (link) => link.kind === "calls" && link.targetName === "open",
+            );
+          assert.equal(link?.resolution, "resolved");
+          assert.deepEqual(link.data.assumes, ["ts-unbuilt-entry-is-src-twin"]);
+        },
+      },
+    ],
+    typescriptModule(),
+  );
+});
 
 test("TypeScript re-index equals cold: editing a failed file beside a proven library binding", async () => {
   await equalAfterEdits(
@@ -996,24 +1148,20 @@ const BODY_CASES = [
   },
 ];
 
-test("TypeScript re-index equals cold: a returned object literal whose body moves stays scoped", async () => {
-  // An anonymous literal from a body is compared by its members and their
-  // types, so moving it within its body keeps the scoped path.
+test("TypeScript re-index equals cold: a comment moving a returned object literal stays scoped", async () => {
+  const f =
+    "export function make() {\n  return { a: 1, run() { return 'x'; } };\n}\n";
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
-      "src/f.ts":
-        "export function make() {\n  console.log(0);\n  return { a: 1, run() { return 'x'; } };\n}\n",
+      "src/f.ts": f,
       "src/g.ts":
         'import { make } from "./f";\nmake().a;\nmake().run().toUpperCase();\n',
     },
     [
       {
-        name: "statements inserted before the literal",
-        edit: {
-          "src/f.ts":
-            "export function make() {\n  console.log(0);\n  console.log(1);\n  return { a: 1, run() { return 'x'; } };\n}\n",
-        },
+        name: "a comment inserted before the literal",
+        edit: { "src/f.ts": f.replace("  return", "  // moved\n  return") },
         scoped: true,
       },
     ],
@@ -1042,7 +1190,7 @@ test("TypeScript re-index equals cold: inferred types with rest parameters and s
       "tsconfig.json": tsconfig(),
       "src/f.ts": f,
       "src/g.ts":
-        'import { debounce, Button } from "./f";\ndebounce((a: number) => a).cancel();\ndebounce(() => {}).flush();\nButton({ label: "x", id: 1 }).rest.id;\n',
+        'import { debounce, Button } from "./f";\ndebounce((a: number) => a).cancel;\ndebounce(() => {}).flush;\nButton({ label: "x", id: 1 }).rest.id;\n',
     },
     [
       {
@@ -1238,6 +1386,9 @@ for (const {
   if (!alsoCaughtBy)
     test(`without its ${part} surface part, ${reader} is stale: ${name}`, async () => {
       surfaceTesting.omit.add(part);
+      // Isolate the original object-producer proof from C-41's overlapping
+      // full-token comparison. The receiver regression exercises its own part.
+      if (reader === "object-producers") surfaceTesting.omit.add("receiver");
       try {
         await equalAfterEdits(
           { "tsconfig.json": config ?? tsconfig(), ...files },
@@ -1246,6 +1397,8 @@ for (const {
         );
       } finally {
         surfaceTesting.omit.delete(part);
+        if (reader === "object-producers")
+          surfaceTesting.omit.delete("receiver");
       }
     });
 }
