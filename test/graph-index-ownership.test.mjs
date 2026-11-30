@@ -92,6 +92,7 @@ const LANGUAGES = {
     exported: "src/a.ts",
     removeExport: (text) => text.replace("export function", "function"),
     added: ["src/c.ts", "export const c = 3;\n"],
+    scopedEdit: (text) => text.replace("return 1", "void 0; return 1"),
     edit: (text) => text.replace("return 1", "return 2"),
   },
 };
@@ -504,13 +505,8 @@ for (const language of Object.keys(LANGUAGES)) {
       const { base, root, write, read } = project(language);
       try {
         const before = storeRows(graphAt(root));
-        // TypeScript has no incremental module, so it records none.
         const record = recordOf(root);
-        assert.equal(
-          record !== undefined,
-          language !== "typescript",
-          "the record",
-        );
+        assert.ok(record, "the completed analysis record");
         const original = read(L.exported);
         write(L.exported, L.removeExport(original));
         const A = await stopped(root, "command", "before-capture");
@@ -522,7 +518,7 @@ for (const language of Object.keys(LANGUAGES)) {
         );
         assert.equal(recordOf(root), record, "claim: record kept");
         // A different edit, so A's capture no longer matches: refused.
-        write(L.exported, L.edit(original));
+        write(L.exported, (L.scopedEdit ?? L.edit)(original));
         overtaken(await A.resume(), "A");
         const after = new Map(metaRows(root));
         assert.equal(after.has("index-run"), false, "the claim was released");
@@ -531,6 +527,10 @@ for (const language of Object.keys(LANGUAGES)) {
         const next = cli(root);
         assert.equal(next.sync.complete, true);
         assert.equal(next.sync.report.indexed, 1, "only the changed file");
+        if (language === "typescript")
+          assert.deepEqual(next.sync.report.analysisPaths, [
+            { module: "typescript", path: "scoped" },
+          ]);
         await settled(base, root, "after the next index");
       } finally {
         rmSync(base, { recursive: true, force: true });
@@ -547,8 +547,8 @@ for (const language of Object.keys(LANGUAGES)) {
     async () => {
       const { base, root, write, read } = project(language);
       try {
-        assert.equal(recordOf(root) !== undefined, language !== "typescript");
-        write(L.exported, L.edit(read(L.exported)));
+        assert.ok(recordOf(root), "the completed analysis record");
+        write(L.exported, (L.scopedEdit ?? L.edit)(read(L.exported)));
         const A = await stopped(root, "command", "before-finish");
         await A.kill();
         const meta = new Map(metaRows(root));

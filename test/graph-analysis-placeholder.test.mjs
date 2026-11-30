@@ -61,3 +61,64 @@ test("a module that answers a file with the placeholder fails that file with a n
     await rm(scratch, { recursive: true, force: true });
   }
 });
+
+test("a scoped placeholder is reported, leaves other results intact, and is retried", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "c52-scoped-placeholder-"));
+  const root = join(scratch, "project");
+  const { parse, ...rest } = toy;
+  let omit = false;
+  const module = {
+    ...rest,
+    incrementalAnalysis: true,
+    analyze(context) {
+      if (omit) {
+        const edited = context.files.find((file) => file.path === "a.toy");
+        assert.ok(context.previousFiles?.has("a.toy"));
+        assert.deepEqual(context.changedFiles, ["a.toy"]);
+        return {
+          files: [{ path: edited.path, result: edited.result }],
+          resolutionFiles: [edited.path],
+        };
+      }
+      return context.files.map((file) => ({
+        path: file.path,
+        result: parse({ path: file.path, text: file.text }),
+      }));
+    },
+  };
+  const registry = new LanguageRegistry([module]);
+  const store = new SqliteGraphStore(
+    join(scratch, "graph.sqlite"),
+    "c52-scoped",
+  );
+  try {
+    await mkdir(root);
+    await writeFile(join(root, "a.toy"), "def a\n");
+    await writeFile(join(root, "b.toy"), "def b\n");
+    await indexProject(root, registry, store);
+    const untouched = store.getFile("b.toy");
+
+    omit = true;
+    await writeFile(join(root, "a.toy"), "def aa\n");
+    const report = await indexProject(root, registry, store);
+    const result = store.getFile("a.toy").result;
+    assert.equal(result.status, "failed");
+    assert.equal(result.failureKind, "transient");
+    assert.match(
+      result.diagnostics[0].message,
+      /module returned no result for this file/,
+    );
+    assert.deepEqual(store.getFile("b.toy"), untouched);
+    assert.deepEqual(report.analysisErrors, [
+      { module: module.id, message: "returned no result for 1 files" },
+    ]);
+
+    omit = false;
+    const recovered = await indexProject(root, registry, store);
+    assert.deepEqual(recovered.analysisErrors, []);
+    assert.equal(store.getFile("a.toy").result.status, "clean");
+  } finally {
+    store.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});

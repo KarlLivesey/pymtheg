@@ -653,12 +653,19 @@ export async function indexProject(
           message: `returned no result for ${results.filter((item) => item.result.diagnostics[0]?.message === detail).length} files`,
         });
       }
+      // A validated scoped result keeps the stored results of the files it
+      // does not name, as it does for a module with a parser (C-38).
       if (
         !module.parse &&
-        files.some((file) => !unreadable.has(file.path) && !seen.has(file.path))
+        files.some(
+          (file) =>
+            (!scope || scope.has(file.path)) &&
+            !unreadable.has(file.path) &&
+            !seen.has(file.path),
+        )
       )
         throw Error(
-          "Analyze-only modules must return every readable captured file",
+          "Analyze-only modules must return every readable file in their analysis scope",
         );
     } catch (error) {
       // A source phase can reject with the caller's abort reason. Toolchain

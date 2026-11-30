@@ -262,10 +262,13 @@ export interface ProjectAnalysisContext {
 }
 /**
  * The analysis path a module took for one index (C-38A), shown in the index
- * report: `reused` built no program, `full` analysed every file.
+ * report: `reused` built no program, `scoped` extracted only edited files,
+ * and `full` analysed every file.
  */
 export interface AnalysisPath {
-  path: "reused" | "full";
+  path: "reused" | "scoped" | "full";
+  /** The reasons scoped analysis was declined, in order. */
+  declined?: readonly string[];
   /** Why the path needs no reason, such as "no previous index". */
   note?: string;
 }

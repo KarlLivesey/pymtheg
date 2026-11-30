@@ -46,6 +46,7 @@ export interface TaintInput {
   failedNames: ReadonlyMap<string, readonly string[]>;
 }
 
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const memo = new WeakMap<ts.TypeChecker, Taint>();
 /**
  * The most steps one program's taint walk may take: a node visited while
@@ -58,6 +59,7 @@ const memo = new WeakMap<ts.TypeChecker, Taint>();
  */
 export const TAINT_BUDGET = 8_000_000;
 /** Budgets other than TAINT_BUDGET, per checker (a test passes one in). */
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const budgetFor = new WeakMap<ts.TypeChecker, number>();
 /** Sets this checker's walk budget (tests use a small one; see index.ts). */
 export function setTaintBudget(checker: ts.TypeChecker, steps: number): void {
@@ -93,6 +95,7 @@ let lastDeclarations = 0;
 let lastStop: string | undefined;
 let lastEdges = 0;
 /** Checkers whose taint walk reached the budget. */
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const exhaustedFor = new WeakSet<ts.TypeChecker>();
 /** Whether this checker's taint walk stopped at the budget (its taint is unknown). */
 export const taintExhausted = (checker: ts.TypeChecker) =>
@@ -108,6 +111,7 @@ const unknownTaints = new WeakSet<Taint>();
  */
 export const taintUnknown = (taint: Taint) => unknownTaints.has(taint);
 /** Checkers whose walk is skipped: treated as having reached the budget. */
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const skipFor = new WeakSet<ts.TypeChecker>();
 /**
  * Treats this checker's taint as unknown without walking: for a program
@@ -521,6 +525,7 @@ export function taintOf(input: TaintInput, failed: boolean): Taint {
   } finally {
     taintStatistics.maxSteps = Math.max(taintStatistics.maxSteps, steps);
     if (budget) {
+      // program-reader: taint-observation (scoped.ts PROGRAM_READERS)
       const files = input.program
         .getSourceFiles()
         .map((source) => fromVirtual(source.fileName))
@@ -746,6 +751,7 @@ function computeTaint(
     return unknown;
   }
   function walk(): Taint {
+    // program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
     const sources = program.getSourceFiles().filter((source) => {
       const path = fromVirtual(source.fileName);
       return path !== undefined && captured.has(path) && !invalid(path);

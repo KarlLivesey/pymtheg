@@ -46,7 +46,12 @@ const killAt = (root, n, batchRows) =>
  * after its nth write on a fresh copy, then checks one normal re-index
  * against a cold index. Returns the number of write boundaries tried.
  */
-async function everyKillPoint(files, edit, batchRows, { scoped } = {}) {
+async function everyKillPoint(
+  files,
+  edit,
+  batchRows,
+  { scoped, typescriptScoped } = {},
+) {
   const base = mkdtempSync(join(tmpdir(), "c22-kill-"));
   try {
     const start = join(base, "start");
@@ -84,6 +89,12 @@ async function everyKillPoint(files, edit, batchRows, { scoped } = {}) {
         `Rust files re-decided alone: ${unkilled.out}`,
       );
     assert.deepEqual(compareRows(storeRows(graph(whole)), cold), []);
+    if (typescriptScoped !== undefined)
+      assert.equal(
+        Number(/ typescript scoped (\d+)/.exec(unkilled.out)?.[1]),
+        typescriptScoped,
+        "the unkilled re-index took the scoped TypeScript path",
+      );
     for (let n = 1; n <= writes; n++) {
       const root = join(base, `kill-${n}`);
       cpSync(start, root, { recursive: true });
@@ -140,6 +151,34 @@ test("TypeScript: a re-index killed after any write is repaired by the next one"
   );
   assert.ok(tried >= 6, `write boundaries tried: ${tried}`);
   t.diagnostic(`write boundaries: ${tried}`);
+});
+
+test("TypeScript: a killed scoped re-index is repaired by the next one", async (t) => {
+  const writes = await everyKillPoint(
+    {
+      "package.json": JSON.stringify({ name: "fixture", private: true }),
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { strict: true },
+        include: ["src"],
+      }),
+      "src/a.ts": tsA,
+      "src/b.ts":
+        'import { hello, other } from "./a";\n\nexport const b = hello() + other();\n',
+      "src/c.ts":
+        'import { other } from "./a";\n\nexport const c = other() + 1;\n',
+      "src/d.ts": "export const unrelated = 1;\n",
+    },
+    // A body edit below a new leading comment: only a.ts is extracted, and
+    // b.ts and c.ts keep their facts with a.ts's moved keys (C-38).
+    {
+      "src/a.ts":
+        "// moved\n" + tsA.replace("  return 1;", "  void 0;\n  return 1;"),
+    },
+    undefined,
+    { typescriptScoped: 1 },
+  );
+  assert.ok(writes >= 3, `write boundaries tried: ${writes}`);
+  t.diagnostic(`write boundaries: ${writes}`);
 });
 
 test("Go: a re-index killed after any write is repaired by the next one", async (t) => {

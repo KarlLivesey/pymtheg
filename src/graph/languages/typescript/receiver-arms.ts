@@ -898,6 +898,7 @@ export function receiverArms(
         }
         ts.forEachChild(node, scan);
       };
+      // program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
       for (const file of program.getSourceFiles())
         if (!file.isDeclarationFile) scan(file);
       propertyWrites = found;
@@ -1746,6 +1747,7 @@ export function receiverArms(
     >();
     const commonJs: ts.SourceFile[] = [];
     const wholeImports = new Set<ts.SourceFile>();
+    // program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
     for (const other of program?.getSourceFiles() ?? []) {
       if (other.isDeclarationFile) continue;
       if (

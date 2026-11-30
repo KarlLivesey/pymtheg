@@ -54,13 +54,21 @@ test("the index report names the TypeScript analysis path", async () => {
     // shortcut (C-33) instead, which reports `reused` too (tested below).
     assert.deepEqual(await index(), [{ module: "typescript", path: "reused" }]);
     assert.match(text, /^Analysis typescript: reused$/m);
-    // Any edit: the whole analysis runs again.
+    // A body edit preserves the surface, so only the edited file is extracted.
     await write(
       "src/f.ts",
       f.replace("  return 'f';", "  void 0;\n  return 'f';"),
     );
-    assert.deepEqual(await index(), [{ module: "typescript", path: "full" }]);
-    assert.match(text, /^Analysis typescript: full$/m);
+    assert.deepEqual(await index(), [{ module: "typescript", path: "scoped" }]);
+    assert.match(text, /^Analysis typescript: scoped$/m);
+    await write("src/f.ts", f + "export const g = 1;\n");
+    assert.deepEqual(await index(), [
+      { module: "typescript", path: "full", declined: ["syntactic surface"] },
+    ]);
+    assert.match(
+      text,
+      /^Analysis typescript: full \(scoped declined: syntactic surface\)$/m,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -184,16 +192,16 @@ test("a TypeScript index after a run stopped during analysis is full, not a firs
   assert.deepEqual(got, {
     json: [
       [{ module: "typescript", path: "full", note: "no previous index" }],
-      [{ module: "typescript", path: "full" }],
+      [{ module: "typescript", path: "full", declined: ["no previous facts"] }],
     ],
     text: [
       ["Analysis typescript: full (no previous index)"],
-      ["Analysis typescript: full"],
+      ["Analysis typescript: full (scoped declined: no previous facts)"],
     ],
   });
 });
 
-test("a one-file TypeScript project: a first index, a body edit, and a no-edit index through the verified shortcut (real CLI)", async () => {
+test("a one-file TypeScript project: a first index, scoped and full edits, and a no-edit index through the verified shortcut (real CLI)", async () => {
   const a = "export function a(): number {\n  return 1;\n}\n";
   const got = await bothWays(
     {
@@ -209,6 +217,8 @@ test("a one-file TypeScript project: a first index, a body edit, and a no-edit i
     },
     [
       async () => {},
+      async (write) =>
+        write("a.ts", a.replace("  return", "  void 0;\n  return")),
       // The only file's record is new after the edit: the note still
       // comes from the store's history.
       async (write) => write("a.ts", a.replace("return 1", "return 2")),
@@ -218,12 +228,14 @@ test("a one-file TypeScript project: a first index, a body edit, and a no-edit i
   assert.deepEqual(got, {
     json: [
       [{ module: "typescript", path: "full", note: "no previous index" }],
-      [{ module: "typescript", path: "full" }],
+      [{ module: "typescript", path: "scoped" }],
+      [{ module: "typescript", path: "full", declined: ["syntactic surface"] }],
       [{ module: "typescript", path: "reused" }],
     ],
     text: [
       ["Analysis typescript: full (no previous index)"],
-      ["Analysis typescript: full"],
+      ["Analysis typescript: scoped"],
+      ["Analysis typescript: full (scoped declined: syntactic surface)"],
       ["Analysis typescript: reused"],
     ],
   });
@@ -248,12 +260,17 @@ test("a TypeScript store from before the index-completed record reports `no prev
       { registry },
     );
     assert.equal(response.status, "ok");
-    return response.sync.report?.analysisPaths;
+    return response.sync.report?.analysisPaths?.map(({ module, path, note }) =>
+      note ? { module, path, note } : { module, path },
+    );
   };
   /** The store as an older build left it: no record; maybe a run unfinished. */
   const older = (unfinished) => {
     const db = new DatabaseSync(graph);
-    db.exec("DELETE FROM graph_meta WHERE key='index-completed'");
+    // Before C-38, a TypeScript-only store also had no analysis receipt.
+    db.exec(
+      "DELETE FROM graph_meta WHERE key IN ('index-completed', 'analysis-complete')",
+    );
     if (unfinished)
       db.exec(
         "INSERT INTO graph_meta VALUES ('index-run','interleaved') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -304,13 +321,24 @@ test("a Go and TypeScript store from before the index-completed record: no note 
       { command: "index", root },
       { registry },
     );
-    return (response.sync.report?.analysisPaths ?? []).filter(
-      (path) => path.module === "typescript",
-    );
+    return (response.sync.report?.analysisPaths ?? [])
+      .filter((path) => path.module === "typescript")
+      .map(({ module, path, note }) =>
+        note ? { module, path, note } : { module, path },
+      );
   };
   const older = (unfinished) => {
     const db = new DatabaseSync(graph);
     db.exec("DELETE FROM graph_meta WHERE key='index-completed'");
+    // Keep only Go's analysis receipt, as the older build would have.
+    const receipt = db
+      .prepare("SELECT value FROM graph_meta WHERE key='analysis-complete'")
+      .get();
+    const go = JSON.parse(receipt.value).filter(([module]) => module === "go");
+    assert.equal(go.length, 1);
+    db.prepare(
+      "UPDATE graph_meta SET value=? WHERE key='analysis-complete'",
+    ).run(JSON.stringify(go));
     if (unfinished)
       db.exec(
         "INSERT INTO graph_meta VALUES ('index-run','interleaved') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
