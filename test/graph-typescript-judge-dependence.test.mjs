@@ -6,11 +6,15 @@ import {
   createJudge,
   JudgeLimit,
   judgeStatistics,
-  setJudgeBudget,
+  setGraphBudgets,
   setJudgeProgramBudget,
 } from "../dist/graph/languages/typescript/judge.js";
 
-function fixture(text, failedNames, { steps, programSteps, fault } = {}) {
+function fixture(
+  text,
+  failedNames,
+  { graphSteps, graphProgramSteps, judgeProgramSteps, fault } = {},
+) {
   const file = "/input.ts";
   const options = { noLib: true, noResolve: true };
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -29,8 +33,12 @@ function fixture(text, failedNames, { steps, programSteps, fault } = {}) {
         },
       })
     : original;
-  if (steps !== undefined) setJudgeBudget(checker, steps);
-  if (programSteps !== undefined) setJudgeProgramBudget(checker, programSteps);
+  setGraphBudgets(checker, {
+    steps: graphSteps,
+    programSteps: graphProgramSteps,
+  });
+  if (judgeProgramSteps !== undefined)
+    setJudgeProgramBudget(checker, judgeProgramSteps);
   const judge = createJudge({
     checker,
     program,
@@ -48,6 +56,7 @@ function fixture(text, failedNames, { steps, programSteps, fault } = {}) {
   }
   return {
     value: (name) => judge.reaches(expressions.get(name)),
+    expression: (name) => judge.expression(expressions.get(name)),
     type: (name) => judge.signatureDependsOnFailed(signatures.get(name)),
   };
 }
@@ -118,7 +127,7 @@ test("a graph stopped during propagation can retry a smaller failed-file query",
       "v0;",
     ].join("\n"),
     new Map([["Missing", files]]),
-    { steps: 21_000 },
+    { graphSteps: 21_000 },
   );
 
   const before = judgeStatistics.causeWordsAllocated;
@@ -158,7 +167,7 @@ test("an aborted type graph can retry a failed-file query through a cycle", () =
   assert.deepEqual(judge.type("fromB"), ["failed.ts"]);
 });
 
-test("the failed-file graphs share the structural judge's program budget", () => {
+test("the failed-file graphs share one graph program budget", () => {
   const judge = fixture(
     `
     const value = Missing;
@@ -167,7 +176,7 @@ test("the failed-file graphs share the structural judge's program budget", () =>
     declare function consume(value: Value): void;
     `,
     new Map([["Missing", ["failed.ts"]]]),
-    { programSteps: 23 },
+    { graphProgramSteps: 23 },
   );
   assert.deepEqual(judge.value("value"), ["failed.ts"]);
   assert.throws(
@@ -178,4 +187,49 @@ test("the failed-file graphs share the structural judge's program budget", () =>
     () => judge.value("value"),
     (error) => error instanceof JudgeLimit && error.bound === "steps",
   );
+});
+
+test("repeated graph refusals leave an unrelated small structural judgement available", () => {
+  const aliases = Array.from({ length: 60 }, (_, i) => `alias${i}`);
+  const judge = fixture(
+    [
+      "declare const marker: number;",
+      "function large() {",
+      "marker + marker;".repeat(30_000),
+      "return Missing;",
+      "}",
+      ...aliases.map((name) => `const ${name} = large; ${name};`),
+      "function small(): number { return 1; }",
+      "small();",
+    ].join("\n"),
+    new Map([["Missing", ["failed.ts"]]]),
+  );
+  for (const alias of aliases)
+    assert.throws(
+      () => judge.value(alias),
+      (error) => error instanceof JudgeLimit && error.bound === "steps",
+    );
+  assert.throws(
+    () => judge.value("small()"),
+    (error) => error instanceof JudgeLimit && error.bound === "steps",
+  );
+  assert.deepEqual(judge.expression("small()"), { k: "clean" });
+});
+
+test("exhausting the structural judge does not spend the failed-file graph budget", () => {
+  const judge = fixture(
+    `
+    const value = Missing;
+    value;
+    function small(): number { return 1; }
+    small();
+    `,
+    new Map([["Missing", ["failed.ts"]]]),
+    { judgeProgramSteps: 1 },
+  );
+  assert.throws(
+    () => judge.expression("small()"),
+    (error) => error instanceof JudgeLimit && error.bound === "steps",
+  );
+  assert.deepEqual(judge.value("value"), ["failed.ts"]);
 });
