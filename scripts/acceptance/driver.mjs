@@ -10,7 +10,6 @@
 // Each step appends one JSON line to /acc/out/results.jsonl. Nothing here
 // asserts on elapsed time; durations and sizes are observations only.
 // Uses only Node built-ins (the container has nothing else).
-import "../isolated-home.mjs";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -36,6 +35,8 @@ const TGZ = join(ACC, "pkg", readdirSync(join(ACC, "pkg")).find((f) => f.endsWit
 const GLOBAL_PREFIX = join(HOME, ".npm-global");
 const APP = join(HOME, "app");
 const GO_PROJECT = join(HOME, "goproject");
+const GO_TOOLCHAIN_CACHE = join(HOME, ".cache", "pymtheg", "toolchain", createHash("sha256").update(GO_PROJECT).digest("hex").slice(0, 24));
+const TRUST_FILE = join(HOME, ".config", "pymtheg", "trust.json");
 const NODE_VERSION = process.version;
 /** Source files in the sample project: web 3 (TypeScript), service 4 (Go), engine 2 (Rust). */
 const SAMPLE_SOURCE_FILES = 9;
@@ -1187,6 +1188,8 @@ async function networkOff() {
  *  - npm's own cache, logs, npx store and update-notifier stamp
  *    (~/.npm/_cacache, _logs, _npx, _update-notifier-last-checked): npm and
  *    npx write there on every invocation, not Pymtheg;
+ *  - the checkout trust answers and their SQLite lock (D22), and the
+ *    toolchain cache for the trusted Go fixture;
  *  - /tmp/node-compile-cache: Node's module compile cache, which the npm CLI
  *    enables for itself (Pymtheg's source never calls enableCompileCache);
  *  (Nothing for Go: the product runs go in a closed environment without HOME,
@@ -1197,21 +1200,25 @@ async function networkOff() {
 async function writesOutside() {
   const npmOwn = ["_cacache/", "_logs/", "_npx/", "_update-notifier-last-checked"].map((p) => `${HOME}/.npm/${p}`);
   const allowed = [`${PROJECT}/`, `${HOME}/legacy/`, `${GO_PROJECT}/`, `${HOME}/restic/`, `${APP}/`, ...npmOwn, "/tmp/node-compile-cache/", "/acc/"];
+  if (scenario === "c-node-go-rust") allowed.push(GO_TOOLCHAIN_CACHE + "/");
+  const trustFiles = new Set([TRUST_FILE, join(HOME, ".config", "pymtheg", "trust.lock.sqlite")]);
+  const allowedLocation = (path) =>
+    trustFiles.has(path) ? path : allowed.find((prefix) => path.startsWith(prefix));
   await step({
     id: "writes-outside-project",
-    display: "no file created or modified outside the project folders and npm's own folders; nothing inside the installed package",
+    display: "writes stay in project folders, trust files, toolchain, npm and Node caches, and harness files; nothing inside the installed package",
     harnessOutput: true,
     cmd: ["sh", "-c", `find / -xdev \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -newer ${OUT}/.marker \\( -type f -o -type l \\) -print 2>/dev/null`],
     expect: (r) => {
       // Never inside the installed package, wherever it is installed (also
       // checked byte-for-byte by install-unchanged).
-      const outside = r.stdout.split("\n").filter(Boolean).filter((p) => p.includes("/node_modules/pymtheg/") || !allowed.some((a) => p.startsWith(a)));
+      const outside = r.stdout.split("\n").filter(Boolean).filter((p) => p.includes("/node_modules/pymtheg/") || !allowedLocation(p));
       return outside.length ? `written outside the allowed places: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` (+${outside.length - 8})` : ""}` : null;
     },
     note: (r) => {
       const counts = {};
       for (const p of r.stdout.split("\n").filter(Boolean)) {
-        const a = allowed.find((x) => p.startsWith(x)) ?? "other";
+        const a = allowedLocation(p) ?? "other";
         counts[a] = (counts[a] ?? 0) + 1;
       }
       return "all inside allowed places: " + Object.entries(counts).map(([k, v]) => `${k.replace(HOME, "~")} ${v}`).join("; ");
@@ -1323,9 +1330,9 @@ async function npxAbsolute() {
 // ---------------------------------------------------------------- Go toolchain opt-in
 
 /**
- * With graph.toolchain.go set, the index must actually run `go` and report the
- * route `used` with upgraded links; with it removed, no `go` runs and no
- * toolchain is reported.
+ * Trust the Go checkout and select the real binary in its local answer.
+ * The index must run `go` and report the route `used` with upgraded links.
+ * Then disable just the Go route and confirm the source-only result.
  */
 const goAddLinks = (r) => (r.json?.data?.links ?? []).map((l) => `${l.source?.name}@${l.source?.file}:${l.line}->${l.target?.name ?? l.targetName}:${l.certainty}:${l.decidedBy ?? "source"}`).sort();
 /**
@@ -1341,27 +1348,29 @@ async function goOptIn(pym) {
   // The route needs go.mod at the project root, so the opt-in runs on the
   // sample's Go module as a project of its own (the shape a Go repository has).
   // The route accepts only <GOROOT>/bin/go, so the PATH shim (rightly) cannot
-  // stand in: the setting names the real binary, and the spawn trace records it.
+  // stand in: the local answer names the real binary, and the spawn trace records it.
   rmSync(GO_PROJECT, { recursive: true, force: true });
   cpSync(join(PROJECT, "service"), GO_PROJECT, { recursive: true });
-  await step({ id: "go-project-init", cmd: pym(["init", GO_PROJECT]), cwd: GO_PROJECT, expect: exit(0) });
+  await step({ id: "go-project-init", cmd: pym(["init", GO_PROJECT, "--trust"]), cwd: GO_PROJECT, expect: exit(0) });
+  const trust = JSON.parse(readFileSync(TRUST_FILE, "utf8"));
+  trust.checkouts[GO_PROJECT].toolchain = { go: REAL_GO };
+  writeFileSync(TRUST_FILE, JSON.stringify(trust, null, 2) + "\n");
   const settingsFile = join(GO_PROJECT, ".pymtheg/settings.json");
   const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
-  writeFileSync(settingsFile, JSON.stringify({ ...settings, graph: { ...(settings.graph ?? {}), toolchain: { go: REAL_GO } } }, null, 2) + "\n");
   await step({
     id: "go-toolchain-index",
-    display: `graph.toolchain.go = "${REAL_GO}"; graph index --json (Go module at the project root)`,
+    display: "trusted Go checkout with local tool path; graph index --json",
     cmd: pym(["graph", "index", "--root", GO_PROJECT, "--json"]),
     cwd: GO_PROJECT,
     allowToolchain: ["go"],
     expect: (r) => {
       const go = r.json?.toolchain?.go;
       // Evidence that the route really resolved: `go env` is not enough; the
-      // helper built from golinks.go must run from the project's rebuildable
-      // toolchain folder (it loads and type-checks the packages).
+      // helper built from golinks.go must run from the user's toolchain
+      // cache for this checkout (it loads and type-checks the packages).
       const goEnv = r.spawns.some((s) => s.path.split("/").pop() === "go" && s.args[0] === "env");
       const goBuild = r.spawns.some((s) => s.path.split("/").pop() === "go" && s.args[0] === "build" && s.args.includes("golinks.go"));
-      const helper = r.spawns.filter((s) => s.path.startsWith(`${GO_PROJECT}/.pymtheg/rebuildable/toolchain/`));
+      const helper = r.spawns.filter((s) => s.path.startsWith(`${GO_TOOLCHAIN_CACHE}/`));
       return (
         exit(0)(r) ??
         (go?.state !== "used"
@@ -1392,10 +1401,10 @@ async function goOptIn(pym) {
     expect: all(exit(0), json((j) => same(j.toolchain?.go?.state, "used", "toolchain state in this answer")), (r) => same(goAddLinks(r), ADD_CALLERS_ON, "callers of Add, opted in")),
     note: (r) => goAddLinks(r).join(", "),
   });
-  writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + "\n");
+  writeFileSync(settingsFile, JSON.stringify({ ...settings, graph: { ...settings.graph, toolchain: { ...settings.graph?.toolchain, go: false } } }, null, 2) + "\n");
   await step({
     id: "go-toolchain-off-again",
-    display: "setting removed; graph index --json runs no go",
+    display: "Go route disabled; graph index --json runs no go",
     cmd: pym(["graph", "index", "--root", GO_PROJECT, "--json"]),
     cwd: GO_PROJECT,
     expect: all(exit(0), json((j) => (j.status !== "ok" ? `status ${j.status}` : "toolchain" in j ? `toolchain reported while off: ${JSON.stringify(j.toolchain)}` : null))),

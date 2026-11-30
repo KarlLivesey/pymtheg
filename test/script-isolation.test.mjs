@@ -22,8 +22,11 @@ function files(dir) {
   });
 }
 
-test("every script that indexes or runs init isolates the user's configuration and cache", () => {
+test("every host script that indexes or runs init isolates the user's configuration and cache", () => {
   const missing = files(scripts).filter((path) => {
+    // run.mjs copies the driver into a fresh container. It deliberately
+    // exercises the default config and cache under the container user's home.
+    if (path === join(scripts, "acceptance/driver.mjs")) return false;
     const text = readFileSync(path, "utf8");
     return (
       /indexProject|executeGraph|cli\/main|dist\/cli|pymtheg init|"init"/.test(

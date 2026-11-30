@@ -1,0 +1,13 @@
+# C-46 review 6: mutations-r6.mjs on this branch (each fix undone, its test run).
+## a routed-only file that declares beyond itself does not send every file through (review 6): FAILS
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+## a /// <reference path> is not an importer edge: PASSES
+## a failed package config is not counted unread: FAILS
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+## no rule for a package under an unread root config: FAILS
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+## a config taking its entry from a shared config is read as data: FAILS
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+## an entry source declaring globals itself is not checked: PASSES
+## an unreadable roll-up config does not block the twin: FAILS
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
