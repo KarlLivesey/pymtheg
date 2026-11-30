@@ -160,6 +160,40 @@ for (const [label, config] of [
     );
   });
 
+for (const [configName, entry, output] of [
+  [
+    "rollup.config.mjs",
+    '{ input: "./src/main.ts", output: { file: "dist/index.js" } }',
+    "/p/dist/index.js",
+  ],
+  [
+    "tsup.config.ts",
+    '{ entry: { index: "src/main.ts" } }',
+    "/p/dist/index.d.ts",
+  ],
+])
+  test(`callback config arrays follow local entries in ${configName}`, () => {
+    const config = `export default defineConfig(() => { const cfg = ${entry}; return [cfg]; });`;
+    assert.equal(
+      routeOf({ ...sources, [`/p/${configName}`]: config }, output),
+      "/p/src/main.ts",
+    );
+  });
+
+test("a callback config array with an opaque element cannot use a source twin", () => {
+  assert.equal(
+    routeOf(
+      {
+        ...sources,
+        "/p/rollup.config.mjs":
+          'import cfg from "./shared"; export default defineConfig(() => [cfg]);',
+      },
+      "/p/dist/index.js",
+    ),
+    "conflicting",
+  );
+});
+
 test("a JSON field is read only from a relative JSON file", () => {
   const files = {
     ...sources,
