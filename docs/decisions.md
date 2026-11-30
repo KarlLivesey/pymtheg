@@ -2507,8 +2507,8 @@ augment them.
 **Decided (manager, 23 November 2026):** when the opt-in Rust toolchain route
 (C-43) names an item outside the checkout, the link takes a library target
 keyed by the source-only unit (`cargo` and the dependency's package, or
-`rust-std` and `std`, `core` or `alloc`) and the item's normalised
-declaring path in that unit (modules joined with `::`; an inherent impl's
+`rust-std` and `std`, `core`, `alloc`, `proc_macro` or `test`) and the
+item's normalised declaring path in that unit (modules joined with `::`; an inherent impl's
 item `module::Type::item`, a trait impl's `<module::Type as Trait>::item`,
 generic arguments dropped), with evidence `toolchain-declaring-path`,
 `decidedBy: "toolchain"` and the run's configuration. A dependency's version
@@ -2533,6 +2533,14 @@ information about the dependency's source, so the twin cannot be seen. The
 one configuration's answer is taken as that crate's item path, which names
 the item in every configuration where the path exists. The twin rules of
 C-43 apply to items in the checkout only.
+
+The external SCIP descriptor must establish a concrete impl owner. A bare
+trait-impl self type has the same descriptor as a blanket parameter, so
+both are withheld. A complete listed checkout target set under a
+conditional name withholds an external offer. A stored library answer
+reports its toolchain provenance and keeps the open-link facts in
+`toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
+and [library settlement](changes/C-43-library-settlement.md).
 
 ### D19: coverage is judged with dependencies installed
 
