@@ -1,0 +1,206 @@
+{
+ "pin": "tree-sitter_tree-sitter",
+ "state": "used",
+ "partialCauses": 0,
+ "analyzer": {
+  "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+  "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+  "documents": 101
+ },
+ "sourceOnly": {
+  "links": 54645,
+  "level2": 25212,
+  "level2NoneSeen": 25212,
+  "assumed": 2914,
+  "proven": 22298,
+  "toolchainDecided": 0,
+  "toolchainSeen": 0,
+  "libraryModuleLinks": 0,
+  "level2Percent": 46.14,
+  "withModuleLinksPercent": 46.14
+ },
+ "route": {
+  "links": 54645,
+  "level2": 29974,
+  "level2NoneSeen": 25486,
+  "assumed": 2914,
+  "proven": 22298,
+  "toolchainDecided": 4762,
+  "toolchainSeen": 4488,
+  "libraryModuleLinks": 0,
+  "level2Percent": 54.85,
+  "level2NoneSeenPercent": 46.64,
+  "withModuleLinksPercent": 54.85,
+  "toolchainDecidedPercent": 8.71
+ },
+ "decided": {
+  "definite:unresolved": 4758,
+  "label:seen": 4488,
+  "definite:definite": 8207,
+  "definite:candidates": 4,
+  "label:none-seen": 274,
+  "withheld:opaque-expansion": 2047,
+  "withheld:import-namespaces": 5
+ },
+ "join": {
+  "unapplied:library": 21570,
+  "filter:import-names-module": 119,
+  "answer": 15018,
+  "none:no-occurrence-at-site": 134,
+  "none:kind-not-joined": 3962,
+  "none:trait-declaration": 1114,
+  "none:local": 9138,
+  "unapplied:generated": 1104,
+  "none:no-name-site": 52,
+  "none:no-graph-symbol": 53,
+  "none:file-not-indexed": 2274,
+  "filter:collision": 95,
+  "filter:kind-incompatible": 1,
+  "answer:trait-associated": 3
+ },
+ "agreement": {
+  "confirmed": 8207,
+  "differs": 0,
+  "percent": 100
+ },
+ "disagreements": [],
+ "check": {
+  "linksBefore": 54645,
+  "linksAfter": 54645,
+  "lost": 0,
+  "changedLevel2": 0,
+  "outcomes": 2052,
+  "outcomeDataDiffers": 0,
+  "routeOffDiffers": 0
+ },
+ "design": {
+  "decided": 4762,
+  "path": {
+   "decided": 1379,
+   "kept": 798
+  },
+  "receiver": {
+   "decided": 3383,
+   "keptNames": 3236,
+   "keptTraceable": 2391
+  }
+ },
+ "analyzerRun": {
+  "wallS": 52.5,
+  "cpuS": 129.9,
+  "peakMiB": 1653
+ },
+ "index": {
+  "sourceOnly": {
+   "wallS": 48.7,
+   "cpuS": 70.6
+  },
+  "route": {
+   "wallS": 141.5,
+   "cpuS": 75
+  }
+ },
+ "errors": {
+  "sourceOnly": [],
+  "route": []
+ },
+ "funnel": {
+  "open": 29425,
+  "buckets": {
+   "gate: kind/namespace": 31,
+   "no identity: library item": 13662,
+   "credited": 4762,
+   "no answer: no-occurrence-at-site": 117,
+   "gate: trait-method declaration": 1114,
+   "no identity: local binding": 6173,
+   "no identity: generated item": 745,
+   "other: withheld:opaque-expansion": 1295,
+   "no answer: no-name-site": 36,
+   "no identity: declaration without a graph symbol": 53,
+   "no answer: file-not-indexed": 1415,
+   "gate: an import of a name bound in several namespaces": 5,
+   "gate: known error classes": 17
+  },
+  "libraryPassingCfg": 12986,
+  "notIndexed": {
+   "build script": 47,
+   "other source": 916,
+   "tests": 452
+  },
+  "notIndexedFiles": 12,
+  "notIndexedTop": [
+   {
+    "path": "lib/binding_rust/bindings.rs",
+    "links": 414,
+    "class": "other source"
+   },
+   {
+    "path": "crates/cli/src/tests/wasm_language_test.rs",
+    "links": 291,
+    "class": "tests"
+   },
+   {
+    "path": "lib/binding_rust/js_loader.rs",
+    "links": 137,
+    "class": "other source"
+   },
+   {
+    "path": "lib/binding_rust/js_loader/tests.rs",
+    "links": 118,
+    "class": "other source"
+   },
+   {
+    "path": "test/fixtures/rust_wasm_web/src/rust_wasm_web.rs",
+    "links": 102,
+    "class": "tests"
+   },
+   {
+    "path": "lib/binding_rust/wasm_stdlib/memory_import.rs",
+    "links": 78,
+    "class": "other source"
+   },
+   {
+    "path": "lib/binding_rust/wasm_language.rs",
+    "links": 62,
+    "class": "other source"
+   },
+   {
+    "path": "crates/cli/src/tests/helpers/dirs.rs",
+    "links": 59,
+    "class": "tests"
+   },
+   {
+    "path": "lib/binding_rust/wasm_stdlib/memory_import_tests.rs",
+    "links": 51,
+    "class": "other source"
+   },
+   {
+    "path": "crates/cli/src/templates/build.rs",
+    "links": 47,
+    "class": "build script"
+   },
+   {
+    "path": "lib/binding_rust/wasm_stdlib.rs",
+    "links": 43,
+    "class": "other source"
+   },
+   {
+    "path": "crates/cli/src/templates/lib.rs",
+    "links": 13,
+    "class": "other source"
+   }
+  ]
+ },
+ "c19": {
+  "links": 54645,
+  "level2": 23682,
+  "gainCheckout": 13032,
+  "gainLibrary": 15362,
+  "gatedPercent": 90.3,
+  "gatedLinks": 49347,
+  "percentCheckoutOnly": 67.19,
+  "trait": 1114,
+  "underCfg": 1688,
+  "generated": 745
+ }
+}
