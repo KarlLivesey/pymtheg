@@ -19,6 +19,7 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -107,6 +108,26 @@ test("C-74: only exact pins with confined relative roots are selected", () => {
       /relative path/,
       path,
     );
+  for (const roots of [
+    ["core", "core/sub"],
+    ["packages/b/c", "packages"],
+  ])
+    assert.throws(
+      () => checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots }] }),
+      /Overlapping install roots/,
+      roots.join(","),
+    );
+  // A shared name prefix is not containment.
+  assert.deepEqual(
+    installRootsFor(
+      checkedInstallRoots({
+        schema: 1,
+        pins: [{ ...pin, roots: ["core", "core-b"] }],
+      }),
+      { id: "owner/repo", commit },
+    ),
+    ["core", "core-b"],
+  );
   assert.throws(
     () =>
       checkedInstallRoots({ schema: 1, pins: [{ ...pin, roots: ["a", "a"] }] }),
@@ -352,6 +373,43 @@ test(
           true,
         );
 
+      // What the measured graph stored for each `greet(...)` call, and which
+      // root's node_modules the record's checkout holds.
+      const used = (record) => {
+        const checkout = join(scratch, record.attempt, "checkout");
+        const db = new DatabaseSync(
+          join(checkout, ".pymtheg/rebuildable/graph.sqlite"),
+          { readOnly: true },
+        );
+        try {
+          const rows = db
+            .prepare(
+              `SELECT l.file,l.resolution,t.unit,t.version,t.version_source AS source
+               FROM graph_links l LEFT JOIN graph_library_targets t
+               ON t.link=l.id AND t.role='target'
+               WHERE l.kind='calls' AND json_extract(l.body,'$.targetName')='greet'
+               ORDER BY l.file`,
+            )
+            .all();
+          return {
+            links: Object.fromEntries(
+              rows.map(({ file, ...row }) => [file, { ...row }]),
+            ),
+            installed: ["broken", "core", "nolock"].filter((path) =>
+              existsSync(join(checkout, path, "node_modules")),
+            ),
+          };
+        } finally {
+          db.close();
+        }
+      };
+      const installedGreet = {
+        resolution: "library",
+        unit: "greet",
+        version: "1.0.0",
+        source: "core/node_modules/greet/package.json",
+      };
+
       const plain = await run();
       assert.equal(
         plain.outcome,
@@ -360,6 +418,14 @@ test(
       );
       assert.equal(plain.installRoots, undefined);
       assert.equal(plain.install.roots, undefined);
+      assert.equal(plain.install.preparation, undefined);
+      const plainUse = used(plain);
+      assert.deepEqual(plainUse.installed, []);
+      assert.equal(plainUse.links["core/src/use.ts"].resolution, "unresolved");
+      assert.equal(
+        plainUse.links["broken/src/use.ts"].resolution,
+        "unresolved",
+      );
 
       const prepared = await run(["broken", "core", "nolock"]);
       assert.equal(
@@ -382,11 +448,21 @@ test(
         status: "unsupported",
         reason: "missing-lockfile",
       });
-      assert.equal(prepared.install.preparation, "root-only");
+      // core stays installed beside the failed roots: the graph is partial
+      // configured preparation, and the receipt names what it used.
+      assert.equal(prepared.install.preparation, "partial-configured-roots");
+      assert.deepEqual(prepared.install.appliedRoots, ["core"]);
       assert.deepEqual(prepared.install.missingPreparation, [
         "broken",
         "nolock",
       ]);
+      const preparedUse = used(prepared);
+      assert.deepEqual(preparedUse.installed, prepared.install.appliedRoots);
+      assert.deepEqual(preparedUse.links["core/src/use.ts"], installedGreet);
+      assert.equal(
+        preparedUse.links["broken/src/use.ts"].resolution,
+        "unresolved",
+      );
       assert.equal(JSON.stringify(prepared).includes(scratch), false);
 
       const complete = await run(["core"]);
@@ -396,7 +472,21 @@ test(
         JSON.stringify(complete.failure ?? complete.install),
       );
       assert.equal(complete.install.preparation, "configured-roots");
+      assert.deepEqual(complete.install.appliedRoots, ["core"]);
       assert.equal(complete.install.missingPreparation, undefined);
+      const completeUse = used(complete);
+      assert.deepEqual(completeUse.installed, ["core"]);
+      assert.deepEqual(completeUse.links["core/src/use.ts"], installedGreet);
+
+      // No configured root prepared: the graph is the root-only one.
+      const none = await run(["nolock"]);
+      assert.equal(none.outcome, "finished", JSON.stringify(none.failure));
+      assert.equal(none.install.preparation, "root-only");
+      assert.deepEqual(none.install.appliedRoots, []);
+      assert.deepEqual(none.install.missingPreparation, ["nolock"]);
+      const noneUse = used(none);
+      assert.deepEqual(noneUse.installed, []);
+      assert.equal(noneUse.links["core/src/use.ts"].resolution, "unresolved");
       // The same source files; core's call now has its installed declaration.
       assert.equal(complete.index.links.total, plain.index.links.total);
       assert.deepEqual(complete.index.fileCounts, plain.index.fileCounts);

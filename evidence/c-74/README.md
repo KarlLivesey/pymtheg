@@ -11,6 +11,10 @@ there and reproduced digest
   selection (`--install-roots` with `{"schema":1,"pins":[]}`), the second the
   checked-in `sweep/install-roots.json` (`core`). Install arguments show
   scratch as `$PYM_SCRATCH`.
+- `configured-final-results.json` is a replay of the configured run with the
+  final runner, whose record also has `appliedRoots`. Its export again gives
+  86,081 Level 2 links with 775 merged globals, and `audit.mjs` against the
+  same root-only attempt produced a byte-identical `audit.json`.
 - `rootonly-export.json` and `configured-export.json` are their
   `coverage-export.mjs --refresh` exports: TypeScript Level 2 is 67,901 and
   86,081 of 118,874 links, the second with 775 merged environment globals.

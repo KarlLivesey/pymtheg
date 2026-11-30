@@ -219,6 +219,11 @@ export function checkedInstallRoots(config) {
       }
     }
     if (new Set(pin.roots).size !== pin.roots.length) throw Error(`Duplicate install root for ${pin.id}`);
+    // A root inside another is not independent: the outer install can own it.
+    for (const outer of pin.roots) {
+      const inner = pin.roots.find((path) => path.startsWith(`${outer}/`));
+      if (inner) throw Error(`Overlapping install roots for ${pin.id}: ${outer} contains ${inner}`);
+    }
     const key = `${pin.id.toLowerCase()}@${pin.commit}`;
     if (selected.has(key)) throw Error(`Duplicate install root pin: ${pin.id}`);
     selected.set(key, [...pin.roots].sort(compare));
@@ -507,8 +512,10 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
       if (record.installRoots) {
         // C-74: after the root install, each configured independent root in
         // turn. A root that cannot be prepared is reported and its partial
-        // node_modules removed, so the graph measures the root-only policy.
+        // node_modules removed; prepared roots stay installed. The record
+        // names exactly which roots the measured graph had installed.
         record.install.roots = [];
+        const applied = [];
         const unprepared = [];
         for (const [index, path] of record.installRoots.entries()) {
           stage = "install-roots";
@@ -528,9 +535,11 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
           if (nested.outcome) {
             unprepared.push(path);
             await rm(join(root, path, "node_modules"), { recursive: true, force: true });
-          }
+          } else applied.push(path);
         }
-        record.install.preparation = unprepared.length ? "root-only" : "configured-roots";
+        record.install.preparation = !unprepared.length ? "configured-roots"
+          : applied.length ? "partial-configured-roots" : "root-only";
+        record.install.appliedRoots = applied;
         if (unprepared.length) record.install.missingPreparation = unprepared;
       }
     }
