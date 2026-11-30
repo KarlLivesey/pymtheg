@@ -396,9 +396,13 @@ rust-analyzer path is honoured only from your own trust answer file
 (`"toolchain": {"rust": "/path/to/rust-analyzer"}` in the checkout's entry)
 and never when it resolves inside the checkout. `summary.toolchain.rust.state`
 is `used` (with counts of links upgraded, confirmed, kept where source-only
-differs, withheld by a gate, and library answers counted but not applied),
+differs, withheld by a gate, and library answers),
 `partial` (with the cause, such as a build script that did not finish or
 offline dependency resolution that failed; no answer is used then) or
-`unavailable` (with the reason). A link the route decided carries
+`unavailable` (with the reason). When the inputs of a used route change,
+the next sync publishes source-only links with state `stale`. Auto-sync
+continues to update the source-only links until an explicit index refreshes
+the trusted route. A checkout link the route decided carries
 `data.toolchain` with `origin: "toolchain"`, the rust-analyzer version and the
-configuration.
+configuration. A library link decided by the route carries
+`data.toolchainLibrary`.

@@ -1291,11 +1291,11 @@ const rust: LanguageModule = {
     changedContextFiles,
     toolchain,
   }) {
-    if (!files.length) return [];
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
+    if (!files.length) return [];
     const context: RustAnalysisInput = {
       projectId,
       files: files.map(({ path, module, result }) => {
