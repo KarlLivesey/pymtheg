@@ -46,6 +46,23 @@ another document, and a local call. The command test verifies an actual
 opaque attribute gate, new local answers at distinct spans, warm cache reuse,
 source-first invalidation on edit, explicit refresh and route-off restoration.
 
+## Decoder review
+
+The protobuf regression supplies two definitions for the same local ID.
+One has a valid range and the other has only two coordinates. Before the
+fix, decoding discarded the second definition and the join accepted the
+reference. The corrected decoder keeps the malformed definition's identity
+and role for duplicate detection. The join withholds the local reference
+and still accepts the valid nonlocal reference in the same document.
+The pinned core build and all 13 targeted tests passed.
+
+The corrected head reproduced the table and all outcome counts against
+main at `35c8a2b2873e415a788c977e4723095b29da44b4`, including the 433
+upgrades, 558 withholds, zero changed definite targets and the same 16
+pre-existing first-to-warm target changes. Both builds in the rerun shared
+verified SCIP digest
+`13135091e1cc41a63ed185b67987e9dbc835e0dd686ca6e2a3d50af7f3f5d960`.
+
 ## Reproduce
 
 On the pinned server, save the compiled C-75 baseline to a staging directory
@@ -60,3 +77,6 @@ the cache it creates for this run.
 node --test test/graph-rust-local-toolchain.test.mjs
 CARGO_NET_OFFLINE=true node evidence/c-77/replay.mjs "$CHECKOUT" "$BASELINE"
 ```
+
+To report a different baseline, pass its commit as the third argument and
+use a build of that commit in `BASELINE`.

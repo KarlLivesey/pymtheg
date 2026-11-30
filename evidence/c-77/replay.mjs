@@ -14,7 +14,9 @@ import { joinScip } from "../../dist/graph/languages/rust/toolchain-join.js";
 import { toolchainWorkDirectory } from "../../dist/project/local-trust.js";
 import { storagePath } from "../../dist/storage/local.js";
 
-const [checkout, baseline] = process.argv.slice(2).map((p) => resolve(p));
+const [checkout, baseline] = process.argv.slice(2, 4).map((p) => resolve(p));
+const baselineRevision =
+  process.argv[4] ?? "9684d2a7d6519802b8b20287cf95a6054511cefa";
 const loadBefore = (path) =>
   import(pathToFileURL(join(baseline, "dist", path)));
 const { executeGraph: beforeIndex } = await loadBefore("graph/commands.js");
@@ -203,7 +205,7 @@ for (const [id, prev] of before.rows) {
 assert.deepEqual(changedDefinite, []);
 const results = {
   pin,
-  before: "9684d2a7d6519802b8b20287cf95a6054511cefa",
+  before: baselineRevision,
   configuration: refreshed.toolchain.rust.configuration,
   scipHash: after.scipHash,
   rustLinks: after.rows.size,
