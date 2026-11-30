@@ -1283,7 +1283,8 @@ test("PR 67 follow-up: a block-bodied config must return a readable entry", asyn
       scripts: { build: "tsup" },
     }),
     "packages/q/tsup.config.ts":
-      'export default defineConfig(() => { const cfg = { entry: { index: "src/main.ts" } }; return cfg; });',
+      'const entries = { index: "src/index.ts" }; export default defineConfig(() => { const entries = { index: "src/main.ts" }; const cfg = { entry: entries }; return cfg; });',
+    "packages/q/src/index.ts": "export function fromLiteral() {}",
     "packages/q/src/main.ts": "export function fromLiteral() {}",
     "packages/r/package.json": pkg("r", {
       types: "./dist/index.d.ts",
