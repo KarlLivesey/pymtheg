@@ -80,9 +80,8 @@ const SAME_CLASS_OVERLOADS = true;
  * C-47: the most steps one judgement may take, and the deepest nesting of
  * its recursive paths (type, expression, taint check and key). A step is one
  * type, expression, taint check or checker-type judgement actually computed
- * (a memoised answer costs none), or an operation in a dependence graph
- * (C-52). Completed graph facts and judgements independent of any
- * judgement still in progress are memoised for the program. The counts
+ * (a memoised answer costs none). Judgements independent of any judgement
+ * still in progress are memoised for the program. The counts
  * depend only on the source and on the judgements made
  * before in the same program, which the module makes in a fixed order. The
  * depth bound counts every recursive path of the judgement, so a deep
@@ -110,6 +109,20 @@ export function setJudgeProgramBudget(
   steps: number,
 ): void {
   judgeProgramBudgetFor.set(checker, steps);
+}
+/** C-52: the two dependence graphs share a separate allowance per program. */
+const GRAPH_BUDGET = 200_000;
+const GRAPH_PROGRAM_BUDGET = 8_000_000;
+interface GraphBudgets {
+  steps?: number;
+  programSteps?: number;
+}
+const graphBudgetsFor = new WeakMap<ts.TypeChecker, GraphBudgets>();
+export function setGraphBudgets(
+  checker: ts.TypeChecker,
+  budgets: GraphBudgets,
+): void {
+  graphBudgetsFor.set(checker, budgets);
 }
 /** Observation counters: judgements, the most steps one took, judgements stopped. */
 export const judgeStatistics = {
@@ -775,7 +788,21 @@ export function createJudge(input: JudgeInput): Judge {
   }
 
   // ---------------- dependence on a failed file, at any depth ----------------
-  const graphStep = () => charge(1);
+  const graphBudgets = graphBudgetsFor.get(checker);
+  const graphBudget = graphBudgets?.steps ?? GRAPH_BUDGET;
+  const graphProgramBudget = graphBudgets?.programSteps ?? GRAPH_PROGRAM_BUDGET;
+  let graphSpent = 0;
+  let graphProgramSpent = 0;
+  const graphCharge = (steps: number) => {
+    if (
+      steps > graphBudget - graphSpent ||
+      steps > graphProgramBudget - graphProgramSpent
+    )
+      throw new JudgeLimit("steps");
+    graphSpent += steps;
+    graphProgramSpent += steps;
+  };
+  const graphStep = () => graphCharge(1);
   const blockWords = 8;
   const blockBits = blockWords * 32;
   type CauseBits = Map<number, Uint32Array>;
@@ -959,10 +986,11 @@ export function createJudge(input: JudgeInput): Judge {
           if (merge(fresh.get(dependent)!, files)) queue.add(dependent);
         }
       }
-      if (fresh.size) charge(fresh.size);
+      graphCharge(fresh.size);
       for (const [symbol, files] of fresh) explored.set(symbol, files);
     }
     return (parts: Iterable<ts.Node>): string[] => {
+      graphSpent = 0;
       try {
         const files = new Set<string>();
         const symbols = new Set<ts.Symbol>();
@@ -1082,9 +1110,8 @@ export function createJudge(input: JudgeInput): Judge {
     }
     yield* signature.typeParameters ?? [];
   }
-  const signatureDependsOnFailed = entry((signature: ts.SignatureDeclaration) =>
-    typesGraph(signatureParts(signature)),
-  );
+  const signatureDependsOnFailed = (signature: ts.SignatureDeclaration) =>
+    typesGraph(signatureParts(signature));
 
   // ---------------- types ----------------
   function type(node: ts.TypeNode, context: TypeContext): Judged {
@@ -2939,6 +2966,6 @@ export function createJudge(input: JudgeInput): Judge {
     expression: entry(expression),
     tainted: entry((judged: Judged) => tainted(judged)),
     signatureDependsOnFailed,
-    reaches: entry((node: ts.Node) => reachesGraph([node])),
+    reaches: (node) => reachesGraph([node]),
   };
 }
