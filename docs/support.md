@@ -1192,8 +1192,10 @@ file's moved declarations. Anything else uses the full analysis: a changed
 surface, an added, removed or renamed file, a config, manifest or
 dependency change, a declaration file, `declare global` or `declare
 module`, a script, a file renamed for the compiler, a compiler limit, a
-failed file a binding reads, a file that reads object producers or uses
-the structural judge, an unfinished run or a missing completion record.
+failed file a binding reads, a file that reads object producers, an
+unfinished run or a missing completion record. The structural judge and
+dependence graphs each spend a program-wide budget. Using either before
+or after the edit requires the full analysis.
 An assumed workspace entry also requires the full analysis. In a program
 that asks for a quiet failed file, scoped reuse requires the edited
 file's syntax and tokens to match. A taint limit requires the full pass.

@@ -3544,8 +3544,8 @@ kept. Other files' target facts move with the file's re-keyed declarations
 (identity and ordinal, as the store's IDs). A scoped attempt must not
 depend on what other files asked first, so it is not used when:
 - the file's extraction reads object producers, whose memo is shared and
-  whose cut lookups depend on order, or the structural judge, whose memo
-  and budget are shared across files;
+  whose cut lookups depend on order, or the structural judge or a
+  dependence graph, each with a memo and budget shared across files;
 - another file ran the C-41 receiver walk in a program that loads the
   edited file, and the edit changes its syntax or tokens, or both files
   use that program's shared receiver cache;

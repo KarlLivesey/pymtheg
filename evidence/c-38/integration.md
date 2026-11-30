@@ -126,3 +126,22 @@ all 91 reader, re-index, analysis-path, placeholder and memory tests.
 An 11-test spot run also passed for TypeScript index ownership, scoped
 crash recovery at 13 write boundaries, the C-52 taint budget, declaration
 stack limit and cause cap, and the C-41 spread regression.
+
+## Separate dependence graph budgets
+
+The follow-up starts at manager integration `72812313` (TypeScript
+module 56) and merges C-52's query counters at `6bd8c061`. C-38 records
+`sharedDependenceBudget` when an extraction queries either dependence
+graph or calls the structural judge. Both the previous result and a new
+scoped extraction can trigger the full path.
+
+The re-index fixture starts with a quiet failed file and confirms a
+scoped comment edit. A controlled stack limit in an unused declaration
+then makes a clean receiver query a dependence graph without calling
+the structural judge. The fresh query forces the full path and records
+the marker. The next edit takes the full path without doing a speculative
+extraction, and both edited stores match cold.
+
+The pinned dev server passed the core build, format check, all seven
+dependence-graph tests, and 12 focused reader, analysis-path and re-index
+tests.

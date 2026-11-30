@@ -117,6 +117,7 @@ interface GraphBudgets {
   steps?: number;
   programSteps?: number;
 }
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const graphBudgetsFor = new WeakMap<ts.TypeChecker, GraphBudgets>();
 export function setGraphBudgets(
   checker: ts.TypeChecker,

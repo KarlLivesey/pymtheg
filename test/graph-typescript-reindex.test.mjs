@@ -20,6 +20,7 @@ import typescript, {
   statistics,
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
+import { judgeStatistics } from "../dist/graph/languages/typescript/judge.js";
 import { producerStatistics } from "../dist/graph/languages/typescript/object-producers.js";
 import { surfaceTesting } from "../dist/graph/languages/typescript/scoped.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
@@ -634,6 +635,86 @@ test("C-52 taint exhaustion in an untouched file prevents scoped re-indexing", a
     ],
     limited,
     new LanguageRegistry([limited]),
+  );
+});
+
+test("C-52 graph-only extraction uses a shared budget before and after an edit", async () => {
+  const f = [
+    "interface Clean { run(): number }",
+    "declare const clean: Clean;",
+    "export const result = clean.run();",
+    "",
+  ].join("\n");
+  let inject = false;
+  let extractedBefore = 0;
+  let freshExtractions = 0;
+  const module = typescriptModule({
+    checkerFault(method, node) {
+      if (
+        inject &&
+        method === "getSymbolAtLocation" &&
+        node?.getSourceFile().fileName.endsWith("/seed.ts") &&
+        node.getText() === "Base" &&
+        new Error().stack.includes("/taint.js")
+      )
+        throw new RangeError("Maximum call stack size exceeded");
+    },
+  });
+  const before = { ...judgeStatistics };
+  const receipt = (store) =>
+    store.getFile("src/f.ts").result.data.sharedDependenceBudget;
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/f.ts": f,
+      "src/broken.ts": "export const = ;\n",
+      "src/base.ts": "export interface Base {}\n",
+      // An unread declaration makes the taint nonempty without binding the
+      // quiet failure or withholding the edited file's clean receiver.
+      "src/seed.ts":
+        'import type { Base } from "./base"; export interface Seed extends Base {}\n',
+    },
+    [
+      {
+        name: "a quiet failure with no graph queries",
+        edit: { "src/f.ts": "// one\n" + f },
+        scoped: true,
+        check(store) {
+          assert.equal(receipt(store), undefined);
+          assert.equal(judgeStatistics.graphQueries, before.graphQueries);
+          inject = true;
+          extractedBefore = statistics.extracted;
+        },
+      },
+      ...["fresh", "stored"].map((phase) => ({
+        name: `a ${phase} graph query uses the shared budget`,
+        edit: { "src/f.ts": `// ${phase}\n` + f },
+        scoped: false,
+        check(store, report) {
+          assert.equal(receipt(store), true);
+          assert.ok(judgeStatistics.graphQueries > before.graphQueries);
+          assert.equal(judgeStatistics.judgements, before.judgements);
+          const extracted = statistics.extracted - extractedBefore;
+          if (phase === "fresh") freshExtractions = extracted;
+          else
+            assert.equal(
+              extracted,
+              freshExtractions - 1,
+              "the stored marker skips the scoped extraction",
+            );
+          extractedBefore = statistics.extracted;
+          assert.deepEqual(report.analysisPaths, [
+            {
+              module: "typescript",
+              path: "full",
+              declined: ["a shared dependence budget"],
+            },
+          ]);
+        },
+      })),
+    ],
+    module,
+    new LanguageRegistry([module]),
   );
 });
 
