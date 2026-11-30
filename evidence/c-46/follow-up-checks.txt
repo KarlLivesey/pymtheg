@@ -12,3 +12,14 @@ The previous integrated head at 8c5e4a2f passed its existing 305 TypeScript
 graph tests. All three new production regressions failed there as expected.
 The 19-pin comparison and 3,527-test suite in the change note predate this
 follow-up.
+
+Callback entry scope follow-up
+
+Source commit: 1b49b2df8837fe6bb5d9918f950387ff63e59399
+Main: 86ca1f2b8ef7b1ff33b7d16ba8e6222e2ccca9a6
+Merge tree: 2cf30c4d2efa9a9772c1ebea4c639aec837fface
+
+Core build passed with the changed source and tests on the integrated tree.
+Formatting passed for all three modified source and test files.
+The focused entry-convention and package-indexing checks passed (2 of 2).
+Both reproduced the file-scope target on the integrated 466d719f build.
