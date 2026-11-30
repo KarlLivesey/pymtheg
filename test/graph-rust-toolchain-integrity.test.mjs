@@ -360,3 +360,59 @@ test("cache: report hashing uses one opened file and rejects growth and oversize
     );
   });
 });
+
+test("cache: metadata above 16 MiB round-trips through index and unchanged report reads", async () => {
+  await scratch(async (dir) => {
+    const key = "d".repeat(64);
+    const stem = join(dir, `scip-${key.slice(0, 32)}`);
+    const scip = Buffer.from([18, 3, 10, 1, 97]);
+    const inputs = { folders: [], files: [] };
+    const reason = "x".repeat(16 * 1024 * 1024 + 64 * 1024);
+    const metadata = JSON.stringify({
+      target: "host",
+      partial: [],
+      facts: { libraryRoots: [] },
+      withheld: { "src/lib.rs": reason },
+      inputs,
+      inputsFingerprint: inputsFingerprint(inputs),
+      scipHash: digest(scip),
+    });
+    assert.ok(Buffer.byteLength(metadata) > 16 * 1024 * 1024);
+    writeFileSync(`${stem}.json`, metadata);
+    writeFileSync(`${stem}.scip`, scip);
+    const reportKey = await resolvedKey(dir, key);
+    assert.notEqual(
+      reportKey,
+      key,
+      "large metadata is accepted for report freshness",
+    );
+    // Abort immediately on a miss instead of allowing a fresh toolchain run.
+    const controller = new AbortController();
+    const noted = [];
+    const run = await runAnalyzer(
+      dir,
+      { base: {} },
+      [],
+      [],
+      dir,
+      {},
+      key,
+      controller.signal,
+      {},
+      (value) => {
+        noted.push(value);
+        if (value === key) controller.abort();
+      },
+    );
+    assert.equal(run.cached, true);
+    assert.deepEqual(run.scip, scip);
+    assert.equal(run.withheld["src/lib.rs"], reason);
+    assert.equal(run.key, reportKey);
+    assert.deepEqual(noted, [reportKey]);
+    assert.equal(await resolvedKey(dir, key), reportKey);
+    assert.equal(await resolvedKey(dir, key), reportKey);
+    await assert.rejects(resolvedKey(dir, key, {}, AbortSignal.abort()), {
+      name: "AbortError",
+    });
+  });
+});
