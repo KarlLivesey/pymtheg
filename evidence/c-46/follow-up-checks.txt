@@ -47,3 +47,10 @@ Core build and changed-file formatting passed. All 60 build-output and
 entry-convention tests passed. The new Rollup array, tsup array and opaque
 array cases all took the wrong twin at 017c0970. The Rollup and tsup
 cases now use the returned entry and the opaque case withholds the route.
+
+Empty config array
+
+The core build, formatting and all 32 entry-convention tests passed with
+the empty array check, on the integration with main at 86ca1f2b. The new
+test failed on ba977224, where the route returned conflicting rather than
+allowing the source twin.
