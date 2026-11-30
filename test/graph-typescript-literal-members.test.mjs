@@ -2066,3 +2066,140 @@ test("review 4: the escape check, rule by rule", async () => {
   }
   assert.deepEqual(got, want);
 });
+
+test("array callbacks and borrowed methods can write a receiver", async () => {
+  const header =
+    "export {};\nconst one = { run() {} };\nconst two = { run() {} };\n";
+  const cases = [
+    "const list = [one];\nlist.forEach((_value, _index, array) => { array[0] = two; });\nlist[0]!.run();",
+    "const list = [one];\nlist.reduce((value, _item, _index, array) => { array[0] = two; return value; }, one);\nlist[0]!.run();",
+    "const state = { item: one };\nconst writer = { replace(this: any) { this.item = two; } };\nwriter.replace.call(state);\nstate.item.run();",
+    "const writer = { item: one, replace() { this.item = two; } };\nconst state = { item: one, replace: writer.replace };\nstate.replace();\nstate.item.run();",
+    "const writer = { item: one, replace() { (this).item = two; } };\nconst state = { item: one, replace: writer.replace };\nstate.replace();\nstate.item.run();",
+  ];
+  const actual = [];
+  for (const body of cases) {
+    const links = await outcomes(
+      { "src/use.ts": header + body },
+      "src/use.ts",
+      true,
+    );
+    const outcome = Object.entries(links).find(([key]) =>
+      key.endsWith(".run"),
+    )?.[1];
+    actual.push(outcome);
+  }
+  assert.deepEqual(
+    actual,
+    cases.map(() => "unresolved:receiver-unverified"),
+  );
+});
+
+test("whole-module uses can let a named export escape", async () => {
+  const actual = [];
+  for (const other of [
+    'import * as ns from "./state";\nfunction mutate(m: any) { m.state.h = m.two; }\nmutate(ns);',
+    'import("./state").then((m: any) => { m.state.h = m.two; });',
+    'const ns = require("./state");\nfunction mutate(m) { m.state.h = m.two; }\nmutate(ns);',
+  ]) {
+    const links = await outcomes(
+      {
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            allowJs: true,
+            checkJs: true,
+            strict: true,
+            target: "ES2022",
+          },
+          include: ["src"],
+        }),
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };",
+        "src/use.ts": 'import { state } from "./state";\nstate.h.run();',
+        [other.includes("require(") ? "src/other.js" : "src/other.ts"]: other,
+      },
+      "src/use.ts",
+      true,
+    );
+    actual.push(links["state.h.run(); @state.h.run"]);
+  }
+  assert.deepEqual(actual, Array(3).fill("unresolved:receiver-unverified"));
+});
+
+test("a method assigned to an expando can expose its receiver", async () => {
+  const file = "src/use.ts";
+  const links = await outcomes(
+    {
+      [file]:
+        "export {};\nconst one = { run() {} }; const two = { run() {} };\nfunction api() {}\napi.h = one;\napi.leak = function (this: unknown) { return this; };\nconst loose: any = api.leak();\nloose.h = two;\napi.h.run();",
+    },
+    file,
+    true,
+  );
+  assert.equal(
+    links["api.h.run(); @api.h.run"],
+    "unresolved:receiver-unverified",
+  );
+});
+
+test("callable fields and class receiver assignments can expose the instance", async () => {
+  const setup =
+    "export {};\nconst one = { run() {} }; const two = { run() {} };\n";
+  const snippets = [
+    "class S { h = one; leak = function (this: unknown) { return this; }; }\nconst s = new S();",
+    "class S { h = one; leak!: () => unknown; constructor() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();",
+    "class S { h = one; leak!: () => unknown; init() { this.leak = function (this: unknown) { return this; }; } }\nconst s = new S();\ns.init();",
+    "function leak(this: unknown) { return this; }\nconst s = { h: one, leak };",
+    "class Base { leak() { return this; } }\nclass S extends Base { h = one; }\nconst s = new S();",
+    "class Base { leak = function (this: unknown) { return this; }; }\nclass Middle extends Base {}\nclass S extends Middle { h = one; }\nconst s = new S();",
+    "const mixin = { leak() { return this; } };\nconst s = { h: one, ...mixin };",
+    "class S { h = one; constructor(public leak: () => unknown) {} }\nconst s = new S(function (this: unknown) { return this; });",
+  ];
+  const actual = [];
+  for (const snippet of snippets) {
+    const links = await outcomes(
+      {
+        "src/use.ts":
+          setup +
+          snippet +
+          "\nconst loose: any = s.leak();\nloose.h = two;\ns.h.run();",
+      },
+      "src/use.ts",
+      true,
+    );
+    actual.push(links["s.h.run(); @s.h.run"]);
+  }
+  assert.deepEqual(
+    actual,
+    snippets.map(() => "unresolved:receiver-unverified"),
+  );
+  const clean = await outcomes(
+    {
+      "src/use.ts":
+        setup +
+        "class S { h = one; }\nconst s = new S();\ndeclare const loose: any;\nloose.h = two;\ns.h.run();",
+    },
+    "src/use.ts",
+    true,
+  );
+  assert.equal(clean["s.h.run(); @s.h.run"], "src/use.ts#one.run");
+});
+
+test("spread receiver containment is bounded independently of lookup order", async () => {
+  const header = "export {};\nconst one = { run() {} }; const two = { run() {} };\ndeclare const loose: any; loose.h = two;\nconst o0 = { h: one };\n";
+  const chain = Array.from({ length: 12 }, (_, index) =>
+    `const o${index + 1} = { ...o${index}, h: one };\n`,
+  ).join("");
+  for (const calls of [
+    "o2.h.run();\no12.h.run();",
+    "o12.h.run();\no2.h.run();",
+  ]) {
+    const links = await outcomes(
+      { "src/use.ts": header + chain + calls },
+      "src/use.ts",
+      true,
+    );
+    assert.equal(links["o2.h.run(); @o2.h.run"], "src/use.ts#one.run");
+    assert.equal(links["o12.h.run(); @o12.h.run"], "unresolved:receiver-unverified");
+  }
+});
