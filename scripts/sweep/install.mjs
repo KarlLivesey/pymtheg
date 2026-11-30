@@ -540,16 +540,28 @@ export async function missingPackages(root) {
   // same-named workspace, and is exactly that workspace's declared
   // `publishConfig.directory` or the path the dependency itself declares
   // (`workspace:` with an explicit `./` or `../` path, or `link:`).
-  const unbuilt = async (target, name, workspace, specifier) => {
+  //
+  // The declared path may come from the dependent workspace or from the
+  // workspace whose `node_modules` holds the link (`level`). Node skips a
+  // dangling link and looks further up: Drizzle's drizzle-kit declares
+  // `workspace:./drizzle-orm/dist`, which pnpm resolves under drizzle-kit,
+  // and drizzle-kit then resolves through the root's link, which the root
+  // declares with the same text.
+  const explicitPath = (owner, specifier) => {
+    const path = typeof specifier === "string" &&
+      (/^workspace:(\.\.?\/.*)$/.exec(specifier) ?? /^link:([^/].*)$/.exec(specifier));
+    return path ? resolve(top, owner, path[1]) : undefined;
+  };
+  const unbuilt = async (target, name, workspace, specifier, level) => {
     const owner = named.get(name);
     if (owner === undefined) return false;
     const ownerDirectory = resolve(top, owner);
-    const declared = [];
+    const declared = [explicitPath(workspace, specifier)];
     const directory = manifests.get(owner)?.publishConfig?.directory;
     if (typeof directory === "string") declared.push(resolve(ownerDirectory, directory));
-    const path = typeof specifier === "string" &&
-      (/^workspace:(\.\.?\/.*)$/.exec(specifier) ?? /^link:([^/].*)$/.exec(specifier));
-    if (path) declared.push(resolve(top, workspace, path[1]));
+    const holder = manifests.get(level);
+    if (holder && level !== workspace)
+      declared.push(explicitPath(level, holder.dependencies?.[name] ?? holder.devDependencies?.[name]));
     if (!declared.includes(target) || target === ownerDirectory || !within(ownerDirectory, target)) return false;
     return !(await exists(target));
   };
@@ -577,10 +589,10 @@ export async function missingPackages(root) {
           if (target !== declared) return false;
           for (const file of ["package.json", "index.js", "index.json", "index.node"])
             if (await loadable(join(target, file))) return true;
-          return unbuilt(target, name, workspace, specifier);
+          return unbuilt(target, name, workspace, specifier, path);
         }
       } else if ((await read(relative(top, join(entry, "package.json")))) !== undefined ||
-          (target !== undefined && (await unbuilt(target, name, workspace, specifier))))
+          (target !== undefined && (await unbuilt(target, name, workspace, specifier, path))))
         return true;
       if (!path) return false;
     }
