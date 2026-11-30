@@ -809,7 +809,7 @@ The complete clean-machine gate passed on main `8acd147e` with all nine scenario
 **Baseline and C-68 merged ([PR 87](https://github.com/KarlLivesey/pymtheg/pull/87), `ee62a4f0`).**
 The 120-pin manifest and 240 baseline attempts are recorded. The pinned
 server passed 3,933 package tests and 38 sweep tests on the reviewed tree.
-Six exact-build Rust samples retained their compiler answers on the warm
+Seven exact-build Rust samples retained their compiler answers on the warm
 index. [Pinned cache replay](../evidence/c-68/pinned-replay.md)
 
 **C-70 merged ([PR 88](https://github.com/KarlLivesey/pymtheg/pull/88), `379ea73f`).**

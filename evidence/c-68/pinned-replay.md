@@ -8,7 +8,7 @@ reviewers cleared the head.
 The pinned Node v24.21.0 run used build digest
 `f6983f38325d474fd96f626d3b2c9c493a06aa35bc9d0468a8b366289b8d87ea`.
 It prepared Cargo inputs separately and ran the toolchain route offline.
-The six finished comparisons below had the same Rust link denominator
+The seven finished comparisons below had the same Rust link denominator
 as their source-only baseline. In each case the exported SQLite counts
 agreed with the warm command and the warm command reported `used`.
 
@@ -20,10 +20,11 @@ agreed with the warm command and the warm command reported `used`.
 | Meilisearch | 243,760 | 96,616 | 157,723 | 53,370 |
 | Nushell | 453,203 | 160,033 | 306,239 | 127,640 |
 | Dioxus | 150,404 | 73,313 | 126,442 | 48,487 |
+| Tauri | 88,113 | 42,587 | 68,759 | 24,413 |
 
-All six reported `cached: true` with counts identical to the cold
-command. The sample has 1,144,819 Rust links. Level 2 increased from
-450,764 (39.37%) to 817,813 (71.44%). The full-corpus comparison
+All seven reported `cached: true` with counts identical to the cold
+command. The sample has 1,232,932 Rust links. Level 2 increased from
+493,351 (40.01%) to 886,572 (71.91%). The full-corpus comparison
 remains pending.
 
 The initial Dioxus run reported `partial` with 17 unfinished build
@@ -35,8 +36,10 @@ the signed Fedora RPM dependency sets for `pkgconfig(gtk+-3.0)`,
 signatures, it extracted the x86_64 and noarch development files into
 scratch. A `pkg-config` wrapper on `PATH` supplied those headers and
 libraries using `PKG_CONFIG_SYSROOT_DIR` and `PKG_CONFIG_LIBDIR`.
-The pinned host supplied OpenSSL 3.5.9. The resulting offline route
-reported `used` cold and warm with no unfinished build scripts.
+The pinned host supplied OpenSSL 3.5.9. With these dependencies Dioxus
+reported `used` cold and warm with no unfinished build scripts. Tauri
+also went from `partial` with 16 unfinished scripts to `used` in both
+passes with the same preparation.
 
 For jj, a replay of the production join over the verified cached SCIP
 bytes reproduced the recorded 33,100 local bindings. Matching its
@@ -47,3 +50,21 @@ name a trait declaration. The current join withholds both groups.
 A local binding on a call site identifies the value being called, while
 a trait declaration identifies a dispatch interface. Neither gives a
 concrete implementation on its own.
+
+A diagnostic join on five cached runs counted open value and type
+references whose SCIP local identity has one definition in the same
+document with matching written text. It found 84,254 such references.
+Calls through local values were counted separately.
+
+| Pin | Open value or type references with a unique matching written definition |
+| --- | ---: |
+| ripgrep | 705 |
+| Crossbeam | 242 |
+| jj | 20,504 |
+| Meilisearch | 17,303 |
+| Nushell | 45,500 |
+
+The probe verified each cached SCIP digest and reconciled its local
+binding counts to the production join. A production answer would still
+need a captured declaration, its lexical scope and a stable graph
+identity. These counts size that work and leave the replay scores intact.
