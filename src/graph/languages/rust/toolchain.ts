@@ -1164,7 +1164,7 @@ interface CacheRecord {
  */
 async function readCacheFile(
   path: string,
-  limit: number,
+  limit: number | undefined,
   retain: boolean,
   signal?: AbortSignal,
   onChunk?: (bytesRead: number) => void | Promise<void>,
@@ -1176,7 +1176,8 @@ async function readCacheFile(
     signal?.throwIfAborted();
     const info = await file.stat();
     signal?.throwIfAborted();
-    if (!info.isFile() || info.size > limit) throw Error("invalid cache size");
+    if (!info.isFile() || (limit !== undefined && info.size > limit))
+      throw Error("invalid cache size");
     const bytes = retain ? Buffer.allocUnsafe(info.size) : undefined;
     const chunk = Buffer.allocUnsafe(64 * 1024);
     const hash = createHash("sha256");
@@ -1194,7 +1195,7 @@ async function readCacheFile(
       signal?.throwIfAborted();
       if (!bytesRead) break;
       total += bytesRead;
-      if (total > limit || total > info.size)
+      if ((limit !== undefined && total > limit) || total > info.size)
         throw Error("cache grew during read");
       const part = chunk.subarray(0, bytesRead);
       hash.update(part);
@@ -1219,10 +1220,11 @@ async function readAnalyzerCache(
   controls: RunControls = {},
 ): Promise<{ record: CacheRecord; scip: Buffer | undefined } | undefined> {
   try {
-    // Metadata is small and bounded separately from the index.
+    // Preserve all metadata sizes the writer supports. The opened size still
+    // bounds this read, and cancellation is checked between chunks.
     const metadata = await readCacheFile(
       `${stem}.json`,
-      16 * 1024 * 1024,
+      undefined,
       true,
       signal,
     );
