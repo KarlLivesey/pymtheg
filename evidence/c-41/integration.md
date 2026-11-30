@@ -24,3 +24,12 @@ fixture covers writes through a `forEach` callback, a `reduce` callback,
 a method called with an explicit receiver and a method stored on a
 different object. The preceding build reported `one.run` in all four
 cases. The new build withholds those four definite targets.
+
+At `440a5685` the core build, changed-file formatting and all 278
+literal-member, resolution and installed TypeScript tests passed. A new
+fixture exposed a borrowed write through parenthesized `this`, and two
+more fixtures exercised namespace values, dynamic imports, require calls
+and an assigned expando method that returns its receiver. The previous
+build gave each of these a definite link to the original producer. The
+updated build withholds that target. The earlier corpus figures predate
+these receiver fixes.
