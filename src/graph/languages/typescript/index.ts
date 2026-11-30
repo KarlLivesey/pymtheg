@@ -247,8 +247,7 @@ import {
   syntaxFailure,
   toVirtual,
 } from "./project.js";
-// C-52: the cause of a declaration the taint walk could not read.
-import { UNKNOWN_CAUSE } from "./taint.js";
+import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
 
 /**
  * TypeScript and JavaScript through the TypeScript compiler. Analyze-only: one
@@ -2192,6 +2191,7 @@ export function typescriptModule(
                   moduleKind: (target) => moduleKind(session, target),
                   anyFailed: unseen.size > 0,
                   failedNames,
+                  failedFileSummary,
                 },
                 libraries,
               );
@@ -2339,13 +2339,19 @@ export function typescriptModule(
             model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
               ? model.globalNames(path)
               : []);
-          for (const path of [...unseen].sort())
+          // program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+          const orderedUnseen = [...unseen].sort();
+          let failedFileSummary = orderedUnseen.slice(0, CAUSE_CAP);
+          for (const path of orderedUnseen)
             for (const name of namesOf(path))
               failedNames.set(name, [...(failedNames.get(name) ?? []), path]);
           /** A file the compiler threw on while extracting: unseen from now on. */
           const markUnseen = (path: string) => {
             if (unseen.has(path)) return;
             unseen.add(path);
+            failedFileSummary = [...failedFileSummary, path]
+              .sort()
+              .slice(0, CAUSE_CAP);
             for (const name of namesOf(path))
               failedNames.set(
                 name,

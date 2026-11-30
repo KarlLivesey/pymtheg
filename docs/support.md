@@ -1033,7 +1033,9 @@ and never yields a version pin.
   limits of 100 nested judgements, 200,000 steps per judgement and
   8,000,000 per program (C-47). A stack overflow counts as a bound. When a
   graph or judgement bound prevents an answer, the link is `invalid-code`
-  with failed-file causes and `judge-budget-exhausted` in the explanation.
+  with `judge-budget-exhausted` in the explanation. Known dependence keeps
+  its causal paths. Unknown dependence shows up to eight sorted example
+  paths from the project's failed files.
   The program's source budget counts
   every checkout file a program loads, imported files included; a file past
   it is left out of that program only (installed declarations have their
