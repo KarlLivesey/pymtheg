@@ -75,3 +75,9 @@ during TypeScript analysis of 50,158 files. The CLI returned exit 3 and
 reported the memory limit. Peak RSS was 4,873,768 KiB over 7,202 seconds.
 This records a resource limit on the older integrated code. The
 live-object results above measure the separate base-host retention path.
+
+The C-38 preview `f8ce783a` also finished Rust analysis on the same pin
+and exhausted the default Node worker heap during TypeScript analysis.
+The CLI returned exit 3. Peak RSS was 5,011,776 KiB over 8,043 seconds.
+That preview predates C-52's bounded publication of unknown causes.
+The swc result on the final integrated revision remains unmeasured.
