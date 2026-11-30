@@ -71,3 +71,18 @@ source-first reindexing and older completions, D24 ownership and
 provenance, real analyzer route-off restoration, warm cache cancellation
 and large metadata, and MCP child cleanup. The earlier 88-test and
 two-test runs above record the wider verification of the parent candidate.
+
+## Real external-input regressions
+
+The full run on `ea3d998f` passed 3,805 tests. Its four failures expected a
+toolchain answer on the first sync after an external edit. Three received
+`stale`, and the build-script fixture's former target was absent.
+
+The four fixtures now cover a Cargo patch, a paths override, a vendor tree
+and a build script's declared input. Each first sync reports `stale`,
+starts zero child processes and produces the same Rust link rows as a
+fresh source-only index. The subsequent explicit index resolves the same
+call to the updated implementation.
+
+The pinned-server core build, formatting check and all four selected real
+rust-analyzer cases passed, with zero skips.
