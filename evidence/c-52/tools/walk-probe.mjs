@@ -2,9 +2,9 @@
 // C-52 walk-probe.mjs DIST ROOT STORE OUT.json : a cold index of ROOT with
 // DIST's TypeScript module into STORE (a new file), then: each taint walk's
 // size and where its steps went (taintStatistics.log, observation counters),
-// the failed files by first diagnostic, and the TypeScript links by first
-// stored reason. Wall and CPU time and peak memory come from the caller
-// (`/usr/bin/time`).
+// graph queries and budget refusals, the failed files by first diagnostic,
+// and the TypeScript links by first stored reason. Wall and CPU time and
+// peak memory come from the caller (`/usr/bin/time`).
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,6 +17,7 @@ const { indexProject, LanguageRegistry, SqliteGraphStore } =
 const registry = await load("graph/languages/index.js").catch(() => undefined);
 const typescript = (await load("graph/languages/typescript/index.js")).default;
 const { taintStatistics } = await load("graph/languages/typescript/taint.js");
+const { judgeStatistics } = await load("graph/languages/typescript/judge.js");
 const modules = registry?.defaultModules?.() ?? [typescript];
 const store = new SqliteGraphStore(storePath, "c52");
 const started = performance.now();
@@ -66,6 +67,10 @@ const result = {
     links: report.links,
     failedCount: report.failedCount,
     analysisErrors: report.analysisErrors,
+  },
+  graph: {
+    queries: judgeStatistics?.graphQueries ?? null,
+    budgetRefusals: judgeStatistics?.graphBudgetRefusals ?? null,
   },
   taint: {
     walks: taintStatistics.walks,
