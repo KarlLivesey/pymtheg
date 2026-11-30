@@ -1644,9 +1644,16 @@ end of the run is recorded with a stamp no file can have, so the next run
 analyses it again (C-22).
 
 **Unfinished runs (C-22).** `indexProject` marks the store (`graph_meta`
-`index-run`) in the same commit as its first write, together with removing
-the completion record, and clears the mark in its last commit; a run that
-writes nothing writes no mark. The mark holds the run's identifier: a run
+`index-run`) in a commit of its own just before its first rows, together
+with a new `index-generation` and removing the completion records (C-62),
+and clears the mark in its last commit. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. A failed capture check refuses writes when the claim snapshot contains a
+command completion. Otherwise it may write rows and publishes no
+completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. The claim reads and changes `index-run`, `index-generation`,
+`index-sequence`, `command-complete` and `completion-sequence`;
+`analysis-complete` stays until the run's first graph rows, which remove
+it in their own transaction, so the index after a refused claim re-indexes
+only changed files; a completion carries the sequence value it was
+published at, and an invalidation removes only the one its run observed. A run that wrote and finished leaves a completion that another run, claiming nothing, published at its generation after its claim (it verified the run's rows), and publishes and marks nothing; a foreign write after that publication removes it, and the run still marks interleaved. A run that writes nothing writes no mark. The mark holds the run's identifier: a run
 chooses the journal first, then reads its data-version baseline and the
 mark in one read transaction, and takes over a mark it finds; every
 check-and-write is one `BEGIN IMMEDIATE` transaction in which its first
@@ -1807,6 +1814,20 @@ standard-library type of a project struct by the table's member depths.
 Every other decision ignores `std`, so no checkout target, candidate set or
 reason changes. The toolchain helper names standard-library interface
 methods' owners and `error.Error` too, so both routes can be compared.
+
+Go module 34 (C-67) distinguishes standard-library type parameters in the
+shipped table. The table records when a named type's arguments use a
+parameter and keeps the result types of functions with parameter-dependent
+results. Source-only resolution treats a call result, field or container
+element typed as a parameter, including behind one pointer, as unknown.
+Range variables from parameter-dependent library iterators and from
+project-written `iter.Seq` or `iter.Seq2` can retain checkout candidates.
+
+Go module 35 keeps interface decisions as values in `IndexSession`. The
+notes and resolution builds key their decisions separately, and each has
+its own key for the resolver that ignores lossy packages. C-67 makes
+intra-run lookup reuse independent of whether the interface decision pass
+ran. [C-56](changes/C-56.md)
 
 Module 30 recognizes captured Cargo directory source replacements as checkout
 dependencies, limits patch uncertainty to affected package edges, and protects

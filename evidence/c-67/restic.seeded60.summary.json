@@ -1,0 +1,1 @@
+{"pin":"restic","steps":60,"equal":60,"noEditRuns":60,"noEditEqual":60,"implementsReused":0,"implementsChecked":0,"implementsMade":0,"kinds":["gomod-module","gomod-require","signature","move","body","comment","break","add-export","interface","dot","build","file-add","embed","file-delete","import"]}

@@ -20,6 +20,11 @@ The production walk ran 49 times across program rebuilds. Some attempts
 hit the checker's stack limit. Its budget counter reported zero
 exhaustions, and the maximum observed step count was 7,094,943.
 
-A second cold run includes the incoming C-46 and C-41 changes. Its
-result is pending. The earlier installed corpus comparison in the
-change note was a separate run.
+A second cold run used preview tree `9405b1ef6b1b97b8d29950a9e7a11d3ec35edc8e`
+with C-46 and C-41, at module version 54. It finished at 4,946,356 KiB
+peak RSS (about 5.07 GB) in 4,869.3 seconds. The file, link, failed-file,
+placeholder, budget and maximum step counts matched the first run. This
+preview predates the final C-41 receiver corrections.
+
+The earlier installed corpus comparison in the change note was a
+separate run.

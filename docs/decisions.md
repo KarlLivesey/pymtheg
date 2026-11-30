@@ -3244,6 +3244,27 @@ proven (D23; `coverage-rules.mjs` `mergedGlobalLevel2`). A member call whose
 signature selection is proven is narrowed first to one declaration, as for
 any merged member. [C-42](changes/C-42.md)
 
+### C-50 The CLI's graph command runs in a worker
+
+The CLI runs `graph` commands and `link` graph requests that may sync in a
+worker thread. Link graph queries with sync disabled run in place. The main thread relays progress and handles SIGINT,
+SIGTERM, SIGHUP and SIGQUIT. A cancel that finds the worker
+inside a language module's synchronous code terminates it; the store is
+left as a killed run leaves it, and the next index repairs it. Anywhere
+else, the run's processes are killed at once (as C-48's server does) and
+the cancel is acknowledged at the command's next checkpoint, as before. The worker and the coordinator use a cancel flag and a section in
+shared memory (the shape of C-48), so no clock decides which. The section
+is a module's synchronous call, and any synchronous stretch the module marks
+after an await (`synchronousStretch`; Go marks its link notes and parse,
+Rust its parse);
+an unmarked stretch is cancelled cooperatively, at the module's next await.
+Child process groups go into C-54's registry and are killed when the worker
+exits. **Rules out:** a wall-clock deadline in place of deterministic
+bounds. Cancellation can terminate marked synchronous module work. A second
+handled signal can end a stalled output drain. A second handled signal exits 130 during an asynchronous drain. A blocked synchronous terminal or file write can delay signal handling until the write returns. A graph result that passes its last applicable checkpoint keeps its exit code when the CLI handles at most one stop before its output has drained and the output streams drain or close quietly. A second handled signal before the drain completes exits 130. Any other output write error changes a zero process exit code to 1. An active cooperative
+operation that never reaches another checkpoint can keep the CLI open.
+[C-50](changes/C-50.md)
+
 ### C-47b An expanding generic type ends at the judge's bound
 
 **Decided (C-47b):** a generic type that binds a larger value at every
@@ -3277,6 +3298,34 @@ changed a renamed file's keys. And a dropped base was taken as read.
 **Rules out:** a per-call memo shared by different callees of that call;
 key hashes of text that depends on other files. [C-60](changes/C-60.md)
 
+### C-62 An overtaken index run writes nothing
+
+**Decided (C-62):** an index run's baseline (data version, mark,
+completion) is read before its directory walk, so any other connection's
+commit after it stops the run at its first write. Its first write is its
+claim (its mark, a new run generation, the completion records removed),
+committed on its own; the transaction of its first rows then checks, under
+its write lock, that the walk and the text of every file the run writes and
+every context file are still on disk as captured, and writes no rows if
+not: another run, even one that wrote nothing because it found the tree
+current, may have seen the newer tree. The claim removes the command completion and its sequence. Capture verification runs once under the next write lock, which can belong to a transaction that writes no graph rows. The first graph-row commit removes `analysis-complete`. The capture check verifies relevant source paths, hashes of files queued for parse writes, and captured in-tree contexts. Installed declaration inputs are checked during command freshness validation after indexing (a stated limit: an install switched and switched back while a run is paused can leave rows overwritten and the store incomplete, repaired by one more index). A failed capture check refuses writes when the claim snapshot contains a
+command completion. Otherwise it may write rows and publishes no
+completion. A refused check, or a failed graph write that rolls back its transaction or batch before any of the run's graph rows has committed, releases the claim (the run's own mark, if still its own; nothing is restored), and the store reports incomplete until the next index; a later failed write leaves the mark, and the next index takes it over and redoes everything. A crash or a cancellation before that release commits can leave the mark too. The claim reads and changes `index-run`, `index-generation`,
+`index-sequence`, `command-complete` and `completion-sequence`;
+`analysis-complete` stays until the run's first graph rows, which remove
+it in their own transaction, so the index after a refused claim re-indexes
+only changed files; a completion carries the sequence value it was
+published at, and an invalidation removes only the one its run observed. A run that wrote and finished leaves a completion that another run, claiming nothing, published at its generation after its claim (it verified the run's rows), and publishes and marks nothing; a foreign write after that publication removes it, and the run still marks interleaved. A claim increments a
+run generation; a run publishes its completion, or the interleaved mark,
+only while no newer run has claimed. A run with no edit still reads the
+baseline only, and claims and writes nothing (C-38A). In an index session
+an overtaken run keeps nothing: a session keeps a run's values only once
+its completion is written, and drops what it had when the store's
+completion record is another run's (C-45, C-55). **Why:** three shapes
+reproduced on C-38A let an overtaken run overwrite a newer run's rows or
+replace its mark. **Rules out:** leases, timeouts or any wall-clock rule;
+trusting a capture that the disk no longer matches. [C-62](changes/C-62.md)
+
 ### C-13 TypeScript program budget and compiler exceptions
 
 **Decided (C-13):** one TypeScript program is given at most 50,000,000
@@ -3295,9 +3344,9 @@ largest files' links, explicitly; a file that trips a compiler assertion
 loses its own. **Rules out:** raising the heap inside the tool, splitting
 the no-config program by import components (it would narrow candidate sets
 that span loose scripts), and failing the whole module on one compiler
-exception. taint.ts's whole-program walk for a program with failed files has
-a fixed step budget (8,000,000: nodes visited, edges followed, causes stored
-or copied). A walk that reaches it is unknown, never empty: every link of
+exception. At C-13, taint.ts's walk for a program with failed files had a
+fixed step budget (8,000,000: nodes visited, edges followed, causes stored
+or copied). C-52 adds an allowance per dependency edge. A walk that reaches it is unknown, never empty: every link of
 that program that could have a target becomes `taint-budget-exhausted`, and
 later checkers of the session skip the walk. The seed walk reads aliases
 from the binder only, and cause sets are shared until they grow. **Rules
@@ -3458,6 +3507,47 @@ without a source rejects a module's whole output, so a namespace that is
 no symbol passes its members to the next container out. **Rules out:**
 time limits where a deterministic property exists. See [C-26](changes/C-26.md).
 
+### C-46 Conventions for missing workspace build output
+
+**Decided (C-46).** Where C-25 has no compiler proof for a missing workspace
+entry, the module follows it to the one source a stated convention names,
+each under its own assumption: the package's bundler config entry list read
+as data (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's
+main entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the
+output path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
+configuration under a Wireit wrapper or beside a roll-up of another entry
+(`ts-unbuilt-entry-is-wrapped-compiler-emit`). The links are assumption-marked
+Level 2, never proven. Existing output and declarations win; a refusal from
+the compiler's own facts, or a build that is plain `tsc`, stands; a rewrite
+of the output, two configs naming different sources, or readable entries
+that list only other outputs give no route. A bundler entry that is
+present but not data, or a roll-up tool (API Extractor,
+dts-bundle-generator) run with no readable configuration for that producer
+blocks the `src/` twin and the runtime bundler for declaration outputs.
+API Extractor accounts for its own enabled roll-up outputs. An entry taken
+from a shared config, including from a callback, is opaque. So are an
+object with a spread and no entry after it, glob patterns, and output
+names that are not the entry's key (Vite's `fileName`, Rollup's
+`entryFileNames` other than `[name]` and an extension) are not data.
+A trimmed roll-up withholds `@internal` declarations one by one and
+refuses `@alpha` and `@beta` trimming; `stripInternal` is read from every
+config read completely that covers the source, the package's own included,
+through package `extends`. A package config that was not read completely
+(a base not installed or missing, a JSON syntax error in it or its base),
+or no config of its own under such a root config, gives no route. Links
+that can see an assumed entry include its importers, reference dependents
+and direct module augmentations. When a file only the route brings into the program (found by comparing the program
+with and without the route, however it got in) declares globals or
+augments a module, every file is checked without the route. Configs are read as
+syntax or JSON, never executed. **Trade:** a convention can name the wrong
+source where a build does something the convention does not see; on the
+two packages built for real, 788 links agreed in round 1: 545 on
+`@trpc/server`, still followed, and 243 on `@reduxjs/toolkit`, no longer
+followed (its entry is not data). On the 19 pins (review round 6) no
+definite link is lost and 10,290 are gained, each assumption-marked.
+**Rules out:** executing build configs or scripts to learn their
+outputs. See [C-46](changes/C-46.md).
+
 ### C-37 Graph index writes commit in bounded batches
 
 **Decided (C-37):** under the write-ahead log, an index run's writes (parse
@@ -3596,6 +3686,68 @@ and a worker above 512 MiB is ended when the job finishes. **Rules out:** a wall
 result; the 30 s grace only bounds how long an unanswering worker is
 given. See [C-48](changes/C-48.md).
 
+### C-41 TypeScript type-literal members as call targets
+
+**Decided (C-41).** Members of a type literal written in a type position
+are graph symbols: the type of a module-level declaration or of a class or
+interface member, nested union, intersection, array, tuple and
+type-argument positions (each place in the identity, an index that shifts
+when a part is inserted before it), and a named parameter's written type
+when the function is a symbol. Inside a function body the same holds for a
+local variable's written type and a local function's parameters, under the
+body's `[local]` name path; these links are kept. A type literal's
+overloads are one symbol, and a file's listing shows type-literal members
+after its other symbols. Every member call (interface, type-literal, class
+and object-literal members alike) links definitely only when every step
+of its receiver is a kind proven to have one producer (default-deny; the
+kinds are listed in the note): the chain is walked to its producers (conditionals, `??`, `||`, array elements,
+`for…of` variables, array callbacks' parameters, `const` initialisers, a
+`let`'s assignments in its file, object-literal properties, inferred
+returns). A written step (a type annotation, a call with a written return
+type, an assertion) is one arm; a generic call's arguments and a
+contextually typed parameter's call must be one arm each. If the arms'
+members are the checker's, its answer stands; otherwise they replace it, a
+candidate set for several arms or the right single member. A receiver the
+walk cannot follow is unresolved (`receiver-unverified`) for an object- or
+type-literal member, as is an arm member without a symbol (`reduced-receiver`). Destructured bindings,
+untyped locals and parameters, local type aliases and interfaces, and
+object literals in call arguments get no symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
+type-literal member unresolved (an interface member keeps the checker's
+answer, and so does a class member, a limit); on the 19 pins 90 of main's definite links change (1
+to a candidate set where main named one of two declarations; 89 now
+unresolved, objects that may escape in programs that write through an open
+type; none retargeted) against 4,206 gained, a walked choice is not
+narrowed beyond what assignability shows, and a member read that is not
+called keeps the checker's answer. Three shapes keep the checker's
+reduced answer (limits in the note): narrowing to an intersection,
+`require` of a conditional `module.exports`, written types derived from
+inference (`typeof x`, `(typeof list)[number]`), a class member through a
+step the walk cannot follow (C-66), containers changed through a method,
+and an array changed in another file. A binding, element or member that
+may be written where the walk cannot account for it gives no definite
+target from the walk. Iterator callbacks can write through an original
+array they receive. A method that can be read or passed on can write
+through a different receiver. A whole module value can expose its
+exports, and assigning a callable member can expose its receiver. Without
+`strictNullChecks`, `??` and `||` take both sides; logical assignments
+are followed as their plain forms, and any other operator only to a
+primitive. A defaulted parameter is followed only when every reference to
+its function is a direct call, and an open type parameter of a generic body
+never supplies a member. **Rules out:** a
+definite link to one member of a union the checker reduced where the walk
+enumerates the producers: interfaces (`pick ? ia : ib`) and object
+literals (`[csv, tsv][1]`). Where the walk cannot follow the receiver, an
+object- or type-literal member is unresolved, while an interface member
+keeps the checker's answer (`[ia, ib].reduce((x, y) => y).run()` →
+`IA.run`): it is one declaration whatever the producer. A class member
+reached through a step the walk cannot follow also keeps the checker's
+answer, which can be one of two classes of the same shape (a limit; C-66
+is to deny it). A binding, array element or member written where the walk
+cannot account for the write gives no definite target from the walk
+(review round 4, deny by default; the claimed forms are listed in the
+note). A walk stops after computing 100,000 expressions or at 200
+nested steps (a cached result counted at the depth it reached), both
+unresolved, so the outcome never depends on the stack. See [C-41](changes/C-41.md).
 ### C-38A The early claim covers modules reusing their analysis; the report names the analysis path
 
 **Decided (C-38A):** the early store claim (C-53) is made whenever any
@@ -3669,17 +3821,101 @@ below it, so nothing the pass builds could be kept across an edit (C-56).
 pass finds, and Go's module version (unchanged, 33): the draft ids were never stored,
 and a Go body edit already rewrites no other file's stored link data.
 See [C-56a](changes/C-56a.md).
+
 ### Nothing stored beside a source file holds a program (C-64)
 
-**Decided (C-64):** a value the TypeScript module stores beside a source
-file, a node, a symbol or a declaration (or in the parse cache) holds no
-program, checker, type or symbol of a checker. The name restorer C-49
-stores per file is made at module level over a copy of the fresh names'
-strings (`nameRestorer`), not as a closure inside the extraction. **Why:**
-lib files are parsed once and shared by every program of an analysis
-(`libCache`), so a closure stored on one kept every program that stored it,
-with its checker, until the analysis ended: six programs at once on
-microsoft/TypeScript. **Unchanged:** stored rows; module versions. **Known,
+**Decided (C-64):** C-64 removes compiler references from the stored name
+restorer: C-49's per-file restorer is made at module level over a copy of
+the fresh names' strings (`nameRestorer`), not as a closure inside the
+extraction. During analysis, a cached declaration can keep a qualified
+target and its compiler symbol or declaration reachable. During
+differential analysis, the retained base host can keep its program
+reachable through TypeScript's `realpath` wrapper. **Why:** a long-lived
+source file can retain a program and its checker through `keyNames`. Bundled library files stay live through `libCache`. The compiler host's parse cache or a later program can keep reused project files live. Each
+source file has one entry, which a later registration can replace before
+keys are cached. Four of the six live programs in the microsoft/TypeScript
+snapshot were reachable through this path. **Unchanged:** stored rows; module versions. **Known,
 not ours:** TypeScript's checker itself writes onto a shared parse a symbol
 that reaches its types, and V8's allocation-site feedback for
 `createProgram` holds one program. See [C-64](changes/C-64.md).
+
+### Go's implements pass is a plain value; both index builds use stored ids (C-56b)
+
+**Decided (C-56b):** Go's implements pass returns its decisions as a value
+of symbol ids and flags (interfaces with a known, nonempty source-only
+method set; type/interface pairs that remain possible; and pairs that pass
+the source-only structural check, each with a pointer-receiver flag and a
+signature-identity annotation of `identical`, `different` or `unknown`;
+structural matches, not verified implementations; in the order made), and a separate step turns them into the run's dispatch sets
+and `implements` links. The notes pass computes its symbols' ids under the
+store's project id, so both builds of Go's global index name each
+declaration by its stored id. Under the test suite the decisions cross
+JSON before use. **Why:** C-56 can keep a value, not caches that close over
+a resolver. **Unchanged:** every decision, link, note and stored row.
+See [C-56b](changes/C-56b.md).
+
+### Go lookup answers do not depend on what was looked up before (C-67)
+
+**Decided (C-67):** Go's lookup budget counts type hops from the link that
+asks, 16 for every link: steps into another declaration, not the parts of
+one written expression. A cached type lookup, value type and type
+structure is kept with the hops below it and reused only where they fit
+the budget left; a lookup met again on its own route is a cycle, ends at
+once without spending a hop, and keeps nothing on that route. A
+project-written `iter.Seq` or `iter.Seq2`, including a conversion, has
+unknown range types. Iterator types and returned functions from the
+standard library can depend on type parameters. Their parameter-dependent
+results, and fields and elements typed as parameters, can retain checkout
+candidates. **Why:** a cached answer computed shallow was reused
+deeper, so links depended on lookup order and on whether the implements
+pass had run (C-56's reviews), and the old 12-step limit, spent inside one
+expression, cut ordinary shapes short (Sol's alias, field and inferred
+variables; five package-level copies; golang/tools' cursor chains).
+**Rules out:** clearing the caches after the implements pass (it loses
+targets main finds); a fresh budget per cached lookup that still counts
+expression steps (it lost golang/tools' cursor candidates). **Changes:**
+the Go module version is 34; stored links change on the Go pins as listed
+in the note, with no correct target lost. See [C-67](changes/C-67.md).
+
+### An index session keeps Go's implements decisions (C-56)
+
+**Decided (C-56):** Go's implements decisions (C-56b's value) are kept in
+the index session under C-45's rules. The key is a digest of the resolver
+mode, the Go module version, every context file's path and contents, and
+the complete Go file inventory by path and parse state, with each file's
+package, import, build and test facts, every declaration in source order
+(ordinary functions included, with ids and data), its embeds in order and
+its toolchain status, and the directory-presence facts derived from every
+file supplied to the resolver, non-Go files included. Each build (the
+notes pass, given only Go files, and the resolution, given every file)
+keeps its own value, and the resolver that ignores lossy packages its own
+in each; the session's bound is eight values per module (was four). A different
+key returns nothing and the decisions are made again; a value naming an id
+the build does not have is not used. Under the test suite, and with
+`PYMTHEG_CHECK_KEPT=1`, a reused value is made again and must be
+identical, or the run fails. C-67 makes link resolution independent of
+whether the implements pass ran before it. Cached lookups can be reused
+where their recorded height fits the remaining hop budget. The Go module
+version is 35.
+**Why:** the implements pass weighs about
+0.65 s per build on a cli/cli body edit, and a body edit that changes no
+declaration cannot change its decisions. **Rules out:** a key of file
+surfaces alone (review: it missed a function under another build
+constraint, a function and an alias swapping order, a failed file moving,
+and the resolver mode); running the pass anyway or replaying its lookups;
+answering each memoised lookup from a fresh depth budget (it changed 91
+stored links on the pins, 20 losing their candidates). **Unchanged:**
+without a session, and on every key miss, the pass runs as before. See
+[C-56](changes/C-56.md).
+
+### C-52 Contain failed-file analysis to the declarations it cannot read
+
+The failed-file walk has a base budget of 8,000,000 steps, increased by
+four per dependency edge once the edges are read. Each propagated cause
+set holds up to eight causes. A stack limit while reading a declaration
+marks its dependence unknown and withholds links that depend on it.
+A budget stop or a stack limit that prevents identifying the declaration
+withholds the program's potentially resolvable links. Links that bind
+failed files directly retain their named cause. A file result holding the
+indexer's analysis placeholder becomes a named transient failure, reported
+as an analysis error. [C-52](changes/C-52.md)
