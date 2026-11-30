@@ -23,7 +23,10 @@ import typescript, {
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import { taintStatistics } from "../dist/graph/languages/typescript/taint.js";
-import { JUDGE_BOUND_REASON } from "../dist/graph/languages/typescript/judge.js";
+import {
+  JUDGE_BOUND_REASON,
+  judgeStatistics,
+} from "../dist/graph/languages/typescript/judge.js";
 
 /**
  * Indexes `files` (twice when `twice` is set) and returns the report, the
@@ -1439,6 +1442,96 @@ test("a failed-file judge fallback bounds the causes stored on every affected li
   for (const result of [fewer, more])
     for (const causes of result.causes)
       assert.deepEqual(causes, result.expected);
+});
+
+test("a failed-file value graph refusal lets the structural judge decide each receiver", async () => {
+  const failedPaths = Array.from(
+    { length: 12 },
+    (_, i) => `broken-${String(i).padStart(2, "0")}.ts`,
+  );
+  const files = {
+    "z-known.ts": "export function known() {}\nconst = ;\n",
+    "use.ts": [
+      'import { known } from "./z-known";',
+      "known();",
+      "class Clean { run() {} }",
+      "const instance = new Clean();",
+      "instance.run(); // clear-receiver",
+      `${"(".repeat(32)}instance${")".repeat(32)}.run(); // bounded-receiver`,
+    ].join("\n"),
+  };
+  for (const path of [...failedPaths].reverse()) files[path] = "const = ;\n";
+
+  // Both arms have the same structural budget. The deeper receiver only
+  // needs a structural judgement when its graph query cannot answer.
+  const control = await indexFiles(files, {
+    module: typescriptModule({ judgeSteps: 24 }),
+  });
+  assert.deepEqual(control.report.analysisErrors, []);
+  const deep = linkOn(control, "use.ts", "// bounded-receiver", "run");
+  assert.equal(deep.target, "use.ts#Clean.run");
+  assert.equal(deep.cause, null);
+
+  const refusals = judgeStatistics.graphBudgetRefusals;
+  const result = await indexFiles(files, {
+    module: typescriptModule({ graphProgramSteps: 0, judgeSteps: 24 }),
+  });
+  assert.deepEqual(result.report.analysisErrors, []);
+  assert.equal(result.report.failed.length, 13);
+  assert.ok(judgeStatistics.graphBudgetRefusals - refusals >= 2);
+  const clear = linkOn(result, "use.ts", "// clear-receiver", "run");
+  assert.equal(clear.resolution, "resolved");
+  assert.equal(clear.target, "use.ts#Clean.run");
+  assert.equal(clear.cause, null);
+  const bounded = linkOn(result, "use.ts", "// bounded-receiver", "run");
+  assert.equal(bounded.resolution, "unresolved");
+  assert.equal(bounded.reason, "invalid-code");
+  assert.equal(bounded.target, null);
+  assert.deepEqual(bounded.cause.files, failedPaths.slice(0, 8));
+  assert.equal(
+    bounded.cause.via,
+    `the receiver's dependence on the failed files is unknown: ${JUDGE_BOUND_REASON}; ${JUDGE_BOUND_REASON}`,
+  );
+});
+
+test("a failed-file type graph refusal withholds an overload and reports unknown dependence", async () => {
+  const files = {
+    "bad.ts": "export class Job { x() {} }\nconst = ;\n",
+    "use.ts": [
+      'import { Job } from "./bad";',
+      "export class A { m() {} }",
+      "export class B { m() {} }",
+      "interface I1 { f(x: Job): A }",
+      "interface I2 { f(x: number): B }",
+      "declare const u12: I1 | I2;",
+      "declare let n: number;",
+      "u12.f(n as never); // overload",
+    ].join("\n"),
+  };
+  const control = await indexFiles(files);
+  assert.deepEqual(control.report.analysisErrors, []);
+  const known = linkOn(control, "use.ts", "// overload", "f");
+  assert.equal(known.resolution, "unresolved");
+  assert.equal(known.reason, "invalid-code");
+  assert.deepEqual(known.cause, {
+    file: "bad.ts",
+    via: "overloaded callee whose parameter types depend on the failed file",
+  });
+
+  const refusals = judgeStatistics.graphBudgetRefusals;
+  const stopped = await indexFiles(files, {
+    module: typescriptModule({ graphSteps: 1 }),
+  });
+  assert.deepEqual(stopped.report.analysisErrors, []);
+  assert.ok(judgeStatistics.graphBudgetRefusals > refusals);
+  const unknown = linkOn(stopped, "use.ts", "// overload", "f");
+  assert.equal(unknown.resolution, "unresolved");
+  assert.equal(unknown.reason, "invalid-code");
+  assert.equal(unknown.target, null);
+  assert.deepEqual(unknown.cause, {
+    file: "bad.ts",
+    via: `overloaded callee whose parameter types' dependence on the failed files is unknown: ${JUDGE_BOUND_REASON}`,
+  });
 });
 
 test("an unchanged re-index reuses stored results when files have failed", async () => {

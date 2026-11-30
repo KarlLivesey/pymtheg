@@ -26,7 +26,11 @@ import { libraryKey, libraryReader } from "./library.js";
 import type { ProjectGroup } from "./project.js";
 import type { Renamed } from "./rename.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
-import { setJudgeBudget, setJudgeProgramBudget } from "./judge.js";
+import {
+  setGraphBudgets,
+  setJudgeBudget,
+  setJudgeProgramBudget,
+} from "./judge.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import { entryProvenance } from "./workspace-entries.js";
 import { unbuiltEntryAssumption } from "./entry-build.js";
@@ -170,6 +174,10 @@ export interface TypeScriptModuleOptions {
   judgeSteps?: number;
   /** C-47: the judge's step budget for a whole program (JUDGE_PROGRAM_BUDGET). */
   judgeProgramSteps?: number;
+  /** C-52: the dependence graphs' step budget per query (GRAPH_BUDGET). */
+  graphSteps?: number;
+  /** C-52: the shared graph step budget per program (GRAPH_PROGRAM_BUDGET). */
+  graphProgramSteps?: number;
   /** The program budget in characters (project.ts; MAX_PROGRAM_SOURCE otherwise). */
   programCharacters?: number;
   /** Called before every checker call the module makes; may throw. */
@@ -359,6 +367,14 @@ function openSession(
         setJudgeBudget(checker, hooks.judgeSteps);
       if (hooks.judgeProgramSteps !== undefined)
         setJudgeProgramBudget(checker, hooks.judgeProgramSteps);
+      const { graphSteps, graphProgramSteps } = hooks;
+      if (graphSteps !== undefined || graphProgramSteps !== undefined)
+        setGraphBudgets(checker, {
+          ...(graphSteps !== undefined ? { steps: graphSteps } : {}),
+          ...(graphProgramSteps !== undefined
+            ? { programSteps: graphProgramSteps }
+            : {}),
+        });
       return { program, checker };
     } catch (error) {
       lastProgram = program;
