@@ -187,13 +187,15 @@ const IMPORT_TYPES = true;
 export function aliasChain(
   checker: ts.TypeChecker,
   symbol: ts.Symbol,
+  step?: () => void,
 ): ts.Symbol[] {
   const chain: ts.Symbol[] = [];
   let current: ts.Symbol | undefined = symbol;
   for (let steps = 0; current && steps < 64; steps++) {
+    step?.();
     chain.push(current);
     if (!(current.flags & ts.SymbolFlags.Alias)) break;
-    const specifier = bindingSpecifier(current);
+    const specifier = bindingSpecifier(current, step);
     if (specifier) {
       let module: ts.Symbol | undefined;
       try {
@@ -206,8 +208,10 @@ export function aliasChain(
       }
       const equals = module?.exports?.get("export=" as ts.__String);
       if (equals && !chain.includes(equals))
-        for (const step of aliasChain(checker, equals))
-          if (!chain.includes(step)) chain.push(step);
+        for (const alias of aliasChain(checker, equals, step)) {
+          step?.();
+          if (!chain.includes(alias)) chain.push(alias);
+        }
     }
     let next: ts.Symbol | undefined;
     try {
@@ -466,12 +470,20 @@ export function usesOwnerTypeParameters(
 export function causesOfSymbol(
   map: ReadonlyMap<ts.Symbol, ReadonlySet<string>>,
   symbol: ts.Symbol,
+  step?: () => void,
 ): string[] {
-  const causes = [...(map.get(symbol) ?? [])];
+  const causes: string[] = [];
+  const append = (from: ts.Symbol) => {
+    for (const cause of map.get(from) ?? []) {
+      step?.();
+      causes.push(cause);
+    }
+  };
+  append(symbol);
   for (const declaration of symbol.declarations ?? []) {
+    step?.();
     const declared = (declaration as { symbol?: ts.Symbol }).symbol;
-    if (declared && declared !== symbol)
-      causes.push(...(map.get(declared) ?? []));
+    if (declared && declared !== symbol) append(declared);
   }
   return causes;
 }

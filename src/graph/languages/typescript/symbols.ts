@@ -846,16 +846,20 @@ function memberDraft(node: ts.Node): Omit<SymbolDraft, "key"> | undefined {
 }
 
 /** The module specifier an import binding comes from, if the symbol is one. */
-export function bindingSpecifier(symbol: ts.Symbol): ts.Expression | undefined {
+export function bindingSpecifier(
+  symbol: ts.Symbol,
+  step?: () => void,
+): ts.Expression | undefined {
   for (const declaration of symbol.declarations ?? []) {
-    const owner = ts.findAncestor(
-      declaration,
-      (node) =>
+    const owner = ts.findAncestor(declaration, (node) => {
+      step?.();
+      return (
         ts.isImportDeclaration(node) ||
         ts.isExportDeclaration(node) ||
         ts.isImportEqualsDeclaration(node) ||
-        ts.isVariableDeclaration(node),
-    );
+        ts.isVariableDeclaration(node)
+      );
+    });
     if (!owner) continue;
     if (ts.isImportDeclaration(owner)) return owner.moduleSpecifier;
     if (ts.isExportDeclaration(owner) && owner.moduleSpecifier)
