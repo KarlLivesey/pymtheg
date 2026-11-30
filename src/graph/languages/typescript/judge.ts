@@ -124,12 +124,15 @@ export function setGraphBudgets(
 ): void {
   graphBudgetsFor.set(checker, budgets);
 }
-/** Observation counters: judgements, the most steps one took, judgements stopped. */
+/** Observation counters for structural judgements and dependence graphs. */
 export const judgeStatistics = {
   judgements: 0,
   maxSteps: 0,
   maxDepth: 0,
   exhausted: 0,
+  graphQueries: 0,
+  /** Refusals at either graph step limit. */
+  graphBudgetRefusals: 0,
   /** Cumulative storage allocated to dependence graph causes, in 32-bit words. */
   causeWordsAllocated: 0,
 };
@@ -797,8 +800,10 @@ export function createJudge(input: JudgeInput): Judge {
     if (
       steps > graphBudget - graphSpent ||
       steps > graphProgramBudget - graphProgramSpent
-    )
+    ) {
+      judgeStatistics.graphBudgetRefusals++;
       throw new JudgeLimit("steps");
+    }
     graphSpent += steps;
     graphProgramSpent += steps;
   };
@@ -990,6 +995,7 @@ export function createJudge(input: JudgeInput): Judge {
       for (const [symbol, files] of fresh) explored.set(symbol, files);
     }
     return (parts: Iterable<ts.Node>): string[] => {
+      judgeStatistics.graphQueries++;
       graphSpent = 0;
       try {
         const files = new Set<string>();
