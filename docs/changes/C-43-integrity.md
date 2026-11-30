@@ -20,3 +20,20 @@ safe external PATH tools, legacy records, interrupted and interleaved publicatio
 states, input reverts, and the indexing and report read paths for both feature
 configurations. Verification results are recorded in
 [evidence](../../evidence/c-43-integrity/checks.md).
+
+## Async cache verification follow-up
+
+Report-key verification now streams the SCIP digest asynchronously in 64 KiB
+chunks on one open file, using the command's AbortSignal. It retains only a
+chunk buffer for the payload. Both report and index reads check the opened
+file's type and size, bound the bytes actually read, reject size changes, and
+close the file on success, cancellation or failure. Metadata has a separate
+16 MiB read bound; rejected records remain cache misses. Index reads retain
+exact verified bytes in one buffer and check cancellation between chunks.
+
+Indexing receives the cache-input key from that same verified load instead of
+pre-verifying the full payload. Failure notes preserve the warm query's key,
+and aborts propagate instead of being converted to misses. Deterministic tests
+abort both read modes at the first chunk, replace a pathname during hashing,
+grow an open file and reject a sparse oversized file before reading a chunk.
+Follow-up checks are recorded in [evidence](../../evidence/c-43-integrity/async-checks.md).

@@ -313,9 +313,11 @@ export async function rustToolchainKey(
     if ("unavailable" in prepared) return `unavailable:${prepared.unavailable}`;
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
-    return rustResolvedKey(
+    return await rustResolvedKey(
       dir,
       await rustRouteKey(real, install, sources, contexts, prepared, signal),
+      {},
+      signal,
     );
   } catch (error) {
     signal?.throwIfAborted();
