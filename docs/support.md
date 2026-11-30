@@ -848,6 +848,9 @@ and never yields a version pin.
   borrowed method, an alias, a parameter it is passed to, `any`, an open
   spread, a reassigned parameter or loop variable written other than by
   plain assignment, `for await`) gives no definite target from the walk.
+  A whole namespace use or a resolved dynamic import or require can
+  expose a named export. An assigned callable member can expose its
+  receiver.
   Limits: narrowing to an intersection, `require` of a conditional
   `module.exports`, written types derived from inference, a class member
   through a step the walk cannot follow, and containers changed through a

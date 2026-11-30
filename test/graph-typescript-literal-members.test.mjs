@@ -2068,12 +2068,14 @@ test("review 4: the escape check, rule by rule", async () => {
 });
 
 test("array callbacks and borrowed methods can write a receiver", async () => {
-  const header = "const one = { run() {} };\nconst two = { run() {} };\n";
+  const header =
+    "export {};\nconst one = { run() {} };\nconst two = { run() {} };\n";
   const cases = [
     "const list = [one];\nlist.forEach((_value, _index, array) => { array[0] = two; });\nlist[0]!.run();",
     "const list = [one];\nlist.reduce((value, _item, _index, array) => { array[0] = two; return value; }, one);\nlist[0]!.run();",
     "const state = { item: one };\nconst writer = { replace(this: any) { this.item = two; } };\nwriter.replace.call(state);\nstate.item.run();",
     "const writer = { item: one, replace() { this.item = two; } };\nconst state = { item: one, replace: writer.replace };\nstate.replace();\nstate.item.run();",
+    "const writer = { item: one, replace() { (this).item = two; } };\nconst state = { item: one, replace: writer.replace };\nstate.replace();\nstate.item.run();",
   ];
   const actual = [];
   for (const body of cases) {
@@ -2090,5 +2092,52 @@ test("array callbacks and borrowed methods can write a receiver", async () => {
   assert.deepEqual(
     actual,
     cases.map(() => "unresolved:receiver-unverified"),
+  );
+});
+
+test("whole-module uses can let a named export escape", async () => {
+  const actual = [];
+  for (const other of [
+    'import * as ns from "./state";\nfunction mutate(m: any) { m.state.h = m.two; }\nmutate(ns);',
+    'import("./state").then((m: any) => { m.state.h = m.two; });',
+    'const ns = require("./state");\nfunction mutate(m) { m.state.h = m.two; }\nmutate(ns);',
+  ]) {
+    const links = await outcomes(
+      {
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            allowJs: true,
+            checkJs: true,
+            strict: true,
+            target: "ES2022",
+          },
+          include: ["src"],
+        }),
+        "src/state.ts":
+          "export const one = { run() {} };\nexport const two = { run() {} };\nexport const state = { h: one };",
+        "src/use.ts": 'import { state } from "./state";\nstate.h.run();',
+        [other.includes("require(") ? "src/other.js" : "src/other.ts"]: other,
+      },
+      "src/use.ts",
+      true,
+    );
+    actual.push(links["state.h.run(); @state.h.run"]);
+  }
+  assert.deepEqual(actual, Array(3).fill("unresolved:receiver-unverified"));
+});
+
+test("a method assigned to an expando can expose its receiver", async () => {
+  const file = "src/use.ts";
+  const links = await outcomes(
+    {
+      [file]:
+        "export {};\nconst one = { run() {} }; const two = { run() {} };\nfunction api() {}\napi.h = one;\napi.leak = function (this: unknown) { return this; };\nconst loose: any = api.leak();\nloose.h = two;\napi.h.run();",
+    },
+    file,
+    true,
+  );
+  assert.equal(
+    links["api.h.run(); @api.h.run"],
+    "unresolved:receiver-unverified",
   );
 });
