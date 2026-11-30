@@ -42,3 +42,23 @@ value and type queries.
 
 The core build and all 64 focused tests passed with pinned Node v24.21.0
 using the command above.
+
+## Bounded unknown-dependence results
+
+A fixture with 96 member calls injects a compiler stack limit at each
+member-set lookup. Each affected call reaches the same
+`judge-budget-exhausted` fallback used for a stopped graph. The fixture
+reads the published file result from SQLite and measures its JSON string.
+
+On `6bd8c061`, increasing the unrelated failed files from 12 to 48
+increased the unchanged caller's result from 47,262 to 102,558
+characters. The difference is 36 paths times 96 links times 16 encoded
+characters per path. This reproduces the cause-list multiplication that
+can grow a file result past the engine's string limit without allocating
+such a string in the test.
+
+With the cap, the two stored strings have equal lengths. All 96
+affected links are unresolved and carry the same eight sorted example
+paths. A direct binding to a failed file outside the sample still names
+its exact file. The core build and all 65 focused tests passed with the
+command above on pinned Node v24.21.0.

@@ -362,10 +362,11 @@ export const PROGRAM_READERS: Record<
   },
   "failed-file-walk": {
     where:
-      "taint.ts walk and checker state; extract.ts judges; judge.ts program budgets",
+      "taint.ts walk and checker state; extract.ts judges; judge.ts program budgets; index.ts failed-file summary",
     reads:
-      "every valid file's declarations and what they refer to, toward failed files",
-    feeds: "invalid-code and taint reasons of every file",
+      "every valid file's declarations and what they refer to, toward failed files, and the program's unseen paths",
+    feeds:
+      "invalid-code and taint reasons, with a bounded sample for unknown dependence",
     declines:
       "a loading program reads a nonquiet failure, reaches a taint limit, or reads a failed file and the edit changes syntax; also the edited file uses the structural judge or a dependence graph",
   },

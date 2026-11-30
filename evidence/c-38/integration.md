@@ -153,3 +153,20 @@ The pinned dev server ran the core build and repository format check on
 3,790 unit tests passed with zero failures or skips. The focused run
 covered the reader audit, TypeScript re-index equality, literal-member
 resolution, the dependence budgets, index ownership and crash recovery.
+
+## Bounded unknown-dependence publication
+
+The follow-up merges `65f1b627` into `ec4b6e87` at TypeScript module
+version 56. The module passes a sorted sample of up to eight unseen
+paths from each program to extraction and updates it when a file is
+dropped. Unknown dependences use this sample and known dependences keep
+their actual causes. The reader registry records the summary at its
+program-level construction site.
+
+The earlier 3,790-test result above is evidence for the predecessor.
+This follow-up checks publication fallback and scoped versus cold equality
+on the merged code.
+
+The pinned dev server passed the core build, format check and all 27
+focused tests. The bounded-fallback fixture confirmed the same serialized
+result size with 12 and 48 failed files, and the C-38 cases matched cold.
