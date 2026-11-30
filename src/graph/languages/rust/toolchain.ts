@@ -67,7 +67,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-6";
+export const ROUTE_VERSION = "c43-7";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -913,7 +913,7 @@ export function prepareRun(
   while (queue.length) {
     const at = queue.shift()!;
     const inside = relative(root, at);
-    if (inside && !inside.startsWith("..") && !isAbsolute(inside)) continue;
+    if (!inside.startsWith("..") && !isAbsolute(inside)) continue;
     if (visited.has(at)) continue;
     visited.add(at);
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
@@ -1631,8 +1631,9 @@ export async function runAnalyzer(
             `the effective cfg could not be read (cargo rustc --print cfg): ${typeof effective === "string" ? effective : plain}`,
           );
         else cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();
-        // Item 3: the package folders Cargo resolved outside the checkout
-        // and the crate cache.
+        // Record external package folders. Registry sources extracted inside
+        // this run are temporary copies of inputs covered by the crate cache key.
+        const runReal = await realpath(run);
         const cacheReal = await realpath(install.cargoHome).catch(
           () => install.cargoHome,
         );
@@ -1647,7 +1648,7 @@ export async function runAnalyzer(
             const r = relative(base, dir);
             return !r.startsWith("..") && !isAbsolute(r);
           };
-          if (under(project) || under(rootReal) || under(cacheReal)) continue;
+          if (under(runReal) || under(rootReal) || under(cacheReal)) continue;
           resolvedFolders.add(dir);
         }
         for (const pkg of metadata.packages)

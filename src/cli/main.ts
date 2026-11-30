@@ -305,6 +305,7 @@ try {
     const { printLegacyNotice } = await import("../storage/legacy.js");
     printLegacyNotice(initialized.root);
     const shellRoot = "'" + initialized.root.replace(/'/g, "'\\''") + "'";
+    const mcp = `${identity.cli} mcp`;
     process.stdout.write(
       wantsJson
         ? json(response)
@@ -322,7 +323,7 @@ try {
             "Planning/history in .pymtheg/shared/ and caches in .pymtheg/rebuildable/ stay local and ignored; share planning by exported history.",
             `Next: ${identity.cli} doctor`,
             `      ${identity.cli} studio ${shellRoot}`,
-            `      ${identity.cli} mcp ${shellRoot}`,
+            `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
             documentation.status === "none"
               ? "No existing documentation found. Start with a requirement or component in Studio."
               : documentation.status === "unavailable"
