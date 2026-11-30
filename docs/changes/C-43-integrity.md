@@ -27,8 +27,9 @@ Report-key verification now streams the SCIP digest asynchronously in 64 KiB
 chunks on one open file, using the command's AbortSignal. It retains only a
 chunk buffer for the payload. Both report and index reads check the opened
 file's type and size, bound the bytes actually read, reject size changes, and
-close the file on success, cancellation or failure. Metadata has a separate
-16 MiB read bound; rejected records remain cache misses. Index reads retain
+close the file on success, cancellation or failure. Metadata uses the same
+abort-aware, opened-file read without an artificial size cap, preserving sizes
+supported by the writer and the existing in-memory JSON decode. Index reads retain
 exact verified bytes in one buffer and check cancellation between chunks.
 
 Indexing receives the cache-input key from that same verified load instead of
@@ -37,3 +38,7 @@ and aborts propagate instead of being converted to misses. Deterministic tests
 abort both read modes at the first chunk, replace a pathname during hashing,
 grow an open file and reject a sparse oversized file before reading a chunk.
 Follow-up checks are recorded in [evidence](../../evidence/c-43-integrity/async-checks.md).
+
+The large-metadata follow-up verifies that a record larger than 16 MiB round-trips
+through index reuse and repeated report-key checks. Its checks are recorded in
+[evidence](../../evidence/c-43-integrity/large-metadata-checks.md).
