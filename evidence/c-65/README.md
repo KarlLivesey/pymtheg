@@ -65,3 +65,13 @@ the unfinished corpus repository.
 After C-41 merged, the integration at `f5a277da` passed the core build,
 repository formatting and all 100 memory, build-output and installed
 TypeScript tests, with zero failures or skips.
+
+## Large-checkout follow-up
+
+The source-only production CLI run of C-65 candidate `ef9d0330` on
+swc-project/swc `52efb5cb2c50c8348a7dc54ed42aeb35c675009a` finished
+Rust analysis of 1,523 files. The Node worker exhausted its default heap
+during TypeScript analysis of 50,158 files. The CLI returned exit 3 and
+reported the memory limit. Peak RSS was 4,873,768 KiB over 7,202 seconds.
+This records a resource limit on the older integrated code. The
+live-object results above measure the separate base-host retention path.

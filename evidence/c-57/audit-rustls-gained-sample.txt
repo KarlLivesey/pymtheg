@@ -1,0 +1,120 @@
+[gainedLevel2] calls FakeServerCrypto::new
+  site   rustls/src/client/test.rs:1206: let fake_server_crypto = Arc::new(FakeServerCrypto::new(provider.clone()));
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/client/test.rs:1425: fn new(provider: Arc<CryptoProvider>) -> Self {
+[gainedLevel2] types ApplicationProtocol
+  site   rustls/src/server/hs.rs:365: fn alpn_protocol(&self) -> Option<ApplicationProtocol<'static>> {
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/enums.rs:12: pub enum ApplicationProtocol<'a> {
+[gainedLevel2] calls NewSessionTicketPayloadTls13::new
+  site   rustls/src/client/test.rs:467: &NewSessionTicketPayloadTls13::new(
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/msgs/handshake.rs:1278: pub(crate) fn new(lifetime: Duration, age_add: u32, nonce: [u8; 32], ticket: Vec<u8>) -> Self {
+[gainedLevel2] values hpke::DH_KEM_X25519_HKDF_SHA256_AES_256
+  site   bogo/src/main.rs:1156: hpke::DH_KEM_X25519_HKDF_SHA256_AES_256,
+  before unresolved (opaque-item-may-shadow-name; conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved rustls-aws-lc-rs/src/hpke/mod.rs:212: pub static DH_KEM_X25519_HKDF_SHA256_AES_256: &HpkeAwsLcRs<AES_256_KEY_LEN, SHA256_OUTPUT_LEN> =
+[gainedLevel2] calls DecryptionState::new
+  site   rustls/src/conn/receive.rs:247: decrypt_state: DecryptionState::new(),
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/conn/receive.rs:550: pub(crate) fn new() -> Self {
+[gainedLevel2] imports crate::crypto::CipherSuiteCommon
+  site   rustls/src/crypto/test_provider.rs:19: self, CipherSuite, CipherSuiteCommon, GetRandomFailed, HashAlgorithm, SignatureScheme,
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/suites.rs:16: pub struct CipherSuiteCommon {
+[gainedLevel2] types quic::ClientHandshake
+  site   rustls/src/client/connection.rs:371: type QuicHandshake = quic::ClientHandshake;
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls/src/quic.rs:61: pub enum ClientHandshake {
+[gainedLevel2] types TicketProducer
+  site   rustls/src/ticketer.rs:281: impl TicketProducer for FakeTicketer {
+  before unresolved (opaque-item-may-shadow-name) 
+  after  resolved rustls/src/crypto/mod.rs:564: pub trait TicketProducer: Debug + Send + Sync {
+[gainedLevel2] imports super::kx::MLKEM768
+  site   rustls-aws-lc-rs/src/lib.rs:240: MLKEM768, MLKEM1024, SECP256R1, SECP256R1MLKEM768, SECP384R1, X25519, X25519MLKEM768,
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls-aws-lc-rs/src/kx.rs:71: pub static MLKEM768: &dyn SupportedKxGroup = &MlKem {
+[gainedLevel2] types CryptoProvider
+  site   rustls/src/server/config.rs:71: pub(crate) provider: Arc<CryptoProvider>,
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/crypto/mod.rs:136: pub struct CryptoProvider {
+[gainedLevel2] imports crate::tls12::Tls12CipherSuite
+  site   rustls/src/server/tls12.rs:36: use crate::tls12::{self, ConnectionSecrets, Tls12CipherSuite};
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls/src/tls12.rs:23: pub struct Tls12CipherSuite {
+[gainedLevel2] types ApplicationProtocol
+  site   rustls/src/client/config.rs:70: pub alpn_protocols: Vec<ApplicationProtocol<'static>>,
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/enums.rs:12: pub enum ApplicationProtocol<'a> {
+[gainedLevel2] imports kx::ALL_KX_GROUPS
+  site   rustls-aws-lc-rs/src/lib.rs:65: pub use kx::{ALL_KX_GROUPS, DEFAULT_KX_GROUPS};
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls-aws-lc-rs/src/kx.rs:28: pub static ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+[gainedLevel2] types Tls13CipherSuite
+  site   rustls/src/server/config.rs:792: ) -> Option<&'static Tls13CipherSuite> {
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/tls13/mod.rs:36: pub struct Tls13CipherSuite {
+[gainedLevel2] calls UnknownExtension::read
+  site   rustls/src/msgs/server_hello.rs:548: _ => Ok(Self::Unknown(UnknownExtension::read(typ, sub))),
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/msgs/server_hello.rs:569: fn read(typ: ExtensionType, r: &mut Reader<'_>) -> Self {
+[gainedLevel2] calls limited_cache::LimitedCache::new
+  site   rustls/src/client/handy.rs:92: servers: Mutex::new(limited_cache::LimitedCache::new(max_servers)),
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/limited_cache.rs:28: pub(crate) fn new(capacity_order_of_magnitude: usize) -> Self {
+[gainedLevel2] calls Reader::new
+  site   rustls/src/msgs/handshake_test.rs:432: assert!(ServerNamePayload::read(&mut Reader::new(&bytes)).is_err());
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/msgs/codec.rs:461: pub(crate) fn new(buffer: &'a [u8]) -> Self {
+[gainedLevel2] imports crate::compress::CertCompressor
+  site   rustls/src/server/tls13.rs:54: use crate::compress::CertCompressor;
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/compress.rs:84: pub trait CertCompressor: Debug + Send + Sync {
+[gainedLevel2] types CryptoProvider
+  site   rustls/src/client/hs.rs:133: CryptoProvider: Borrow<[&'static T]>,
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/crypto/mod.rs:136: pub struct CryptoProvider {
+[gainedLevel2] types Tls12CipherSuite
+  site   rustls/src/server/hs.rs:586: self.with_version::<Tls12CipherSuite>(input, output)
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls/src/tls12.rs:23: pub struct Tls12CipherSuite {
+[gainedLevel2] calls DigitallySignedStruct::new
+  site   rustls/src/webpki/verify.rs:222: let dss = DigitallySignedStruct::new(SignatureScheme::ED25519, vec![]);
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/verify.rs:332: pub(crate) fn new(scheme: SignatureScheme, sig: Vec<u8>) -> Self {
+[gainedLevel2] types KernelState
+  site   rustls/src/conn/mod.rs:785: ) -> Result<(PartiallyExtractedSecrets, Box<dyn KernelState + 'static>), Error>;
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls/src/conn/kernel.rs:213: pub(crate) trait KernelState: Send + Sync {
+[gainedLevel2] types Tls13ProtocolSuite
+  site   rustls/src/client/mod.rs:255: pub(crate) suite: Tls13ProtocolSuite,
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls/src/tls13/mod.rs:16: pub(crate) enum Tls13ProtocolSuite {
+[gainedLevel2] calls DigitallySignedStruct::new
+  site   rustls/src/client/test.rs:736: dss: DigitallySignedStruct::new(
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/verify.rs:332: pub(crate) fn new(scheme: SignatureScheme, sig: Vec<u8>) -> Self {
+[gainedLevel2] calls LengthPrefixedBuffer::new
+  site   rustls/src/msgs/client_hello.rs:376: let body = LengthPrefixedBuffer::new(ListLength::U16, bytes);
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/msgs/codec.rs:278: pub(crate) fn new(size_len: ListLength, buf: &'a mut Vec<u8>) -> Self {
+[gainedLevel2] calls SliceInput::new
+  site   rustls/src/conn/receive.rs:1217: let mut slice = SliceInput::new(&mut buffer);
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/conn/receive.rs:1068: pub fn new(buf: &'a mut [u8]) -> Self {
+[gainedLevel2] imports super::kx::SECP256R1
+  site   rustls-aws-lc-rs/src/lib.rs:240: MLKEM768, MLKEM1024, SECP256R1, SECP256R1MLKEM768, SECP384R1, X25519, X25519MLKEM768,
+  before unresolved (conditional-name-may-be-absent) 
+  after  resolved rustls-aws-lc-rs/src/kx.rs:258: pub static SECP256R1: &dyn SupportedKxGroup = &KxGroup {
+[gainedLevel2] calls Reader::new
+  site   rustls/src/msgs/mod.rs:306: let mut r = Reader::new(payload);
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/msgs/codec.rs:461: pub(crate) fn new(buffer: &'a [u8]) -> Self {
+[gainedLevel2] types WebPkiSupportedAlgorithms
+  site   rustls/src/webpki/server_verifier.rs:33: supported_algs: WebPkiSupportedAlgorithms,
+  before unresolved (conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name) 
+  after  resolved rustls/src/crypto/mod.rs:325: pub struct WebPkiSupportedAlgorithms {
+[gainedLevel2] calls Random::new
+  site   rustls/src/client/ech.rs:381: inner_hello_random: Random::new(secure_random)?,
+  before unresolved (inherent-applicability-unverified; too-many-targets) 
+  after  resolved rustls/src/msgs/handshake.rs:58: pub(crate) fn new(secure_random: &dyn SecureRandom) -> Result<Self, GetRandomFailed> {

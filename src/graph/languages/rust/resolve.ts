@@ -271,6 +271,12 @@ interface Place {
   directoryUnverified?: boolean;
   // A module member path does not restart lookup in the extern prelude.
   libraryModuleMember?: boolean;
+  /**
+   * C-57: the predicate under which this file is the module's file, when
+   * `cfg_attr(…, path = …)` alternatives choose it or one of its ancestor
+   * module files (also in `conditions`).
+   */
+  pathPredicate?: string[];
 }
 interface Found {
   symbols: GraphSymbol[];
@@ -370,6 +376,12 @@ export function resolveRust(
     symbol: GraphSymbol,
     attributes: string[],
     conditions: string[],
+    /**
+     * C-43 review: the conditions of the modules the symbol is declared in
+     * (`#[cfg(..)] mod x;`, through every enclosing declaration). Not stored
+     * on the symbol: only the toolchain route reads them.
+     */
+    moduleConditions: string[],
   ) => void,
   markConditions?: (link: GraphLink, conditions: string[]) => void,
   /** Derived links (R1-K: calls written in macro bodies, at each invocation). */
@@ -1114,7 +1126,15 @@ export function resolveRust(
   const modulePlaces = new Map<string, Place[]>();
   const moduleIncomplete = new Set<string>();
   const moduleConditions = new Map<string, string[]>();
-  const conditionsFor = (s: GraphSymbol | GraphLink): string[] => {
+  /**
+   * `root`, when given, is the crate the lookup runs in: a guessed module
+   * placement of the same file in another crate (a `#[path]` hint from a
+   * fuzz or test crate) does not make the item uncertain in this one.
+   */
+  const conditionsFor = (
+    s: GraphSymbol | GraphLink,
+    root?: string,
+  ): string[] => {
     let conditions =
       moduleConditions.get(s.id) ?? ((data(s).conditions ?? []) as string[]);
     if (attributeContextReady)
@@ -1134,10 +1154,14 @@ export function resolveRust(
       conditions = [...conditions, str(data(s).macroPathCondition)];
     // One presence condition covers every semantic route, including textual
     // macro transfer and crate-root macro exports from guessed module files.
+    // A marker an earlier pass stored was judged over every crate's places;
+    // for one crate's lookup it is judged again over that crate's.
+    if (attributeContextReady && root)
+      conditions = conditions.filter((c) => c !== "?module-layout");
     if (
       attributeContextReady &&
       !conditions.includes("?module-layout") &&
-      ownerPlace(s.file, str(data(s).scope)).some(
+      layoutPlaces(ownerPlace(s.file, str(data(s).scope)), root).some(
         (loc) => loc.directoryUnverified,
       )
     )
@@ -1265,7 +1289,15 @@ export function resolveRust(
         ];
         const possible = [
           ...new Set([
-            ...(data(s).pathExplicit || path ? [] : ordinary),
+            // With an unconditional fallback path, the ordinary file is never
+            // the module.
+            ...(data(s).pathExplicit ||
+            path ||
+            (
+              (data(s).pathAlternatives ?? []) as { conditions: string[] }[]
+            ).some((a) => !a.conditions.length)
+              ? []
+              : ordinary),
             ...pathTargets,
             ...(locationUnverified
               ? hintedFiles(
@@ -1286,6 +1318,97 @@ export function resolveRust(
         if (pathTargets.size && [...pathTargets].some((f) => !files.has(f)))
           moduleIncomplete.add(s.id);
         const targets = possible.filter((f) => files.has(f));
+        // C-57: a module file chosen by `cfg_attr(…, path = …)` is the
+        // module only under that predicate; the default file only when none
+        // applies. Everything declared in it is conditional the same way.
+        const alternatives = (data(s).pathAlternatives ?? []) as {
+          path: string;
+          conditions: string[];
+        }[];
+        const all = (cs: readonly string[]) => `all(${cs.join(",")})`;
+        // Sol review of eb77db7b, item 2: Rust uses the first active `path`
+        // attribute, so each alternative is the module only where no earlier
+        // one applies; an unconditional one after them is the fallback.
+        const effective = alternatives.map((a, k) => [
+          ...a.conditions,
+          ...alternatives.slice(0, k).map((b) => `not(${all(b.conditions)})`),
+        ]);
+        const fallback = alternatives.some((a) => !a.conditions.length);
+        const named = (a: { path: string }) =>
+          p.normalize(
+            p.join(
+              place.local ? place.directory : p.dirname(place.file),
+              a.path,
+            ),
+          );
+        const ordinaryDirectory = (file: string) =>
+          p.basename(file) === "mod.rs"
+            ? p.dirname(file)
+            : p.join(p.dirname(file), p.basename(file, ".rs"));
+        /**
+         * Each way a file is this module: the predicate under which it is,
+         * and the module directory its children are read from. A file an
+         * alternative names is the module under that alternative, read from
+         * its own folder; the ordinary file where no alternative applies,
+         * read from its module folder. A conditional path naming the
+         * ordinary file keeps both (item 3).
+         */
+        const routesFor = (
+          file: string,
+        ): { predicate: string[]; directories: Set<string> }[] => {
+          const routes: { predicate: string[]; directories: Set<string> }[] =
+            [];
+          if (alternatives.length) {
+            const selecting = alternatives
+              .map((a, k) => ({ a, k }))
+              .filter(({ a }) => named(a) === file);
+            if (selecting.length)
+              routes.push({
+                predicate:
+                  selecting.length === 1
+                    ? [...effective[selecting[0]!.k]!]
+                    : [
+                        `any(${selecting.map(({ k }) => all(effective[k]!)).join(",")})`,
+                      ],
+                directories: new Set([p.dirname(file)]),
+              });
+            if (!fallback && !path && ordinary.includes(file))
+              routes.push({
+                predicate: [
+                  `not(any(${alternatives.map((a) => all(a.conditions)).join(",")}))`,
+                ],
+                directories: new Set([ordinaryDirectory(file)]),
+              });
+            // A route no build takes is no place of the file: with
+            // `not(x)` naming the ordinary file, its own default route is
+            // `not(any(x, not(x)))`. The alternatives also carry the
+            // declaration's outer `#[cfg]`, so the route is judged with it
+            // (embassy-nrf's `usb/mod.rs` under `#[cfg(any(…))]`).
+            const declaredUnder = [
+              ...(place.conditions ?? []),
+              ...((data(s).conditions ?? []) as string[]),
+            ];
+            const taken = routes.filter((r) =>
+              cfgPossible([...declaredUnder, ...r.predicate]),
+            );
+            if (taken.length && taken.length < routes.length)
+              routes.splice(0, routes.length, ...taken);
+            if (!routes.length)
+              routes.push({
+                predicate: [],
+                directories: new Set([p.dirname(file)]),
+              });
+          } else {
+            const directories = new Set<string>();
+            if (pathTargets.has(file)) directories.add(p.dirname(file));
+            if (!data(s).pathExplicit && !path && ordinary.includes(file))
+              directories.add(ordinaryDirectory(file));
+            routes.push({ predicate: [], directories });
+          }
+          if (locationUnverified)
+            for (const route of routes) route.directories.add(p.dirname(file));
+          return routes;
+        };
         const fileConditions = targets.map((f) =>
           ((data(units.get(f) ?? {}).conditions ?? []) as string[]).filter(
             // A previous phase can mark a file that also has a guessed
@@ -1311,70 +1434,79 @@ export function resolveRust(
             ...targets.map((f) => units.get(f)!).filter(Boolean),
           ]),
         );
-        for (const file of targets) {
-          const directories = new Set<string>();
-          if (locationUnverified) directories.add(p.dirname(file));
-          if (pathTargets.has(file)) directories.add(p.dirname(file));
-          if (!data(s).pathExplicit && !path && ordinary.includes(file))
-            directories.add(
-              p.basename(file) === "mod.rs"
-                ? p.dirname(file)
-                : p.join(p.dirname(file), p.basename(file, ".rs")),
+        for (const file of targets)
+          for (const route of routesFor(file)) {
+            const directories = route.directories;
+            const predicate = route.predicate;
+            // An unconditional outer path is first and makes the inner path unused.
+            const innerLayout = (
+              data(s).pathExplicit && path
+                ? {}
+                : (data(units.get(file) ?? {}).innerModulePath ?? {})
+            ) as Data;
+            const layout = moduleDirectories(
+              innerLayout,
+              [...directories],
+              p.dirname(file),
+              false,
             );
-          // An unconditional outer path is first and makes the inner path unused.
-          const innerLayout = (
-            data(s).pathExplicit && path
-              ? {}
-              : (data(units.get(file) ?? {}).innerModulePath ?? {})
-          ) as Data;
-          const layout = moduleDirectories(
-            innerLayout,
-            [...directories],
-            p.dirname(file),
-            false,
-          );
-          if (layout.uncertain) moduleIncomplete.add(s.id);
-          for (const directory of layout.directories)
-            destinations.push({
-              crate: place.crate,
-              file,
-              local: "",
-              scope,
-              noImplicitPrelude:
-                !!place.noImplicitPrelude ||
-                !!data(s).noImplicitPrelude ||
-                !!data(units.get(file) ?? {}).noImplicitPrelude,
-              parent: place,
-              symbol: s,
-              conditions: [
-                ...(place.conditions ?? []),
-                ...((data(s).conditions ?? []) as string[]),
-                ...((data(units.get(file) ?? {}).conditions ?? []) as string[]),
-              ],
-              opaqueAttributes: [
-                ...(place.opaqueAttributes ?? []),
-                ...((data(s).opaqueItemAttributes ?? []) as string[]),
-                ...((data(units.get(file) ?? {}).opaqueItemAttributes ??
-                  []) as string[]),
-              ],
-              shadowableAttributes: [
-                ...(place.shadowableAttributes ?? []),
-                ...origins(s),
-                ...(units.get(file) ? origins(units.get(file)!) : []),
-              ],
-              attributeGates: [
-                ...(place.attributeGates ?? []),
-                ...gates(s),
-                ...(units.get(file) ? gates(units.get(file)!) : []),
-              ],
-              uncertain:
-                place.uncertain ||
-                moduleIncomplete.has(s.id) ||
-                layout.uncertain,
-              directory,
-              directoryUnverified: locationUnverified || layout.uncertain,
-            });
-        }
+            if (layout.uncertain) moduleIncomplete.add(s.id);
+            for (const directory of layout.directories)
+              destinations.push({
+                crate: place.crate,
+                file,
+                local: "",
+                scope,
+                noImplicitPrelude:
+                  !!place.noImplicitPrelude ||
+                  !!data(s).noImplicitPrelude ||
+                  !!data(units.get(file) ?? {}).noImplicitPrelude,
+                parent: place,
+                symbol: s,
+                conditions: [
+                  ...(place.conditions ?? []),
+                  ...((data(s).conditions ?? []) as string[]),
+                  ...((data(units.get(file) ?? {}).conditions ??
+                    []) as string[]),
+                  ...predicate,
+                ],
+                // A file under a chosen file is placed only where its
+                // ancestors' routes hold too: `fast/mod.rs` and
+                // `slow/mod.rs` both declaring `pub mod fs` give two `fs`
+                // files of one module path, each under its parent's
+                // predicate. Inline modules inherit it with the place.
+                ...(place.pathPredicate?.length || predicate.length
+                  ? {
+                      pathPredicate: [
+                        ...(place.pathPredicate ?? []),
+                        ...predicate,
+                      ],
+                    }
+                  : {}),
+                opaqueAttributes: [
+                  ...(place.opaqueAttributes ?? []),
+                  ...((data(s).opaqueItemAttributes ?? []) as string[]),
+                  ...((data(units.get(file) ?? {}).opaqueItemAttributes ??
+                    []) as string[]),
+                ],
+                shadowableAttributes: [
+                  ...(place.shadowableAttributes ?? []),
+                  ...origins(s),
+                  ...(units.get(file) ? origins(units.get(file)!) : []),
+                ],
+                attributeGates: [
+                  ...(place.attributeGates ?? []),
+                  ...gates(s),
+                  ...(units.get(file) ? gates(units.get(file)!) : []),
+                ],
+                uncertain:
+                  place.uncertain ||
+                  moduleIncomplete.has(s.id) ||
+                  layout.uncertain,
+                directory,
+                directoryUnverified: locationUnverified || layout.uncertain,
+              });
+          }
       }
       modulePlaces.set(s.id, [
         ...(modulePlaces.get(s.id) ?? []),
@@ -1435,7 +1567,64 @@ export function resolveRust(
     ownerCache.set(k, result);
     return result;
   };
+  /** The places in `root`'s crate, or all of them when it has none. */
+  const layoutPlaces = (places: Place[], root?: string): Place[] => {
+    const own = root ? places.filter((loc) => loc.crate.root === root) : [];
+    return own.length ? own : places;
+  };
+  /**
+   * C-57: the places of a file where a site under `conditions` can exist.
+   * A file declared by two module files chosen by opposite `cfg_attr(path)`
+   * predicates (embassy-nrf's `usb/vbus_detect.rs`, declared by both
+   * `usb/mod.rs` and `usb/usbhs.rs`) has a place under each predicate; a
+   * `#[cfg(feature = …)]` site exists in only one of them, so the other is
+   * never looked up for it. With no possible place, all are kept.
+   */
+  const sitePlaces = (
+    file: string,
+    scope: string,
+    conditions: readonly string[],
+  ): Place[] => {
+    const all = ownerPlace(file, scope);
+    if (all.length < 2) return all;
+    const live = all.filter((p) =>
+      possible([...(p.conditions ?? []), ...conditions]),
+    );
+    return live.length ? live : all;
+  };
   attributeContextReady = true;
+  // C-57 (Sol review of eb77db7b, item 4): each file's placement guard, from
+  // its places: a file a `cfg_attr(path)` route makes the module, or a file
+  // under one, is that module only under its routes' predicates. Items are found by module path,
+  // so a lookup in one alternative also sees the other alternative's items:
+  // their file's guard must hold with the lookup's conditions.
+  const placementGuards = new Map<string, string[][] | null>();
+  for (const list of modulePlaces.values())
+    for (const dest of list) {
+      const known = placementGuards.get(dest.file);
+      if (known === null) continue;
+      if (!dest.pathPredicate?.length) placementGuards.set(dest.file, null);
+      else
+        placementGuards.set(dest.file, [...(known ?? []), dest.pathPredicate]);
+    }
+  // C-57: the crates where a module lookup depends on the access's own
+  // conditions: a module file there has a placement guard or failed. The
+  // module filter below reads the access's conditions only for such files
+  // in the access's own crate, so only there are they part of the lookup
+  // key (elsewhere they split the memo for nothing: dioxus indexed twice as
+  // slowly).
+  const accessSensitiveCrates = new Set<string>();
+  for (const list of [...modulePlaces.values(), [...roots.values()]])
+    for (const dest of list)
+      if (dest.pathPredicate?.length || failedFiles.has(dest.file))
+        accessSensitiveCrates.add(dest.crate.root);
+  const placementOf = (file: string): string[] => {
+    const guards = placementGuards.get(file);
+    if (!guards?.length) return [];
+    return guards.length === 1
+      ? guards[0]!
+      : [`any(${guards.map((g) => `all(${g.join(",")})`).join(",")})`];
+  };
   // Do not carry an assumed standard test gate through a file module when its
   // attribute head may instead be a macro binding in the enclosing context.
   for (const place of places) {
@@ -1661,7 +1850,7 @@ export function resolveRust(
               : "failed-file-unseen-declarations",
         });
       for (const entry of entries) {
-        const condition = `all(${[...conditionsFor(m), ...(entry.conditions ?? []), entry.symbol ? str(data(entry.symbol).macroPathCondition) || "all()" : "all()", `any(${guards.map((cs) => `all(${cs.join(",")})`).join(",")})`].join(",")})`;
+        const condition = `all(${[...conditionsFor(m), ...(body.pathPredicate ?? []), ...(entry.conditions ?? []), entry.symbol ? str(data(entry.symbol).macroPathCondition) || "all()" : "all()", `any(${guards.map((cs) => `all(${cs.join(",")})`).join(",")})`].join(",")})`;
         result.push({
           ...(entry.symbol
             ? {
@@ -1681,6 +1870,13 @@ export function resolveRust(
           file: m.file,
           scope: str(data(m).scope),
           start: m.range.end,
+          // C-57: the module files `cfg_attr(path)` alternatives choose are
+          // mutually exclusive (the first active `path` wins, and each
+          // entry carries its file's placement guard), so no offset in one
+          // decides against another. No body index is added: it decided no
+          // result, and it kept identical unseen entries reached through
+          // different bodies from collapsing (rustls indexed 30 times
+          // slower).
           order: [m.range.end, ...entry.order],
         });
       }
@@ -2163,9 +2359,32 @@ export function resolveRust(
         complete: true,
       };
     if (s.kind === "module") {
-      const destinations = data(s).unit
-        ? [roots.get(s.file)!].filter(Boolean)
-        : (modulePlaces.get(s.id) ?? []);
+      // C-57: a failed module file is cited, and searched, only where it
+      // can apply: a file whose predicate the access excludes is never the
+      // module there. A readable one is filtered by its placement guard
+      // alone (filtering it by all its conditions took proofs away
+      // elsewhere: helix-stdx's faccess.rs lost its std prelude names).
+      const destinations = (
+        data(s).unit
+          ? [roots.get(s.file)!].filter(Boolean)
+          : (modulePlaces.get(s.id) ?? [])
+      ).filter((dest) => {
+        // In the form the lookup key holds them (sorted, once each).
+        const access =
+          accessFrom?.crate.root === dest.crate.root
+            ? [...new Set(accessFrom.conditions ?? [])].sort()
+            : [];
+        // Sol review of eb77db7b, item 4: a readable file is searched only
+        // where its placement guard (the `cfg_attr(path)` route that makes it
+        // the module) can hold with the access's own conditions: a `fast`
+        // call never binds what only the `not(fast)` file declares.
+        if (!failedFiles.has(dest.file))
+          return (
+            !dest.pathPredicate?.length ||
+            possible([...dest.pathPredicate, ...access])
+          );
+        return possible([...(dest.conditions ?? []), ...access]);
+      });
       const failed = destinations
         .filter((p) => failedFiles.has(p.file) && !p.directoryUnverified)
         .map((p) => p.file);
@@ -2260,11 +2479,14 @@ export function resolveRust(
               ...(accessFrom?.crate.root === loc.crate.root
                 ? (accessFrom.conditions ?? [])
                 : []),
-              ...conditionsFor(s),
+              ...conditionsFor(s, loc.crate.root),
             ],
           };
           const alternatives = listed.filter((x) =>
-            possible([...(branch.conditions ?? []), ...conditionsFor(x)]),
+            possible([
+              ...(branch.conditions ?? []),
+              ...conditionsFor(x, loc.crate.root),
+            ]),
           );
           const ss = alternatives.filter((x) => accepts(x, ns));
           const found = conditional(
@@ -2284,7 +2506,9 @@ export function resolveRust(
     const cs = items
       .filter((s) => !itemPresence(s).length)
       .map((s) =>
-        conditionsFor(s).filter((c) => !implies(loc.conditions ?? [], c)),
+        conditionsFor(s, loc.crate.root).filter(
+          (c) => !implies(loc.conditions ?? [], c),
+        ),
       );
     return (
       cs.some((c) => !c.length) ||
@@ -2364,7 +2588,11 @@ export function resolveRust(
               (accessFrom ?? loc).crate.root,
             ) &&
             macroIdentityAccepts(s, headNs) &&
-            possible([...(loc.conditions ?? []), ...conditionsFor(s)]) &&
+            possible([
+              ...(loc.conditions ?? []),
+              ...conditionsFor(s, loc.crate.root),
+              ...(s.file === loc.file ? [] : placementOf(s.file)),
+            ]) &&
             (!accessFrom ||
               visibleThroughGlobs(str(data(s).visibility), loc, accessFrom)),
         );
@@ -2381,7 +2609,10 @@ export function resolveRust(
       for (;;) {
         const outerUses = importsByScope.get(`${loc.file}|${outer}`);
         const mayApply = (item: GraphLink | GraphSymbol) =>
-          possible([...(loc.conditions ?? []), ...conditionsFor(item)]);
+          possible([
+            ...(loc.conditions ?? []),
+            ...conditionsFor(item, loc.crate.root),
+          ]);
         if (outerUses?.globs.some(mayApply)) return true;
         if (outer !== local) {
           const q = qualified(loc, outer);
@@ -2463,7 +2694,10 @@ export function resolveRust(
           !!loc.noImplicitPrelude,
           allowGlobs,
           [
-            ...new Set([...(loc.conditions ?? []), ...conditionsFor(binding)]),
+            ...new Set([
+              ...(loc.conditions ?? []),
+              ...conditionsFor(binding, loc.crate.root),
+            ]),
           ].sort(),
         ]);
         const proofKey =
@@ -2613,7 +2847,10 @@ export function resolveRust(
           {
             ...loc,
             ...(libraryLookup ? { libraryModuleMember: false } : {}),
-            conditions: [...(loc.conditions ?? []), ...conditionsFor(l)],
+            conditions: [
+              ...(loc.conditions ?? []),
+              ...conditionsFor(l, loc.crate.root),
+            ],
           },
           str(data(l).scope),
           namespace,
@@ -3142,6 +3379,13 @@ export function resolveRust(
       accessFrom?.scope,
       accessFrom?.viaGlobs?.map((via) => `${via.crate.root}|${via.scope}`),
       loc.conditions,
+      // C-57: a module's files are filtered by their placement guards
+      // against the access's own conditions, so they are part of the key
+      // where that filter can read them.
+      accessFrom?.conditions?.length &&
+      accessSensitiveCrates.has(accessFrom.crate.root)
+        ? [...new Set(accessFrom.conditions)].sort()
+        : undefined,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;
@@ -3996,7 +4240,9 @@ export function resolveRust(
           data(l).externCrate &&
           l.targetName === alias &&
           data(l).alias === alias &&
-          conditionsFor(l).every((c) => implies(loc.conditions ?? [], c)),
+          conditionsFor(l, loc.crate.root).every((c) =>
+            implies(loc.conditions ?? [], c),
+          ),
       );
     return true;
   }
@@ -4008,7 +4254,10 @@ export function resolveRust(
     if (!site) return false;
     loc = {
       ...loc,
-      conditions: [...(loc.conditions ?? []), ...conditionsFor(site)],
+      conditions: [
+        ...(loc.conditions ?? []),
+        ...conditionsFor(site, loc.crate.root),
+      ],
     };
     if (entry.name.includes("::"))
       return ecosystemPath(entry.name, loc, entry.scope);
@@ -4020,7 +4269,10 @@ export function resolveRust(
       const direct = (uses?.explicit.get(entry.name) ?? []).filter(
         (l) =>
           !data(l).externCrate &&
-          possible([...(loc.conditions ?? []), ...conditionsFor(l)]),
+          possible([
+            ...(loc.conditions ?? []),
+            ...conditionsFor(l, loc.crate.root),
+          ]),
       );
       if (direct.length)
         return (
@@ -4032,7 +4284,10 @@ export function resolveRust(
                 l.targetName,
                 {
                   ...loc,
-                  conditions: [...(loc.conditions ?? []), ...conditionsFor(l)],
+                  conditions: [
+                    ...(loc.conditions ?? []),
+                    ...conditionsFor(l, loc.crate.root),
+                  ],
                 },
                 scope,
               ),
@@ -4196,14 +4451,19 @@ export function resolveRust(
       !data(s).macroRules ||
       itemPresence(s).length ||
       !profileOf(s)?.readable ||
-      conditionsFor(s).some((c) => !implies(loc.conditions ?? [], c))
+      conditionsFor(s, loc.crate.root).some(
+        (c) => !implies(loc.conditions ?? [], c),
+      )
     )
       return null;
     return s;
   }
   const siteLoc = (site: GraphLink, loc: Place): Place => ({
     ...loc,
-    conditions: [...(loc.conditions ?? []), ...conditionsFor(site)],
+    conditions: [
+      ...(loc.conditions ?? []),
+      ...conditionsFor(site, loc.crate.root),
+    ],
   });
   /** A statement-position invocation cannot add items or `let` bindings. */
   function projectNeutral(
@@ -4336,7 +4596,12 @@ export function resolveRust(
     loc: Place,
     local: string,
   ): boolean {
-    if (!possible([...(loc.conditions ?? []), ...conditionsFor(l)]))
+    if (
+      !possible([
+        ...(loc.conditions ?? []),
+        ...conditionsFor(l, loc.crate.root),
+      ])
+    )
       return true;
     const target = compact(l.targetName).replace(/^::/, "");
     if (data(l).externCrate) return false;
@@ -4777,11 +5042,46 @@ export function resolveRust(
   // C-36: setup computes every symbol's presence and conditions, as a cold
   // pass does, so the caches it fills are the same whatever the decision
   // scope; only the callbacks are limited to the decided files.
+  /**
+   * C-43 review: the conditions of every module declaration the symbol's
+   * file is reached through (a place's conditions include its parents').
+   * A file no module declaration reaches (`mod x;` written only inside a
+   * macro invocation such as `cfg_if!`) may be conditional in ways the
+   * source cannot see: it is marked `?module-not-declared`. A module path
+   * reached through more than one file at some level of the chain
+   * (`#[cfg(unix)] #[path = ..] mod imp;` beside a `cfg(windows)` twin, or
+   * `#[cfg_attr(unix, path = ..)]` alternatives) is marked `?module-twin`:
+   * the same path names another item in another configuration.
+   */
+  let modulePathFiles: Map<string, Set<string>> | undefined;
+  const moduleGates = (symbol: GraphSymbol): string[] => {
+    const owners = ownerPlace(symbol.file, str(data(symbol).scope));
+    if (!owners.length) return ["?module-not-declared"];
+    if (!modulePathFiles) {
+      modulePathFiles = new Map();
+      for (const place of places) {
+        const key = `${place.crate.root}|${place.scope}`;
+        let set = modulePathFiles.get(key);
+        if (!set) modulePathFiles.set(key, (set = new Set()));
+        set.add(place.file);
+      }
+    }
+    const out = new Set(owners.flatMap((own) => own.conditions ?? []));
+    for (const own of owners)
+      for (let level: Place | null = own; level; level = level.parent)
+        if (
+          (modulePathFiles.get(`${level.crate.root}|${level.scope}`)?.size ??
+            0) > 1
+        )
+          out.add("?module-twin");
+    return [...out];
+  };
   if (markPresence)
     for (const symbol of symbols) {
       const attributes = itemPresence(symbol);
       const gates = conditionsFor(symbol);
-      if (decided(symbol.file)) markPresence(symbol, attributes, gates);
+      if (decided(symbol.file))
+        markPresence(symbol, attributes, gates, moduleGates(symbol));
     }
   const scopedMembers = (s: GraphSymbol) => membersByOwner.get(s.id) ?? [];
   const unknownImpls = new Map<string, GraphSymbol[]>(),
@@ -6764,7 +7064,11 @@ export function resolveRust(
     )
       return;
     const scope = str(d.scope);
-    const targets = ownerPlace(l.file, scope).map((place) =>
+    const targets = sitePlaces(
+      l.file,
+      scope,
+      (d.conditions ?? []) as string[],
+    ).map((place) =>
       libraryAt(
         l,
         d,
@@ -6903,7 +7207,11 @@ export function resolveRust(
     )
       return;
     const scope = str(d.scope);
-    const targets = ownerPlace(l.file, scope).map((place) => {
+    const targets = sitePlaces(
+      l.file,
+      scope,
+      (d.conditions ?? []) as string[],
+    ).map((place) => {
       const conditions = [
         ...(place.conditions ?? []),
         ...((d.conditions ?? []) as string[]),
@@ -7780,153 +8088,159 @@ export function resolveRust(
       !(l.kind === "imports" && d.glob)
     ) {
       found = merge(
-        ownerPlace(l.file, str(d.scope)).map((place) => {
-          const loc = {
-            ...place,
-            conditions: [
-              ...(place.conditions ?? []),
-              ...((d.conditions ?? []) as string[]),
-            ],
-          };
-          let name = compact(l.targetName);
-          const selfPath = name === "Self" || name.startsWith("Self::");
-          const scope = selfPath ? str(d.implScope) : str(d.scope);
-          if (selfPath && d.implType)
-            name = base(str(d.implType)) + name.slice(4);
-          const guard = (r: Found): Found =>
-            !d.macroArguments ||
-            r.failedFiles?.length ||
-            argumentsProven(l, d, loc)
-              ? r
-              : {
-                  ...r,
-                  complete: false,
-                  reason: [
-                    ...new Set(
-                      [
-                        ...(r.reason?.split(/;\s*/) ?? []),
-                        "macro-argument-unverified",
-                      ].filter(Boolean),
-                    ),
-                  ].join("; "),
-                };
-          if (d.method) {
-            const site = { file: l.file, scope: str(d.scope) };
-            if (!str(d.receiverType) && d.receiverExpr) {
-              const t = typing(d.receiverExpr as Data, loc, site);
-              if (isGap(t) || t.future) {
-                note ??= {
-                  receiverTyping: {
-                    gap: isGap(t) ? t.gap : "future-receiver",
-                  },
-                };
-              } else {
-                if (outsideType(t))
-                  note ??= { receiverTyping: { outside: compact(t.text) } };
-                return guard(
-                  methods(
-                    t.text,
-                    str(d.method),
-                    loc,
-                    t.scope,
-                    true,
-                    t.borrow,
-                    t.mutable,
-                    Number(d.argumentCount),
-                    "",
-                    Number(d.argumentMinimum ?? d.argumentCount),
-                    t.generics,
-                    t.syntax,
-                    t.loc,
-                    site,
-                  ),
-                );
-              }
-            }
-            return guard(
-              methods(
-                // C-10: a struct literal can name an imported variant.
-                d.receiverStructLiteral &&
-                  !structLiteralType(str(d.receiverType), loc, str(d.typeScope))
-                  ? ""
-                  : str(d.receiverType),
-                str(d.method),
-                loc,
-                str(d.typeScope),
-                true,
-                str(d.receiverBorrow),
-                d.receiverMutable === true,
-                Number(d.argumentCount),
-                compact(l.targetName).startsWith("self.")
-                  ? `${l.file}|${str(d.implKey)}`
-                  : "",
-                Number(d.argumentMinimum ?? d.argumentCount),
-                str(d.genericBindings),
-                str(d.receiverArgumentSyntax),
-                loc,
-                site,
-              ),
-            );
-          }
-          const ns: Namespace = ["calls", "values"].includes(l.kind)
-            ? "value"
-            : l.kind === "macros"
-              ? "macro"
-              : l.kind === "patterns"
-                ? d.structPattern
-                  ? "importType"
-                  : "value"
-                : l.kind === "types" && d.structLiteral
-                  ? "importType"
-                  : ["types", "implements"].includes(l.kind)
-                    ? "type"
-                    : "import";
-          if (l.kind === "calls") {
-            const call = pathCallTargets(
-              name,
-              selfPath,
-              scope,
-              d,
-              l.targetName,
-              l.file,
-              loc,
-            );
-            associatedFallback ||= call.associatedFallback === true;
-            return guard(call);
-          }
-          let result =
-            l.kind === "imports"
-              ? (() => {
-                  activeMacroImports.push(l);
-                  try {
-                    return findUsePath(
-                      name,
-                      loc,
-                      scope,
-                      ns,
-                      new Set(),
-                      true,
-                      !!d.externCrate,
-                      !name.includes("::") && d.alias === name,
-                    );
-                  } finally {
-                    activeMacroImports.pop();
-                  }
-                })()
-              : l.kind === "macros"
-                ? macroLookup(name, l, loc, scope)
-                : find(name, loc, scope, ns);
-          if (l.kind === "patterns")
-            result = {
-              ...result,
-              symbols: result.symbols.filter((s) =>
-                ["variant", "struct", "type", "const", "static"].includes(
-                  s.kind,
-                ),
-              ),
+        sitePlaces(l.file, str(d.scope), (d.conditions ?? []) as string[]).map(
+          (place) => {
+            const loc = {
+              ...place,
+              conditions: [
+                ...(place.conditions ?? []),
+                ...((d.conditions ?? []) as string[]),
+              ],
             };
-          return guard(result);
-        }),
+            let name = compact(l.targetName);
+            const selfPath = name === "Self" || name.startsWith("Self::");
+            const scope = selfPath ? str(d.implScope) : str(d.scope);
+            if (selfPath && d.implType)
+              name = base(str(d.implType)) + name.slice(4);
+            const guard = (r: Found): Found =>
+              !d.macroArguments ||
+              r.failedFiles?.length ||
+              argumentsProven(l, d, loc)
+                ? r
+                : {
+                    ...r,
+                    complete: false,
+                    reason: [
+                      ...new Set(
+                        [
+                          ...(r.reason?.split(/;\s*/) ?? []),
+                          "macro-argument-unverified",
+                        ].filter(Boolean),
+                      ),
+                    ].join("; "),
+                  };
+            if (d.method) {
+              const site = { file: l.file, scope: str(d.scope) };
+              if (!str(d.receiverType) && d.receiverExpr) {
+                const t = typing(d.receiverExpr as Data, loc, site);
+                if (isGap(t) || t.future) {
+                  note ??= {
+                    receiverTyping: {
+                      gap: isGap(t) ? t.gap : "future-receiver",
+                    },
+                  };
+                } else {
+                  if (outsideType(t))
+                    note ??= { receiverTyping: { outside: compact(t.text) } };
+                  return guard(
+                    methods(
+                      t.text,
+                      str(d.method),
+                      loc,
+                      t.scope,
+                      true,
+                      t.borrow,
+                      t.mutable,
+                      Number(d.argumentCount),
+                      "",
+                      Number(d.argumentMinimum ?? d.argumentCount),
+                      t.generics,
+                      t.syntax,
+                      t.loc,
+                      site,
+                    ),
+                  );
+                }
+              }
+              return guard(
+                methods(
+                  // C-10: a struct literal can name an imported variant.
+                  d.receiverStructLiteral &&
+                    !structLiteralType(
+                      str(d.receiverType),
+                      loc,
+                      str(d.typeScope),
+                    )
+                    ? ""
+                    : str(d.receiverType),
+                  str(d.method),
+                  loc,
+                  str(d.typeScope),
+                  true,
+                  str(d.receiverBorrow),
+                  d.receiverMutable === true,
+                  Number(d.argumentCount),
+                  compact(l.targetName).startsWith("self.")
+                    ? `${l.file}|${str(d.implKey)}`
+                    : "",
+                  Number(d.argumentMinimum ?? d.argumentCount),
+                  str(d.genericBindings),
+                  str(d.receiverArgumentSyntax),
+                  loc,
+                  site,
+                ),
+              );
+            }
+            const ns: Namespace = ["calls", "values"].includes(l.kind)
+              ? "value"
+              : l.kind === "macros"
+                ? "macro"
+                : l.kind === "patterns"
+                  ? d.structPattern
+                    ? "importType"
+                    : "value"
+                  : l.kind === "types" && d.structLiteral
+                    ? "importType"
+                    : ["types", "implements"].includes(l.kind)
+                      ? "type"
+                      : "import";
+            if (l.kind === "calls") {
+              const call = pathCallTargets(
+                name,
+                selfPath,
+                scope,
+                d,
+                l.targetName,
+                l.file,
+                loc,
+              );
+              associatedFallback ||= call.associatedFallback === true;
+              return guard(call);
+            }
+            let result =
+              l.kind === "imports"
+                ? (() => {
+                    activeMacroImports.push(l);
+                    try {
+                      return findUsePath(
+                        name,
+                        loc,
+                        scope,
+                        ns,
+                        new Set(),
+                        true,
+                        !!d.externCrate,
+                        !name.includes("::") && d.alias === name,
+                      );
+                    } finally {
+                      activeMacroImports.pop();
+                    }
+                  })()
+                : l.kind === "macros"
+                  ? macroLookup(name, l, loc, scope)
+                  : find(name, loc, scope, ns);
+            if (l.kind === "patterns")
+              result = {
+                ...result,
+                symbols: result.symbols.filter((s) =>
+                  ["variant", "struct", "type", "const", "static"].includes(
+                    s.kind,
+                  ),
+                ),
+              };
+            return guard(result);
+          },
+        ),
       );
     }
     if (note) annotate?.(l, note);

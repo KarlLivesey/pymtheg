@@ -11,6 +11,7 @@ import { accessSync, constants } from "node:fs";
 import { totalmem } from "node:os";
 import { compare, fileFacts, validateResult } from "./identity.js";
 import { LinkDecider, resolutionFacts } from "./analysis.js";
+import type { CommandCheckpoint } from "./command-checkpoint.js";
 import { count } from "./work.js";
 import type {
   ContextFile,
@@ -401,6 +402,7 @@ export class SqliteGraphStore implements GraphStorage {
         interleaved: boolean;
         /** The completion record in the run's baseline snapshot (C-45). */
         commandState: unknown;
+        lastRustToolchain: "used" | "stale" | undefined;
         /**
          * C-62: the run generation, as its baseline read it and, once it
          * has claimed the store, as its claim set it.
@@ -1238,6 +1240,17 @@ export class SqliteGraphStore implements GraphStorage {
   moduleLinks(module: string): GraphLink[] {
     return this.selectLinks("l.module=? AND l.origin='parse'", [module]);
   }
+  hasRustToolchainLinks(): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM graph_links WHERE module='rust' AND
+          (json_type(body, '$.data.toolchain')='object' OR
+           json_type(body, '$.data.toolchainLibrary')='object') LIMIT 1`,
+        )
+        .get() !== undefined
+    );
+  }
   outgoing(id: string, kind?: string): GraphLink[] {
     return this.selectLinks(
       `l.source=?${kind === undefined ? "" : " AND l.kind=?"}`,
@@ -1571,6 +1584,15 @@ export class SqliteGraphStore implements GraphStorage {
       return null;
     }
   }
+  /** Last published Rust route, for recovery after a run invalidates completion. */
+  lastRustToolchainState(): "used" | "stale" | undefined {
+    const state = this.db
+      .prepare(
+        "SELECT value FROM graph_meta WHERE key='command-rust-toolchain'",
+      )
+      .get()?.value;
+    return state === "used" || state === "stale" ? state : undefined;
+  }
   /**
    * C-33: the completion record and the analysis completion record, read
    * in one snapshot without writing. Null when a writable connection would
@@ -1673,6 +1695,9 @@ export class SqliteGraphStore implements GraphStorage {
     let indexedBefore: boolean;
     let recorded: boolean;
     let commandState: unknown;
+    let lastRustToolchain: ReturnType<
+      SqliteGraphStore["lastRustToolchainState"]
+    >;
     let generation: number;
     let observedCompletion: string | null;
     this.db.exec("BEGIN");
@@ -1692,6 +1717,10 @@ export class SqliteGraphStore implements GraphStorage {
           .get() !== undefined;
       indexedBefore = recorded || completed.size > 0;
       commandState = this.graphCommandState();
+      lastRustToolchain = commandState
+        ? undefined
+        : (this.lastRustToolchainState() ??
+          (this.hasRustToolchainLinks() ? "used" : undefined));
       // C-62 (R3): the sequence value of the completion this baseline saw.
       observedCompletion =
         (this.db
@@ -1712,6 +1741,7 @@ export class SqliteGraphStore implements GraphStorage {
       recorded,
       interleaved: false,
       commandState,
+      lastRustToolchain,
       generation,
       observedCompletion,
     };
@@ -1732,6 +1762,11 @@ export class SqliteGraphStore implements GraphStorage {
     return this.indexRun.state === "idle"
       ? undefined
       : this.indexRun.commandState;
+  }
+  baselineRustToolchainState() {
+    return this.indexRun.state === "idle"
+      ? undefined
+      : this.indexRun.lastRustToolchain;
   }
   private readCompletedAnalysis(): ReadonlyMap<string, string> {
     const row = this.db
@@ -1944,7 +1979,21 @@ export class SqliteGraphStore implements GraphStorage {
           .prepare(
             "INSERT INTO graph_meta VALUES ('command-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
           )
-          .run(JSON.stringify(state));
+          .run(body);
+        const rust = (state as Partial<CommandCheckpoint> | null)?.toolchain
+          ?.rust?.state;
+        if (rust === "used" || rust === "stale")
+          this.db
+            .prepare(
+              "INSERT INTO graph_meta VALUES ('command-rust-toolchain',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            )
+            .run(rust);
+        else
+          this.db
+            .prepare(
+              "DELETE FROM graph_meta WHERE key='command-rust-toolchain'",
+            )
+            .run();
         this.db
           .prepare(
             "INSERT INTO graph_meta VALUES ('completion-sequence',(SELECT value FROM graph_meta WHERE key='index-sequence')) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -2027,6 +2076,37 @@ export class SqliteGraphStore implements GraphStorage {
       ambiguous: count("graph_links", "WHERE resolution='ambiguous'"),
       library: count("graph_links", "WHERE resolution='library'"),
     }));
+  }
+  /**
+   * C-43 (Sol review of 3d7fe37e, item 8): the toolchain answers the stored
+   * links hold, so counts describe what was applied, never what was offered
+   * and then withdrawn: upgrades by selection label, and confirmations.
+   */
+  toolchainLinkCounts(module: string): {
+    upgradedSeen: number;
+    upgradedNoneSeen: number;
+    confirmed: number;
+  } {
+    const out = { upgradedSeen: 0, upgradedNoneSeen: 0, confirmed: 0 };
+    for (const link of this.moduleLinks(module)) {
+      const record = (
+        link.data as
+          | {
+              toolchain?: {
+                origin?: string;
+                from?: string;
+                selection?: string;
+              };
+            }
+          | null
+          | undefined
+      )?.toolchain;
+      if (record?.origin !== "toolchain") continue;
+      if (record.from === "definite") out.confirmed++;
+      else if (record.selection === "seen") out.upgradedSeen++;
+      else out.upgradedNoneSeen++;
+    }
+    return out;
   }
   getSymbol(id: string): GraphSymbol | undefined {
     const row = this.db

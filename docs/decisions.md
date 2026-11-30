@@ -2390,12 +2390,46 @@ configuration, the project never written, no claim of a security boundary.
 The measured shape is in [C-19](changes/C-19.md): answers are taken only for
 links the source-only route leaves open, under the strict join and the gates
 (no answers under a cfg condition other than `test`; trait methods stay
-candidate sets); an edit re-indexes source-only at once and no stale toolchain
-answer is shown as definite. **Why:** the owner's standing rule is that a
+candidate sets). Since [C-43's third part](changes/C-43-source-first.md),
+a change to the recorded inputs of a used route first publishes current
+source-only rows with state `stale`. The next explicit index can refresh
+the trusted route. **Why:** the owner's standing rule is that a
 language's own build chain is an allowed dependency; source-only Rust stays
 near 43% because most open links need type inference. **Rules out:** running
 the route on a project that has not opted in; reporting the opted-in figure
 without also giving the source-only one.
+
+### D17 and D21 clarified: toolchain links are per configuration
+
+**Decided (manager, 24 November 2026, as the manager's reading of D17):** a
+toolchain answer is definite for the build configuration it records, and
+only for it. D17 already keys every toolchain-backed link by its
+configuration; D16's rule that a wrong definite link blocks is met by a link
+that is right for the configuration it is keyed by. So the Rust route
+decides every answer that passes the gates that do not depend on the
+configuration: trust, a complete index for the crate, the strict join
+(generated or opaque sites it cannot place), import namespaces, a graph
+symbol for the answer, agreement with a source-only definite answer, and the
+library key rules. It may answer an open link and narrow a candidate set. D21's
+gate "no answers under a cfg condition other than `test`" is replaced by this
+contract. An upgraded link carries its configuration and complete route-off
+data. A confirmation adds its configuration and label to the existing
+source-only data. A route-decided link counts at Level 2. C-43's design B, the trace of
+build-condition selections, is kept as a label only: `selection: "seen"`
+with a reason from a closed set, or `"none-seen"`, which means the label's
+checks found nothing and is no claim about any other configuration. The
+coverage scoreboard shows Level 2 source-only, with the route, and with only
+`none-seen` upgrades. The route state, CLI and sweep run record report
+upgrade counts by label. **What still blocks:** an answer wrong for its own
+configuration (an import of a name bound in two namespaces, a join that
+places an answer on the wrong site, an answer kept after an edit or a change
+of configuration). A changed target, feature set or Cargo configuration is
+in the key, so it re-answers and never reuses. **Why:** every review round
+found another way a cfg-chosen binding reaches a site; no finite trace is
+sound for every configuration, while each answer is exact for the
+configuration it states. **Rules out:** presenting a route answer as holding
+in a configuration other than the one it records; dropping the route-off
+data of a decided link. See [C-43](changes/C-43.md).
 
 ### D22: init asks once whether the repository is trusted
 
@@ -2427,7 +2461,11 @@ and checkout paths are often predictable). Nothing
 committed can grant trust: a committed `graph.trust: "trusted"` is at most
 init's preselected answer, while a committed `"source-only"` binds on every
 machine. The committed per-language settings of D17 may only turn a route off;
-a committed tool path is never run, and tool paths are local only. A checkout
+a committed tool path is never run, and tool paths are local only. Graph commands
+activate these permitted routes only for languages present in the first captured
+source inventory, before tool checks and fingerprinting. Absent languages are
+omitted from the toolchain report, without changing the trust answer or the
+source-first protection against old Rust facts after source removal. A checkout
 with no answer runs nothing and reports `unanswered` with how to answer. The
 answer is shown in graph answers; `pymtheg trust` lists answers and
 `pymtheg trust --revoke` removes one. **Why:** running a toolchain on a project
@@ -2466,6 +2504,46 @@ diagnostic with related locations, all in one unit key, is dropped (two
 location always counts against its unit. The mark is for environment globals: the language
 library, DOM, workers, Node and compatible runtimes, and packages that
 augment them.
+
+### D24: a Rust library answer is keyed by its unit and declaring path
+
+**Decided (manager, 23 November 2026):** when the opt-in Rust toolchain route
+(C-43) names an item outside the checkout, the link takes a library target
+keyed by the source-only unit (`cargo` and the dependency's package, or
+`rust-std` and `std`, `core`, `alloc`, `proc_macro` or `test`) and the
+item's normalised declaring path in that unit (modules joined with `::`; an inherent impl's
+item `module::Type::item`, a trait impl's `<module::Type as Trait>::item`,
+generic arguments dropped), with evidence `toolchain-declaring-path`,
+`decidedBy: "toolchain"` and the run's configuration. A dependency's version
+is recorded only when the root `Cargo.lock` states that package at exactly
+the version rust-analyzer resolved; a standard-library target has none. The
+path the code writes is recorded beside it (`toolchainLibrary.written`). An
+offer the stored link does not take leaves the link, which keeps its
+route-off data and records why in `toolchainOutcome` (ruling on PR 70).
+**Why:** rust-analyzer proves the declaration; its declaring path is the one
+name it gives, and a public-path table (C-19's `rustpath.mjs`) would be a
+second resolver. **Rules out:** changing a source-only library target (it
+stays: an identical key counts as agreement, any other as unverified, and the
+item is counted as having two keys); narrowing a candidate set except to a
+library target it already holds; fields, locals, blanket impls (no nameable
+owner) and crate roots; trait-method declarations (dispatch); answers from a
+partial index. (The rule against answers on a link under a cfg condition
+other than `test` was replaced on 24 November 2026: library answers are per
+configuration and labelled, as in "D17 and D21 clarified".)
+**A cfg twin inside the dependency** is the dependency's own business: the
+SCIP data names the external item by its path and carries no cfg
+information about the dependency's source, so the twin cannot be seen. The
+one configuration's answer is taken as that crate's item path, which names
+the item in every configuration where the path exists. The twin rules of
+C-43 apply to items in the checkout only.
+
+The external SCIP descriptor must establish a concrete impl owner. A bare
+trait-impl self type has the same descriptor as a blanket parameter, so
+both are withheld. A complete listed checkout target set under a
+conditional name withholds an external offer. A stored library answer
+reports its toolchain provenance and keeps the open-link facts in
+`toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
+and [library settlement](changes/C-43-library-settlement.md).
 
 ### D19: coverage is judged with dependencies installed
 
@@ -2981,7 +3059,27 @@ follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
 through the glob. A module chosen only by `cfg_attr(…, path = …)`, with no
 plain module file in the checkout, is exactly its captured alternatives: a
-build enabling none of them does not compile (E0583).
+build enabling none of them does not compile (E0583). The first active
+`path` attribute is the module, as in Rust (C-57): each alternative is the
+module only where its own predicate holds and no earlier one's does, an
+unconditional `#[path]` after them is the fallback, and the plain file is
+the module only where none applies. A conditional path naming the plain
+file keeps both placements and both module directories, and a route no
+build takes (judged with the declaration's own `#[cfg]`) is no placement.
+An item a lookup finds in an alternative, or in a file under one, counts
+only where that file's placement (its own and its ancestors' routes) can
+hold. No offset in one alternative is compared with
+another's, a failed alternative is cited only where its predicate can
+hold, and a site is looked up only in the places of its file where its own
+conditions can hold (a file both alternatives declare, or inline modules of
+one name under opposite cfgs). A guessed module placement (an unverified
+`#[path]` directory) makes an item possibly absent only for lookups from a
+crate that has that placement, or from a crate with no placement of the
+file. Predicates are compared syntactically: Cargo's feature graph and
+build-script cfgs are not read, so a selection that holds only through them
+is never one definite target. On embassy this removed 42 false definite
+links main gave (names bound to another alternative's item) and one true
+one (`fsel_from_freq`, selected through the build-script cfg `otg`).
 With no lockfile, a dependency declared by registry version requirement
 alone resolves from the default registry, together with the facade's own
 registry dependencies, unless the root manifest patches or replaces the
@@ -3009,8 +3107,12 @@ external effect assumption. [C-18](changes/C-18.md)
 ### C-34 Fixed impl items in Rust macro transcribers
 
 A resolved `macro_rules!` definition can bound its lexical output to no
-names when every arm consists of fixed `impl` items and the invocation
-passes only identifiers and commas. The written impl bodies delimit the
+names when it is the only definition that can reach the invocation (C-57: a
+macro two `cfg_attr(path)` alternatives define is one definite target only
+where the invocation's own conditions exclude the other alternative;
+elsewhere it is never one definite target, so neither bounds the output)
+and every arm consists of fixed `impl` items and the invocation passes only
+identifiers and commas. The written impl bodies delimit the
 associated items. Repetitions cannot supply an item boundary or join tokens
 with a separator other than a comma. Inside a body, `inline`, `allow` and
 `cfg` preserve or remove the annotated item. Other attributes and nested
@@ -3692,6 +3794,10 @@ them with. Everything is dropped unless the store's completion record, as
 the run's own ownership baseline reads it (the same snapshot as its data
 version and mark), is the one the session's last completed run wrote, and
 the project, store, module versions and index settings are unchanged.
+Index settings include the effective project trust enum independently of active
+toolchain routes, so a trust change also drops state for a route-free registry.
+Checkpoints written before this field was added require one safe sync to
+recalculate their fingerprint; no stored graph schema migration is needed.
 A run takes what was kept; only values it sets again are kept after it,
 and only if it writes its completion record. Modules treat kept values as
 immutable. Kept state is bounded by count; the embedder bounds memory. The session holds no
