@@ -131,6 +131,7 @@ test("a graph stopped during propagation can retry a smaller failed-file query",
   );
 
   const before = judgeStatistics.causeWordsAllocated;
+  const { graphQueries, graphBudgetRefusals } = judgeStatistics;
   assert.throws(() => judge.value("all"), { name: "Error", bound: "steps" });
   const seedWords = files.length / 32;
   const allocated = judgeStatistics.causeWordsAllocated - before;
@@ -138,6 +139,8 @@ test("a graph stopped during propagation can retry a smaller failed-file query",
   assert.ok(allocated < (parents.length + 2) * seedWords);
   assert.throws(() => judge.value("all"), { name: "Error", bound: "steps" });
   assert.deepEqual(judge.value("v0"), [...files].sort());
+  assert.equal(judgeStatistics.graphQueries - graphQueries, 3);
+  assert.equal(judgeStatistics.graphBudgetRefusals - graphBudgetRefusals, 2);
 });
 
 test("an aborted type graph can retry a failed-file query through a cycle", () => {
@@ -159,12 +162,15 @@ test("an aborted type graph can retry a failed-file query through a cycle", () =
       },
     },
   );
+  const { graphQueries, graphBudgetRefusals } = judgeStatistics;
   assert.throws(
     () => judge.type("fromA"),
     (error) => error instanceof JudgeLimit && error.bound === "depth",
   );
   assert.deepEqual(judge.type("fromA"), ["failed.ts"]);
   assert.deepEqual(judge.type("fromB"), ["failed.ts"]);
+  assert.equal(judgeStatistics.graphQueries - graphQueries, 3);
+  assert.equal(judgeStatistics.graphBudgetRefusals, graphBudgetRefusals);
 });
 
 test("the failed-file graphs share one graph program budget", () => {
@@ -178,6 +184,8 @@ test("the failed-file graphs share one graph program budget", () => {
     new Map([["Missing", ["failed.ts"]]]),
     { graphProgramSteps: 23 },
   );
+  const { graphQueries, graphBudgetRefusals, judgements, exhausted } =
+    judgeStatistics;
   assert.deepEqual(judge.value("value"), ["failed.ts"]);
   assert.throws(
     () => judge.type("consume"),
@@ -187,6 +195,10 @@ test("the failed-file graphs share one graph program budget", () => {
     () => judge.value("value"),
     (error) => error instanceof JudgeLimit && error.bound === "steps",
   );
+  assert.equal(judgeStatistics.graphQueries - graphQueries, 3);
+  assert.equal(judgeStatistics.graphBudgetRefusals - graphBudgetRefusals, 2);
+  assert.equal(judgeStatistics.judgements, judgements);
+  assert.equal(judgeStatistics.exhausted, exhausted);
 });
 
 test("repeated graph refusals leave an unrelated small structural judgement available", () => {
