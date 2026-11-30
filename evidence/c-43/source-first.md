@@ -55,3 +55,19 @@ The selected Rust route, integrity, CLI checkpoint, MCP cancellation and
 concurrent publication suite passed 88 tests. Two separate real-analyzer
 smoke tests also passed. The integrity suite includes the large-metadata
 round trip and cancellation at a deterministic SCIP chunk boundary.
+
+## Library owner and provenance merge
+
+Library head `313d490b` supplies the D24 owner proof, query attribution and
+route-off restoration. The source-first preview uses Rust module version 52.
+The shared fixture retains the library query projection and computes Rust
+link counts only when the route reports `used`. The source-first comparison
+still compares stored rows against a fresh source-only index after removing
+both checkout and library upgrades.
+
+The pinned dev-server core build, repository format check and all 16
+selected tests passed on the merged tree. The selection covered
+source-first reindexing and older completions, D24 ownership and
+provenance, real analyzer route-off restoration, warm cache cancellation
+and large metadata, and MCP child cleanup. The earlier 88-test and
+two-test runs above record the wider verification of the parent candidate.

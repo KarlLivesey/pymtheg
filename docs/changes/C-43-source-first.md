@@ -1,5 +1,7 @@
 # C-43 part 3 — Rust source-first reindexing
 
+The source-first preview uses Rust module version 52.
+
 When recorded inputs change after a trusted Rust index reports `used`, the
 first sync publishes current source-only rows and reports `stale`. It starts
 zero Rust toolchain processes, including version probes. Later automatic
