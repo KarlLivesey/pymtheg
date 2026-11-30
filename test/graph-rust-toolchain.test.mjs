@@ -7,6 +7,7 @@ import "./isolated-config.mjs";
 // signal or a controlled clock after a readiness handshake.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -132,12 +133,14 @@ function fakeToolchain(dir, behaviour) {
   const full = {
     sysroot,
     runs: join(dir, "runs.txt"),
+    analyzerCalls: join(dir, "analyzer-calls.txt"),
+    processCalls: join(dir, "process-calls.txt"),
     seen: join(dir, "seen.json"),
     ready: join(dir, "ready.txt"),
     ...behaviour,
   };
   writeFileSync(join(dir, "behaviour.json"), JSON.stringify(full));
-  const head = `#!${process.execPath}\nconst fs = require("fs"), path = require("path");\nconst b = JSON.parse(fs.readFileSync(path.join(__dirname, "behaviour.json"), "utf8"));\nconst a = process.argv.slice(2);\n`;
+  const head = `#!${process.execPath}\nconst fs = require("fs"), path = require("path");\nconst b = JSON.parse(fs.readFileSync(path.join(__dirname, "behaviour.json"), "utf8"));\nconst a = process.argv.slice(2);\nfs.appendFileSync(b.processCalls, path.basename(process.argv[1]) + " " + a[0] + "\\n");\n`;
   const scripts = {
     rustc: `if (a[0] === "--print") { console.log(b.sysroot); process.exit(0); }
 if (a[0] === "-vV") {
@@ -174,7 +177,8 @@ if (a[0] === "metadata") {
   process.exit(0);
 }
 process.exit(2);`,
-    "rust-analyzer": `if (a[0] === "--version") { console.log("rust-analyzer 1.98.1 (fake 2026-09-01)"); process.exit(0); }
+    "rust-analyzer": `fs.appendFileSync(b.analyzerCalls, a[0] + "\\n");
+if (a[0] === "--version") { console.log("rust-analyzer 1.98.1 (fake 2026-09-01)"); process.exit(0); }
 if (a[0] === "diagnostics") {
   process.stdout.write((b.diagnostics ?? "diagnostic scan complete\\n").replaceAll("@ROOT@", process.cwd()));
   process.exit(b.diagnosticsExit ?? 0);
@@ -448,9 +452,7 @@ async function index(project, work, options = {}) {
       ...(options.query
         ? { query: queryGraph(store, "callees", options.query, 5, 100) }
         : {}),
-      state: toolchainState(
-        { rust: true },
-        report.toolchains,
+      state: toolchainState({ rust: true }, report.toolchains, () =>
         store.toolchainLinkCounts("rust"),
       ).rust,
     };
@@ -2784,9 +2786,7 @@ test(
             },
           );
           return {
-            state: toolchainState(
-              { rust: true },
-              report.toolchains,
+            state: toolchainState({ rust: true }, report.toolchains, () =>
               store.toolchainLinkCounts("rust"),
             ).rust,
             rows: new Map(
@@ -2951,16 +2951,17 @@ test("fifth review: turning the route off leaves no outcome or record; the rows 
  * each answer's sync mode and the count of `rust-analyzer scip` runs after
  * each step.
  */
-async function failingRoute(root, behaviour, { setup, controls, edit } = {}) {
+async function withTrustedTools(root, behaviour, setup, use) {
   const project = join(root, "project");
   writeProject(project, GATES);
   setup?.(project);
   const scip = join(root, "answer.scip");
-  writeFileSync(scip, gateScip());
+  writeFileSync(scip, behaviour.scipBytes ?? gateScip());
+  const { scipBytes: _scipBytes, ...fakeBehaviour } = behaviour;
   const tools = fakeToolchain(join(root, "tools"), {
     scip,
     metadata: metadata(),
-    ...behaviour,
+    ...fakeBehaviour,
   });
   await initializeWorkspace(project, undefined, { trust: "trusted" });
   const file = trustFile();
@@ -2978,6 +2979,16 @@ async function failingRoute(root, behaviour, { setup, controls, edit } = {}) {
   process.env.CARGO_HOME = join(root, "cargo-home");
   mkdirSync(process.env.CARGO_HOME, { recursive: true });
   try {
+    return await use(project, tools);
+  } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.CARGO_HOME === undefined) delete process.env.CARGO_HOME;
+    else process.env.CARGO_HOME = saved.CARGO_HOME;
+  }
+}
+
+async function failingRoute(root, behaviour, { setup, controls, edit } = {}) {
+  return withTrustedTools(root, behaviour, setup, async (project, tools) => {
     const steps = [];
     const indexing = executeGraph({ command: "index", root: project });
     if (controls) await controls(tools, indexing);
@@ -3001,12 +3012,240 @@ async function failingRoute(root, behaviour, { setup, controls, edit } = {}) {
       steps.push([answer.sync.mode, answer.toolchain.rust?.state, runs(tools)]);
     }
     return { steps, reason: first.toolchain.rust?.reason };
-  } finally {
-    process.env.PATH = saved.PATH;
-    if (saved.CARGO_HOME === undefined) delete process.env.CARGO_HOME;
-    else process.env.CARGO_HOME = saved.CARGO_HOME;
-  }
+  });
 }
+
+test("C-43 source-first: changed inputs publish current source rows, and only an explicit index restores Rust answers", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(
+      root,
+      {
+        scipBytes: gateScip([GO], {
+          run: "rust-analyzer cargo core 1.98.1 mem/swap().",
+        }),
+      },
+      undefined,
+      async (project, tools) => {
+        const run = (command, args, noSync) =>
+          executeGraph({ command, args, noSync, root: project });
+        const launches = () =>
+          readFileSync(tools.analyzerCalls, "utf8").trim().split("\n");
+        const processes = () => readFileSync(tools.processCalls, "utf8");
+        const coldLaunches = ["--version", "scip", "diagnostics"];
+        const stored = () => {
+          const store = new SqliteGraphStore(
+            storagePath(project, "graph"),
+            undefined,
+            { readOnly: true },
+          );
+          try {
+            return {
+              projectId: store.projectId,
+              links: store.moduleLinks("rust"),
+            };
+          } finally {
+            store.close();
+          }
+        };
+        const expectUpgrades = () => {
+          const { links } = stored();
+          assert.ok(links.some((link) => link.data?.toolchain?.routeOff));
+          assert.ok(
+            links.some((link) => link.data?.toolchainLibrary?.routeOff),
+          );
+        };
+        let sourceStores = 0;
+        const expectSourceRows = async () => {
+          const { projectId, links } = stored();
+          const off = new SqliteGraphStore(
+            join(root, `source-only-${++sourceStores}.sqlite`),
+            projectId,
+          );
+          try {
+            await indexProject(project, new LanguageRegistry([rust]), off, {
+              excludeDirectories: [".pymtheg"],
+            });
+            assert.deepEqual(links, off.moduleLinks("rust"));
+          } finally {
+            off.close();
+          }
+        };
+
+        assert.equal((await run("index")).toolchain.rust.state, "used");
+        expectUpgrades();
+        assert.deepEqual(launches(), coldLaunches);
+        const coldProcesses = processes();
+
+        const edited =
+          GATES["src/lib.rs"] + "\npub fn edited() { a::helper(); }\n";
+        writeFileSync(join(project, "src/lib.rs"), edited);
+        const historical = await run("callees", ["caller"], true);
+        assert.equal(historical.toolchain.rust.state, "stale");
+        assert.equal(historical.data, null);
+        assert.equal(historical.exitCode, 2);
+        assert.deepEqual(launches(), coldLaunches);
+        assert.equal(processes(), coldProcesses);
+
+        const source = await run("index");
+        assert.equal(source.sync.complete, true);
+        assert.equal(source.toolchain.rust.state, "stale");
+        assert.match(
+          formatGraph(source),
+          /Toolchain rust: stale .*Run graph index/,
+        );
+        assert.deepEqual(launches(), coldLaunches);
+        await expectSourceRows();
+        const editedAnswer = await run("callees", ["edited"]);
+        assert.equal(editedAnswer.sync.mode, "unchanged");
+        assert.equal(editedAnswer.toolchain.rust.state, "stale");
+        assert.ok(JSON.stringify(editedAnswer.data).includes("helper"));
+        assert.deepEqual(launches(), coldLaunches);
+
+        editRust(project);
+        const anotherEdit = await run("search", ["edited"]);
+        assert.equal(anotherEdit.sync.mode, "updated");
+        assert.equal(anotherEdit.toolchain.rust.state, "stale");
+        assert.deepEqual(launches(), coldLaunches);
+        assert.equal(processes(), coldProcesses);
+        await expectSourceRows();
+
+        assert.equal((await run("index")).toolchain.rust.state, "used");
+        expectUpgrades();
+        assert.deepEqual(launches(), [...coldLaunches, ...coldLaunches]);
+        const refreshedProcesses = processes();
+
+        // The Cargo home is outside the checkout and the command inventory.
+        writeFileSync(
+          join(process.env.CARGO_HOME, "config.toml"),
+          "[build]\n# edited outside the checkout\n",
+        );
+        const external = await run("callees", ["caller"]);
+        assert.equal(external.sync.mode, "updated");
+        assert.equal(external.sync.complete, true);
+        assert.deepEqual(external.staleFiles, []);
+        assert.equal(external.toolchain.rust.state, "stale");
+        assert.deepEqual(launches(), [...coldLaunches, ...coldLaunches]);
+        assert.equal(processes(), refreshedProcesses);
+        await expectSourceRows();
+
+        assert.equal((await run("index")).toolchain.rust.state, "used");
+        expectUpgrades();
+        assert.deepEqual(launches(), [
+          ...coldLaunches,
+          ...coldLaunches,
+          ...coldLaunches,
+        ]);
+        const beforeReuse = processes();
+        let chunks = 0;
+        setRunControls({
+          cacheRead: () => {
+            chunks++;
+          },
+        });
+        try {
+          assert.equal((await run("index")).toolchain.rust.cached, true);
+        } finally {
+          setRunControls({});
+        }
+        assert.equal(chunks, 1, "the small SCIP payload is verified once");
+        assert.equal(processes(), beforeReuse);
+        assert.deepEqual(launches(), [
+          ...coldLaunches,
+          ...coldLaunches,
+          ...coldLaunches,
+        ]);
+
+        const settings = join(project, ".pymtheg/settings.json");
+        const config = JSON.parse(readFileSync(settings, "utf8"));
+        config.graph = { ...config.graph, toolchain: { rust: false } };
+        writeFileSync(settings, JSON.stringify(config));
+        writeFileSync(
+          join(project, "src/b.rs"),
+          GATES["src/b.rs"] + "\npub fn disabled() {}\n",
+        );
+        const disabled = await run("search", ["disabled"]);
+        assert.equal(disabled.toolchain, undefined);
+        assert.equal(disabled.sync.complete, true);
+        assert.deepEqual(launches(), [
+          ...coldLaunches,
+          ...coldLaunches,
+          ...coldLaunches,
+        ]);
+        await expectSourceRows();
+      },
+    );
+  });
+});
+
+test("C-43 source-first: cancelling an edit before resolution preserves the pending refresh", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const indexRequest = { command: "index", root: project };
+      assert.equal(
+        (await executeGraph(indexRequest)).toolchain.rust.state,
+        "used",
+      );
+      const coldLaunches = readFileSync(tools.processCalls, "utf8");
+      editRust(project);
+      const controller = new AbortController();
+      const reason = new Error("cancel at Rust resolution");
+      await assert.rejects(
+        executeGraph(indexRequest, {
+          signal: controller.signal,
+          progress: (event) => {
+            if (event.phase === "resolve" && event.module === "rust")
+              controller.abort(reason);
+          },
+        }),
+        (error) => error === reason,
+      );
+      const status = await executeGraph({ command: "status", root: project });
+      assert.equal(status.sync.complete, false);
+      assert.equal(status.toolchain.rust.state, "stale");
+      const recovered = await executeGraph({
+        command: "search",
+        args: ["edited"],
+        root: project,
+      });
+      assert.equal(recovered.sync.complete, true);
+      assert.equal(recovered.toolchain.rust.state, "stale");
+      assert.equal(readFileSync(tools.processCalls, "utf8"), coldLaunches);
+      assert.equal(
+        (await executeGraph(indexRequest)).toolchain.rust.state,
+        "used",
+      );
+      assert.equal(runs(tools), 2);
+    });
+  });
+});
+
+test("C-43 source-first: an old used completion without probe data refreshes in two steps", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const request = { command: "index", root: project };
+      assert.equal((await executeGraph(request)).toolchain.rust.state, "used");
+      const coldProcesses = readFileSync(tools.processCalls, "utf8");
+      const store = new SqliteGraphStore(storagePath(project, "graph"));
+      try {
+        const checkpoint = store.graphCommandState();
+        assert.ok(checkpoint.toolchain.rust.rustProbe);
+        delete checkpoint.toolchain.rust.rustProbe;
+        assert.equal(store.completeGraphCommandState(checkpoint), true);
+      } finally {
+        store.close();
+      }
+      const source = await executeGraph({
+        command: "callees",
+        args: ["caller"],
+        root: project,
+      });
+      assert.equal(source.sync.complete, true);
+      assert.equal(source.toolchain.rust.state, "stale");
+      assert.equal(readFileSync(tools.processCalls, "utf8"), coldProcesses);
+      assert.equal((await executeGraph(request)).toolchain.rust.state, "used");
+    });
+  });
+});
 const editRust = (project) =>
   writeFileSync(
     join(project, "src/a.rs"),
@@ -3072,10 +3311,10 @@ test("fifth review: after a timeout (a controlled clock) an unchanged checkout i
             assert.equal(clock.fireNext(), LIMIT);
             // A later run would no longer hang, so one that should not
             // happen finishes and is counted instead of blocking the test.
-            fakeToolchain(dirname(tools.runs), {
-              scip: tools.scip,
-              metadata: metadata(),
-            });
+            writeFileSync(
+              join(dirname(tools.runs), "behaviour.json"),
+              JSON.stringify({ ...tools, hang: false }),
+            );
           },
         },
       );
@@ -3550,7 +3789,7 @@ test("sixth review D: only a readable index is cached; a bad index is never kept
   });
 });
 
-test("sixth review E: a path dependency outside the checkout is in the key; restoring it re-runs on the next query without touching the checkout", async () => {
+test("sixth review E: a path dependency change outside the checkout makes the next query source-only", async () => {
   await scratch(async (root) => {
     const outside = join(root, "outside-dep");
     const { steps } = await failingRoute(
@@ -3578,7 +3817,7 @@ test("sixth review E: a path dependency outside the checkout is in the key; rest
       ["unchanged", "used", 1],
       ["unchanged", "used", 1],
       ["unchanged", "used", 1],
-      ["updated", "used", 2],
+      ["updated", "stale", 1],
     ]);
   });
 });
@@ -3975,8 +4214,15 @@ async function productRoute(project, home) {
     '{"version":1,"scenarios":{},"graph":{"toolchain":{"go":false}}}',
   );
   const saved = process.env.CARGO_HOME;
+  const spawning = channel("child_process");
+  let launches = 0;
+  const onSpawn = () => {
+    launches++;
+  };
   const run = async (command) => {
+    launches = 0;
     if (home) process.env.CARGO_HOME = home;
+    spawning.subscribe(onSpawn);
     try {
       return await executeGraph({
         command,
@@ -3984,6 +4230,7 @@ async function productRoute(project, home) {
         ...(command === "file" ? { args: ["src/lib.rs"] } : {}),
       });
     } finally {
+      spawning.unsubscribe(onSpawn);
       if (home) {
         if (saved === undefined) delete process.env.CARGO_HOME;
         else process.env.CARGO_HOME = saved;
@@ -4000,7 +4247,31 @@ async function productRoute(project, home) {
       store.close();
     }
   };
-  return { run, target };
+  const assertSourceOnly = async (response) => {
+    assert.equal(response.sync.complete, true);
+    assert.equal(response.toolchain.rust.state, "stale");
+    assert.deepEqual(response.staleFiles, []);
+    assert.equal(launches, 0, "source-first sync starts no child process");
+    const current = new SqliteGraphStore(
+      storagePath(project, "graph"),
+      undefined,
+      { readOnly: true },
+    );
+    const source = new SqliteGraphStore(
+      join(dirname(project), "source-only.sqlite"),
+      current.projectId,
+    );
+    try {
+      await indexProject(project, new LanguageRegistry([rust]), source, {
+        excludeDirectories: [".pymtheg"],
+      });
+      assert.deepEqual(current.moduleLinks("rust"), source.moduleLinks("rust"));
+    } finally {
+      source.close();
+      current.close();
+    }
+  };
+  return { run, target, assertSourceOnly, launches: () => launches };
 }
 
 for (const [name, setup] of [
@@ -4064,7 +4335,7 @@ for (const [name, setup] of [
   ],
 ]) {
   test(
-    `real rust-analyzer, Sol review item 3: an edit to the source ${name} selects re-runs the route and re-answers`,
+    `real rust-analyzer, Sol review item 3: an edit to the source ${name} selects syncs source-first and then re-answers`,
     needsAnalyzer,
     async () => {
       await scratch(async (root) => {
@@ -4088,6 +4359,10 @@ for (const [name, setup] of [
           route.target("common::wrap(1u8).go") ?? "",
           /Go for common::A/,
         );
+        assert.ok(
+          route.launches() > 0,
+          "the cold index launches the toolchain",
+        );
         writeFileSync(edited, solShapes("B"));
         const second = await route.run("file");
         assert.equal(
@@ -4095,7 +4370,10 @@ for (const [name, setup] of [
           "updated",
           "the key follows the resolved source",
         );
-        assert.equal(second.toolchain.rust.state, "used");
+        await route.assertSourceOnly(second);
+        assert.equal(route.target("common::wrap(1u8).go"), null);
+        const refreshed = await route.run("index");
+        assert.equal(refreshed.toolchain.rust.state, "used");
         assert.match(
           route.target("common::wrap(1u8).go") ?? "",
           /Go for common::B/,
@@ -4106,7 +4384,7 @@ for (const [name, setup] of [
 }
 
 test(
-  "real rust-analyzer, Sol review item 3: an edit to a build script's declared rerun-if-changed input re-runs the route and re-answers",
+  "real rust-analyzer, Sol review item 3: an edit to a build script's declared rerun-if-changed input syncs source-first and then re-answers",
   needsAnalyzer,
   async () => {
     await scratch(async (root) => {
@@ -4132,6 +4410,7 @@ test(
         JSON.stringify(first.toolchain.rust),
       );
       assert.equal(route.target("make().go"), "impl A::go");
+      assert.ok(route.launches() > 0, "the cold index launches the toolchain");
       writeFileSync(input, "B");
       const second = await route.run("file");
       assert.equal(
@@ -4139,6 +4418,10 @@ test(
         "updated",
         "the key follows the declared input",
       );
+      await route.assertSourceOnly(second);
+      assert.equal(route.target("make().go"), null);
+      const refreshed = await route.run("index");
+      assert.equal(refreshed.toolchain.rust.state, "used");
       assert.equal(route.target("make().go"), "impl B::go");
     });
   },

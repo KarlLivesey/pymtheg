@@ -1304,7 +1304,7 @@ export const rustPhases = {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "51",
+  version: "52",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
@@ -1323,11 +1323,11 @@ const rust: LanguageModule = {
     changedContextFiles,
     toolchain,
   }) {
-    if (!files.length) return [];
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
+    if (!files.length) return [];
     const context: RustAnalysisInput = {
       projectId,
       files: files.map(({ path, module, result }) => {

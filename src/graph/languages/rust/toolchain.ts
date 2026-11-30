@@ -67,7 +67,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-5";
+export const ROUTE_VERSION = "c43-6";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -79,23 +79,23 @@ const KEEP = 2;
 
 export type Unavailable = { unavailable: string };
 
-export interface RustInstallation {
-  analyzer: string;
-  cargo: string;
-  rustc: string;
+export interface RustProbe {
+  stamp: string;
   analyzerVersion: string;
   rustcVersion: string;
-  /**
-   * The full `rustc -vV` and `cargo -vV` output: the key changes with the
-   * Cargo installation and with rustc's commit when its release is held
-   * constant (Sol review of 3d7fe37e, item 6).
-   */
+  /** The full `rustc -vV` and `cargo -vV` output from the trusted run. */
   identity: string;
   host: string;
   sysroot: string;
   /** The rustup toolchain every process is pinned to, when rustup manages it. */
   rustupToolchain?: string;
   configuration: string;
+}
+
+export interface RustInstallation extends RustProbe {
+  analyzer: string;
+  cargo: string;
+  rustc: string;
   cargoHome: string;
   /** Environment shared by every process (PATH, HOME, rustup's own). */
   base: Record<string, string>;
@@ -174,6 +174,7 @@ export async function installation(
   workDir: string,
   root: string,
   signal?: AbortSignal,
+  recorded?: RustProbe,
 ): Promise<RustInstallation | Unavailable> {
   const tools = locate(setting, env);
   if ("unavailable" in tools) return tools;
@@ -182,7 +183,6 @@ export async function installation(
   if (await toolInsideCheckout(tools.analyzer, root))
     return { unavailable: "rust-analyzer resolves inside the checkout" };
   const scratch = join(workDir, "env");
-  await mkdir(scratch, { recursive: true });
   const home = env.HOME ?? "";
   const base: Record<string, string> = {
     // The toolchain first, then the user's own PATH: build scripts and
@@ -206,6 +206,59 @@ export async function installation(
     CARGO_TERM_COLOR: "never",
     RUST_BACKTRACE: "0",
   };
+  const cargoHome = isAbsolute(env.CARGO_HOME ?? "")
+    ? env.CARGO_HOME!
+    : isAbsolute(home)
+      ? join(home, ".cargo")
+      : "";
+  if (!cargoHome)
+    return {
+      unavailable: "no crate cache location (CARGO_HOME or HOME unset)",
+    };
+  // A used route only checks inputs. In addition to PATH discovery, watch
+  // the pinned tools behind rustup proxies and the user's rustup settings.
+  const stamp = (sysroot: string, environment = base) => {
+    const rustupHome =
+      base.RUSTUP_HOME ?? (base.HOME ? join(base.HOME, ".rustup") : "");
+    const paths = [
+      tools.analyzer,
+      tools.cargo,
+      tools.rustc,
+      ...["rust-analyzer", "cargo", "rustc"].map((name) =>
+        join(sysroot, "bin", name),
+      ),
+      ...(rustupHome ? [join(rustupHome, "settings.toml")] : []),
+    ];
+    return sha(
+      JSON.stringify(environment),
+      cargoHome,
+      ...paths.map((path) => {
+        try {
+          const { dev, ino, size, mtimeNs, ctimeNs } = statSync(path, {
+            bigint: true,
+          });
+          return [path, dev, ino, size, mtimeNs, ctimeNs].join(":");
+        } catch {
+          return `${path}:absent`;
+        }
+      }),
+    );
+  };
+  const hasRustSrc = (sysroot: string) =>
+    existsSync(join(sysroot, "lib", "rustlib", "src", "rust", "library"));
+  if (recorded) {
+    signal?.throwIfAborted();
+    if (
+      typeof recorded.sysroot !== "string" ||
+      !isAbsolute(recorded.sysroot) ||
+      stamp(recorded.sysroot) !== recorded.stamp ||
+      !hasRustSrc(recorded.sysroot)
+    )
+      return { unavailable: "Rust toolchain installation changed" };
+    return { ...recorded, ...tools, cargoHome, base };
+  }
+  await mkdir(scratch, { recursive: true });
+  const unpinned = { ...base };
   const ask = (command: string, args: string[], extra = {}) =>
     runProcess(command, args, {
       cwd: scratch,
@@ -236,7 +289,7 @@ export async function installation(
     return {
       unavailable: `${tools.rustc} did not answer -vV: ${firstLine(verbose)}`,
     };
-  if (!existsSync(join(sysroot, "lib", "rustlib", "src", "rust", "library")))
+  if (!hasRustSrc(sysroot))
     return {
       unavailable: `rust-src is not installed for ${rustupToolchain ?? sysroot} (rustup component add rust-src)`,
     };
@@ -259,18 +312,10 @@ export async function installation(
       ? cargoVersion.stdout.trim()
       : `cargo -vV did not answer: ${firstLine(cargoVersion)}`,
   ].join("\n");
-  const cargoHome = isAbsolute(env.CARGO_HOME ?? "")
-    ? env.CARGO_HOME!
-    : isAbsolute(home)
-      ? join(home, ".cargo")
-      : "";
-  if (!cargoHome)
-    return {
-      unavailable: "no crate cache location (CARGO_HOME or HOME unset)",
-    };
   return {
     ...tools,
     analyzerVersion,
+    stamp: stamp(sysroot, unpinned),
     rustcVersion: `rustc ${release}`,
     identity,
     host,
@@ -915,6 +960,7 @@ export async function routeKey(
     ROUTE_VERSION,
     install.analyzer,
     install.analyzerVersion,
+    install.stamp,
     install.rustcVersion,
     install.identity,
     install.sysroot,
@@ -1298,6 +1344,8 @@ export async function runAnalyzer(
   controls: RunControls = {},
   /** Report the verified cache inputs before a miss starts a fresh run. */
   noteKey?: (key: string) => void,
+  /** With a previous key, this call can only load matching verified bytes. */
+  expectedKey?: string,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
   void prepared;
@@ -1320,10 +1368,12 @@ export async function runAnalyzer(
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
       const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
-      noteKey?.(now === undefined ? key : sha(key, now));
+      const current = now === undefined ? key : sha(key, now);
+      noteKey?.(current);
       signal?.throwIfAborted();
       if (
         record.target &&
+        (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
         return {
@@ -1335,7 +1385,7 @@ export async function runAnalyzer(
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
           cached: true,
-          key: now === undefined ? key : sha(key, now),
+          key: current,
           elapsedMs: 0,
         };
       }
@@ -1344,6 +1394,11 @@ export async function runAnalyzer(
       // Corrupt entries are misses; never remove a competing writer's files.
     }
   }
+  if (expectedKey !== undefined)
+    return {
+      unavailable:
+        "Rust toolchain inputs changed or the cached index is no longer reusable",
+    };
   const id = randomUUID();
   const run = join(workDir, `run-${id}`);
   // Held for the whole run; the operating system releases it if this

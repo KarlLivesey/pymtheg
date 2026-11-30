@@ -74,9 +74,7 @@ test(
           signal: new AbortController().signal,
         },
       );
-      const state = toolchainState(
-        { rust: true },
-        report.toolchains,
+      const state = toolchainState({ rust: true }, report.toolchains, () =>
         store.toolchainLinkCounts("rust"),
       ).rust;
       assert.equal(state.state, "used", JSON.stringify(state));

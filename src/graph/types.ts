@@ -223,6 +223,14 @@ export interface ToolchainRequest {
   workDir: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
+  /** Command policy for Rust, read from the index run's ownership baseline. */
+  rustRefresh?:
+    | {
+        mode: "check";
+        key: string;
+        probe: import("./languages/rust/toolchain.js").RustProbe;
+      }
+    | { mode: "defer" };
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
