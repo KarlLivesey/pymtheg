@@ -1,0 +1,23 @@
+Full suite on the dev server, commit b228dbab:
+
+tsc ok
+npm test: tests 3479, pass 3479, fail 0, cancelled 0
+npm run test:backend: tests 97, pass 97, fail 0, cancelled 0, skipped 0
+
+The format check flagged two files, formatted in 7017a301 (whitespace only). On 7017a301:
+
+tsc ok
+All matched files use Prettier code style!
+test/graph-go-pure-lookups.test.mjs: pass 2, fail 0
+
+First Codex review corrections
+- The added regression failed on 819685dc for explicit Seq and Seq2 conversions and the cmp.Or result passed through package-level variables.
+- The dev-server build and 34 focused Go tests passed after the fix. The focused test includes a slices.Max result and preserves the existing concrete standard-library cases. Reversed lookup, forgotten lookups and scoped runs still match cold indexes.
+- The regression failed independently with conversion provenance disabled and with type parameter results treated as external. It passed again after restoring both changes.
+- Changed TypeScript files pass Prettier. The generator passes gofmt. The table was regenerated using Go 1.27.4 over 47 platforms. It matches the previous table after replacing the 34 type-parameter markers with the old unknown marker.
+
+Merged-tree verification
+- d92947e9 merged into 6b1339c2: full Node suite 3,592 passing and backend 97 passing. Zero failures or skips.
+- 7ca254c1 merged into 6b1339c2: core build and 43 focused Go and cancellation tests passed. The Go compiler accepted the expanded generic source fixture.
+- Restoring the old behavior separately for parameterized iterators, returned functions or fields failed the regression. Treating concrete library iterators as unknown failed the negative check. The restored build passed.
+- Go 1.27.4 regenerated the API table across 47 platforms. Nine named-type markers and four function-result descriptors are added. After normalizing their encodings to the old forms, the table is identical to the preceding one.
