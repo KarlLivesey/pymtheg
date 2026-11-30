@@ -844,7 +844,8 @@ and never yields a version pin.
   referenced other than by direct calls. Logical assignments follow their
   plain forms; an accessor follows its getter. A binding, array element
   or member written where the walk cannot account for the write (an
-  in-place reorder, an alias, a parameter it is passed to, `any`, an open
+  in-place reorder, an iterator callback that can receive the array, a
+  borrowed method, an alias, a parameter it is passed to, `any`, an open
   spread, a reassigned parameter or loop variable written other than by
   plain assignment, `for await`) gives no definite target from the walk.
   Limits: narrowing to an intersection, `require` of a conditional
