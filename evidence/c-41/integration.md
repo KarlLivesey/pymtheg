@@ -40,3 +40,11 @@ and installation in a method. It also covers a shorthand callable
 property in an object literal. The old build selected `one.run` in all
 four cases. The updated build withholds those targets and preserves the
 definite call for a plain class without a receiver escape.
+
+At `fff1af4e` the core build and all 279 literal-member, resolution and
+installed TypeScript tests passed. The four added cases exercise an
+inherited method, an inherited callable field across two extends links,
+a spread that copies a method, and a constructor parameter property.
+Each had kept the original producer definite on the preceding build.
+The updated build withholds those targets and keeps the plain-class
+control definite.
