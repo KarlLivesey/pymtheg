@@ -487,6 +487,52 @@ test("anchored object-literal members through elements, iteration and callbacks 
   });
 });
 
+test("C-66 withholds a class member when the receiver walk cannot follow a producer", async () => {
+  const got = await outcomes(
+    {
+      "src/use.ts": [
+        "export class JsonFormatter { format() { return 'json'; } }",
+        "class YamlFormatter { format() { return 'yaml'; } }",
+        "declare const name: string;",
+        "declare const pick: boolean;",
+        "declare const written: JsonFormatter;",
+        "const byName = new Map([['json', new JsonFormatter()], ['yaml', new YamlFormatter()]]);",
+        "byName.get(name)!.format();",
+        "byName.get(name)?.['format']();",
+        "new JsonFormatter().format();",
+        "written.format();",
+        "(pick ? new JsonFormatter() : new YamlFormatter()).format();",
+        "",
+      ].join("\n"),
+    },
+    "src/use.ts",
+    true,
+  );
+  assert.equal(
+    got["byName.get(name)!.format(); @(expression).format"],
+    "unresolved:receiver-unverified",
+  );
+  assert.equal(
+    got["byName.get(name)?.['format'](); @(expression)"],
+    "unresolved:receiver-unverified",
+  );
+  assert.equal(got["byName.get(name)!.format(); @byName.get"], "library:");
+  assert.equal(
+    got["new JsonFormatter().format(); @(expression).format"],
+    "src/use.ts#JsonFormatter.format",
+  );
+  assert.equal(
+    got["written.format(); @written.format"],
+    "src/use.ts#JsonFormatter.format",
+  );
+  assert.deepEqual(
+    got[
+      "(pick ? new JsonFormatter() : new YamlFormatter()).format(); @(expression).format"
+    ],
+    ["src/use.ts#JsonFormatter.format", "src/use.ts#YamlFormatter.format"],
+  );
+});
+
 test("the walk keeps what the checker narrows, instantiates or types by context", async () => {
   // C-41 review, from the sweep: none of these is a reduced union, and each
   // keeps the checker's single member.
@@ -838,9 +884,9 @@ test("no step kind gives a definite link to one of two producers", async () => {
   assert.deepEqual(failures, []);
 });
 
-test("an interface or class member keeps its link through a receiver the walk cannot follow", async () => {
-  // C-41 review 2, reviewer B: `Unsubscribable.unsubscribe` and the like are
-  // one declaration whatever producer supplied the value.
+test("an unverified receiver keeps the interface declaration and withholds the class member", async () => {
+  // The class fallback is withheld even when there is only one class in
+  // the fixture. The interface declaration keeps the C-41 behavior.
   const got = await outcomes(
     {
       "src/use.ts": [
@@ -853,6 +899,9 @@ test("an interface or class member keeps its link through a receiver the walk ca
         "list.reduce((x, y) => y).unsubscribe();",
         "declare const stores: Store[];",
         "Array.from(stores)[0]!.getState();",
+        "async function inspect() {",
+        "  for await (const store of stores) store.getState();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -866,6 +915,10 @@ test("an interface or class member keeps its link through a receiver the walk ca
   assert.equal(
     got["Array.from(stores)[0]!.getState(); @(expression).getState"],
     "src/use.ts#Store.getState",
+  );
+  assert.equal(
+    got["for await (const store of stores) store.getState(); @store.getState"],
+    "unresolved:receiver-unverified",
   );
 });
 

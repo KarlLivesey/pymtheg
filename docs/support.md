@@ -834,14 +834,13 @@ and never yields a version pin.
   checker named another (`[csv, tsv][1].format()` → `tsv.format`). A
   receiver the walk cannot follow (an expando, a `let` written by
   destructuring, a generic call with a reduced argument) leaves an
-  object- or type-literal member unresolved (`receiver-unverified`); an
-  interface member keeps the checker's answer, which is one declaration
-  whatever the producer (`[ia, ib].reduce((x, y) => y).run()` links
-  `IA.run`). An unverified interface or class receiver can retain a
-  checker declaration selected from a reduced union: a class member
-  reached through a step the walk cannot follow can be one of two classes
-  of the same shape. So is a defaulted parameter whose function is
-  referenced other than by direct calls. Logical assignments follow their
+  object- or type-literal member unresolved (`receiver-unverified`). The
+  same rule applies to class members on this lookup path (C-66),
+  including when the checker finds just one member or the value has
+  only one producer the walk cannot prove. An interface member keeps
+  the existing checker declaration behavior (`[ia, ib].reduce((x, y) => y).run()` links
+  `IA.run`). A defaulted parameter whose function is referenced other
+  than by direct calls is also unverified. Logical assignments follow their
   plain forms; an accessor follows its getter. A binding, array element
   or member written where the walk cannot account for the write (an
   in-place reorder, an iterator callback that can receive the array, a
@@ -852,12 +851,12 @@ and never yields a version pin.
   expose a named export. An assigned callable member can expose its
   receiver.
   Limits: narrowing to an intersection, `require` of a conditional
-  `module.exports`, written types derived from inference, a class member
-  through a step the walk cannot follow, and containers changed through a
-  method keep the checker's reduced answer.
+  `module.exports`, written types derived from inference, containers
+  changed through a method and arrays changed in another file can keep
+  the checker's reduced answer when the walk accepts the step.
   A walk stops after 100,000 computed expressions or 200 nested steps
   (unresolved)
-  ([C-41](changes/C-41.md)).
+  ([C-41](changes/C-41.md), [C-66](changes/C-66.md)).
 - **Type-literal members:** members of a written type literal are
   symbols, including nested union, intersection, array, tuple and
   type-argument positions, a named parameter's written type, and inside a
