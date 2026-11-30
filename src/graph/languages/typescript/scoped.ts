@@ -226,6 +226,33 @@ export function syntacticSurface(
   return parts.join("\n");
 }
 
+/** C-41 may read any use of an imported value, including a use in a body. */
+export function receiverSurface(path: string, text: string): string {
+  if (surfaceTesting.omit.has("receiver")) return "";
+  const source = ts.createSourceFile(
+    path,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(path),
+  );
+  // Keep the tree as well as the token spellings. A line break can change
+  // the parse without changing the flattened sequence of tokens.
+  const parts: (number | string)[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJSDoc(node)) {
+      parts.push(node.kind, node.getText(source));
+      return;
+    }
+    const children = node.getChildren(source);
+    parts.push(node.kind, children.length);
+    if (children.length === 0) parts.push(node.getText(source));
+    else for (const child of children) visit(child);
+  };
+  visit(source);
+  return JSON.stringify(parts);
+}
+
 /**
  * Every place where the TypeScript module, producing one file's result, reads
  * other files other than through the checker: a loop over a program's source
@@ -250,6 +277,22 @@ export const PROGRAM_READERS: Record<
     outside?: string;
   }
 > = {
+  "receiver-arms": {
+    where:
+      "extract.ts receiverReaders; receiver-arms.ts memberWrites and programImports",
+    reads: "receiver producers and the uses of values throughout the program",
+    feeds: "literal member call targets and the shared receiver walk cache",
+    surface: ["receiver"],
+    declines:
+      "another file in a loading program walks receivers and the edited file changes tokens or also walks receivers",
+  },
+  "assumed-workspace-entry": {
+    where: "index.ts assumedDependents, declaringFiles and differential",
+    reads:
+      "the reverse import and reference graph and declarations made visible only by an assumed workspace entry",
+    feeds: "the files checked without the assumed entry",
+    declines: "a loading program uses an assumed workspace entry",
+  },
   "object-producers": {
     where:
       "object-producers.ts knownWrites, returned, binding; extract.ts producerReaders",
@@ -392,6 +435,7 @@ export type SurfacePart =
   | "node-name"
   | "shallow"
   | "all"
+  | "receiver"
   | "inferred"
   | "implicit-return";
 
