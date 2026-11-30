@@ -1026,15 +1026,15 @@ and never yields a version pin.
   `invalid-code` with a named failed-file cause. If the walk cannot identify the
   declaration or exhausts its budget, it withholds every link in the
   program that could have a target, apart from those direct bindings.
-  The structural judgement of a receiver that depends on a failed file
-  is memoised per program and bounded
-  (C-47). It allows at most 100 nested judgements over all its recursive
-  paths, 200,000 steps per judgement and 8,000,000 per program. A stack
-  overflow inside it counts as the bound, and an overflow anywhere in the
-  failed-file checks is unknown, never an answer. A link whose judgement or
-  dependence a bound left unknown is `invalid-code`, with the failed files
-  as its cause and the reason `judge-budget-exhausted`. It is never treated
-  as clean. The program budget counts
+  The value and type dependence graphs share a separate budget of 200,000
+  steps per query and 8,000,000 per program (C-52). A stopped graph leaves
+  dependence unknown. The structural judgement can still decide a
+  receiver whose dependence is unknown. It is memoised and has its own
+  limits of 100 nested judgements, 200,000 steps per judgement and
+  8,000,000 per program (C-47). A stack overflow counts as a bound. When a
+  graph or judgement bound prevents an answer, the link is `invalid-code`
+  with failed-file causes and `judge-budget-exhausted` in the explanation.
+  The program's source budget counts
   every checkout file a program loads, imported files included; a file past
   it is left out of that program only (installed declarations have their
   own budget). Invalid extracted UTF-16 ranges use the same per-file
