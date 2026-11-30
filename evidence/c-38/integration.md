@@ -145,3 +145,11 @@ extraction, and both edited stores match cold.
 The pinned dev server passed the core build, format check, all seven
 dependence-graph tests, and 12 focused reader, analysis-path and re-index
 tests.
+
+## Checks after the dependence budget guard
+
+The pinned dev server ran the core build and repository format check on
+`f8ce783adc9076a935c2b65476f1c813dfb7a89f`. All 253 focused tests and
+3,790 unit tests passed with zero failures or skips. The focused run
+covered the reader audit, TypeScript re-index equality, literal-member
+resolution, the dependence budgets, index ownership and crash recovery.
