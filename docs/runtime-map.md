@@ -1722,8 +1722,43 @@ paths use `Owner.prototype.member`. [C-11](changes/C-11.md)
 
 Module 26 selects Deno import-map entries before module and package lookup.
 The captured Deno configurations in the owning directory must agree.
+Module 57 reads each Deno config's top-level `exclude` list relative to
+its directory. An entry has an optional leading `./`, segments separated
+by single `/`, and an optional trailing `/`. Each segment is `**` or a
+name of ASCII letters, digits and `._@+~-` with `*` and `?` wildcards.
+`*` and `?` match code points. A leading wildcard never matches a dot
+name, and `**` never enters a dot directory. The whole list is unused if:
+
+- it is not an array of strings;
+- it has a negated entry;
+- any entry falls outside that grammar, including `**` inside a segment
+  and `https://`, which make Deno 2.9.8 reject the configuration;
+- the config also has a top-level `include`.
+
+Some files are excluded by the owning
+directory's config and every named variant, and are owned by a `tsconfig`
+or `jsconfig`. Such a file keeps its written specifier only when every
+Deno config in its ancestor directories is readable, has no unmodelled
+scope or top-level discovery filter, and leaves the specifier unbound.
+Remote scopes are ignored. A binding in any of those configs is withheld
+as `deno-import-unverified`. An invalid workspace root exclusion can make
+Deno reject discovery even when the member's own list is valid. That
+case keeps Deno's ordinary answer. Each enclosing Deno config must
+exclude the file itself or list the governing directory as a verified
+workspace member with a default Deno config. A governing config below the
+checkout root also needs a captured default Deno config at the checkout
+root; without one, Deno started there discovers the file. Module 57 also
+clears the cached library files and the last node passed to the checker before each
+program is built. [C-69](changes/C-69.md)
 An extension supplied by a map resolves the file without changing the
 written import's extension diagnostics.
+Module 58 can resolve a Deno package self-import through the nearest
+captured package manifest. A string export at the winning exact or
+single-wildcard key names an exact captured TypeScript source file.
+Applicable Deno import-map bindings and config-owned TypeScript routes
+retain precedence. [C-82](changes/C-82.md)
+The fallback withholds when a captured Deno export uses the same package
+name or an applicable local link can provide a Deno package.
 A captured outside declaration package needs installation, type-package or
 dependency evidence. Literal CommonJS binding names use their written keys.
 Same-file writes to a module object suppress that member's export name.

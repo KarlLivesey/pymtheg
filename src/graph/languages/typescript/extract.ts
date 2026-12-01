@@ -83,7 +83,11 @@ export interface RenameContext {
     | { path?: string; reason?: "directory-import-not-allowed-in-esm" }
     | undefined;
   hasDenoImports: boolean;
-  selectSpecifier: (specifier: string, from: string) => string | undefined;
+  selectSpecifier: (
+    specifier: string,
+    from: string,
+    literal?: ts.StringLiteralLike,
+  ) => string | undefined;
   workspaceReason: (
     specifier: string,
     from: string,
@@ -2690,6 +2694,7 @@ export function extractFile(
         context.selectSpecifier(
           specifier.text,
           fromVirtual(specifier.getSourceFile().fileName) ?? path,
+          specifier,
         ),
       );
     return selectedSpecifiers.get(specifier);

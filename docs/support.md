@@ -913,8 +913,25 @@ and never yields a version pin.
 - **Library targets:** checker-proven JavaScript or web declarations, captured
   dependency declarations with package evidence, and names directly proved
   by literal outside imports and re-exports. Deno imports use the nearest
-  captured map and its applicable scope. A member of an untyped imported
-  value or a directly rewritten module member names the package only.
+  captured map and its applicable scope. A file that the nearest captured
+  Deno config, and every named variant of it, excludes through its top-level
+  `exclude` list, and that a `tsconfig` or `jsconfig` owns, keeps its
+  written specifier on that config's route. Every Deno config in its
+  ancestor directories must be readable and leave the specifier unbound.
+  Each enclosing config must also exclude the file or recognize its
+  governing directory as a workspace member with a default Deno config.
+  A governing config below the checkout root also needs a default Deno
+  config at the checkout root.
+  An unmodelled scope,
+  discovery filter or workspace selection keeps Deno's route.
+  [C-69](changes/C-69.md) A member of an untyped imported value or a
+  directly rewritten module member names the package only.
+  An unbound Deno self-import can select exact captured TypeScript
+  source through a string export in the nearest package manifest.
+  Conditional, blocked and uncaptured targets remain unverified.
+  A matching Deno package export or an unverified applicable Deno
+  package link leaves the npm self-reference open.
+  [C-82](changes/C-82.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
   An ambient type request can establish Vitest, Jest or Mocha globals. A
@@ -1015,7 +1032,9 @@ and never yields a version pin.
   package specifiers whose workspace membership is unreadable
   (`workspace-manifest-unreadable`);
   unavailable Deno import maps, unmapped Deno bare imports and remote URL
-  imports (`deno-import-unverified`);
+  imports (`deno-import-unverified`), including a mapped import in a
+  Deno-excluded, config-owned file, where the two configs can bind it
+  differently;
   workspace bindings with no usable entry or proven producer
   (`workspace-entry-unavailable` or `workspace-build-output-missing` when
   TypeScript probed a missing path under a configured output directory).

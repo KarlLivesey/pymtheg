@@ -1,0 +1,48 @@
+{
+  "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+  "node": "v24.21.0",
+  "heap": "default",
+  "mode": "installed",
+  "reference": {
+    "commit": "8650d1b3",
+    "buildDigest": "78eba0da329f97311afb9592aeae27b35db421b9d933147caf1ac2dfe1433e0a",
+    "links": 752240,
+    "level2BeforeD20": 549735,
+    "d20": 1259
+  },
+  "scratch": {
+    "changedFile": "dist/graph/languages/typescript/project.js",
+    "changedFileSha256": "166fbab37e42ecf9e57ff3a9f0e26431a3a6ef9fdbb1ac362403977e706ad49d",
+    "declaredWorkspaceLinks": 133,
+    "syntheticWorkspaceLinks": 0,
+    "coldStatus": "ok",
+    "warmStatus": "ok",
+    "coldSeconds": 824.04,
+    "warmSeconds": 2.47,
+    "warmUnchanged": 2395,
+    "failedFiles": 0,
+    "links": 752240,
+    "level2BeforeD20": 654446,
+    "d20": 1259
+  },
+  "targetAudit": {
+    "addedLinks": 0,
+    "gainedDefinite": 104713,
+    "lostDefinite": 2,
+    "changedDefinite": 0,
+    "losses": [
+      {
+        "file": "packages/effect/test/Effectable.test.ts",
+        "start": 2019,
+        "previousTarget": "typescript-lib:es#Object.prototype.toString",
+        "reason": "local"
+      },
+      {
+        "file": "packages/platform/deno/test/DenoWorkerRunner.test.ts",
+        "start": 1701,
+        "previousTarget": "packages/platform/deno/test/DenoWorkerRunner.test.ts#makeSharedWorker.[local].worker.[object].onconnect",
+        "reason": "object-producer-unverified"
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "base": "e9747455",
+  "phases": [
+    {
+      "phase": "cold",
+      "rows": 38546,
+      "priorDefiniteRowsPreserved": 35895,
+      "newLibraryTargets": 379,
+      "opaqueOutcomeOnly": 2,
+      "samples": [
+        {
+          "file": "crates/pcre2/src/matcher.rs",
+          "name": "regex.capture_names().iter",
+          "key": "slice::[T]::iter"
+        },
+        {
+          "file": "crates/printer/src/standard.rs",
+          "name": "b\"--xyz--\".to_vec",
+          "key": "slice::[T]::to_vec"
+        },
+        {
+          "file": "crates/globset/src/glob.rs",
+          "name": "self.branches.last_mut",
+          "key": "slice::[T]::last_mut"
+        },
+        {
+          "file": "crates/printer/src/util.rs",
+          "name": "buf.len",
+          "key": "slice::[T]::len"
+        }
+      ]
+    },
+    {
+      "phase": "warm",
+      "rows": 38546,
+      "priorDefiniteRowsPreserved": 35895,
+      "newLibraryTargets": 379,
+      "opaqueOutcomeOnly": 2,
+      "samples": [
+        {
+          "file": "crates/pcre2/src/matcher.rs",
+          "name": "regex.capture_names().iter",
+          "key": "slice::[T]::iter"
+        },
+        {
+          "file": "crates/printer/src/standard.rs",
+          "name": "b\"--xyz--\".to_vec",
+          "key": "slice::[T]::to_vec"
+        },
+        {
+          "file": "crates/globset/src/glob.rs",
+          "name": "self.branches.last_mut",
+          "key": "slice::[T]::last_mut"
+        },
+        {
+          "file": "crates/printer/src/util.rs",
+          "name": "buf.len",
+          "key": "slice::[T]::len"
+        }
+      ]
+    }
+  ],
+  "preExistingWarmTargetChanges": 16,
+  "candidateWarmTargetChanges": 16,
+  "newTargetWarmRowChanges": 0,
+  "baselineChurnNames": [
+    "None"
+  ],
+  "scope": "matching project identity, source input and raw compiler cache; no canonical ID remapping"
+}

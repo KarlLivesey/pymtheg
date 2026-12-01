@@ -261,7 +261,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `56+typescript-${ts.version}`;
+const MODULE_VERSION = `58+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -409,6 +409,13 @@ function openSession(
     // symbol to 34.5 million declarations and the index out of the default
     // heap (C-52, docs/changes/C-52.md).
     if (built++ > 0) replaceHost();
+    // C-69: the cached library files carry the last checker's facts on
+    // their symbols, so reusing them kept every earlier program alive while
+    // this one was built. On Effect's installed checkout the 3.9 GiB tests
+    // program outlived its project and the next program exhausted the
+    // default heap. Each program parses its own library files instead.
+    releaseLibraryFiles();
+    lastAsked = undefined;
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({
       rootNames: roots(),
@@ -2019,6 +2026,8 @@ export function typescriptModule(
             const source = specifier.getSourceFile();
             const from = fromVirtual(source.fileName);
             if (from === undefined) return undefined;
+            const selfExport = model.denoSelfExport(specifier, from);
+            if (selfExport !== undefined) return { path: selfExport };
             const selected = model.selectSpecifier(specifier.text, from);
             if (selected === undefined) return undefined;
             const { host, program } = session;

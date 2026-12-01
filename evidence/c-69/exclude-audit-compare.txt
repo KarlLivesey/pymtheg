@@ -1,0 +1,52 @@
+"pkg/ch**ter"          deno=rejected graph=- same
+"pkg/**ter"            deno=rejected graph=- same
+"pkg/ch**"             deno=rejected graph=- same
+"**ter"                deno=rejected graph=- same
+"pkg/a**/b"            deno=rejected graph=- same
+"pkg/***"              deno=rejected graph=- same
+"pkg/***/main.ts"      deno=rejected graph=- same
+"pkg/**"               deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"**"                   deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts same
+"**/main.ts"           deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"pkg/**/main.ts"       deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"pkg/**/**/main.ts"    deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"pkg/x/**"             deno=pkg/x/main.ts graph=pkg/x/main.ts same
+"**/x"                 deno=pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/x/main.ts,pkg/deep/x/main.ts same
+"pkg/*"                deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"*"                    deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts same
+"pkg/ch*ter"           deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"pkg/ch*/main.ts"      deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"pkg/ch?pter"          deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"?"                    deno=- graph=- same
+"pkg/?/main.ts"        deno=pkg/x/main.ts graph=pkg/x/main.ts same
+"pkg/[c]hapter"        deno=- graph=- same
+"pkg/{chapter,x}"      deno=- graph=- same
+"pkg/!x"               deno=- graph=- same
+"pkg\\x"               deno=- graph=- same
+"pkg/%78"              deno=- graph=- same
+"pkg/#x"               deno=- graph=- same
+"pkg/x"                deno=pkg/x/main.ts graph=pkg/x/main.ts same
+"./pkg/x"              deno=pkg/x/main.ts graph=pkg/x/main.ts same
+"pkg/x/"               deno=pkg/x/main.ts graph=pkg/x/main.ts same
+"pkg//x"               deno=pkg/x/main.ts graph=- conservative: graph keeps Deno's route
+"pkg/./x"              deno=pkg/x/main.ts graph=- conservative: graph keeps Deno's route
+"pkg/../pkg/x"         deno=pkg/x/main.ts graph=- conservative: graph keeps Deno's route
+"/pkg/x"               deno=- graph=- same
+""                     deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts graph=- conservative: graph keeps Deno's route
+"pkg/[abc"             deno=- graph=- same
+"pkg/{a,b"             deno=- graph=- same
+"pkg/a]"               deno=- graph=- same
+"pkg/}"                deno=- graph=- same
+"pkg/[**]"             deno=rejected graph=- same
+"pkg/{**}"             deno=rejected graph=- same
+"pkg/[a]**"            deno=rejected graph=- same
+"pkg/**/"              deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"**/"                  deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts same
+"./**"                 deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts,other.ts same
+"pkg/**/*"             deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts same
+"pkg/\\\\**"           deno=pkg/chapter/main.ts,pkg/ch/ter/main.ts,pkg/x/main.ts,pkg/deep/x/main.ts graph=- conservative: graph keeps Deno's route
+"!pkg/x/**"            deno=- graph=- same
+"!pkg/ch**ter"         deno=rejected graph=- same
+"pkg/ch**ter/"         deno=rejected graph=- same
+"./pkg/ch**ter"        deno=rejected graph=- same
+same 46, conservative 5, wrong 0
