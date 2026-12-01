@@ -445,3 +445,64 @@ test("absent to external and external to present updates match a cold index", as
     }
   });
 });
+
+test("the linked route applies to checkout modules, not to an npm package's own files", async () => {
+  const { denoImports } = await import(
+    "../dist/graph/languages/typescript/deno.js"
+  );
+  const contexts = [
+    {
+      path: "deno.json",
+      text: JSON.stringify(manual),
+      status: "clean",
+      hash: "",
+      diagnostics: [],
+    },
+    {
+      path: "packages/kit/package.json",
+      text: kit("kit")["package.json"],
+      status: "clean",
+      hash: "",
+      diagnostics: [],
+    },
+    {
+      path: "packages/app/package.json",
+      text: '{"name":"@trial/app"}',
+      status: "clean",
+      hash: "",
+      diagnostics: [],
+    },
+  ];
+  const manifests = new Map(
+    contexts
+      .filter((c) => c.path.endsWith("package.json"))
+      .map((c) => [
+        c.path.replace(/\/?package\.json$/, "") || ".",
+        JSON.parse(c.text),
+      ]),
+  );
+  const sources = new Set(["packages/kit/helper.ts", "packages/kit/index.ts"]);
+  const deno = denoImports(contexts, () => false, {
+    manifests,
+    hasSource: (path) => sources.has(path),
+    installedProvider: () => "packages/kit",
+  });
+  assert.equal(
+    deno.selfExport("@trial/kit/helper", "packages/app/src/main.ts"),
+    "packages/kit/helper.ts",
+  );
+  assert.equal(
+    deno.selfExport(
+      "@trial/kit/helper",
+      "node_modules/.pnpm/lib@1/node_modules/lib/index.d.ts",
+    ),
+    undefined,
+  );
+  assert.equal(
+    deno.selfExport(
+      "@trial/kit/helper",
+      "packages/app/node_modules/lib/index.d.ts",
+    ),
+    undefined,
+  );
+});

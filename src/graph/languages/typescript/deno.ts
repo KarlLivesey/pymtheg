@@ -150,7 +150,14 @@ function linkedExportPath(
   { manifests, hasSource, installedProvider }: SelfExports,
   denoNames: ReadonlySet<string>,
 ): string | undefined {
-  if (!installedProvider || isBuiltin(specifier)) return undefined;
+  // Deno applies its config to checkout modules, never to an npm package's
+  // own files; their imports keep their existing route (C-99 audit).
+  if (
+    !installedProvider ||
+    isBuiltin(specifier) ||
+    from.split("/").includes("node_modules")
+  )
+    return undefined;
   const parts = specifier.split("/");
   const name = specifier.startsWith("@")
     ? parts.slice(0, 2).join("/")

@@ -140,6 +140,7 @@ const counts = new Map();
 const add = (key, n = 1) => counts.set(key, (counts.get(key) ?? 0) + n);
 const targetFiles = new Map();
 const outside = [];
+const gains = new Map();
 let cohortBase = 0;
 const keys = [...base.links.keys()].sort();
 for (const key of keys) {
@@ -159,6 +160,13 @@ for (const key of keys) {
     const file = after.target.replace(/#.*/, "");
     targetFiles.set(file, (targetFiles.get(file) ?? 0) + 1);
   }
+  if (!inCohort && change === "gained") {
+    const top = before.file.split("/").slice(0, before.file.startsWith("packages/") ? 3 : 1).join("/");
+    const name = specifier ? strip(specifier).replace(/^((?:@[^/]+\/)?[^/]+).*$/, "$1") : "(not deno-unverified before)";
+    const declared = after.target.replace(/#.*/, "").split("/").slice(0, after.target.startsWith("packages/") ? 3 : 1).join("/");
+    const key = `${top} | ${name} | ${before.data.reason ?? ""} | ${declared}`;
+    gains.set(key, (gains.get(key) ?? 0) + 1);
+  }
   if (!inCohort && outside.length < 60)
     outside.push({ file: before.file, start: before.range?.start, kind: before.kind, specifier: specifier ?? null,
       before: `${before.outcome}:${before.data.reason ?? ""} ${before.target ?? ""}`.trim(),
@@ -171,6 +179,7 @@ const result = {
   cohortPattern, cohortLinksInBase: cohortBase,
   changes: Object.fromEntries([...counts].sort()),
   cohortGainedTargetFiles: Object.fromEntries([...targetFiles].sort((a, b) => b[1] - a[1]).slice(0, 25)),
+  outsideCohortGains: Object.fromEntries([...gains].sort((a, b) => b[1] - a[1])),
   outsideCohortSample: outside,
 };
 if (out) writeFileSync(out, JSON.stringify(result, null, 1) + "\n");
