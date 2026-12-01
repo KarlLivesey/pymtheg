@@ -1609,8 +1609,10 @@ preview. The second review found the same overstatement in a test
 comment and asked for a committed command to reproduce the Corepack
 receipt. Draft `3d4f20ab` fixes the comment and extends `--spellings`
 to generate both Corepack rows with arguments and exits. The command
-reproduced all ten controls, and all 12 focused tests passed. Both
-fresh reviews are underway at the new head. The earlier preview
+reproduced all ten controls, and all 12 focused tests passed. The
+first fresh review passed at `3d4f20ab`, regenerated both Corepack
+rows from the README command, and passed 59 sweep and 86 focused tests
+on the merged tree. The second review is pending. The earlier preview
 `517e63bd` on main `1300302d` passed all 3,995 pinned tests. The full
 suite is running on `188d5f42` with `3e44ea34`; the newer draft changes
 an opt-in evidence harness and one test comment.
