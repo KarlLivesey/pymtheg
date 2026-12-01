@@ -4246,12 +4246,12 @@ files that another checkout has installed. With a shared pnpm store, a
 second installation hard-linked the same store files, changed their
 `ctime` and link count in the first checkout, and could leave that
 checkout's warm index with stale declaration contexts. pnpm before 12 now
-copies packages from the shared store. pnpm 12 rejects the copy flag, and
-native 12.0.0 still hard-links with the setting given through its
-environment or a project `.npmrc`, so every pnpm 12 installation directory
-gets its own store, for the native CLI and Corepack alike. Lockfile,
-script, hook, workspace and completeness rules are unchanged.
+copies packages from the shared store. Native pnpm 12.0.0 rejects the
+copy flag and hard-links when the copy setting comes from its environment
+or a project `.npmrc`. Corepack pnpm 12.25.1 accepts the flag and copies
+packages. The sweep uses a separate store per installation directory on
+both pnpm 12 routes so they follow the same policy.
 
-**Trade:** copies and separate stores use more disk and install time than
-shared hard links; the measurements are observations in the evidence.
+Copies and separate stores use more disk and install time than
+shared hard links. The evidence records the measured costs.
 [C-113](../evidence/c-113/README.md)

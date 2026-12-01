@@ -1,0 +1,90 @@
+{
+  "node": "v24.21.0",
+  "pnpm": "12.25.1",
+  "installerSha256": "9c8af7b72ce0470a831fcdeb461d63e9af973ee5a8eda2426b33272c3c02431d",
+  "routes": [
+    {
+      "name": "pnpm-12.25.1-corepack-shared-default",
+      "observedVersions": [
+        "12.25.1",
+        "12.25.1"
+      ],
+      "sameStore": true,
+      "isolated": false,
+      "missingPackages": [
+        0,
+        0
+      ],
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [
+        "index.d.ts",
+        "index.js",
+        "package.json"
+      ],
+      "metadataFieldsChanged": [
+        "ctimeNs",
+        "nlink"
+      ]
+    },
+    {
+      "name": "pnpm-12.25.1-corepack-shared-copy",
+      "observedVersions": [
+        "12.25.1",
+        "12.25.1"
+      ],
+      "sameStore": true,
+      "isolated": true,
+      "missingPackages": [
+        0,
+        0
+      ],
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "metadataFieldsChanged": []
+    }
+  ]
+}

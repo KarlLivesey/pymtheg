@@ -42,8 +42,8 @@ checkouts share no inode, both installs report zero missing packages, and
 both observed versions match the expected version.
 
 Both receipts ran on the dev server with Node v24.21.0. The base receipt uses
-main's `install.mjs` (SHA-256 `918bfa5d…`). The branch receipt uses this
-branch's file (`5cb6a885…`).
+main's `install.mjs` (SHA-256 `918bfa5d…`). The branch receipt uses the file
+at `a00b9c09` (`5cb6a885…`), before the review corrected its comment.
 
 | Route | Base: shared inode, first link count, `ctime` | Base isolated | Branch: store, first link count | Branch isolated |
 | --- | --- | --- | --- | --- |
@@ -66,6 +66,15 @@ each copy spelling:
   link count 2 → 3, `ctime` changed.
 - `package-import-method=copy` in a project `.npmrc`: shared inode, link
   count 2 → 3, `ctime` changed.
+
+The shared-store control for Corepack pnpm 12.25.1 accepted
+`--package-import-method=copy` and copied the packages. Both installs
+exited 0. They used distinct inodes and preserved the first checkout's
+`ctime` and link count of 1. With the default import method, they
+shared the inode, the link count increased from 2 to 3, and `ctime`
+changed. Package bytes matched in both cases. The sweep uses separate
+stores on both pnpm 12 routes.
+[Corepack shared-store control](corepack-copy-control.json)
 
 ## Installer tests
 
