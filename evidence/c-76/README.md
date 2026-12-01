@@ -124,6 +124,25 @@ default heap. The TypeScript worker exhausted its heap at 0 of 19,195
 files, exited 3 and produced no graph. It took 566.75 s with peak RSS
 4,468,584 KiB. Omitting eager queries alone did not complete this pin.
 
+## Diagnostic with Babel's declared compiler
+
+The C-82 installed run prepared the same exact Babel pin with Yarn's
+catalog-selected TypeScript 6.0.2. The normal Pymtheg runtime with
+TypeScript 5.9.3 exhausted the default heap during cold TypeScript
+analysis at 0 of 19,195 files. In a separate scratch copy, the same
+compiled Pymtheg entry point loaded the copied Babel checkout's
+TypeScript 6.0.2 runtime. The node version remained 24.21.0, the copied
+checkout matched the exact tracked pin, and the graph used a new store.
+No package build scripts ran.
+
+The original attempt and the alternate runtime both exited 3 at 0 of
+19,195 with the same heap exhaustion message. The diagnostic took
+610.33 s and peaked at 4,466,404 KiB. It supplied no scored graph.
+The alternate runtime's `lib/typescript.js` hash was
+`e53f216790b1014215066de6781ec454f08e8ab51cd9988c85cc88f5b4f80d9f`.
+This rules out a runtime version substitution as a standalone fix on
+this installation.
+
 ## Reproduction and evidence
 
 Build the exact base with `npm run build:core` in a named dev-server mirror.
