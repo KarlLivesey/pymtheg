@@ -191,3 +191,13 @@ completed. All project scripts stayed disabled and the CLI ran without
 network access. The extraction marker identifies the current source
 file; the checker may be reading declarations from other files in the
 same program. The run has no coverage score.
+
+A second replay traced checker-method entry during extraction and
+again returned exit 3. The final call was number 16,555,
+`getContextualType` for the unannotated `function (member)` in
+`packages/babel-helper-create-class-features-plugin/src/fields.ts`
+at line 430, UTF-16 positions 13404–16435. It began at about 1,519 MiB
+of heap. The previous contextual query in the same file returned.
+The call comes from the program-wide taint walk's callback dependency
+rule. Skipping eager warm-up exposed a separate demand for checker
+inference during extraction. [Callback dependency rule](../../src/graph/languages/typescript/taint.ts)
