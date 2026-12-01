@@ -242,3 +242,31 @@ withdrawals and zero retargets in each mode. Both warm indexes left
 all 2,395 files unchanged, and both cold and warm completed without
 failed files. Fresh's source-only sites, outcomes, reasons and targets
 matched the reference. Fresh installation was unavailable.
+
+## Deno package precedence
+
+A runtime probe found that Deno 2.9.8 selects a matching Deno
+package export ahead of the package.json self-export. This holds for
+the default and alternate root configs, declared workspace members,
+and local links to packages outside the capture. The graph withholds
+the npm path for these cases. A plain name without exports and an
+unrelated package name preserve the npm route. The seven cases are
+reproducible with [package-provider-controls.sh](package-provider-controls.sh).
+
+The graph regression covers the same-name alternatives and local
+links, an unreadable declared member, import-map precedence, and
+warm reindexing after adding and removing the competing config. The
+previous integrated build fails its first colliding-export assertion.
+
+The final product build at `6a94258f` passed core build, formatting, all
+556 focused tests and those seven Deno controls. It reproduced every
+stored link site, outcome, reason and target on the three completed
+Effect and Fresh graphs above. Both Effect modes finished with zero
+failed files and all 2,395 files unchanged on warm. Fresh's installed
+attempt recorded `missing-manifest`.
+[Final replay receipt](package-provider-replay.json)
+
+On the earlier integrated build an ordinary warm search also refreshed
+an on-disk module-57 fixture to module 58 and changed its bare
+self-import call from unresolved to its captured helper. A repeated
+search kept the module-58 result.
