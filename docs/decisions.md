@@ -4213,3 +4213,14 @@ newly resolved packages are checked against real types. Its peak RSS was
 16 GB heap without the lifetime change. **Known margin:** Effect's tests
 program still peaks at 3,979 MiB live against the worker's 4,288 MiB
 limit. See [C-69](changes/C-69.md).
+
+### C-82 Deno package self-imports
+
+For a Deno-governed import, a readable nearest package manifest can
+prove its own name's module through the selected string export. The
+export must name an exact captured TypeScript source. Applicable
+import-map entries and C-69's TypeScript ownership rule retain
+precedence. An unmodelled scope, invalid discovery filter, conditional
+export, blocked export or missing file leaves the answer open. Other
+workspace packages require their own evidence of the runtime's package
+link. [C-82](changes/C-82.md)

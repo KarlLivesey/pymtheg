@@ -116,6 +116,151 @@ const helper = "export function helper() { return 1; }\n";
 const user = (specifier) =>
   `import { helper } from '${specifier}';\nhelper();\n`;
 
+test("Deno self-imports select only captured string exports", async () => {
+  const packageJson = JSON.stringify({
+    name: "@trial/app",
+    exports: {
+      ".": "./src/root.ts",
+      "./*": "./src/*.ts",
+      "./sub": "./src/exact.ts",
+      "./private/*": null,
+      "./*/index": null,
+      "./conditional": { deno: "./src/exact.ts", default: "./src/sub.ts" },
+      "./escape": "./../escape.ts",
+      "./missing": "./src/missing.ts",
+    },
+  });
+  const paths = {
+    root: "@trial/app",
+    exact: "@trial/app/sub",
+    wildcard: "@trial/app/other",
+    blocked: "@trial/app/private/value",
+    indexBlocked: "@trial/app/other/index",
+    conditional: "@trial/app/conditional",
+    escape: "@trial/app/escape",
+    missing: "@trial/app/missing",
+    otherPackage: "@trial/app-extra/sub",
+  };
+  const imports = Object.entries(paths)
+    .map(
+      ([name, specifier]) =>
+        "import { helper as " +
+        name +
+        " } from '" +
+        specifier +
+        "'; " +
+        name +
+        "();",
+    )
+    .join("\n");
+  await workspace(
+    {
+      "deno.json": "{}",
+      "escape.ts": helper,
+      "app/package.json": packageJson,
+      "app/tsconfig.json": JSON.stringify({
+        compilerOptions: { moduleSuffixes: [".native", ""] },
+      }),
+      "app/deep/main.ts": imports,
+      "app/deep/subpackage/package.json": '{"name":"different"}',
+      "app/deep/subpackage/main.ts": user("@trial/app/sub"),
+      "app/src/root.ts": helper,
+      "app/src/exact.ts": helper,
+      "app/src/exact.native.ts": helper,
+      "app/src/sub.ts": helper,
+      "app/src/other.ts": helper,
+      "app/src/private/value.ts": helper,
+      "app/src/other/index.ts": helper,
+      "app/src/escape.ts": helper,
+      "app/src/missing.tsx": helper,
+    },
+    async (graph) => {
+      clean(graph.report);
+      const from = "app/deep/main.ts";
+      for (const [name, target] of [
+        ["root", "root"],
+        ["exact", "exact"],
+        ["wildcard", "other"],
+      ])
+        assert.equal(
+          graph.answer(from, name),
+          "app/src/" + target + ".ts#helper",
+        );
+      for (const name of [
+        "blocked",
+        "indexBlocked",
+        "conditional",
+        "escape",
+        "missing",
+        "otherPackage",
+      ])
+        assert.equal(
+          graph.answer(from, name),
+          "unresolved:deno-import-unverified",
+          name,
+        );
+      assert.equal(
+        graph.answer("app/deep/subpackage/main.ts", "helper"),
+        "unresolved:deno-import-unverified",
+      );
+    },
+  );
+});
+
+test("Deno self-imports preserve map precedence and refresh when an export changes", async () => {
+  const manifest = (target) =>
+    JSON.stringify({
+      name: "app",
+      exports: { "./helper": target, "./blocked": "./one.ts" },
+    });
+  const tree = {
+    "deno.json": JSON.stringify({
+      scopes: { "./pkg/scoped/": { "app/helper": "./override.ts" } },
+      imports: { "app/blocked": null },
+      exclude: ["pkg/node"],
+    }),
+    "override.ts": helper,
+    "pkg/package.json": manifest("./one.ts"),
+    "pkg/one.ts": helper,
+    "pkg/two.ts": helper,
+    "pkg/main.ts": user("app/helper"),
+    "pkg/node/tsconfig.json": aliasConfig("app/helper", "./helper.ts"),
+    "pkg/node/helper.ts": helper,
+    "pkg/node/main.ts": user("app/helper"),
+    "pkg/blocked.ts": user("app/blocked"),
+    "pkg/scoped/main.ts": user("app/helper"),
+  };
+  const from = "pkg/main.ts";
+  await workspace(tree, async (graph, index) => {
+    clean(graph.report);
+    assert.equal(graph.answer(from, "helper"), "pkg/one.ts#helper");
+    assert.equal(
+      graph.answer("pkg/node/main.ts", "helper"),
+      "pkg/node/helper.ts#helper",
+    );
+    assert.equal(
+      graph.answer("pkg/scoped/main.ts", "helper"),
+      "override.ts#helper",
+    );
+    assert.equal(
+      graph.answer("pkg/blocked.ts", "helper"),
+      "unresolved:deno-import-unverified",
+    );
+    for (const [target, answer] of [
+      ["./two.ts", "pkg/two.ts#helper"],
+      [null, "unresolved:deno-import-unverified"],
+    ]) {
+      const config = manifest(target);
+      await graph.write("pkg/package.json", config);
+      clean(await graph.reindex());
+      assert.equal(graph.answer(from, "helper"), answer);
+      const cold = await index({ ...tree, "pkg/package.json": config });
+      clean(cold.report);
+      assert.deepEqual(graph.outcomes(), cold.outcomes());
+    }
+  });
+});
+
 test("a Deno-excluded file owned by a TypeScript config takes that config's route", async () => {
   const denoConfig = (exclude) =>
     JSON.stringify({ workspace: ["./packages/*"], exclude });

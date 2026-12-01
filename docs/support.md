@@ -921,6 +921,10 @@ and never yields a version pin.
   An unmodelled scope or top-level discovery filter keeps Deno's route.
   [C-69](changes/C-69.md) A member of an untyped imported value or a
   directly rewritten module member names the package only.
+  An unbound Deno self-import can select exact captured TypeScript
+  source through a string export in the nearest package manifest.
+  Conditional, blocked and uncaptured targets remain unverified.
+  [C-82](changes/C-82.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
   An ambient type request can establish Vitest, Jest or Mocha globals. A

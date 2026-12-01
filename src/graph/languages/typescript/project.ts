@@ -7,7 +7,12 @@ import ts from "typescript";
 import { compare, matchesPattern } from "../../index.js";
 import type { ContextFile, Diagnostic, GraphFile } from "../../types.js";
 import type { DependencyInputs } from "../../dependency-inputs.js";
-import { denoConfigPatterns, denoImports, importMapNames } from "./deno.js";
+import {
+  denoConfigPatterns,
+  denoImports,
+  denoImportSyntax,
+  importMapNames,
+} from "./deno.js";
 import {
   workspaceLinks,
   type Manifest,
@@ -172,7 +177,15 @@ export interface ProjectModel {
   ) => string | undefined;
   workspaceBoundaryKnown: (from: string) => boolean;
   hasDenoImports: boolean;
-  selectSpecifier: (specifier: string, from: string) => string | undefined;
+  selectSpecifier: (
+    specifier: string,
+    from: string,
+    literal?: ts.StringLiteralLike,
+  ) => string | undefined;
+  denoSelfExport: (
+    literal: ts.StringLiteralLike,
+    from: string,
+  ) => string | undefined;
 }
 
 /**
@@ -632,7 +645,15 @@ export function projectModel(
   // Files a TypeScript or JavaScript config owns; set once ownership is known.
   // Deno selection runs only when programs are built, after that point.
   let configOwned: (path: string) => boolean = () => false;
-  const deno = denoImports(contexts, (path) => configOwned(path));
+  const denoManifests = new Map<string, Record<string, unknown> | undefined>();
+  const deno = denoImports(contexts, (path) => configOwned(path), {
+    manifests: denoManifests,
+    hasSource: (path) => owner.has(path),
+  });
+  const denoSelfExport = (literal: ts.StringLiteralLike, from: string) =>
+    deno.active && denoImportSyntax(literal)
+      ? deno.selfExport(literal.text, from)
+      : undefined;
   for (const file of contexts) fs.add(file.path, file.text);
   const manifests: Manifest[] = [];
   /** Package directory -> why its manifest is unreadable. */
@@ -642,6 +663,7 @@ export function projectModel(
     if (posix.basename(file.path) === "package.json") {
       const directory = posix.dirname(file.path);
       packageDirectories.push(directory);
+      if (deno.active) denoManifests.set(directory, undefined);
       let json: unknown;
       try {
         // A leading byte-order mark is not part of the JSON text (npm and
@@ -661,10 +683,13 @@ export function projectModel(
         );
         continue;
       }
-      manifests.push({
+      const manifest = {
         path: file.path,
         json: json as Record<string, unknown>,
-      });
+      };
+      manifests.push(manifest);
+      if (deno.active && file.status === "clean")
+        denoManifests.set(directory, manifest.json);
     }
   // JS files reach the compiler with locally bound require/module/exports
   // renamed (same length), so it never misreads them as CommonJS. Fresh names
@@ -1530,11 +1555,22 @@ export function projectModel(
         source,
       ) =>
         literals.map((literal) => {
-          const selected = deno.select(
-            literal.text,
-            fromVirtual(containingFile) ?? ".",
-          );
-          if (selected === undefined) return { resolvedModule: undefined };
+          const from = fromVirtual(containingFile);
+          const selected = deno.select(literal.text, from ?? ".");
+          if (selected === undefined) {
+            const target =
+              from === undefined ? undefined : denoSelfExport(literal, from);
+            return {
+              resolvedModule:
+                target === undefined
+                  ? undefined
+                  : {
+                      resolvedFileName: toVirtual(target),
+                      isExternalLibraryImport: false,
+                      extension: posix.extname(target),
+                    },
+            };
+          }
           const importingOptions = redirected?.commandLine.options ?? options;
           const mode = ts.getModeForUsageLocation(
             source,
@@ -1569,7 +1605,6 @@ export function projectModel(
             (fileExists(resolved.resolvedFileName) || !group.references?.length)
           )
             return result;
-          const from = fromVirtual(containingFile);
           if (from === undefined) return result;
           const route = fs.workspaceRoute(selected, from, physicalWorkspace);
           if (!route) return result;
@@ -1765,7 +1800,15 @@ export function projectModel(
     workspaceCatalogs: workspace.catalogs,
     hasWorkspacePackages: fs.links.size > 0,
     hasDenoImports: deno.active,
-    selectSpecifier: deno.select,
+    selectSpecifier(specifier, from, literal) {
+      const selected = deno.select(specifier, from);
+      if (selected !== undefined || !literal) return selected;
+      const target = denoSelfExport(literal, from);
+      if (target === undefined) return undefined;
+      const path = posix.relative(posix.dirname(from), target);
+      return relativeSpecifier(path) ? path : "./" + path;
+    },
+    denoSelfExport,
     owner,
     ties,
     failures,

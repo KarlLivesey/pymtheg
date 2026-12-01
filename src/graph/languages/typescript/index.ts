@@ -261,7 +261,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `57+typescript-${ts.version}`;
+const MODULE_VERSION = `58+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -2026,6 +2026,8 @@ export function typescriptModule(
             const source = specifier.getSourceFile();
             const from = fromVirtual(source.fileName);
             if (from === undefined) return undefined;
+            const selfExport = model.denoSelfExport(specifier, from);
+            if (selfExport !== undefined) return { path: selfExport };
             const selected = model.selectSpecifier(specifier.text, from);
             if (selected === undefined) return undefined;
             const { host, program } = session;

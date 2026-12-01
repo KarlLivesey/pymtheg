@@ -1,0 +1,161 @@
+# C-82 Deno workspace package fallback (diagnosis)
+
+No production change. On the installed Effect pin
+`4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4`, C-69 leaves 133,792
+`deno-import-unverified` links under `packages/effect/`. These are files
+the root `deno.json` does not exclude, so Deno's route applies. That
+config has no import map, and a bare specifier that no map binds is
+withheld. This note measures which of those sites Deno 2.9.8 actually
+resolves, and how. The aim is a conservative fallback rule.
+
+The graph is the C-69 default-heap installed replay. Its links are
+identical to those of the C-69 review heads. Deno 2.9.8 was downloaded
+from the GitHub release on the pinned dev server and checked against the
+release's SHA-256
+(`e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609`).
+It ran on a copy of the installed checkout. The installer had run with
+lifecycle scripts disabled. The original checkout was not modified.
+
+## Method
+
+- [attribute.mjs](attribute.mjs) reads only the stored graph. It assigns
+  every `deno-import-unverified` link to the written specifier it depends
+  on. Import links use the specifier they record. Other links use the
+  binding at the start of their expression, followed back through local
+  initialisers. A link with no such binding goes to the file's one
+  unverified specifier. All 133,792 links are assigned to a file and
+  specifier pair, with none double-counted.
+  [Per-pair counts](attribution-effect.json)
+- [run-oracle.sh](run-oracle.sh) writes a probe that imports all 1,405
+  source files under `packages/effect`. It runs `deno info --json` twice:
+  once with network, and once inside a network namespace without it.
+- [oracle.mjs](oracle.mjs) compares, for each of the 3,108 bare import
+  sites:
+  - Deno's runtime and type answers;
+  - the compiler's answer under the project config that includes the
+    file, on the installed checkout;
+  - a candidate rule that reads only captured manifests.
+
+  [Site table](effect-oracle.json)
+- [controls.sh](controls.sh) builds 23 small workspaces. Each one varies
+  a single setting. Each is indexed by Pymtheg (source only) and resolved
+  by the pinned Deno binary without network.
+  [Output](controls.txt)
+
+Deno's answers with and without network were identical at every site.
+None of these resolutions needs network.
+
+## Effect cohorts
+
+| Cohort | Links | Import sites | Deno 2.9.8 | Compiler | Candidate rule |
+| --- | ---: | ---: | --- | --- | --- |
+| `effect` and `effect/<subpath>` self-imports in config-owned files | 86,649 | 2,141 | the package's string export under `src` | same file | same file |
+| `@effect/vitest` and `@effect/vitest/utils` | 37,218 | 528 | `packages/vitest/src` through the root `node_modules` link | same file | same file |
+| `effect` self-imports in `typeperf` and `runtimeperf` files with no TypeScript project | 5,155 | 131 | same as the first row | no project | same as Deno |
+| `vitest` | 3,627 | 44 | the package's `.js` | its `.d.ts` beside it | outside the rule |
+| `effect/<subpath>` blocked by `"./internal/*": null` or not exported | 458 | 64 | `ERR_PACKAGE_PATH_NOT_EXPORTED` | `src` through `tsconfig.tests.json` `paths` | withholds |
+| Type-only imports of blocked `internal` subpaths | 11 | 3 | type graph reaches `src`; no runtime import | `src` | withholds |
+| `@effect/platform-node` and `@effect/opentelemetry` | 11 | 5 | "not a dependency" | `src` through `paths` | withholds |
+| Other npm packages, mostly `runtimeperf` files with no project | 663 | 192 | the package's `.js`, or its `.d.ts` | mixed | outside the rule |
+
+The first two rows are 92% of the group. In every site of the first three
+rows, Deno, the compiler and the candidate rule select the same file,
+except that the compiler has no project for the third row. No site where
+the candidate rule gives an answer has Deno refusing it.
+
+The `paths` mapping in `tsconfig.tests.json` shows why a fallback cannot
+trust the compiler's route alone. It maps `effect/*` and every `@effect/*`
+package to `src`. That reaches subpaths that `exports` blocks and packages
+that are not linked, which Deno refuses at runtime.
+
+## What decides Deno's answer
+
+The controls ([controls.txt](controls.txt)) separate the causes. They all
+use `nodeModulesDir: "manual"` unless stated otherwise.
+
+- **Self-reference.** A file inside package `app` importing `app/helper`
+  resolves through `app`'s own `exports`. This holds with or without
+  `node_modules` links, a workspace entry, a declared dependency or any
+  `nodeModulesDir` setting. Without an `exports` map, Deno refuses
+  ("not a dependency"). A conditional export takes Deno's own branch.
+- **Another workspace package** resolves only through a `node_modules`
+  link visible from the referrer:
+  - The package must be linked; whether it is declared or listed as a
+    workspace member does not matter. Without the link, Deno answers "not
+    a dependency" or "Deno expects the node_modules/ directory to be up
+    to date". With the link, it resolves even when the root config
+    excludes the package or omits it from the workspace.
+  - With `nodeModulesDir` set to `none` or `auto`, Deno resolves a
+    workspace member without a link.
+
+  On Effect, `@effect/vitest` is a root `workspace:^` dev dependency and is
+  linked. `@effect/platform-node` and `@effect/opentelemetry` are not linked.
+- **Precedence.** An import-map entry or an applicable scope wins over
+  package resolution (`import-map`, `scoped`).
+- **Export rules.** A `null` target blocks the subpath; a missing target
+  file fails; a conditional export with a `deno` branch selects that
+  branch, while the compiler takes `types` or `default`.
+- **Unavailable providers.** A declared npm package missing from
+  `node_modules` fails offline.
+
+## Ranked recovery
+
+1. **Package self-imports.** Up to 91,804 links (86,649 + 5,155). The
+   rule reads only captured inputs. Apply it to an import that a Deno
+   config governs, under all of these conditions:
+   - every Deno config in its ancestor directories is readable, models
+     every scope, and binds the specifier through no entry;
+   - the specifier's package name equals the `name` of the nearest
+     captured `package.json`;
+   - that manifest's `exports` is an object;
+   - the subpath matches an exact key or a single-`*` pattern;
+   - the value is a string, not `null` and not conditional;
+   - the target file is captured.
+
+   The import then selects that file, as a mapped import does today. Deno
+   and the rule agree on all 2,272 such sites here. The compiler agrees on
+   the 2,141 sites a TypeScript project owns; the other 131 have no
+   project.
+2. **Linked workspace packages.** Up to 37,218 links (`@effect/vitest`).
+   Deno's answer depends on the installed `node_modules` link under
+   `manual`, which a source-only snapshot does not capture. A rule here
+   needs either:
+   - the installed checkout's link, resolved to a captured workspace
+     package; or
+   - `nodeModulesDir: "none"` or `"auto"`, where Deno resolves workspace
+     members itself.
+
+   It must still apply the same export checks.
+3. **npm packages** (`vitest`, `fast-check` and others, 4,290 links).
+   These go through installed declarations. Each needs a check that the
+   runtime `.js` and the `.d.ts` beside it are the same module. This is
+   separate library work.
+
+These must stay unverified:
+
+- the blocked or unexported subpaths (458 links);
+- the type-only `internal` imports (11), which are conservative;
+- the unlinked packages (11).
+
+## Boundary for an implementation
+
+A first change can stay inside the Deno selection (`deno.ts`) and leave
+ownership unchanged. Its scope:
+
+- Self-reference only, under the rule in step 1.
+- No `node_modules` reads.
+- No conditions.
+- No change for files that C-69 routes to their TypeScript config.
+
+Its tests should mirror the controls:
+
+- self-reference with and without `exports`;
+- a nested file;
+- a conditional self export;
+- a blocked subpath;
+- a missing target;
+- import-map and scope precedence;
+- a nested package with its own `name`.
+
+Measure Effect and Fresh before and after, and audit every changed
+definite target.
