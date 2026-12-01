@@ -59,6 +59,11 @@ comparisons and bounded Arrow runs. An ordinary cold and warm command
 replay is running separately on the fixed Arrow pin.
 [Memo receipts](memo.json)
 
+The exact ripgrep pin completed source-only on main and on the combined
+scratch build. With the same project identity and independent stores, all
+rows matched across files, symbols, contexts, links, checkout candidates,
+library targets and parse-failure tables. This includes all 39,819 links.
+
 All bounded replays stopped at their recorded operation limits.
 A preliminary capture setup failed before indexing
 because the diagnostic mirror lacked the test helper's dependencies. The
@@ -96,3 +101,6 @@ then run `node evidence/c-91/memo.mjs "$PROBE/dist/graph/languages/rust/lookup-m
 with `MODE` equal to `8`, `16` or `recent`. Use a fresh probe for each
 mode. The fixture comparison runs `evidence/c-90/fixtures.mjs` with
 `C90_RANGE=two-passes` and a separate empty fixture directory per build.
+The ripgrep control runs `evidence/c-89/compare.mjs` with compiled main,
+the probe build and an untouched exact checkout. Set `C90_MODE=negative`
+and `C90_RANGE=two-passes` for that comparison.

@@ -99,5 +99,18 @@
     "fullComparisonsPerMode": 88,
     "identicalCountsAndDigests": true,
     "digest": "517f6a8ddbe215cc966be61e48968d57be02a11e320b0c6609c1763c952be119"
+  },
+  "ripgrep": {
+    "pin": "178cc027e283fd965cb72d0a7395b219eada170c",
+    "complete": true,
+    "compared": {
+      "graph_files": 102,
+      "graph_symbols": 4392,
+      "graph_contexts": 14,
+      "graph_links": 39819,
+      "graph_candidates": 24,
+      "graph_library_targets": 8159,
+      "graph_parse_failures": 0
+    }
   }
 }
