@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { cargoPathLocations, checkoutLocation, npmPathLocation, yarnArchivePackages } from "./coverage-locations.mjs";
 import { goMapKeyReader, typescriptShapes } from "./coverage-source.mjs";
-import { exportRefresh } from "./coverage-refresh-export.mjs";
+import { exportRefresh, selectAttempt } from "./coverage-refresh-export.mjs";
 import { classify, columns, countLines, externalIdentity, failedFamily, goImports, modules, packageName, storedTotalsAgree,
   reviewBucket, reviewQuotas, rustImports, rustPreludeMacros, rustPreludeTypes, sampleKey, sampleSize, sampleStratum, sourceScope, tsBindings, workspaceEntryMissing, workspaceNames } from "./coverage-rules.mjs";
 
@@ -183,20 +183,6 @@ function projectEvidence(db, readers, files, paths, symlinks, checkout) {
       (kind === "macros" ? !opaqueMacroImports && (!noStd || !/^(?:e?print(?:ln)?|dbg|vec|format)$/.test(name))
         : !noStd || !/^(?:Vec|String|Box|ToOwned|ToString)$/.test(name)),
   };
-}
-
-function selectAttempt(scratch, repo) {
-  if (repo.attempt) {
-    const path = resolve(scratch, repo.attempt);
-    if (!path.startsWith(`${resolve(scratch, "work")}/`)) throw Error(`Invalid attempt path for ${repo.id}`);
-    return path;
-  }
-  const directory = join(scratch, "work", repo.id, repo.commit);
-  const candidates = [directory, ...readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory()).map((entry) => join(directory, entry.name))]
-    .filter((path) => existsSync(join(path, "warm.out")) && existsSync(join(path, "query-status.out")));
-  if (candidates.length !== 1) throw Error(`Expected one completed checkout for ${repo.id}. Use a results file with attempt paths.`);
-  return candidates[0];
 }
 
 function remember(samples, stratum, key, makeSample, limit) {
