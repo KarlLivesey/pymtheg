@@ -159,3 +159,26 @@ Its tests should mirror the controls:
 
 Measure Effect and Fresh before and after, and audit every changed
 definite target.
+
+## Implementation preview on the pinned server
+
+The selector passed all 3,108 oracle sites. It selects the oracle's
+captured file at 1,837 Effect self-import sites, preserves the
+TypeScript route at another 435 and withholds 836 sites. The two graph
+regressions fail on the C-69 reference and pass on this build. All 550
+TypeScript, memory and reindex tests passed.
+
+Source-only Effect finished cold and warm at the default heap and
+preserved the 752,240-link population. Its Level 2 count before D20
+rose from 540,587 to 645,188, with D20 unchanged at 1,275. The
+link comparison counted 104,603 new definite targets, two withdrawn
+targets and zero retargets. One withdrawn edge had named
+Object.prototype.toString even though the class derives from a class
+that overrides toString. The other had named the local onconnect
+property, whose initial value is null and whose callback is supplied
+later. Fresh's 19,448 link outcomes and targets matched the reference.
+
+The installed Effect dependencies verified, but the cold TypeScript
+worker exhausted the default heap and warm did not start. The
+installed attempt supplies no numerator. Fresh installation remained
+unavailable. [Exact receipt](preview-results.json)
