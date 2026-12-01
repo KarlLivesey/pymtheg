@@ -979,6 +979,15 @@ commands under the default heap and benchmark limits. Preserve any
 failure and the production export's coverage rules.
 [Arrow scratch replay](../evidence/c-91/)
 
+The implementation at `3d39778e` reproduced the Arrow source-only and
+offline numerators and preserved all prior definite targets. The
+trusted offline attempt finished in 3,318 s with cached SCIP and all
+761 files unchanged on warm. All 44 fixture comparisons and the
+whole-store ripgrep audit matched main. Pinned build, formatting, 200
+seeded comparisons and 24 focused toolchain tests passed. The normal
+merge tree matches the draft head and independent review is underway.
+[PR 98](https://github.com/KarlLivesey/pymtheg/pull/98)
+
 **C-94, verify the D20 module-import boundary.** The C-69 review found
 unit-only named imports credited by the existing TypeScript refresh
 inventory. The read-only audit reconciled every published D20 credit on
