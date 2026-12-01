@@ -11,10 +11,10 @@
 //   node evidence/c-113/two-install-control.mjs --installer <install.mjs>
 //     --label <name> --output <receipt.json> [--spellings]
 //
-// --spellings adds the native pnpm 12.0.0 copy controls: the copy flag, the
-// copy setting through the environment and through a project .npmrc, each
-// with the shared store. Paths in the receipt are relative to the control's
-// own folder; nothing names the machine.
+// --spellings adds shared-store controls for the native pnpm 12.0.0 copy
+// flag, environment and project .npmrc, plus Corepack pnpm 12.25.1 with
+// the default import method and the copy flag. Receipt paths use $CONTROL
+// for the scratch directory.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
@@ -152,26 +152,34 @@ async function route(name, { seedLock, ...manifest }, override) {
 }
 
 const lock9 = "lockfileVersion: '9.0'\n";
+const corepack = { packageManager: "pnpm@12.25.1", seedLock: lock9 };
 const routes = [
   ["pnpm-8.15.9-default", { seedLock: "lockfileVersion: '6.0'\n" }],
   ["pnpm-10.15.1-default", { seedLock: lock9 }],
   ["pnpm-11.20.0-declared", { packageManager: "pnpm@11.20.0", seedLock: lock9 }],
   ["pnpm-12.0.0-native", { packageManager: "pnpm@12.0.0", seedLock: lock9 }],
-  ["pnpm-12.25.1-corepack", { packageManager: "pnpm@12.25.1", seedLock: lock9 }],
+  ["pnpm-12.25.1-corepack", corepack],
 ];
 const results = [];
 for (const [name, manifest] of routes) results.push(await route(name, manifest));
 
 if (values.spellings) {
-  // Native 12.0.0 with the shared store and each copy spelling.
   const shared = (args) => args.map((arg, i) => args[i - 1] === "--store-dir" ? arg.replace(/pnpm-checkout-stores\/[\da-f]+$/, "pnpm") : arg);
+  const sharedCopy = (args) => {
+    const sharedArgs = shared(args);
+    return [...sharedArgs.slice(0, -2), "--package-import-method=copy", ...sharedArgs.slice(-2)];
+  };
   const native = { packageManager: "pnpm@12.0.0", seedLock: lock9 };
   results.push(await route("pnpm-12.0.0-native-shared-store-copy-flag", native,
-    { args: (args) => [...shared(args).slice(0, -2), "--package-import-method=copy", ...shared(args).slice(-2)] }));
+    { args: sharedCopy }));
   results.push(await route("pnpm-12.0.0-native-shared-store-copy-environment", native,
     { args: shared, env: { npm_config_package_import_method: "copy" } }));
   results.push(await route("pnpm-12.0.0-native-shared-store-copy-npmrc", native,
     { args: shared, npmrc: "package-import-method=copy\n" }));
+  results.push(await route("pnpm-12.25.1-corepack-shared-default", corepack,
+    { args: shared }));
+  results.push(await route("pnpm-12.25.1-corepack-shared-copy", corepack,
+    { args: sharedCopy }));
 }
 
 await writeFile(values.output, JSON.stringify({

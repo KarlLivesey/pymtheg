@@ -76,6 +76,21 @@ changed. Package bytes matched in both cases. The sweep uses separate
 stores on both pnpm 12 routes.
 [Corepack shared-store control](corepack-copy-control.json)
 
+On the pinned dev server, regenerate the two Corepack rows from the
+standard receipt shape with the committed harness.
+
+```sh
+node evidence/c-113/two-install-control.mjs \
+  --installer scripts/sweep/install.mjs --label corepack-copy-review \
+  --output "$PYM_SCRATCH/c113-spellings.json" --spellings
+jq '.routes |= map(select(.name | startswith("pnpm-12.25.1-corepack-shared-")))' \
+  "$PYM_SCRATCH/c113-spellings.json" > "$PYM_SCRATCH/corepack-copy-control.json"
+```
+
+Each measured install records its arguments, exit code, observed
+version and missing-package check. Timestamps and disk counts come
+from that run.
+
 ## Installer tests
 
 [`test/sweep-install-pnpm-store.test.mjs`](../../test/sweep-install-pnpm-store.test.mjs)
@@ -102,7 +117,8 @@ build. It checks that build's sweep digest
 running and does not change the build. The replay made two fresh checkouts
 of Effect `4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4` and installed them with
 this branch's installer. Both installs used pnpm 11.20.0, copy mode and one
-shared store, and reported zero missing packages.
+shared store, and reported zero missing packages. The receipt records
+the installer from `a00b9c09` (`5cb6a885…`).
 
 The first checkout was indexed at the default heap, with network access
 removed as in the sweep. The second installation started when the cold

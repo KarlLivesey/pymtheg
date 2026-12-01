@@ -67,7 +67,7 @@ for (const [route, declared, expected] of [
       assert.equal(setup.version, expected.version);
       assert.equal(Boolean(setup.native), expected.native);
       assert.deepEqual(setup.prefix, expected.prefix);
-      // pnpm 12 rejects the copy flag; the legacy configuration is not given.
+      // Both pnpm 12 routes use separate stores without the legacy arguments.
       assert.deepEqual(setup.args.slice(0, -2), base);
       assert.ok(
         !setup.args.some((arg) => arg.includes("package-import-method")),

@@ -1,20 +1,44 @@
 {
-  "node": "v24.21.0",
-  "pnpm": "12.25.1",
+  "control": "C-113 two-install metadata control",
+  "label": "corepack-copy-review",
   "installerSha256": "9c8af7b72ce0470a831fcdeb461d63e9af973ee5a8eda2426b33272c3c02431d",
+  "node": "v24.21.0",
   "routes": [
     {
       "name": "pnpm-12.25.1-corepack-shared-default",
-      "observedVersions": [
-        "12.25.1",
-        "12.25.1"
-      ],
-      "sameStore": true,
+      "status": "measured",
       "isolated": false,
-      "missingPackages": [
-        0,
-        0
-      ],
+      "first": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
       "files": {
         "index.d.ts": {
           "linkCount": [
@@ -43,23 +67,81 @@
         "index.js",
         "package.json"
       ],
-      "metadataFieldsChanged": [
-        "ctimeNs",
-        "nlink"
-      ]
+      "changes": {
+        "index.d.ts": {
+          "ctimeNs": [
+            "1796165344324497196",
+            "1796165344679499809"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "index.js": {
+          "ctimeNs": [
+            "1796165344324497196",
+            "1796165344679499809"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "package.json": {
+          "ctimeNs": [
+            "1796165344324497196",
+            "1796165344679499809"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        }
+      },
+      "diskKiB": {
+        "checkoutOne": 44,
+        "checkoutTwo": 44,
+        "installCache": 66668
+      }
     },
     {
       "name": "pnpm-12.25.1-corepack-shared-copy",
-      "observedVersions": [
-        "12.25.1",
-        "12.25.1"
-      ],
-      "sameStore": true,
+      "status": "measured",
       "isolated": true,
-      "missingPackages": [
-        0,
-        0
-      ],
+      "first": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-copy/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-copy/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
       "files": {
         "index.d.ts": {
           "linkCount": [
@@ -84,7 +166,16 @@
         }
       },
       "sharedInodes": [],
-      "metadataFieldsChanged": []
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 44,
+        "checkoutTwo": 44,
+        "installCache": 66668
+      }
     }
   ]
 }
