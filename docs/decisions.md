@@ -4238,3 +4238,14 @@ link. A captured Deno export with the same package name, or an applicable
 local link with unverified providers, also leaves the answer open. Deno
 2.9.8 reads the deprecated `patch` as `links`, so a non-empty or malformed
 value of either key counts as a local link. [C-82](changes/C-82.md)
+
+### C-99 Deno workspace providers
+
+Installed analysis can use the nearest physically verified package entry
+as the manual Deno provider. The checkout-root default config must set
+`nodeModulesDir` to `"manual"`, and other captured Deno configs must
+be readable and leave it unset. A matching captured package name and
+string source export establish the module after the C-82 route checks.
+Record missing paths, entry kinds and link text so that a changed
+installation invalidates both positive and withheld provider answers.
+[C-99](changes/C-99.md)

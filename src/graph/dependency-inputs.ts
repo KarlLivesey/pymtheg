@@ -119,6 +119,12 @@ function physical(
           next = walk([], inside.split(sep));
         } else next = walk(segments, text.split("/"));
         if (next.state !== "present") return next;
+        // A link to a file cannot be followed by any pathname component.
+        if (
+          i < parts.length - 1 &&
+          trace.get(next.segments.join("/")) === "file"
+        )
+          return { state: "unverified", reason: "not-a-directory:file" };
         segments = next.segments;
       } else if (kind === "dir" || (kind === "file" && i === parts.length - 1))
         segments = [...segments, part];

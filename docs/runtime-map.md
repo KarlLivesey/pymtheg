@@ -1760,6 +1760,11 @@ retain precedence. [C-82](changes/C-82.md)
 The fallback withholds when a captured Deno export uses the same package
 name or an applicable local link can provide a Deno package. A non-empty
 or malformed `links` or deprecated `patch` counts as a local link.
+Module 61 can prove a linked workspace provider through the installed
+lookup for a checkout module in Deno manual mode. Provider lookups record
+the probed entry kinds and link text as dependency context. Refresh
+checks that trace, including nearer entries previously found missing.
+[C-99](changes/C-99.md)
 A captured outside declaration package needs installation, type-package or
 dependency evidence. Literal CommonJS binding names use their written keys.
 Same-file writes to a module object suppress that member's export name.
