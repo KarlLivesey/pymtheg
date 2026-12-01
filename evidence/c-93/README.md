@@ -1,5 +1,9 @@
 # C-93 — Rust provider inventory and contextual memo
 
+This page records the implementation before the depth-accounting
+review correction. The correction has its own regression, equality
+check and exact Arrow receipts. [Review correction](review-depth/README.md)
+
 The production code was built from `b1909323` on main `7b912a37`.
 It applies the C-90 inventory only inside the standard-provenance and
 opacity passes, retains 16 variants per contextual memo key, and

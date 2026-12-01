@@ -1,0 +1,50 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "2ec3f83308cc14a64d388b938c5d02e571b51a67272229659d23dcfee815fb0d",
+    "node": "v24.21.0"
+  },
+  "mode": "source-only (default)",
+  "id": "apache/arrow-rs",
+  "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "outcome": "finished",
+  "limitSeconds": 3600,
+  "wallSeconds": 1517.422,
+  "peakRssKiB": 4822632,
+  "cold": {
+    "wallSeconds": 1506.824,
+    "cpuSeconds": 1714.1,
+    "peakRssKiB": 4822632,
+    "exitCode": 0,
+    "status": "ok",
+    "complete": true
+  },
+  "warm": {
+    "wallSeconds": 1.178,
+    "cpuSeconds": 1.5,
+    "peakRssKiB": 192600,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 761,
+    "complete": true
+  },
+  "countsEqual": true,
+  "reportedCounts": {
+    "files": 761,
+    "symbols": 32296,
+    "links": 512155,
+    "failed": 0,
+    "partial": 0,
+    "unresolved": 338545,
+    "ambiguous": 39,
+    "library": 46084
+  },
+  "failedFiles": 0,
+  "rust": {
+    "links": 511934,
+    "level2": 173319,
+    "assumed": 4401,
+    "seen": 0
+  }
+}
