@@ -1,0 +1,23 @@
+{
+  "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "buildDigest": "2ec3f83308cc14a64d388b938c5d02e571b51a67272229659d23dcfee815fb0d",
+  "scipSha256": "b1d2d655f3ca78c8eff85d60d1609a368701ca045e38686ba3b37312018a1883",
+  "rustLinks": 511934,
+  "level2": 371120,
+  "gatedRows": 74713,
+  "openGatedRows": 65996,
+  "uniqueOpenGatedSites": 65984,
+  "checkoutOffers": { "gated": 39710, "open": 34928 },
+  "libraryOffers": { "gated": 35003, "open": 31068 },
+  "nativeTestMoniker": "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core macros/builtin/test:",
+  "oneNativeTestAttribute": {
+    "attributes": 2679,
+    "gatedRows": 67978,
+    "openRows": 59987,
+    "openCallsWithCheckoutOffer": 22386,
+    "openCallsWithLibraryOffer": 16968,
+    "unqualifiedBodyCallsWithCheckoutOffer": 1367,
+    "qualifiedBodyCallsWithCheckoutOffer": 9757
+  },
+  "eligibleTargetGainsMeasured": 0
+}

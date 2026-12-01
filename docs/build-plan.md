@@ -1092,3 +1092,22 @@ checks. The full 3,976-test suite passed on the fix before the C-93 merge.
 Both exclusion audits found zero unsafe exclusions, and retained Effect
 and Fresh selectors matched on all files. Full sweep results remain tied
 to their recorded build digests.
+
+**C-100, Rollup `this` receiver diagnosis.** Owns `evidence/c-100/`.
+Classify the unresolved `this` member calls on the fixed Rollup pin using
+its retained installed graph, captured sources and the selected compiler
+programs. Keep generated and input fixtures distinct from Rollup's own
+code. Measure the largest cohort with an identifiable target, then use
+positive and negative controls to test its proof boundary. Report the
+stored reasons, target evidence and any remaining gates. Keep production
+extraction, scoring and the retained runs unchanged.
+
+**C-101, Rust native test call evidence.** Owns `evidence/c-101/`.
+Start from C-83's native `#[test]` control and the retained Arrow replay.
+Check whether a pinned compiler can prove the identity, retaining
+expansion stack, written token and single concrete checkout target for
+an unqualified direct call in a plain test body. Reproduce this on one
+selected Arrow target and test against renamed, removed and duplicated
+proc-macro calls. Keep corpus and production gates unchanged, and report
+the measured proof yield and its input and configuration requirements.
+[Arrow census](../evidence/coverage-120/arrow-opaque-census.json)

@@ -101,6 +101,16 @@ Adding that pin as a cross-build comparison gives 1,473,225 of 3,969,639
 source-only links (37.11%) and 2,597,664 paired links (65.44%) across 34
 pins with Rust links. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
 
+In the replacement warm Arrow graph, 65,996 open rows have checkout or
+library offers withheld for opaque expansion. The C-83 census, with
+the expected totals changed for Arrow, matched all gated rows to
+physical attributes in a read-only SQLite backup and verified the SCIP
+hash against its cache receipt. Of those open rows, 59,987 have a single
+written `#[test]` with the native test SCIP moniker. The 1,367 unqualified
+body calls with checkout offers provide a bounded compiler-proof
+experiment. The census adds no scored targets.
+[Census](arrow-opaque-census.json) · [C-83 method and controls](../c-83/README.md)
+
 Six additional pins were replayed on the Arrow build in both modes.
 Bevy, rustix, Polars and SWC reached their cold wall limits. SWC reached
 TypeScript analysis in source-only mode. Hyper returned incomplete
