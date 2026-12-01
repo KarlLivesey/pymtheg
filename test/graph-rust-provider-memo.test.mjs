@@ -15,6 +15,7 @@ import {
   LookupTrace,
   lookupDepth,
 } from "../dist/graph/languages/rust/lookup-memo.js";
+import { graphWork } from "../dist/graph/work.js";
 
 test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
   const memo = new LookupMemo();
@@ -125,6 +126,116 @@ pub fn check() { println!("{}", target()); }
       cold.close();
     }
   } finally {
+    store.close();
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("Rust contextual imports record the height of a complete child", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-rust-contextual-depth-"));
+  const store = new SqliteGraphStore(":memory:", "contextual-depth");
+  const { get, set, clear } = LookupMemo.prototype;
+  const events = [];
+  const generation = new WeakMap();
+  const isPivot = (key) => {
+    if (!key.startsWith("[")) return false;
+    const [guard] = JSON.parse(key);
+    const lookup = JSON.parse(guard);
+    return (
+      lookup[6] === "Pivot" && lookup[7] === "importType" && lookup[1] === null
+    );
+  };
+  LookupMemo.prototype.set = function (key, entry) {
+    if (isPivot(key))
+      events.push({
+        event: "store",
+        memo: this,
+        epoch: generation.get(this),
+        key,
+        entry,
+      });
+    return set.call(this, key, entry);
+  };
+  LookupMemo.prototype.get = function (key, seen, expansions) {
+    const entry = get.call(this, key, seen, expansions);
+    if (isPivot(key))
+      events.push({
+        event: "lookup",
+        memo: this,
+        epoch: generation.get(this),
+        key,
+        depth: seen.size,
+        entry,
+      });
+    return entry;
+  };
+  LookupMemo.prototype.clear = function () {
+    generation.set(this, (generation.get(this) ?? 0) + 1);
+    return clear.call(this);
+  };
+  try {
+    await writeFile(
+      join(root, "Cargo.toml"),
+      '[package]\nname = "fixture"\nedition = "2021"\n[lib]\npath = "lib.rs"\n',
+    );
+    const modules = Array.from(
+      { length: lookupDepth - 1 },
+      (_, i) => `Layer${i}`,
+    );
+    await writeFile(
+      join(root, "lib.rs"),
+      [
+        ...modules.map((name) => `pub mod ${name} {`),
+        "pub struct Leaf;",
+        "}".repeat(modules.length),
+        `#[cfg(feature = "optional")] pub use ${modules.join("::")}::Leaf as Pivot;`,
+        "pub use Pivot as First;",
+        "pub use Pivot as Next;",
+        "pub use crate::Pivot as Deeper;",
+      ].join("\n"),
+    );
+    const previousCuts = graphWork.counts["analyze.rust.lookupCuts"] ?? 0;
+    const report = await indexProject(root, registry, store);
+    assert.deepEqual(report.analysisErrors, []);
+    assert.deepEqual(report.resolutionErrors, []);
+    const stored = events.filter(
+      ({ event, entry }) => event === "store" && !entry.result.complete,
+    );
+    assert.ok(
+      stored.length > 0,
+      "the conditional import must store a contextual entry",
+    );
+    const shallow = events.find(
+      ({ event, entry, depth }) =>
+        event === "lookup" &&
+        entry &&
+        depth === 0 &&
+        stored.some((e) => e.entry === entry),
+    );
+    assert.ok(shallow, "a shallow lookup must reuse a real recorded entry");
+    assert.ok(shallow.entry.result.symbols.some(({ name }) => name === "Leaf"));
+    assert.equal(shallow.entry.trace.depth, lookupDepth);
+    assert.ok(
+      events
+        .slice(events.indexOf(shallow) + 1)
+        .some(
+          (e) =>
+            e.event === "lookup" &&
+            e.memo === shallow.memo &&
+            e.epoch === shallow.epoch &&
+            e.key === shallow.key &&
+            e.depth === 1 &&
+            !e.entry,
+        ),
+      "a deeper lookup must refuse the same contextual entry",
+    );
+    // This fixture has no import cycles. The qualified lookup adds one
+    // frame and must exercise the resolver's depth cut on a fresh descent.
+    assert.ok(graphWork.counts["analyze.rust.lookupCuts"] > previousCuts);
+  } finally {
+    LookupMemo.prototype.get = get;
+    LookupMemo.prototype.set = set;
+    LookupMemo.prototype.clear = clear;
     store.close();
     await rm(root, { force: true, recursive: true });
   }

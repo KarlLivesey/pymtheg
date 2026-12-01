@@ -3483,6 +3483,9 @@ export function resolveRust(
     }
     const height = deepestLookup - seen.size;
     deepestLookup = Math.max(outerDeepest, deepestLookup);
+    // Complete children and complete memo hits contribute to height without
+    // adding a contextual trace. Carry that depth through contextual reuse.
+    if (trace) trace.depth = Math.max(trace.depth, height);
     // C-24: a cycle cut answers "nothing more here" for a lookup already on
     // the stack. A result that met such a cut at an ancestor is the answer
     // for this entry point only: memoised as context-free, whichever lookup
