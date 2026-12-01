@@ -111,9 +111,14 @@ tests pass with no failures or skips, including the C-82 Deno and workspace
 controls. Local submission remains held until C-82 lands and the final
 base is matched.
 
-## Landed-main module-59 validation
+## Initial module-59 submission (superseded by review fix)
 
-The final branch integrates exact main
+This subsection records submitted head `d3899fe0`. Review subsequently
+proved wrong definite targets when the namespace escaped through a helper
+parameter or aggregate field. Its reports remain historical receipts; they
+are not the acceptance proof for the corrected guard below.
+
+The initial branch integrates exact main
 `77d94ca767e3867220a68560472d983d6566b82c`. The TypeScript product changes
 remain confined to call handling in `extract.ts` and the one-line module
 58 → 59 increment. Ordinary direct-call handling is unchanged.
@@ -189,3 +194,69 @@ acceptance assertions. The `landed-*-process.json` projections retain the
 process outcomes; full raw reports and databases remain in the owned server
 scratch. The `landed-*-audit.json`, input and reference proofs describe only
 this final build, independently of the historical module-56 evidence above.
+
+## Corrected namespace escape guard
+
+Review of initial head `d3899fe0` demonstrated wrong definite targets
+when a helper mutated its namespace parameter or an aggregate retained the
+namespace for a later field write. A second review independently observed
+logical-or, conditional, comma-value and array sharing aliases. The retained
+initial build and reports above are superseded for submission.
+
+The corrected new-form guard follows the existing namespace receiver walk's
+distinction between named member uses and exposing the whole object. That
+private receiver walk does not provide an exported proof for mutable CommonJS
+namespace bindings. C-88 conservatively records whole-object escapes locally
+and propagates them, together with object writes, through explicit sharing
+aliases. Parameters, aggregates, class fields, returns, exports and reflection
+therefore withhold the new proof. Unsupported value combinations such as
+`||`, `?:`, `(0, namespace)` and array aliases are escapes, rather than
+assumed safe identities. Named member identities also cover global namespaces
+reached through `globalThis`. The new proof requires a named receiver chain;
+opaque call-result receivers retain the original open outcome.
+
+A callable member can be extracted, called or passed on without exposing its
+containing namespace. Callable nested namespaces with their own properties
+still receive the object escape guard. Rebinding only an alias remains
+separate from mutating its former object. Existing direct-call handling,
+receiver/taint target proof and failed-file/ambiguity gates remain unchanged.
+
+The pinned core build, repository-wide format check and 145 focused/related
+tests pass without failures or skips. Exact parameter and aggregate negatives,
+and the additional sharing controls, fail against the retained initial build;
+those diagnostic failures are preserved in `review-oldhead-sharing-failures.txt`.
+The ordinary module-58 fixture upgrade is repeated on the corrected build:
+warm search resolves the original site, then next warm is unchanged with an
+identical complete stored row. `review-validation.json` and
+`review-upgrade.json` identify these checks separately from the initial run.
+
+The corrected immutable build digest is
+`222b1a28fceaa920a8dee4da84414810a9b6c7ebc74d0d773cc0f98889a65a51`.
+Both Material UI production modes use these same bytes and new output
+directories. Earlier raw reports, SQLite snapshots and frozen releases remain
+preserved. Reference eligibility and all captured source/context hashes are
+checked again before the new cold commands.
+
+The corrected frozen production pair passed the same complete audit:
+
+| Mode        | Reference Level 2 | Corrected cold / warm | New targets | D23 merged globals |
+| ----------- | ----------------: | --------------------: | ----------: | -----------------: |
+| Installed   |           352,141 |               367,002 |      14,861 |     911 throughout |
+| Source-only |           335,282 |               335,282 |           0 |       0 throughout |
+
+Installed still gains 14,735 React `jsx` and 126 `jsxs` library targets.
+Source-only changes those same sites' reason to `external-package`, with no
+invented target. All prior targets and unrelated rows remain equal; cold/warm
+semantic tables match exactly in both modes. The same existing syntax failure
+remains, with one failed file, no partial file, and incomplete exit 2 in every
+run. The two failure-cache row deltas against module 58 are the explicit
+58 → 59 version refresh, not added or removed failures.
+
+Corrected installed cold/warm observations are 755.966 / 13.839 seconds and
+4,180,028 / 398,484 KiB peak RSS. Source-only observations are
+495.210 / 9.269 seconds and 3,215,324 / 346,320 KiB. Both use the ordinary
+3,600-second allowance and default heap. These observations are not timing
+assertions. The `review-*-audit.json`, process, input and reference proof
+receipts identify this corrected pair. Full raw reports and SQLite snapshots
+remain outside Git. The frozen replay base is main `77d94ca7`; any later base
+integration is accounted for separately below, without relabelling this digest.

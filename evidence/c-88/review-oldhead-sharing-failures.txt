@@ -1,0 +1,300 @@
+▶ C-88: escaped namespace objects and sharing aliases stay open
+  ✖ function mutate(x) { x.jsx = replacement; } mutate(runtime); (1098.892331ms)
+  ✖ const holder = { x: runtime }; holder.x.jsx = replacement; (724.898579ms)
+  ✖ const alias = runtime; function mutate(x) { x.jsx = replacement; } mutate(alias); (603.701017ms)
+  ✖ let alias; alias = runtime; const holder = [alias]; holder[0].jsx = replacement; (564.892093ms)
+  ✖ class Holder { field = runtime; } const holder = new Holder(); holder.field.jsx = replacement; (597.247011ms)
+  ✖ function expose() { return runtime; } expose().jsx = replacement; (546.674507ms)
+  ✖ module.exports = runtime; (596.780976ms)
+  ✔ export { runtime }; (1011.867026ms)
+  ✔ export const exported = runtime; (996.175217ms)
+  ✔ Reflect.set(runtime, "jsx", replacement); (626.70236ms)
+  ✔ const alias = runtime; Object.defineProperty(alias, "jsx", { value: replacement }); (604.545076ms)
+  ✖ const nested = { x: runtime.nested }; nested.x.jsx = replacement; (648.26949ms)
+  ✖ var alias = runtime || {}; alias.jsx = replacement; (635.377179ms)
+  ✖ var alias = globalThis.condition ? runtime : {}; alias.jsx = replacement; (748.307887ms)
+  ✖ var alias = (0, runtime); alias.jsx = replacement; (598.952669ms)
+  ✖ var [alias] = [runtime]; alias.jsx = replacement; (1027.230113ms)
+✖ C-88: escaped namespace objects and sharing aliases stay open (11638.089247ms)
+✖ C-88: an escaped callable namespace member stays open (1418.897224ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 4
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13807.208537
+
+✖ failing tests:
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ function mutate(x) { x.jsx = replacement; } mutate(runtime); (1098.892331ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ const holder = { x: runtime }; holder.x.jsx = replacement; (724.898579ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ const alias = runtime; function mutate(x) { x.jsx = replacement; } mutate(alias); (603.701017ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ let alias; alias = runtime; const holder = [alias]; holder[0].jsx = replacement; (564.892093ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ class Holder { field = runtime; } const holder = new Holder(); holder.field.jsx = replacement; (597.247011ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ function expose() { return runtime; } expose().jsx = replacement; (546.674507ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ module.exports = runtime; (596.780976ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ const nested = { x: runtime.nested }; nested.x.jsx = replacement; (648.26949ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ var alias = runtime || {}; alias.jsx = replacement; (635.377179ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ var alias = globalThis.condition ? runtime : {}; alias.jsx = replacement; (748.307887ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ var alias = (0, runtime); alias.jsx = replacement; (598.952669ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:202:13
+✖ var [alias] = [runtime]; alias.jsx = replacement; (1027.230113ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:207:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:202:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/graph-typescript-zero-comma.test.mjs:220:1
+✖ C-88: an escaped callable namespace member stays open (1418.897224ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:229:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

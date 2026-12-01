@@ -1,0 +1,53 @@
+{
+  "mode": "source-only",
+  "identityControl": "empty standard store seeded only with reference project ID",
+  "heap": "default",
+  "records": [
+    {
+      "phase": "cold",
+      "process": {
+        "code": 2,
+        "wallSeconds": 495.21,
+        "peakRssKiB": 3215324,
+        "cpuSeconds": 553.84
+      },
+      "status": "incomplete",
+      "counts": {
+        "files": 28585,
+        "symbols": 117190,
+        "links": 479866,
+        "failed": 1,
+        "partial": 0,
+        "unresolved": 87131,
+        "ambiguous": 723,
+        "library": 145344
+      },
+      "syncMode": "index",
+      "indexed": 28585,
+      "unchanged": 0
+    },
+    {
+      "phase": "warm",
+      "process": {
+        "code": 2,
+        "wallSeconds": 9.269,
+        "peakRssKiB": 346320,
+        "cpuSeconds": 11.06
+      },
+      "status": "incomplete",
+      "counts": {
+        "files": 28585,
+        "symbols": 117190,
+        "links": 479866,
+        "failed": 1,
+        "partial": 0,
+        "unresolved": 87131,
+        "ambiguous": 723,
+        "library": 145344
+      },
+      "syncMode": "index",
+      "indexed": 0,
+      "unchanged": 28585
+    }
+  ]
+}

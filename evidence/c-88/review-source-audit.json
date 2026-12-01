@@ -1,0 +1,135 @@
+{
+  "mode": "source-only",
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "base": "77d94ca767e3867220a68560472d983d6566b82c",
+  "fileVersionChanges": 28585,
+  "copiedDependencyStampChanges": 0,
+  "copiedDirectoryAllocationChanges": 0,
+  "directoryEntryListsCompared": 0,
+  "parsedLinkChanges": 14861,
+  "changedPublishedRows": 14861,
+  "definiteGains": 0,
+  "changes": {
+    "[\"_jsxRuntime.jsx\",\"unresolved\",\"unresolved\",\"no-symbol\",\"external-package\"]": 14735,
+    "[\"_jsxRuntime.jsxs\",\"unresolved\",\"unresolved\",\"no-symbol\",\"external-package\"]": 126
+  },
+  "newLibraryTargets": {},
+  "stableTables": {
+    "graph_symbols": 0,
+    "graph_candidates": 0,
+    "graph_parse_failures": 2
+  },
+  "coldWarm": {
+    "graph_files": 0,
+    "graph_contexts": 0,
+    "graph_symbols": 0,
+    "graph_links": 0,
+    "graph_candidates": 0,
+    "graph_library_targets": 0,
+    "graph_parse_failures": 0
+  },
+  "failures": ["packages/mui-icons-material/templateSvgIcon.js"],
+  "scores": [
+    {
+      "label": "reference",
+      "counts": {
+        "go": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "rust": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "typescript": {
+          "links": 479866,
+          "level2": 335282,
+          "assumed": 10635,
+          "seen": 0
+        }
+      }
+    },
+    {
+      "label": "cold",
+      "counts": {
+        "go": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "rust": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "typescript": {
+          "links": 479866,
+          "level2": 335282,
+          "assumed": 10635,
+          "seen": 0
+        }
+      }
+    },
+    {
+      "label": "warm",
+      "counts": {
+        "go": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "rust": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "typescript": {
+          "links": 479866,
+          "level2": 335282,
+          "assumed": 10635,
+          "seen": 0
+        }
+      }
+    }
+  ],
+  "rawReports": [
+    {
+      "phase": "cold",
+      "status": "incomplete",
+      "counts": {
+        "files": 28585,
+        "symbols": 117190,
+        "links": 479866,
+        "failed": 1,
+        "partial": 0,
+        "unresolved": 87131,
+        "ambiguous": 723,
+        "library": 145344
+      },
+      "sync": "index"
+    },
+    {
+      "phase": "warm",
+      "status": "incomplete",
+      "counts": {
+        "files": 28585,
+        "symbols": 117190,
+        "links": 479866,
+        "failed": 1,
+        "partial": 0,
+        "unresolved": 87131,
+        "ambiguous": 723,
+        "library": 145344
+      },
+      "sync": "index"
+    }
+  ]
+}

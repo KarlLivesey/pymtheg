@@ -83,14 +83,14 @@ test("C-88: zero-comma checkout and declared CommonJS members preserve the full 
 });
 test("C-88: effectful, unsupported and nonordinary callees keep their prior open outcome", async (t) => {
   const source =
-    'var ns = require("./api");\nfunction effect() {}\n(effect(), ns.called)();\nnew (0, ns.C)();\n(0, ns.called)`tag`;\n(0, ns["called"])();\n(0, ns.called)?.();\n(0, ns?.called)();\n(1, ns.called)();\n((0), ns.called)();\n(0, 0, ns.called)();\n(0x0, ns.called)();\nconst f = () => ns.called; f()();\n';
+    'var ns = require("./api");\nfunction effect() {}\n(effect(), ns.called)();\nnew (0, ns.C)();\n(0, ns.called)`tag`;\n(0, ns["called"])();\n(0, ns.called)?.();\n(0, ns?.called)();\n(1, ns.called)();\n((0), ns.called)();\n(0, 0, ns.called)();\n(0x0, ns.called)();\nconst f = () => ns.called; f()();\n(0, f().called)();\n';
   const { calls, at } = await graph(t, source);
   const commaCalls = calls.filter(
     (l) =>
       l.targetName === "(expression)" &&
       source.slice(l.range.start, l.range.end).includes(","),
   );
-  assert.equal(commaCalls.length, 10);
+  assert.equal(commaCalls.length, 11);
   for (const call of commaCalls)
     assert.equal(
       call.resolution,
@@ -178,4 +178,64 @@ test("C-88: mutable namespace aliases cannot hide object writes", async (t) => {
     'var runtime = require("runtime");\nvar alias = runtime; alias = globalThis.unknown;\n(0, runtime.jsx)();\n',
   );
   assert.equal(at("(0, runtime.jsx)").resolution, "library");
+});
+
+test("C-88: escaped namespace objects and sharing aliases stay open", async (t) => {
+  for (const escape of [
+    "function mutate(x) { x.jsx = replacement; } mutate(runtime);",
+    "const holder = { x: runtime }; holder.x.jsx = replacement;",
+    "const alias = runtime; function mutate(x) { x.jsx = replacement; } mutate(alias);",
+    "let alias; alias = runtime; const holder = [alias]; holder[0].jsx = replacement;",
+    "class Holder { field = runtime; } const holder = new Holder(); holder.field.jsx = replacement;",
+    "function expose() { return runtime; } expose().jsx = replacement;",
+    "module.exports = runtime;",
+    "export { runtime };",
+    "export const exported = runtime;",
+    'Reflect.set(runtime, "jsx", replacement);',
+    'const alias = runtime; Object.defineProperty(alias, "jsx", { value: replacement });',
+    "const nested = { x: runtime.nested }; nested.x.jsx = replacement;",
+    "var alias = runtime || {}; alias.jsx = replacement;",
+    "var alias = globalThis.condition ? runtime : {}; alias.jsx = replacement;",
+    "var alias = (0, runtime); alias.jsx = replacement;",
+    "var [alias] = [runtime]; alias.jsx = replacement;",
+  ]) {
+    await t.test(escape, async (sub) => {
+      const { at } = await graph(
+        sub,
+        `var runtime = require("runtime");\nconst replacement = globalThis.unknown;\n${escape}\n(0, runtime.jsx)();\n`,
+      );
+      assert.equal(at("(0, runtime.jsx)").resolution, "unresolved");
+    });
+  }
+});
+
+test("C-88: member uses and binding-only alias reassignment preserve the namespace", async (t) => {
+  const { at } = await graph(
+    t,
+    'var runtime = require("runtime");\nvar alias = runtime;\nconst used = runtime.jsx; used(); consume(used); consume(runtime.jsx);\nalias = globalThis.unknown;\n(0, runtime.jsx)();\n',
+  );
+  assert.equal(at("(0, runtime.jsx)").resolution, "library");
+});
+
+test("C-88: an escaped callable namespace member stays open", async (t) => {
+  const { at } = await graph(
+    t,
+    'var runtime = require("runtime");\nfunction mutate(x) { x.jsx = globalThis.unknown; }\nmutate(runtime.factory);\n(0, runtime.factory.jsx)();\n',
+    {
+      "node_modules/runtime/index.d.ts":
+        "export declare function factory(): void;\nexport declare namespace factory { function jsx(): object; }\n",
+    },
+  );
+  assert.equal(at("(0, runtime.factory.jsx)").resolution, "unresolved");
+});
+
+test("C-88: global namespace member aliases do not hide escapes or writes", async (t) => {
+  for (const setup of [
+    "globalThis.Math.max = globalThis.unknown;",
+    "const alias = globalThis.Math; alias.max = globalThis.unknown;",
+    "function mutate(x) { x.max = globalThis.unknown; } mutate(globalThis.Math);",
+  ]) {
+    const { at } = await graph(t, setup + "\n(0, Math.max)();\n");
+    assert.equal(at("(0, Math.max)").resolution, "unresolved", setup);
+  }
 });

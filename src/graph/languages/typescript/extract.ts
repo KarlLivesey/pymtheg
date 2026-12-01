@@ -3199,15 +3199,104 @@ export function extractFile(
     if (detachedWrites) return detachedWrites;
     const writes = new Set<ts.Symbol>();
     const aliases = new Map<ts.Symbol, Set<ts.Symbol>>();
+    const escaped: ts.Symbol[] = [];
+    const escape = (node: ts.Expression): void => {
+      const root = rootOf(node);
+      const symbol = root && checker.getSymbolAtLocation(root);
+      if (symbol) escaped.push(symbol);
+      const value = unwrap(node);
+      const member = ts.isPropertyAccessExpression(value)
+        ? checker.getSymbolAtLocation(value.name)
+        : ts.isElementAccessExpression(value)
+          ? checker.getSymbolAtLocation(value.argumentExpression)
+          : undefined;
+      if (member) escaped.push(member);
+    };
+    // Like the receiver namespace walk, allow member reads, but withhold
+    // when the object itself may be reached through an untracked value.
+    const localUse = (node: ts.Expression): boolean => {
+      let use: ts.Node = node;
+      while (
+        ts.isParenthesizedExpression(use.parent) ||
+        ts.isAsExpression(use.parent) ||
+        ts.isTypeAssertionExpression(use.parent) ||
+        ts.isNonNullExpression(use.parent)
+      )
+        use = use.parent;
+      const parent = use.parent;
+      if (
+        ts.isPropertyAccessExpression(node) ||
+        ts.isElementAccessExpression(node)
+      ) {
+        if (ts.isCallExpression(parent) && parent.expression === use)
+          return true;
+        if (
+          ts.isBinaryExpression(parent) &&
+          parent.operatorToken.kind === ts.SyntaxKind.CommaToken &&
+          parent.right === use &&
+          ts.isNumericLiteral(parent.left) &&
+          parent.left.getText(file) === "0"
+        ) {
+          let callee: ts.Node = parent;
+          while (ts.isParenthesizedExpression(callee.parent))
+            callee = callee.parent;
+          if (
+            ts.isCallExpression(callee.parent) &&
+            callee.parent.expression === callee
+          )
+            return true;
+        }
+      }
+      return (
+        ((ts.isPropertyAccessExpression(parent) ||
+          ts.isElementAccessExpression(parent)) &&
+          parent.expression === use) ||
+        ts.isTypeOfExpression(parent) ||
+        ts.isVoidExpression(parent) ||
+        ts.isTypeQueryNode(parent) ||
+        ts.isQualifiedName(parent) ||
+        (ts.isVariableDeclaration(parent) &&
+          ts.isIdentifier(parent.name) &&
+          parent.initializer === use &&
+          !(ts.getCombinedModifierFlags(parent) & ts.ModifierFlags.Export)) ||
+        (ts.isBinaryExpression(parent) &&
+          parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isIdentifier(parent.left) &&
+          (parent.left === use || parent.right === use))
+      );
+    };
+    const namespaceValue = (node: ts.Expression): boolean => {
+      const type = checker.getTypeAtLocation(node);
+      return (
+        (!type.getCallSignatures().length &&
+          !type.getConstructSignatures().length) ||
+        type.getProperties().length > 0
+      );
+    };
     const connect = (name: ts.Identifier, value: ts.Expression): void => {
-      const root = rootOf(unwrap(value));
+      const shared = unwrap(value);
+      if (
+        !ts.isIdentifier(shared) &&
+        !ts.isPropertyAccessExpression(shared) &&
+        !ts.isElementAccessExpression(shared)
+      )
+        return;
+      if (!ts.isIdentifier(shared) && !namespaceValue(shared)) return;
+      const root = rootOf(shared);
       const left = checker.getSymbolAtLocation(name);
       const right = root && checker.getSymbolAtLocation(root);
       if (!left || !right || left === right) return;
-      for (const [a, b] of [
-        [left, right],
-        [right, left],
-      ]) {
+      const member = ts.isPropertyAccessExpression(shared)
+        ? checker.getSymbolAtLocation(shared.name)
+        : ts.isElementAccessExpression(shared)
+          ? checker.getSymbolAtLocation(shared.argumentExpression)
+          : undefined;
+      const peersOfValue =
+        member && member !== right ? [right, member] : [right];
+      for (const [a, b] of peersOfValue.flatMap((value) => [
+        [left, value],
+        [value, left],
+      ])) {
         let peers = aliases.get(a!);
         if (!peers) aliases.set(a!, (peers = new Set()));
         peers.add(b!);
@@ -3234,17 +3323,63 @@ export function extractFile(
           : checker.getSymbolAtLocation(node);
         if (symbol) writes.add(symbol);
       }
+      if (ts.isIdentifier(node)) {
+        const parent = node.parent;
+        const declarationName =
+          (ts.isVariableDeclaration(parent) ||
+            ts.isParameter(parent) ||
+            ts.isFunctionDeclaration(parent) ||
+            ts.isClassDeclaration(parent) ||
+            ts.isImportClause(parent) ||
+            ts.isNamespaceImport(parent) ||
+            ts.isImportSpecifier(parent) ||
+            ts.isBindingElement(parent)) &&
+          parent.name === node;
+        const memberName =
+          (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+          ((ts.isPropertyAssignment(parent) ||
+            ts.isMethodDeclaration(parent)) &&
+            parent.name === node);
+        if (ts.isShorthandPropertyAssignment(parent)) {
+          const symbol = checker.getShorthandAssignmentValueSymbol(parent);
+          if (symbol) escaped.push(symbol);
+        } else if (ts.isExportSpecifier(parent)) {
+          const symbol = checker.getExportSpecifierLocalTargetSymbol(parent);
+          if (symbol) escaped.push(symbol);
+        } else if (declarationName) {
+          if (
+            ts.getCombinedModifierFlags(parent as ts.Declaration) &
+            ts.ModifierFlags.Export
+          )
+            escape(node);
+        } else if (!memberName && !localUse(node)) escape(node);
+      } else if (
+        (ts.isPropertyAccessExpression(node) ||
+          ts.isElementAccessExpression(node)) &&
+        !localUse(node)
+      ) {
+        // A member callable can be used as a value without exposing its
+        // containing namespace. Nested objects need the same escape guard.
+        if (namespaceValue(node)) escape(node);
+      }
       ts.forEachChild(node, visit);
     };
     visit(file);
     // Propagate object writes, rather than binding reassignments, through
     // aliases. Rebinding an alias alone does not mutate its former object.
-    const pending: ts.Symbol[] = [];
+    const pending: ts.Symbol[] = [...escaped];
     for (const write of propertyWrites)
       for (const receiver of write.receivers) {
         const root = rootOf(receiver);
         const binding = root && checker.getSymbolAtLocation(root);
         if (binding) pending.push(binding);
+        const value = unwrap(receiver);
+        const member = ts.isPropertyAccessExpression(value)
+          ? checker.getSymbolAtLocation(value.name)
+          : ts.isElementAccessExpression(value)
+            ? checker.getSymbolAtLocation(value.argumentExpression)
+            : undefined;
+        if (member) pending.push(member);
       }
     const objects = new Set<ts.Symbol>();
     for (let i = 0; i < pending.length; i++) {
@@ -3277,6 +3412,8 @@ export function extractFile(
       ts.isNumericLiteral(written.left) &&
       written.left.getText(file) === "0" &&
       ts.isPropertyAccessExpression(written.right) &&
+      isEntityChain(unwrap(written.right.expression)) &&
+      rootOf(written.right.expression) !== undefined &&
       !ts.isOptionalChain(written.right)
         ? written.right
         : undefined;

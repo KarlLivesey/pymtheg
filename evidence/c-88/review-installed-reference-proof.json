@@ -1,0 +1,20 @@
+{
+  "landedBase": "77d94ca767e3867220a68560472d983d6566b82c",
+  "retainedBuildSha256": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+  "candidateBuildSha256": "222b1a28fceaa920a8dee4da84414810a9b6c7ebc74d0d773cc0f98889a65a51",
+  "landedBuildSha256": "95a8d2502b97a215fe55ace92b6c19dd67a26b704010d0a5cdaf083d72b823b1",
+  "referenceToLandedJavaScriptChanges": ["graph/languages/typescript/deno.js"],
+  "landedToCandidateJavaScriptChanges": [
+    "graph/languages/typescript/extract.js",
+    "graph/languages/typescript/index.js"
+  ],
+  "lockAndCompilerBytesEqual": true,
+  "compilerLibraryFilesCompared": 102,
+  "referenceAllTablesMatchOriginal": true,
+  "denoContextPaths": [],
+  "denoActive": {
+    "reference": false,
+    "landed": false
+  },
+  "finalC82GuardCannotAffectReference": true
+}

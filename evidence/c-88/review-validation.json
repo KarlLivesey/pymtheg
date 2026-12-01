@@ -1,0 +1,18 @@
+{
+  "base": "77d94ca767e3867220a68560472d983d6566b82c",
+  "supersedesHead": "d3899fe0c8350a1b74c546cad287772ffbc38a7c",
+  "moduleVersion": "59+typescript-5.9.3",
+  "candidateBuildSha256": "222b1a28fceaa920a8dee4da84414810a9b6c7ebc74d0d773cc0f98889a65a51",
+  "coreBuild": "passed",
+  "format": "repository-wide passed",
+  "focusedTests": {
+    "passed": 145,
+    "failed": 0,
+    "skipped": 0
+  },
+  "ordinaryWarmUpgrade": "passed, next warm complete row identical",
+  "sourceHashes": {
+    "extract": "8c8ec34af429c5fd2adeca4f1b41a2dd7c5bc7f11ceb5e81d163d5e66715cd93",
+    "index": "77e5dda863a615f651f3d5d6a5f707d29c8fbb3c37be677a3d131814427b855d"
+  }
+}

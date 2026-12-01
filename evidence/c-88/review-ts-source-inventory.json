@@ -1,0 +1,78 @@
+[
+  {
+    "path": "src/graph/languages/typescript/deno.ts",
+    "sha256": "6d1272403257d8480187cfb0ee3046171cd3ebd1a5d9bebfb542319769996d82"
+  },
+  {
+    "path": "src/graph/languages/typescript/entry-build.ts",
+    "sha256": "3690a36f9ee5ed01ebd86f7a63e4ac2cbeaad8104bf710de1d9936851732746a"
+  },
+  {
+    "path": "src/graph/languages/typescript/entry-convention.ts",
+    "sha256": "020406502aa008f84360885bad506b440f3bb8691438c9703fc74a7394fcc199"
+  },
+  {
+    "path": "src/graph/languages/typescript/extract.ts",
+    "sha256": "8c8ec34af429c5fd2adeca4f1b41a2dd7c5bc7f11ceb5e81d163d5e66715cd93"
+  },
+  {
+    "path": "src/graph/languages/typescript/flow.ts",
+    "sha256": "45428891087dcd95522575c71ee4ff19ff17f947f396697ff6847ddd430bd9fb"
+  },
+  {
+    "path": "src/graph/languages/typescript/global-types.ts",
+    "sha256": "68ad8a985c9236decebd488d6c18f7cb589930207c59bbe2a96f1d55e42ce006"
+  },
+  {
+    "path": "src/graph/languages/typescript/index.ts",
+    "sha256": "77e5dda863a615f651f3d5d6a5f707d29c8fbb3c37be677a3d131814427b855d"
+  },
+  {
+    "path": "src/graph/languages/typescript/judge.ts",
+    "sha256": "50fb7cf63d6954247b4d8418421a5253b8c8933d254ce7032735fecabd13058f"
+  },
+  {
+    "path": "src/graph/languages/typescript/library.ts",
+    "sha256": "9b6ff6513139d3d449c5407d67a7eb455361c078abbc46a12131a7379904bba5"
+  },
+  {
+    "path": "src/graph/languages/typescript/object-producers.ts",
+    "sha256": "bc8091bdc9b621f214fa230ccec615d76ba72de0cbe59bd10ec152ae8111d72e"
+  },
+  {
+    "path": "src/graph/languages/typescript/project.ts",
+    "sha256": "ff63a7ca1581fab9176b8536b22cb23e1d5c4ee5220a102059b783f7e1216f1e"
+  },
+  {
+    "path": "src/graph/languages/typescript/receiver-arms.ts",
+    "sha256": "b7eaaf93103643f3a2c656a8e8769efd4d2830d6123fa3309393ca2f60c009db"
+  },
+  {
+    "path": "src/graph/languages/typescript/rename.ts",
+    "sha256": "e0380dbf69ded3adce827abb86aca8a6c37661a74520851f0fc298592b79de49"
+  },
+  {
+    "path": "src/graph/languages/typescript/scoped.ts",
+    "sha256": "8c4a66b05e90abba63654398da8753bd281cc8408482f7efa0ed00f494c15d70"
+  },
+  {
+    "path": "src/graph/languages/typescript/symbols.ts",
+    "sha256": "a138a5910cdadaf42e89970f0b921d4ccda2ca9a5465f8c71140fa5dd35080db"
+  },
+  {
+    "path": "src/graph/languages/typescript/taint.ts",
+    "sha256": "a3966d4fdb5eb9d4f02798b7c7a42cab47fee548e6fed0e09071b709e9b543fb"
+  },
+  {
+    "path": "src/graph/languages/typescript/untrusted.ts",
+    "sha256": "9a60db5081ad5d0c7a12360726bc82dc285307cf6d1f3dff485cbdc9fdda2b70"
+  },
+  {
+    "path": "src/graph/languages/typescript/workspace-entries.ts",
+    "sha256": "8edf7b974ddc11a0d2b9ee58657571dca90ca12d5a9a77460dd65dc65a3bc3a1"
+  },
+  {
+    "path": "src/graph/languages/typescript/workspace.ts",
+    "sha256": "4308e3d8092ffc03b02af2e8c027db855b48891baa778df8cfdce5f79bce05d5"
+  }
+]
