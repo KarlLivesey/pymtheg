@@ -1,0 +1,309 @@
+{
+  "verifiedPins": 26,
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+    "node": "v24.21.0"
+  },
+  "sourceOnlyAttempts": 35,
+  "installedAttempts": 26,
+  "sourceOnly": {
+    "links": 2813351,
+    "level2": 2109049,
+    "assumed": 94659,
+    "seen": 0,
+    "moduleLinks": 34076,
+    "totalLevel2": 2143125,
+    "percent": 76.17695054758542
+  },
+  "paired": {
+    "links": 2813351,
+    "level2": 2426154,
+    "assumed": 96050,
+    "seen": 0,
+    "moduleLinks": 32943,
+    "totalLevel2": 2459097,
+    "percent": 87.40811224763635
+  },
+  "pins": [
+    {
+      "id": "effect-ts/effect",
+      "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "scoredFrom": "installed",
+      "links": 752240,
+      "level2": 655705,
+      "belowLevel2": 96535,
+      "gapTo90": 21311
+    },
+    {
+      "id": "rollup/rollup",
+      "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+      "scoredFrom": "installed",
+      "links": 132567,
+      "level2": 75097,
+      "belowLevel2": 57470,
+      "gapTo90": 44214
+    },
+    {
+      "id": "ionic-team/ionic-framework",
+      "pin": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+      "scoredFrom": "installed",
+      "links": 118874,
+      "level2": 87884,
+      "belowLevel2": 30990,
+      "gapTo90": 19103
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "pin": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+      "scoredFrom": "installed",
+      "links": 116096,
+      "level2": 97984,
+      "belowLevel2": 18112,
+      "gapTo90": 6503
+    },
+    {
+      "id": "dexie/Dexie.js",
+      "pin": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+      "scoredFrom": "installed",
+      "links": 36421,
+      "level2": 21286,
+      "belowLevel2": 15135,
+      "gapTo90": 11493
+    },
+    {
+      "id": "nuxt/nuxt",
+      "pin": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+      "scoredFrom": "installed",
+      "links": 136253,
+      "level2": 124458,
+      "belowLevel2": 11795,
+      "gapTo90": 0
+    },
+    {
+      "id": "mermaid-js/mermaid",
+      "pin": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+      "scoredFrom": "installed",
+      "links": 125395,
+      "level2": 113711,
+      "belowLevel2": 11684,
+      "gapTo90": 0
+    },
+    {
+      "id": "withastro/astro",
+      "pin": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+      "scoredFrom": "installed",
+      "links": 152393,
+      "level2": 141149,
+      "belowLevel2": 11244,
+      "gapTo90": 0
+    },
+    {
+      "id": "react-hook-form/react-hook-form",
+      "pin": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+      "scoredFrom": "installed",
+      "links": 48865,
+      "level2": 38867,
+      "belowLevel2": 9998,
+      "gapTo90": 5112
+    },
+    {
+      "id": "reduxjs/redux-toolkit",
+      "pin": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+      "scoredFrom": "installed",
+      "links": 57054,
+      "level2": 47823,
+      "belowLevel2": 9231,
+      "gapTo90": 3526
+    },
+    {
+      "id": "remix-run/react-router",
+      "pin": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+      "scoredFrom": "installed",
+      "links": 97662,
+      "level2": 88874,
+      "belowLevel2": 8788,
+      "gapTo90": 0
+    },
+    {
+      "id": "denoland/fresh",
+      "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "scoredFrom": "source-only",
+      "links": 19448,
+      "level2": 11088,
+      "belowLevel2": 8360,
+      "gapTo90": 6416
+    },
+    {
+      "id": "nestjs/nest",
+      "pin": "085f83a168e9edbedfe9560428dcfd270073ae00",
+      "scoredFrom": "installed",
+      "links": 165227,
+      "level2": 157377,
+      "belowLevel2": 7850,
+      "gapTo90": 0
+    },
+    {
+      "id": "trpc/trpc",
+      "pin": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+      "scoredFrom": "installed",
+      "links": 107126,
+      "level2": 99736,
+      "belowLevel2": 7390,
+      "gapTo90": 0
+    },
+    {
+      "id": "vitejs/vite",
+      "pin": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+      "scoredFrom": "installed",
+      "links": 55530,
+      "level2": 48494,
+      "belowLevel2": 7036,
+      "gapTo90": 1483
+    },
+    {
+      "id": "sveltejs/svelte",
+      "pin": "26a7166e2303bf321b2806b735149977f28dd5bd",
+      "scoredFrom": "installed",
+      "links": 77828,
+      "level2": 71111,
+      "belowLevel2": 6717,
+      "gapTo90": 0
+    },
+    {
+      "id": "pingdotgg/t3code",
+      "pin": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+      "scoredFrom": "installed",
+      "links": 162039,
+      "level2": 155455,
+      "belowLevel2": 6584,
+      "gapTo90": 0
+    },
+    {
+      "id": "yargs/yargs",
+      "pin": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+      "scoredFrom": "installed",
+      "links": 12201,
+      "level2": 6616,
+      "belowLevel2": 5585,
+      "gapTo90": 4365
+    },
+    {
+      "id": "vuejs/core",
+      "pin": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+      "scoredFrom": "installed",
+      "links": 90548,
+      "level2": 85018,
+      "belowLevel2": 5530,
+      "gapTo90": 0
+    },
+    {
+      "id": "honojs/hono",
+      "pin": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+      "scoredFrom": "installed",
+      "links": 72314,
+      "level2": 68251,
+      "belowLevel2": 4063,
+      "gapTo90": 0
+    },
+    {
+      "id": "excalidraw/excalidraw",
+      "pin": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+      "scoredFrom": "installed",
+      "links": 104294,
+      "level2": 100259,
+      "belowLevel2": 4035,
+      "gapTo90": 0
+    },
+    {
+      "id": "puppeteer/puppeteer",
+      "pin": "e82d656004488cc2f635f878da7cede1b4631235",
+      "scoredFrom": "installed",
+      "links": 58189,
+      "level2": 54208,
+      "belowLevel2": 3981,
+      "gapTo90": 0
+    },
+    {
+      "id": "colinhacks/zod",
+      "pin": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+      "scoredFrom": "installed",
+      "links": 80899,
+      "level2": 77423,
+      "belowLevel2": 3476,
+      "gapTo90": 0
+    },
+    {
+      "id": "changesets/changesets",
+      "pin": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+      "scoredFrom": "installed",
+      "links": 12614,
+      "level2": 11353,
+      "belowLevel2": 1261,
+      "gapTo90": 0
+    },
+    {
+      "id": "pmndrs/zustand",
+      "pin": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+      "scoredFrom": "installed",
+      "links": 7092,
+      "level2": 6023,
+      "belowLevel2": 1069,
+      "gapTo90": 360
+    },
+    {
+      "id": "oclif/core",
+      "pin": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+      "scoredFrom": "installed",
+      "links": 14182,
+      "level2": 13847,
+      "belowLevel2": 335,
+      "gapTo90": 0
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "no-symbol",
+      "count": 78918,
+      "pins": 26
+    },
+    {
+      "reason": "local",
+      "count": 71718,
+      "pins": 26
+    },
+    {
+      "reason": "deno-import-unverified",
+      "count": 56418,
+      "pins": 8
+    },
+    {
+      "reason": "external",
+      "count": 36405,
+      "pins": 26
+    },
+    {
+      "reason": "any-receiver",
+      "count": 21628,
+      "pins": 26
+    },
+    {
+      "reason": "external-package",
+      "count": 20733,
+      "pins": 23
+    },
+    {
+      "reason": "(candidate set)",
+      "count": 19959,
+      "pins": 25
+    },
+    {
+      "reason": "receiver-unverified",
+      "count": 12337,
+      "pins": 25
+    }
+  ],
+  "productHead": "fc86a74e744bd20037aed072a8382f8452befc78",
+  "scope": "matched intermediate TypeScript attempts"
+}

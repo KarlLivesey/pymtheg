@@ -137,6 +137,16 @@ succeeded. Both attempts remain unscored. [Same-build pnpm receipt](pnpm-main-re
 The installed pnpm control on the C-91 Arrow scratch build also hit the
 60-minute limit at the same cold Rust analysis stage. [Scratch-build attempt](pnpm-main-replay.json)
 
+### C-82 same-build TypeScript checkpoint
+
+While both 40-pin sweeps were running, the production exporter had
+35 source-only and 26 installed attempts. The 26 matching pins carried
+2,813,351 TypeScript links. They scored 2,143,125 Level 2 source-only
+(76.18%) and 2,459,097 with installed declarations and recorded fallback
+(87.41%), including D20. The build digest is shared across both modes.
+These figures describe the matching subset at export time.
+[Checkpoint receipt](typescript-c82-checkpoint.json) · [C-82](https://github.com/KarlLivesey/pymtheg/pull/100)
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default
