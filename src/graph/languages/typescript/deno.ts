@@ -73,7 +73,8 @@ function mappings(input: unknown, base: string): Mapping[] | undefined {
  * Deno reaches it, so callers decide what an exclusion proves (C-69).
  *
  * Supported entries are checkout paths and globs with `*`, `**` and `?`. An
- * entry matches a file or any of its ancestor directories. Negated entries
+ * entry matches a file or any of its ancestor directories. Like Deno, `?`
+ * and `*` match code points, so `?` matches one astral character. Negated entries
  * can re-include files, so a list containing one excludes nothing here.
  * Other entries are skipped: a missed exclusion keeps Deno's route.
  */
@@ -107,7 +108,7 @@ function exclusions(
               .replace(/\?/g, "[^/]") + (i === parts.length - 1 ? "" : "/"),
       )
       .join("");
-    patterns.push(new RegExp(`^${source}(?:/.*)?$`));
+    patterns.push(new RegExp(`^${source}(?:/.*)?$`, "u"));
   }
   return patterns.length
     ? (path) => patterns.some((pattern) => pattern.test(path))
@@ -140,9 +141,18 @@ function mapFile(
   const scopes = data.scopes === undefined ? {} : record(data.scopes);
   if (!imports || !scopes) return undefined;
   const scoped = [];
+  /**
+   * A scope whose reach this module does not model: Deno also applies `/`,
+   * `file:///` and bare relative keys to checkout files. Remote scopes
+   * cover only remote modules.
+   */
+  let opaqueScopes = false;
   for (const [scope, value] of Object.entries(scopes)) {
     const path = relative(scope) ? checkoutPath(base, scope) : undefined;
-    if (path === undefined) continue;
+    if (path === undefined) {
+      if (!/^https?:/i.test(scope)) opaqueScopes = true;
+      continue;
+    }
     const entriesForScope = entries(value);
     if (!entriesForScope) return undefined;
     scoped.push({
@@ -152,7 +162,7 @@ function mapFile(
     });
   }
   scoped.sort((a, b) => b.path.length - a.path.length);
-  return { imports, scoped };
+  return { imports, scoped, opaqueScopes };
 }
 
 /** A checkout path relative to a config directory that contains it. */
@@ -165,8 +175,12 @@ const relativeTo = (root: string, from: string) =>
  * `configOwned` tells whether a TypeScript or JavaScript config owns a
  * checkout file. Such a file that the governing Deno config excludes is
  * analysed by that config's route: its written specifier is kept when no
- * Deno map entry binds it. A Deno binding for the same specifier would give
- * the two applicable configs different answers, so it is withheld (C-69).
+ * Deno map that can apply to it binds the specifier. Deno still runs an
+ * excluded file under its config, and a workspace member inherits its
+ * root's map, so every captured config in the file's ancestor directories
+ * is checked, with each named variant. A binding there, an unreadable
+ * config or a scope whose reach is not modelled would give the two
+ * applicable configs different answers, so the answer is withheld (C-69).
  */
 export function denoImports(
   contexts: readonly ContextFile[],
@@ -245,6 +259,30 @@ export function denoImports(
     owners.set(from, found);
     return found;
   }
+  /** Every captured Deno config choice in `from`'s ancestor directories. */
+  function enclosing(from: string): (MapFile | null)[] {
+    const result: (MapFile | null)[] = [];
+    for (let directory = posix.dirname(from); ; ) {
+      result.push(...(maps.get(directory) ?? []));
+      if (directory === ".") return result;
+      directory = posix.dirname(directory);
+    }
+  }
+  /** The entry of `map` that binds `name` for `from`, if any. */
+  function binding(map: MapFile, name: string, from: string) {
+    const scopes = map.scoped
+      .filter((scope) =>
+        scope.prefix ? from.startsWith(scope.path) : from === scope.path,
+      )
+      .map((scope) => scope.entries);
+    for (const entries of [...scopes, map.imports]) {
+      const entry = entries.find(({ key, prefix }) =>
+        prefix ? name.startsWith(key) : name === key,
+      );
+      if (entry) return entry;
+    }
+    return undefined;
+  }
   function select(
     map: MapFile | null,
     specifier: string,
@@ -259,35 +297,43 @@ export function denoImports(
       ? checkoutPath(posix.dirname(from), specifier)
       : specifier;
     if (name === undefined) return undefined;
-    const scopes = map.scoped
-      .filter((scope) =>
-        scope.prefix ? from.startsWith(scope.path) : from === scope.path,
-      )
-      .map((scope) => scope.entries);
-    for (const entries of [...scopes, map.imports]) {
-      const entry = entries.find(({ key, prefix }) =>
-        prefix ? name.startsWith(key) : name === key,
-      );
-      if (!entry) continue;
-      if (entry.target === undefined || excluded) return undefined;
-      const suffix = entry.prefix ? name.slice(entry.key.length) : "";
+    const unbound = () =>
+      relative(specifier) || /^(?:npm|jsr|node):/.test(specifier)
+        ? specifier
+        : undefined;
+    if (excluded) {
+      const enclosingMaps = enclosing(from);
+      // A binding in any config that can apply to the file: the Deno and
+      // TypeScript routes can disagree.
       if (
-        entry.prefix &&
-        ((entry.target !== "" && !entry.target.endsWith("/")) ||
-          suffix.split("/").some((part) => part === "..") ||
-          /[\\%?#]/.test(suffix))
+        enclosingMaps.some(
+          (other) => other !== null && binding(other, name, from) !== undefined,
+        )
       )
         return undefined;
-      const target = entry.target + suffix;
-      if (protocol(target)) return target;
-      const path = posix.relative(posix.dirname(from), target);
-      return relative(path) ? path : "./" + path;
+      // Every applicable map was read and leaves the name unbound: the
+      // owning TypeScript config's route. Otherwise Deno's own answer.
+      return enclosingMaps.every(
+        (other) => other !== null && !other.opaqueScopes,
+      )
+        ? specifier
+        : unbound();
     }
-    return excluded ||
-      relative(specifier) ||
-      /^(?:npm|jsr|node):/.test(specifier)
-      ? specifier
-      : undefined;
+    const entry = binding(map, name, from);
+    if (!entry) return unbound();
+    if (entry.target === undefined) return undefined;
+    const suffix = entry.prefix ? name.slice(entry.key.length) : "";
+    if (
+      entry.prefix &&
+      ((entry.target !== "" && !entry.target.endsWith("/")) ||
+        suffix.split("/").some((part) => part === "..") ||
+        /[\\%?#]/.test(suffix))
+    )
+      return undefined;
+    const target = entry.target + suffix;
+    if (protocol(target)) return target;
+    const path = posix.relative(posix.dirname(from), target);
+    return relative(path) ? path : "./" + path;
   }
   return {
     active: maps.size > 0,
