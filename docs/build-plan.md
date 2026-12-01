@@ -998,6 +998,10 @@ run reproduced both numerators, with 3,271 s for the trusted offline
 attempt and all prior definite targets preserved. The draft awaits
 independent re-review. [Depth evidence](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
 
+The separate pinned build of `0b39c421` passed formatting, all 3,963
+package tests and the 16 focused sweep tests. The six-pin follow-up uses
+the same package digest as the corrected Arrow attempt.
+
 **C-94, verify the D20 module-import boundary.** The C-69 review found
 unit-only named imports credited by the existing TypeScript refresh
 inventory. The read-only audit reconciled every published D20 credit on
@@ -1031,5 +1035,9 @@ list is valid. At `479367cb` the full graph still credited the member's
 TypeScript target. `8650d1b3` withholds it and matches cold on both root
 edits. A valid unrelated root exclusion restores the target. Pinned
 build, format and 64 Deno, memory and reindex tests passed. The pinned
-Effect and Fresh replays use the current sweep installer.
+Effect and Fresh replays used the current sweep installer and completed
+with the prior Level 2 numerators. Effect reached 540,587 source-only and
+549,735 installed before D20, with all 2,395 files unchanged on each warm
+index. Fresh reached 10,824 source-only before D20. Its installation was
+unavailable.
 [PR 92](https://github.com/KarlLivesey/pymtheg/pull/92)

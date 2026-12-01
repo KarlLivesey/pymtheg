@@ -141,6 +141,16 @@ the hydrated Git link. The frozen sweep fetched no submodules and had
 308,561 Wasmer Rust links. Use the same prepared source inventory in
 both modes for the diagnostic comparison.
 
+The prepared checkout's cold Rust route returned `partial` with 153
+causes and published zero toolchain upgrades. A separate locked,
+offline, all-targets Cargo check exited 101 before compilation. Its
+resolved dependencies include `libwild`, `linker-layout`,
+`linker-trace` and `linker-utils` at `0.11.0`, which require Rust
+1.99.0. `virtual-fs` and `virtual-mio` at `0.706.0-rc.1` likewise
+require Rust 1.99. The pinned dev-server Rust compiler is 1.98.1.
+Successful dependency preparation alone does not qualify this pin
+for a verified offline score on that compiler.
+
 Mountpoint for Amazon S3's partial route also reached an unpopulated
 Git submodule. `mountpoint-s3-fs/Cargo.toml` names `s3-mock-server` as
 a path dependency under `third_party/aws-s3-transfer-manager-rs`. The
