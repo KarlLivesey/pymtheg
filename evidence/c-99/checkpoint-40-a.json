@@ -1,0 +1,4273 @@
+{
+ "builds": {
+  "source-only": {
+   "reference": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+   "candidate": "74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381"
+  },
+  "installed": {
+   "reference": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+   "candidate": "74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381"
+  }
+ },
+ "totals": {
+  "reference": {
+   "links": 4848888,
+   "level2": 3997745
+  },
+  "candidate": {
+   "links": 4848888,
+   "level2": 3985523
+  }
+ },
+ "pins": [
+  {
+   "id": "TanStack/query",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 151.446,
+       "peakRssKiB": 2316948,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 2178
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 148255,
+       "level2": 104452,
+       "assumed": 440,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 148255,
+       "level2": 104452,
+       "assumed": 440,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       148255,
+       148255
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 440.671,
+       "peakRssKiB": 2984736,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 2178
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 148255,
+       "level2": 130468,
+       "assumed": 477,
+       "seen": 0,
+       "merged": 969
+      },
+      "candidate": {
+       "links": 148255,
+       "level2": 130468,
+       "assumed": 477,
+       "seen": 0,
+       "merged": 969
+      }
+     },
+     "links": {
+      "links": [
+       148255,
+       148255
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 148255,
+    "level2": 130468,
+    "assumed": 477,
+    "seen": 0,
+    "merged": 969
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 148255,
+    "level2": 130468,
+    "assumed": 477,
+    "seen": 0,
+    "merged": 969
+   }
+  },
+  {
+   "id": "babel/babel",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 1067.756,
+       "peakRssKiB": 3771456,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 18239
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 250844,
+       "level2": 124113,
+       "assumed": 54833,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 250844,
+       "level2": 124113,
+       "assumed": 54833,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       250844,
+       250844
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "crashed",
+      "stage": "cold",
+      "message": "Worker terminated due to reaching memory limit: JS heap out of memory"
+     },
+     "candidate": {
+      "outcome": "crashed",
+      "stage": "cold",
+      "message": "Worker terminated due to reaching memory limit: JS heap out of memory"
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "source-only",
+    "links": 250844,
+    "level2": 124113,
+    "assumed": 54833,
+    "seen": 0
+   },
+   "paired_candidate": {
+    "mode": "source-only",
+    "links": 250844,
+    "level2": 124113,
+    "assumed": 54833,
+    "seen": 0
+   }
+  },
+  {
+   "id": "changesets/changesets",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 9.941,
+       "peakRssKiB": 492408,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 164
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 12614,
+       "level2": 2550,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 1
+      },
+      "candidate": {
+       "links": 12614,
+       "level2": 2550,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 1
+      }
+     },
+     "links": {
+      "links": [
+       12614,
+       12614
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 15.56,
+       "peakRssKiB": 980592,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 164
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 12614,
+       "level2": 11019,
+       "assumed": 1,
+       "seen": 0,
+       "merged": 2
+      },
+      "candidate": {
+       "links": 12614,
+       "level2": 11019,
+       "assumed": 1,
+       "seen": 0,
+       "merged": 2
+      }
+     },
+     "links": {
+      "links": [
+       12614,
+       12614
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 12614,
+    "level2": 11019,
+    "assumed": 1,
+    "seen": 0,
+    "merged": 2
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 12614,
+    "level2": 11019,
+    "assumed": 1,
+    "seen": 0,
+    "merged": 2
+   }
+  },
+  {
+   "id": "colinhacks/zod",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 64.197,
+       "peakRssKiB": 1513920,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 525
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 80899,
+       "level2": 67838,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 80899,
+       "level2": 67838,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       80899,
+       80899
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 84.126,
+       "peakRssKiB": 2713656,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 525
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 80899,
+       "level2": 77000,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 420
+      },
+      "candidate": {
+       "links": 80899,
+       "level2": 77000,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 420
+      }
+     },
+     "links": {
+      "links": [
+       80899,
+       80899
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 80899,
+    "level2": 77000,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 420
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 80899,
+    "level2": 77000,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 420
+   }
+  },
+  {
+   "id": "date-fns/date-fns",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 35.99,
+       "peakRssKiB": 1326860,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1802
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 55008,
+       "level2": 49021,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 2
+      },
+      "candidate": {
+       "links": 55008,
+       "level2": 49021,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 2
+      }
+     },
+     "links": {
+      "links": [
+       55008,
+       55008
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 56.853,
+       "peakRssKiB": 1584024,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1802
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 55008,
+       "level2": 53567,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 9
+      },
+      "candidate": {
+       "links": 55008,
+       "level2": 53567,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 9
+      }
+     },
+     "links": {
+      "links": [
+       55008,
+       55008
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 55008,
+    "level2": 53567,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 9
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 55008,
+    "level2": 53567,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 9
+   }
+  },
+  {
+   "id": "denoland/fresh",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 15.436,
+       "peakRssKiB": 582148,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 384
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 19448,
+       "level2": 10824,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 19448,
+       "level2": 10824,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       19448,
+       19448
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "install-unavailable"
+     },
+     "candidate": {
+      "outcome": "install-unavailable"
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "source-only",
+    "links": 19448,
+    "level2": 10824,
+    "assumed": 0,
+    "seen": 0
+   },
+   "paired_candidate": {
+    "mode": "source-only",
+    "links": 19448,
+    "level2": 10824,
+    "assumed": 0,
+    "seen": 0
+   }
+  },
+  {
+   "id": "dexie/Dexie.js",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 45.349,
+       "peakRssKiB": 852612,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 655
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 36421,
+       "level2": 20021,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 36421,
+       "level2": 20021,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       36421,
+       36421
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 61.076,
+       "peakRssKiB": 2093880,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 655
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 36421,
+       "level2": 20988,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 382
+      },
+      "candidate": {
+       "links": 36421,
+       "level2": 20988,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 382
+      }
+     },
+     "links": {
+      "links": [
+       36421,
+       36421
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 36421,
+    "level2": 20988,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 382
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 36421,
+    "level2": 20988,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 382
+   }
+  },
+  {
+   "id": "directus/directus",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 109.329,
+       "peakRssKiB": 2107792,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 3488
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 240270,
+       "level2": 36466,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 240270,
+       "level2": 36466,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       240270,
+       240270
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 440.662,
+       "peakRssKiB": 4049064,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 3488
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 240270,
+       "level2": 223199,
+       "assumed": 19103,
+       "seen": 0,
+       "merged": 372
+      },
+      "candidate": {
+       "links": 240270,
+       "level2": 223199,
+       "assumed": 19103,
+       "seen": 0,
+       "merged": 372
+      }
+     },
+     "links": {
+      "links": [
+       240270,
+       240270
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 240270,
+    "level2": 223199,
+    "assumed": 19103,
+    "seen": 0,
+    "merged": 372
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 240270,
+    "level2": 223199,
+    "assumed": 19103,
+    "seen": 0,
+    "merged": 372
+   }
+  },
+  {
+   "id": "drizzle-team/drizzle-orm",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 131.044,
+       "peakRssKiB": 1968420,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 972
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 188916,
+       "level2": 109947,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 188916,
+       "level2": 109947,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       188916,
+       188916
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 168.481,
+       "peakRssKiB": 3231828,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 972
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 188916,
+       "level2": 128221,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 188916,
+       "level2": 128221,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       188916,
+       188916
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 188916,
+    "level2": 128221,
+    "assumed": 0,
+    "seen": 0
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 188916,
+    "level2": 128221,
+    "assumed": 0,
+    "seen": 0
+   }
+  },
+  {
+   "id": "effect-ts/effect",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 845.87,
+       "peakRssKiB": 4191508,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 2395
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 752240,
+       "level2": 645188,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 165
+      },
+      "candidate": {
+       "links": 752240,
+       "level2": 645188,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 165
+      }
+     },
+     "links": {
+      "links": [
+       752240,
+       752240
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "crashed",
+      "stage": "warm",
+      "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+      "cold": {
+       "wallSeconds": 1533.415,
+       "peakRssKiB": 4430520,
+       "status": "incomplete"
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 752240,
+       "level2": 654446,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 121
+      },
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 752240,
+    "level2": 654446,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 121
+   },
+   "paired_candidate": {
+    "mode": "source-only",
+    "links": 752240,
+    "level2": 645188,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 165
+   }
+  },
+  {
+   "id": "excalidraw/excalidraw",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 97.495,
+       "peakRssKiB": 2069348,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 733
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 104294,
+       "level2": 75324,
+       "assumed": 50,
+       "seen": 0,
+       "merged": 2
+      },
+      "candidate": {
+       "links": 104294,
+       "level2": 75324,
+       "assumed": 50,
+       "seen": 0,
+       "merged": 2
+      }
+     },
+     "links": {
+      "links": [
+       104294,
+       104294
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 116.587,
+       "peakRssKiB": 3222832,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 733
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 104294,
+       "level2": 99387,
+       "assumed": 80,
+       "seen": 0,
+       "merged": 806
+      },
+      "candidate": {
+       "links": 104294,
+       "level2": 99387,
+       "assumed": 80,
+       "seen": 0,
+       "merged": 806
+      }
+     },
+     "links": {
+      "links": [
+       104294,
+       104294
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 104294,
+    "level2": 99387,
+    "assumed": 80,
+    "seen": 0,
+    "merged": 806
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 104294,
+    "level2": 99387,
+    "assumed": 80,
+    "seen": 0,
+    "merged": 806
+   }
+  },
+  {
+   "id": "floating-ui/floating-ui",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 26.49,
+       "peakRssKiB": 789100,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 378
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 23845,
+       "level2": 14178,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 23845,
+       "level2": 14178,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       23845,
+       23845
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "install-unavailable",
+      "stage": "install",
+      "message": ""
+     },
+     "level2": {
+      "reference": {
+       "links": 23845,
+       "level2": 17142,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 183
+      },
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 23845,
+    "level2": 17142,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 183
+   },
+   "paired_candidate": {
+    "mode": "source-only",
+    "links": 23845,
+    "level2": 14178,
+    "assumed": 0,
+    "seen": 0
+   }
+  },
+  {
+   "id": "honojs/hono",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 51.898,
+       "peakRssKiB": 1277536,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 460
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 72314,
+       "level2": 54439,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 2
+      },
+      "candidate": {
+       "links": 72314,
+       "level2": 54439,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 2
+      }
+     },
+     "links": {
+      "links": [
+       72314,
+       72314
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 68.834,
+       "peakRssKiB": 1699264,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 460
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 72314,
+       "level2": 68065,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 1945
+      },
+      "candidate": {
+       "links": 72314,
+       "level2": 68065,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 1945
+      }
+     },
+     "links": {
+      "links": [
+       72314,
+       72314
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 72314,
+    "level2": 68065,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 1945
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 72314,
+    "level2": 68065,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 1945
+   }
+  },
+  {
+   "id": "ionic-team/ionic-framework",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 62.342,
+       "peakRssKiB": 1269392,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1850
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 118874,
+       "level2": 67884,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 118874,
+       "level2": 67884,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       118874,
+       118874
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 74.977,
+       "peakRssKiB": 2612372,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1850
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 118874,
+       "level2": 86081,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 775
+      },
+      "candidate": {
+       "links": 118874,
+       "level2": 86081,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 775
+      }
+     },
+     "links": {
+      "links": [
+       118874,
+       118874
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 118874,
+    "level2": 86081,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 775
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 118874,
+    "level2": 86081,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 775
+   }
+  },
+  {
+   "id": "mermaid-js/mermaid",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 106.174,
+       "peakRssKiB": 1630292,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1240
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 125395,
+       "level2": 94790,
+       "assumed": 140,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 125395,
+       "level2": 94790,
+       "assumed": 140,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       125395,
+       125395
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 160.586,
+       "peakRssKiB": 3103788,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1240
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 125395,
+       "level2": 112588,
+       "assumed": 140,
+       "seen": 0,
+       "merged": 401
+      },
+      "candidate": {
+       "links": 125395,
+       "level2": 112588,
+       "assumed": 140,
+       "seen": 0,
+       "merged": 401
+      }
+     },
+     "links": {
+      "links": [
+       125395,
+       125395
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 125395,
+    "level2": 112588,
+    "assumed": 140,
+    "seen": 0,
+    "merged": 401
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 125395,
+    "level2": 112588,
+    "assumed": 140,
+    "seen": 0,
+    "merged": 401
+   }
+  },
+  {
+   "id": "microsoft/TypeScript",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "wall-limit",
+      "stage": "warm",
+      "message": ""
+     },
+     "candidate": {
+      "outcome": "wall-limit",
+      "stage": "warm",
+      "message": "",
+      "cold": {
+       "wallSeconds": 4277.858,
+       "peakRssKiB": 4981576,
+       "status": "incomplete"
+      }
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "wall-limit",
+      "stage": "warm",
+      "message": ""
+     },
+     "candidate": {
+      "outcome": "wall-limit",
+      "stage": "warm",
+      "message": "",
+      "cold": {
+       "wallSeconds": 4666.907,
+       "peakRssKiB": 4868084,
+       "status": "incomplete"
+      }
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": null,
+   "paired_candidate": null
+  },
+  {
+   "id": "mui/material-ui",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 525.319,
+       "peakRssKiB": 3010868,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 28585
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 479866,
+       "level2": 335282,
+       "assumed": 10635,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 479866,
+       "level2": 335282,
+       "assumed": 10635,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       479866,
+       479866
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 1183.239,
+       "peakRssKiB": 4265580,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 28585
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 479866,
+       "level2": 352141,
+       "assumed": 10708,
+       "seen": 0,
+       "merged": 911
+      },
+      "candidate": {
+       "links": 479866,
+       "level2": 352141,
+       "assumed": 10708,
+       "seen": 0,
+       "merged": 911
+      }
+     },
+     "links": {
+      "links": [
+       479866,
+       479866
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 479866,
+    "level2": 352141,
+    "assumed": 10708,
+    "seen": 0,
+    "merged": 911
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 479866,
+    "level2": 352141,
+    "assumed": 10708,
+    "seen": 0,
+    "merged": 911
+   }
+  },
+  {
+   "id": "nestjs/nest",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 182.729,
+       "peakRssKiB": 1667844,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 2360
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 165227,
+       "level2": 125740,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 23
+      },
+      "candidate": {
+       "links": 165227,
+       "level2": 125740,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 23
+      }
+     },
+     "links": {
+      "links": [
+       165227,
+       165227
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 349.675,
+       "peakRssKiB": 3010436,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 2360
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 165227,
+       "level2": 155687,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 436
+      },
+      "candidate": {
+       "links": 165227,
+       "level2": 155687,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 436
+      }
+     },
+     "links": {
+      "links": [
+       165227,
+       165227
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 165227,
+    "level2": 155687,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 436
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 165227,
+    "level2": 155687,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 436
+   }
+  },
+  {
+   "id": "nuxt/nuxt",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 83.345,
+       "peakRssKiB": 2035344,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1581
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 136253,
+       "level2": 99692,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 11
+      },
+      "candidate": {
+       "links": 136253,
+       "level2": 99692,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 11
+      }
+     },
+     "links": {
+      "links": [
+       136253,
+       136253
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 101.249,
+       "peakRssKiB": 3748924,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1581
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 136253,
+       "level2": 121293,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 309
+      },
+      "candidate": {
+       "links": 136253,
+       "level2": 121293,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 309
+      }
+     },
+     "links": {
+      "links": [
+       136253,
+       136253
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 136253,
+    "level2": 121293,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 309
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 136253,
+    "level2": 121293,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 309
+   }
+  },
+  {
+   "id": "oclif/core",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 22.605,
+       "peakRssKiB": 735564,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 196
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 14182,
+       "level2": 12167,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 14182,
+       "level2": 12167,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       14182,
+       14182
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 28.356,
+       "peakRssKiB": 1503552,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 196
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 14182,
+       "level2": 13624,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 136
+      },
+      "candidate": {
+       "links": 14182,
+       "level2": 13624,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 136
+      }
+     },
+     "links": {
+      "links": [
+       14182,
+       14182
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 14182,
+    "level2": 13624,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 136
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 14182,
+    "level2": 13624,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 136
+   }
+  },
+  {
+   "id": "pingdotgg/t3code",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 117.215,
+       "peakRssKiB": 1665280,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1006
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 162039,
+       "level2": 117844,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 162039,
+       "level2": 117844,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       162039,
+       162039
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 199.341,
+       "peakRssKiB": 3250024,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 1006
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 162039,
+       "level2": 149444,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 340
+      },
+      "candidate": {
+       "links": 162039,
+       "level2": 149444,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 340
+      }
+     },
+     "links": {
+      "links": [
+       162039,
+       162039
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 162039,
+    "level2": 149444,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 340
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 162039,
+    "level2": 149444,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 340
+   }
+  },
+  {
+   "id": "pmndrs/zustand",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 8.859,
+       "peakRssKiB": 508164,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 52
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 7092,
+       "level2": 4797,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 7092,
+       "level2": 4797,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       7092,
+       7092
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 15.769,
+       "peakRssKiB": 898116,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 52
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 7092,
+       "level2": 5942,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 15
+      },
+      "candidate": {
+       "links": 7092,
+       "level2": 5942,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 15
+      }
+     },
+     "links": {
+      "links": [
+       7092,
+       7092
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 7092,
+    "level2": 5942,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 15
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 7092,
+    "level2": 5942,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 15
+   }
+  },
+  {
+   "id": "pnpm/pnpm",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "wall-limit",
+      "stage": "cold",
+      "message": ""
+     },
+     "candidate": {
+      "outcome": "wall-limit",
+      "stage": "cold",
+      "message": ""
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "wall-limit",
+      "stage": "cold",
+      "message": ""
+     },
+     "candidate": {
+      "outcome": "wall-limit",
+      "stage": "cold",
+      "message": ""
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": null,
+   "paired_candidate": null
+  },
+  {
+   "id": "puppeteer/puppeteer",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 62.022,
+       "peakRssKiB": 1832844,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 509
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 58189,
+       "level2": 44967,
+       "assumed": 8189,
+       "seen": 0,
+       "merged": 2
+      },
+      "candidate": {
+       "links": 58189,
+       "level2": 44967,
+       "assumed": 8189,
+       "seen": 0,
+       "merged": 2
+      }
+     },
+     "links": {
+      "links": [
+       58189,
+       58189
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 88.488,
+       "peakRssKiB": 2734576,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 509
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 58189,
+       "level2": 53467,
+       "assumed": 8208,
+       "seen": 0,
+       "merged": 648
+      },
+      "candidate": {
+       "links": 58189,
+       "level2": 53467,
+       "assumed": 8208,
+       "seen": 0,
+       "merged": 648
+      }
+     },
+     "links": {
+      "links": [
+       58189,
+       58189
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 58189,
+    "level2": 53467,
+    "assumed": 8208,
+    "seen": 0,
+    "merged": 648
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 58189,
+    "level2": 53467,
+    "assumed": 8208,
+    "seen": 0,
+    "merged": 648
+   }
+  },
+  {
+   "id": "radix-ui/primitives",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 51.692,
+       "peakRssKiB": 2094920,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 342
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 45147,
+       "level2": 34117,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 45147,
+       "level2": 34117,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       45147,
+       45147
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 148.521,
+       "peakRssKiB": 3099756,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 342
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 45147,
+       "level2": 41049,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 497
+      },
+      "candidate": {
+       "links": 45147,
+       "level2": 41049,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 497
+      }
+     },
+     "links": {
+      "links": [
+       45147,
+       45147
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 45147,
+    "level2": 41049,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 497
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 45147,
+    "level2": 41049,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 497
+   }
+  },
+  {
+   "id": "react-hook-form/react-hook-form",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 37.977,
+       "peakRssKiB": 1023476,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 436
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 48865,
+       "level2": 22596,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 2
+      },
+      "candidate": {
+       "links": 48865,
+       "level2": 22596,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 2
+      }
+     },
+     "links": {
+      "links": [
+       48865,
+       48865
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 38.992,
+       "peakRssKiB": 1552644,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 436
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 48865,
+       "level2": 38479,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 106
+      },
+      "candidate": {
+       "links": 48865,
+       "level2": 38479,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 106
+      }
+     },
+     "links": {
+      "links": [
+       48865,
+       48865
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 48865,
+    "level2": 38479,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 106
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 48865,
+    "level2": 38479,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 106
+   }
+  },
+  {
+   "id": "reduxjs/redux-toolkit",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 46.269,
+       "peakRssKiB": 1257704,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 647
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 57054,
+       "level2": 37534,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 57054,
+       "level2": 37534,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       57054,
+       57054
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 96.638,
+       "peakRssKiB": 2971612,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 647
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 57054,
+       "level2": 47169,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 286
+      },
+      "candidate": {
+       "links": 57054,
+       "level2": 47169,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 286
+      }
+     },
+     "links": {
+      "links": [
+       57054,
+       57054
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 57054,
+    "level2": 47169,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 286
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 57054,
+    "level2": 47169,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 286
+   }
+  },
+  {
+   "id": "remix-run/react-router",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 93.386,
+       "peakRssKiB": 1388388,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 771
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 97662,
+       "level2": 64720,
+       "assumed": 37,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 97662,
+       "level2": 64720,
+       "assumed": 37,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       97662,
+       97662
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 141.284,
+       "peakRssKiB": 3166080,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 771
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 97662,
+       "level2": 87763,
+       "assumed": 37,
+       "seen": 0,
+       "merged": 1949
+      },
+      "candidate": {
+       "links": 97662,
+       "level2": 87763,
+       "assumed": 37,
+       "seen": 0,
+       "merged": 1949
+      }
+     },
+     "links": {
+      "links": [
+       97662,
+       97662
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 97662,
+    "level2": 87763,
+    "assumed": 37,
+    "seen": 0,
+    "merged": 1949
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 97662,
+    "level2": 87763,
+    "assumed": 37,
+    "seen": 0,
+    "merged": 1949
+   }
+  },
+  {
+   "id": "rollup/rollup",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 168.99,
+       "peakRssKiB": 1724488,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 13423
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 132567,
+       "level2": 71955,
+       "assumed": 36474,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 132567,
+       "level2": 71955,
+       "assumed": 36474,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       137185,
+       137185
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 190.371,
+       "peakRssKiB": 1793136,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 13423
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 132567,
+       "level2": 72882,
+       "assumed": 36474,
+       "seen": 0,
+       "merged": 124
+      },
+      "candidate": {
+       "links": 132567,
+       "level2": 72882,
+       "assumed": 36474,
+       "seen": 0,
+       "merged": 124
+      }
+     },
+     "links": {
+      "links": [
+       137185,
+       137185
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 132567,
+    "level2": 72882,
+    "assumed": 36474,
+    "seen": 0,
+    "merged": 124
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 132567,
+    "level2": 72882,
+    "assumed": 36474,
+    "seen": 0,
+    "merged": 124
+   }
+  },
+  {
+   "id": "storybookjs/storybook",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 580.752,
+       "peakRssKiB": 3324056,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 5858
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 439684,
+       "level2": 312211,
+       "assumed": 438,
+       "seen": 0,
+       "merged": 1
+      },
+      "candidate": {
+       "links": 439684,
+       "level2": 312211,
+       "assumed": 438,
+       "seen": 0,
+       "merged": 1
+      }
+     },
+     "links": {
+      "links": [
+       439684,
+       439684
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 1052.41,
+       "peakRssKiB": 4297448,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 5858
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 439684,
+       "level2": 375827,
+       "assumed": 1011,
+       "seen": 0,
+       "merged": 2703
+      },
+      "candidate": {
+       "links": 439684,
+       "level2": 375827,
+       "assumed": 1011,
+       "seen": 0,
+       "merged": 2703
+      }
+     },
+     "links": {
+      "links": [
+       439684,
+       439684
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 439684,
+    "level2": 375827,
+    "assumed": 1011,
+    "seen": 0,
+    "merged": 2703
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 439684,
+    "level2": 375827,
+    "assumed": 1011,
+    "seen": 0,
+    "merged": 2703
+   }
+  },
+  {
+   "id": "sveltejs/svelte",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 73.164,
+       "peakRssKiB": 1542792,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 4007
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 77828,
+       "level2": 62778,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 77828,
+       "level2": 62778,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       77828,
+       77828
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 62.16,
+       "peakRssKiB": 1602368,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 4007
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 77828,
+       "level2": 70757,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 717
+      },
+      "candidate": {
+       "links": 77828,
+       "level2": 70757,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 717
+      }
+     },
+     "links": {
+      "links": [
+       77828,
+       77828
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 77828,
+    "level2": 70757,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 717
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 77828,
+    "level2": 70757,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 717
+   }
+  },
+  {
+   "id": "trpc/trpc",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 91.563,
+       "peakRssKiB": 1365884,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1347
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 107126,
+       "level2": 79147,
+       "assumed": 98,
+       "seen": 0,
+       "merged": 4
+      },
+      "candidate": {
+       "links": 107126,
+       "level2": 79147,
+       "assumed": 98,
+       "seen": 0,
+       "merged": 4
+      }
+     },
+     "links": {
+      "links": [
+       107126,
+       107126
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 386.17,
+       "peakRssKiB": 3365888,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1347
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 107126,
+       "level2": 97806,
+       "assumed": 875,
+       "seen": 0,
+       "merged": 668
+      },
+      "candidate": {
+       "links": 107126,
+       "level2": 97806,
+       "assumed": 875,
+       "seen": 0,
+       "merged": 668
+      }
+     },
+     "links": {
+      "links": [
+       107126,
+       107126
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 107126,
+    "level2": 97806,
+    "assumed": 875,
+    "seen": 0,
+    "merged": 668
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 107126,
+    "level2": 97806,
+    "assumed": 875,
+    "seen": 0,
+    "merged": 668
+   }
+  },
+  {
+   "id": "typescript-eslint/typescript-eslint",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 70.314,
+       "peakRssKiB": 1640260,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 2858
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 63429,
+       "level2": 49795,
+       "assumed": 2227,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 63429,
+       "level2": 49795,
+       "assumed": 2227,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       63429,
+       63429
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 131.363,
+       "peakRssKiB": 1989420,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 2858
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 63429,
+       "level2": 55741,
+       "assumed": 2227,
+       "seen": 0,
+       "merged": 34
+      },
+      "candidate": {
+       "links": 63429,
+       "level2": 55741,
+       "assumed": 2227,
+       "seen": 0,
+       "merged": 34
+      }
+     },
+     "links": {
+      "links": [
+       63429,
+       63429
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 63429,
+    "level2": 55741,
+    "assumed": 2227,
+    "seen": 0,
+    "merged": 34
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 63429,
+    "level2": 55741,
+    "assumed": 2227,
+    "seen": 0,
+    "merged": 34
+   }
+  },
+  {
+   "id": "unjs/nitro",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 38.787,
+       "peakRssKiB": 917248,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1128
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 46888,
+       "level2": 31692,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 46888,
+       "level2": 31692,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       46888,
+       46888
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "install-unavailable",
+      "stage": "install",
+      "message": ""
+     },
+     "candidate": {
+      "outcome": "install-unavailable",
+      "stage": "install",
+      "message": ""
+     },
+     "level2": {
+      "reference": null,
+      "candidate": null
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "source-only",
+    "links": 46888,
+    "level2": 31692,
+    "assumed": 0,
+    "seen": 0
+   },
+   "paired_candidate": {
+    "mode": "source-only",
+    "links": 46888,
+    "level2": 31692,
+    "assumed": 0,
+    "seen": 0
+   }
+  },
+  {
+   "id": "vercel/turborepo",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 912.453,
+       "peakRssKiB": 5162976,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 4563
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 53385,
+       "level2": 34602,
+       "assumed": 8877,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 53385,
+       "level2": 34602,
+       "assumed": 8877,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       743594,
+       743594
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 1089.522,
+       "peakRssKiB": 5606160,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 4563
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 53385,
+       "level2": 38431,
+       "assumed": 8877,
+       "seen": 0,
+       "merged": 356
+      },
+      "candidate": {
+       "links": 53385,
+       "level2": 38431,
+       "assumed": 8877,
+       "seen": 0,
+       "merged": 356
+      }
+     },
+     "links": {
+      "links": [
+       743594,
+       743594
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 53385,
+    "level2": 38431,
+    "assumed": 8877,
+    "seen": 0,
+    "merged": 356
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 53385,
+    "level2": 38431,
+    "assumed": 8877,
+    "seen": 0,
+    "merged": 356
+   }
+  },
+  {
+   "id": "vitejs/vite",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 74.152,
+       "peakRssKiB": 1653824,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1696
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 55530,
+       "level2": 40797,
+       "assumed": 7229,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 55530,
+       "level2": 40797,
+       "assumed": 7229,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       55530,
+       55530
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 109.955,
+       "peakRssKiB": 2764244,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 1696
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 55530,
+       "level2": 47362,
+       "assumed": 7152,
+       "seen": 0,
+       "merged": 176
+      },
+      "candidate": {
+       "links": 55530,
+       "level2": 47362,
+       "assumed": 7152,
+       "seen": 0,
+       "merged": 176
+      }
+     },
+     "links": {
+      "links": [
+       55530,
+       55530
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 55530,
+    "level2": 47362,
+    "assumed": 7152,
+    "seen": 0,
+    "merged": 176
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 55530,
+    "level2": 47362,
+    "assumed": 7152,
+    "seen": 0,
+    "merged": 176
+   }
+  },
+  {
+   "id": "vitest-dev/vitest",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 166.842,
+       "peakRssKiB": 2738380,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 2490
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 116096,
+       "level2": 89876,
+       "assumed": 36616,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 116096,
+       "level2": 89876,
+       "assumed": 36616,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       116096,
+       116096
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 287.522,
+       "peakRssKiB": 3410660,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 2490
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 116096,
+       "level2": 96459,
+       "assumed": 37252,
+       "seen": 0,
+       "merged": 488
+      },
+      "candidate": {
+       "links": 116096,
+       "level2": 96459,
+       "assumed": 37252,
+       "seen": 0,
+       "merged": 488
+      }
+     },
+     "links": {
+      "links": [
+       116096,
+       116096
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 116096,
+    "level2": 96459,
+    "assumed": 37252,
+    "seen": 0,
+    "merged": 488
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 116096,
+    "level2": 96459,
+    "assumed": 37252,
+    "seen": 0,
+    "merged": 488
+   }
+  },
+  {
+   "id": "vuejs/core",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 63.363,
+       "peakRssKiB": 1125980,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 529
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 90548,
+       "level2": 71383,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 90548,
+       "level2": 71383,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       90548,
+       90548
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 61.554,
+       "peakRssKiB": 1854732,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 529
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 90548,
+       "level2": 84809,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 363
+      },
+      "candidate": {
+       "links": 90548,
+       "level2": 84809,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 363
+      }
+     },
+     "links": {
+      "links": [
+       90548,
+       90548
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 90548,
+    "level2": 84809,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 363
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 90548,
+    "level2": 84809,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 363
+   }
+  },
+  {
+   "id": "withastro/astro",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 270.918,
+       "peakRssKiB": 2491048,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 3362
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 152393,
+       "level2": 118993,
+       "assumed": 5826,
+       "seen": 0,
+       "merged": 10
+      },
+      "candidate": {
+       "links": 152393,
+       "level2": 118993,
+       "assumed": 5826,
+       "seen": 0,
+       "merged": 10
+      }
+     },
+     "links": {
+      "links": [
+       152393,
+       152393
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 491.658,
+       "peakRssKiB": 3070744,
+       "status": "incomplete"
+      },
+      "warm": {
+       "status": "incomplete",
+       "unchanged": 3362
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 152393,
+       "level2": 136264,
+       "assumed": 5831,
+       "seen": 0,
+       "merged": 4228
+      },
+      "candidate": {
+       "links": 152393,
+       "level2": 136264,
+       "assumed": 5831,
+       "seen": 0,
+       "merged": 4228
+      }
+     },
+     "links": {
+      "links": [
+       152393,
+       152393
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 152393,
+    "level2": 136264,
+    "assumed": 5831,
+    "seen": 0,
+    "merged": 4228
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 152393,
+    "level2": 136264,
+    "assumed": 5831,
+    "seen": 0,
+    "merged": 4228
+   }
+  },
+  {
+   "id": "yargs/yargs",
+   "modes": {
+    "source-only": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 13.83,
+       "peakRssKiB": 459488,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 101
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 12201,
+       "level2": 5205,
+       "assumed": 0,
+       "seen": 0
+      },
+      "candidate": {
+       "links": 12201,
+       "level2": 5205,
+       "assumed": 0,
+       "seen": 0
+      }
+     },
+     "links": {
+      "links": [
+       12201,
+       12201
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    },
+    "installed": {
+     "reference": {
+      "outcome": "finished"
+     },
+     "candidate": {
+      "outcome": "finished",
+      "cold": {
+       "wallSeconds": 11.792,
+       "peakRssKiB": 612512,
+       "status": "ok"
+      },
+      "warm": {
+       "status": "ok",
+       "unchanged": 101
+      }
+     },
+     "level2": {
+      "reference": {
+       "links": 12201,
+       "level2": 6549,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 99
+      },
+      "candidate": {
+       "links": 12201,
+       "level2": 6549,
+       "assumed": 0,
+       "seen": 0,
+       "merged": 99
+      }
+     },
+     "links": {
+      "links": [
+       12201,
+       12201
+      ],
+      "missing": 0,
+      "added": 0,
+      "gained": 0,
+      "lost": 0,
+      "changed": 0,
+      "outcome": 0,
+      "withdrawals": [],
+      "retargets": []
+     }
+    }
+   },
+   "paired_reference": {
+    "mode": "installed",
+    "links": 12201,
+    "level2": 6549,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 99
+   },
+   "paired_candidate": {
+    "mode": "installed",
+    "links": 12201,
+    "level2": 6549,
+    "assumed": 0,
+    "seen": 0,
+    "merged": 99
+   }
+  }
+ ]
+}

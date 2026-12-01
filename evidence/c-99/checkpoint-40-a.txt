@@ -1,0 +1,41 @@
+{"builds":{"source-only":{"reference":"ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3","candidate":"74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381"},"installed":{"reference":"ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3","candidate":"74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381"}},"totals":{"reference":{"links":4848888,"level2":3997745},"candidate":{"links":4848888,"level2":3985523}}}
+TanStack/query | source-only: finished/finished L2 104452->104452 +0 -0 ~0 o0 | installed: finished/finished L2 130468->130468 +0 -0 ~0 o0
+babel/babel | source-only: finished/finished L2 124113->124113 +0 -0 ~0 o0 | installed: crashed/crashed L2 -->-
+changesets/changesets | source-only: finished/finished L2 2550->2550 +0 -0 ~0 o0 | installed: finished/finished L2 11019->11019 +0 -0 ~0 o0
+colinhacks/zod | source-only: finished/finished L2 67838->67838 +0 -0 ~0 o0 | installed: finished/finished L2 77000->77000 +0 -0 ~0 o0
+date-fns/date-fns | source-only: finished/finished L2 49021->49021 +0 -0 ~0 o0 | installed: finished/finished L2 53567->53567 +0 -0 ~0 o0
+denoland/fresh | source-only: finished/finished L2 10824->10824 +0 -0 ~0 o0 | installed: install-unavailable/install-unavailable L2 -->-
+dexie/Dexie.js | source-only: finished/finished L2 20021->20021 +0 -0 ~0 o0 | installed: finished/finished L2 20988->20988 +0 -0 ~0 o0
+directus/directus | source-only: finished/finished L2 36466->36466 +0 -0 ~0 o0 | installed: finished/finished L2 223199->223199 +0 -0 ~0 o0
+drizzle-team/drizzle-orm | source-only: finished/finished L2 109947->109947 +0 -0 ~0 o0 | installed: finished/finished L2 128221->128221 +0 -0 ~0 o0
+effect-ts/effect | source-only: finished/finished L2 645188->645188 +0 -0 ~0 o0 | installed: finished/crashed L2 654446->-
+excalidraw/excalidraw | source-only: finished/finished L2 75324->75324 +0 -0 ~0 o0 | installed: finished/finished L2 99387->99387 +0 -0 ~0 o0
+floating-ui/floating-ui | source-only: finished/finished L2 14178->14178 +0 -0 ~0 o0 | installed: finished/install-unavailable L2 17142->-
+honojs/hono | source-only: finished/finished L2 54439->54439 +0 -0 ~0 o0 | installed: finished/finished L2 68065->68065 +0 -0 ~0 o0
+ionic-team/ionic-framework | source-only: finished/finished L2 67884->67884 +0 -0 ~0 o0 | installed: finished/finished L2 86081->86081 +0 -0 ~0 o0
+mermaid-js/mermaid | source-only: finished/finished L2 94790->94790 +0 -0 ~0 o0 | installed: finished/finished L2 112588->112588 +0 -0 ~0 o0
+microsoft/TypeScript | source-only: wall-limit/wall-limit L2 -->- | installed: wall-limit/wall-limit L2 -->-
+mui/material-ui | source-only: finished/finished L2 335282->335282 +0 -0 ~0 o0 | installed: finished/finished L2 352141->352141 +0 -0 ~0 o0
+nestjs/nest | source-only: finished/finished L2 125740->125740 +0 -0 ~0 o0 | installed: finished/finished L2 155687->155687 +0 -0 ~0 o0
+nuxt/nuxt | source-only: finished/finished L2 99692->99692 +0 -0 ~0 o0 | installed: finished/finished L2 121293->121293 +0 -0 ~0 o0
+oclif/core | source-only: finished/finished L2 12167->12167 +0 -0 ~0 o0 | installed: finished/finished L2 13624->13624 +0 -0 ~0 o0
+pingdotgg/t3code | source-only: finished/finished L2 117844->117844 +0 -0 ~0 o0 | installed: finished/finished L2 149444->149444 +0 -0 ~0 o0
+pmndrs/zustand | source-only: finished/finished L2 4797->4797 +0 -0 ~0 o0 | installed: finished/finished L2 5942->5942 +0 -0 ~0 o0
+pnpm/pnpm | source-only: wall-limit/wall-limit L2 -->- | installed: wall-limit/wall-limit L2 -->-
+puppeteer/puppeteer | source-only: finished/finished L2 44967->44967 +0 -0 ~0 o0 | installed: finished/finished L2 53467->53467 +0 -0 ~0 o0
+radix-ui/primitives | source-only: finished/finished L2 34117->34117 +0 -0 ~0 o0 | installed: finished/finished L2 41049->41049 +0 -0 ~0 o0
+react-hook-form/react-hook-form | source-only: finished/finished L2 22596->22596 +0 -0 ~0 o0 | installed: finished/finished L2 38479->38479 +0 -0 ~0 o0
+reduxjs/redux-toolkit | source-only: finished/finished L2 37534->37534 +0 -0 ~0 o0 | installed: finished/finished L2 47169->47169 +0 -0 ~0 o0
+remix-run/react-router | source-only: finished/finished L2 64720->64720 +0 -0 ~0 o0 | installed: finished/finished L2 87763->87763 +0 -0 ~0 o0
+rollup/rollup | source-only: finished/finished L2 71955->71955 +0 -0 ~0 o0 | installed: finished/finished L2 72882->72882 +0 -0 ~0 o0
+storybookjs/storybook | source-only: finished/finished L2 312211->312211 +0 -0 ~0 o0 | installed: finished/finished L2 375827->375827 +0 -0 ~0 o0
+sveltejs/svelte | source-only: finished/finished L2 62778->62778 +0 -0 ~0 o0 | installed: finished/finished L2 70757->70757 +0 -0 ~0 o0
+trpc/trpc | source-only: finished/finished L2 79147->79147 +0 -0 ~0 o0 | installed: finished/finished L2 97806->97806 +0 -0 ~0 o0
+typescript-eslint/typescript-eslint | source-only: finished/finished L2 49795->49795 +0 -0 ~0 o0 | installed: finished/finished L2 55741->55741 +0 -0 ~0 o0
+unjs/nitro | source-only: finished/finished L2 31692->31692 +0 -0 ~0 o0 | installed: install-unavailable/install-unavailable L2 -->-
+vercel/turborepo | source-only: finished/finished L2 34602->34602 +0 -0 ~0 o0 | installed: finished/finished L2 38431->38431 +0 -0 ~0 o0
+vitejs/vite | source-only: finished/finished L2 40797->40797 +0 -0 ~0 o0 | installed: finished/finished L2 47362->47362 +0 -0 ~0 o0
+vitest-dev/vitest | source-only: finished/finished L2 89876->89876 +0 -0 ~0 o0 | installed: finished/finished L2 96459->96459 +0 -0 ~0 o0
+vuejs/core | source-only: finished/finished L2 71383->71383 +0 -0 ~0 o0 | installed: finished/finished L2 84809->84809 +0 -0 ~0 o0
+withastro/astro | source-only: finished/finished L2 118993->118993 +0 -0 ~0 o0 | installed: finished/finished L2 136264->136264 +0 -0 ~0 o0
+yargs/yargs | source-only: finished/finished L2 5205->5205 +0 -0 ~0 o0 | installed: finished/finished L2 6549->6549 +0 -0 ~0 o0

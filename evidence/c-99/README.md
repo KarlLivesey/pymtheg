@@ -403,3 +403,91 @@ onto the local base). The TypeScript module version is still a local,
 provisional 59. Nothing is pushed. The raw replays of the prototype and
 the isolated build stay on the pinned server beside the retained
 `c82-product` reference.
+
+## Paired 40-pin TypeScript checkpoint (provisional)
+
+The isolated candidate ran on frozen preview artifacts. Nothing is pushed,
+and the production module version and integration base are not yet bound.
+
+- **Source:** local commit `30fae70a`. Its tree has C-82's `patch` fix,
+  the same tree as landed `77d94ca7`. The TypeScript module version is a
+  provisional local 59.
+- **Build:** one exact build with digest
+  `74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381`,
+  Node 24.21.0, default heap.
+- **Reference:** the C-82 40-pin cohort run, build `ea70f785…`, same pin
+  files, same modes, same runner and exporter.
+
+The procedure matches the reference exactly
+([runner](checkpoint-40-run.sh)):
+
+- 39 standard pins with 4 workers per mode and a 60-minute wall limit;
+- `microsoft/TypeScript` on its own, with 1 worker and a 120-minute limit;
+- each mode's results merged and exported with
+  `coverage-export.mjs --refresh`.
+
+The two attempts that did not finish for environmental reasons were
+retried once, with 1 worker on the same build, and recorded separately
+([retry](checkpoint-40-retry.sh)).
+
+| Pin | Source-only (C-82 / C-99) | Installed (C-82 / C-99) |
+| --- | --- | --- |
+| `microsoft/TypeScript` | wall limit / wall limit, during warm | wall limit / wall limit, during warm |
+| `pnpm/pnpm` | wall limit / wall limit, during cold | wall limit / wall limit, during cold |
+| `babel/babel` | finished / finished | heap exhausted / heap exhausted, during cold |
+| `denoland/fresh`, `unjs/nitro` | finished / finished | install unavailable / install unavailable |
+| `floating-ui/floating-ui` | finished / finished | finished / install failed (pnpm exit 1 in 5 s); **retry finished** |
+| `effect-ts/effect` | finished / finished | finished / heap exhausted during **warm**; **retry finished** |
+
+The rest finished in both runs and modes. Microsoft TypeScript's cold
+index finished `incomplete` in both modes (4,278 s and 4,667 s) before
+the warm index reached the wall limit.
+
+**Why Effect's warm index re-ran in the main run.** The cold index ended
+`incomplete` with a `stale-files` warning on eight installed declaration
+files. Examples are `node_modules/@types/node/index.d.ts` and
+`packages/atom/react/node_modules/@types/react/index.d.ts`. These records
+were only probed for existence, never read, so they carry no content
+hash. Other pins installing into the shared pnpm store hard-linked the
+same files, which moved their inode change times. Without a hash, the C-22
+restamp cannot excuse the move, so the warm index re-analysed everything
+and exhausted the default heap.
+
+This limitation predates C-99 and depends on timing. The C-82 reference
+also had cold-time stale probe records on 9 installed pins; this run had
+them on 10. The retry ran with no concurrent installs and finished cold
+`ok` (786 s, 4.22 GiB RSS) and warm `ok`, with 2,395 files unchanged. Its
+graph is identical, link for link, to the earlier isolated replay of the
+same build.
+
+### Target comparison
+
+Every pin and mode where both runs finished was compared link for link:
+
+- **(a) Main run only:** 71 pairs. None has any gained, withdrawn,
+  retargeted, outcome-changed, missing or added link.
+  [Summary](checkpoint-40-a.txt) · [data](checkpoint-40-a.json)
+- **(b) With the recorded retries:** 73 pairs. The only change is Effect
+  installed: 27,003 gained, 22,141 other outcome changes, **6 withdrawals,
+  0 retargets**. The six withdrawals are exactly the explained environment
+  globals: `EventListener` ×2, `AddEventListenerOptions` and `ErrorEvent`
+  in `packages/platform/deno`, and `Error` ×2 in
+  `packages/vitest/src/utils.ts`. `floating-ui` installed is identical to
+  the reference. [Summary](checkpoint-40-b.txt) · [data](checkpoint-40-b.json)
+
+### Paired score
+
+Each pin is scored by its installed result if it finished, otherwise by
+its source-only result if that finished. `microsoft/TypeScript` and
+`pnpm/pnpm` are unscored in both runs. The TypeScript and JavaScript
+denominator is 4,848,888 links in both runs.
+
+| View | C-82 Level 2 | C-99 Level 2 | Source-only fallbacks (C-99) |
+| --- | ---: | ---: | --- |
+| (a) main run only | 3,997,745 (82.45%) | 3,985,523 (82.19%) | Babel, Fresh, Nitro, **Effect**, **floating-ui** |
+| (b) with recorded retries | 3,997,745 (82.45%) | 4,024,742 (83.00%) | Babel, Fresh, Nitro |
+
+In (a), the lower score comes only from Effect and floating-ui falling
+back to source-only: −9,258 and −2,964. In (b), the difference is
++26,997, all of it Effect installed: 654,446 → 681,443. pnpm's separate
+C-96 scratch build and scores were not used.
