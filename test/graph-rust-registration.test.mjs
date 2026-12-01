@@ -171,6 +171,83 @@ test("the paired rule keeps unmatched, malformed and competing registration orig
   }
 });
 
+test("the registration proof validates cfg token shape before comparing the guards", async (t) => {
+  const file = "src/lib.rs";
+  for (const [name, left, right, eligible] of [
+    ["review", "lint_mode junk", "lint_mode junk", false],
+    ["one malformed", "lint_modejunk", "lint_mode junk", false],
+    ["nested adjacent", "all(lint_mode junk)", "all(lint_mode junk)", false],
+    [
+      "comment adjacency",
+      "lint_mode /* trivia */ junk",
+      "lint_modejunk",
+      false,
+    ],
+    ["adjacent list name", "a ll(lint_mode)", "all(lint_mode)", false],
+    ["adjacent key", 'all(feat ure = "lint")', 'all(feature = "lint")', false],
+    ["adjacent value", 'feature = "lint" "extra"', 'feature = "lint"', false],
+    ["separator", "all(lint_mode,,other)", "all(lint_mode,,other)", false],
+    ["delimiter", "all[lint_mode]", "all[lint_mode]", false],
+    ["not arity", "not(lint_mode,other)", "not(lint_mode,other)", false],
+    ["doc comment", "lint_mode /** doc */", "lint_mode", false],
+    ["byte string", 'feature = b"lint"', 'feature = b"lint"', false],
+    ["raw byte string", 'feature = br"lint"', 'feature = br"lint"', false],
+    [
+      "invalid escape",
+      String.raw`feature = "\q"`,
+      String.raw`feature = "\q"`,
+      false,
+    ],
+    [
+      "invalid unicode",
+      String.raw`feature = "\u{110000}"`,
+      String.raw`feature = "\u{110000}"`,
+      false,
+    ],
+    ["literal mismatch", 'feature = "a b"', 'feature = "ab"', false],
+    ["single flag", "lint_modejunk", "lint_modejunk", true],
+    ["ordinary comment", "lint_mode /* trivia */", "lint_mode", true],
+    [
+      "nested control",
+      'all(lint_mode, not(other), feature = "lint")',
+      'all(lint_mode,not(other),feature="lint")',
+      true,
+    ],
+    ["raw control", 'feature = r#"lint"#', 'feature=r#"lint"#', true],
+    [
+      "escape control",
+      String.raw`feature = "a\u{42}\x43\n"`,
+      String.raw`feature="a\u{42}\x43\n"`,
+      true,
+    ],
+  ]) {
+    const { store } = await fixture(t, {
+      "Cargo.toml": manifest(),
+      [file]:
+        "#![cfg_attr(" +
+        left +
+        ", feature(register_tool))]\n" +
+        "#![cfg_attr(" +
+        right +
+        ", register_tool(example_lint))]\n" +
+        "pub fn target() {} pub fn caller() { target(); }\n",
+    });
+    assert.deepEqual(
+      attributes(store, file),
+      eligible ? [] : ["register_tool"],
+      name,
+    );
+    assert.equal(
+      store
+        .links()
+        .find((link) => link.kind === "calls" && link.targetName === "target")
+        ?.resolution,
+      eligible ? "resolved" : "unresolved",
+      name,
+    );
+  }
+});
+
 test("only one verified edition-2024 crate-root placement is eligible", async (t) => {
   for (const [name, files] of [
     ["unplaced", { "src/lib.rs": paired + "\npub struct Item;" }],
