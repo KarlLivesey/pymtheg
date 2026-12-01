@@ -237,6 +237,21 @@ test("Deno package providers withhold a conflicting npm self-export", async () =
         "member/deno.ts": helper,
       },
       "local link": { "deno.json": '{"links":["../provider"]}' },
+      // Deno 2.9.8 reads the deprecated "patch" as "links"
+      // (evidence/c-82/package-provider-controls.sh).
+      "local patch": { "deno.json": '{"patch":["../provider"]}' },
+      "links with an empty patch": {
+        "deno.json": '{"links":["../provider"],"patch":[]}',
+      },
+      // Deno uses the package here; the graph withholds conservatively.
+      "patch with empty links": {
+        "deno.json": '{"links":[],"patch":["../provider"]}',
+      },
+      "malformed patch": { "deno.json": '{"patch":"../provider"}' },
+      "member patch": {
+        "deno.json": '{"workspace":["./member"]}',
+        "member/deno.json": '{"patch":["../../provider"]}',
+      },
       "unreadable member": {
         "deno.json": '{"workspace":["./member"]}',
         "member/deno.json": "{",
@@ -249,6 +264,8 @@ test("Deno package providers withhold a conflicting npm self-export", async () =
     }
     const controls = [
       { name, links: [] },
+      { name, patch: [] },
+      { name, links: [], patch: [] },
       { name: "@trial/unrelated", exports: "./deno.ts" },
       { ...JSON.parse(provider), imports: { [written]: "./deno.ts" } },
     ];
@@ -257,7 +274,7 @@ test("Deno package providers withhold a conflicting npm self-export", async () =
         ...files,
         "deno.json": JSON.stringify(config),
       });
-      const expected = index === 2 ? "deno.ts#helper" : "npm.ts#helper";
+      const expected = index === 4 ? "deno.ts#helper" : "npm.ts#helper";
       assert.equal(current.answer("main.ts", "helper"), expected);
     }
     await graph.write("deno.json", provider);
@@ -268,6 +285,17 @@ test("Deno package providers withhold a conflicting npm self-export", async () =
     await graph.write("deno.json", "{}");
     clean(await graph.reindex());
     assert.equal(graph.answer("main.ts", "helper"), "npm.ts#helper");
+    // A warm edit that adds, then empties, a deprecated patch.
+    for (const [config, expected] of [
+      ['{"patch":["../provider"]}', withheld],
+      ['{"patch":[]}', "npm.ts#helper"],
+    ]) {
+      await graph.write("deno.json", config);
+      clean(await graph.reindex());
+      assert.equal(graph.answer("main.ts", "helper"), expected, config);
+      const fresh = await cold({ ...files, "deno.json": config });
+      assert.deepEqual(graph.outcomes(), fresh.outcomes(), config);
+    }
   });
 });
 
