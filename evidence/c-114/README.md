@@ -50,3 +50,9 @@ parses replaced by fresh parses of the pinned source. It has 687 more
 parsed symbols and 10,357 more parsed links than the original. All 2,015
 other file records and all 104 context records match the capture.
 [Diagnostic and request receipts](conditional-glob-replay.json)
+
+With all 24 parses refreshed and the original glob traversal retained,
+the replay completed 34,406 post-export lookups and reached the same
+`compile_error` call at the 16-million-entry limit. The replay with
+the single-edge control is running on that same request.
+[All-recovered replay](all-tuple-parses-replay.json)
