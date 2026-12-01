@@ -47,6 +47,11 @@ figure was 93.37%. Both added and original cohorts clear the 90% target.
 On the original 20 Go pins, the offline route rose from 94.21% in SW-6
 to 96.29% on current main.
 
+The later fixed-build C-73 replay scored all 40 Go pins. Source only
+reached 5,271,468 of 5,810,060 links (90.73%). Verified offline answers
+reached 5,329,539 of 5,809,812 links (91.73%). The replay retains both
+initial attempts that needed cache preparation. [Go integration receipt](../c-73/integration.md)
+
 ## Rust source-only result
 
 Thirty-five of 40 Rust pins supplied source-only scores. The five wall
@@ -129,7 +134,9 @@ links (68.97%). The C-71 four-install check and five-pin calculation
 yielded 3,837,980 credits. Adding Ionic's 17,952 credits after D20 and
 Effect's 151,188 gives 4,007,120 of 4,848,888 (82.64%) across 38 scored
 pins, with 356,880 credits to 90%. C-69 and C-71 still have review findings
-at the heads used for these results. [C-71 replay](https://github.com/KarlLivesey/pymtheg/pull/89) · [Ionic audit](../c-74/)
+at the heads used for these results. C-71 subsequently merged after its
+round-seven replay reproduced the same installer delta. C-69 remains in
+review. [C-71 replay](https://github.com/KarlLivesey/pymtheg/pull/89) · [Ionic audit](../c-74/)
 
 The newer Nushell warm export and the C-77 plus C-80 Fish replay
 substitute 341,834 and 75,571 credits respectively for 306,239 and
@@ -145,6 +152,12 @@ and raised jj from 163,868 to 180,851 and Meilisearch from 157,723
 to 169,909 Level 2 links on the same denominators. The combined
 comparison is 2,163,383 of 3,457,705 (62.57%). A full integrated
 Rust cohort remains pending. [Three-pin report](../c-68/pinned-replay.md#three-rust-replays-on-integrated-main)
+
+For Rust-only exports from a single build, run
+`node evidence/c-68/summarize-rust-replay.mjs RUST-EXPORT.json BARE-EXPORT.json`.
+The paired report checks the pin identities, release provenance, stored
+counts and warm route state for all 40 attempts in each mode. It records
+which result each pin contributes and lists the remaining blockers.
 
 ## Reproduce
 
