@@ -1282,11 +1282,12 @@ previous build stopped because locked dependencies require Rust 1.99.
 The server also has Rust and Cargo 1.100.1, with compiler commit
 `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf` and Cargo commit
 `3acc79c0c841844675bc53a605922dbfc441e750` for the x86-64 Linux host.
-That installation lacks rust-analyzer and rust-src. In isolated scratch,
-verify the unchanged Wasmer parent, child and lockfile. Use the exact
-1.100.1 binaries for locked offline metadata and the previously blocked
-Cargo check. Report the first remaining error or the completed target
-configuration. Keep the default pinned tools and scoring unchanged. A
-subsequent graph replay would require independently verified analyzer
-and standard-library inputs as well as the C-103 compiler-copy boundary.
-[Earlier Wasmer replay](../evidence/c-68/pinned-replay.md)
+The diagnostic verified the three parent Git links, Cargo lock, V8 and
+LLVM inputs, and staged the matching rust-analyzer and Rust sources.
+All-targets Cargo checks pass offline for the default root package and
+for the whole workspace with Cranelift and Singlepass selected. The
+default whole workspace still fails at the unconfigured equivalence
+fuzzer. Bind any future graph replay to explicit compiler, feature and
+native inputs and the C-103 compiler-copy boundary.
+[Earlier Wasmer replay](../evidence/c-68/pinned-replay.md) ·
+[Wasmer configuration probe](../evidence/c-108/README.md)
