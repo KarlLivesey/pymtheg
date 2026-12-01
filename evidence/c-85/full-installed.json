@@ -1,0 +1,116 @@
+{
+  "pin": "microsoft/TypeScript@21ba970871efd2766ee46813d0bb67253e7878fa",
+  "node": "v24.21.0",
+  "mode": "installed",
+  "heap": "default",
+  "runs": [
+    {
+      "build": "head",
+      "buildSha256": "e5684b7b55e3425a1af880aea0df2f96c10ab9dd1578070b4d11ef7fc72c6835",
+      "install": {
+        "manager": "npm",
+        "version": "11.21.1",
+        "args": [
+          "ci",
+          "--include=dev",
+          "--ignore-scripts",
+          "--script-shell=/bin/false",
+          "--no-audit",
+          "--no-fund"
+        ],
+        "missing": 0
+      },
+      "cold": {
+        "wallSeconds": 4076.02,
+        "cpuSeconds": 4646.81,
+        "peakRssKiB": 5000804,
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 278955,
+          "links": 988380
+        },
+        "indexed": 32448,
+        "unchanged": 0,
+        "failedCount": 12680,
+        "encodingFailures": [
+          "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+          "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+          "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+          "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts"
+        ],
+        "analysisPaths": [
+          {
+            "module": "typescript",
+            "path": "full",
+            "note": "no previous index"
+          }
+        ]
+      },
+      "warm": {
+        "wallSeconds": 2151.55,
+        "cpuSeconds": 2863.53,
+        "peakRssKiB": 4953860,
+        "status": "error",
+        "exitCode": 3,
+        "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
+        "lastProgress": "graph analyze typescript: 0/27194"
+      }
+    },
+    {
+      "build": "main",
+      "buildSha256": "5bca2c25600ebec9db96bb266224fbcd26451827b8d974a9f895d8e0f8ebef79",
+      "install": {
+        "manager": "npm",
+        "version": "11.21.1",
+        "args": [
+          "ci",
+          "--include=dev",
+          "--ignore-scripts",
+          "--script-shell=/bin/false",
+          "--no-audit",
+          "--no-fund"
+        ],
+        "missing": 0
+      },
+      "cold": {
+        "wallSeconds": 4146.7,
+        "cpuSeconds": 4750.07,
+        "peakRssKiB": 5196268,
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 278955,
+          "links": 988380
+        },
+        "indexed": 32448,
+        "unchanged": 0,
+        "failedCount": 12680,
+        "encodingFailures": [
+          "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+          "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+          "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+          "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts"
+        ],
+        "analysisPaths": [
+          {
+            "module": "typescript",
+            "path": "full",
+            "note": "no previous index"
+          }
+        ]
+      },
+      "warm": {
+        "wallSeconds": 1891.45,
+        "cpuSeconds": 2601.52,
+        "peakRssKiB": 5405548,
+        "status": "error",
+        "exitCode": 3,
+        "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
+        "lastProgress": "graph analyze typescript: 0/27194"
+      }
+    }
+  ]
+}

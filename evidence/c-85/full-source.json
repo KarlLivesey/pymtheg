@@ -1,0 +1,152 @@
+{
+  "pin": "microsoft/TypeScript@21ba970871efd2766ee46813d0bb67253e7878fa",
+  "node": "v24.21.0",
+  "mode": "source-only",
+  "heap": "default",
+  "runs": [
+    {
+      "build": "head",
+      "buildSha256": "e5684b7b55e3425a1af880aea0df2f96c10ab9dd1578070b4d11ef7fc72c6835",
+      "cold": {
+        "wallSeconds": 4717.21,
+        "cpuSeconds": 5246.57,
+        "peakRssKiB": 5183360,
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 278955,
+          "links": 988380
+        },
+        "indexed": 32448,
+        "unchanged": 0,
+        "analyzed": 28533,
+        "failedCount": 12680,
+        "partialCount": 2,
+        "encodingFailures": [
+          "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+          "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+          "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+          "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts"
+        ],
+        "otherCaptureErrors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0,
+        "analysisPaths": [
+          {
+            "module": "typescript",
+            "path": "full",
+            "note": "no previous index"
+          }
+        ]
+      },
+      "warm": {
+        "wallSeconds": 4224.6,
+        "cpuSeconds": 5397.91,
+        "peakRssKiB": 5091596,
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 278955,
+          "links": 988380
+        },
+        "indexed": 8612,
+        "unchanged": 23836,
+        "analyzed": 27190,
+        "failedCount": 12680,
+        "partialCount": 2,
+        "encodingFailures": [
+          "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+          "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+          "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+          "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts"
+        ],
+        "otherCaptureErrors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0,
+        "analysisPaths": [
+          {
+            "module": "typescript",
+            "path": "full",
+            "declined": [
+              "a retried failure"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "build": "main",
+      "buildSha256": "5bca2c25600ebec9db96bb266224fbcd26451827b8d974a9f895d8e0f8ebef79",
+      "cold": {
+        "wallSeconds": 4610.27,
+        "cpuSeconds": 5122.12,
+        "peakRssKiB": 5344892,
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 278955,
+          "links": 988380
+        },
+        "indexed": 32448,
+        "unchanged": 0,
+        "analyzed": 28533,
+        "failedCount": 12680,
+        "partialCount": 2,
+        "encodingFailures": [
+          "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+          "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+          "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+          "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts"
+        ],
+        "otherCaptureErrors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0,
+        "analysisPaths": [
+          {
+            "module": "typescript",
+            "path": "full",
+            "note": "no previous index"
+          }
+        ]
+      },
+      "warm": {
+        "wallSeconds": 4034.11,
+        "cpuSeconds": 5222.15,
+        "peakRssKiB": 5320916,
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 278955,
+          "links": 988380
+        },
+        "indexed": 8616,
+        "unchanged": 23832,
+        "analyzed": 27190,
+        "failedCount": 12680,
+        "partialCount": 2,
+        "encodingFailures": [
+          "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+          "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+          "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+          "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts"
+        ],
+        "otherCaptureErrors": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0,
+        "analysisPaths": [
+          {
+            "module": "typescript",
+            "path": "full",
+            "declined": [
+              "not one edited file"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
