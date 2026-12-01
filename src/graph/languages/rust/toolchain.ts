@@ -818,10 +818,7 @@ async function profileDirs(target: string): Promise<string[]> {
  * one of its run directories holds `output`; a proc macro when its library
  * exists. Counted per name, so two versions of one package need two.
  */
-async function unfinished(
-  target: string,
-  units: ExpectedUnits,
-) {
+async function unfinished(target: string, units: ExpectedUnits) {
   const finished = new Map<string, number>();
   const libraries: string[] = [];
   for (const profile of await profileDirs(target)) {
@@ -980,7 +977,8 @@ async function metadataOnlyMacros(
         .map((unit, index) => ({ unit, index }))
         .filter(
           ({ unit }) =>
-            unit.pkg_id === packageId && unit.target.kind.includes("proc-macro"),
+            unit.pkg_id === packageId &&
+            unit.target.kind.includes("proc-macro"),
         );
       const expectedCount = target.test ? 2 : 1;
       if (units.length !== expectedCount) return false;
@@ -1002,10 +1000,14 @@ async function metadataOnlyMacros(
 
     // Use isolated outputs after analyzer diagnostics. A successful check
     // confirms completion for both the library and its selected test unit.
-    const check = await runProcess(cargo, [...command, "--message-format=json"], {
-      ...options,
-      env,
-    });
+    const check = await runProcess(
+      cargo,
+      [...command, "--message-format=json"],
+      {
+        ...options,
+        env,
+      },
+    );
     cancelled(check);
     if (check.kind !== "exited" || check.code !== 0) return false;
     const completed = new Map<string, Set<boolean>>();
@@ -1335,7 +1337,10 @@ function directCargoConfigKey(
       continue;
     }
     try {
-      if (!fstatSync(fd).isFile() || (aliasOnly && realpathSync(path!) !== path))
+      if (
+        !fstatSync(fd).isFile() ||
+        (aliasOnly && realpathSync(path!) !== path)
+      )
         return unreadable;
       const text = new TextDecoder("utf-8", {
         fatal: true,
@@ -2548,13 +2553,9 @@ export async function runAnalyzer(
     if (
       manifest &&
       (originalConfigs() !== outside ||
-        directCargoConfigKey(
-          project,
-          manifest,
-          workDir,
-          env.CARGO_HOME,
-          { run },
-        ) !== outside)
+        directCargoConfigKey(project, manifest, workDir, env.CARGO_HOME, {
+          run,
+        }) !== outside)
     )
       return configChanged;
     const fingerprint = inputsFingerprint(inputs);
