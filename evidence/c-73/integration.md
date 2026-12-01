@@ -26,3 +26,28 @@ in the archive. [Baseline](../coverage-120/results.json) · [SeaweedFS audit](..
 Run `node evidence/c-73/paired-go.mjs` to verify the pin identities and
 recalculate the paired scores. Final acceptance requires a fresh integrated
 run of the fixed corpus.
+
+## Fresh Go cohort replay
+
+Both modes exported graphs for all 40 Go pins on `fc0bb4fb`, build
+`f3df684c64eaca4eace20fc0360447fbb08789f2cecbbf5671454bd436c191dc`.
+The replay used a fresh checkout and store for each attempt, the default
+Node heap and the standard 60-minute allowance. Each checkout's Git HEAD
+was verified against its recorded pin. The source-only score reproduced
+the paired calculation exactly. [Per-pin results](cohort-results.json)
+
+| Mode | Pins with exported scores | Go links | Level 2 including library modules |
+| --- | ---: | ---: | ---: |
+| Source only | 40 | 5,810,060 | 5,271,468 (90.73%) |
+| Offline Go with bare fallbacks | 40 | 5,809,820 | 5,314,227 (91.47%) |
+| Warm `used` attempts alone | 38 | 4,963,059 | 4,547,993 (91.64%) |
+
+The first offline attempt for gRPC and OpenTelemetry lacked required
+module-cache inputs. Their graphs used the source-only fallback. The
+record retains both route states and every measured export. Offline
+retries with separately fetched module inputs are in progress.
+
+Run `node evidence/c-73/score-cohort.mjs BARE-EXPORT.json GO-EXPORT.json`
+to verify the identities and recalculate these scores from the two warm
+exports. This is a fresh Go cohort measurement on the integrated Go
+build. The final three-language acceptance sweep remains open.
