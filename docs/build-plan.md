@@ -1484,18 +1484,22 @@ The integrated local head `be6a8d3d` uses TypeScript module 60 on
 `650a14ec`. All 3,988 tests passed. The exact retry cohort again recovered
 217 files and preserved the two parser failures. The 59-to-60 warm
 control passed.
-Draft [PR 107](https://github.com/KarlLivesey/pymtheg/pull/107) is in two
-independent reviews at `be6a8d3d`. Fresh source-only and installed
-replays of the fixed Microsoft TypeScript pin are running on module 60
-at the default heap with the previous 120-minute limit per mode.
-The first reviewer passed the exact head, independently reproducing
-all 219 base diagnostics, the 217 recoveries, the two unchanged parser
+[PR 107](https://github.com/KarlLivesey/pymtheg/pull/107) received two
+independent reviews at `be6a8d3d`. The first reviewer passed the exact
+head, independently reproducing all 219 base diagnostics, the 217
+recoveries, the two unchanged parser
 diagnostics and the 59-to-60 warm refresh. The second also passed all
 3,988 tests and reproduced the cohort with a separate driver. The 217
 recovered files contributed 2,774 symbols and 4,732 links. PR 107 merged
 as `1300302d` with the exact reviewed tree. The cohort receipt in the PR
 records the historical module 59 build; both module 60 reviews confirmed
-its hashes. Both full compiler-pin runs remain underway.
+its hashes. The fixed compiler pin's module 60 attempts both saved an
+incomplete cold index with 12,463 failed files and two partial files.
+The read-only audit found exactly 217 former transient failures clean
+in both modes with unchanged source hashes and no new failures.
+Both warm attempts reached the 120-minute total limit in TypeScript
+analysis at the default Node heap. The pin remains unscored.
+[Attempt and audit receipt](../evidence/coverage-120/typescript-c111-compiler-attempts.json)
 
 **C-99 TypeScript checkpoint.** The frozen provisional build at
 `30fae70a` finished the 40-pin attempt list. On standard D20 scoring
@@ -1613,12 +1617,14 @@ comment and asked for a committed command to reproduce the Corepack
 receipt. Draft `3d4f20ab` fixes the comment and extends `--spellings`
 to generate both Corepack rows with arguments and exits. The command
 reproduced all ten controls, and all 12 focused tests passed. The
-first fresh review passed at `3d4f20ab`, regenerated both Corepack
-rows from the README command, and passed 59 sweep and 86 focused tests
-on the merged tree. The second review is pending. The earlier preview
-`517e63bd` on main `1300302d` passed all 3,995 pinned tests. The full
-suite is running on `188d5f42` with `3e44ea34`; the newer draft changes
-an opt-in evidence harness and one test comment.
+two fresh reviews passed at `3d4f20ab`. Each regenerated both Corepack
+rows from the README command and passed 59 sweep and 86 focused tests
+on the merged tree `61cbebfd` against `3e44ea34`. The earlier preview
+`517e63bd` on main `1300302d` passed all 3,995 pinned tests. The updated
+preview `188d5f42` against `3e44ea34` passed all 4,003 pinned tests at the
+default heap. The final four-file delta consists of the opt-in evidence
+harness, its receipt and documentation, and one test comment. PR 108
+merged as `361c87bb`, whose tree matches the reviewed `61cbebfd`.
 
 **C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
 followed an import enabled only when a backend is active, while the call

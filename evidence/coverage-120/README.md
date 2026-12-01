@@ -243,6 +243,15 @@ Including the compiler's cold rows as a sensitivity check gives 67.61% bare
 and 78.44% with installed declarations. Both warm attempts reached the
 wall limit while TypeScript analysis was running again.
 
+The later C-111 module 60 replay of the same pin saved 993,112 cold links
+in each mode, with 12,463 failed files and two partial files. A read-only
+comparison with the C-99 stores confirmed all 217 repaired files are
+clean with the same source hashes. The remaining diagnostics match,
+including the two parser failures. Both warm attempts reached the
+7,200-second total limit at `graph analyze typescript: 0/27194`.
+The exports omitted coverage counts, so the pin remains unscored.
+[Module 60 attempts and failure audit](typescript-c111-compiler-attempts.json)
+
 ## Provisional comparisons from later pin replays
 
 These arithmetic comparisons combine builds. The original 240 attempts

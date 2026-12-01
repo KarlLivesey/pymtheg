@@ -1,0 +1,164 @@
+{
+  "comparisonRelease": "74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381",
+  "sameFailureAuditAcrossModes": true,
+  "runs": {
+    "source-only": {
+      "id": "microsoft/TypeScript",
+      "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "4c1e2e535f0291721f0ca70c8963de522c924da6b464353e60228eb43a738133",
+        "node": "v24.21.0"
+      },
+      "outcome": "wall-limit",
+      "limitSeconds": 7200,
+      "cold": {
+        "wallSeconds": 5702.732,
+        "cpuSeconds": 5866.16,
+        "peakRssKiB": 4892148,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warmFailure": {
+        "wallSeconds": 1481.029,
+        "cpuSeconds": 1889.87,
+        "peakRssKiB": 5097576,
+        "code": 124,
+        "lastProgress": "graph analyze typescript: 0/27194",
+        "stage": "warm"
+      },
+      "coldIndex": {
+        "files": {
+          "go": 5254,
+          "rust": 0,
+          "typescript": 27194
+        },
+        "failed": 12463,
+        "partial": 2,
+        "links": 993112
+      },
+      "audit": {
+        "before": 12680,
+        "after": 12463,
+        "added": 0,
+        "removed": 217,
+        "unchanged": 45,
+        "changed": 12418,
+        "changeFields": {
+          "file": {
+            "version": 12418,
+            "result": 12418
+          },
+          "result": {
+            "data": 12418
+          },
+          "data": {
+            "analyzer": 12418
+          }
+        },
+        "removedFailureKinds": {
+          "transient": 217
+        },
+        "retainedFailureKinds": {
+          "content": 4064,
+          "transient": 2,
+          "unclassified": 8397
+        },
+        "repairedFileStatuses": {
+          "clean": 217
+        },
+        "allRepairedSourceHashesPreserved": true,
+        "oldNormalizedFailureSha256": "647efe1be3d6c6012cb4c5c9af909676c03f159be39f970b106237f9cdc0cf44",
+        "newNormalizedFailureSha256": "94e7b6eeed4dd299b8a3d706a1895ef048449ffd2a6e309dc18096894ab6444e",
+        "repairedDigest": "73dc031ceca49d93cdd2b15378b2f8c68a7fef878d2486fbe526833aaac98ed3"
+      },
+      "attemptWallSeconds": 7200.986,
+      "score": null,
+      "exportOutcome": "wall-limit"
+    },
+    "installed": {
+      "id": "microsoft/TypeScript",
+      "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "4c1e2e535f0291721f0ca70c8963de522c924da6b464353e60228eb43a738133",
+        "node": "v24.21.0"
+      },
+      "outcome": "wall-limit",
+      "limitSeconds": 7200,
+      "install": {
+        "manager": "npm",
+        "version": "11.21.1",
+        "status": "installed",
+        "exitCode": 0
+      },
+      "cold": {
+        "wallSeconds": 5807.362,
+        "cpuSeconds": 6061.92,
+        "peakRssKiB": 4916884,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warmFailure": {
+        "wallSeconds": 1366.537,
+        "cpuSeconds": 1780.44,
+        "peakRssKiB": 5012300,
+        "code": 124,
+        "lastProgress": "graph analyze typescript: 0/27194",
+        "stage": "warm"
+      },
+      "coldIndex": {
+        "files": {
+          "go": 5254,
+          "rust": 0,
+          "typescript": 27194
+        },
+        "failed": 12463,
+        "partial": 2,
+        "links": 993112
+      },
+      "audit": {
+        "before": 12680,
+        "after": 12463,
+        "added": 0,
+        "removed": 217,
+        "unchanged": 45,
+        "changed": 12418,
+        "changeFields": {
+          "file": {
+            "version": 12418,
+            "result": 12418
+          },
+          "result": {
+            "data": 12418
+          },
+          "data": {
+            "analyzer": 12418
+          }
+        },
+        "removedFailureKinds": {
+          "transient": 217
+        },
+        "retainedFailureKinds": {
+          "content": 4064,
+          "transient": 2,
+          "unclassified": 8397
+        },
+        "repairedFileStatuses": {
+          "clean": 217
+        },
+        "allRepairedSourceHashesPreserved": true,
+        "oldNormalizedFailureSha256": "647efe1be3d6c6012cb4c5c9af909676c03f159be39f970b106237f9cdc0cf44",
+        "newNormalizedFailureSha256": "94e7b6eeed4dd299b8a3d706a1895ef048449ffd2a6e309dc18096894ab6444e",
+        "repairedDigest": "73dc031ceca49d93cdd2b15378b2f8c68a7fef878d2486fbe526833aaac98ed3"
+      },
+      "attemptWallSeconds": 7201.055,
+      "score": null,
+      "exportOutcome": "wall-limit"
+    }
+  },
+  "typescriptModule": 60,
+  "heap": "Node default"
+}
