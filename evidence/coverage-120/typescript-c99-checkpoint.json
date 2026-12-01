@@ -1,0 +1,188 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381",
+    "node": "v24.21.0"
+  },
+  "sourceOnly": {
+    "links": 4848888,
+    "level2": 3344925,
+    "assumed": 172109,
+    "seen": 0,
+    "moduleLinks": 104176,
+    "totalLevel2": 3449101,
+    "pinsWithLinks": 38,
+    "percent": 71.13179351636911,
+    "gapTo90": 914899
+  },
+  "primary": {
+    "paired": {
+      "links": 4848888,
+      "level2": 3985523,
+      "assumed": 193286,
+      "seen": 0,
+      "moduleLinks": 107614,
+      "totalLevel2": 4093137,
+      "pinsWithLinks": 38,
+      "percent": 84.41393160658691,
+      "gapTo90": 270863
+    },
+    "fallback": [
+      "denoland/fresh",
+      "babel/babel",
+      "floating-ui/floating-ui",
+      "effect-ts/effect",
+      "unjs/nitro"
+    ],
+    "unscored": [
+      {
+        "id": "microsoft/TypeScript",
+        "sourceOnly": {
+          "outcome": "wall-limit",
+          "failedFiles": 12680,
+          "stage": "warm",
+          "failedExit": 124,
+          "coldExit": 2,
+          "score": null
+        },
+        "installed": {
+          "outcome": "wall-limit",
+          "failedFiles": 12680,
+          "stage": "warm",
+          "failedExit": 124,
+          "coldExit": 2,
+          "install": "installed",
+          "score": null
+        }
+      },
+      {
+        "id": "pnpm/pnpm",
+        "sourceOnly": {
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "failedExit": 124,
+          "score": null
+        },
+        "installed": {
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "failedExit": 124,
+          "install": "installed",
+          "score": null
+        }
+      }
+    ]
+  },
+  "withRetries": {
+    "paired": {
+      "links": 4848888,
+      "level2": 4024742,
+      "assumed": 193286,
+      "seen": 0,
+      "moduleLinks": 107603,
+      "totalLevel2": 4132345,
+      "pinsWithLinks": 38,
+      "percent": 85.22252937168274,
+      "gapTo90": 231655
+    },
+    "fallback": ["denoland/fresh", "babel/babel", "unjs/nitro"],
+    "unscored": [
+      {
+        "id": "microsoft/TypeScript",
+        "sourceOnly": {
+          "outcome": "wall-limit",
+          "failedFiles": 12680,
+          "stage": "warm",
+          "failedExit": 124,
+          "coldExit": 2,
+          "score": null
+        },
+        "installed": {
+          "outcome": "wall-limit",
+          "failedFiles": 12680,
+          "stage": "warm",
+          "failedExit": 124,
+          "coldExit": 2,
+          "install": "installed",
+          "score": null
+        }
+      },
+      {
+        "id": "pnpm/pnpm",
+        "sourceOnly": {
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "failedExit": 124,
+          "score": null
+        },
+        "installed": {
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "failedExit": 124,
+          "install": "installed",
+          "score": null
+        }
+      }
+    ]
+  },
+  "retriedAttempts": [
+    {
+      "id": "floating-ui/floating-ui",
+      "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+      "initial": {
+        "outcome": "install-unavailable",
+        "stage": "install",
+        "install": "failed",
+        "score": null
+      },
+      "retry": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "score": {
+          "links": 23845,
+          "level2": 17142,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 511,
+          "totalLevel2": 17653,
+          "pinsWithLinks": 1,
+          "percent": 74.03229188509121,
+          "gapTo90": 3808
+        }
+      }
+    },
+    {
+      "id": "effect-ts/effect",
+      "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "initial": {
+        "outcome": "crashed",
+        "stage": "warm",
+        "coldExit": 2,
+        "install": "installed",
+        "score": null
+      },
+      "retry": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "score": {
+          "links": 752240,
+          "level2": 681443,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1259,
+          "totalLevel2": 682702,
+          "pinsWithLinks": 1,
+          "percent": 90.75587578432415,
+          "gapTo90": 0
+        }
+      }
+    }
+  ]
+}

@@ -191,6 +191,24 @@ failed files in each mode, then reached the 120-minute limit during
 warm TypeScript analysis. Both pins are unscored on this build.
 [All TypeScript attempts](typescript-c82-cohort.json)
 
+### C-99 provisional TypeScript checkpoint
+
+The same 40 pins were attempted in both modes on frozen build
+`74ca839f`, with C-99's linked-provider change and provisional TypeScript
+module 59. The 38 scored pins carry 4,848,888 TypeScript links.
+The source-only score was 3,449,101 (71.13%) including D20.
+The initial paired score was 4,093,137 (84.41%). Effect crashed during
+its installed warm index, and floating-ui's installer failed.
+
+Both installed retries finished on the same build. Including the two
+recorded retries gives 4,132,345 Level 2 links (85.22%), 231,655 below
+90% at this denominator. The 26,997 gain over C-82 is on installed
+Effect. The target audit reports 27,003 gains, six explained withdrawals
+and zero retargets. Babel, Fresh and Nitro still use source-only fallbacks
+on this checkpoint. Microsoft TypeScript and pnpm remain unscored.
+This is a separate build from the later Nitro and pnpm replays.
+[Attempt and scoring receipt](typescript-c99-checkpoint.json)
+
 On a separate scratch build, the two C-95 provider checks and the
 C-96 paired crate attribute proof completed pnpm at the default heap
 in both modes. The TypeScript exporter counted 14,385 Level 2 links

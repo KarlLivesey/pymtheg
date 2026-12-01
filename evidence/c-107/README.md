@@ -104,6 +104,34 @@ case for testing a crate-scoped inventory. A production proof still needs
 to cover all ways a provider can become visible, including shared source
 placements and uncertain imports.
 
+## Scoped alias prototype
+
+The scratch prototype applies inside the existing derive-helper provider
+check. It keeps the global check for table, associated and textual macro
+providers. For a name supplied only by explicit aliases, it follows captured
+Cargo edges, including conditional dependencies, and roots reachable
+through shared file or module placements. An unclear graph or placement
+retains the full lookup.
+
+Six controls compare complete file, symbol and link snapshots with
+stock. The disjoint alias yields three skips. Reachable aliases,
+conditional dependencies, shared modules, an unknown dependency graph
+and a captured macro declaration retain the lookup. The observer and
+filter each passed 128 existing derive-helper and macro-use comparisons.
+
+On Bevy, the prototype skipped 1,940 of 2,081 checked helper lookups.
+It reached the 16-million-entry limit inside `type_name` from the
+`bevy_reflect` tests module. All 17 captured explicit aliases named
+`type_name` point to `core::any::type_name` or `std::any::type_name`.
+One is a private, feature-gated import in a reachable dependency,
+`bevy_utils/src/debug_info.rs`. Its spelling alone cannot prove its
+namespace or visibility. A future proof needs to account for path
+binding, alias forwarding and macro expansion. Bevy remains unscored.
+[Scoped prototype receipts](scoped-receipts.json)
+
+The initial compiler-text patch failed before replay because a line did
+not match the emitted code. Controls against that unpatched copy are excluded.
+
 ## Reproduce
 
 Use a pinned dev-server mirror and a fresh scratch directory. Set
@@ -139,3 +167,9 @@ Use `lru` and `wide` for the other policies. The exit code from a wall guard
 and the prefix reported by a completed diagnostic describe different limits.
 With `C107_REFLECT_PROBE=1` and the ten-million-entry limit, the observer
 records the provider inventory and stops at the selected lookup entry.
+
+Apply `scoped-providers.mjs` to a fresh copied resolver after the two
+observers. Run `scope-controls.mjs` with the stock build, the copied build
+and a fresh scratch directory in each of `verify` and `filter` mode.
+For the Bevy replay set `C107_SCOPED_MODE=filter` and
+`C107_FIND_LIMIT=16000000`.

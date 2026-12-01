@@ -1295,6 +1295,11 @@ The first reviewer reproduced a blocker. The malformed guard
 `lint_mode junk` loses its token boundary, passes the pairing check
 and turns an unresolved call into a definite target. Pinned rustc
 rejects the guard. A focused correction is underway.
+The token-aware fix at `3d7a8a3a` passed 42 compiler and graph
+controls. Its integration with current main is `e86caf76`. Fresh pnpm
+replays completed in both modes at the default heap with 629,989 of
+1,325,299 Rust links at Level 2 and 5,469 unchanged warm files. The
+normalized row audit and integrated full suite are underway.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1346,6 +1351,11 @@ provider inventory has just one `reflect` alias, in `bevy_internal`,
 outside the active placement's captured dependency closure. This supports
 testing a scoped provider inventory with conservative guards for unknown
 dependencies and shared source placements.
+The prototype passed six scoped controls and 128 existing comparisons
+in each mode. It skipped 1,940 lookups on Bevy and stopped at 16 million
+inside a different helper lookup, `type_name`. Its reachable alias in
+`bevy_utils` still needs namespace and visibility evidence. Bevy remains
+unscored.
 [Bounded lookup evidence](../evidence/c-107/README.md)
 
 **C-108, next offline Wasmer build barrier.** Owns `evidence/c-108/`.
@@ -1389,11 +1399,16 @@ run. Replay both modes through the normal sweep and verify the warm
 SCIP receipt, invalidation controls and preservation of prior targets.
 [C-103 prototype](../evidence/c-103/README.md)
 
-Draft [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) opened with
-focused workstation checks. The LAN route timed out before the pinned
-production checks. The alternate pinned route is reachable. The builder
-is integrating current main and running the normal Mountpoint sweep,
-binding controls and full suite on the dev server.
+Draft [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) replayed
+Mountpoint at `5505f9d2`. Normal CLI scoring produced 38,622 source-only
+and 60,568 trusted offline Level 2 links out of 94,030 with unchanged
+capture and verified warm SCIP reuse. The pinned suite passed 3,993.
+Review reproduced the scored stores and identified a chain of symlinks
+that evaded lexical confinement. A separate control found that an
+earlier non-executable PATH entry interfered with identifying
+`pkg-config`. Both checks fail on the old head and all seven focused
+graph tests pass with the local correction. A fresh replay and full
+suite on main `650a14ec` are underway.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
@@ -1416,7 +1431,9 @@ Both independent reviews passed and reproduced the stored refresh and
 the single intended Nitro row change. The first passed 319 focused
 tests and the second passed 572 related tests. The second independently
 recounted 40,062 installed Level 2 sites after the definite `RouteRules`
-answer became ambiguous.
+answer became ambiguous. The full rerun finished with all 3,987 tests
+passing. [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) merged
+as `650a14ec` with the exact reviewed tree.
 [Review finding](../evidence/c-106/review-findings.md)
 
 **C-111, unnamed TypeScript compiler parameters.** Owns
@@ -1435,3 +1452,18 @@ server. Ordinary search refreshed the two-file fixture without failures
 and the next search was unchanged.
 The Microsoft TypeScript warm run remains unscored.
 [Cohort evidence](../evidence/c-104/README.md)
+The integrated local head `be6a8d3d` uses TypeScript module 60 on
+`650a14ec`. All 3,988 tests passed. The exact retry cohort again recovered
+217 files and preserved the two parser failures. The 59-to-60 warm
+control passed.
+
+**C-99 TypeScript checkpoint.** The frozen provisional build at
+`30fae70a` finished the 40-pin attempt list. On standard D20 scoring
+the 38 scored pins yield 71.13% source-only, 84.41% paired on initial
+attempts and 85.22% paired with the two measured retries. The successful
+Effect retry gains 27,003 targets and loses six explained global targets.
+The floating-ui retry reproduces the old stored links. Effect's initial
+installed index hit heap exhaustion on warm after shared-store metadata
+invalidated eight probe-only records on cold. Keep the initial attempts
+and retries separate. Production base and module version still need
+binding. [Checkpoint](../evidence/coverage-120/typescript-c99-checkpoint.json)

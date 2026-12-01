@@ -61,7 +61,17 @@ if (status === "find-limit") {
 }
 console.log(
   JSON.stringify(
-    { input, limit, node: process.version, status, referenceEqual, report },
+    {
+      input,
+      limit,
+      node: process.version,
+      status,
+      referenceEqual,
+      report,
+      ...(globalThis.c107ScopedRuns
+        ? { scoped: globalThis.c107ScopedRuns }
+        : {}),
+    },
     null,
     2,
   ),
