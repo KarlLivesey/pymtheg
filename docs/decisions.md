@@ -2402,6 +2402,14 @@ near 43% because most open links need type inference. **Rules out:** running
 the route on a project that has not opted in; reporting the opted-in figure
 without also giving the source-only one.
 
+[C-80](changes/C-80.md) allows one form of root-route build evidence for
+a metadata-only proc macro. Cargo must show an exact workspace target whose
+selected units are check roots with no incoming dependencies, and a locked
+all-targets check must complete those units, including the selected test
+harness. This applies to the implicit-host default-feature configuration with
+direct alias-only Cargo config. A selected consumer requires the dylib, and
+unfinished scripts, diagnostics and unverifiable builds remain partial.
+
 ### D17 and D21 clarified: toolchain links are per configuration
 
 **Decided (manager, 24 November 2026, as the manager's reading of D17):** a
@@ -2955,6 +2963,15 @@ associated types; trait-method targets (even of checkout traits); `Box`,
 `Rc`, `Arc` and `Deref` receivers; library method owners (a later chunk).
 Several reviewed tests that pinned the old first-step-only outcome now expect
 the method rustc selects; [C-10](changes/C-10.md) lists each.
+
+**C-77, opt-in Rust route.** An existing bare value or type reference can
+take its C-10 owner when the exact written site has one SCIP local identity
+and one definition in the same unique document. The definition must match
+the captured binding's full span and name in that namespace. Keep the
+captured span so shadowed bindings that share one owner stay distinct.
+The usual configuration, opaque expansion, candidate and source-only
+gates still apply. This proof adds no sites or symbols and does not decide
+calls or infer a contextual owner. [C-77](changes/C-77.md)
 
 ### Graph writes use a write-ahead log on local disks (C-6)
 

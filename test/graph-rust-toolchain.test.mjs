@@ -35,6 +35,7 @@ import {
 import rust, { analysisInput } from "../dist/graph/languages/rust/index.js";
 import { readScip, parseSymbol } from "../dist/graph/languages/rust/scip.js";
 import {
+  joinScip,
   libraryPath,
   nameSite,
 } from "../dist/graph/languages/rust/toolchain-join.js";
@@ -905,6 +906,95 @@ test("the SCIP reader reads documents, ranges, roles and rust-analyzer symbols; 
 });
 
 // ---------------------------------------------------------------- the join's gates
+
+test("malformed protobuf definitions cannot make a SCIP local ID unique", () => {
+  const path = "src/lib.rs";
+  const text = "fn helper() {}\nfn caller(x: u32) { x; helper(); }\n";
+  const span = (phrase, name) => {
+    const start = text.indexOf(phrase) + phrase.indexOf(name);
+    return { start, end: start + name.length };
+  };
+  const local = "local 7";
+  const helper = "rust-analyzer cargo sample 0.1.0 helper().";
+  const occurrence = (range, symbol, def = false) =>
+    field(2, [
+      ...field(1, range.flatMap(varint)),
+      ...field(2, textBytes(symbol)),
+      ...(def ? [3 * 8, 1] : []),
+    ]);
+  const run = (...extraDefinitions) => {
+    const bytes = Buffer.from(
+      field(2, [
+        ...field(1, textBytes(path)),
+        ...occurrence(at(text, "x: u32", "x"), local, true),
+        ...extraDefinitions.flat(),
+        ...occurrence(at(text, "x;", "x"), local),
+        ...occurrence(at(text, "fn helper", "helper"), helper, true),
+        ...occurrence(at(text, "helper();", "helper"), helper),
+      ]),
+    );
+    return joinScip(
+      readScip(bytes),
+      [
+        {
+          path,
+          text,
+          symbolIds: ["helper", "caller"],
+          result: {
+            symbols: [
+              {
+                key: "helper",
+                name: "helper",
+                kind: "function",
+                range: { start: 0, end: text.indexOf("\n") },
+              },
+              {
+                key: "caller",
+                name: "caller",
+                kind: "function",
+                range: { start: text.indexOf("fn caller"), end: text.length },
+              },
+            ],
+            links: [
+              {
+                kind: "values",
+                sourceKey: "caller",
+                range: span("x;", "x"),
+                targetName: "x",
+                data: { localBinding: { name: "x", ...span("x: u32", "x") } },
+              },
+              {
+                kind: "calls",
+                sourceKey: "caller",
+                range: span("helper();", "helper"),
+                targetName: "helper",
+              },
+            ],
+          },
+        },
+      ],
+      { procMacroPackages: [] },
+      true,
+    );
+  };
+
+  assert.deepEqual(
+    [...run().answers.get(path)],
+    [
+      [0, "caller"],
+      [1, "helper"],
+    ],
+  );
+  const ambiguous = run(
+    occurrence([1, 0], local, true),
+    occurrence([0, 0], helper, true),
+  );
+  assert.deepEqual(ambiguous.reasons.get(path), [
+    "none:local-definition",
+    "answer",
+  ]);
+  assert.deepEqual([...ambiguous.answers.get(path)], [[1, "helper"]]);
+});
 
 test("gates: a checkout answer at the link's own name site upgrades an unresolved link, and the link records it", async () => {
   const { caller, gated, decided, join: counts } = await gateCase();
@@ -2164,6 +2254,155 @@ test(
       assert.ok(
         dump.links.some((l) => l.data?.toolchain?.selection === "seen"),
       );
+    });
+  },
+);
+
+test(
+  "C-80: a standalone proc macro needs completed library and test metadata; a selected consumer needs the dylib",
+  needsAnalyzer,
+  async (t) => {
+    await scratch(async (root) => {
+      const project = join(root, "workspace");
+      const app = `[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+macros = { path = "../macros", optional = true, features = ["fail"] }
+[features]
+consumer = ["dep:macros"]
+`;
+      const macro = `extern crate proc_macro;
+#[cfg(feature = "fail")]
+compile_error!("active macro did not compile");
+#[proc_macro]
+pub fn unit(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    "()".parse().unwrap()
+}
+#[test]
+fn harness() {}
+`;
+      writeProject(project, {
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app", "macros"]\nresolver = "2"\n',
+        "app/Cargo.toml": app,
+        "app/src/lib.rs": `#[cfg(feature = "consumer")]
+pub fn apply() { macros::unit!(); }
+pub fn lookup(x: i32) -> i32 { x.abs() }
+`,
+        "macros/Cargo.toml": `[package]
+name = "macros"
+version = "0.1.0"
+edition = "2021"
+[lib]
+proc-macro = true
+[features]
+fail = []
+`,
+        "macros/src/lib.rs": macro,
+      });
+      execFileSync("cargo", ["generate-lockfile", "--offline"], {
+        cwd: project,
+      });
+      const options = { environment: process.env };
+      const hash = treeHash(project);
+      const first = await index(project, root, options);
+      if (
+        first.state.state === "unavailable" &&
+        /rust-src/.test(first.state.reason)
+      ) {
+        t.skip("no rust-src for the installed analyzer");
+        return;
+      }
+      assert.equal(first.state.state, "used", JSON.stringify(first.state));
+      assert.equal(treeHash(project), hash);
+      const warm = await index(project, root, options);
+      assert.equal(warm.state.state, "used", JSON.stringify(warm.state));
+      assert.equal(warm.state.cached, true);
+
+      // Keep the real SCIP and Cargo proof, varying only the diagnostic exit.
+      const analyzer = process.env.PATH.split(delimiter)
+        .filter(Boolean)
+        .map((dir) => join(dir, "rust-analyzer"))
+        .find((file) => existsSync(file));
+      const diagnosticExit = join(root, "diagnostic-exit");
+      const wrapper = join(root, "diagnostic-analyzer");
+      writeFileSync(
+        wrapper,
+        `#!${process.execPath}
+const { readFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+if (args[0] === "diagnostics") {
+  console.log('at crate app, file app/src/lib.rs: Error Ra("unresolved-import", Error) from LineCol { line: 0, col: 0 } to LineCol { line: 0, col: 1 }: unresolved import');
+  console.log("diagnostic scan complete");
+  process.exit(Number(readFileSync(${JSON.stringify(diagnosticExit)}, "utf8")));
+}
+const run = spawnSync(${JSON.stringify(analyzer)}, args, { stdio: "inherit" });
+process.exit(run.status ?? 101);
+`,
+        { mode: 0o755 },
+      );
+      const diagnosticOptions = {
+        ...options,
+        toolchains: { rust: wrapper },
+        toolchainDirectory: "diagnostic-toolchain",
+      };
+      writeFileSync(diagnosticExit, "101");
+      const fatal = await index(project, root, diagnosticOptions);
+      assert.equal(fatal.state.state, "partial", JSON.stringify(fatal.state));
+      assert.ok(
+        fatal.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(
+        fatal.state.partial.includes(
+          "rust-analyzer diagnostics did not finish (exited 101), so proc-macro failures are unknown",
+        ),
+      );
+      assert.ok(
+        fatal.links.every(
+          (link) => !link.data?.toolchain && !link.data?.toolchainLibrary,
+        ),
+      );
+      const cache = join(root, "diagnostic-toolchain", "rust");
+      assert.ok(readdirSync(cache).every((name) => !name.startsWith("scip-")));
+
+      writeFileSync(diagnosticExit, "1");
+      const ordinary = await index(project, root, diagnosticOptions);
+      assert.equal(
+        ordinary.state.state,
+        "used",
+        JSON.stringify(ordinary.state),
+      );
+      assert.equal(ordinary.state.cached, false);
+
+      writeFileSync(
+        join(project, "macros/src/lib.rs"),
+        macro + '#[cfg(test)]\ncompile_error!("macro test did not compile");\n',
+      );
+      const failedTest = await index(project, root, options);
+      assert.equal(
+        failedTest.state.state,
+        "partial",
+        JSON.stringify(failedTest.state),
+      );
+      assert.ok(
+        failedTest.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(failedTest.links.every((link) => !link.data?.toolchain));
+
+      writeFileSync(join(project, "macros/src/lib.rs"), macro);
+      writeFileSync(
+        join(project, "app/Cargo.toml"),
+        app + 'default = ["consumer"]\n',
+      );
+      const active = await index(project, root, options);
+      assert.equal(active.state.state, "partial", JSON.stringify(active.state));
+      assert.ok(
+        active.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(active.links.every((link) => !link.data?.toolchain));
     });
   },
 );
