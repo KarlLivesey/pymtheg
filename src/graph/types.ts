@@ -219,6 +219,8 @@ export interface ToolchainRequest {
   root: string;
   /** The module's setting, as written (e.g. true, or an absolute tool path). */
   setting: Json;
+  /** A selected Cargo.toml for a trusted, rootless Rust checkout. */
+  rustManifest?: string;
   /** A rebuildable directory the module may use (built helpers, caches). */
   workDir: string;
   /** The caller's environment, for locating the user's own toolchain only. */

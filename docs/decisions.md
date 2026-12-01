@@ -2393,7 +2393,10 @@ links the source-only route leaves open, under the strict join and the gates
 candidate sets). Since [C-43's third part](changes/C-43-source-first.md),
 a change to the recorded inputs of a used route first publishes current
 source-only rows with state `stale`. The next explicit index can refresh
-the trusted route. **Why:** the owner's standing rule is that a
+the trusted route. The cache key includes Cargo's cached Git refs, since an
+offline Git dependency can select a different commit when a cached branch
+moves. A change in Cargo cache state detected during a fresh run leaves
+source-only rows in place. **Why:** the owner's standing rule is that a
 language's own build chain is an allowed dependency; source-only Rust stays
 near 43% because most open links need type inference. **Rules out:** running
 the route on a project that has not opted in; reporting the opted-in figure
@@ -2430,6 +2433,15 @@ sound for every configuration, while each answer is exact for the
 configuration it states. **Rules out:** presenting a route answer as holding
 in a configuration other than the one it records; dropping the route-off
 data of a decided link. See [C-43](changes/C-43.md).
+
+**C-75 scope.** A rootless trusted checkout can select one captured nested
+manifest for a standalone, dependency-free host binary with default features.
+Cargo and the unique SCIP document verify the binary's identity. Answers name
+that manifest and binary in their configuration and keep their route-off data.
+The command checks the direct Cargo config files read-only and refuses
+includes for this selected route. A change to a used route first publishes
+source-only answers. The checkout-root route retains its existing policy.
+[C-75](changes/C-75.md)
 
 ### D22: init asks once whether the repository is trusted
 

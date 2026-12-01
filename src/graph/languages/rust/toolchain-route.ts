@@ -5,7 +5,7 @@
  * and returns each link's checkout answer, with a report note saying what
  * happened. Source-only links stand wherever there is no answer.
  */
-import { realpath } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import type {
   ContextFile,
@@ -16,7 +16,9 @@ import type {
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import {
+  cargoHomeFor,
   installation,
+  manifestPlan,
   prepareRun,
   routeKey,
   runAnalyzer,
@@ -114,20 +116,6 @@ async function route(
     return undefined;
   };
   if (!files.length) return unavailable("no Rust files");
-  if (!contextFiles.some((file) => file.path === "Cargo.toml"))
-    return unavailable("no Cargo.toml at the project root");
-  const workDir = resolve(request.workDir, "rust");
-  // Folders of runs that are no longer live (killed, or not cleaned up).
-  await sweepStaleRuns(workDir);
-  const install = await installation(
-    request.setting,
-    request.environment,
-    workDir,
-    request.root,
-    request.signal,
-    previous?.probe,
-  );
-  if ("unavailable" in install) return unavailable(install.unavailable);
   let root: string;
   try {
     root = await realpath(resolve(request.root));
@@ -141,8 +129,34 @@ async function route(
     path: file.path,
     text: file.status === "clean" ? file.text : undefined,
   }));
+  const plan = manifestPlan(root, contexts, request.rustManifest);
+  if ("unavailable" in plan) return unavailable(plan.unavailable);
+  const workDir = resolve(request.workDir, "rust");
+  // Folders of runs that are no longer live (killed, or not cleaned up).
+  await sweepStaleRuns(workDir);
+  if (plan.manifest && !previous) await mkdir(workDir, { recursive: true });
+  const selected = plan.manifest
+    ? prepareRun(
+        root,
+        { cargoHome: cargoHomeFor(request.environment) },
+        contexts,
+        workDir,
+        plan.manifest,
+      )
+    : undefined;
+  if (selected && "unavailable" in selected)
+    return unavailable(selected.unavailable);
+  const install = await installation(
+    request.setting,
+    request.environment,
+    workDir,
+    request.root,
+    request.signal,
+    previous?.probe,
+  );
+  if ("unavailable" in install) return unavailable(install.unavailable);
   // The cheap checks, as the warm query's key makes them.
-  const prepared = prepareRun(root, install, contexts, workDir);
+  const prepared = selected ?? prepareRun(root, install, contexts, workDir);
   if ("unavailable" in prepared) return unavailable(prepared.unavailable);
   const base = await routeKey(
     root,
@@ -153,14 +167,13 @@ async function route(
     request.signal,
   );
   // The verified cache load reports its key and retains its exact bytes.
-  known.key = base;
+  known.key = base.key;
   const run = await runAnalyzer(
     root,
     install,
     rust.map((file) => ({ path: file.path, text: file.text, hash: file.hash })),
     contexts,
     workDir,
-    prepared,
     base,
     request.signal,
     controls,
@@ -179,6 +192,14 @@ async function route(
   const partial = [
     ...new Set([
       ...run.partial,
+      ...(run.facts.selected &&
+      !rust.some(
+        (file) =>
+          file.path === run.facts.selected!.source &&
+          file.result.status === "clean",
+      )
+        ? ["the selected Rust binary root has no clean source parse"]
+        : []),
       ...run.facts.libraryRoots
         .filter((path) => !indexed.has(path))
         .map((path) => `crate root ${path} is not in the index`),
@@ -186,11 +207,18 @@ async function route(
   ];
   // Files where a proc macro failed to expand give no answers.
   const withheld = run.withheld;
+  const binary = run.facts.selected;
+  const configuration =
+    configurationFor(install, run.target, run.cfgFlags) +
+    (binary ? `, manifest ${plan.manifest}, bin ${binary.name}` : "");
   const joined = joinScip(
     documents,
     rust
       .filter(
-        (file) => file.result.status !== "failed" && !(file.path in withheld),
+        (file) =>
+          file.result.status !== "failed" &&
+          !(file.path in withheld) &&
+          (!run.facts.selected || file.path === run.facts.selected.source),
       )
       .map((file) => ({
         path: file.path,
@@ -218,7 +246,7 @@ async function route(
         : {}),
     },
     ...(install.rustupToolchain ? { toolchain: install.rustupToolchain } : {}),
-    configuration: configurationFor(install, run.target, run.cfgFlags),
+    configuration,
     target: run.target,
     cached: run.cached,
     key: run.key,
@@ -266,7 +294,7 @@ async function route(
     traces: joined.traces,
     functionTraces: joined.functionTraces,
     rustAnalyzer: install.analyzerVersion,
-    configuration: configurationFor(install, run.target, run.cfgFlags),
+    configuration,
   };
 }
 

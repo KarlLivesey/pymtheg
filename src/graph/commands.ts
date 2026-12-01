@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { awaitingModuleCall } from "./sections.js";
+import { readFileSync } from "node:fs";
 import { lstat, realpath, stat } from "node:fs/promises";
 import {
   checkpointSchema,
@@ -9,6 +10,7 @@ import {
   fingerprint,
 } from "./command-checkpoint.js";
 import { checkDependencyInputs } from "./dependency-inputs.js";
+import { contentHash } from "./identity.js";
 import { performance } from "node:perf_hooks";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import {
@@ -272,6 +274,8 @@ export async function executeGraph(
     // The opt-in toolchain route (W3-L2). No settings file is off; an
     // unreadable one is off too, with a warning.
     let toolchains: Record<string, boolean | string> = {};
+    let rustManifest: string | undefined;
+    let rustSettingsHash: string | null = null;
     let settingsError: string | null = null;
     // D22: the trust that applies on this machine, reported for an
     // initialised project. Only the local answer can turn routes on.
@@ -282,7 +286,7 @@ export async function executeGraph(
     const hardLinked: string[] = [];
     let cacheInside = false;
     try {
-      const { config } = await loadConfig(root);
+      const { config, hash } = await loadConfig(root);
       const local = await readLocalTrust(root);
       effectiveTrust = trustState(config, local);
       toolchains = graphToolchains(config, local);
@@ -311,17 +315,36 @@ export async function executeGraph(
           // A second name for the same file could live in the checkout.
           hardLinked.push(key);
       }
+      if (
+        toolchains.rust !== undefined &&
+        !inventory.some((file) => file.context && file.path === "Cargo.toml")
+      ) {
+        rustManifest = config.graph?.rustManifest;
+        if (rustManifest !== undefined) rustSettingsHash = hash;
+      }
       if (await readWorkspace(root).catch(() => null)) trust = effectiveTrust;
     } catch (error) {
       settingsError = error instanceof Error ? error.message : String(error);
     }
     const toolchainOn = Object.keys(toolchains).length > 0;
+    const rustSettingsCurrent = () => {
+      if (rustSettingsHash === null) return true;
+      try {
+        return (
+          contentHash(readFileSync(storagePath(root, "settings"))) ===
+          rustSettingsHash
+        );
+      } catch {
+        return false;
+      }
+    };
     const settings = {
       excludes: [".git", "node_modules", ".codegraph", ".pymtheg"],
       // Trust is a session/checkpoint boundary even with no active routes.
       // Persist only the effective enum, never the local answer's details.
       trust: effectiveTrust,
       toolchains: toolchainOn ? toolchains : "disabled",
+      ...(rustManifest === undefined ? {} : { rustManifest }),
     };
     const configuration = registry.modules.map((m) => ({
       id: m.id,
@@ -453,6 +476,7 @@ export async function executeGraph(
                 toolchainDirectory,
                 signal,
                 rust?.state === "used" ? rust.rustProbe : undefined,
+                rustManifest,
               ),
         )) === key;
       if (!current && id === "rust" && recorded?.rust?.state === "used")
@@ -595,6 +619,12 @@ export async function executeGraph(
           if (typeof value !== "function") return value;
           return (...args: unknown[]) => {
             signal.throwIfAborted();
+            if (key === "verifyIndexCapture" && rustSettingsHash !== null) {
+              const verify = args[0] as () => boolean;
+              return currentStore.verifyIndexCapture(
+                () => rustSettingsCurrent() && verify(),
+              );
+            }
             const result = value.apply(target, args);
             // C-45: kept state is confirmed against the completion record
             // the run's ownership baseline read, in the same snapshot; the
@@ -658,6 +688,7 @@ export async function executeGraph(
           ? {
               toolchains,
               toolchainDirectory,
+              ...(rustManifest === undefined ? {} : { rustManifest }),
             }
           : {}),
       });
@@ -687,6 +718,7 @@ export async function executeGraph(
       );
       if (
         !stale.length &&
+        rustSettingsCurrent() &&
         !pending &&
         !report.errors.length &&
         !report.analysisErrors.length &&
@@ -722,7 +754,9 @@ export async function executeGraph(
         ? verified
         : stageSync("command.checkpointRead", () => readCheckpoint(store));
       metadata = finalState ?? readMetadata(store);
-      const trusted = finalState?.fingerprint === currentFingerprint();
+      const trusted =
+        finalState?.fingerprint === currentFingerprint() &&
+        rustSettingsCurrent();
       const files = metadata.files;
       const contexts = metadata.contexts;
       if (verifiedNoEdit && trusted) {

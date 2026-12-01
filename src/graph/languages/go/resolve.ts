@@ -73,7 +73,14 @@ interface Kept<T> {
  * the implements pass made before resolving links. Neither may change any
  * answer; the tests compare whole stores.
  */
-export const lookupProbe: { reverse?: boolean; forget?: boolean } = {};
+export const lookupProbe: {
+  reverse?: boolean;
+  forget?: boolean;
+  /** C-73: compare eviction with the unbounded reference, or a tiny cache. */
+  selectionCapacity?: number;
+} = {};
+/** Retained answers, not a lookup budget: an evicted selection is recomputed. */
+const SELECTION_CACHE_CAPACITY = 65_536;
 /** Embedding depth and per-depth path limits for selector search; beyond them: not known. */
 const MAX_EMBED_DEPTH = 6;
 const MAX_EMBED_PATHS = 64;
@@ -551,6 +558,7 @@ export function linkNotes(
 class FileMemo<T> {
   private readonly shared = new Map<string, T>();
   private local?: Map<string, T>;
+  constructor(private readonly capacity = Infinity) {}
   nextFile(): void {
     this.local = new Map();
   }
@@ -562,7 +570,15 @@ class FileMemo<T> {
     return this.local?.get(key) ?? this.shared.get(key);
   }
   set(key: string, value: T): void {
-    (this.local ?? this.shared).set(key, value);
+    const target = this.local ?? this.shared;
+    // Structural scans can ask a different selector for every type/name pair.
+    // Keep a bounded batch rather than retaining that Cartesian product. C-67
+    // makes recomputation independent of the answers retained before it.
+    if (target.size >= this.capacity && !target.has(key)) {
+      target.clear();
+      count("go.memoCapacityResets");
+    }
+    target.set(key, value);
   }
 }
 
@@ -709,7 +725,9 @@ class GoResolver {
     if (this.cutoffs === cutoffs) memo.set(key, { value, height });
     return value;
   }
-  private selections = new FileMemo<Selection>();
+  private selections = new FileMemo<Selection>(
+    lookupProbe.selectionCapacity ?? SELECTION_CACHE_CAPACITY,
+  );
   private decisionFile?: string;
 
   private beginDecisionFile(path: string): void {
