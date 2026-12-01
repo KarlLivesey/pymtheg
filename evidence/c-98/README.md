@@ -54,6 +54,16 @@ control with its original sibling hint. Build, formatting and all 99
 focused tests passed after these expectation updates. The production
 source and the Hyper replay digest are unchanged by the test edits.
 
+## Replay after the C-82 merge
+
+The pinned build and format check passed on `f4daa543` and all 118
+focused Rust and TypeScript tests passed. The merged build reproduced
+both Hyper scores on the same pin at the default heap. Both warm
+indexes left all 99 files unchanged. Trusted offline reused SCIP, its
+hash matched the cache receipt, and the target audit preserved all
+7,940 source-only definite targets.
+[Updated replay](c82-merge-hyper.json)
+
 ## Reproduce
 
 Run on the pinned dev server. Keep a writable, prepared Cargo home
