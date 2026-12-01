@@ -1,0 +1,31 @@
+{
+  "scipSha256": "cedee0b82f62ebe783f3d212b7b76e0c478fe540783cd21f8523976fcdf734a4",
+  "cargoCheck": "passed",
+  "cachedWarm": true,
+  "assertions": [
+    "concrete and generic slice iter share one inherent declaration, rejected only by owner normalization",
+    "concrete and generic slice len share one inherent declaration, rejected only by owner normalization",
+    "generic_dispatch and dyn_dispatch remain trait declarations",
+    "external_generic and external_dyn remain trait declarations",
+    "dyn Any is/downcast_ref are inherent impl methods, distinct from virtual trait declarations",
+    "concrete and generic array map share one inherent structural owner declaration",
+    "nominal Thing and a shadowing generic Thing encode identical impl owner shapes; both remain withheld",
+    "existing nominal type-constructor and Vec inherent offers still succeed",
+    "cold and cached warm compiler route used; concrete positives publish and source-only str identity keeps precedence",
+    "actual rustc rejects an inherent implementation on a generic parameter with E0118"
+  ],
+  "negativeGenericInherent": {
+    "status": 1,
+    "errorCode": "E0118"
+  },
+  "sliceDeclarationSource": {
+    "file": "core/src/slice/mod.rs",
+    "sha256": "453bfd6e0fc09e06ac1793ccb03e2e2f04fae149db6a079256097c8fad510669",
+    "declaration": "impl<T> [T]"
+  },
+  "tools": {
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "rustAnalyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+  }
+}
