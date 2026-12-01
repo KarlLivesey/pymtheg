@@ -143,3 +143,17 @@ node --import "$PRODUCT/test/isolated-config.mjs" \
   "$PRODUCT/evidence/c-96-product/verify-shared-path.mjs" \
   "$PRODUCT" "$PNPM_CHECKOUT" "$SHARED_PATH_CONTROL"
 ```
+
+## Review correction replay
+
+The corrected tree `e86caf76` integrates main `650a14ec`. Both fresh
+pnpm sweeps at the default Node heap completed at release digest
+`d4091d13e537c045660a795bba0348564ca4ea011a10230a0c34a61f7a20a6d5`.
+Each scored 629,989 of 1,325,299 Rust links and reused all 5,469 files
+on warm. The pre-existing partial CommonJS file accounts for index
+exit 2 in both modes. There were zero failed files.
+
+Each normalized store matches its prior completed production store
+on all 1,343,923 stored links, including candidate and target fields.
+The corrected modes also match one another. No files or registration
+roots changed in the comparison. [Replay audit](review-replay.json)
