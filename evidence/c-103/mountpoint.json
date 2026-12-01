@@ -1,0 +1,86 @@
+{
+  "pin": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "2696b18f116ad34e538525ba33ed07a7c72802ad4dfd0210924e640e1d63091e",
+    "node": "v24.21.0"
+  },
+  "capture": {
+    "files": 361,
+    "contexts": 11,
+    "symbols": 8892,
+    "linkSites": 96977,
+    "identicalToUnhydratedBaseline": true,
+    "sourceOnlyOutcomesIdentical": true
+  },
+  "sourceOnly": {
+    "links": 94030,
+    "level2": 38622,
+    "seen": 0,
+    "assumed": 3267,
+    "cold": {
+      "status": "ok",
+      "wallSeconds": 161.089,
+      "peakRssKiB": 1746980
+    },
+    "warm": {
+      "status": "ok",
+      "wallSeconds": 1.33,
+      "peakRssKiB": 178080,
+      "unchanged": 361
+    }
+  },
+  "offline": {
+    "links": 94030,
+    "level2": 60568,
+    "seen": 19966,
+    "assumed": 3267,
+    "cold": {
+      "status": "ok",
+      "wallSeconds": 960.832,
+      "peakRssKiB": 4071476
+    },
+    "warm": {
+      "status": "ok",
+      "wallSeconds": 111.377,
+      "peakRssKiB": 2376276,
+      "unchanged": 361
+    },
+    "coldRoute": {
+      "state": "used",
+      "cached": false,
+      "key": "3a46dbfd0df0aeb7c02371dc46274a338a82f243927c759015427cf526bbe218",
+      "gitlinks": 12
+    },
+    "warmRoute": {
+      "state": "used",
+      "cached": true,
+      "key": "3a46dbfd0df0aeb7c02371dc46274a338a82f243927c759015427cf526bbe218",
+      "gitlinks": 12
+    },
+    "toolchain": {
+      "state": "used",
+      "warmState": "used",
+      "upgradedLinks": 8502,
+      "confirmedLinks": 11826,
+      "disagreements": 0,
+      "withheld": {
+        "opaque-expansion": 6974,
+        "import-namespaces": 2
+      },
+      "libraryAnswers": 26307
+    }
+  },
+  "targetAudit": {
+    "sourceDefinite": 38622,
+    "offlineDefinite": 60568,
+    "previousTargetsNotPreserved": 0
+  },
+  "scip": {
+    "bytes": 17312412,
+    "sha256": "68208a94b1924bda48f21934e3199b31f147540cdace307153800493b2e63749",
+    "matchesCacheReceipt": true,
+    "partial": []
+  }
+}

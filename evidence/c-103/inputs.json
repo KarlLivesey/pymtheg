@@ -1,0 +1,132 @@
+{
+  "pin": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+  "gitlinks": [
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-auth",
+      "commit": "cf69fb7edf7c973524348bbcecda1b1684de4d5e",
+      "tree": "316e906e5a262917b62b03df7265bed5ba2de71b",
+      "digest": "3cb7d9b2426bd5ab55b907e5fbb449c6695fb910f8934467d32ff768794791d5",
+      "files": 999,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-cal",
+      "commit": "2441187f3bdbe0f0fe7fa5dd1736be98227ad556",
+      "tree": "bb7ce6516a9a954f3813d916ae0d763c66864b75",
+      "digest": "31969b4873570ae2da44bba91a5ebeb73092732a23f290c897f0d5bbc5ea1280",
+      "files": 105,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-common",
+      "commit": "45e9307382f196175f0dbb832a178570924bda96",
+      "tree": "610584712bfba3309eb5b3852080b2f522d534c1",
+      "digest": "261725d38efd67a023859e13809948b37c5ba3211c93cc09f0aa6f2fbfa1d5fb",
+      "files": 971,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-compression",
+      "commit": "891312c058e69a4d55f569f79dde1ee221982532",
+      "tree": "3d3a081e6a0ce338b75ef2db94e1d5e88f6846b9",
+      "digest": "cf4e9a02e2128fcfb691bbacc598970ab21b8536d1bfb88ac7afa1df300e4d6c",
+      "files": 60,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-http",
+      "commit": "f97e6cfeb22538d2c7d40d0c340d668413af3eae",
+      "tree": "f7986294be246c378ca753cb9e3a107daf82198b",
+      "digest": "baa2eee450e32e7ddae7c24553799a53cd4c283af2bae2090fb8b6385fea9e75",
+      "files": 149,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-io",
+      "commit": "eac372568ea06c999cb26c4db996633c84b4e86d",
+      "tree": "8ec0d8fbf0eccb9c4f12421a5b51974226902a25",
+      "digest": "3d3fd18540002ceb0d71f153bd8546210f044c3cf817019190631f9efa055289",
+      "files": 241,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-s3",
+      "commit": "bc923d67e7aa85fa715c46bd95c0c5711148873c",
+      "tree": "c345a9989447ad7756e3befe112430fe54b90069",
+      "digest": "f4864a209fad1cf4ec608809d05cf0e54c37427a35b1539a128a48e694c6740d",
+      "files": 198,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-c-sdkutils",
+      "commit": "66a79c011dbe057fcc6e9620f93a52c2c29843e8",
+      "tree": "280ebb61aba112a7aaa076da618cb80379135a6f",
+      "digest": "bfd8f5f9d4ee27b91e583c6fa2d2ea7defd2001f19bd3adb2f1ca9e9c65728df",
+      "files": 120,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-checksums",
+      "commit": "12cd22e81543b8547132762023076ab6afa25559",
+      "tree": "c512b400ee64d8c99f2601d12f60abfc1440e346",
+      "digest": "e3f269064d0eb10883159fbdceb082a6f6af0397a8deddfc5b7f66452f01931b",
+      "files": 58,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/aws-lc",
+      "commit": "4378134b6206a0a0fa62f31367d0729ca0780e4c",
+      "tree": "362804508fbdb7012d05e12a81ba75ff7d1b75be",
+      "digest": "0955d8a9b8e9a7096e3ef28653b79e2f4f7beb0d7b528190074675f88595883f",
+      "files": 10541,
+      "nested": 0
+    },
+    {
+      "path": "mountpoint-s3-crt-sys/crt/s2n-tls",
+      "commit": "036986196aeb7b9921943f71efccebe4219640af",
+      "tree": "ab6276401c01ed513287b36caacb981d503d5557",
+      "digest": "25b011384c9a29508cf8a63a79b60fc9703575d25e5fe78440dcdc2c477731dc",
+      "files": 8691,
+      "nested": 1
+    },
+    {
+      "path": "third_party/aws-s3-transfer-manager-rs",
+      "commit": "96392faf062ddd8ab46f10cc17a5ca891213326c",
+      "tree": "126f96936e95463c4ebc4defeaea8a694282956e",
+      "digest": "9e4817db6c9012fe2bef13ceef406c9391db89d88a9965b34c146b93effa1a61",
+      "files": 447,
+      "nested": 0
+    }
+  ],
+  "fingerprint": "f51e90dcb4db2ae64c348200847bec9f7e858b58af60053e2f4e957a4602ccc2",
+  "verificationSeconds": 39.5,
+  "hydratedWorkingTreeDifferences": {
+    "mountpoint-s3-crt-sys/crt/aws-c-io": [
+      "tests/resources/testparse_crlf.crt"
+    ]
+  },
+  "fuse": {
+    "rpms": {
+      "fuse-devel-2.9.9-25.fc44.x86_64.rpm": "d7ac5f583d5300932b323c97fea488930021995c16109fb61899d49cb6ac85c5",
+      "fuse-libs-2.9.9-25.fc44.x86_64.rpm": "5ae4ff75ea5482254e1ea548bfc64edd47feca1859409c22c6e64cb263f993bb"
+    },
+    "rpmCheck": [
+      "fuse-devel-2.9.9-25.fc44.x86_64.rpm: digests signatures OK",
+      "fuse-libs-2.9.9-25.fc44.x86_64.rpm: digests signatures OK"
+    ],
+    "payloadIdenticalToRetainedExtraction": true,
+    "pkgConfigVersion": "2.9.9"
+  },
+  "prototypeRegressionTests": {
+    "files": [
+      "test/graph-rust-toolchain.test.mjs",
+      "test/graph-rust-toolchain-integrity.test.mjs",
+      "test/graph-rust-local-toolchain.test.mjs",
+      "test/graph-command-trust-fingerprint.test.mjs"
+    ],
+    "declaration": "none",
+    "tests": 106,
+    "pass": 106,
+    "fail": 0
+  }
+}
