@@ -3483,6 +3483,9 @@ export function resolveRust(
     }
     const height = deepestLookup - seen.size;
     deepestLookup = Math.max(outerDeepest, deepestLookup);
+    // Complete children and complete memo hits contribute to height without
+    // adding a contextual trace. Carry that depth through contextual reuse.
+    if (trace) trace.depth = Math.max(trace.depth, height);
     // C-24: a cycle cut answers "nothing more here" for a lookup already on
     // the stack. A result that met such a cut at an ancestor is the answer
     // for this entry point only: memoised as context-free, whichever lookup
@@ -4134,11 +4137,24 @@ export function resolveRust(
         visiblePrefixes.add(str(data(l).alias));
   for (const c of packages)
     for (const name of c.deps.keys()) visiblePrefixes.add(name);
+  let standardImportProviders: ReadonlySet<string> | undefined;
   function importedStandardName(
     file: string,
     scope: string,
     name: string,
   ): boolean {
+    if (
+      standardImportProviders &&
+      !libraryLookup &&
+      !macroIdentityProbe &&
+      !macroIdentityFlavor &&
+      !activeLookup &&
+      !activeMacroImports.length &&
+      /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name) &&
+      !["_", "crate", "self", "super"].includes(name) &&
+      !standardImportProviders.has(name)
+    )
+      return false;
     return ownerPlace(file, scope).some((loc) => {
       let local = scope,
         resolved = false;
@@ -4732,6 +4748,32 @@ export function resolveRust(
 
   // Compute provenance before adding prospective macro-opacity scopes. An
   // exemption cannot use the opacity it is deciding as its own premise.
+  // A captured macro-capable crate unit could be returned under its
+  // dependency edge name. Keep the ordinary lookup in that case.
+  if (
+    !scopeAudit &&
+    !libraryAudit &&
+    ![...units.values()].some((symbol) => accepts(symbol, "macro"))
+  ) {
+    const providers = new Set<string>();
+    // Use terminal lookup keys, including conditional and semantic export
+    // spellings. Keep names from every crate, placement and configuration.
+    for (const [path, entries] of table) {
+      const name = /(?:\||::)([a-zA-Z_][a-zA-Z_0-9]*)$/.exec(path)?.[1];
+      if (name && entries.some((symbol) => accepts(symbol, "macro")))
+        providers.add(name);
+    }
+    for (const [name, entries] of associatedNames)
+      if (entries.some((symbol) => accepts(symbol, "macro")))
+        providers.add(name);
+    for (const { named } of textMacrosByFile.values())
+      for (const name of named.keys()) providers.add(name);
+    // Named imports can introduce an alias or a possibleImportNames marker
+    // even when the target is unknown. Globs only forward captured names.
+    for (const { explicit } of importsByScope.values())
+      for (const name of explicit.keys()) providers.add(name);
+    standardImportProviders = providers;
+  }
   const ecosystemSafe = new Set<string>();
   for (const f of ctx.files)
     for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -4992,6 +5034,7 @@ export function resolveRust(
           }
         }
     }
+  standardImportProviders = undefined;
   memo.clear();
   unprovedImports.clear();
   // Only captured dependency edges prove reach. Unknown edges never accuse a
