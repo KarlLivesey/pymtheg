@@ -4238,3 +4238,20 @@ link. A captured Deno export with the same package name, or an applicable
 local link with unverified providers, also leaves the answer open. Deno
 2.9.8 reads the deprecated `patch` as `links`, so a non-empty or malformed
 value of either key counts as a local link. [C-82](changes/C-82.md)
+
+### C-113 Installed sweeps keep each checkout's pnpm files to itself
+
+An installation in the installed sweep must not change the metadata of
+files that another checkout has installed. With a shared pnpm store, a
+second installation hard-linked the same store files, changed their
+`ctime` and link count in the first checkout, and could leave that
+checkout's warm index with stale declaration contexts. pnpm before 12 now
+copies packages from the shared store. pnpm 12 rejects the copy flag, and
+native 12.0.0 still hard-links with the setting given through its
+environment or a project `.npmrc`, so every pnpm 12 installation directory
+gets its own store, for the native CLI and Corepack alike. Lockfile,
+script, hook, workspace and completeness rules are unchanged.
+
+**Trade:** copies and separate stores use more disk and install time than
+shared hard links; the measurements are observations in the evidence.
+[C-113](../evidence/c-113/README.md)
