@@ -238,9 +238,11 @@ function overloadGroup(node: Member): { head: Member; tail: Member } {
 export function anchorOf(node: ts.Node): ts.Node | undefined {
   if (ts.isSourceFile(node)) return node;
   if (ts.isParameter(node)) {
-    // Constructor parameter properties (`constructor(public cb: T)`) are class properties.
+    // Constructor parameter properties are class properties. Compiler
+    // parameters in JSDoc function types can have no name.
     const owner = node.parent.parent;
     if (
+      !node.name ||
       !ts.isIdentifier(node.name) ||
       !owner ||
       !ts.isParameterPropertyDeclaration(node, node.parent)
