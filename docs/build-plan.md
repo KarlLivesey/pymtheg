@@ -974,3 +974,11 @@ Reproduce the fixed Arrow source-only and trusted offline cold and warm
 commands under the default heap and benchmark limits. Preserve any
 failure and the production export's coverage rules.
 [Arrow scratch replay](../evidence/c-91/)
+
+**C-94, verify the D20 module-import boundary.** The C-69 review found
+unit-only named imports credited by the existing TypeScript refresh
+inventory. The read-only audit reconciled every published D20 credit on
+the selected graphs and identified 76 named bindings missing a member
+target. Preserve D20's definition when tracing this through extraction
+and the export, and report directives and unproved star bindings
+separately. [Audit](../evidence/c-94/)
