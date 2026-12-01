@@ -1,0 +1,77 @@
+{
+  "base": "0855aa70503c1bc81b28b620d6059f9d83344e92",
+  "providerAbsence": "3c5f21f2fbb7d1e4deadb0bbf59797669a6eb3b4",
+  "presence": "e1a4058751113fb3e91e26f3594c754345a0a1cb",
+  "moduleVersions": {
+    "base": "57",
+    "providerAbsence": "57",
+    "presence": "58"
+  },
+  "pnpmPin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "checkoutRequestedRust": "1.100.1",
+  "heap": "default",
+  "wallMinutesPerMode": 60,
+  "patchSha256": "a45e9937c11c0714780d41ea34b0d358ab3363b69ca0d5fa55027844729fc1a2",
+  "supersededCommit": "efbc7df590b1c92029871d5039032edef340b383",
+  "files": {
+    "package-lock.json": "8e4cfdb758c536825306fcbbd24db123a4a62ca274ea1dd62e1ad26126b1d8f4",
+    "src/graph/languages/rust/cargo.ts": "2cfa177485aa0c24638040e75dfcf647d5d696da895dcd81bf0ce7dafaaddc36",
+    "src/graph/languages/rust/index.ts": "057357049d52aa123dc053a93cbd3c7bdeff7c6b0cc3b015a569edd2967a945c",
+    "src/graph/languages/rust/parse.ts": "a98938367e52f22d5c4f97f3ef59b01ff7f2458a44647012060d3c276cae5731",
+    "src/graph/languages/rust/resolve.ts": "d5ef96d0b5a3bbfae9a9a17721bcaa623702a9fc7a72401e9acfeca5f351a717",
+    "dist/graph/languages/rust/cargo.js": "62ee8578f7199b629f32e0fd5351f9330efa2e610fb5bb0cd540e0ff99244891",
+    "dist/graph/languages/rust/index.js": "54bfcb2ee4d047628a1c1440753563b8bb39103a1ddfe04d7c566aaebf7acb2b",
+    "dist/graph/languages/rust/parse.js": "e90b5c1126e07072fcacbd53f332d81c893726ba86c22cba3b5bca687ab3da65",
+    "dist/graph/languages/rust/resolve.js": "e5367c5223a12a169223b43997fa89e086e148d4c4ab57f1dac5ee2817f48b1c",
+    "dist/graph/languages/rust/lookup-memo.js": "8efd86bb8699a9a007d47bcb734ccc6b276c5c06daf7e279a4a9c95f87f652b1",
+    "scripts/sweep/run.mjs": "c1ac4f50609b30a65205099e15868ce81d0dd9c7aeac6ffd2c3b1ed11b0a896b",
+    "scripts/sweep/install.mjs": "a5308d34b2be1fa687796833a3cad5b9c3defabea6ab78a03f6818e407c4a898",
+    "scripts/sweep/coverage-export.mjs": "087a0b23cbef69a88dc2662a7c90c90fb0fccefbdc8779e678a39104c2265b4f",
+    "scripts/sweep/coverage-refresh-export.mjs": "0fb177dbbb3d663a01c3c1d223f3b2f1843988f3790fc3f1d51a324073605ba1"
+  },
+  "pinnedCompiler": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "superseded": [
+    {
+      "mode": "bare",
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "caebd53b07dd8e5fd0f9419789fc0b9880718200cfbdeba5087558987d74445d",
+        "node": "v24.21.0"
+      },
+      "recordedOutcome": "wall-limit",
+      "reason": "manually stopped during cold parsing after the Cargo target guard was corrected",
+      "wallSeconds": 322.858,
+      "limitSeconds": 3600,
+      "stage": "cold",
+      "exitCode": 130,
+      "peakRssKiB": 1291504,
+      "scored": false
+    },
+    {
+      "mode": "installed",
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "caebd53b07dd8e5fd0f9419789fc0b9880718200cfbdeba5087558987d74445d",
+        "node": "v24.21.0"
+      },
+      "recordedOutcome": "wall-limit",
+      "reason": "manually stopped during cold parsing after the Cargo target guard was corrected",
+      "wallSeconds": 320.859,
+      "limitSeconds": 3600,
+      "stage": "cold",
+      "exitCode": 130,
+      "peakRssKiB": 2288284,
+      "scored": false
+    }
+  ]
+}

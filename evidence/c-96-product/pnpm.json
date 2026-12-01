@@ -1,0 +1,1008 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "modes": [
+    {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "2454210a39487196f3479b06c89504df69970add4fddd3b9ee0c4a7298a3a12a",
+        "node": "v24.21.0"
+      },
+      "mode": "source-only (default)",
+      "limitSeconds": 3600,
+      "outcome": "finished",
+      "scored": true,
+      "wallSeconds": 2191.608,
+      "peakRssKiB": 7478636,
+      "trackedSource": {
+        "files": {
+          "typescript": 35,
+          "go": 0,
+          "rust": 5172,
+          "javascript": 262
+        },
+        "lines": {
+          "typescript": 7838,
+          "go": 0,
+          "rust": 1431389,
+          "javascript": 18560
+        }
+      },
+      "cold": {
+        "wallSeconds": 2162.56,
+        "cpuSeconds": 1536.58,
+        "peakRssKiB": 7478636,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 3.122,
+        "cpuSeconds": 3.8200000000000003,
+        "peakRssKiB": 203972,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 5469
+      },
+      "exactWarm": {
+        "totalsAgree": true,
+        "captured": 5469,
+        "unchanged": 5469,
+        "exactReuse": true,
+        "cold": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 5469,
+          "unchanged": 0,
+          "removed": 0,
+          "analyzed": 5469,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "full",
+              "note": "no previous index"
+            }
+          ],
+          "partialFiles": 1
+        },
+        "warm": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 0,
+          "unchanged": 5469,
+          "removed": 0,
+          "analyzed": 0,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "reused"
+            }
+          ],
+          "partialFiles": 1
+        }
+      },
+      "export": {
+        "counts": {
+          "go": {
+            "links": 0,
+            "level2": 0,
+            "assumed": 0,
+            "seen": 0
+          },
+          "rust": {
+            "links": 1325299,
+            "level2": 629989,
+            "assumed": 60376,
+            "seen": 0
+          },
+          "typescript": {
+            "links": 18624,
+            "level2": 14385,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        "failedFiles": 0
+      },
+      "failures": [],
+      "partialFiles": 1,
+      "fileRecords": [
+        {
+          "module": "rust",
+          "status": "clean",
+          "files": 5172
+        },
+        {
+          "module": "typescript",
+          "status": "clean",
+          "files": 296
+        },
+        {
+          "module": "typescript",
+          "status": "partial",
+          "files": 1
+        }
+      ],
+      "registrationRoots": {
+        "markers": 42,
+        "admitted": 42,
+        "underPnpm": 37,
+        "additional": [
+          {
+            "path": "pnpr/crates/auth/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/cargo/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/config/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pnpr/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pypi/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          }
+        ],
+        "withheld": []
+      },
+      "partialDiagnostics": [
+        {
+          "path": "pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs",
+          "diagnostics": [
+            "1 occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved"
+          ]
+        }
+      ]
+    },
+    {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "2454210a39487196f3479b06c89504df69970add4fddd3b9ee0c4a7298a3a12a",
+        "node": "v24.21.0"
+      },
+      "mode": "installed",
+      "limitSeconds": 3600,
+      "outcome": "finished",
+      "scored": true,
+      "wallSeconds": 2409.054,
+      "peakRssKiB": 7293224,
+      "trackedSource": {
+        "files": {
+          "typescript": 35,
+          "go": 0,
+          "rust": 5172,
+          "javascript": 262
+        },
+        "lines": {
+          "typescript": 7838,
+          "go": 0,
+          "rust": 1431389,
+          "javascript": 18560
+        }
+      },
+      "install": {
+        "status": "installed",
+        "manager": "pnpm",
+        "version": "12.25.1",
+        "exitCode": 0
+      },
+      "cold": {
+        "wallSeconds": 2358.533,
+        "cpuSeconds": 1623.8799999999999,
+        "peakRssKiB": 7293224,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 2.863,
+        "cpuSeconds": 3.4800000000000004,
+        "peakRssKiB": 193820,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 5469
+      },
+      "exactWarm": {
+        "totalsAgree": true,
+        "captured": 5469,
+        "unchanged": 5469,
+        "exactReuse": true,
+        "cold": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 5469,
+          "unchanged": 0,
+          "removed": 0,
+          "analyzed": 5469,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "full",
+              "note": "no previous index"
+            }
+          ],
+          "partialFiles": 1
+        },
+        "warm": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 0,
+          "unchanged": 5469,
+          "removed": 0,
+          "analyzed": 0,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "reused"
+            }
+          ],
+          "partialFiles": 1
+        }
+      },
+      "export": {
+        "counts": {
+          "go": {
+            "links": 0,
+            "level2": 0,
+            "assumed": 0,
+            "seen": 0
+          },
+          "rust": {
+            "links": 1325299,
+            "level2": 629989,
+            "assumed": 60376,
+            "seen": 0
+          },
+          "typescript": {
+            "links": 18624,
+            "level2": 14385,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        "failedFiles": 0
+      },
+      "failures": [],
+      "partialFiles": 1,
+      "fileRecords": [
+        {
+          "module": "rust",
+          "status": "clean",
+          "files": 5172
+        },
+        {
+          "module": "typescript",
+          "status": "clean",
+          "files": 296
+        },
+        {
+          "module": "typescript",
+          "status": "partial",
+          "files": 1
+        }
+      ],
+      "registrationRoots": {
+        "markers": 42,
+        "admitted": 42,
+        "underPnpm": 37,
+        "additional": [
+          {
+            "path": "pnpr/crates/auth/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/cargo/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/config/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pnpr/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pypi/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          }
+        ],
+        "withheld": []
+      },
+      "partialDiagnostics": [
+        {
+          "path": "pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs",
+          "diagnostics": [
+            "1 occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved"
+          ]
+        }
+      ]
+    }
+  ],
+  "audits": {
+    "bare": {
+      "fileChanges": {
+        "beforeOnly": [],
+        "afterOnly": []
+      },
+      "registrationChanges": [],
+      "normalizedSha256": [
+        "76daaf5efa3f526025f849b7c7b0a6ba091035c2947bcdbe7e6ac48ca833837f",
+        "6f755b19aa4d018acc338906b57be3f692834d8e80a6e9bef094ac6f2b87715c"
+      ],
+      "histogram": {
+        "typescript": {
+          "beforeRows": 18624,
+          "afterRows": 18624,
+          "equalRows": 18624,
+          "beforeLibraryTargets": 10528,
+          "afterLibraryTargets": 10528,
+          "beforeCheckoutTargets": 5542,
+          "afterCheckoutTargets": 5542,
+          "beforeCheckoutCandidates": 8,
+          "afterCheckoutCandidates": 8
+        },
+        "rust": {
+          "beforeRows": 1325299,
+          "afterRows": 1325299,
+          "equalRows": 1324946,
+          "beforeCheckoutTargets": 434769,
+          "afterCheckoutTargets": 434856,
+          "beforeLibraryTargets": 195122,
+          "afterLibraryTargets": 195140,
+          "beforeCheckoutCandidates": 537,
+          "afterCheckoutCandidates": 537,
+          "unresolved->resolved": 87,
+          "unresolvedTargetOrEvidenceChanged": 105,
+          "notesChanged": 353,
+          "unresolved->library": 18
+        }
+      },
+      "examples": [
+        {
+          "file": "pnpr/crates/pnpr/src/resolver.rs",
+          "site": "d61a9eeed6957bad45083c1e74238ed668a82a79c278d76b370dd67e6faa145f",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver.rs",
+          "site": "fc5bd49fa5acf94dd965afb0a0a3f1e02e6aa0344af76e0e53cef0811ef956f9",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver/cargo/locked_entry.rs",
+          "site": "045537908936d4d1968a894ae465f323a162ef792cb014b443010d33cee703e8",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver/cargo/tests.rs",
+          "site": "1e0c3c396115b795959518d56b5d55fb6c0197e0955293ae08b0aebd9f9d9c54",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver/cargo/tests.rs",
+          "site": "e2b087a5141b59683c0e8c3ef1ec8aabd1ba204eaef42c49f22b01963ba3dfd7",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/state.rs",
+          "site": "42ac42b671bb9c390e73f572389ac51740f0f78faf7bed89b3d97ad1370d781c",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/state.rs",
+          "site": "f3e2c7e74d4f0f66780831942bebc208eeb5194d1bde2f93bb0f42f858848002",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "7c99b258176d917844b9b8adbf1dc36894a1846abc31a63f58fb4c796d7d2684",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "207e89a0bd3654004632422b7b6b551b5329c2e0484cdc78101396404e4e7d61",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "99871621a7f9afeffcdf1dca0cbe8842cfc792acdd00e07da99f387733b19359",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "757278082b55bd12b110dc82a8965f26323b053c0622b9d43beba3196acc4ab0",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "347ba228da9e4eec58e2f67649cd850c7e9bfdded9001860e38d0075df582d75",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "779a0976788be1a0478d3dce85e776159492e5f4c493d22f1774651fc56ec2a1",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "66e7c0bf6418d9f589ba9010b8c9ea939109e8f0886b6930ea0ed90183244b3f",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "54213d779360880326c3eb971f39afb1f9a1f3c9ea23a900b5cec175ec0f3e02",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "56f9101dbbf7980654c6c69893093fb7c50a79a86a0fd5a3fa1b81926d000ea0",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "3a8b592b8938db373be8e3df002f13d613d6ca1df3560664ae85dc3d23c3fa4c",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "32cb3a96106bbaf1f671955aa6356b817168600a576c76463867a42f8118baf6",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "03d410da3fdab040f1a2f4869211bc2b6e9cbcf78d49a18a1f441039382f3b00",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "a4df5dbde564a0144237144ae09452f870a8bc91978ac30a30ffccbfda0621d7",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        }
+      ]
+    },
+    "installed": {
+      "fileChanges": {
+        "beforeOnly": [],
+        "afterOnly": []
+      },
+      "registrationChanges": [],
+      "normalizedSha256": [
+        "76daaf5efa3f526025f849b7c7b0a6ba091035c2947bcdbe7e6ac48ca833837f",
+        "6f755b19aa4d018acc338906b57be3f692834d8e80a6e9bef094ac6f2b87715c"
+      ],
+      "histogram": {
+        "typescript": {
+          "beforeRows": 18624,
+          "afterRows": 18624,
+          "equalRows": 18624,
+          "beforeLibraryTargets": 10528,
+          "afterLibraryTargets": 10528,
+          "beforeCheckoutTargets": 5542,
+          "afterCheckoutTargets": 5542,
+          "beforeCheckoutCandidates": 8,
+          "afterCheckoutCandidates": 8
+        },
+        "rust": {
+          "beforeRows": 1325299,
+          "afterRows": 1325299,
+          "equalRows": 1324946,
+          "beforeCheckoutTargets": 434769,
+          "afterCheckoutTargets": 434856,
+          "beforeLibraryTargets": 195122,
+          "afterLibraryTargets": 195140,
+          "beforeCheckoutCandidates": 537,
+          "afterCheckoutCandidates": 537,
+          "unresolved->resolved": 87,
+          "unresolvedTargetOrEvidenceChanged": 105,
+          "notesChanged": 353,
+          "unresolved->library": 18
+        }
+      },
+      "examples": [
+        {
+          "file": "pnpr/crates/pnpr/src/resolver.rs",
+          "site": "d61a9eeed6957bad45083c1e74238ed668a82a79c278d76b370dd67e6faa145f",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver.rs",
+          "site": "fc5bd49fa5acf94dd965afb0a0a3f1e02e6aa0344af76e0e53cef0811ef956f9",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver/cargo/locked_entry.rs",
+          "site": "045537908936d4d1968a894ae465f323a162ef792cb014b443010d33cee703e8",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver/cargo/tests.rs",
+          "site": "1e0c3c396115b795959518d56b5d55fb6c0197e0955293ae08b0aebd9f9d9c54",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/resolver/cargo/tests.rs",
+          "site": "e2b087a5141b59683c0e8c3ef1ec8aabd1ba204eaef42c49f22b01963ba3dfd7",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/state.rs",
+          "site": "42ac42b671bb9c390e73f572389ac51740f0f78faf7bed89b3d97ad1370d781c",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/state.rs",
+          "site": "f3e2c7e74d4f0f66780831942bebc208eeb5194d1bde2f93bb0f42f858848002",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "7c99b258176d917844b9b8adbf1dc36894a1846abc31a63f58fb4c796d7d2684",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "207e89a0bd3654004632422b7b6b551b5329c2e0484cdc78101396404e4e7d61",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "99871621a7f9afeffcdf1dca0cbe8842cfc792acdd00e07da99f387733b19359",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "757278082b55bd12b110dc82a8965f26323b053c0622b9d43beba3196acc4ab0",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "347ba228da9e4eec58e2f67649cd850c7e9bfdded9001860e38d0075df582d75",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "resolved"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "779a0976788be1a0478d3dce85e776159492e5f4c493d22f1774651fc56ec2a1",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "66e7c0bf6418d9f589ba9010b8c9ea939109e8f0886b6930ea0ed90183244b3f",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "54213d779360880326c3eb971f39afb1f9a1f3c9ea23a900b5cec175ec0f3e02",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "56f9101dbbf7980654c6c69893093fb7c50a79a86a0fd5a3fa1b81926d000ea0",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "3a8b592b8938db373be8e3df002f13d613d6ca1df3560664ae85dc3d23c3fa4c",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "32cb3a96106bbaf1f671955aa6356b817168600a576c76463867a42f8118baf6",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "03d410da3fdab040f1a2f4869211bc2b6e9cbcf78d49a18a1f441039382f3b00",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        },
+        {
+          "file": "pnpr/crates/pnpr/src/server/striped_locks.rs",
+          "site": "a4df5dbde564a0144237144ae09452f870a8bc91978ac30a30ffccbfda0621d7",
+          "module": "rust",
+          "beforeOutcomes": [
+            "unresolved"
+          ],
+          "afterOutcomes": [
+            "library"
+          ]
+        }
+      ]
+    },
+    "crossMode": {
+      "fileChanges": {
+        "beforeOnly": [],
+        "afterOnly": []
+      },
+      "registrationChanges": [],
+      "normalizedSha256": [
+        "6f755b19aa4d018acc338906b57be3f692834d8e80a6e9bef094ac6f2b87715c",
+        "6f755b19aa4d018acc338906b57be3f692834d8e80a6e9bef094ac6f2b87715c"
+      ],
+      "histogram": {
+        "typescript": {
+          "beforeRows": 18624,
+          "afterRows": 18624,
+          "equalRows": 18624,
+          "beforeLibraryTargets": 10528,
+          "afterLibraryTargets": 10528,
+          "beforeCheckoutTargets": 5542,
+          "afterCheckoutTargets": 5542,
+          "beforeCheckoutCandidates": 8,
+          "afterCheckoutCandidates": 8
+        },
+        "rust": {
+          "beforeRows": 1325299,
+          "afterRows": 1325299,
+          "equalRows": 1325299,
+          "beforeCheckoutTargets": 434856,
+          "afterCheckoutTargets": 434856,
+          "beforeLibraryTargets": 195140,
+          "afterLibraryTargets": 195140,
+          "beforeCheckoutCandidates": 537,
+          "afterCheckoutCandidates": 537
+        }
+      },
+      "examples": []
+    }
+  },
+  "changeAudit": {
+    "matchedDifferencesAcrossModes": true,
+    "differenceRowsPerMode": 353,
+    "priorDefiniteTargetsChanged": 0,
+    "storedCandidatesChanged": 0,
+    "outcomeTotals": {
+      "newCheckout": 87,
+      "newLibrary": 18,
+      "stillOpen": 248
+    },
+    "notes": {
+      "targets,uncertainty": 94,
+      "receiverTyping": 17,
+      "receiverTyping,uncertainty": 56,
+      "receiverTyping,targetCount,uncertainty": 1,
+      "uncertainty": 136,
+      "targetCount,uncertainty": 1,
+      "assumes,targets,uncertainty": 10,
+      "receiverTyping,targets,uncertainty": 38
+    },
+    "byFile": {
+      "pnpr/crates/pnpr/src/resolver.rs": {
+        "stillOpen": 0,
+        "newCheckout": 2,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/src/resolver/cargo/locked_entry.rs": {
+        "stillOpen": 0,
+        "newCheckout": 1,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/src/resolver/cargo/tests.rs": {
+        "stillOpen": 0,
+        "newCheckout": 2,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/src/server/state.rs": {
+        "stillOpen": 0,
+        "newCheckout": 2,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/src/server/striped_locks.rs": {
+        "stillOpen": 0,
+        "newCheckout": 7,
+        "newLibrary": 8
+      },
+      "pnpr/crates/pnpr/src/server/version_tarballs/cache/tests.rs": {
+        "stillOpen": 3,
+        "newCheckout": 1,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/tests/account_identity.rs": {
+        "stillOpen": 11,
+        "newCheckout": 7,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/tests/managed_refresh.rs": {
+        "stillOpen": 17,
+        "newCheckout": 7,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/tests/multi_replica.rs": {
+        "stillOpen": 7,
+        "newCheckout": 13,
+        "newLibrary": 0
+      },
+      "pnpr/crates/pnpr/tests/oci_registry.rs": {
+        "stillOpen": 138,
+        "newCheckout": 14,
+        "newLibrary": 10
+      },
+      "pnpr/crates/pnpr/tests/registry_administration.rs": {
+        "stillOpen": 72,
+        "newCheckout": 31,
+        "newLibrary": 0
+      }
+    },
+    "rawNormalizedDifferencesSha256": "bdb1e561994ff93ae2fe8435a750bdbb57f91e19ea3be3bab1513efb91df5f70"
+  }
+}
