@@ -167,3 +167,25 @@ omitted the feature from metadata and its check, reported the default-only
 macro error and exited one. A selected-feature graph route still needs
 diagnostics for the same configuration and the fixed compiler-copy scope.
 [Diagnostics implementation](https://github.com/rust-lang/rust/blob/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/src/tools/rust-analyzer/crates/rust-analyzer/src/cli/diagnostics.rs#L25) · [SCIP configuration](https://github.com/rust-lang/rust/blob/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/src/tools/rust-analyzer/crates/rust-analyzer/src/cli/scip.rs#L39)
+
+### Configured diagnostics over the SCIP documents
+
+The analyzer's LSP interface accepts feature settings at initialization.
+The probe waits for the workspace to report quiescence, then requests
+diagnostics for each closed SCIP document. It distinguishes a real
+analyzer report from an empty reply for a file outside the loaded project.
+Three controls returned the expected default-only `compile_error!`, no
+marker with the feature enabled, and the deliberate panic from an enabled
+proc macro. Each returned a real report for the requested file.
+
+On Wasmer, three checkout metadata calls and two Cargo checks carried both
+selected features. Each call succeeded. All 1,097 requested SCIP documents
+returned real diagnostic reports. Those reports contain 457 inactive-code
+notices, four other macro errors and three `E0308` diagnostics. The
+proc-macro failure predicate found zero expansion failures. The four
+other macro errors include a missing generated V8 bindings file and three
+feature-conflict errors. Their presence despite successful Cargo checks
+leaves per-crate analyzer and compiler configuration equivalence open.
+The probe covers the SCIP documents, so a later route must also establish
+that it covers every file requiring the expansion safeguard.
+[Configured scan](probe-configured-diagnostics.sh) · [LSP client](configured-diagnostics.mjs)

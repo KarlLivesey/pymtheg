@@ -1289,6 +1289,11 @@ The production draft reproduced 33,580 source-only and 40,063 installed
 Level 2 links across 46,888 sites. Both warm indexes reused all 1,128 files.
 Independent review is assigned at `e425a377`.
 [PR 103](https://github.com/KarlLivesey/pymtheg/pull/103)
+One independent review passed and verified the remaining declaration
+transitions. It found a pre-existing false definite target on Nitro's
+merged `h3/rules` re-export plus separate conservative losses. Track the
+indexer finding independently of the installer rule.
+[Declaration findings](../evidence/c-106/review-findings.md)
 
 **C-107, locate Bevy's cold Rust analysis limit.** Owns `evidence/c-107/`.
 Use the fixed Bevy pin and the C-96 build once its pnpm results are bound.
@@ -1320,6 +1325,12 @@ byte-identical SCIP with all 32 required library roots. A control showed
 that `diagnostics` uses default Cargo settings while `scip` accepts the
 selected features. The analyzer artifact remains a diagnostic until the
 selected configuration can be checked end to end.
+The LSP client then checked all 1,097 SCIP documents with the selected
+features and detected a deliberate proc-macro panic in its control.
+Wasmer's scan found no proc-macro expansion failure. It did report an
+absent generated binding and feature-conflict errors despite successful
+Cargo checks. The per-crate compiler configuration and full diagnostic
+scope are open before this route can supply scores.
 [Earlier Wasmer replay](../evidence/c-68/pinned-replay.md) ·
 [Wasmer configuration probe](../evidence/c-108/README.md)
 
