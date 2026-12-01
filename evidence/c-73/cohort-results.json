@@ -1154,5 +1154,53 @@
     "moduleLinks": 98268,
     "includingModules": 4547993,
     "percentage": 91.63689168313333
+  },
+  "preparedAttempts": [
+    {
+      "id": "grpc/grpc-go",
+      "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+      "outcome": "finished",
+      "coldExit": 0,
+      "warmExit": 0,
+      "coldToolchain": "used",
+      "warmToolchain": "used",
+      "links": 241436,
+      "level2": 224065,
+      "assumed": 0,
+      "seen": 0,
+      "failedGoFiles": 0,
+      "moduleLinks": 5797
+    },
+    {
+      "id": "open-telemetry/opentelemetry-go",
+      "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+      "outcome": "finished",
+      "coldExit": 0,
+      "warmExit": 0,
+      "coldToolchain": "used",
+      "warmToolchain": "used",
+      "links": 605317,
+      "level2": 547897,
+      "assumed": 0,
+      "seen": 0,
+      "failedGoFiles": 0,
+      "moduleLinks": 3787
+    }
+  ],
+  "preparedOfflineWithBareFallbacks": {
+    "pins": 40,
+    "links": 5809812,
+    "level2": 5221687,
+    "moduleLinks": 107852,
+    "includingModules": 5329539,
+    "percentage": 91.73341581448763
+  },
+  "preparedUsedOffline": {
+    "pins": 40,
+    "links": 5809812,
+    "level2": 5221687,
+    "moduleLinks": 107852,
+    "includingModules": 5329539,
+    "percentage": 91.73341581448763
   }
 }

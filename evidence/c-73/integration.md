@@ -41,13 +41,18 @@ the paired calculation exactly. [Per-pin results](cohort-results.json)
 | Source only | 40 | 5,810,060 | 5,271,468 (90.73%) |
 | Offline Go with bare fallbacks | 40 | 5,809,820 | 5,314,227 (91.47%) |
 | Warm `used` attempts alone | 38 | 4,963,059 | 4,547,993 (91.64%) |
+| Offline Go after preparation | 40 | 5,809,812 | 5,329,539 (91.73%) |
 
 The first offline attempt for gRPC and OpenTelemetry lacked required
 module-cache inputs. Their graphs used the source-only fallback. The
-record retains both route states and every measured export. Offline
-retries with separately fetched module inputs are in progress.
+retries used `go mod download all` on separate copies of the two exact
+pins with an isolated module cache. The new cold and warm attempts ran
+with `GOPROXY=off` and `GOSUMDB=off`. Both finished with route state `used`
+in both indexes, zero failed files, and checkout SHAs matching the
+manifest. The final 40-pin offline score reproduces the paired figure
+exactly. The record retains the first unavailable attempts and the retries.
 
-Run `node evidence/c-73/score-cohort.mjs BARE-EXPORT.json GO-EXPORT.json`
-to verify the identities and recalculate these scores from the two warm
-exports. This is a fresh Go cohort measurement on the integrated Go
-build. The final three-language acceptance sweep remains open.
+Run `node evidence/c-73/score-cohort.mjs BARE-EXPORT.json GO-EXPORT.json PREPARED-EXPORT.json`
+to verify pin and build identities and recalculate the scores from the warm
+exports. This is a fresh Go cohort measurement on the integrated Go build.
+The final three-language acceptance sweep remains open.

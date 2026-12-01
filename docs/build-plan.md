@@ -836,8 +836,9 @@ comparison on Distribution. The combined run with C-70 and C-75 passed
 3,939 package tests and formatting on the same tree subsequently merged
 to main. The standalone Go merge tree also passed 3,936 package tests and
 38 sweep tests. The fresh 40-pin Go replay on the Go integration build
-scored 90.73% source-only and 91.47% with offline answers and two
-recorded fallbacks. [Resolver and cohort evidence](../evidence/c-73/integration.md)
+scored 90.73% source-only and 91.73% with verified offline answers on all
+40 pins after two cache-preparation retries. The first offline attempt's
+two fallbacks are retained. [Resolver and cohort evidence](../evidence/c-73/integration.md)
 
 **C-75 merged ([PR 93](https://github.com/KarlLivesey/pymtheg/pull/93), `35c8a2b2`).**
 Both reviewers cleared `9684d2a7` and reproduced the selected Embassy
