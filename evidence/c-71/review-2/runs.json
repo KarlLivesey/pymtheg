@@ -1,0 +1,223 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+    "node": "v24.21.0"
+  },
+  "commit": "f6935fc1",
+  "installMjsSha256": "fff5a5d795aaa31a580ebc2c9a9f0fa44c858e109873eb891d7f25d54c922a14",
+  "runMjsSha256": "4e8e1437a2463a63913d7b3edb7a927817f771b68ff7983b29ebd409b67bef91",
+  "exporter": {
+    "coverage-export.mjs": "087a0b23cbef69a88dc2662a7c90c90fb0fccefbdc8779e678a39104c2265b4f",
+    "coverage-refresh-export.mjs": "1efc21ebb23368e91225451183e0402c04d228870c81658a25f75dbf620f9361"
+  },
+  "checkoutHeadsMatchPins": true,
+  "finalCheckMissing": {
+    "babel/babel": 0,
+    "mui/material-ui": 0,
+    "TanStack/query": 0,
+    "drizzle-team/drizzle-orm": 0
+  },
+  "repos": [
+    {
+      "id": "TanStack/query",
+      "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+      "outcome": "finished",
+      "wallSeconds": 560.122,
+      "peakRssKiB": 2692928,
+      "install": {
+        "manager": "pnpm",
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$PYM_SCRATCH/install-cache/pnpm"
+        ],
+        "status": "installed",
+        "version": "12.18.0",
+        "exitCode": 0
+      },
+      "cold": {
+        "wallSeconds": 456.669,
+        "cpuSeconds": 570.51,
+        "peakRssKiB": 2271068,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 16.726,
+        "cpuSeconds": 18.27,
+        "peakRssKiB": 811444,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 2178
+      },
+      "links": {
+        "total": 148255,
+        "resolved": 60534,
+        "ambiguous": 1569,
+        "unresolved": 13237,
+        "library": 72915,
+        "percentages": {
+          "resolved": 40.83,
+          "ambiguous": 1.06,
+          "unresolved": 8.93,
+          "library": 49.18
+        }
+      },
+      "failedFileCount": 123
+    },
+    {
+      "id": "babel/babel",
+      "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+      "outcome": "crashed",
+      "wallSeconds": 1965.666,
+      "peakRssKiB": 4460552,
+      "install": {
+        "manager": "yarn",
+        "args": [
+          "install",
+          "--immutable",
+          "--mode=skip-build"
+        ],
+        "status": "installed",
+        "version": "4.17.0",
+        "exitCode": 0
+      },
+      "failure": {
+        "code": 3,
+        "wallSeconds": 1798.832,
+        "peakRssKiB": 4460552,
+        "cpuSeconds": 2291.8,
+        "lastProgress": "graph analyze typescript: 0/19195",
+        "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+        "stderrTail": [
+          "graph inventory: 19195/19195 \"yarn.config.cjs\"",
+          "graph analyze go: 0/0",
+          "graph analyze go: 0/0",
+          "graph analyze rust: 0/0",
+          "graph analyze rust: 0/0",
+          "graph analyze typescript: 0/19195"
+        ],
+        "stage": "cold"
+      }
+    },
+    {
+      "id": "denoland/fresh",
+      "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "outcome": "install-unavailable",
+      "wallSeconds": 3.291,
+      "peakRssKiB": 15400,
+      "install": {
+        "status": "unsupported",
+        "reason": "missing-manifest"
+      }
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+      "outcome": "finished",
+      "wallSeconds": 440.309,
+      "peakRssKiB": 3371044,
+      "install": {
+        "manager": "pnpm",
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$PYM_SCRATCH/install-cache/pnpm-meta",
+          "--store-dir",
+          "$PYM_SCRATCH/install-cache/pnpm"
+        ],
+        "status": "installed",
+        "version": "10.6.3",
+        "exitCode": 0
+      },
+      "cold": {
+        "wallSeconds": 336.986,
+        "cpuSeconds": 259.23,
+        "peakRssKiB": 3093424,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 2.439,
+        "cpuSeconds": 2.78,
+        "peakRssKiB": 235760,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 972
+      },
+      "links": {
+        "total": 188916,
+        "resolved": 78991,
+        "ambiguous": 1527,
+        "unresolved": 58155,
+        "library": 50243,
+        "percentages": {
+          "resolved": 41.81,
+          "ambiguous": 0.81,
+          "unresolved": 30.78,
+          "library": 26.6
+        }
+      },
+      "failedFileCount": 0
+    },
+    {
+      "id": "mui/material-ui",
+      "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "outcome": "finished",
+      "wallSeconds": 1454.575,
+      "peakRssKiB": 4307456,
+      "install": {
+        "manager": "pnpm",
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$PYM_SCRATCH/install-cache/pnpm"
+        ],
+        "status": "installed",
+        "version": "12.21.0",
+        "exitCode": 0
+      },
+      "cold": {
+        "wallSeconds": 1312.253,
+        "cpuSeconds": 978.3100000000001,
+        "peakRssKiB": 4307456,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 12.915,
+        "cpuSeconds": 14.379999999999999,
+        "peakRssKiB": 427848,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 28585
+      },
+      "links": {
+        "total": 479866,
+        "resolved": 247604,
+        "ambiguous": 1108,
+        "unresolved": 72826,
+        "library": 158328,
+        "percentages": {
+          "resolved": 51.6,
+          "ambiguous": 0.23,
+          "unresolved": 15.18,
+          "library": 32.99
+        }
+      },
+      "failedFileCount": 1
+    }
+  ]
+}

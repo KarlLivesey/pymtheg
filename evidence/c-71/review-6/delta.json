@@ -1,0 +1,144 @@
+{
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+    "node": "v24.21.0"
+  },
+  "baselineBuild": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+    "node": "v24.21.0"
+  },
+  "pins": [
+    {
+      "id": "TanStack/query",
+      "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+      "outcome": "finished",
+      "install": "installed",
+      "manager": "pnpm",
+      "version": "12.18.0",
+      "usable": true,
+      "counts": {
+        "links": 148255,
+        "level2": 130468,
+        "assumed": 477,
+        "seen": 0,
+        "merged": 969
+      },
+      "moduleLinks": 2882,
+      "bare": {
+        "links": 148255,
+        "level2": 104452,
+        "assumed": 440,
+        "seen": 0
+      },
+      "bareModuleLinks": 2710
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+      "outcome": "finished",
+      "install": "installed",
+      "manager": "pnpm",
+      "version": "10.6.3",
+      "usable": true,
+      "counts": {
+        "links": 188916,
+        "level2": 128221,
+        "assumed": 0,
+        "seen": 0
+      },
+      "moduleLinks": 977,
+      "bare": {
+        "links": 188916,
+        "level2": 109947,
+        "assumed": 0,
+        "seen": 0
+      },
+      "bareModuleLinks": 1040
+    },
+    {
+      "id": "mui/material-ui",
+      "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "outcome": "finished",
+      "install": "installed",
+      "manager": "pnpm",
+      "version": "12.21.0",
+      "usable": true,
+      "counts": {
+        "links": 479866,
+        "level2": 352141,
+        "assumed": 10708,
+        "seen": 0,
+        "merged": 911
+      },
+      "moduleLinks": 50360,
+      "bare": {
+        "links": 479866,
+        "level2": 335282,
+        "assumed": 10635,
+        "seen": 0
+      },
+      "bareModuleLinks": 50299
+    }
+  ],
+  "before": {
+    "all": {
+      "finished": 38,
+      "links": 4848888,
+      "level2": 3669543,
+      "moduleLinks": 107118,
+      "percent": 77.8872,
+      "gapTo90": 587339
+    },
+    "original": {
+      "finished": 19,
+      "links": 1441316,
+      "level2": 1275730,
+      "moduleLinks": 24950,
+      "percent": 90.2425,
+      "gapTo90": 0
+    },
+    "added": {
+      "finished": 19,
+      "links": 3407572,
+      "level2": 2393813,
+      "moduleLinks": 82168,
+      "percent": 72.6611,
+      "gapTo90": 590834
+    }
+  },
+  "after": {
+    "all": {
+      "finished": 38,
+      "links": 4848888,
+      "level2": 3730692,
+      "moduleLinks": 107288,
+      "percent": 79.1518,
+      "gapTo90": 526020
+    },
+    "original": {
+      "finished": 19,
+      "links": 1441316,
+      "level2": 1275730,
+      "moduleLinks": 24950,
+      "percent": 90.2425,
+      "gapTo90": 0
+    },
+    "added": {
+      "finished": 19,
+      "links": 3407572,
+      "level2": 2454962,
+      "moduleLinks": 82338,
+      "percent": 74.4606,
+      "gapTo90": 529515
+    }
+  },
+  "deltaPercentagePoints": 1.2646,
+  "installedPins": {
+    "before": 33,
+    "after": 36
+  }
+}

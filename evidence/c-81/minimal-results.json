@@ -1,0 +1,899 @@
+{
+  "source": "pub fn f(x: Option<()>) -> Option<()> { match x { None => None, Some(v) => Some(v) } }\n",
+  "at": 58,
+  "results": [
+    {
+      "mode": "source-only",
+      "inputs": [
+        {
+          "turn": 0,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified"
+          }
+        },
+        {
+          "turn": 1,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified"
+          }
+        },
+        {
+          "turn": 2,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "turn": 0,
+          "resolution": "unresolved",
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified"
+          }
+        },
+        {
+          "turn": 1,
+          "resolution": "unresolved",
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified"
+          }
+        },
+        {
+          "turn": 2,
+          "resolution": "unresolved",
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "ordinary",
+      "inputs": [
+        {
+          "turn": 0,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified",
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              },
+              "clears": [
+                "uncertainty",
+                "targets",
+                "blocked"
+              ]
+            }
+          }
+        },
+        {
+          "turn": 1,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 2,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainOutcome": "library:kept-other-key"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "turn": 0,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 1,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:f4825b1ea5552fb369c85e864ef3ff73e2188711f6c2bb13ec91f4c9a3f15a2b",
+              "ecosystem": "rust-std",
+              "unit": "std",
+              "symbol": "option::Option::None",
+              "evidence": "declared-builtin"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainOutcome": "library:kept-other-key"
+          }
+        },
+        {
+          "turn": 2,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:f4825b1ea5552fb369c85e864ef3ff73e2188711f6c2bb13ec91f4c9a3f15a2b",
+              "ecosystem": "rust-std",
+              "unit": "std",
+              "symbol": "option::Option::None",
+              "evidence": "declared-builtin"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainOutcome": "library:kept-other-key"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "force-write",
+      "inputs": [
+        {
+          "turn": 0,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified",
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              },
+              "clears": [
+                "uncertainty",
+                "targets",
+                "blocked"
+              ]
+            }
+          }
+        },
+        {
+          "turn": 1,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified",
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              },
+              "clears": [
+                "uncertainty",
+                "targets",
+                "blocked"
+              ]
+            }
+          }
+        },
+        {
+          "turn": 2,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified",
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              },
+              "clears": [
+                "uncertainty",
+                "targets",
+                "blocked"
+              ]
+            }
+          }
+        }
+      ],
+      "rows": [
+        {
+          "turn": 0,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 1,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 2,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "mode": "restore-resolver",
+      "inputs": [
+        {
+          "turn": 0,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "blocked": true,
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "targets": [],
+            "uncertainty": "local-pattern-binding-unverified",
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              },
+              "clears": [
+                "uncertainty",
+                "targets",
+                "blocked"
+              ]
+            }
+          }
+        },
+        {
+          "turn": 1,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 2,
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        }
+      ],
+      "rows": [
+        {
+          "turn": 0,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 1,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        },
+        {
+          "turn": 2,
+          "resolution": "library",
+          "libraries": [
+            {
+              "id": "library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8",
+              "ecosystem": "rust-std",
+              "unit": "core",
+              "symbol": "option::Option::None",
+              "evidence": "toolchain-declaring-path"
+            }
+          ],
+          "data": {
+            "scope": "f",
+            "conditions": [],
+            "implType": "",
+            "implScope": "",
+            "localBinding": {
+              "name": "None",
+              "start": 50,
+              "end": 54
+            },
+            "toolchainLibrary": {
+              "library": {
+                "ecosystem": "rust-std",
+                "unit": "core",
+                "symbol": "option::Option::None"
+              },
+              "written": "None",
+              "rustAnalyzer": "controlled",
+              "configuration": "controlled",
+              "selection": "none-seen",
+              "routeOff": {
+                "scope": "f",
+                "conditions": [],
+                "implType": "",
+                "implScope": "",
+                "blocked": true,
+                "localBinding": {
+                  "name": "None",
+                  "start": 50,
+                  "end": 54
+                },
+                "targets": [],
+                "uncertainty": "local-pattern-binding-unverified"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
