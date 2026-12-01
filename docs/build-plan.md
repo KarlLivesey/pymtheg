@@ -1042,6 +1042,17 @@ index. Fresh reached 10,824 source-only before D20. Its installation was
 unavailable.
 [PR 92](https://github.com/KarlLivesey/pymtheg/pull/92)
 
+**C-69 workspace discovery follow-up.** Deno started above a nested
+non-member discovers files that the nested config excludes. The fixes
+require proof from every enclosing config. A parent can use the child's
+exclusion only for a workspace member with a default Deno config.
+When both standard filenames are present, an explicitly selected
+`deno.jsonc` also has to agree. The `31e0f574` build passed formatting,
+67 focused tests and 16 Deno 2.9.8 discovery controls. The new selector
+matched the prior selector at all retained Effect and Fresh file paths
+under both ownership states. Independent re-review is running.
+[Review evidence](https://github.com/KarlLivesey/pymtheg/blob/31e0f574e1bdddcedc09077c05b68c979c1240cb/evidence/c-69/README.md)
+
 **C-82 implementation preview.** A worktree based on C-69 `8650d1b3`
 reads exact string self-exports from the nearest captured package
 manifest. Its selector agrees with Deno 2.9.8 at 1,837 Effect import
