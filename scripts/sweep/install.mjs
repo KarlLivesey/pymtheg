@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -564,50 +564,50 @@ export async function missingPackages(root) {
     if (holder && level !== workspace)
       declared.push(explicitPath(level, holder.dependencies?.[name] ?? holder.devDependencies?.[name]));
     if (!declared.includes(target) || target === ownerDirectory || !within(ownerDirectory, target)) return false;
-    // The same check where the files really are: the workspace, the link's
-    // own directory and the missing output's nearest existing ancestor with
-    // their links followed. An existing link on the way that leaves the
-    // workspace (`build -> /elsewhere`) makes the output missing.
-    let ownerReal, linkReal;
-    try {
-      ownerReal = await realpath(ownerDirectory);
-      linkReal = resolve(await realpath(dirname(entry)), await readlink(entry));
-    } catch {
-      return false;
-    }
-    if (!within(topReal, ownerReal)) return false;
-    const actual = await absentLocation(linkReal);
-    return actual !== undefined && actual === (await absentLocation(target)) &&
-      actual !== ownerReal && within(ownerReal, actual);
+    // The paths as written must be where the files are: the link's own
+    // directory and the workspace are real directories from the checkout
+    // root down, with no symbolic link among them, and so is every existing
+    // directory on the way to the output, which must be missing. A link out
+    // and back (`out -> /elsewhere -> …/dist`) does not count.
+    return (await plainPath(dirname(entry))) === "present" && (await plainPath(ownerDirectory)) === "present" &&
+      (await plainPath(target)) === "missing";
   };
-  // Where a missing path would be: its nearest existing ancestor with links
-  // followed, then the missing rest. Undefined when the path exists or an
-  // ancestor cannot be resolved.
-  const absentLocation = async (path) => {
-    const rest = [];
-    for (let current = path; ; ) {
+  // "present" when every component of `path` below the checkout root is a
+  // directory that is not a symbolic link, "missing" when such components
+  // lead to one that does not exist, otherwise undefined.
+  const plainPath = async (path) => {
+    if (!within(top, path)) return undefined;
+    let current = top;
+    for (const part of relative(top, path).split(sep).filter(Boolean)) {
+      current = join(current, part);
+      let info;
       try {
-        await lstat(current);
+        info = await lstat(current);
       } catch (error) {
-        const parent = dirname(current);
-        if (error.code !== "ENOENT" || parent === current) return undefined;
-        rest.unshift(basename(current));
-        current = parent;
-        continue;
+        return error.code === "ENOENT" ? "missing" : undefined;
       }
-      if (!rest.length) return undefined;
-      try {
-        return join(await realpath(current), ...rest);
-      } catch {
-        return undefined;
-      }
+      if (info.isSymbolicLink() || !info.isDirectory()) return undefined;
     }
+    return "present";
   };
+  // A link's target as Node follows it, for a raw target in the forms pnpm
+  // writes: relative, with `..` only as its leading segments
+  // (`../../packages/mui-material/build`). A later `..` (`bridge/../dist`)
+  // would be resolved by the system after following `bridge`, not as written,
+  // so such a target is not used.
   const linkTarget = async (path) => {
+    let raw;
     try {
-      if ((await lstat(path)).isSymbolicLink()) return resolve(dirname(path), await readlink(path));
-    } catch {}
-    return undefined;
+      if (!(await lstat(path)).isSymbolicLink()) return undefined;
+      raw = await readlink(path);
+    } catch {
+      return undefined;
+    }
+    const parts = raw.split("/");
+    const climb = parts.findIndex((part) => part !== "..");
+    if (isAbsolute(raw) || climb < 0 || parts.slice(climb).some((part) => part === ".." || part === "." || part === ""))
+      return undefined;
+    return resolve(dirname(path), raw);
   };
   // A `link:` dependency is decided by the nearest `node_modules` entry,
   // which must be a symbolic link to exactly the declared path inside the

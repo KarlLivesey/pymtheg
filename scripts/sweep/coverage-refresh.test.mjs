@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { auditRange, combineLabels, firstBlocker, itemRange, missColumns, overlayInstalled, pairedRepos, proportionalQuotas, score, storedReasons, verifyModes } from "./coverage-refresh-data.mjs";
@@ -128,50 +129,87 @@ test("C-43: an opted-in Rust sweep adds its row beside source only; partial and 
     /Expected \d+ unique rust-toolchain attempts/);
 });
 
-test("C-71 review 2: a receipt exports only its own repository and commit's checkout", () => {
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "sweep-attempts-")));
-  const commit = "a".repeat(40);
-  const other = "b".repeat(40);
-  const attempt = (id, at, name, head = `${at}\n`) => {
-    const path = join(scratch, "work", ...id.split("/"), at, name);
-    mkdirSync(join(path, "checkout", ".git"), { recursive: true });
-    writeFileSync(join(path, "checkout", ".git", "HEAD"), head);
+test("C-71 review 4: a receipt exports only its own repository and commit's real Git checkout", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "sweep-attempts-"));
+  const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" };
+  const git = (cwd, ...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, env, encoding: "utf8" }).trim();
+  // A run.mjs-style attempt: a detached checkout of one commit.
+  const checkout = (path, text) => {
+    const root = join(path, "checkout");
+    mkdirSync(root, { recursive: true });
+    git(root, "init", "--quiet", "--template=");
+    writeFileSync(join(root, "file.txt"), text);
+    git(root, "add", "file.txt");
+    git(root, "commit", "--quiet", "-m", text);
+    const sha = git(root, "rev-parse", "HEAD");
+    git(root, "checkout", "--quiet", "--detach", sha);
     writeFileSync(join(path, "warm.out"), "{}");
     writeFileSync(join(path, "query-status.out"), "{}");
+    return sha;
+  };
+  const place = (id, sha, name, from) => {
+    const path = join(scratch, "work", ...id.split("/"), sha, name);
+    mkdirSync(dirname(path), { recursive: true });
+    renameSync(from, path);
     return path;
   };
   try {
-    const own = attempt("owner/app", commit, "11111111-1111-4111-8111-111111111111");
-    const foreign = attempt("owner/other", commit, "22222222-2222-4222-8222-222222222222");
-    const older = attempt("owner/app", other, "33333333-3333-4333-8333-333333333333");
+    const staging = join(scratch, "staging");
+    const commit = checkout(join(staging, "a"), "app");
+    const otherCommit = checkout(join(staging, "b"), "other");
+    const own = place("owner/app", commit, "11111111-1111-4111-8111-111111111111", join(staging, "a"));
     const record = (fields) => ({ id: "owner/app", commit, ...fields });
-    const relative = (path) => path.slice(scratch.length + 1);
+    const rel = (path) => relative(scratch, path);
 
     // Valid: the run's own attempt path, and the legacy single-attempt search.
-    assert.equal(selectAttempt(scratch, record({ attempt: relative(own) })), own);
+    assert.equal(selectAttempt(scratch, record({ attempt: rel(own) })), own);
     assert.equal(selectAttempt(scratch, record({})), own);
 
-    // Another repository's or commit's attempt, a nested or escaping path.
-    for (const path of [relative(foreign), relative(older), `${relative(own)}/checkout`,
-      `${relative(own)}/../../${other}/33333333-3333-4333-8333-333333333333`, "work/owner/app"])
+    // Another repository's attempt at the same commit, nested and escaping paths.
+    const foreignDirectory = join(scratch, "work", "owner", "other", commit);
+    mkdirSync(foreignDirectory, { recursive: true });
+    cpSync(own, join(foreignDirectory, "22222222-2222-4222-8222-222222222222"), { recursive: true });
+    for (const path of [rel(join(foreignDirectory, "22222222-2222-4222-8222-222222222222")), `${rel(own)}/checkout`,
+      `${rel(own)}/../../${otherCommit}/x`, "work/owner/app"])
       assert.throws(() => selectAttempt(scratch, record({ attempt: path })), /is not an attempt of owner\/app@/, path);
-    // A link in the right directory to another checkout.
-    const alias = join(scratch, "work", "owner", "app", commit, "44444444-4444-4444-8444-444444444444");
-    symlinkSync(foreign, alias);
-    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(alias) })), /is not an attempt of/);
-    rmSync(alias);
 
-    // The checkout's HEAD must be the record's commit, detached.
-    writeFileSync(join(own, "checkout/.git/HEAD"), `${other}\n`);
-    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(own) })), /is not at a{40}/);
-    writeFileSync(join(own, "checkout/.git/HEAD"), "ref: refs/heads/main\n");
-    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(own) })), /is not at/);
-    rmSync(join(own, "checkout/.git"), { recursive: true });
-    assert.throws(() => selectAttempt(scratch, record({ attempt: relative(own) })), /has no Git checkout/);
+    // Redirecting links: the attempt itself, or a directory above it.
+    const alias = join(scratch, "work", "owner", "app", commit, "44444444-4444-4444-8444-444444444444");
+    symlinkSync(join(foreignDirectory, "22222222-2222-4222-8222-222222222222"), alias);
+    assert.throws(() => selectAttempt(scratch, record({ attempt: rel(alias) })), /is not an attempt of/);
+    rmSync(alias);
+    const moved = join(scratch, "elsewhere");
+    renameSync(join(scratch, "work", "owner", "app"), moved);
+    symlinkSync(moved, join(scratch, "work", "owner", "app"));
+    assert.throws(() => selectAttempt(scratch, record({ attempt: rel(own) })), /is not an attempt of/);
+    rmSync(join(scratch, "work", "owner", "app"));
+    renameSync(moved, join(scratch, "work", "owner", "app"));
+    assert.equal(selectAttempt(scratch, record({ attempt: rel(own) })), own);
+
+    // HEAD must be the record's commit in the checkout's own objects.
+    const wrong = place("owner/app", commit, "55555555-5555-4555-8555-555555555555", join(staging, "b"));
+    assert.throws(() => selectAttempt(scratch, record({ attempt: rel(wrong) })), /is not at/);
+    // A .git holding only the expected HEAD text has no such commit.
+    const fake = join(scratch, "work", "owner", "app", commit, "66666666-6666-4666-8666-666666666666");
+    mkdirSync(join(fake, "checkout", ".git", "objects"), { recursive: true });
+    mkdirSync(join(fake, "checkout", ".git", "refs"), { recursive: true });
+    writeFileSync(join(fake, "checkout", ".git", "HEAD"), `${commit}\n`);
+    assert.throws(() => selectAttempt(scratch, record({ attempt: rel(fake) })), /is not at/);
+    // Borrowed objects are refused even when HEAD would resolve.
+    writeFileSync(join(fake, "checkout", ".git", "HEAD"), `${commit}\n`);
+    mkdirSync(join(fake, "checkout", ".git", "objects", "info"), { recursive: true });
+    writeFileSync(join(fake, "checkout", ".git", "objects", "info", "alternates"), `${join(own, "checkout", ".git", "objects")}\n`);
+    assert.throws(() => selectAttempt(scratch, record({ attempt: rel(fake) })), /reads objects from elsewhere/);
+    // A linked .git is refused.
+    rmSync(join(fake, "checkout", ".git"), { recursive: true });
+    symlinkSync(join(own, "checkout", ".git"), join(fake, "checkout", ".git"));
+    assert.throws(() => selectAttempt(scratch, record({ attempt: rel(fake) })), /has no Git checkout/);
 
     // Records must name a repository and a full commit.
-    assert.throws(() => selectAttempt(scratch, { id: "owner/app", commit: "abc", attempt: relative(own) }), /Invalid repository or commit/);
-    assert.throws(() => selectAttempt(scratch, { id: "../app", commit, attempt: relative(own) }), /Invalid repository or commit/);
+    assert.throws(() => selectAttempt(scratch, { id: "owner/app", commit: "abc", attempt: rel(own) }), /Invalid repository or commit/);
+    assert.throws(() => selectAttempt(scratch, { id: "../app", commit, attempt: rel(own) }), /Invalid repository or commit/);
   } finally {
     rmSync(scratch, { recursive: true });
   }

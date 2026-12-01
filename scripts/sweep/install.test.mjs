@@ -257,6 +257,39 @@ test("C-71 review 2: an absent output behind a link that leaves the checkout sta
   }
 });
 
+test("C-71 review 4: an output reached through a link out and back, or a later `..`, stays missing", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "sweep-outside-"));
+  const root = await fixture({
+    "package.json": { devDependencies: { "@mui/material": "workspace:^", "drizzle-orm": "workspace:./drizzle-orm/dist" } },
+    "pnpm-workspace.yaml": "packages:\n  - packages/*\n  - drizzle-orm\n",
+    "packages/material/package.json": { name: "@mui/material", publishConfig: { directory: "out/build" } },
+    "packages/material/real/.keep": "",
+    "drizzle-orm/package.json": { name: "drizzle-orm" },
+    "drizzle-orm/bridge-target/.keep": "",
+  });
+  try {
+    // Exit and return: `out` leaves the checkout through a link that comes
+    // back into the same workspace, so the output's real place is inside it.
+    await symlink(join(root, "packages/material/real"), join(outside, "back"));
+    await symlink(join(outside, "back"), join(root, "packages/material/out"));
+    await link(root, "../../packages/material/out/build", "node_modules/@mui/material");
+    // `bridge/../dist`: written, it names drizzle-orm/dist; followed, it is
+    // `dist` beside wherever `bridge` leads.
+    await symlink(join(outside), join(root, "drizzle-orm/bridge"));
+    await link(root, "../drizzle-orm/bridge/../dist", "node_modules/drizzle-orm");
+    assert.deepEqual(await missingPackages(root), [".: @mui/material", ".: drizzle-orm"]);
+
+    // The forms pnpm writes, with `..` only leading, still count.
+    await rm(join(root, "packages/material/out"));
+    await rm(join(root, "node_modules/drizzle-orm"));
+    await link(root, "../drizzle-orm/dist", "node_modules/drizzle-orm");
+    assert.deepEqual(await missingPackages(root), []);
+  } finally {
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+  }
+});
+
 test("C-71 review: a dangling own link falls through to a parent's declared link, as Node resolves", async () => {
   // Drizzle's drizzle-kit: pnpm resolves `workspace:./drizzle-orm/dist`
   // under drizzle-kit, so its own link dangles outside drizzle-orm; Node

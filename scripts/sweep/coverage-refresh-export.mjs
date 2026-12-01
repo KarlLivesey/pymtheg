@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
+import { execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mergedGlobalLevel2, modules, outcomes, storedLibraryIdentity, storedTotalsAgree } from "./coverage-rules.mjs";
 import { compare, firstBlocker, missColumns, sampleSize, seed, storedReasons } from "./coverage-refresh-data.mjs";
@@ -179,49 +180,87 @@ function save(path, data) {
  * C-71 review: the attempt directory a results record (receipt) names for
  * export. run.mjs writes each attempt to `work/<owner>/<repo>/<commit>/<uuid>`
  * and checks out the pinned commit, detached, in its `checkout`. The attempt
- * must lie in the directory for the record's own repository and commit (an
- * older layout used that directory itself), after following any links, and
- * the checkout's Git HEAD must be that commit. Without an attempt path the
- * single completed attempt in that directory is used, as before.
+ * must be the directory for the record's own repository and commit or one
+ * attempt directly inside it (an older layout used that directory itself).
+ * Every component from the scratch directory down to `checkout/.git` must be
+ * a real directory, not a symbolic link, so nothing redirects the read. Git
+ * must then resolve the checkout's HEAD to that commit in the checkout's own
+ * object database (no alternates or shared common directory). A `.git` with
+ * only the expected HEAD text does not pass. This runs before the export
+ * cache is consulted. Without an attempt path the single completed attempt
+ * in the directory is used, as before.
  */
 export function selectAttempt(scratch, repo) {
   if (typeof repo.id !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(repo.id) ||
       repo.id.split("/").some((part) => /^\.+$/.test(part)) || !/^[0-9a-f]{40}$/.test(repo.commit ?? ""))
     throw Error(`Invalid repository or commit in record for ${repo.id}`);
-  const directory = resolve(scratch, "work", ...repo.id.split("/"), repo.commit);
+  const base = resolve(scratch);
+  const directory = join(base, "work", ...repo.id.split("/"), repo.commit);
+  const refuse = () => Error(`Attempt path for ${repo.id} is not an attempt of ${repo.id}@${repo.commit}`);
   let path;
   if (repo.attempt !== undefined) {
-    path = resolve(scratch, String(repo.attempt));
+    if (typeof repo.attempt !== "string") throw refuse();
+    path = resolve(base, repo.attempt);
     const inside = relative(directory, path);
-    if (inside !== "" && (inside.startsWith("..") || inside.includes(sep) || resolve(directory, inside) !== path))
-      throw Error(`Attempt path for ${repo.id} is not an attempt of ${repo.id}@${repo.commit}`);
+    if (inside !== "" && (inside === ".." || inside.startsWith(`..${sep}`) || inside.includes(sep) || isAbsolute(inside)))
+      throw refuse();
   } else {
-    const candidates = [directory, ...readdirSync(directory, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory()).map((entry) => join(directory, entry.name))]
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      throw Error(`Expected one completed checkout for ${repo.id}. Use a results file with attempt paths.`);
+    }
+    const candidates = [directory, ...entries.filter((entry) => entry.isDirectory()).map((entry) => join(directory, entry.name))]
       .filter((candidate) => existsSync(join(candidate, "warm.out")) && existsSync(join(candidate, "query-status.out")));
     if (candidates.length !== 1) throw Error(`Expected one completed checkout for ${repo.id}. Use a results file with attempt paths.`);
     path = candidates[0];
   }
-  let real;
-  try {
-    real = realpathSync(path);
-    const base = realpathSync(directory);
-    const inside = relative(base, real);
-    if (inside !== "" && (inside.startsWith("..") || inside.includes(sep)))
-      throw Error("outside");
-  } catch {
-    throw Error(`Attempt path for ${repo.id} is not an attempt of ${repo.id}@${repo.commit}`);
+  // No symbolic link from the scratch directory down to the attempt.
+  let current = base;
+  for (const part of relative(base, path).split(sep)) {
+    current = join(current, part);
+    let info;
+    try {
+      info = lstatSync(current);
+    } catch {
+      throw refuse();
+    }
+    if (info.isSymbolicLink() || !info.isDirectory()) throw refuse();
   }
+  const git = join(path, "checkout", ".git");
+  for (const part of [join(path, "checkout"), git, join(git, "objects")]) {
+    let info;
+    try {
+      info = lstatSync(part);
+    } catch {
+      throw Error(`Attempt for ${repo.id} has no Git checkout`);
+    }
+    if (info.isSymbolicLink() || !info.isDirectory()) throw Error(`Attempt for ${repo.id} has no Git checkout`);
+  }
+  if (existsSync(join(git, "commondir")) || existsSync(join(git, "objects", "info", "alternates")) ||
+      existsSync(join(git, "objects", "info", "http-alternates")))
+    throw Error(`Attempt checkout for ${repo.id} reads objects from elsewhere`);
   let head;
   try {
-    const git = join(real, "checkout", ".git");
-    if (!lstatSync(git).isDirectory()) throw Error("not a directory");
-    head = readFileSync(join(git, "HEAD"), "utf8");
+    head = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+      `--git-dir=${git}`, "rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: gitEnvironment(),
+    }).trim();
   } catch {
-    throw Error(`Attempt for ${repo.id} has no Git checkout`);
+    head = undefined;
   }
-  if (head !== `${repo.commit}\n`) throw Error(`Attempt checkout for ${repo.id} is not at ${repo.commit}`);
-  return real;
+  if (head !== repo.commit) throw Error(`Attempt checkout for ${repo.id} is not at ${repo.commit}`);
+  return path;
+}
+
+// Git's view of one repository only: no system, global or inherited settings,
+// object directories or repository paths.
+function gitEnvironment() {
+  const env = { PATH: process.env.PATH, LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_COUNT: "0", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_NO_REPLACE_OBJECTS: "1" };
+  if (process.env.HOME) env.HOME = process.env.HOME;
+  return env;
 }
 
 export function exportRefresh(input, output, selectAttempt) {
