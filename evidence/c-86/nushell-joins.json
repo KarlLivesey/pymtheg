@@ -1,0 +1,247 @@
+{
+  "scipSha256": "f5bf7e6da15bc100199c21fa4eca58511921d7e9c7477a7d220364bf507dd030",
+  "files": 2013,
+  "priorAnswers": 237887,
+  "priorLibraries": 131902,
+  "priorTraces": 369789,
+  "priorDefiniteJoinChanges": 0,
+  "newSliceOffers": 3931,
+  "storedGateClassification": {
+    "open-after-stored-gates": 3458,
+    "opaque-expansion": 473
+  },
+  "examples": [
+    {
+      "file": "benches/benchmarks.rs",
+      "index": 678,
+      "name": "kind.default().as_bytes().to_vec",
+      "range": {
+        "start": 21607,
+        "end": 21639
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::to_vec",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "path-value",
+        "blocked": true
+      }
+    },
+    {
+      "file": "benches/benchmarks.rs",
+      "index": 692,
+      "name": "DEFAULT_PROMPTS.as_bytes().to_vec",
+      "range": {
+        "start": 21998,
+        "end": 22031
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::to_vec",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "blocked": true
+      }
+    },
+    {
+      "file": "benches/benchmarks.rs",
+      "index": 968,
+      "name": "(0..n)\n        .map(|_| \"(1..10) | par-each {|_| 1 } | ignore\")\n        .collect::<Vec<_>>()\n        .join",
+      "range": {
+        "start": 33747,
+        "end": 33853
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::join",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "generic-call",
+        "blocked": true
+      }
+    },
+    {
+      "file": "benches/benchmarks.rs",
+      "index": 981,
+      "name": "(0..n)\n        .map(|_| \"(1..10) | par-each -t 2 {|_| 1 } | ignore\")\n        .collect::<Vec<_>>()\n        .join",
+      "range": {
+        "start": 34167,
+        "end": 34278
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::join",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "generic-call",
+        "blocked": true
+      }
+    },
+    {
+      "file": "benches/benchmarks.rs",
+      "index": 1184,
+      "name": "files.sort",
+      "range": {
+        "start": 40864,
+        "end": 40874
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::sort",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "generic-call",
+        "blocked": true
+      }
+    },
+    {
+      "file": "benches/benchmarks.rs",
+      "index": 1339,
+      "name": "files.sort",
+      "range": {
+        "start": 48168,
+        "end": 48178
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::sort",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "generic-call",
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/nu-cli/src/commands/abbr_list.rs",
+      "index": 36,
+      "name": "abbreviations.sort_by_key",
+      "range": {
+        "start": 1028,
+        "end": 1053
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::sort_by_key",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified; opaque-item-may-shadow-name",
+      "guards": {
+        "blocked": false
+      }
+    },
+    {
+      "file": "crates/nu-cli/src/commands/commandline/complete.rs",
+      "index": 131,
+      "name": "CompletionType::NAMES.join",
+      "range": {
+        "start": 5324,
+        "end": 5350
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::join",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "blocked": true
+      }
+    }
+  ],
+  "baselineCounts": {
+    "answer": 169867,
+    "filter:import-names-module": 396,
+    "library": 131902,
+    "none:kind-not-joined": 38920,
+    "answer:local-binding": 65784,
+    "none:local-anchor": 1836,
+    "unapplied:library-blanket": 13685,
+    "unapplied:generated": 3752,
+    "none:trait-declaration": 9551,
+    "none:no-name-site": 2084,
+    "none:no-occurrence-at-site": 8471,
+    "answer:type-parameter": 1917,
+    "none:local-definition": 64,
+    "none:local": 1262,
+    "none:local-anchor-mismatch": 72,
+    "answer:trait-associated": 310,
+    "none:no-graph-symbol": 4,
+    "filter:kind-incompatible": 84,
+    "filter:extern-crate": 33,
+    "none:file-not-indexed": 2243,
+    "filter:collision": 174,
+    "answer:const-parameter": 9
+  },
+  "candidateCounts": {
+    "answer": 169867,
+    "filter:import-names-module": 396,
+    "library": 135833,
+    "none:kind-not-joined": 38920,
+    "answer:local-binding": 65784,
+    "none:local-anchor": 1836,
+    "unapplied:library-blanket": 9754,
+    "unapplied:generated": 3752,
+    "none:trait-declaration": 9551,
+    "none:no-name-site": 2084,
+    "none:no-occurrence-at-site": 8471,
+    "answer:type-parameter": 1917,
+    "none:local-definition": 64,
+    "none:local": 1262,
+    "none:local-anchor-mismatch": 72,
+    "answer:trait-associated": 310,
+    "none:no-graph-symbol": 4,
+    "filter:kind-incompatible": 84,
+    "filter:extern-crate": 33,
+    "none:file-not-indexed": 2243,
+    "filter:collision": 174,
+    "answer:const-parameter": 9
+  },
+  "productionOfferDecider": {
+    "calls": 3931,
+    "productionOffers": 3458,
+    "opaqueWithheld": 473,
+    "retainedGuardChecks": 12087,
+    "productionDecisionCounts": {
+      "library:offered": 3458,
+      "library:withheld:opaque-expansion": 473
+    },
+    "scope": "unchanged production offer decider on stored analysis facts; no source lookup or corpus score recomputed"
+  }
+}

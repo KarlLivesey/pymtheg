@@ -1,0 +1,228 @@
+{
+  "scipSha256": "0a39e0303dc2d3a33edb7af8123e00175502663b0a17cb68ff602259160eb741",
+  "files": 102,
+  "priorAnswers": 18277,
+  "priorLibraries": 13295,
+  "priorTraces": 31572,
+  "priorDefiniteJoinChanges": 0,
+  "newSliceOffers": 381,
+  "storedGateClassification": {
+    "open-after-stored-gates": 379,
+    "opaque-expansion": 2
+  },
+  "examples": [
+    {
+      "file": "crates/cli/src/decompress.rs",
+      "index": 43,
+      "name": "defaults.iter",
+      "range": {
+        "start": 1738,
+        "end": 1751
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "control-flow",
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/cli/src/decompress.rs",
+      "index": 332,
+      "name": "args\n                .iter",
+      "range": {
+        "start": 19489,
+        "end": 19515
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "annotation-shape",
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/cli/src/escape.rs",
+      "index": 28,
+      "name": "bytes.to_vec",
+      "range": {
+        "start": 2549,
+        "end": 2561
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "alloc",
+        "symbol": "slice::[T]::to_vec",
+        "scipVersion": "https://github.com/rust-lang/rust/library/alloc"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "annotation-shape",
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/cli/src/hostname.rs",
+      "index": 41,
+      "name": "buf.iter",
+      "range": {
+        "start": 2590,
+        "end": 2598
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "macro",
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/cli/src/human.rs",
+      "index": 59,
+      "name": "size.as_bytes().iter",
+      "range": {
+        "start": 2543,
+        "end": 2563
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/core/flags/complete/bash.rs",
+      "index": 7,
+      "name": "FLAGS.iter",
+      "range": {
+        "start": 1358,
+        "end": 1368
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/core/flags/complete/bash.rs",
+      "index": 27,
+      "name": "FLAGS.iter",
+      "range": {
+        "start": 1878,
+        "end": 1888
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "blocked": true
+      }
+    },
+    {
+      "file": "crates/core/flags/complete/bash.rs",
+      "index": 28,
+      "name": "flag.doc_choices().is_empty",
+      "range": {
+        "start": 1920,
+        "end": 1947
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::is_empty",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "iterator-item",
+        "blocked": true
+      }
+    }
+  ],
+  "baselineCounts": {
+    "none:kind-not-joined": 4371,
+    "answer": 14066,
+    "library": 13295,
+    "answer:local-binding": 3564,
+    "none:local-anchor": 257,
+    "unapplied:library-blanket": 810,
+    "filter:import-names-module": 42,
+    "none:trait-declaration": 625,
+    "unapplied:generated": 130,
+    "answer:type-parameter": 512,
+    "none:no-occurrence-at-site": 190,
+    "none:no-name-site": 86,
+    "none:local": 283,
+    "filter:extern-crate": 5,
+    "none:file-not-indexed": 131,
+    "filter:collision": 41,
+    "answer:trait-associated": 135,
+    "none:local-definition": 3
+  },
+  "candidateCounts": {
+    "none:kind-not-joined": 4371,
+    "answer": 14066,
+    "library": 13676,
+    "answer:local-binding": 3564,
+    "none:local-anchor": 257,
+    "unapplied:library-blanket": 429,
+    "filter:import-names-module": 42,
+    "none:trait-declaration": 625,
+    "unapplied:generated": 130,
+    "answer:type-parameter": 512,
+    "none:no-occurrence-at-site": 190,
+    "none:no-name-site": 86,
+    "none:local": 283,
+    "filter:extern-crate": 5,
+    "none:file-not-indexed": 131,
+    "filter:collision": 41,
+    "answer:trait-associated": 135,
+    "none:local-definition": 3
+  }
+}
