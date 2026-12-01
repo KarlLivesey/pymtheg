@@ -805,6 +805,7 @@ export function resolveRust(
   // E5 (owner): unseen output/exports do not bind inferred derive-helper names.
   // Captured symbols and named imports still defeat the item-level inference.
   const assumeUnseenHelperBindings = true;
+  let helperImportProviders: ReadonlySet<string> | undefined;
   function helperShadowed(origin: AttributeOrigin): boolean {
     // Stable Rust does not apply procedural attribute macros to fields/variants.
     if (origin.nested) return false;
@@ -854,7 +855,24 @@ export function resolveRust(
               libraryLookup = false;
               let found: Found;
               try {
-                found = find(origin.name, loc, scope, "macro");
+                const name = origin.name;
+                // E5 only observes captured macro symbols and explicit alias
+                // markers here. Keep the ordinary walk and macro-use checks.
+                const absent =
+                  helperImportProviders &&
+                  assumeUnseenHelperBindings &&
+                  !mode &&
+                  !scopeAudit &&
+                  !libraryAudit &&
+                  !macroIdentityFlavor &&
+                  !macroIdentityProbe &&
+                  !activeLookup &&
+                  !activeMacroImports.length &&
+                  !importExpansions.size &&
+                  /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name) &&
+                  !["_", "self", "super", "crate"].includes(name) &&
+                  !helperImportProviders.has(name);
+                found = absent ? empty() : find(name, loc, scope, "macro");
               } finally {
                 libraryLookup = mode;
               }
@@ -5051,6 +5069,7 @@ export function resolveRust(
           }
         }
     }
+  const capturedImportProviders = standardImportProviders;
   standardImportProviders = undefined;
   memo.clear();
   unprovedImports.clear();
@@ -5078,6 +5097,7 @@ export function resolveRust(
   memo.clear();
   unprovedImports.clear();
   lookupFactsFinal = true;
+  helperImportProviders = capturedImportProviders;
   for (const origin of deferredHelpers)
     if (helperShadowed(origin))
       for (const loc of ownerPlace(origin.file, origin.scope)) {
@@ -5089,6 +5109,7 @@ export function resolveRust(
           clearIncompleteLookups();
         }
       }
+  helperImportProviders = undefined;
   itemPresenceCache.clear();
   helperCache.clear();
   memo.clear();
@@ -5136,6 +5157,7 @@ export function resolveRust(
           out.add("?module-twin");
     return [...out];
   };
+  helperImportProviders = capturedImportProviders;
   if (markPresence)
     for (const symbol of symbols) {
       const attributes = itemPresence(symbol);
@@ -5143,6 +5165,7 @@ export function resolveRust(
       if (decided(symbol.file))
         markPresence(symbol, attributes, gates, moduleGates(symbol));
     }
+  helperImportProviders = undefined;
   const scopedMembers = (s: GraphSymbol) => membersByOwner.get(s.id) ?? [];
   const unknownImpls = new Map<string, GraphSymbol[]>(),
     unknownInherent = new Map<string, Set<string>>();
