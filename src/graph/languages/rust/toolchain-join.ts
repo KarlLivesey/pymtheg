@@ -278,7 +278,8 @@ const bare = (name: string) => name.replace(/<.*$/s, "").trim();
  * owners are withheld, whatever their spelling. Inherent impls cannot be
  * on a type parameter (Rust E0118), so their owner is concrete. A trait impl
  * with a simple type constructor (`Type<...>`) is also concrete;
- * Rust has no higher-kinded type parameters. Other self forms are withheld.
+ * Rust has no higher-kinded type parameters. The exact core/alloc inherent
+ * slice owner `[T]` is retained literally; other structural forms are withheld.
  */
 export function libraryPath(p: ParsedSymbol): string | undefined {
   const modules: string[] = [];
@@ -299,6 +300,7 @@ export function libraryPath(p: ParsedSymbol): string | undefined {
     // positions; other structural and trait forms remain withheld.
     if (
       (p.crate === "core" || p.crate === "alloc") &&
+      p.version === `https://github.com/rust-lang/rust/library/${p.crate}` &&
       modules.length === 1 &&
       modules[0] === "slice" &&
       writtenSelf === "[T]" &&
