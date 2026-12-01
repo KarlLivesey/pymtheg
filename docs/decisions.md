@@ -2402,6 +2402,14 @@ near 43% because most open links need type inference. **Rules out:** running
 the route on a project that has not opted in; reporting the opted-in figure
 without also giving the source-only one.
 
+[C-80](changes/C-80.md) allows one form of root-route build evidence for
+a metadata-only proc macro. Cargo must show an exact workspace target whose
+selected units are check roots with no incoming dependencies, and a locked
+all-targets check must complete those units, including the selected test
+harness. This applies to the implicit-host default-feature configuration with
+direct alias-only Cargo config. A selected consumer requires the dylib, and
+unfinished scripts, diagnostics and unverifiable builds remain partial.
+
 ### D17 and D21 clarified: toolchain links are per configuration
 
 **Decided (manager, 24 November 2026, as the manager's reading of D17):** a
