@@ -409,6 +409,76 @@ test("after a TypeScript analysis no compiler program or checker stays alive", a
   }
 });
 
+// C-69: the cached library files carry each checker's facts on their
+// symbols. Reusing them kept a finished project's whole program alive while
+// the next project's program was built; on Effect's installed checkout the
+// next program then exhausted the default heap. Counted once, at the first
+// checker call of project b: with a type-heavy project a analysed before
+// it, no more checker types are alive than with b analysed alone.
+test("a finished project's program is not kept alive while the next project is analysed", async () => {
+  const Type = ts.objectAllocator.getTypeConstructor();
+  const firstInB = async (withA) => {
+    const scratch = await mkdtemp(join(tmpdir(), "pymtheg-index-memory-"));
+    let store;
+    try {
+      const root = join(scratch, "project");
+      // Project a loads library files that project b does not.
+      const libs = { a: ["es2022", "dom"], b: ["es5"] };
+      for (const name of withA ? ["a", "b"] : ["b"]) {
+        await mkdir(join(root, name), { recursive: true });
+        await writeFile(
+          join(root, name, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: { strict: true, lib: libs[name] },
+          }),
+        );
+      }
+      // Project a creates many checker types, several over library symbols.
+      if (withA)
+        await writeFile(
+          join(root, "a", "heavy.ts"),
+          Array.from(
+            { length: 200 },
+            (_, i) =>
+              `export const v${i} = { k${i}: [${i}].map((x) => ({ x, y${i}: document.createElement("a").toString() + x })) };\n`,
+          ).join(""),
+        );
+      await writeFile(
+        join(root, "b", "light.ts"),
+        "export const w = [1].map((x) => x + 1);\n",
+      );
+      let count;
+      const module = typescriptModuleFactory({
+        checkerFault(_method, node) {
+          if (
+            count === undefined &&
+            node?.getSourceFile()?.fileName.startsWith("/b/")
+          )
+            count = queryObjects(Type, { format: "count" });
+        },
+      });
+      store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "memory");
+      const report = await indexProject(
+        root,
+        new LanguageRegistry([module]),
+        store,
+      );
+      assert.equal(report.analysisErrors.length, 0);
+      assert.ok(count !== undefined);
+      return count;
+    } finally {
+      store?.close();
+      await rm(scratch, { recursive: true, force: true });
+    }
+  };
+  const alone = await firstInB(false);
+  const after = await firstInB(true);
+  assert.ok(
+    after <= alone + 50,
+    `checker types alive at b's first call: ${alone} alone, ${after} after a`,
+  );
+});
+
 // C-64: each program's extraction stored, beside every one of its source
 // files (lib files included), a closure made inside the extraction, which
 // held the program and its checker. Lib files are shared by every program

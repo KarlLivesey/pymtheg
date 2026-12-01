@@ -1,0 +1,15 @@
+deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)
+=== 1. scopes that apply to an excluded file
+/                      run pkg/main.ts: other
+file:///               run pkg/main.ts: other
+./pkg/                 run pkg/main.ts: other
+./other/               run pkg/main.ts: error: Import "@trial/helper" not a dependency and not in import map from "file:///<fixture>/main.ts"
+https://example.test/  run pkg/main.ts: error: Import "@trial/helper" not a dependency and not in import map from "file:///<fixture>/main.ts"
+=== 2. a workspace member's exclusion and the root map
+root maps the name: yes discovered: other/helper.ts pkg/helper.ts pkg/kept.ts 
+root maps the name: yes run pkg/legacy/main.ts: other
+root maps the name: no  discovered: other/helper.ts pkg/helper.ts pkg/kept.ts 
+root maps the name: no  run pkg/legacy/main.ts: error: Import "@trial/helper" not a dependency and not in import map from "file:///<fixture>/main.ts"
+=== 3. ? in an exclusion glob matches one code point
+pkg/??.ts  discovered: other/helper.ts pkg/a.ts pkg/helper.ts pkg/😀.ts 
+pkg/?.ts   discovered: other/helper.ts pkg/ab.ts pkg/helper.ts 
