@@ -278,7 +278,8 @@ const bare = (name: string) => name.replace(/<.*$/s, "").trim();
  * owners are withheld, whatever their spelling. Inherent impls cannot be
  * on a type parameter (Rust E0118), so their owner is concrete. A trait impl
  * with a simple type constructor (`Type<...>`) is also concrete;
- * Rust has no higher-kinded type parameters. Other self forms are withheld.
+ * Rust has no higher-kinded type parameters. The exact core/alloc inherent
+ * slice owner `[T]` is retained literally; other structural forms are withheld.
  */
 export function libraryPath(p: ParsedSymbol): string | undefined {
   const modules: string[] = [];
@@ -293,6 +294,22 @@ export function libraryPath(p: ParsedSymbol): string | undefined {
     if (!self) return undefined;
     const trait =
       p.kinds[i + 2] === "typeparam" ? bare(p.path[i + 2]!) : undefined;
+    // The pinned compiler names core/alloc slice inherent methods with
+    // this structural owner. It cannot be a blanket type parameter
+    // (E0118). Keep the owner literal and require the exact descriptor
+    // positions; other structural and trait forms remain withheld.
+    if (
+      (p.crate === "core" || p.crate === "alloc") &&
+      p.version === `https://github.com/rust-lang/rust/library/${p.crate}` &&
+      p.descriptorsComplete === true &&
+      modules.length === 1 &&
+      modules[0] === "slice" &&
+      writtenSelf === "[T]" &&
+      p.path.length === i + 3 &&
+      p.kinds.length === p.path.length &&
+      p.kinds[i + 2] === "method"
+    )
+      return `${prefix(writtenSelf)}::${p.path[i + 2]!}`;
     // A same-named type occurrence elsewhere cannot disambiguate a generic
     // parameter shadowing it in this impl. The index has no external impl
     // declarations, so a bare trait-impl owner has no proof here.
