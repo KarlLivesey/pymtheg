@@ -186,6 +186,11 @@ proc-macro failure predicate found zero expansion failures. The four
 other macro errors include a missing generated V8 bindings file and three
 feature-conflict errors. Their presence despite successful Cargo checks
 leaves per-crate analyzer and compiler configuration equivalence open.
+The selected all-targets Cargo artifact messages show two feature sets
+for `wasmer` and one for `wasmer-wasix`. Both `wasmer` sets use
+`sys-default`, and neither enables V8. The `wasmer-wasix` set enables
+`sys` and excludes `js`. The analyzer still reports V8 and conflicting
+backend branches at the corresponding source sites.
 The probe covers the SCIP documents, so a later route must also establish
 that it covers every file requiring the expansion safeguard.
 [Configured scan](probe-configured-diagnostics.sh) · [LSP client](configured-diagnostics.mjs)

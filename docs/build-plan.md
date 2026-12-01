@@ -1208,6 +1208,12 @@ The same diagnostic build recovered zero installed Material UI targets.
 Its legacy resolver replay probed 11 extra Babel helper contexts without
 the checker's actual require mode. The follow-up reads the pinned program's
 selected module cache and uses a conditional-exports control.
+The compiler cache has no installed JavaScript provider for the Babel
+interop helper. All 14,861 prior Material UI gain sites use that helper.
+Paired runtime-only and declaration-observed controls pass, and the
+candidate is parked at `b0980325`. A separate provider
+proof would need the actual CommonJS selection and captured helper
+behavior. PR 101 remains a draft at the blocked head.
 
 **C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
 Read the exact Microsoft TypeScript cold capture and reproduce the
@@ -1216,6 +1222,13 @@ JavaScript syntax, compiler limits, transient failures and unreadable
 source. Test whether any repeated JavaScript diagnostics can be
 certified from the captured file without relaxing option or diagnostic
 equality. [Syntax probe](../evidence/c-85/README.md)
+The bounded diagnosis matched all 12,680 stored failure bodies across
+source-only and installed modes. The first actual retry loses diagnostic
+order and failure metadata in the minimum retry record. A file-local
+control matched diagnostic multisets at 8,326 syntax failures under both
+decorator settings. Those matches are observations. They do not certify
+the full ordered diagnostics or restore the digest used for warm reuse.
+[Failure census and controls](../evidence/c-104/README.md)
 
 **Mountpoint compiler-only input diagnostic.** Keeping prepared
 Git links available to Cargo while excluding them from graph capture
@@ -1273,6 +1286,9 @@ The pushed head `ba2fb873` completed both pnpm modes with 629,989 of
 files. The full pinned unit suite finished with 3,992 passes, zero
 failures and zero skips. All 14 build receipt paths match the retained
 server build. The draft and independent reviews remain pending.
+The C-96 and landed C-106 installers both report zero missing packages
+on the same retained, completed pnpm installation. That check did not
+rerun the pnpm sweep.
 
 **C-106, parent-only installed workspace link.** Owns
 `scripts/sweep/install.mjs`, its focused tests and `evidence/c-106/`.
@@ -1294,6 +1310,9 @@ transitions. It found a pre-existing false definite target on Nitro's
 merged `h3/rules` re-export plus separate conservative losses. Track the
 indexer finding independently of the installer rule.
 [Declaration findings](../evidence/c-106/review-findings.md)
+Both reviewers cleared `e425a377`; the second replayed both pinned sweep
+modes and passed all 3,986 unit tests. Main merge `9f229426` matches the
+reviewed tree.
 
 **C-107, locate Bevy's cold Rust analysis limit.** Owns `evidence/c-107/`.
 Use the fixed Bevy pin and the C-96 build once its pnpm results are bound.
@@ -1347,3 +1366,18 @@ pin, and retrieval and dependency preparation happen before the offline
 run. Replay both modes through the normal sweep and verify the warm
 SCIP receipt, invalidation controls and preservation of prior targets.
 [C-103 prototype](../evidence/c-103/README.md)
+
+**C-110, empty installed interfaces in a merged re-export.** Owns the
+DOM compatibility-interface filter, its regression and refresh version.
+The exact Nitro compiler declared both an empty `h3` interface and the
+checkout augmentation. A reduced fixture reproduces the false definite
+checkout target on `0855aa70`. Restrict the compatibility filter to a
+symbol with a real TypeScript standard-library declaration, then verify
+the mixed candidate set and warm refresh on the same installed Nitro
+inputs. The local candidate `b885761b` is based on `9f229426` and has the
+same core sources as the verified pre-merge build. All 319 focused
+tests passed. Ordinary search refreshed the copied module-58 store and
+the next search was unchanged. The full audit matched all 46,888 IDs
+and found only the intended `RouteRules` transition to ambiguous.
+The broader unit suite runs on the rebased candidate.
+[Review finding](../evidence/c-106/review-findings.md)
