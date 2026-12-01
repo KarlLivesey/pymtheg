@@ -90,6 +90,12 @@ modules rose from 87.47% in SW-6 to 90.24% on current main. The 19 scored
 additions returned 72.66%. The 38-pin installed score is 587,339 identified
 targets short of 90% at its measured denominator.
 
+The exact pnpm pin was replayed on integrated main `7b912a37` at the
+default heap. Its 7,050 tracked files include 5,172 Rust files. Both
+source-only and installed attempts reached their cold wall limits in
+Rust analysis at 0 of 5,172 files. The installed dependency preparation
+succeeded. Both attempts remain unscored. [Same-build pnpm receipt](pnpm-main-replay.json)
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default

@@ -1,0 +1,42 @@
+{
+  "base": "7b912a37cacf39bef6ffceb6486c087df689f6e9",
+  "heap": "default",
+  "trackedFiles": {
+    "total": 7050,
+    "rust": 5172,
+    "typescript": 35,
+    "javascript": 262
+  },
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "255388dd413fd1489cd91f9314bab10c202250ec048aba55c669c3261c3095af",
+    "node": "v24.21.0"
+  },
+  "modes": [
+    {
+      "mode": "source-only (default)",
+      "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.297,
+      "peakRssKiB": 5068224,
+      "install": null,
+      "stage": "cold",
+      "exit": 124,
+      "lastProgress": "graph analyze rust: 0/5172",
+      "scored": false
+    },
+    {
+      "mode": "installed",
+      "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.785,
+      "peakRssKiB": 4981308,
+      "install": "installed",
+      "stage": "cold",
+      "exit": 124,
+      "lastProgress": "graph analyze rust: 0/5172",
+      "scored": false
+    }
+  ]
+}
