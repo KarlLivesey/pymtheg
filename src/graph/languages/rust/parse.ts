@@ -1029,6 +1029,60 @@ async function createHelper(): Promise<Helper> {
         }
         return { attributeContext: id };
       }
+      function pairedToolRegistration(): number | undefined {
+        const tokens = (n: Node) =>
+          n.children.filter((c) => !c.type.endsWith("comment"));
+        const parens = (n: Node | undefined): Node[] => {
+          if (n?.type !== "token_tree") return [];
+          const children = tokens(n);
+          return children[0]?.type === "(" && children.at(-1)?.type === ")"
+            ? children.slice(1, -1)
+            : [];
+        };
+        const root = tree.rootNode;
+        let featureGuard: string | undefined;
+        let registration: { guard: string; start: number } | undefined;
+        for (const attr of attributesOn(root)) {
+          if (
+            attr.type !== "inner_attribute_item" ||
+            attr.parent?.id !== root.id
+          )
+            continue;
+          const written = attr.namedChildren.find(
+            (c) => c.type === "attribute",
+          );
+          if (!written) continue;
+          const [head, args, ...extra] = tokens(written);
+          if (head?.text !== "cfg_attr" || extra.length) continue;
+          const children = parens(args);
+          const comma = children.findIndex((c) => c.type === ",");
+          if (comma < 1 || children.length !== comma + 3) continue;
+          const condition = children.slice(0, comma);
+          const guard = predicate(parts(condition));
+          // The loose meta scanner also serves recovery paths. For a proof
+          // every written token must belong to the recognized predicate.
+          if (!guard || condition.map(cfgText).join("") !== guard) continue;
+          const [name, args2] = children.slice(comma + 1);
+          const [identifier, ...rest] = parens(args2);
+          if (identifier?.type !== "identifier" || rest.length) continue;
+          if (name?.text === "feature" && identifier.text === "register_tool") {
+            if (featureGuard !== undefined) return undefined;
+            featureGuard = guard;
+          } else if (
+            name?.text === "register_tool" &&
+            identifier.text !== "_" &&
+            /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(identifier.text)
+          ) {
+            if (registration) return undefined;
+            registration = { guard, start: name.startIndex };
+          }
+        }
+        return registration?.guard === featureGuard
+          ? registration?.start
+          : undefined;
+      }
+      const pairedToolStart = pairedToolRegistration();
+      let otherToolRegistration = false;
       const presenceCache = new Map<number, string[]>();
       function opaquePresence(meta: Meta, n: Node): string[] {
         return applications(meta, n)
@@ -1037,7 +1091,15 @@ async function createHelper(): Promise<Helper> {
               !knownAttributeName(a.meta.name, shadowed(a.meta.name, n)) &&
               !deriveHelper(a.meta, n, a.guards),
           )
-          .map((a) => a.meta.name || "?attribute");
+          .map(({ meta: app }) => {
+            if (
+              pairedToolStart !== undefined &&
+              app.name === "register_tool" &&
+              app.start !== pairedToolStart
+            )
+              otherToolRegistration = true;
+            return app.name || "?attribute";
+          });
       }
       /** One presence predicate, inherited through every enclosing AST item. */
       function presenceAttributes(n: Node): string[] {
@@ -3091,7 +3153,20 @@ async function createHelper(): Promise<Helper> {
         for (const c of n.namedChildren) attributes(c);
       }
       attributes(tree.rootNode);
+      const pairedToolIndex =
+        pairedToolStart !== undefined &&
+        !otherToolRegistration &&
+        !opaqueAttributes.some(
+          (a) => a.name === "register_tool" && a.start !== pairedToolStart,
+        )
+          ? opaqueAttributes.findIndex(
+              (a) => a.name === "register_tool" && a.start === pairedToolStart,
+            )
+          : -1;
       result.data = {
+        ...(pairedToolIndex < 0
+          ? {}
+          : { pairedToolRegistration: pairedToolIndex }),
         // Source gates are interned separately from derived output conditions,
         // so cached analyzed facts can be analyzed again without feedback.
         hasSourceConditions: true,
