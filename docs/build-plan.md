@@ -1024,3 +1024,12 @@ numerator to 2,226,544 (64.39%). Five pins reached their cold limits
 in both modes. Embassy and Wasmer account for 536,690 open links in
 their source-only fallback graphs.
 [Paired receipt](../evidence/c-68/integrated-pair-04fd3912.json)
+
+**C-69 workspace-root exclusion review.** Deno 2.9.8 rejects discovery
+when a workspace root has an invalid exclusion, even when the member's
+list is valid. At `479367cb` the full graph still credited the member's
+TypeScript target. `8650d1b3` withholds it and matches cold on both root
+edits. A valid unrelated root exclusion restores the target. Pinned
+build, format and 64 Deno, memory and reindex tests passed. The pinned
+Effect and Fresh replays use the current sweep installer.
+[PR 92](https://github.com/KarlLivesey/pymtheg/pull/92)

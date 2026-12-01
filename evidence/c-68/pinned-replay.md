@@ -126,6 +126,21 @@ isolates the first missing manifest. After fetching the locked host Cargo
 dependencies separately, offline host metadata resolved 738 packages and
 the same 36 members. The diagnostic has no graph score.
 
+A follow-up copied the pinned Wasmer checkout on the dev server and
+populated only `lib/napi` at its recorded Git link. The parent and child
+commits were verified and both tracked worktrees were clean. The child
+has 23 tracked Rust files. A separate Cargo home received locked host
+dependencies during preparation. Offline metadata verified 36 workspace
+members and 738 packages before indexing.
+
+On build `7656e3c7`, the prepared tree's source-only indexes finished
+at the default heap in 505.23 s cold and 1.48 s warm, with no failed
+files and all 1,267 graph files unchanged on warm. The coverage exporter
+found 118,268 of 329,827 Rust links at Level 2. This is a diagnostic on
+the hydrated Git link. The frozen sweep fetched no submodules and had
+308,561 Wasmer Rust links. Use the same prepared source inventory in
+both modes for the diagnostic comparison.
+
 Mountpoint for Amazon S3's partial route also reached an unpopulated
 Git submodule. `mountpoint-s3-fs/Cargo.toml` names `s3-mock-server` as
 a path dependency under `third_party/aws-s3-transfer-manager-rs`. The
