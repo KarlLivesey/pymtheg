@@ -162,6 +162,25 @@ a path dependency under `third_party/aws-s3-transfer-manager-rs`. The
 prefetch failed before it could supply that manifest. The attempt kept
 the fixed sweep checkout and fell back to source-only.
 
+A separate Mountpoint diagnostic populated all 12 recorded Git links on
+the exact parent pin. The transfer manager Git link restored full locked
+offline metadata, which reported 5 workspace members and 491 packages.
+Cargo then needed the 11 native CRT Git links and FUSE 2 development
+files. The diagnostic verified the Fedora 44 FUSE RPM signatures, extracted
+the x86_64 packages into scratch and put a scoped `pkg-config` wrapper
+on `PATH`. The pinned compiler passed the locked offline workspace check
+with all targets. The parent and child tracked checkouts were clean.
+
+On build `ea70f785`, both hydrated graph modes finished cold and warm
+at the default heap with 948 files and zero failures. The trusted route
+reported `used` in both phases and warm reused the verified SCIP cache.
+On the same 270,846 Rust links, Level 2 increased from 114,696 to
+139,580. The target audit preserved all 114,696 source-only definite
+targets. Projecting only links written in parent-tracked paths gives
+38,665 and 60,583 Level 2 links out of 94,037. The frozen unhydrated
+attempt has 94,030 Rust links, so both hydrated comparisons remain
+separate from the fixed sweep. [Diagnostic receipt](mountpoint-hydrated.json)
+
 On the Fish pin, the route reported that two extraction proc macros were
 missing. The pinned server's offline, locked Cargo workspace check with
 default features, all targets and `x86_64-unknown-linux-gnu` passed. It

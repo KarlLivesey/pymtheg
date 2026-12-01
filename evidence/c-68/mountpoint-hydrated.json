@@ -1,0 +1,59 @@
+{
+  "id": "awslabs/mountpoint-s3",
+  "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+  "buildDigest": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+  "node": "v24.21.0",
+  "rustc": "1.98.1 (48a229cea 2026-09-01)",
+  "heap": "default",
+  "scope": "hydrated exact gitlinks diagnostic",
+  "preparedGitlinks": 12,
+  "transferManagerGitlink": "96392faf062ddd8ab46f10cc17a5ca891213326c",
+  "trackedDiffEmpty": true,
+  "metadata": {
+    "unhydratedExit": 101,
+    "hydratedExit": 0,
+    "workspaceMembers": 5,
+    "packages": 491
+  },
+  "compiler": {
+    "lockedOfflineAllTargetsExit": 0,
+    "fuseVersion": "2.9.9",
+    "signatureVerificationPassed": true,
+    "fuseDevelRpmSha256": "d7ac5f583d5300932b323c97fea488930021995c16109fb61899d49cb6ac85c5",
+    "fuseLibsRpmSha256": "5ae4ff75ea5482254e1ea548bfc64edd47feca1859409c22c6e64cb263f993bb"
+  },
+  "files": 948,
+  "failedFiles": 0,
+  "rustLinksPerMode": 270846,
+  "sourceOnly": {
+    "level2": 114696,
+    "assumed": 5346,
+    "moduleLinks": 0,
+    "coldSeconds": 378.46,
+    "warmSeconds": 1.88,
+    "warmUnchanged": 948
+  },
+  "offline": {
+    "level2": 139580,
+    "assumed": 5346,
+    "seen": 22758,
+    "moduleLinks": 0,
+    "coldSeconds": 864.35,
+    "warmSeconds": 183.56,
+    "coldRoute": "used",
+    "warmRoute": "used",
+    "warmCached": true,
+    "warmUnchanged": 948,
+    "scipBytes": 17312454,
+    "scipSha256": "f0b2061428cf238b80be56d87c1d80aab0287ae4899f671fd31f11e8a53fc553",
+    "scipHashMatchesCacheReceipt": true
+  },
+  "previousDefiniteTargetsPreserved": 114696,
+  "parentTrackedPathProjection": {
+    "links": 94037,
+    "sourceOnlyLevel2": 38665,
+    "offlineLevel2": 60583,
+    "offlineSeen": 20042,
+    "originalUnhydratedLinks": 94030
+  }
+}

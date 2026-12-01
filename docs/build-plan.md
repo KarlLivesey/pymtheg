@@ -1136,3 +1136,10 @@ presence proof at 37 verified crate roots with the two C-95 checks.
 It preserved all 63 previously complete impl-owner decisions in the
 measured prefix. An ordinary cold and warm sweep is required to
 measure stored graphs. [Compiler and worker evidence](../evidence/c-96/register-tool/paired/README.md)
+
+**C-102 completed.** The retained Drizzle graph attributes 24,507 open
+calls to the absent ORM publish directory and 220 to the separate seed
+output. The captured export generator has a real key collision and the
+declaration build strips internal items. The diagnostic narrowed an
+assumed-entry convention and measured zero product gains.
+[Drizzle evidence](../evidence/c-102/README.md)
