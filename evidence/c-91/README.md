@@ -55,8 +55,7 @@ The two C-90 passes kept their answer digests in both memo widths. The
 22 C-90 fixtures each ran four complete persisted comparisons per width
 under both decision orders and both early-memo modes. All stored-row
 counts and per-fixture digests matched across widths. These are fixture
-comparisons and bounded Arrow runs. An ordinary cold and warm command
-replay is running separately on the fixed Arrow pin.
+comparisons and bounded Arrow runs.
 [Memo receipts](memo.json)
 
 The exact ripgrep pin completed source-only on main and on the combined
@@ -70,6 +69,24 @@ because the diagnostic mirror lacked the test helper's dependencies. The
 reported run reused the pinned build's dependencies and captured the
 verified checkout successfully.
 [Structured receipt](arrow.json) · [C-90 experiment](../c-90/README.md)
+
+## Source-only Arrow replay
+
+The ordinary fixed-pin cold and warm commands completed with the
+combined scratch build, using C-90's two-pass check and 16 stored memo
+entries per key. The cold command returned `ok` in 1,706 seconds at a
+peak RSS of 4,685,920 KiB. The warm command returned `ok` in 1.34 seconds,
+with all 761 files unchanged. Both commands had the same reported counts
+and zero failed files. The production exporter reconciled the warm graph
+and found 173,319 Level 2 Rust links of 511,934, including 4,401 marked
+with assumptions and zero additional library-module credits.
+
+The first command setup used a grammar-directory symlink, which the
+local-build digest reader refused before starting the pin. The completed
+run used a copied grammar directory. Its release digest is recorded
+with the source-only result. The trusted offline run on that scratch
+build is in progress.
+[Source-only replay receipt](source-only.json)
 
 ## Reproduction
 

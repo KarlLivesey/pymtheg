@@ -949,8 +949,10 @@ Retaining 16 context-checked memo entries per key let every impl-owner
 lookup finish. The 22 fixture snapshots kept identical row digests across
 the four- and sixteen-entry builds. The extended bounded run reached
 758,948 completed link-decision lookup roots before its operation cutoff.
-An ordinary cold and warm replay is running on the scratch build.
-[Memo receipts](../evidence/c-91/memo.json)
+An ordinary cold and warm source-only replay then completed on the scratch
+build. It reused all 761 files on warm index and exported 173,319 Level 2
+links of 511,934. The trusted offline run is in progress.
+[Memo receipts](../evidence/c-91/memo.json) · [Source-only replay](../evidence/c-91/source-only.json)
 
 **C-92 diagnosed Drizzle's generated workspace entry.** The pinned
 checker found targets for four previously unbound calls when supplied
