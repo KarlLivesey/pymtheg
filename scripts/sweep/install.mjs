@@ -586,8 +586,12 @@ export async function missingPackages(root) {
   // writes: relative, with `..` only as its leading segments
   // (`../../packages/mui-material/build`). A later `..` (`bridge/../dist`)
   // would be resolved by the system after following `bridge`, not as written,
-  // so such a target is not used.
-  const linkTarget = async (path) => {
+  // so such a target is not used. Text made only of `..` segments
+  // (`../..`) is used only for an explicit `link:` dependency
+  // (`ascending`), whose declared path the caller then requires it to be:
+  // Nitro's playground declares `nitro: link:..` and pnpm writes
+  // `playground/node_modules/nitro -> ../..`.
+  const linkTarget = async (path, ascending = false) => {
     let raw;
     try {
       if (!(await lstat(path)).isSymbolicLink()) return undefined;
@@ -597,7 +601,8 @@ export async function missingPackages(root) {
     }
     const parts = raw.split("/");
     const climb = parts.findIndex((part) => part !== "..");
-    if (isAbsolute(raw) || climb < 0 || parts.slice(climb).some((part) => part === ".." || part === "." || part === ""))
+    if (climb < 0) return ascending ? resolve(dirname(path), raw) : undefined;
+    if (isAbsolute(raw) || parts.slice(climb).some((part) => part === ".." || part === "." || part === ""))
       return undefined;
     return resolve(dirname(path), raw);
   };
@@ -613,7 +618,7 @@ export async function missingPackages(root) {
       return false;
     for (let path = workspace; ; path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "") {
       const entry = resolve(top, path, "node_modules", name);
-      const target = await linkTarget(entry);
+      const target = await linkTarget(entry, link);
       if (link) {
         if (target !== undefined || (await exists(entry))) {
           if (target !== declared) return false;
