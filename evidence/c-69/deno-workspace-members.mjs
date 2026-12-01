@@ -80,6 +80,38 @@ try {
     assert.deepEqual(actual, { exit, discovered }, label);
     console.log(JSON.stringify({ label, ...actual }));
   }
+  // Nested ownership needs a checkout-root Deno config. Deno started at a
+  // root with none ignores the member's exclusion and resolves the member's
+  // import without its alias.
+  const rootCases = [
+    ["no root config", undefined, undefined, 1, true],
+    ["root package.json workspaces", undefined, { name: "root", private: true, workspaces: ["packages/*"] }, 1, true],
+    ["empty root config", {}, undefined, 1, true],
+    ["root workspace (control)", { workspace: ["./packages/pkg"] }, undefined, 0, false],
+    ["root exclusion (control)", { exclude: ["packages/pkg/legacy"] }, undefined, 0, false],
+  ];
+  for (const [index, [label, rootConfig, rootManifest, exit, discovered]] of rootCases.entries()) {
+    const root = join(scratch, `root-${index}`);
+    mkdirSync(join(root, "packages/pkg/legacy"), { recursive: true });
+    if (rootConfig) writeFileSync(join(root, "deno.json"), JSON.stringify(rootConfig));
+    if (rootManifest) writeFileSync(join(root, "package.json"), JSON.stringify(rootManifest));
+    writeFileSync(join(root, "packages/pkg/deno.json"), JSON.stringify({ exclude: ["legacy"] }));
+    writeFileSync(join(root, "packages/pkg/helper.ts"), "export function helper() { return 1; }\n");
+    writeFileSync(join(root, "packages/pkg/legacy/main.ts"), 'import { helper } from "@trial/helper";\nhelper();\n');
+    const result = spawnSync("deno", ["check", "--no-lock"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, DENO_DIR: join(root, "cache"), NO_COLOR: "1" },
+    });
+    assert.ifError(result.error);
+    const actual = {
+      exit: result.status,
+      discovered: /legacy\/main\.ts/.test(result.stderr),
+      rejectsAlias: /"@trial\/helper"/.test(result.stderr),
+    };
+    assert.deepEqual(actual, { exit, discovered, rejectsAlias: discovered }, label);
+    console.log(JSON.stringify({ label, ...actual }));
+  }
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
