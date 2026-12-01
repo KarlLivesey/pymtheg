@@ -33,8 +33,8 @@ use graph project identity `c88-material-ui`; full unrelated-row comparison pass
 The persisted old-build command probe shows that neither warm search nor
 ordinary explicit indexing refreshes an unchanged old TypeScript module
 version. A diagnostic module-version change refreshes the target through
-warm search. No index.ts change is made while C-69 owns it. Final production
-version coordination and upgrade verification remain pending.
+warm search. No index.ts change is made while C-69 owns it. That historical probe predates module-version ownership clearance;
+the module-58 → 59 production check below supersedes its upgrade status.
 
 All heavy work uses the pinned server, the existing installation and default
 heap. Raw inputs and machine-specific records stay outside Git.
@@ -63,6 +63,50 @@ score. The historical breakdown exporter also omits this D23 credit;
 The final build and 105 focused/related TypeScript tests pass, including
 all seven new controls and the 98 existing member/installed/reader tests.
 Formatting and diff checks pass. No installation scripts, new corpus pin,
-extra heap or scoring changes are involved. The module-version ownership
-coordination remains pending; this checkpoint is not a production upgrade
-acceptance until that bump is integrated and checked.
+extra heap or scoring changes are involved. That run preceded the prospective C-82 integration described below.
+
+## Prospective module-59 integration
+
+The existing C-88 worktree merges exact prospective C-82 product commit
+`f2f13201`, containing merged C-69 `c71f0e28`. The merge is clean; C-88 then
+changes only its call handling and the authorized one-line TypeScript
+module version 58 → 59, plus its focused test, change note and evidence.
+No main ref is changed and this prospective checkpoint is not pushed.
+
+A fresh fixture built by exact `f2f13201` stores the zero-comma call as
+unresolved `no-symbol` under module 58. The normal warm search command with
+the candidate reports `updated`, stores its checkout `run` target and
+module 59, and keeps the same site ID/range/name. A second ordinary warm
+search reports `unchanged` and retains the byte-identical complete call
+row. No diagnostic version mutation is used. See `module59-upgrade.json`.
+
+The retained Material UI replay proves the exact module-56 graphs described
+above: base product at `e9747455` (equivalent TypeScript code to the retained
+C-71 build), candidate extraction at `9321c52c`, graph identity
+`c88-material-ui`, pin `63c1adaf0e2713bf772f07356c568441f310ad46`, and the
+script-free C-71 installed preparation. It is not relabeled as a module-58
+or module-59 corpus replay. Its full graph audit and fixed D23 reconciliation
+remain historical accepted evidence. The model-only policy diagnostic is
+separate from whole-graph output equivalence.
+
+The model-only comparison uses a fresh read-only copy of the retained C-71
+installed input, preserving that source. On those exact inputs, both the
+old module-56 model and prospective model select owned-first/dependency
+on-demand warm-up: `hasWorkspacePackages=true`, no Deno route, 23 workspace
+roots, 72 groups, and an identical hash of config/root/limitation records.
+The relevant icons build group has 21,504 roots in both. C-82's broader
+workspace detection therefore adds no policy change on this measured input.
+See `workspace-policy.json`.
+
+The copied input's source inventory hash exactly matches the earlier C-88
+replay. Its retained context-row digest does not match the earlier C-88
+store's digest, so this diagnostic does not claim byte-identical contexts
+or substitute for a fresh full graph comparison after the final base is
+confirmed. Both models receive the same retained context rows and installed
+input during this policy comparison. The prior full graph audit proves
+only its recorded module-56 pair, not a new module-59 corpus graph.
+
+The prospective pinned build, targeted formatting and 124 focused/related
+tests pass with no failures or skips, including the C-82 Deno and workspace
+controls. Local submission remains held until C-82 lands and the final
+base is matched.

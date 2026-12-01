@@ -1,0 +1,606 @@
+{
+  "sourceInventorySha256": "616db93b2798e09d091073193a8718faf9b61587a2665f5c085a88ff6aad3361",
+  "contextInventorySha256": "9e7a7db63a7e77f2fcd480b266f3993119999773c7f9e1057a76e086f090febe",
+  "sourceInventoryMatchesPriorReplay": true,
+  "contextInventoryMatchesPriorReplay": false,
+  "results": [
+    {
+      "label": "module56-on-retained-input",
+      "hasWorkspacePackages": true,
+      "hasDenoImports": false,
+      "workspaceRoots": 23,
+      "groups": 72,
+      "groupsSha256": "57d6c20cf19307606f85572100cd9d40eba6e831f7bb090b3a22f390c2217df8",
+      "groupRoots": [
+        {
+          "config": "docs/scripts/tsconfig.json",
+          "roots": 3
+        },
+        {
+          "config": "docs/tsconfig.json",
+          "roots": 3035
+        },
+        {
+          "config": "examples/material-ui-nextjs-pages-router-ts/tsconfig.json",
+          "roots": 8
+        },
+        {
+          "config": "examples/material-ui-nextjs-tailwind-ts/tsconfig.json",
+          "roots": 10
+        },
+        {
+          "config": "examples/material-ui-nextjs-ts-v4-v5-migration/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "examples/material-ui-nextjs-ts/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "examples/material-ui-nextjs/jsconfig.json",
+          "roots": 8
+        },
+        {
+          "config": "examples/material-ui-pigment-css-nextjs-ts/tsconfig.json",
+          "roots": 6
+        },
+        {
+          "config": "examples/material-ui-pigment-css-vite-ts/tsconfig.app.json",
+          "roots": 4
+        },
+        {
+          "config": "examples/material-ui-pigment-css-vite-ts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "examples/material-ui-pigment-css-vite-ts/tsconfig.node.json",
+          "roots": 1
+        },
+        {
+          "config": "examples/material-ui-react-router-ts/tsconfig.json",
+          "roots": 12
+        },
+        {
+          "config": "examples/material-ui-remix-ts/tsconfig.json",
+          "roots": 12
+        },
+        {
+          "config": "examples/material-ui-vite-tailwind-ts/tsconfig.app.json",
+          "roots": 5
+        },
+        {
+          "config": "examples/material-ui-vite-tailwind-ts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "examples/material-ui-vite-tailwind-ts/tsconfig.node.json",
+          "roots": 1
+        },
+        {
+          "config": "examples/material-ui-vite-ts/tsconfig.app.json",
+          "roots": 4
+        },
+        {
+          "config": "examples/material-ui-vite-ts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "examples/material-ui-vite-ts/tsconfig.node.json",
+          "roots": 1
+        },
+        {
+          "config": "packages-internal/api-docs-builder-core/tsconfig.json",
+          "roots": 6
+        },
+        {
+          "config": "packages-internal/api-docs-builder/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/api-docs-builder/tsconfig.json",
+          "roots": 35
+        },
+        {
+          "config": "packages-internal/core-docs/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/core-docs/tsconfig.json",
+          "roots": 243
+        },
+        {
+          "config": "packages-internal/docs-utils/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/docs-utils/tsconfig.json",
+          "roots": 4
+        },
+        {
+          "config": "packages-internal/scripts/generate-llms-txt/tsconfig.json",
+          "roots": 4
+        },
+        {
+          "config": "packages-internal/scripts/generate-llms-txt/tsconfig.test.json",
+          "roots": 2
+        },
+        {
+          "config": "packages-internal/scripts/tsconfig.base.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/scripts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/scripts/tsconfig.typecheck.json",
+          "roots": 27
+        },
+        {
+          "config": "packages-internal/scripts/typescript-to-proptypes/tsconfig.json",
+          "roots": 7
+        },
+        {
+          "config": "packages-internal/scripts/typescript-to-proptypes/tsconfig.test.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-icons-material/tsconfig.build.json",
+          "roots": 21504
+        },
+        {
+          "config": "packages/mui-icons-material/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-lab/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-lab/tsconfig.json",
+          "roots": 128
+        },
+        {
+          "config": "packages/mui-material-nextjs/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-material-nextjs/tsconfig.json",
+          "roots": 17
+        },
+        {
+          "config": "packages/mui-material-pigment-css/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-material-pigment-css/tsconfig.json",
+          "roots": 11
+        },
+        {
+          "config": "packages/mui-material/tsconfig.build.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-material/tsconfig.json",
+          "roots": 1224
+        },
+        {
+          "config": "packages/mui-private-theming/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-private-theming/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "packages/mui-styled-engine-sc/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-styled-engine-sc/tsconfig.json",
+          "roots": 10
+        },
+        {
+          "config": "packages/mui-styled-engine/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-styled-engine/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "packages/mui-stylis-plugin-rtl/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-stylis-plugin-rtl/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-system/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-system/tsconfig.json",
+          "roots": 161
+        },
+        {
+          "config": "packages/mui-types/tsconfig.build.json",
+          "roots": 1
+        },
+        {
+          "config": "packages/mui-types/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-utils/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-utils/tsconfig.json",
+          "roots": 170
+        },
+        {
+          "config": "scripts/buildApiDocs/tsconfig.json",
+          "roots": 1
+        },
+        {
+          "config": "scripts/buildLlmsDocs/tsconfig.json",
+          "roots": 1
+        },
+        {
+          "config": "test/benchmark/tsconfig.json",
+          "roots": 7
+        },
+        {
+          "config": "test/bundling/fixtures/esbuild/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "test/moduleAugmentation/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "test/moduleResolution/tsconfig.json",
+          "roots": 1
+        },
+        {
+          "config": "test/moduleResolution/tsconfig.node.json",
+          "roots": 0
+        },
+        {
+          "config": "test/moduleResolution/tsconfig.node16.json",
+          "roots": 0
+        },
+        {
+          "config": "test/regressions/tsconfig.app.json",
+          "roots": 20
+        },
+        {
+          "config": "test/regressions/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "test/regressions/tsconfig.node.json",
+          "roots": 2
+        },
+        {
+          "config": "test/tsconfig.json",
+          "roots": 149
+        },
+        {
+          "config": "test/typescriptMinimum/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "tsconfig.json",
+          "roots": 1551
+        },
+        {
+          "config": null,
+          "roots": 142
+        }
+      ],
+      "policy": "owned-first dependencies on demand, full warm-up retry on stack limit"
+    },
+    {
+      "label": "prospective-module59-on-retained-input",
+      "hasWorkspacePackages": true,
+      "hasDenoImports": false,
+      "workspaceRoots": 23,
+      "groups": 72,
+      "groupsSha256": "57d6c20cf19307606f85572100cd9d40eba6e831f7bb090b3a22f390c2217df8",
+      "groupRoots": [
+        {
+          "config": "docs/scripts/tsconfig.json",
+          "roots": 3
+        },
+        {
+          "config": "docs/tsconfig.json",
+          "roots": 3035
+        },
+        {
+          "config": "examples/material-ui-nextjs-pages-router-ts/tsconfig.json",
+          "roots": 8
+        },
+        {
+          "config": "examples/material-ui-nextjs-tailwind-ts/tsconfig.json",
+          "roots": 10
+        },
+        {
+          "config": "examples/material-ui-nextjs-ts-v4-v5-migration/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "examples/material-ui-nextjs-ts/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "examples/material-ui-nextjs/jsconfig.json",
+          "roots": 8
+        },
+        {
+          "config": "examples/material-ui-pigment-css-nextjs-ts/tsconfig.json",
+          "roots": 6
+        },
+        {
+          "config": "examples/material-ui-pigment-css-vite-ts/tsconfig.app.json",
+          "roots": 4
+        },
+        {
+          "config": "examples/material-ui-pigment-css-vite-ts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "examples/material-ui-pigment-css-vite-ts/tsconfig.node.json",
+          "roots": 1
+        },
+        {
+          "config": "examples/material-ui-react-router-ts/tsconfig.json",
+          "roots": 12
+        },
+        {
+          "config": "examples/material-ui-remix-ts/tsconfig.json",
+          "roots": 12
+        },
+        {
+          "config": "examples/material-ui-vite-tailwind-ts/tsconfig.app.json",
+          "roots": 5
+        },
+        {
+          "config": "examples/material-ui-vite-tailwind-ts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "examples/material-ui-vite-tailwind-ts/tsconfig.node.json",
+          "roots": 1
+        },
+        {
+          "config": "examples/material-ui-vite-ts/tsconfig.app.json",
+          "roots": 4
+        },
+        {
+          "config": "examples/material-ui-vite-ts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "examples/material-ui-vite-ts/tsconfig.node.json",
+          "roots": 1
+        },
+        {
+          "config": "packages-internal/api-docs-builder-core/tsconfig.json",
+          "roots": 6
+        },
+        {
+          "config": "packages-internal/api-docs-builder/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/api-docs-builder/tsconfig.json",
+          "roots": 35
+        },
+        {
+          "config": "packages-internal/core-docs/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/core-docs/tsconfig.json",
+          "roots": 243
+        },
+        {
+          "config": "packages-internal/docs-utils/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/docs-utils/tsconfig.json",
+          "roots": 4
+        },
+        {
+          "config": "packages-internal/scripts/generate-llms-txt/tsconfig.json",
+          "roots": 4
+        },
+        {
+          "config": "packages-internal/scripts/generate-llms-txt/tsconfig.test.json",
+          "roots": 2
+        },
+        {
+          "config": "packages-internal/scripts/tsconfig.base.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/scripts/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "packages-internal/scripts/tsconfig.typecheck.json",
+          "roots": 27
+        },
+        {
+          "config": "packages-internal/scripts/typescript-to-proptypes/tsconfig.json",
+          "roots": 7
+        },
+        {
+          "config": "packages-internal/scripts/typescript-to-proptypes/tsconfig.test.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-icons-material/tsconfig.build.json",
+          "roots": 21504
+        },
+        {
+          "config": "packages/mui-icons-material/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-lab/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-lab/tsconfig.json",
+          "roots": 128
+        },
+        {
+          "config": "packages/mui-material-nextjs/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-material-nextjs/tsconfig.json",
+          "roots": 17
+        },
+        {
+          "config": "packages/mui-material-pigment-css/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-material-pigment-css/tsconfig.json",
+          "roots": 11
+        },
+        {
+          "config": "packages/mui-material/tsconfig.build.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-material/tsconfig.json",
+          "roots": 1224
+        },
+        {
+          "config": "packages/mui-private-theming/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-private-theming/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "packages/mui-styled-engine-sc/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-styled-engine-sc/tsconfig.json",
+          "roots": 10
+        },
+        {
+          "config": "packages/mui-styled-engine/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-styled-engine/tsconfig.json",
+          "roots": 9
+        },
+        {
+          "config": "packages/mui-stylis-plugin-rtl/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-stylis-plugin-rtl/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-system/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-system/tsconfig.json",
+          "roots": 161
+        },
+        {
+          "config": "packages/mui-types/tsconfig.build.json",
+          "roots": 1
+        },
+        {
+          "config": "packages/mui-types/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "packages/mui-utils/tsconfig.build.json",
+          "roots": 0
+        },
+        {
+          "config": "packages/mui-utils/tsconfig.json",
+          "roots": 170
+        },
+        {
+          "config": "scripts/buildApiDocs/tsconfig.json",
+          "roots": 1
+        },
+        {
+          "config": "scripts/buildLlmsDocs/tsconfig.json",
+          "roots": 1
+        },
+        {
+          "config": "test/benchmark/tsconfig.json",
+          "roots": 7
+        },
+        {
+          "config": "test/bundling/fixtures/esbuild/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "test/moduleAugmentation/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "test/moduleResolution/tsconfig.json",
+          "roots": 1
+        },
+        {
+          "config": "test/moduleResolution/tsconfig.node.json",
+          "roots": 0
+        },
+        {
+          "config": "test/moduleResolution/tsconfig.node16.json",
+          "roots": 0
+        },
+        {
+          "config": "test/regressions/tsconfig.app.json",
+          "roots": 20
+        },
+        {
+          "config": "test/regressions/tsconfig.json",
+          "roots": 0
+        },
+        {
+          "config": "test/regressions/tsconfig.node.json",
+          "roots": 2
+        },
+        {
+          "config": "test/tsconfig.json",
+          "roots": 149
+        },
+        {
+          "config": "test/typescriptMinimum/tsconfig.json",
+          "roots": 2
+        },
+        {
+          "config": "tsconfig.json",
+          "roots": 1551
+        },
+        {
+          "config": null,
+          "roots": 142
+        }
+      ],
+      "policy": "owned-first dependencies on demand, full warm-up retry on stack limit"
+    }
+  ]
+}
