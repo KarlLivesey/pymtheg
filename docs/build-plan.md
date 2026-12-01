@@ -1419,7 +1419,10 @@ Both corrected replays finished. The exact warm database kept all
 60,568 Level 2 links. The independent earlier C-109 source-only run
 matched the capture. The native control reported stale after a header
 edit and reused the original SCIP key after restoration. The corrected
-head's full suite is running.
+product tree passed all 3,995 tests. Draft
+[PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) now points at
+`8a6141ae`, which adds the replay and test receipts. It awaits two
+fresh independent reviews.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
