@@ -3,7 +3,7 @@ import "../isolated-home.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -194,6 +194,203 @@ async function checkedSelection(path) {
   return repos;
 }
 
+// C-74: an independent package root. A pin's checkout can hold a package
+// root with its own tracked npm manifest and lockfile that the root install
+// does not reach. One such root per exact pin, listed in
+// sweep/install-roots.json, is prepared with the same script-free, frozen
+// installer and completeness rule as the checkout root. Only independent
+// npm roots are supported.
+const npmLockfiles = ["npm-shrinkwrap.json", "package-lock.json"];
+const otherLockfiles = ["pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
+const installRootPath = /^[\w.@+-]+(?:\/[\w.@+-]+)*$/;
+const installRootForbidden = new Set([".", "..", ".git", ".pymtheg", "node_modules"]);
+
+/** The configured independent root of each exact pin, checked. */
+export function checkedInstallRoots(config) {
+  if (config?.schema !== 1 || !Array.isArray(config.pins)) throw Error("Expected install roots schema 1 with a pins list");
+  const selected = new Map();
+  for (const pin of config.pins) {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(pin?.id) || !/^[0-9a-f]{40}$/.test(pin.commit) || "roots" in pin) {
+      throw Error("Each install root pin needs a repository ID, a full commit SHA and one root");
+    }
+    const path = pin.root;
+    if (typeof path !== "string" || !installRootPath.test(path) ||
+        path.split("/").some((part) => installRootForbidden.has(part))) {
+      throw Error(`Install root must be a relative path inside the checkout: ${JSON.stringify(path)}`);
+    }
+    const key = `${pin.id.toLowerCase()}@${pin.commit}`;
+    if (selected.has(key)) throw Error(`Duplicate install root pin: ${pin.id}`);
+    selected.set(key, path);
+  }
+  return selected;
+}
+
+/** The root configured for this exact pin (id and commit), or undefined. */
+export function installRootFor(selected, repo) {
+  return selected.get(`${repo.id.toLowerCase()}@${repo.commit}`);
+}
+
+/**
+ * The root a run prepares for a pin: from the verified selection alone, and
+ * only in installed mode. Anything a manifest row carries is ignored.
+ */
+export function effectiveInstallRoot(selected, repo, installed) {
+  return installed && selected ? installRootFor(selected, repo) : undefined;
+}
+
+/**
+ * A stored record is reusable only under the install-root policy it was
+ * measured with: adding, removing or changing a pin's root reruns it.
+ */
+export function receiptMatchesInstallRoot(record, path) {
+  return (record.installRoot ?? null) === (path ?? null);
+}
+
+/**
+ * Why a configured root cannot be prepared, decided from the tracked listing
+ * (`git ls-tree -rz`) and the fresh checkout before any installer runs, or
+ * undefined when it can. No workspace scope may reach the root: neither the
+ * checkout root, nor any directory above the root, nor the root itself may
+ * declare workspaces. The manifest and an npm lockfile must be tracked
+ * regular files in the root's own directory, with no other package manager's
+ * lockfile, no non-npm `packageManager` and no project `.npmrc`, and every
+ * path part must be a real directory inside the checkout.
+ */
+export async function installRootProblem(checkout, listing, path) {
+  const tracked = new Map();
+  for (const item of listing.split("\0")) {
+    const tab = item.indexOf("\t");
+    if (tab >= 0) tracked.set(item.slice(tab + 1), item.slice(0, tab).split(" ")[0]);
+  }
+  const parts = path.split("/");
+  for (let depth = 0; depth <= parts.length; depth++) {
+    const prefix = parts.slice(0, depth).map((part) => `${part}/`).join("");
+    const mode = tracked.get(`${prefix}package.json`);
+    let manifest;
+    if (mode === "100644") {
+      try {
+        manifest = JSON.parse(await readFile(join(checkout, `${prefix}package.json`), "utf8"));
+      } catch {
+        manifest = null;
+      }
+      if (typeof manifest !== "object") manifest = null;
+      if (manifest === null) return "unreadable-manifest";
+    } else if (mode) return "irregular-manifest";
+    if (manifest?.workspaces !== undefined || tracked.has(`${prefix}pnpm-workspace.yaml`))
+      return depth === parts.length ? "root-declares-workspaces" : "ancestor-workspaces";
+    if (depth === parts.length) {
+      if (!manifest) return "untracked-manifest";
+      if (manifest.packageManager !== undefined && !/^npm@/.test(manifest.packageManager)) return "not-npm";
+    }
+  }
+  let directory = checkout;
+  for (const part of parts) {
+    directory = join(directory, part);
+    const stat = await lstat(directory).catch(() => undefined);
+    if (!stat?.isDirectory()) return "not-a-directory";
+  }
+  const real = await realpath(directory);
+  if (!real.startsWith(`${await realpath(checkout)}/`)) return "outside-checkout";
+  if (tracked.has(`${path}/.npmrc`) || await exists(join(directory, ".npmrc"))) return "project-npm-config";
+  for (const name of otherLockfiles)
+    if (tracked.has(`${path}/${name}`) || await exists(join(directory, name))) return "not-npm";
+  let locked = false;
+  for (const name of npmLockfiles) {
+    const mode = tracked.get(`${path}/${name}`);
+    if (mode === "100644") locked = true;
+    else if (mode || await exists(join(directory, name))) return "untracked-lockfile";
+  }
+  return locked ? undefined : "missing-lockfile";
+}
+
+/**
+ * Every path in the checkout outside `.git` and the skipped directories,
+ * with its type and mode, and the SHA-256 of a regular file's bytes or a
+ * symbolic link's target. Two states differ when a preparation step added,
+ * removed or changed anything, whatever the sizes and times.
+ */
+export async function checkoutState(checkout, skip = new Set()) {
+  const state = new Map();
+  const walk = async (base) => {
+    for (const entry of (await readdir(join(checkout, base), { withFileTypes: true })).sort((a, b) => compare(a.name, b.name))) {
+      const path = base ? `${base}/${entry.name}` : entry.name;
+      if (path === ".git" || skip.has(path)) continue;
+      const full = join(checkout, path);
+      const stat = await lstat(full);
+      if (stat.isDirectory()) {
+        state.set(path, `d:${stat.mode}`);
+        await walk(path);
+      } else if (stat.isSymbolicLink()) {
+        state.set(path, `l:${await readlink(full)}`);
+      } else if (stat.isFile()) {
+        state.set(path, `f:${stat.mode}:${createHash("sha256").update(await readFile(full)).digest("hex")}`);
+      } else state.set(path, `o:${stat.mode}`);
+    }
+  };
+  await walk("");
+  return state;
+}
+
+/**
+ * What a configured root could load that this run did not install. Only a
+ * real, confined root is searched: a root that is (or passes through) a
+ * symbolic link is never followed, so a refused root cannot lead outside the
+ * checkout. Inside the root, a symbolic link whose target stays in the
+ * checkout is followed as an alias (each real directory once, so cycles
+ * end), and a link that leaves the checkout is reported as external.
+ * Returns the `node_modules` directories found, under the paths through
+ * which they are reached, and the external links.
+ */
+export async function nestedDependencyDirectories(checkout, path) {
+  const found = [];
+  const external = [];
+  const top = await realpath(checkout);
+  let directory = checkout;
+  for (const part of path.split("/")) {
+    directory = join(directory, part);
+    const stat = await lstat(directory).catch(() => undefined);
+    if (!stat?.isDirectory()) return { found, external };
+  }
+  const inside = (real) => real === top || real.startsWith(`${top}/`);
+  if (!inside(await realpath(directory))) return { found, external };
+  const seen = new Set();
+  const walk = async (shown, actual) => {
+    const real = await realpath(actual);
+    if (seen.has(real)) return;
+    seen.add(real);
+    const entries = await readdir(actual, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
+      const childShown = `${shown}/${entry.name}`;
+      let childActual = join(actual, entry.name);
+      if (entry.isSymbolicLink()) {
+        let target;
+        try {
+          target = await realpath(childActual);
+        } catch {
+          continue; // A dangling link loads nothing.
+        }
+        if (!inside(target)) {
+          external.push(childShown);
+          continue;
+        }
+        if (!(await lstat(target)).isDirectory()) continue;
+        childActual = target;
+      } else if (!entry.isDirectory()) continue;
+      if (entry.name === "node_modules") found.push(childShown);
+      else await walk(childShown, childActual);
+    }
+  };
+  await walk(path, directory);
+  return { found, external };
+}
+
+export function changedPaths(before, after) {
+  const changed = [];
+  for (const [path, value] of before) if (after.get(path) !== value) changed.push(path);
+  for (const path of after.keys()) if (!before.has(path)) changed.push(path);
+  return changed.sort(compare);
+}
+
 async function installRelease(scratch) {
   const prefix = join(scratch, "release");
   const release = join(prefix, "node_modules/pymtheg");
@@ -282,12 +479,15 @@ async function corpusSize(root, listing) {
 }
 
 // toolchain: "go" or "rust" for an opt-in offline toolchain run (C-43 adds Rust).
-export async function runRepository(repo, release, scratch, limitSeconds, installed, toolchain) {
+// installRoot: C-74's configured independent root for this pin, from the
+// verified selection (effectiveInstallRoot); installed mode only.
+export async function runRepository(repo, release, scratch, limitSeconds, installed, toolchain, installRoot) {
   // A retry gets a distinct directory even if a previous child is winding down.
   const work = join(scratch, "work", ...repo.id.split("/"), repo.commit, randomUUID());
   const root = join(work, "checkout");
   const record = { id: repo.id, language: repo.language, commit: repo.commit,
-    attempt: relative(scratch, work), limitSeconds, queries: [] };
+    attempt: relative(scratch, work), limitSeconds,
+    ...(installed && installRoot ? { installRoot } : {}), queries: [] };
   const started = performance.now();
   let peak = null;
   let stage = "prepare";
@@ -295,12 +495,12 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
   const elapsed = () => Math.round(performance.now() - started) / 1000;
   const finalize = (outcome, failure) => ({ ...record, outcome, ...(failure ? { failure } : {}),
     wallSeconds: elapsed(), peakRssKiB: peak });
-  const run = async (label, command, args, env, foreground) => {
+  const run = async (label, command, args, env, foreground, cwd = root) => {
     stage = label;
     const log = join(work, label);
     const seconds = limitSeconds - elapsed();
     if (seconds <= 0) throw { outcome: "wall-limit", stage };
-    const process = await measured({ command, args, cwd: root, log, seconds, env, foreground });
+    const process = await measured({ command, args, cwd, log, seconds, env, foreground });
     if (process.peakRssKiB !== null) peak = Math.max(peak ?? 0, process.peakRssKiB);
     return { process, log };
   };
@@ -374,51 +574,103 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
     record.trackedSource = { files, lines };
     if (installed) {
       stage = "install";
+      // One package root: the checkout root, or a configured independent root.
+      // Its outcome, and a failure with the record outcome it implies.
+      const prepare = async (directory, label, options) => {
+        const setup = await installation(directory, scratch, options);
+        if (setup.status) return { entry: setup, outcome: "install-unavailable" };
+        const { manager, version: expected, prefix = [], args, env } = setup;
+        const entry = { manager, args: args.map(redact), status: "failed" };
+        let command;
+        try {
+          command = await installerCommand(setup, scratch);
+        } catch (error) {
+          entry.reason = "installer-download-failed";
+          return { entry, outcome: "install-unavailable", failure: { stage, message: redact(error.message) } };
+        }
+        const probe = await run(`${label}-version`, command, [...prefix, "--version"], env, false, directory);
+        const version = (await readFile(`${probe.log}.out`, "utf8")).trim().replace(/^v(?=\d)/, "");
+        if (probe.process.code !== 0 || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) || expected && version !== expected) {
+          entry.reason = "installer-version-unavailable";
+          return { entry, outcome: "install-unavailable", failure: { stage, code: probe.process.code } };
+        }
+        entry.version = version;
+        const install = await run(label, command, [...prefix, ...args], env, false, directory);
+        entry.status = install.process.code === 0 ? "installed" : "failed";
+        entry.exitCode = install.process.code;
+        if (install.process.code !== 0) {
+          const stderr = redact(await tail(`${install.log}.err`));
+          const diagnostic = /\b(?:ERESOLVE|EUSAGE|ENOSPC|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ERR_PNPM_[A-Z_]+)\b/.exec(stderr)?.[0];
+          if (diagnostic) entry.reason = diagnostic;
+          const { outcome, ...details } = processFailure(install.process, stderr);
+          return { entry, outcome: outcome === "wall-limit" ? outcome : "install-unavailable", failure: { ...details, stage } };
+        }
+        // Exit 0 is not enough (an `omit=dev` configuration installs without
+        // the typings): every declared package must be on disk.
+        const missing = await missingPackages(directory);
+        if (missing.length) {
+          entry.status = "incomplete";
+          entry.reason = "incomplete-install";
+          entry.missing = missing.slice(0, 20);
+          entry.missingCount = missing.length;
+          return { entry, outcome: "install-unavailable", failure: { stage } };
+        }
+        return { entry };
+      };
+      // C-74: the configured root is checked on the fresh checkout, before
+      // any installer runs.
+      const rootProblem = record.installRoot && await installRootProblem(root, tracked, record.installRoot);
       // This Nest pin documents the peer resolution mode in CONTRIBUTING.md.
-      const setup = await installation(root, scratch, {
+      const prepared = await prepare(root, "install", {
         legacyPeerDeps: repo.id === "nestjs/nest" &&
           repo.commit === "085f83a168e9edbedfe9560428dcfd270073ae00",
       });
-      if (setup.status) {
-        record.install = setup;
-        return finalize("install-unavailable");
-      }
-      const { manager, version: expected, prefix = [], args, env } = setup;
-      record.install = { manager, args: args.map(redact), status: "failed" };
-      let command;
-      try {
-        command = await installerCommand(setup, scratch);
-      } catch (error) {
-        record.install.reason = "installer-download-failed";
-        return finalize("install-unavailable", { stage, message: redact(error.message) });
-      }
-      const probe = await run("install-version", command, [...prefix, "--version"], env);
-      const version = (await readFile(`${probe.log}.out`, "utf8")).trim().replace(/^v(?=\d)/, "");
-      if (probe.process.code !== 0 || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) || expected && version !== expected) {
-        record.install.reason = "installer-version-unavailable";
-        return finalize("install-unavailable", { stage, code: probe.process.code });
-      }
-      record.install.version = version;
-      const install = await run("install", command, [...prefix, ...args], env);
-      record.install.status = install.process.code === 0 ? "installed" : "failed";
-      record.install.exitCode = install.process.code;
-      if (install.process.code !== 0) {
-        const stderr = redact(await tail(`${install.log}.err`));
-        const diagnostic = /\b(?:ERESOLVE|EUSAGE|ENOSPC|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ERR_PNPM_[A-Z_]+)\b/.exec(stderr)?.[0];
-        if (diagnostic) record.install.reason = diagnostic;
-        const failure = processFailure(install.process, stderr);
-        const { outcome, ...details } = failure;
-        return finalize(outcome === "wall-limit" ? outcome : "install-unavailable", { ...details, stage });
-      }
-      // Exit 0 is not enough (an `omit=dev` configuration installs without
-      // the typings): every declared package must be on disk.
-      const missing = await missingPackages(root);
-      if (missing.length) {
-        record.install.status = "incomplete";
-        record.install.reason = "incomplete-install";
-        record.install.missing = missing.slice(0, 20);
-        record.install.missingCount = missing.length;
-        return finalize("install-unavailable", { stage });
+      record.install = prepared.entry;
+      if (prepared.outcome) return finalize(prepared.outcome, prepared.failure);
+      if (record.installRoot) {
+        // C-74: after the root install, the configured root. The record says
+        // whether the measured graph has it installed; an attempt whose graph
+        // inputs cannot be accounted for is declined.
+        stage = "install-roots";
+        const path = record.installRoot;
+        const decline = (reason, details) => {
+          Object.assign(record.install, { preparation: "declined", reason, ...details });
+          return finalize("install-unavailable", { stage });
+        };
+        // Dependency directories anywhere in the configured root that this
+        // run did not install (tracked, or made by the root install) would
+        // be analysed as if prepared.
+        // A link out of the checkout could load anything.
+        const reachable = await nestedDependencyDirectories(root, path);
+        if (reachable.external.length) return decline("unaccounted-external-link", { unaccounted: reachable.external.slice(0, 5) });
+        if (reachable.found.length) return decline("unaccounted-dependencies", { unaccounted: reachable.found.slice(0, 5) });
+        // The root install must have left the configured root as checked out.
+        const status = await git("install-roots-status", "status", "--porcelain=v1", "-z", "--untracked-files=all",
+          "--ignored=matching", "--", path);
+        if (status) return decline("changed-before-install", {
+          unaccounted: status.split("\0").filter(Boolean).slice(0, 5).map((line) => redact(line.slice(3))) });
+        if (rootProblem) {
+          record.install.root = { path, status: "unsupported", reason: rootProblem };
+          record.install.preparation = "root-only";
+        } else {
+          const before = await checkoutState(root);
+          const nested = await prepare(join(root, path), "install-root", {});
+          record.install.root = { path, ...nested.entry,
+            ...(nested.failure?.stderrTail && { stderrTail: nested.failure.stderrTail }) };
+          if (nested.outcome === "wall-limit") return finalize("wall-limit", { ...nested.failure, root: path });
+          if (nested.outcome) await rm(join(root, path, "node_modules"), { recursive: true, force: true });
+          record.install.preparation = nested.outcome ? "root-only" : "configured-root";
+          // Only the prepared root's node_modules may differ, byte for byte.
+          // The prepared root's node_modules is exempt only when it is that
+          // root's own real directory, not a link to dependencies elsewhere.
+          const modules = join(root, path, "node_modules");
+          const own = !nested.outcome && (await lstat(modules).catch(() => undefined))?.isDirectory() &&
+            await realpath(modules) === join(await realpath(root), path, "node_modules");
+          const after = await checkoutState(root, new Set(own ? [`${path}/node_modules`] : []));
+          const changed = changedPaths(before, after);
+          if (changed.length) return decline("unaccounted-preparation-change", {
+            unaccounted: changed.slice(0, 5).map(redact), unaccountedCount: changed.length });
+        }
       }
     }
     stage = "init";
@@ -508,6 +760,7 @@ async function main() {
     "serial-pin": { type: "string", multiple: true },
     "retry-unfinished": { type: "boolean" },
     output: { type: "string" },
+    "install-roots": { type: "string", default: fileURLToPath(new URL("../../sweep/install-roots.json", import.meta.url)) },
   } });
   const parallel = Number(values.parallel);
   const limitSeconds = 60 * Number(values["wall-minutes"]);
@@ -522,6 +775,9 @@ async function main() {
   const toolchain = values["go-toolchain"] ? "go" : values["rust-toolchain"] ? "rust" : undefined;
   const repos = (await checkedSelection(values.manifest)).filter((repo) =>
     !opted.length || repo.language === modeLanguage[mode]);
+  const selectedRoots = values.installed
+    ? checkedInstallRoots(JSON.parse(await readFile(values["install-roots"], "utf8"))) : undefined;
+  const rootOf = (repo) => effectiveInstallRoot(selectedRoots, repo, values.installed);
   const release = values["local-build"] ? await localBuild(scratch, values["local-build"]) : await installRelease(scratch);
   const recordsDirectory = values.installed
     ? join(scratch, "installed-records", createHash("sha256").update(await readFile(new URL("./install.mjs", import.meta.url)))
@@ -536,7 +792,8 @@ async function main() {
     const path = recordPath(repo);
     if (await exists(path)) {
       const record = JSON.parse(await readFile(path, "utf8"));
-      if (!values["retry-unfinished"] || record.outcome === "finished" || record.outcome === "install-unavailable")
+      if (receiptMatchesInstallRoot(record, rootOf(repo)) &&
+          (!values["retry-unfinished"] || record.outcome === "finished" || record.outcome === "install-unavailable"))
         records.set(repo.id, record);
     }
   }
@@ -552,7 +809,7 @@ async function main() {
   let output = Promise.resolve();
   const run = async (repo) => {
     console.error(`${repo.id} started`);
-    const record = await runRepository(repo, release, scratch, limitSeconds, values.installed, toolchain);
+    const record = await runRepository(repo, release, scratch, limitSeconds, values.installed, toolchain, rootOf(repo));
     await mkdir(join(recordsDirectory, ...repo.id.split("/")), { recursive: true });
     await writeAtomic(recordPath(repo), `${JSON.stringify(record)}\n`);
     records.set(repo.id, record);
