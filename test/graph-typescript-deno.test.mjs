@@ -408,6 +408,44 @@ test("? in a Deno exclusion matches one code point", async () => {
     );
 });
 
+// Deno 2.9.8 rejects an exclude list with `**` inside a segment
+// (evidence/c-69/deno-exclude-audit.sh); whole-segment globs are accepted.
+test("an exclude list that Deno rejects excludes nothing", async () => {
+  const files = {
+    "pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "pkg/helper.ts": helper,
+    "pkg/chapter/main.ts": user("@trial/helper"),
+    "pkg/deep/main.ts": user("@trial/helper"),
+  };
+  const owned = "pkg/helper.ts#helper";
+  const unverified = "unresolved:deno-import-unverified";
+  for (const [exclude, chapter, deep] of [
+    [["pkg/ch**ter"], unverified, unverified],
+    [["pkg/ch**ter", "pkg/chapter"], unverified, unverified],
+    [["pkg/***"], unverified, unverified],
+    [["pkg/chapter", "!pkg/ch**ter"], unverified, unverified],
+    // Positive controls: whole-segment and ordinary globs.
+    [["pkg/ch*ter"], owned, unverified],
+    [["pkg/**"], owned, owned],
+    [["**/main.ts"], owned, owned],
+    [["pkg/**/main.ts"], owned, owned],
+    [["**/deep"], unverified, owned],
+  ])
+    await workspace(
+      { "deno.json": JSON.stringify({ exclude }), ...files },
+      async (graph) => {
+        clean(graph.report);
+        const label = JSON.stringify(exclude);
+        assert.equal(
+          graph.answer("pkg/chapter/main.ts", "helper"),
+          chapter,
+          label,
+        );
+        assert.equal(graph.answer("pkg/deep/main.ts", "helper"), deep, label);
+      },
+    );
+});
+
 test("an update that moves the Deno or TypeScript boundary matches a cold index", async () => {
   const base = {
     "deno.json": JSON.stringify({ exclude: ["scripts/"] }),

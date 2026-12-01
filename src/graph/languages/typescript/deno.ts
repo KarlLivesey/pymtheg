@@ -74,7 +74,8 @@ function mappings(input: unknown, base: string): Mapping[] | undefined {
  *
  * Supported entries are checkout paths and globs with `*`, `**` and `?`. An
  * entry matches a file or any of its ancestor directories. Like Deno, `?`
- * and `*` match code points, so `?` matches one astral character. Negated entries
+ * and `*` match code points, so `?` matches one astral character. `**`
+ * must be a whole path segment, or Deno rejects the configuration. Negated entries
  * can re-include files, so a list containing one excludes nothing here.
  * Other entries are skipped: a missed exclusion keeps Deno's route.
  */
@@ -84,8 +85,20 @@ function exclusions(
   const list = data.exclude;
   if (!Array.isArray(list) || data.include !== undefined) return undefined;
   const patterns: RegExp[] = [];
-  for (const entry of list) {
-    if (typeof entry !== "string" || entry.startsWith("!")) return undefined;
+  // Deno 2.9.8 rejects the whole configuration ("Invalid exclude config")
+  // when a path segment combines `**` with anything else, such as
+  // `pkg/ch**ter` or `***`. Such a list excludes nothing here, whatever
+  // its other entries say.
+  if (
+    list.some(
+      (entry) =>
+        typeof entry !== "string" ||
+        entry.split("/").some((part) => part.includes("**") && part !== "**"),
+    )
+  )
+    return undefined;
+  for (const entry of list as string[]) {
+    if (entry.startsWith("!")) return undefined;
     const path = entry.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
     if (
       !path ||
