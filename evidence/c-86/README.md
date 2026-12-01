@@ -64,7 +64,7 @@ copied build file; it does not modify product source. It supplies no new
 source-resolution evidence and therefore records only offer actions and
 retained guards, not configuration-selection labels or final target scores.
 
-The persisted old-build command probe uses an ordinary trusted graph
+The historical pre-integration old-build command probe uses an ordinary trusted graph
 checkpoint in the same physical root. At unchanged module version, a warm
 search stays `unchanged` and serves the five old unresolved slice rows. An
 ordinary explicit index refreshes all five targets using cached SCIP. A
@@ -86,3 +86,23 @@ unchanged production offer decider on stored analysis facts;
 `compiler-fixture.mjs` supplies the real positive/negative fixture used by
 the focused test; `replay.mjs` and `audit.mjs` perform the matching-ID
 ripgrep replay; `upgrade.mjs` checks ordinary old-checkpoint command paths.
+
+## Integrated main validation
+
+After merging exact main `959bda946ca147f1115bdb37c103a1b34870ae0b`,
+Rust module version advances from 55 to 56. The four focused Rust files pass
+33 tests with no failures or skips. The current-main ripgrep comparison
+preserves all 35,895 prior definite complete rows in both phases, publishes
+379 slice targets, and withholds two opaque offers. The 7,052 checked
+route-off fields remain intact. All 38,546 rows are cold/warm-identical for
+each build. C-81 removes the historical 16-target churn described above;
+none remains in this integrated comparison. See `integrated-audit.json`.
+
+The production persisted upgrade starts from a fresh version-55 graph made
+by exact current main. Ordinary warm search updates its five unresolved
+slice calls to library targets; a repeated warm search is unchanged.
+Restoring that same old graph and running ordinary explicit index also
+refreshes all five. Each candidate path reuses the same raw SCIP digest
+and route key. See `integrated-upgrade.json`. An earlier attempt to reuse
+a pre-C-80 version-54 checkpoint became stale; it is retained privately as
+a diagnostic and is not counted as upgrade acceptance.
