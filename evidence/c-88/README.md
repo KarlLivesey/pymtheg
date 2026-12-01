@@ -260,3 +260,28 @@ assertions. The `review-*-audit.json`, process, input and reference proof
 receipts identify this corrected pair. Full raw reports and SQLite snapshots
 remain outside Git. The frozen replay base is main `77d94ca7`; any later base
 integration is accounted for separately below, without relabelling this digest.
+
+## C-98 base integration after the frozen pair
+
+Main `0855aa70503c1bc81b28b620d6059f9d83344e92` is integrated cleanly.
+Its product changes are confined to Rust's module version and resolver.
+Both Material UI captures have zero captured Rust source files, zero tracked
+Rust files and zero Cargo/Rust contexts. C-98 therefore has no Rust input in
+these graphs; the per-mode `review-*-language-proof.json` receipts retain the
+read-only inventory checks.
+
+After this merge, all 19 TypeScript source files and all 57 compiled
+TypeScript files match the frozen build byte-for-byte. The lock and compiler
+bytes also match. The integrated pinned core build, repository-wide format
+check and 145 focused/related tests pass, without failures or skips.
+`review-integrated-proof.json` records the tested product merge commit and
+the separate integrated build digest
+`5ff614d51986b8fc3961a17abc7d1ff1e30f1dc69f51de81dd6074925a8baaca`.
+The long production replay remains attributed to frozen build `222b1a28…`
+on main `77d94ca7`, not to this integrated build.
+
+The corrected and initial module-59 warm databases are also compared directly
+on their matched project IDs. Every semantic table is byte-identical in each
+mode, including all parsed/published rows and library targets. Those exact
+comparisons are in `review-*-prior-comparison.json`; they do not replace the
+new corrected cold/warm production runs above.

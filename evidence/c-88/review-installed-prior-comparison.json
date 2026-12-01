@@ -1,0 +1,14 @@
+{
+  "initialBuildSha256": "ab7ea71410b92284e9d3f4ad7e4839ac37d98f4c093077b843a51a99d8806ee2",
+  "correctedBuildSha256": "222b1a28fceaa920a8dee4da84414810a9b6c7ebc74d0d773cc0f98889a65a51",
+  "projectIdsEqual": true,
+  "changes": {
+    "graph_files": 0,
+    "graph_contexts": 0,
+    "graph_symbols": 0,
+    "graph_links": 0,
+    "graph_candidates": 0,
+    "graph_library_targets": 0,
+    "graph_parse_failures": 0
+  }
+}

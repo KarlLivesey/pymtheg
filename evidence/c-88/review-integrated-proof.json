@@ -1,0 +1,19 @@
+{
+  "frozenReplayBase": "77d94ca767e3867220a68560472d983d6566b82c",
+  "frozenBuildSha256": "222b1a28fceaa920a8dee4da84414810a9b6c7ebc74d0d773cc0f98889a65a51",
+  "integratedMain": "0855aa70503c1bc81b28b620d6059f9d83344e92",
+  "integratedProductCommit": "6f00437982328b429367b83edf960deb5aaa28ff",
+  "integratedBuildSha256": "5ff614d51986b8fc3961a17abc7d1ff1e30f1dc69f51de81dd6074925a8baaca",
+  "typescriptSourceFilesCompared": 19,
+  "typescriptCompiledFilesCompared": 57,
+  "typescriptSourceAndCompiledBytesEqual": true,
+  "lockAndCompilerBytesEqual": true,
+  "coreBuild": "passed",
+  "format": "passed",
+  "focusedTests": {
+    "passed": 145,
+    "failed": 0,
+    "skipped": 0
+  },
+  "corpusReplayAttribution": "frozen build only; Rust-only integration has no captured Rust inputs"
+}
