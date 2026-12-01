@@ -14,10 +14,11 @@ const files = fileList
   : ["pkg/chapter/main.ts", "pkg/ch/ter/main.ts", "pkg/x/main.ts", "pkg/deep/x/main.ts", "other.ts"];
 let agree = 0, conservative = 0, wrong = 0;
 for (const line of readFileSync(audit, "utf8").split("\n").slice(1)) {
-  const match = /^(.*?)\s+exit=(\d+) (.*)$/.exec(line);
+  // Each audit line starts with the entry as a JSON string.
+  const match = /^("(?:[^"\\]|\\.)*")\s+exit=(\d+) (.*)$/.exec(line);
   if (!match) continue;
-  const [, padded, , result] = match;
-  const pattern = padded.trimEnd();
+  const [, quoted, , result] = match;
+  const pattern = JSON.parse(quoted);
   const denoExcluded = result.startsWith("rejected")
     ? new Set()
     : new Set(files.filter((file) => !result.split(" ").includes(file)));

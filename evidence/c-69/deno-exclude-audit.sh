@@ -27,6 +27,6 @@ for p in "${patterns[@]}"; do
   code=$?
   if echo "$out" | grep -q 'Invalid exclude'; then result="rejected (Invalid exclude config)"
   else result="discovered: $(echo "$out" | sed -nE 's/^Check //p' | sort | tr '\n' ' ')"; fi
-  printf '%-20s exit=%s %s\n' "$p" "$code" "$result"
+  printf '%-24s exit=%s %s\n' "$json" "$code" "$result"
 done
 cd / && rm -rf "$d"
