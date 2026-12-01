@@ -1589,9 +1589,15 @@ independent review passed on the exact head. It reproduced all five
 base failures and corrected results, with frozen lockfiles and disabled
 scripts and hooks. The independent Effect attempt was stopped during cold
 analysis after the overlapping install had completed. The retained
-completed warm receipt was audited. The second independent review is
-underway. The full pinned suite is running on a local merge with
-`1300302d`.
+completed warm receipt was audited. The second review reproduced the
+Effect replay end to end and confirmed the installer behavior. It found
+that the rationale covered native pnpm 12.0.0 but was worded as applying
+to Corepack 12.25.1 as well. The corrected draft is at `31944874`. With a
+shared store, Corepack 12.25.1 copies with the flag and hard-links by
+default. Both pnpm 12 routes keep separate stores in the sweep. The
+installer's executable lines match the earlier draft, all 12 focused
+tests passed, and independent re-review has started. The full pinned
+suite is running on the corrected local merge with `3e44ea34`.
 
 **C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
 followed an import enabled only when a backend is active, while the call
