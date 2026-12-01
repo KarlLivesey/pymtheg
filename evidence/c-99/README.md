@@ -277,3 +277,129 @@ Effect installed changes ([audit](prototype-audit-installed.json),
   plain file, a link loop and `auto` mode. They stay conservative.
 - **Version ownership is provisional.** It needs settling with C-82 and
   C-88.
+
+## Reconciling the nine lost targets
+
+The prototype's nine losses were traced on the retained exact installed
+replay. The retained `c82-product` graph was the read-only reference.
+[schema-trace.mjs](schema-trace.mjs) rebuilds the owning project's program
+from the stored graph inputs and the installed checkout twice: with the
+linked route on, and with the provider lookup forced to "unverified". For
+each build it reports:
+
+- the checker's declarations for the binding;
+- the loaded files;
+- the shortest import chain to a file, marking which edges the linked
+  route resolved.
+
+[Output for the Cloudflare rows](schema-trace-cloudflare.json)
+
+**The three Cloudflare `Schema` rows.**
+
+- **Project ownership is unchanged.** `CloudflareCluster.ts`,
+  `entityWire.ts` and `workflowWire.ts` belong to
+  `packages/platform/cloudflare/tsconfig.json`, and that config's route
+  resolves `effect/Schema` to `packages/effect/src/Schema.ts` in both
+  builds.
+- **The program changed.** With the route on it loads 1,086 files instead
+  of 1,008, including `packages/effect/src/http-api/HttpApiSchema.ts`.
+  The chain to that file is:
+  1. `AlchemyCloudflareCluster.ts` imports the installed
+     `@alchemy.run/cloudflare` declarations;
+  2. inside that npm package, `lib/AI/LanguageModel.d.ts` imports
+     `effect/ai`, the one linked edge;
+  3. `packages/effect/src/ai/index.ts` loads `AgUiServer.ts`, which loads
+     `HttpApiSchema.ts`.
+- **The second candidate is an actual declaration.** `HttpApiSchema.ts`
+  contains `declare module "../Schema.ts" { … }`, a module augmentation the
+  checker merges into the `Schema` module. With the route on, the aliased
+  symbol's declarations are the `Schema.ts` source file and that
+  `ModuleDeclaration`.
+- **The base graph already treats this augmentation as ambiguous.** It
+  lists the same candidate for 611 `Schema` imports, all ambiguous, in
+  every program that loads `HttpApiSchema.ts`. That includes nine other
+  Cloudflare files.
+
+The candidate is therefore an actual declaration, and the ambiguity
+follows existing semantics. Its appearance here is a cross-route effect:
+the linked route answered an import inside an npm package's own `.d.ts`,
+and Deno never applies `deno.json` there.
+
+**The six environment globals.**
+
+- **`packages/platform/deno`:** `EventListener` (2 sites),
+  `AddEventListenerOptions` and `ErrorEvent` are declared in TypeScript's
+  DOM library and in `@types/node`'s `web-globals`. That program loads 510
+  files instead of 90, because its bare `effect` imports now resolve
+  through the package's own `node_modules/effect` link, and Effect's
+  sources bring in `@types/node`.
+- **`packages/vitest/src/utils.ts`:** `Error` (2 sites) gains the
+  `declare global` augmentation in `packages/effect/src/ErrorReporter.ts`.
+
+These are real declarations reached through linked edges from checkout
+sources, which is the intended route. They follow the existing
+merged-global semantics, the same kind as C-69's environment-global
+losses.
+
+**The 10,241 outside-cohort gains.** The audit now attributes changes
+across the whole checkout, not only `packages/effect`, and groups the
+gains by importer package, attributed specifier and declared target.
+
+- 9,031 are bare `effect` imports from these importers, each declared in
+  `packages/effect/src`:
+  - `packages/platform/deno` (3,381);
+  - `packages/chat/*` (4,822);
+  - `packages/vitest` (481);
+  - `packages/atom/*` (174).
+- 31 are `@effect/platform-node-shared` imports from
+  `packages/platform/deno`, declared in `packages/platform/node-shared`.
+- The rest are downstream calls whose receiver type became known, mostly
+  `any-receiver` or `no-symbol`, into the same declarations or into
+  ES/DOM libraries.
+
+Every importer's provider was proved read-only on the installed checkout,
+through its own link inside the checkout. Examples:
+`packages/platform/deno/node_modules/effect -> ../../../effect` and
+`packages/vitest/node_modules/effect -> ../../effect`.
+[Grouped gains](prototype-audit-all.json)
+
+## Isolated route
+
+The smallest justified isolation keeps the linked route to checkout
+modules. An importing file under any `node_modules` segment is not
+eligible. A new unit test checks this.
+
+Isolated build, exact pin replay against retained `c82-product`, default
+heap:
+
+| Graph | Level 2 | Changes |
+| --- | --- | --- |
+| Effect installed (cold 846 s, 4.21 GiB, warm `ok`, 2,395 unchanged) | 654,446 → 681,443 | cohort: 16,762 gained, all in `packages/vitest/src`; outside: 10,241 gained, 6 lost |
+| Effect source-only | 645,188 → 645,188 | none |
+| Fresh source-only | 10,824 → 10,824 | none |
+
+[Audit](isolated-audit-installed.json) ·
+[Breakdown](isolated-breakdown.txt)
+
+- **Losses:** the three Cloudflare `Schema` rows keep their definite
+  targets. The six remaining losses are exactly the environment globals
+  above.
+- **Cohort size:** attributed over the whole checkout, the cohort is 38,683
+  links, because it includes `@effect/vitest` imports in `ai-docs` and
+  elsewhere. Under `packages/effect` alone it is 37,218.
+- **Open question:** a bare import inside an npm package's own declaration
+  file is still unresolved there, as on the base graph. Whether Deno's
+  route should govern those files at all predates C-99. It is a separate
+  question.
+
+| Check on the isolated build | Result |
+| --- | --- |
+| core build and format check | passed |
+| linked-provider and Deno tests (with C-82's `patch` fix included) | 24 of 24 passed |
+| `npm test` (all unit tests) | 3,989 of 3,989 passed |
+
+This branch now includes C-82's `patch` precedence fix (`58af29c3`, picked
+onto the local base). The TypeScript module version is still a local,
+provisional 59. Nothing is pushed. The raw replays of the prototype and
+the isolated build stay on the pinned server beside the retained
+`c82-product` reference.

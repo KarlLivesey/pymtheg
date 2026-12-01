@@ -1,0 +1,210 @@
+{
+ "project": "packages/platform/cloudflare/tsconfig.json",
+ "owners": {
+  "packages/platform/cloudflare/src/CloudflareCluster.ts": "packages/platform/cloudflare/tsconfig.json",
+  "packages/platform/cloudflare/src/internal/entityWire.ts": "packages/platform/cloudflare/tsconfig.json",
+  "packages/platform/cloudflare/src/internal/workflowWire.ts": "packages/platform/cloudflare/tsconfig.json"
+ },
+ "loadedFiles": {
+  "on": 1086,
+  "off": 1008
+ },
+ "onlyWithRoute": [
+  "packages/effect/src/process/CommandLine.ts",
+  "packages/effect/src/process/ChildProcess.ts",
+  "packages/effect/src/process/ChildProcessSpawner.ts",
+  "packages/effect/src/ai/AiError.ts",
+  "packages/effect/src/ai/IdGenerator.ts",
+  "packages/effect/src/ai/Toolkit.ts",
+  "packages/effect/src/ai/Response.ts",
+  "packages/effect/src/ai/Prompt.ts",
+  "packages/effect/src/ai/Tool.ts",
+  "packages/effect/src/ai/internal/structured-output.ts",
+  "packages/effect/src/ai/internal/codec-transformer.ts",
+  "packages/effect/src/ai/ResponseIdTracker.ts",
+  "packages/effect/src/ai/Telemetry.ts",
+  "packages/effect/src/ai/LanguageModel.ts",
+  "packages/effect/src/ai/AgUiSchema.ts",
+  "packages/effect/src/ai/AgUi.ts",
+  "packages/effect/src/ChannelSchema.ts",
+  "packages/effect/src/encoding/Sse.ts",
+  "packages/effect/src/http/ProblemDetails.ts",
+  "packages/effect/src/http/HttpStatus.ts",
+  "packages/effect/src/http-api/HttpApiSchema.ts",
+  "packages/effect/src/http-api/HttpApiError.ts",
+  "packages/effect/src/http-api/HttpApiSecurity.ts",
+  "packages/effect/src/http-api/HttpApiMiddleware.ts",
+  "packages/effect/src/http-api/HttpApiGroup.ts",
+  "packages/effect/src/http-api/internal/toCodecHttpProperties.ts",
+  "packages/effect/src/http-api/HttpApiEndpoint.ts",
+  "packages/effect/src/http-api/internal/redactedKeys.ts",
+  "packages/effect/src/http-api/HttpApi.ts",
+  "packages/effect/src/encoding/Ndjson.ts",
+  "packages/effect/src/http-api/internal/path.ts",
+  "packages/effect/src/http-api/OpenApi.ts",
+  "packages/effect/src/http-api/HttpApiBuilder.ts",
+  "packages/effect/src/ai/Chat.ts",
+  "packages/effect/src/ai/AgUiServer.ts",
+  "packages/effect/src/ai/OpenAiStructuredOutput.ts",
+  "packages/effect/src/ai/AnthropicStructuredOutput.ts",
+  "packages/effect/src/ai/DecisionModel.ts",
+  "packages/effect/src/ai/Decision.ts",
+  "packages/effect/src/ai/EmbeddingModel.ts"
+ ],
+ "onlyWithoutRoute": [],
+ "httpApiSchemaLoaded": {
+  "on": true,
+  "off": false
+ },
+ "chainWithRoute": [
+  {
+   "from": "packages/platform/cloudflare/src/AlchemyCloudflareCluster.ts",
+   "specifier": "@alchemy.run/cloudflare",
+   "to": "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/index.d.ts",
+   "linked": false
+  },
+  {
+   "from": "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/index.d.ts",
+   "specifier": "./AI/index.ts",
+   "to": "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/AI/index.d.ts",
+   "linked": false
+  },
+  {
+   "from": "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/AI/index.d.ts",
+   "specifier": "./LanguageModel.ts",
+   "to": "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/AI/LanguageModel.d.ts",
+   "linked": false
+  },
+  {
+   "from": "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/AI/LanguageModel.d.ts",
+   "specifier": "effect/ai",
+   "to": "packages/effect/src/ai/index.ts",
+   "linked": true
+  },
+  {
+   "from": "packages/effect/src/ai/index.ts",
+   "specifier": "./AgUiServer.ts",
+   "to": "packages/effect/src/ai/AgUiServer.ts",
+   "linked": false
+  },
+  {
+   "from": "packages/effect/src/ai/AgUiServer.ts",
+   "specifier": "../http-api/HttpApiSchema.ts",
+   "to": "packages/effect/src/http-api/HttpApiSchema.ts",
+   "linked": false
+  }
+ ],
+ "chainWithoutRoute": null,
+ "declarations": {
+  "packages/platform/cloudflare/src/CloudflareCluster.ts": {
+   "on": {
+    "resolvedModule": "packages/effect/src/Schema.ts",
+    "aliasedSymbol": "\"/packages/effect/src/Schema\"",
+    "declarations": [
+     {
+      "file": "packages/effect/src/Schema.ts",
+      "kind": "SourceFile",
+      "text": "import * as Arr from \"./Array.ts\" import"
+     },
+     {
+      "file": "packages/effect/src/http-api/HttpApiSchema.ts",
+      "kind": "ModuleDeclaration",
+      "text": "declare module \"../Schema.ts\" { namesp"
+     }
+    ]
+   },
+   "off": {
+    "resolvedModule": "packages/effect/src/Schema.ts",
+    "aliasedSymbol": "\"/packages/effect/src/Schema\"",
+    "declarations": [
+     {
+      "file": "packages/effect/src/Schema.ts",
+      "kind": "SourceFile",
+      "text": "import * as Arr from \"./Array.ts\" import"
+     }
+    ]
+   }
+  },
+  "packages/platform/cloudflare/src/internal/entityWire.ts": {
+   "on": {
+    "resolvedModule": "packages/effect/src/Schema.ts",
+    "aliasedSymbol": "\"/packages/effect/src/Schema\"",
+    "declarations": [
+     {
+      "file": "packages/effect/src/Schema.ts",
+      "kind": "SourceFile",
+      "text": "import * as Arr from \"./Array.ts\" import"
+     },
+     {
+      "file": "packages/effect/src/http-api/HttpApiSchema.ts",
+      "kind": "ModuleDeclaration",
+      "text": "declare module \"../Schema.ts\" { namesp"
+     }
+    ]
+   },
+   "off": {
+    "resolvedModule": "packages/effect/src/Schema.ts",
+    "aliasedSymbol": "\"/packages/effect/src/Schema\"",
+    "declarations": [
+     {
+      "file": "packages/effect/src/Schema.ts",
+      "kind": "SourceFile",
+      "text": "import * as Arr from \"./Array.ts\" import"
+     }
+    ]
+   }
+  },
+  "packages/platform/cloudflare/src/internal/workflowWire.ts": {
+   "on": {
+    "resolvedModule": "packages/effect/src/Schema.ts",
+    "aliasedSymbol": "\"/packages/effect/src/Schema\"",
+    "declarations": [
+     {
+      "file": "packages/effect/src/Schema.ts",
+      "kind": "SourceFile",
+      "text": "import * as Arr from \"./Array.ts\" import"
+     },
+     {
+      "file": "packages/effect/src/http-api/HttpApiSchema.ts",
+      "kind": "ModuleDeclaration",
+      "text": "declare module \"../Schema.ts\" { namesp"
+     }
+    ]
+   },
+   "off": {
+    "resolvedModule": "packages/effect/src/Schema.ts",
+    "aliasedSymbol": "\"/packages/effect/src/Schema\"",
+    "declarations": [
+     {
+      "file": "packages/effect/src/Schema.ts",
+      "kind": "SourceFile",
+      "text": "import * as Arr from \"./Array.ts\" import"
+     }
+    ]
+   }
+  }
+ },
+ "linkedLookups": 5779,
+ "linkedLookupsPresent": [
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib effect -> packages/effect",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib alchemy -> node_modules/.pnpm/alchemy@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__@effect+platfo_387aef58b938d39b8bdae8e72624d2f1/node_modules/alchemy",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Auth alchemy -> node_modules/.pnpm/alchemy@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__@effect+platfo_387aef58b938d39b8bdae8e72624d2f1/node_modules/alchemy",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Auth effect -> packages/effect",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib @distilled.cloud/cloudflare -> node_modules/.pnpm/@distilled.cloud+cloudflare@1.0.0-rc.20_effect@packages+effect/node_modules/@distilled.cloud/cloudflare",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib @cloudflare/workers-types -> node_modules/.pnpm/@cloudflare+workers-types@5.20261121.1/node_modules/@cloudflare/workers-types",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib @alchemy.run/acme -> node_modules/.pnpm/@alchemy.run+acme@2.0.0-beta.87_alchemy@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect_3fb587cba2ed03faea6767c76c926b98/node_modules/@alchemy.run/acme",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib @alchemy.run/docker -> node_modules/.pnpm/@alchemy.run+docker@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__al_3fa801b59cb369161f96e41adbcd77ee/node_modules/@alchemy.run/docker",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Containers @cloudflare/workers-types -> node_modules/.pnpm/@cloudflare+workers-types@5.20261121.1/node_modules/@cloudflare/workers-types",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Containers alchemy -> node_modules/.pnpm/alchemy@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__@effect+platfo_387aef58b938d39b8bdae8e72624d2f1/node_modules/alchemy",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Containers effect -> packages/effect",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Workers @distilled.cloud/cloudflare -> node_modules/.pnpm/@distilled.cloud+cloudflare@1.0.0-rc.20_effect@packages+effect/node_modules/@distilled.cloud/cloudflare",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Workers alchemy -> node_modules/.pnpm/alchemy@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__@effect+platfo_387aef58b938d39b8bdae8e72624d2f1/node_modules/alchemy",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Workers effect -> packages/effect",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Containers @alchemy.run/docker -> node_modules/.pnpm/@alchemy.run+docker@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__al_3fa801b59cb369161f96e41adbcd77ee/node_modules/@alchemy.run/docker",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Containers @distilled.cloud/cloudflare -> node_modules/.pnpm/@distilled.cloud+cloudflare@1.0.0-rc.20_effect@packages+effect/node_modules/@distilled.cloud/cloudflare",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Hyperdrive @distilled.cloud/cloudflare -> node_modules/.pnpm/@distilled.cloud+cloudflare@1.0.0-rc.20_effect@packages+effect/node_modules/@distilled.cloud/cloudflare",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Hyperdrive alchemy -> node_modules/.pnpm/alchemy@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect__@effect+platfo_387aef58b938d39b8bdae8e72624d2f1/node_modules/alchemy",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/Hyperdrive effect -> packages/effect",
+  "node_modules/.pnpm/@alchemy.run+cloudflare@2.0.0-beta.87_@effect+platform-bun@4.1.5_effect@packages+effect_4d3afccb25275053b94be8742a3c0140/node_modules/@alchemy.run/cloudflare/lib/WorkersForPlatforms @distilled.cloud/cloudflare -> node_modules/.pnpm/@distilled.cloud+cloudflare@1.0.0-rc.20_effect@packages+effect/node_modules/@distilled.cloud/cloudflare"
+ ]
+}
