@@ -174,3 +174,20 @@ and isolated the first file again. It started the same return query at
 approximately 2,192 MiB and exited 3 with the worker heap-limit error.
 The project compiler dependency and original installed checkout were
 unchanged. These runs did not produce scored graphs.
+
+## Demand during extraction
+
+A separate scratch copy of the same installed Babel pin bypassed the
+eager warm-up for the largest inferred group. It retained the captured
+inputs, syntax validation and the non-returning-flow check. TypeScript
+5.9.3 built with 17,336 roots and then rebuilt with 13,250 after syntax
+validation. The second program loaded 14,146 files. It entered extraction
+with about 2,135 MiB of heap.
+
+The first extraction entered was
+`.yarn/plugins/@yarnpkg/plugin-babel-release-tool.cjs`. The worker
+exhausted the default heap and returned exit 3 before that extraction
+completed. All project scripts stayed disabled and the CLI ran without
+network access. The extraction marker identifies the current source
+file; the checker may be reading declarations from other files in the
+same program. The run has no coverage score.
