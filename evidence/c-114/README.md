@@ -62,3 +62,29 @@ run with the original glob traversal. Both runs reached their limits
 before publishing any graph outcome.
 [All-recovered replay](all-tuple-parses-replay.json)
 [All-recovered single-edge control](all-tuple-parses-conditional-glob.json)
+
+## The next macro lookup
+
+The all-recovered single-edge replay enters `writeln!` after 15,991,453
+lookup entries. The first 320 entries inside the lookup show that it
+tries `bevy_app::prelude::*` and resolves the path's crate name through
+the same module's globs. That path visits `bevy_app::prelude`,
+`bevy_color::prelude`, `bevy_ecs::prelude` and the other imports in
+this module while looking for the dependency binding. The repeated type
+queries carry empty cfg conditions. The earlier contradictory-glob
+proof therefore addresses a different trigger.
+
+The recovered capture contains 35 `writeln!` calls in 10 files and no
+captured declaration, named import or explicit macro-use request for
+`writeln`. The resolver's captured-provider inventory also reports the
+name absent. The ordinary macro lookup still checks visibility through
+globs before it can use the library route.
+
+In pinned rustc 1.98.1 controls, a named local module wins over a
+dependency with the same name in a bare `use` path. An active
+glob-imported module competing with the dependency makes the `use`
+ambiguous with E0659. An absolute dependency path and a bare path
+with the competing glob disabled both find the dependency's export.
+These controls cover the reduced paths. The trace stops before the
+Bevy lookup returns.
+[Trace and compiler controls](writeln-probe.json)
