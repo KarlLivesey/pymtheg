@@ -937,3 +937,10 @@ matched all recorded reference prefixes and 176 full fixture
 comparisons. The two-pass probe reached post-export resolution, which
 used 5,663,536 entries before the operation budget expired. Arrow
 completion remains open. [Diagnostic evidence](../evidence/c-90/)
+
+**C-91 traced the post-export work to an impl trait.** At both operation
+cutoffs the resolver remained on the `Default` trait lookup in Arrow's
+`parquet/src/compression.rs`. That query alone used 5,429,918 resolver
+entries at the higher cutoff. A captured test alias rules out the global
+spelling-absence check for this name. The diagnosis preserves the
+existing lookup and makes no coverage claim. [Profile](../evidence/c-91/)

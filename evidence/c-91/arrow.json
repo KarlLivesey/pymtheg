@@ -1,0 +1,118 @@
+{
+  "base": "7b912a37cacf39bef6ffceb6486c087df689f6e9",
+  "node": "v24.21.0",
+  "heap": "default",
+  "pin": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "input": {
+    "files": 760,
+    "contexts": 33,
+    "parsedLinks": 504980,
+    "sha256": "9971cd436204659b6615e55063a5b63dd653f20f8228c524f52536a14069511c"
+  },
+  "standard": {
+    "queries": 22341,
+    "digest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+    "lookupEntries": 324303
+  },
+  "opacity": {
+    "queries": 23573,
+    "digest": "669abee7d4e3d16e9f728c7c44c9ad660c137c5ea0e891bfef6d285394fac6c7",
+    "lookupEntries": 12088
+  },
+  "completedBeforeOwnerMap": {
+    "roots": 24,
+    "complete": 24,
+    "entries": 45,
+    "globBases": 11
+  },
+  "profiles": [
+    {
+      "findLimit": 1000000,
+      "outcome": "find-limit",
+      "ownerMap": {
+        "roots": 7121,
+        "complete": 7120,
+        "entries": 663491,
+        "globBases": 556929
+      },
+      "mostExpensive": [
+        {
+          "stage": "impl-owner-map",
+          "ordinal": 7121,
+          "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+          "cut": true,
+          "entries": 429918,
+          "globBases": 429912,
+          "namespace": "type",
+          "name": "Default"
+        },
+        {
+          "stage": "impl-owner-map",
+          "ordinal": 2445,
+          "key": "9668948c43523472d5dc25e60e085b9e50e04372fc22c5822a75ca69eca69808",
+          "cut": false,
+          "entries": 57932,
+          "globBases": 31993,
+          "namespace": "type",
+          "name": "i256"
+        }
+      ]
+    },
+    {
+      "findLimit": 6000000,
+      "outcome": "find-limit",
+      "ownerMap": {
+        "roots": 7121,
+        "complete": 7120,
+        "entries": 5663491,
+        "globBases": 5556929
+      },
+      "mostExpensive": [
+        {
+          "stage": "impl-owner-map",
+          "ordinal": 7121,
+          "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+          "cut": true,
+          "entries": 5429918,
+          "globBases": 5429912,
+          "namespace": "type",
+          "name": "Default"
+        },
+        {
+          "stage": "impl-owner-map",
+          "ordinal": 2445,
+          "key": "9668948c43523472d5dc25e60e085b9e50e04372fc22c5822a75ca69eca69808",
+          "cut": false,
+          "entries": 57932,
+          "globBases": 31993,
+          "namespace": "type",
+          "name": "i256"
+        }
+      ]
+    }
+  ],
+  "inputSpelling": {
+    "namedSymbols": [
+      {
+        "kind": "variant",
+        "name": "Default",
+        "file": "arrow-cast/src/display.rs"
+      }
+    ],
+    "explicitImports": [
+      {
+        "alias": "Default",
+        "path": "std::default::Default",
+        "file": "parquet/tests/arrow_reader/statistics.rs"
+      }
+    ],
+    "implsSpellingTrait": 122
+  },
+  "siteReplay": {
+    "findLimit": 1000000,
+    "outcome": "find-limit",
+    "root": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+    "file": "parquet/src/compression.rs",
+    "caller": "impl-trait"
+  }
+}
