@@ -2565,6 +2565,12 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+**C-86, standard-library slices.** A complete, verified `core` or `alloc`
+SCIP descriptor for an inherent `[T]` method under `slice` supplies the
+declaring path `slice::[T]::method`. The compiler marker establishes the
+standard-library unit. Incomplete descriptions and other structural owners
+provide no slice proof. [Change note](changes/C-86.md)
+
 ### D19: coverage is judged with dependencies installed
 
 **Decided (Karl, 21 November 2026):** "we will assume in 99% of cases

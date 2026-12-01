@@ -1444,6 +1444,9 @@ and keep the open-link facts in the saved route-off data. Fields, crate
 roots and impls with unproved self types take no library answer. The
 impl limit includes blanket impls and bare trait-impl owners, whose SCIP
 descriptors cannot distinguish a concrete type from a type parameter.
+A complete standard-library SCIP descriptor can name an inherent `[T]`
+method as `slice::[T]::method` in its declaring `core` or `alloc` unit.
+[C-86](changes/C-86.md)
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
 withheld by gate, library answers), `partial` with the causes (offline

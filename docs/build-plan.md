@@ -920,3 +920,20 @@ cold limit at the default heap, and a separate operation-count probe
 remained inside the same `assert_eq` query from three million to
 twelve million resolver entries. The candidate stays on its local
 branch. [Reports and retained attempts](../evidence/c-89/)
+
+**C-86 merged ([PR 97](https://github.com/KarlLivesey/pymtheg/pull/97), `7b912a37`).**
+Both reviewers cleared `e426d6e5`. The exact merge tree passed the core
+build, formatting, 3,960 package tests and 57 sweep tests. The pinned
+ripgrep replay added 379 slice method targets and preserved all 35,895
+prior definite rows. All 38,546 cold and warm rows matched. Two opaque
+offers stayed withheld. The persisted Rust module 55-to-56 upgrade
+refreshed five fixture targets with the same cached SCIP bytes and route
+key. [Slice evidence](../evidence/c-86/)
+
+**C-90 isolated the next Arrow bottleneck.** The captured lookup tables
+contained no provider for the pending `assert_eq` spelling. A scratch
+pre-check returned false without a resolver lookup at that site and
+matched all recorded reference prefixes and 176 full fixture
+comparisons. The two-pass probe reached post-export resolution, which
+used 5,663,536 entries before the operation budget expired. Arrow
+completion remains open. [Diagnostic evidence](../evidence/c-90/)
