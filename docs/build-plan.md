@@ -1143,3 +1143,22 @@ output. The captured export generator has a real key collision and the
 declaration build strips internal items. The diagnostic narrowed an
 assumed-entry convention and measured zero product gains.
 [Drizzle evidence](../evidence/c-102/README.md)
+
+**C-82 merged ([PR 100](https://github.com/KarlLivesey/pymtheg/pull/100),
+`77d94ca7`).** Both reviewers cleared `58af29c3`. The deprecated
+`patch` alias now withholds a competing npm self-export, including
+when the field is malformed. All 13 Deno 2.9.8 controls and 562 focused
+tests passed on the reviewed source. The merge tree matches that head.
+On the earlier production replay build `ea70f785`, the exact Effect pin
+had 645,188 source-only and 654,446 installed Level 2 links before
+D20. The later head's selector comparison reproduced all decisions in
+both retained Effect modes and Fresh. TypeScript module 58 is landed.
+[Matched TypeScript checkpoint](../evidence/coverage-120/typescript-c82-matched-38.json)
+
+**C-101 selected Arrow compiler proof.** A versioned evidence driver
+on pinned Rust proved 658 of 670 offered unqualified calls in the
+selected `parquet` library test target. It checked native test identity,
+test registration, retaining expansion, written token and concrete
+checkout declarations. The other 697 rows in the cohort are outside
+that target. The evidence did not publish graph answers.
+[Compiler receipts and controls](../evidence/c-101/README.md)
