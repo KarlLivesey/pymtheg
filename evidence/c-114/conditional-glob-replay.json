@@ -1,0 +1,124 @@
+{
+  "scope": "One written Bevy glob, all analysis phases",
+  "input": "09879bd8f10c03bd68fc92c3811d087aefba875671699b1100c0714fa59f98fd",
+  "decisions": [
+    {
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ],
+      "importConditions": [
+        "feature=\"auto_register\"",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")"
+      ],
+      "joint": false,
+      "beforeEntries": 2046843
+    },
+    {
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ],
+      "importConditions": [
+        "feature=\"auto_register\"",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")"
+      ],
+      "joint": false,
+      "beforeEntries": 6938188
+    },
+    {
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ],
+      "importConditions": [
+        "feature=\"auto_register\"",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")"
+      ],
+      "joint": false,
+      "beforeEntries": 13228608
+    }
+  ],
+  "replay": {
+    "status": "find-limit",
+    "entries": 16000000,
+    "first": {
+      "file": "crates/bevy_sprite/src/picking_backend.rs",
+      "scope": "",
+      "raw": "bevy_image::TextureAccessError",
+      "ns": "importType",
+      "ancestors": 0,
+      "guard": [
+        false,
+        null,
+        "crates/bevy_sprite/src/lib.rs",
+        "crates/bevy_sprite/src/picking_backend.rs",
+        "picking_backend",
+        "",
+        "bevy_image::TextureAccessError",
+        "importType",
+        false,
+        true,
+        "crates/bevy_sprite/src/lib.rs",
+        "picking_backend",
+        null,
+        [
+          "feature=\"bevy_picking\""
+        ],
+        null
+      ]
+    },
+    "query": {
+      "file": "crates/bevy_image/src/lib.rs",
+      "scope": "prelude",
+      "raw": "bevy_ecs::prelude",
+      "ns": "type",
+      "ancestors": 7
+    },
+    "stages": [
+      {
+        "name": "setup",
+        "entries": 0,
+        "completed": 0
+      },
+      {
+        "name": "standard-provenance",
+        "entries": 5870905,
+        "completed": 11102
+      },
+      {
+        "name": "opacity-accumulation",
+        "entries": 311409,
+        "completed": 7855
+      },
+      {
+        "name": "helper-stabilization",
+        "entries": 13553,
+        "completed": 184
+      },
+      {
+        "name": "captured-exports",
+        "entries": 37,
+        "completed": 12
+      },
+      {
+        "name": "post-export-decisions",
+        "entries": 9804096,
+        "completed": 492317
+      }
+    ]
+  },
+  "allRecoveredRequest": {
+    "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "sourceCapture": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+    "grammar": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb",
+    "request": "dd6fad5e8b190183811ff20c9b53722e4a00e088621bfde0040b1a5d3407e3d0",
+    "files": 2039,
+    "contexts": 104,
+    "replacedFailedParses": 24,
+    "unchangedFiles": 2015,
+    "newParsedSymbols": 687,
+    "newParsedLinks": 10357,
+    "parsedLinks": 594571
+  }
+}

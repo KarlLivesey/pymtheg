@@ -1304,7 +1304,9 @@ normalized stores match their previous completed stores on all
 another. The corrected tree passed all 3,994 tests. Draft
 [PR 104](https://github.com/KarlLivesey/pymtheg/pull/104) now points at
 `f2cad696`, which adds the replay and test receipts. Both fresh independent
-reviews are underway at that head.
+reviews were assigned at that head. The first passed 381 focused tests and
+independently reproduced the guard regression and the complete corrected
+pnpm comparison. The second review remains pending.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1421,8 +1423,8 @@ matched the capture. The native control reported stale after a header
 edit and reused the original SCIP key after restoration. The corrected
 product tree passed all 3,995 tests. Draft
 [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) now points at
-`8a6141ae`, which adds the replay and test receipts. It awaits two
-fresh independent reviews.
+`8a6141ae`, which adds the replay and test receipts. The first fresh
+independent review is underway.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
@@ -1498,6 +1500,19 @@ copy settings. Separate stores isolated the native control. The exact
 Effect graph replay with an overlapping copy-mode install finished cold
 and warm. It reused all 2,395 files with no stale declaration context.
 [Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
+
+**C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
+followed an import enabled only when a backend is active, while the call
+requires both backends to be inactive. The combined cfg conditions make
+every subsequent declaration lookup in that branch empty, causing the
+resolver to recurse through root globs. A site-specific scratch control
+skipped that one edge when the existing cfg solver found a contradiction.
+It reached 492,317 post-export lookups before the fixed 16-million limit;
+the next outer lookup is a `bevy_image::TextureAccessError` import. A
+second control restricted the change to outer post-export decisions and
+reached the same point. A separate request now refreshes all 24 parses
+recovered by C-112 while preserving every other captured record.
+[Trace and diagnostic limits](../evidence/c-114/README.md)
 
 The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
 the C-111 review head and binds TypeScript module 61. The only merge
