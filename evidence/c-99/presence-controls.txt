@@ -1,0 +1,29 @@
+deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)
+root-only                    | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+closer-link                  | deno=closer                                      | prototype=present libs/closer                    | current closer=libs/closer root=libs/root | trace=10
+closer-directory             | deno=error: [ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING]: Stripping types is currently unsupported for files under | prototype=present packages/app/node_modules/@trial/kit | current closer=packages/app/node_modules/@trial/kit root=libs/root | trace=11
+closer-escaped               | deno=external                                    | prototype=unverified escapes-checkout            | current closer=null root=libs/root | trace=5
+closer-dangling              | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=17
+closer-file                  | deno=root                                        | prototype=unverified not-a-directory             | current closer=packages/app/node_modules/@trial/kit root=libs/root | trace=11
+closer-no-manifest           | deno=error: [ERR_MODULE_NOT_FOUND] Cannot find module '<file>' imported from '<file>' | prototype=unverified no-manifest                 | current closer=packages/app/node_modules/@trial/kit root=libs/root | trace=11
+scope-link                   | deno=closer                                      | prototype=present libs/closer                    | current closer=libs/closer root=libs/root | trace=12
+node-modules-escaped         | deno=external                                    | prototype=unverified escapes-checkout            | current closer=null root=libs/root | trace=3
+closer-loop                  | deno=root                                        | prototype=unverified link-loop                   | current closer=null root=libs/root | trace=45
+parent-after-symlink         | deno=physical                                    | prototype=present libs/deep/root                 | current closer=null root=libs/root | trace=19
+parent-after-directory       | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=16
+parent-after-missing         | deno=error: Import "@trial/kit/helper" not a dependency | prototype=unverified no-provider-in-checkout     | current closer=null root=libs/root | trace=12
+mode-unset                   | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+mode-unset-no-link           | deno=error: Import "@trial/kit/helper" not a dependency | prototype=unverified no-provider-in-checkout     | current closer=null root=null | trace=10
+mode-auto                    | deno=error: Import "@trial/kit/helper" not a dependency | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+npm-member-vs-link           | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+deno-member-vs-link          | deno=deno-member                                 | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+deno-member-vs-closer        | deno=deno-member                                 | prototype=present libs/closer                    | current closer=libs/closer root=libs/root | trace=10
+import-map-vs-link           | deno=lexical                                     | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+member-import-map            | deno=lexical                                     | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+mode-unset-no-package-json   | deno=error: Import "@trial/kit/helper" not a dependency | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+mode-manual-no-package-json  | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+mode-none                    | deno=error: Import "@trial/kit/helper" not a dependency | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+mode-legacy-true             | deno=Warning `"nodeModulesDir": true` is deprecated in Deno 2.0. Use `"nodeModulesDir": "auto"` instead. | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+deno-member-other-name       | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+deno-config-outside-workspace | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15
+no-workspace-key             | deno=root                                        | prototype=present libs/root                      | current closer=null root=libs/root | trace=15

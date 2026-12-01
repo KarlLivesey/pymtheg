@@ -1,0 +1,7 @@
+{"mutation":"closer link inside the checkout","deno":"closer","currentStampsNotice":true,"prototype":"libs/closer","prototypeTraceNotices":true,"answerMoved":true}
+{"mutation":"closer link outside the checkout","deno":"external","currentStampsNotice":false,"prototype":"unverified:escapes-checkout","prototypeTraceNotices":true,"answerMoved":true}
+{"mutation":"closer dangling link","deno":"root","currentStampsNotice":false,"prototype":"libs/root","prototypeTraceNotices":true,"answerMoved":false}
+{"mutation":"closer plain file","deno":"root","currentStampsNotice":true,"prototype":"unverified:not-a-directory","prototypeTraceNotices":true,"answerMoved":true}
+{"mutation":"root link retargeted outside","deno":"external","currentStampsNotice":true,"prototype":"unverified:escapes-checkout","prototypeTraceNotices":true,"answerMoved":true}
+{"mutation":"root link retargeted inside","deno":"closer","currentStampsNotice":true,"prototype":"libs/closer","prototypeTraceNotices":true,"answerMoved":true}
+{"mutation":"nearer node_modules made an outside link","deno":"external","currentStampsNotice":false,"prototype":"unverified:escapes-checkout","prototypeTraceNotices":true,"answerMoved":true}
