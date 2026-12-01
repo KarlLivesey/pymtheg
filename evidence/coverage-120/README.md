@@ -157,6 +157,14 @@ While both 40-pin sweeps were running, the production exporter had
 These figures describe the matching subset at export time.
 [Checkpoint receipt](typescript-c82-checkpoint.json) · [C-82](https://github.com/KarlLivesey/pymtheg/pull/100)
 
+At 38 matched pins the same build scored 3,449,101 of 4,848,888
+(71.13%) source-only and 4,105,348 (84.67%) paired, including D20.
+The paired result used 35 installed graphs and three source-only
+fallbacks. Babel installed successfully and exhausted the default
+heap during cold TypeScript analysis. Fresh and Nitro could not
+supply installed graphs. The Microsoft TypeScript and pnpm attempts
+were still running in both modes. [Matched 38-pin receipt](typescript-c82-matched-38.json)
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default
