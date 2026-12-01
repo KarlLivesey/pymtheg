@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { installation } from "./install.mjs";
+import { checkoutStore, installation } from "./install.mjs";
 import { lineForOffset, linkShares, modeLanguage, processFailure, rustToolchainRecord, selectSearchSample, summarizeIndex } from "./run.mjs";
 
 test("groups released diagnostics while retaining counts and concrete samples", async () => {
@@ -56,8 +56,10 @@ test("Turborepo's pnpm 12 pin uses a frozen, script-free install with the suppor
     const install = await installation(root, root);
     assert.equal(install.manager, "pnpm");
     assert.equal(install.version, "12.0.0");
+    // C-113: its own content store, never the shared one.
     assert.deepEqual(install.args, ["install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile",
-      "--store-dir", join(root, "install-cache", "pnpm")]);
+      "--store-dir", await checkoutStore(join(root, "install-cache"), root)]);
+    assert.notEqual(install.args.at(-1), join(root, "install-cache", "pnpm"));
     assert.equal(install.env.npm_config_production, "false");
     await writeFile(lock, "resolution: {tarball: git+https://example.invalid/project.git}\n");
     assert.deepEqual(await installation(root, root), { manager: "pnpm", status: "unsupported", reason: "git-dependency" });
