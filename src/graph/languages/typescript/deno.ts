@@ -422,11 +422,12 @@ export function denoImports(
         denoExportNames.add(data.name);
       // A local link can introduce the same Deno package from outside the
       // snapshot. An unreadable config can also declare such a package.
-      const links = data?.links;
-      if (
-        !data ||
-        (links !== undefined && (!Array.isArray(links) || links.length > 0))
-      )
+      // Deno 2.9.8 reads the deprecated "patch" as "links" (and ignores it
+      // when "links" is present); either one that is not an empty array
+      // withholds the route.
+      const linked = (value: unknown) =>
+        value !== undefined && (!Array.isArray(value) || value.length > 0);
+      if (!data || linked(data.links) || linked(data.patch))
         opaqueDenoPackages.add(root);
     }
     const excluded = config && data ? exclusions(data) : undefined;

@@ -1,0 +1,114 @@
+{
+  "productHead": "6a94258f7a0672fc94f1879525cea159cb1105f3",
+  "referenceHead": "227d4f7c",
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+    "node": "v24.21.0"
+  },
+  "reference": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "670ac18ef49467a5a413d0bfdc85f85d12b9fb7959a6d85288c2adc2237f2318",
+    "node": "v24.21.0"
+  },
+  "heap": "default",
+  "results": [
+    {
+      "mode": "source-only",
+      "id": "denoland/fresh",
+      "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "outcome": "finished",
+      "wallSeconds": 18.823,
+      "links": 19448,
+      "level2BeforeD20": 10824,
+      "d20": 264,
+      "sitesMatched": 19448,
+      "changedSites": 0,
+      "failedFiles": 0,
+      "cold": {
+        "status": "ok",
+        "seconds": 10.655,
+        "peakRssKiB": 591788
+      },
+      "warm": {
+        "status": "ok",
+        "seconds": 1.175,
+        "unchanged": 384
+      }
+    },
+    {
+      "mode": "source-only",
+      "id": "effect-ts/effect",
+      "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "outcome": "finished",
+      "wallSeconds": 709.106,
+      "links": 752240,
+      "level2BeforeD20": 645188,
+      "d20": 1275,
+      "sitesMatched": 752240,
+      "changedSites": 0,
+      "failedFiles": 0,
+      "cold": {
+        "status": "ok",
+        "seconds": 693.796,
+        "peakRssKiB": 4220392
+      },
+      "warm": {
+        "status": "ok",
+        "seconds": 1.836,
+        "unchanged": 2395
+      }
+    },
+    {
+      "mode": "installed",
+      "id": "denoland/fresh",
+      "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "outcome": "install-unavailable",
+      "wallSeconds": 1.278,
+      "install": {
+        "status": "unsupported",
+        "reason": "missing-manifest"
+      }
+    },
+    {
+      "mode": "installed",
+      "id": "effect-ts/effect",
+      "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "outcome": "finished",
+      "wallSeconds": 739.291,
+      "install": {
+        "status": "installed"
+      },
+      "links": 752240,
+      "level2BeforeD20": 654446,
+      "d20": 1259,
+      "sitesMatched": 752240,
+      "changedSites": 0,
+      "failedFiles": 0,
+      "cold": {
+        "status": "ok",
+        "seconds": 701.659,
+        "peakRssKiB": 4427684
+      },
+      "warm": {
+        "status": "ok",
+        "seconds": 2.151,
+        "unchanged": 2395
+      }
+    }
+  ],
+  "checks": {
+    "coreBuild": "passed",
+    "format": "passed",
+    "focusedTests": 556,
+    "denoProviderControls": 7,
+    "fullUnitTests": 3983
+  },
+  "oracle": {
+    "effectSelfExportsMatched": 1837,
+    "effectTypescriptRoutes": 435,
+    "effectWithheld": 836
+  }
+}
