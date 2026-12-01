@@ -817,6 +817,7 @@ The complete clean-machine gate passed on main `8acd147e` with all nine scenario
 - **C-86, verified Rust slice method owners.** Owns library identity normalization in `src/graph/languages/rust/toolchain-join.ts`, focused tests, `docs/changes/C-86.md` and `evidence/c-86/`. C-84 found concrete inherent slice owners on open calls in Nushell, ripgrep and jj that the nominal owner parser refuses. Admit only the compiler-proved standard-library slice descriptors, keep trait dispatch and unsupported owners withheld, and measure definite warm gains with exact target-preservation checks. The existing opaque-expansion and candidate gates apply.
 - **C-87, repeated Rust glob lookups before scope stabilization.** Diagnosis owns `evidence/c-87/`. The first analysis-worker profiles on the fixed Arrow, Bevy and Polars pins all contain recursive glob path lookups. Arrow spends much of that interval in standard macro shadow checks, which can run before the incomplete lookup memo is enabled. Measure repeated work and the stage that performs it, starting with Arrow. Prove which inputs an early lookup can reuse using a deterministic positive fixture and controls that change macro scope or cycle context. Keep the resolver unchanged while testing the hypothesis. [Initial profiles](../evidence/c-87/initial.md)
 - **C-88, TypeScript calls to members through a zero comma expression.** Owns the call handling in `src/graph/languages/typescript/extract.ts`, focused tests, `docs/changes/C-88.md` and `evidence/c-88/`. In an existing ordinary call, an exact `(0, receiver.member)` callee passes the value of its right operand. Derive the same member evidence with the existing resolver, preserve the written range, and keep effectful left operands and calls with unresolved member evidence open. A scratch replay recovered 14,861 named JSX runtime targets on installed Material UI. Verify the fixed pin cold and warm with matching IDs and show the unchanged targets and parse failure. [Initial replay](../evidence/c-88/initial.md)
+- **C-89, bounded lookup reuse in the first Rust macro pass.** Owns `src/graph/languages/rust/resolve.ts` and the existing lookup memo if needed, a focused regression, `docs/changes/C-89.md` and `evidence/c-89/`. Use C-87's demonstrated first-pass boundary. Reuse the existing incomplete trace only while scope inputs are stable, retain depth and complete-promotion semantics, and clear early entries before adding opacity and helper facts. Promote only with an exact completed Arrow run at the default heap, deterministic fixtures and a whole-store comparison on a completed control. [C-87 evidence](../evidence/c-87/)
 
 **Baseline and C-68 merged ([PR 87](https://github.com/KarlLivesey/pymtheg/pull/87), `ee62a4f0`).**
 The 120-pin manifest and 240 baseline attempts are recorded. The pinned
@@ -885,3 +886,18 @@ and C-69 `2f19ee3b`. The pinned server passed the core build,
 formatting, all 3,958 package tests and all 38 sweep tests.
 The installed Effect replay finished cold and warm and confirmed
 549,735 Level 2 targets plus 1,259 D20 module credits.
+
+**C-80 merged ([PR 95](https://github.com/KarlLivesey/pymtheg/pull/95), `78908952`).**
+Both reviewers cleared `cfe57320`. The exact-head Fish replay used the
+offline route cold and reused SCIP on warm. It reached 75,571 of 89,074
+Level 2 Rust links, including 12,426 C-77 local-reference upgrades,
+from 31,349 on the baseline. All 31,354 prior definite targets kept
+their identities. An analyzer exit 101 retains the partial result
+even if it printed the completion marker. [Fish replay](../evidence/c-80/)
+
+**C-71 round seven and combined checks.** Both reviewers cleared
+`388ea82e`. The pinned preview tree
+`4f30d9520b1cb647fa7afaf6b32ec3f47453b2ce` passed 76 focused tests
+and both scoring tests with C-80 and C-81. The final installer and
+receipt checks retained the three scored graph exports and reproduced
+79.1518% with 36 installed graphs.
