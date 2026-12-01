@@ -14,6 +14,8 @@ import {
   routeKey as rustRouteKey,
   type RustProbe,
 } from "./languages/rust/toolchain.js";
+import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
+import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
 
 /** One toolchain route's state for a command answer (W3-L2). */
@@ -44,6 +46,12 @@ export interface ToolchainModuleState {
   errors?: string[];
   /** Rust: why the index is partial. */
   partial?: string[];
+  /**
+   * C-109: the declared compiler inputs the route verified and used: each
+   * Git link's path, commit, tree and content digest, the native digest and
+   * the fingerprint the key includes.
+   */
+  inputs?: Json;
   /** Links the toolchain made definite (from unresolved, candidates or failed). */
   upgradedLinks?: number;
   /**
@@ -165,6 +173,7 @@ function rustState(
     configuration: String(available.configuration),
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
+    ...(available.inputs ? { inputs: available.inputs as Json } : {}),
   };
   if (partial.length)
     return {
@@ -290,6 +299,7 @@ export async function rustToolchainKey(
   signal?: AbortSignal,
   recordedProbe?: RustProbe,
   rustManifest?: string,
+  rustInputs?: RustInputs,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -340,8 +350,21 @@ export async function rustToolchainKey(
       sources.push({ path: file.path, hash: file.hash });
     }
     // The run's own cheap checks (a rust-project.json, the build target).
-    const prepared = selected ?? rustPrepareRun(real, install, contexts, dir);
-    if ("unavailable" in prepared) return `unavailable:${prepared.unavailable}`;
+    const cheap = selected ?? rustPrepareRun(real, install, contexts, dir);
+    if ("unavailable" in cheap) return `unavailable:${cheap.unavailable}`;
+    // C-109: the declared inputs, verified as the route verifies them.
+    let prepared = cheap;
+    if (rustInputs) {
+      const verified = await verifyRustInputs(
+        real,
+        rustInputs,
+        install.base.PATH ?? "",
+        signal,
+      );
+      if ("unavailable" in verified)
+        return `unavailable:declared compiler inputs: ${verified.unavailable}`;
+      prepared = { ...cheap, inputs: verified };
+    }
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
     const { key } = await rustRouteKey(
