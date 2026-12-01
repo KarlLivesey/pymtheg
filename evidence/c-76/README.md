@@ -134,3 +134,19 @@ Git. `summarize.py` selects structured events; no raw stderr is published.
 No production support or contract changed; the support matrix and decision
 ledger are unchanged. Both diagnostic hypotheses failed to complete the
 largest-group warm-up. Babel indexing remains unresolved at the default heap.
+
+## Follow-up on object methods
+
+A separate scratch copy of the same installed pin deferred the eager return
+query for every object-literal method. It deferred 403 queries through file
+1,559 and passed both earlier hotspots in `babel-helper-replace-supers`.
+It then exhausted the default heap in
+`packages/babel-helper-create-class-features-plugin/src/fields.ts`.
+
+A detailed repeat identified warm-up operation 64,589,
+`getTypeAtLocation` for the variable `nestedVisitor` on line 184
+(UTF-16 positions 6390–6450). Its initializer is
+`visitors.environmentVisitor({ ...visitor })`. Heap use was about
+1,841 MiB when the query began. Both attempts exited 3 with a worker
+memory-limit error. This moves the failure from return inference to
+variable inference. The largest group still has no completed index.
