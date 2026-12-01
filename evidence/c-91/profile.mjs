@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 const [file, mode] = process.argv.slice(2);
 assert.ok(file.endsWith("/probe/dist/graph/languages/rust/resolve.js"));
-assert.ok(mode === undefined || mode === "--site");
+assert.ok(mode === undefined || mode === "--site" || mode === "--inventory");
 let code = readFileSync(file, "utf8");
 function patch(anchor, insert) {
   assert.equal(code.split(anchor).length, 2, anchor);
@@ -55,12 +55,38 @@ code = code.replace(declaration, () => declaration + `
         }
     }
 ` + declaration.replace("function find(", "function c91Find("));
-if (mode === "--site") {
+if (mode) {
   patch('    let c91Part = "presence", c91Depth = 0;', "    let c91Caller = null;\n");
   patch("            const trait = data(impl).trait\n", '            c91Caller = "impl-trait";\n');
   patch("            const ex = expandType(implType", '            c91Caller = "expand-self";\n');
   patch('            const targets = find(targetName, ex.loc, ex.scope, "type");', '            c91Caller = "impl-self";\n');
   patch("                    name: /", `                    caller: c91Caller, file: /^[a-zA-Z0-9_./-]+\\.rs$/.test(loc.file) && !loc.file.startsWith("/") ? loc.file : null,
+`);
+}
+if (mode === "--inventory") {
+  patch("        const entries = c87.calls, globs = c87Stats.globBases;", `        if (c91Part === "impl-owner-map" && stage.roots + 1 === 7121 &&
+            raw === "Default" && ns === "type" && loc.file === "parquet/src/compression.rs") {
+            const checkouts = reachable(loc.crate.root);
+            const aliasOwners = Array.from(importsByScope.values()).flatMap(({ explicit }) =>
+                (explicit.get("Default") ?? []).map((link) => ({
+                    path: link.file,
+                    ownerRoots: ownerPlace(link.file, str(data(link).scope)).map((place) => place.crate.root)
+                }))
+            );
+            c91.inventory = {
+                startRoot: loc.crate.root,
+                namespace: ns, libraryLookup, scopeMode, dependencyGraphKnown,
+                reachableRootsCount: checkouts.size,
+                aliases: aliasOwners.map((row) => ({
+                    ...row, reachable: row.ownerRoots.filter((root) => checkouts.has(root))
+                })),
+                tableTypeEntries: Array.from(table).filter(([key]) => /(?:\\||::)Default$/.test(key))
+                    .flatMap(([, entries]) => entries).filter((entry) => accepts(entry, "type")).length,
+                associatedTypeEntries: (associatedNames.get("Default") ?? []).filter((entry) => accepts(entry, "type")).length,
+                dependencyEdgesNamedDefault: Array.from(roots.values())
+                    .flatMap((place) => place.crate.dependencies ?? []).filter((edge) => edge.name === "Default").length
+            };
+        }
 `);
 }
 writeFileSync(file, code);

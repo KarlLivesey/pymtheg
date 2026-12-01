@@ -114,5 +114,21 @@
     "root": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
     "file": "parquet/src/compression.rs",
     "caller": "impl-trait"
+  },
+  "providerInventoryReplay": {
+    "findLimit": 700000,
+    "outcome": "find-limit",
+    "root": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+    "startRoot": "parquet/src/lib.rs",
+    "namespace": "type",
+    "libraryLookup": false,
+    "scopeMode": "baseline",
+    "dependencyGraphKnown": true,
+    "reachableRootsCount": 21,
+    "aliasOwnerRoots": ["parquet/tests/arrow_reader/mod.rs"],
+    "reachableAliasOwnerRoots": [],
+    "tableTypeEntries": 0,
+    "associatedTypeEntries": 0,
+    "dependencyEdgesNamedDefault": 0
   }
 }

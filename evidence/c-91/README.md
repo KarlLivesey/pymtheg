@@ -26,6 +26,16 @@ still defeats a global spelling-absence test. Checking whether that alias
 can enter the library lookup requires a separate proof over crate roots,
 module placement and aliases, with controls for reachable re-exports.
 
+A fourth replay read the production resolver's captured indexes at the
+same entry. The lookup starts in `parquet/src/lib.rs`, with library lookup
+off, and sees 21 crate roots through the captured dependency graph. The
+alias is attached only to `parquet/tests/arrow_reader/mod.rs`, outside
+that dependency set. The type and associated-name indexes contain zero
+`Default` entries accepted in this namespace, and no captured dependency
+edge is named `Default`. This is a dependency-set observation. A
+shortcut also needs to account for the resolver's module-placement
+fallbacks and prove that omitting the lookup does not change later work.
+
 These are operation cutoffs. Neither replay completed Arrow analysis or
 wrote a scored graph. A preliminary capture setup failed before indexing
 because the diagnostic mirror lacked the test helper's dependencies. The
@@ -54,3 +64,5 @@ done
 
 Add `--site` to the last instrumentation command on a fresh probe and
 repeat the 1,000,000-entry run to record the caller and source file.
+Use `--inventory` instead and a 700,000-entry limit to record the
+captured name and dependency indexes at that entry.
