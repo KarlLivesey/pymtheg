@@ -4172,15 +4172,21 @@ packages that have their own configs.
 **Conservative limits:** an exclusion list is not used if:
 
 - it has a negated entry;
-- an entry has `**` inside a path segment with other characters, such as
-  `pkg/ch**ter` or `***`, which Deno 2.9.8 rejects for the whole
-  configuration, whatever the other entries say;
+- any entry falls outside a strict grammar: an optional leading `./`,
+  single-`/` segments that are `**` or ASCII names with `*` and `?`, and
+  one optional trailing `/`. The grammar was audited against Deno 2.9.8.
+  It covers `**` inside a segment and `https://`, which make Deno reject
+  the whole configuration. It also covers spaces, escapes, brackets,
+  empty segments and `.` or `..`, which Deno reads in ways not modelled
+  here. One such entry disables the whole list, whatever the other entries
+  say;
 - the config also has a top-level `include`;
 - it is not an array of strings.
 
-Other glob syntax and paths outside the config directory are skipped.
-Globs match code points, as Deno's do. Each of these can only leave a file
-on Deno's route. A workspace member's exclusion still needs the root's map
+Wildcards match code points. A leading wildcard never matches a dot name,
+and `**` never enters a dot directory, as in Deno. Where Deno's final bare
+`*` or `**` reaches dot names, the graph does not. Each of these limits can
+only leave a file on Deno's route. A workspace member's exclusion still needs the root's map
 to leave the name unbound, because Deno runs the excluded file with it. A root exclusion does not
 cross a nested Deno config. Files Deno does not exclude keep Deno's route.
 On Effect, that leaves 133,792 links in `packages/effect` that need

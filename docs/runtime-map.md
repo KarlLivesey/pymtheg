@@ -1722,17 +1722,20 @@ paths use `Owner.prototype.member`. [C-11](changes/C-11.md)
 
 Module 26 selects Deno import-map entries before module and package lookup.
 The captured Deno configurations in the owning directory must agree.
-Module 57 reads each Deno config's top-level `exclude` list as paths and
-`*`, `**` and `?` globs relative to its directory. A list is unused if:
+Module 57 reads each Deno config's top-level `exclude` list relative to
+its directory. An entry has an optional leading `./`, segments separated
+by single `/`, and an optional trailing `/`. Each segment is `**` or a
+name of ASCII letters, digits and `._@+~-` with `*` and `?` wildcards.
+`*` and `?` match code points. A leading wildcard never matches a dot
+name, and `**` never enters a dot directory. The whole list is unused if:
 
 - it is not an array of strings;
 - it has a negated entry;
-- an entry has `**` inside a path segment with other characters, which
-  Deno 2.9.8 rejects as an invalid configuration;
+- any entry falls outside that grammar, including `**` inside a segment
+  and `https://`, which make Deno 2.9.8 reject the configuration;
 - the config also has a top-level `include`.
 
-Other glob syntax, absolute paths, URLs and `.` or `..` segments are
-skipped. Globs match code points. Some files are excluded by the owning
+Some files are excluded by the owning
 directory's config and every named variant, and are owned by a `tsconfig`
 or `jsconfig`. Such a file keeps its written specifier only when every
 Deno config in its ancestor directories is readable, has no scope this

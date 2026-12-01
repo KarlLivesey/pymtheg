@@ -232,5 +232,61 @@
       "d20ModuleLinks": 264,
       "identicalTo": "08c705cb graph"
     }
+  },
+  "grammarRevision": {
+    "commit": "08e32061",
+    "tests": {
+      "deno": "10/10",
+      "unit": "3971/3971"
+    },
+    "audits": {
+      "deno-exclude-audit": {
+        "entries": 51,
+        "same": 46,
+        "conservative": 5,
+        "wrong": 0
+      },
+      "deno-exclude-dots": {
+        "entries": 42,
+        "same": 37,
+        "conservative": 5,
+        "wrong": 0
+      }
+    },
+    "effectDiscovery": {
+      "tsFiles": 2376,
+      "denoDiscovered": 1291,
+      "graphExcluded": 1085,
+      "denoExcluded": 1085,
+      "difference": 0
+    },
+    "effect": {
+      "installed": {
+        "level2": 549735,
+        "d20ModuleLinks": 1259,
+        "coldWallSeconds": 1012.404,
+        "coldPeakRssKiB": 4422728,
+        "warm": "ok, 2395 unchanged",
+        "identicalTo": "08c705cb graph"
+      },
+      "sourceOnly": {
+        "level2": 540587,
+        "d20ModuleLinks": 1275,
+        "coldPeakRssKiB": 4543020,
+        "identicalTo": "08c705cb graph"
+      }
+    },
+    "fresh": {
+      "level2": 10824,
+      "d20ModuleLinks": 264,
+      "identicalTo": "08c705cb graph"
+    },
+    "installedChangedTargets": {
+      "total": 34,
+      "bufferMemberToModule": 22,
+      "streamModuleToWritable": 11,
+      "pathModuleToJoin": 1
+    },
+    "d20Note": "Counted by the unchanged libraryModuleRow scorer, which the review found over-credits at least 23 unit-only named imports on Effect installed."
   }
 }
