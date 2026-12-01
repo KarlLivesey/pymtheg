@@ -59,6 +59,8 @@ export interface Crate {
   kind: "lib" | "bin" | "example" | "test" | "bench" | "build";
   name: string;
   manifest: string;
+  /** The captured target layout does not uniquely establish this root. */
+  rootUnverified?: true;
   deps: Map<string, string>;
   workspace: string | null;
   dependencyGraphKnown?: boolean;
@@ -796,10 +798,16 @@ export function crates(
       targetName: string | undefined,
       kind: Crate["kind"],
       targetEdition: TomlValue | undefined = undefined,
+      implicitBinNameClaimed = false,
     ) => {
       if (path === undefined || targetName === undefined) return;
       const root = p.join(doc.dir, path);
-      if (!paths.has(root) || roots.some((r) => r.root === root)) return;
+      if (!paths.has(root)) return;
+      const existing = roots.find((r) => r.root === root);
+      if (existing) {
+        existing.rootUnverified = true;
+        return;
+      }
       const deps = new Map(kind === "build" ? maps.build : maps.normal);
       if (kind !== "lib" && kind !== "build" && libName !== undefined)
         deps.set(libName, doc.path);
@@ -808,6 +816,9 @@ export function crates(
         name: targetName.replace(/-/g, "_"),
         kind,
         manifest: doc.path,
+        ...(implicitBinNameClaimed || p.isAbsolute(path)
+          ? { rootUnverified: true }
+          : {}),
         workspace: workspace.known ? (workspace.doc?.path ?? null) : null,
         edition:
           targetEdition === undefined ? pkgEdition : edition(targetEdition),
@@ -853,6 +864,9 @@ export function crates(
     )
       add(libPath, libName, "lib", lib?.edition);
     const explicit = new Set<string>();
+    // Cargo can redirect an inferred bin by name. Retain existing graph
+    // placement, but do not use that inferred root as new presence evidence.
+    const explicitBinNames = new Set<string>();
     const unknownTargets = new Set<string>();
     for (const kind of ["bin", "example", "test", "bench"] as const) {
       const entries = value[kind];
@@ -882,6 +896,7 @@ export function crates(
                 : `${dir}/${targetName}.rs`,
             )
           : undefined;
+        if (kind === "bin" && targetName) explicitBinNames.add(targetName);
         if (path) explicit.add(p.join(doc.dir, path));
         if (path === undefined || targetName === undefined) {
           known = false;
@@ -902,15 +917,23 @@ export function crates(
       )
         continue;
       if (kind === "bin" && !explicit.has(p.join(doc.dir, "src/main.rs")))
-        add("src/main.rs", name, "bin");
+        add("src/main.rs", name, "bin", undefined, explicitBinNames.has(name));
       const prefix = p.join(doc.dir, dir) + "/";
       for (const path of paths)
         if (path.startsWith(prefix) && !explicit.has(path)) {
           const relative = path.slice(prefix.length);
-          if (/^[^/]+\.rs$/.test(relative))
-            add(p.relative(doc.dir, path), relative.slice(0, -3), kind);
-          else if (/^[^/]+\/main\.rs$/.test(relative))
-            add(p.relative(doc.dir, path), relative.split("/")[0]!, kind);
+          const targetName = /^[^/]+\.rs$/.test(relative)
+            ? relative.slice(0, -3)
+            : /^[^/]+\/main\.rs$/.test(relative)
+              ? relative.split("/")[0]
+              : undefined;
+          add(
+            p.relative(doc.dir, path),
+            targetName,
+            kind,
+            undefined,
+            kind === "bin" && !!targetName && explicitBinNames.has(targetName),
+          );
         }
     }
     if (pkg.build === undefined || pkg.build === true)
