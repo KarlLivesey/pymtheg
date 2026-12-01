@@ -1384,7 +1384,7 @@ declared, as they are now. Answers are taken under C-19's strict join: the occur
 at the link's own name site, the one symbol there, a kind that fits the link,
 no module answer for a `use`, no `extern crate` or crate root, no symbol
 defined more than once, no non-macro item of a proc-macro crate from another
-package, no local binding, no trait-method declaration (dispatch stays open or
+package, no trait-method declaration (dispatch stays open or
 a candidate set), no answer under a `name version` that two packages share
 (a checkout package and a vendored one: SCIP names both alike;
 `none:ambiguous-package`), and no answer inside an item under an attribute
@@ -1396,6 +1396,13 @@ right for the configuration it records and makes no claim about any other
 feature set, target or cfg; changing one of them re-runs the route, and no
 earlier answer is reused. An import decides only when the imported name is
 bound in one namespace where it comes from (`withheld:import-namespaces`).
+For a SCIP local identity (C-77), only an existing bare value or type
+reference is eligible. The one definition in its unique document must match
+the captured `localBinding` or `typeParameter` declaration name and full
+span, and its C-10 owner must contain the definition and reference. The link
+keeps that declaration span and uses the existing graph owner. Calls through
+local values, generated declarations without a captured anchor, and
+unverified namespaces stay outside this rule.
 Every decided link carries a label ([C-43](changes/C-43.md)):
 `selection: "seen"` with a `selectionReason` (`cfg-link`, `opaque-shadow`,
 `selected-binding`, `selected-receiver`, `trace-incomplete`,
@@ -1459,6 +1466,17 @@ answers current. The next explicit `graph index` or MCP `code_graph`
 immediately. A query with sync disabled withholds graph results when the
 stored Rust toolchain rows are known stale. Status and no-sync queries do
 not check external toolchain inputs.
+
+**Metadata-only workspace proc macros (C-80).** The root Cargo route can
+accept metadata for an unambiguous workspace proc macro in the implicit-host,
+default-feature build. The route requires a captured lockfile and manifests,
+direct alias-only Cargo config, and a version-1 Cargo unit graph in which every
+unit for that macro is a check root with no incoming edge. An offline, locked
+workspace check of all targets must succeed and report distinct metadata
+artifacts for the library and its test harness when selected. An active
+consumer still requires a loadable library. The analyzer diagnostic scan
+must finish with its completion marker and a normal exit of 0 or 1. The
+build-script, SCIP root and link-joining gates still apply.
 
 **Selected Rust binary (C-75).** A trusted checkout without a root
 `Cargo.toml` can set `graph.rustManifest` to one captured, checkout-relative
