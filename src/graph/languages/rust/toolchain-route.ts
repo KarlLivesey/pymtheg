@@ -15,6 +15,7 @@ import type {
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
+import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
   installation,
@@ -157,8 +158,21 @@ async function route(
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
   // The cheap checks, as the warm query's key makes them.
-  const prepared = selected ?? prepareRun(root, install, contexts, workDir);
-  if ("unavailable" in prepared) return unavailable(prepared.unavailable);
+  const cheap = selected ?? prepareRun(root, install, contexts, workDir);
+  if ("unavailable" in cheap) return unavailable(cheap.unavailable);
+  // C-109: this machine's declared compiler inputs, verified before the key.
+  let prepared = cheap;
+  if (request.rustInputs) {
+    const verified = await verifyRustInputs(
+      root,
+      request.rustInputs,
+      install.base.PATH ?? "",
+      request.signal,
+    );
+    if ("unavailable" in verified)
+      return unavailable(`declared compiler inputs: ${verified.unavailable}`);
+    prepared = { ...cheap, inputs: verified };
+  }
   const base = await routeKey(
     root,
     install,
@@ -251,6 +265,7 @@ async function route(
     target: run.target,
     cached: run.cached,
     key: run.key,
+    ...(prepared.inputs ? { inputs: inputsReport(prepared.inputs) } : {}),
     // An observation only; nothing depends on it.
     analyzerMs: Math.round(run.elapsedMs),
     documents: joined.documents,

@@ -81,3 +81,25 @@ test("C-43: the opt-in Rust mode runs on Rust pins and records the route state w
   assert.equal(JSON.stringify(used).includes("rustAnalyzer"), false);
   assert.throws(() => rustToolchainRecord(undefined, redact), /did not report its state/);
 });
+
+test("C-109: --rust-inputs binds one selected Rust pin exactly to an absolute declaration", async () => {
+  const { rustInputBindings } = await import("./run.mjs");
+  const { mkdtemp: temp, writeFile: write } = await import("node:fs/promises");
+  const dir = await temp(join(tmpdir(), "pym-bind-"));
+  const file = join(dir, "declaration.json");
+  await write(file, "{}");
+  const pin = "a".repeat(40);
+  const repos = [{ id: "o/r", commit: pin, language: "rust" }];
+  const bound = await rustInputBindings([`o/r@${pin}=${file}`], repos, "rust");
+  assert.equal(bound.get(`o/r@${pin}`), file);
+  assert.match(bound.digest, /^[0-9a-f]{16}$/);
+  assert.equal((await rustInputBindings([], repos, undefined)).size, 0);
+  await assert.rejects(rustInputBindings([`o/r@${pin}=${file}`], repos, "go"), /needs --rust-toolchain/);
+  await assert.rejects(rustInputBindings([`o/r@${"b".repeat(40)}=${file}`], repos, "rust"), /not a selected Rust pin/);
+  await assert.rejects(rustInputBindings([`o/r@${pin}=relative.json`], repos, "rust"), /absolute/);
+  await assert.rejects(rustInputBindings([`o/r@${pin}=${file}`, `o/r@${pin}=${file}`], repos, "rust"), /bound twice/);
+  await write(file, "{ }");
+  assert.notEqual((await rustInputBindings([`o/r@${pin}=${file}`], repos, "rust")).digest, bound.digest);
+  assert.deepEqual(rustToolchainRecord({ state: "used", cached: true, inputs: { gitlinks: [] } }, String).inputs, { gitlinks: [] });
+  assert.equal(rustToolchainRecord({ state: "used" }, String).inputs, undefined);
+});
