@@ -141,6 +141,9 @@ export interface ParsedSymbol {
   path: string[];
   kinds: DescriptorKind[];
   last: string;
+  /** Every descriptor and closing delimiter was consumed. Legacy decoding
+   * remains available; new structural owner proofs require this flag. */
+  descriptorsComplete?: boolean;
 }
 
 /**
@@ -179,9 +182,11 @@ export function parseSymbol(symbol: string): ParsedSymbol {
   const path: string[] = [];
   const kinds: DescriptorKind[] = [];
   let j = 0;
+  let complete = descriptors.length > 0;
   while (j < descriptors.length) {
     let name = "";
     if (descriptors[j] === "`") {
+      let closed = false;
       j++;
       while (j < descriptors.length) {
         if (descriptors[j] === "`") {
@@ -191,17 +196,22 @@ export function parseSymbol(symbol: string): ParsedSymbol {
             continue;
           }
           j++;
+          closed = true;
           break;
         }
         name += descriptors[j++];
       }
+      if (!closed) complete = false;
     } else if (descriptors[j] === "[" || descriptors[j] === "(") {
       const close = descriptors[j] === "[" ? "]" : ")";
       const quoted = descriptors[j + 1] === "`";
       const k = quoted
         ? descriptors.indexOf("`" + close, j + 2) + 1
         : descriptors.indexOf(close, j);
-      if (k <= j) break;
+      if (k <= j) {
+        complete = false;
+        break;
+      }
       path.push(
         quoted
           ? descriptors.slice(j + 2, k - 1).replace(/``/g, "`")
@@ -213,6 +223,7 @@ export function parseSymbol(symbol: string): ParsedSymbol {
     } else
       while (j < descriptors.length && /[A-Za-z0-9_$+-]/.test(descriptors[j]!))
         name += descriptors[j++];
+    if (!name) complete = false;
     const c = descriptors[j];
     if (c === "/") (kinds.push("namespace"), j++);
     else if (c === "#") (kinds.push("type"), j++);
@@ -221,9 +232,19 @@ export function parseSymbol(symbol: string): ParsedSymbol {
     else if (c === ":") (kinds.push("meta"), j++);
     else if (c === "(") {
       const k = descriptors.indexOf(").", j);
+      // A method disambiguator is empty or one ordinary/escaped name;
+      // scanning to a later `).` must not hide an unfinished descriptor.
+      if (
+        k < 0 ||
+        !/^(?:[A-Za-z0-9_$+-]*|`(?:[^`]|``)*`)$/.test(
+          descriptors.slice(j + 1, k),
+        )
+      )
+        complete = false;
       kinds.push("method");
       j = k < 0 ? descriptors.length : k + 2;
     } else {
+      complete = false;
       kinds.push("?");
       j++;
     }
@@ -236,5 +257,6 @@ export function parseSymbol(symbol: string): ParsedSymbol {
     path,
     kinds,
     last: path[path.length - 1] ?? "",
+    descriptorsComplete: complete && j === descriptors.length,
   };
 }
