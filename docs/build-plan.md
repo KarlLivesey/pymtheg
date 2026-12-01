@@ -896,12 +896,13 @@ their identities. An analyzer exit 101 retains the partial result
 even if it printed the completion marker. The standalone tree passed
 3,952 package tests and 38 sweep tests. [Fish replay](../evidence/c-80/)
 
-**C-71 round seven and combined checks.** Both reviewers cleared
-`388ea82e`. The pinned preview tree
+**C-71 merged ([PR 89](https://github.com/KarlLivesey/pymtheg/pull/89), `04fd3912`).**
+Both reviewers cleared `388ea82e`. The pinned integration tree
 `4f30d9520b1cb647fa7afaf6b32ec3f47453b2ce` passed 76 focused tests
-and both scoring tests with C-80 and C-81. The final installer and
+and both scoring tests with C-80 and C-81, plus all 3,955 package tests.
+The final installer and
 receipt checks retained the three scored graph exports and reproduced
-79.1518% with 36 installed graphs.
+79.1518% with 36 installed graphs. [Coverage audit](../evidence/c-71/review-7/)
 
 **C-81 merged ([PR 96](https://github.com/KarlLivesey/pymtheg/pull/96), `959bda94`).**
 Both reviewers cleared `f75caca8`. The pinned standalone tree passed
