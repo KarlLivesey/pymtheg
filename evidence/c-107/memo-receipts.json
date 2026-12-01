@@ -1,0 +1,312 @@
+{
+  "input": {
+    "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+    "bytes": 210962265,
+    "files": 2039,
+    "contexts": 104,
+    "links": 584214
+  },
+  "node": "v24.21.0",
+  "controlMatchesStock": true,
+  "originalBoundaryMatches": true,
+  "profile": {
+    "status": "find-limit",
+    "limit": 10000000,
+    "entries": 10000000,
+    "digest": "f0f6545c006244963a4403a24e06e25869e499eda558458734a7a0fcf0ef23a7",
+    "blocked": {
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "scope": "",
+      "raw": "info",
+      "ns": "type",
+      "ancestors": 14
+    },
+    "root": "reflect",
+    "stages": [
+      {
+        "name": "setup",
+        "entries": 0,
+        "completed": 0,
+        "maxDepth": 0,
+        "untrackedGuardEntries": 0,
+        "lookup": {},
+        "memo": {}
+      },
+      {
+        "name": "standard-provenance",
+        "entries": 5888714,
+        "completed": 10798,
+        "maxDepth": 12,
+        "untrackedGuardEntries": 4260019,
+        "lookup": {
+          "evaluate": 802129,
+          "complete-hit": 1850901,
+          "cycle": 3196063
+        },
+        "memo": {
+          "clear": 43
+        }
+      },
+      {
+        "name": "opacity-accumulation",
+        "entries": 310528,
+        "completed": 7704,
+        "maxDepth": 8,
+        "untrackedGuardEntries": 102321,
+        "lookup": {
+          "evaluate": 104303,
+          "complete-hit": 142574,
+          "cycle": 61702
+        },
+        "memo": {}
+      },
+      {
+        "name": "helper-stabilization",
+        "entries": 3800758,
+        "completed": 1984,
+        "maxDepth": 17,
+        "untrackedGuardEntries": 0,
+        "lookup": {
+          "evaluate": 240107,
+          "complete-hit": 87085,
+          "cycle": 3113884,
+          "trace-hit": 359510
+        },
+        "memo": {
+          "missing-key": 6196,
+          "store": 238443,
+          "reject-required": 5091532,
+          "no-matching-variant": 233911,
+          "reject-excluded": 1345227,
+          "hit": 359510,
+          "evict-variant": 232104
+        }
+      }
+    ]
+  },
+  "policyComparison": {
+    "helperPrefix": 1985,
+    "wallSeconds": 300,
+    "stock": {
+      "status": "find-limit",
+      "limit": 25000000,
+      "entries": 25000000,
+      "digest": "f0f6545c006244963a4403a24e06e25869e499eda558458734a7a0fcf0ef23a7",
+      "blocked": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "from_reflect",
+        "ns": "type",
+        "ancestors": 15
+      },
+      "root": "reflect",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0,
+          "untrackedGuardEntries": 0,
+          "lookup": {},
+          "memo": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5888714,
+          "completed": 10798,
+          "maxDepth": 12,
+          "untrackedGuardEntries": 4260019,
+          "lookup": {
+            "evaluate": 802129,
+            "complete-hit": 1850901,
+            "cycle": 3196063
+          },
+          "memo": {
+            "clear": 43
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 310528,
+          "completed": 7704,
+          "maxDepth": 8,
+          "untrackedGuardEntries": 102321,
+          "lookup": {
+            "evaluate": 104303,
+            "complete-hit": 142574,
+            "cycle": 61702
+          },
+          "memo": {}
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 18800758,
+          "completed": 1984,
+          "maxDepth": 17,
+          "untrackedGuardEntries": 0,
+          "lookup": {
+            "evaluate": 1163036,
+            "complete-hit": 320239,
+            "cycle": 15553076,
+            "trace-hit": 1764235
+          },
+          "memo": {
+            "missing-key": 6197,
+            "store": 1161370,
+            "reject-required": 25303998,
+            "no-matching-variant": 1156839,
+            "reject-excluded": 6683376,
+            "hit": 1764235,
+            "evict-variant": 1155015
+          }
+        }
+      ]
+    },
+    "lru": {
+      "status": "find-limit",
+      "limit": 25000000,
+      "entries": 25000000,
+      "digest": "f0f6545c006244963a4403a24e06e25869e499eda558458734a7a0fcf0ef23a7",
+      "blocked": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "is",
+        "ns": "type",
+        "ancestors": 14
+      },
+      "root": "reflect",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0,
+          "untrackedGuardEntries": 0,
+          "lookup": {},
+          "memo": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5888714,
+          "completed": 10798,
+          "maxDepth": 12,
+          "untrackedGuardEntries": 4260019,
+          "lookup": {
+            "evaluate": 802129,
+            "complete-hit": 1850901,
+            "cycle": 3196063
+          },
+          "memo": {
+            "clear": 43
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 310528,
+          "completed": 7704,
+          "maxDepth": 8,
+          "untrackedGuardEntries": 102321,
+          "lookup": {
+            "evaluate": 104303,
+            "complete-hit": 142574,
+            "cycle": 61702
+          },
+          "memo": {}
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 18800758,
+          "completed": 1984,
+          "maxDepth": 17,
+          "untrackedGuardEntries": 0,
+          "lookup": {
+            "evaluate": 1164181,
+            "complete-hit": 318064,
+            "cycle": 15793298,
+            "trace-hit": 1525043
+          },
+          "memo": {
+            "missing-key": 6196,
+            "store": 1162517,
+            "reject-required": 22953668,
+            "no-matching-variant": 1157985,
+            "reject-excluded": 6432558,
+            "hit": 1525043,
+            "evict-variant": 1156178
+          }
+        }
+      ]
+    },
+    "wide": {
+      "variants": 64,
+      "exit": 124,
+      "outcome": "wall-limit"
+    }
+  },
+  "rawReflectInventory": {
+    "symbols": [
+      {
+        "kind": "method",
+        "count": 3
+      },
+      {
+        "kind": "module",
+        "count": 8
+      }
+    ],
+    "imports": [
+      {
+        "file": "crates/bevy_internal/src/lib.rs",
+        "target": "bevy_reflect",
+        "range": {
+          "start": 2754,
+          "end": 2777
+        },
+        "scope": ""
+      }
+    ]
+  },
+  "providerProbe": {
+    "input": {
+      "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+      "bytes": 210962265,
+      "files": 2039,
+      "contexts": 104,
+      "links": 584214
+    },
+    "status": "provider-probe",
+    "entries": 6257553,
+    "digest": "f0f6545c006244963a4403a24e06e25869e499eda558458734a7a0fcf0ef23a7",
+    "provider": {
+      "query": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "reflect",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "aliasFile": "crates/bevy_internal/src/lib.rs",
+      "inventory": {
+        "enabled": true,
+        "table": [],
+        "associated": [],
+        "textual": [],
+        "imports": ["crates/bevy_internal/src/lib.rs|"]
+      },
+      "root": "crates/bevy_reflect/src/lib.rs",
+      "ownerRoots": ["crates/bevy_internal/src/lib.rs"],
+      "ownersUncertain": false,
+      "reachableRoots": [
+        "crates/bevy_annotations/src/lib.rs",
+        "crates/bevy_macro_utils/src/lib.rs",
+        "crates/bevy_platform/src/lib.rs",
+        "crates/bevy_ptr/src/lib.rs",
+        "crates/bevy_reflect/derive/src/lib.rs",
+        "crates/bevy_reflect/src/lib.rs",
+        "crates/bevy_utils/src/lib.rs"
+      ],
+      "unknownReachable": [],
+      "reachesAlias": false
+    }
+  }
+}

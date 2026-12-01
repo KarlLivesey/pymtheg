@@ -1340,6 +1340,12 @@ ten million lookup entries. The larger replay finished standard macro
 provenance and opacity accumulation. Helper stabilization was still in
 a `reflect` macro lookup in `bevy_reflect`. One structural key ran
 229,800 times under different active ancestors. No Bevy score was recorded.
+Stock and recency-based variant retention both reached 25 million calls
+inside that same lookup. A larger memo hit the diagnostic wall. The live
+provider inventory has just one `reflect` alias, in `bevy_internal`,
+outside the active placement's captured dependency closure. This supports
+testing a scoped provider inventory with conservative guards for unknown
+dependencies and shared source placements.
 [Bounded lookup evidence](../evidence/c-107/README.md)
 
 **C-108, next offline Wasmer build barrier.** Owns `evidence/c-108/`.
@@ -1403,10 +1409,14 @@ the next search was unchanged. The full audit matched all 46,888 IDs
 and found only the intended `RouteRules` transition to ambiguous.
 Draft [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) is in two
 independent reviews at `b885761b` against `9f229426`. The broader unit
-suite's first run hit the Unix socket path limit. All nine cancellation
-tests passed in a shorter mirror, where the full suite is running again.
-The first independent review passed and reproduced the 319 tests, the
-stored refresh and the single intended Nitro row change.
+suite's first run finished with 3,986 passes and one failure at the Unix
+socket path limit. All nine cancellation tests passed in a shorter
+mirror, where the full suite is running again.
+Both independent reviews passed and reproduced the stored refresh and
+the single intended Nitro row change. The first passed 319 focused
+tests and the second passed 572 related tests. The second independently
+recounted 40,062 installed Level 2 sites after the definite `RouteRules`
+answer became ambiguous.
 [Review finding](../evidence/c-106/review-findings.md)
 
 **C-111, unnamed TypeScript compiler parameters.** Owns
@@ -1419,8 +1429,9 @@ A two-file reproduction and a smaller control also distinguish the
 stock build from the name guard. The pinned product build at local
 `43dac888` reproduces the 217 recoveries and two unchanged parser failures.
 The new graph regression fails on stock and passes with the guard. The
-constructor-property control also passes. Module 59 is provisional and
-the broader focused run is underway. Ordinary search refreshed the
-two-file fixture without failures and the next search was unchanged.
+constructor-property control also passes. Module 59 is provisional.
+All 246 resolution and installed-declaration tests passed on the pinned
+server. Ordinary search refreshed the two-file fixture without failures
+and the next search was unchanged.
 The Microsoft TypeScript warm run remains unscored.
 [Cohort evidence](../evidence/c-104/README.md)

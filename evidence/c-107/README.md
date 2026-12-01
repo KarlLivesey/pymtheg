@@ -46,6 +46,64 @@ graph rows or a score. The first capture setup lacked the mirrored Node
 dependencies and stopped before parsing. The retry used the same verified
 checkout and linked the build's dependencies.
 
+## Why the helper memo repeats work
+
+A second observer counted complete hits, trace hits, cycle returns and memo
+operations. The ten-million-entry run matched the original request, digest
+of completed outer lookups and blocked stack. The small control still
+matched the uninstrumented output.
+
+| Helper stabilization lookup or cache event    |     Count |
+| --------------------------------------------- | --------: |
+| Active-cycle returns                          | 3,113,884 |
+| Contextual memo hits                          |   359,510 |
+| Actual lookup-path evaluations                |   240,107 |
+| Memo reads without a retained key             |     6,196 |
+| Memo reads with a key but no matching variant |   233,911 |
+| Trace stores                                  |   238,443 |
+| Per-key variant evictions                     |   232,104 |
+| Whole-key evictions                           |         0 |
+
+C-96 keeps 16 contextual variants for each key. Most stores in this prefix
+displaced an existing variant. The trace matcher rejected 5,091,532 tried
+variants on a required ancestor and 1,345,227 on an excluded ancestor.
+Each attempt can check several variants, so those numbers exceed the
+number of memo reads. The helper prefix had no memo clears, trace write
+rejections or depth cuts. The missing variants point to a retention
+experiment using the same matcher, depth bound and input.
+
+The follow-up asked all policies to finish helper lookup 1,985 and set a
+25-million-entry limit. Stock and the least-recently-used policy both
+stopped inside the same root-scope `reflect` lookup at that limit. The
+1,984 completed helper lookups and all preceding outer lookups had the
+same recorded answer digest. The policy with 64 variants stopped at the
+300-second wall guard before it returned a receipt. It remains incomplete.
+
+| Policy                           | Helper entries | Actual lookup-path evaluations | Contextual memo hits | Variant evictions |
+| -------------------------------- | -------------: | -----------------------------: | -------------------: | ----------------: |
+| 16 variants, insertion order     |     18,800,758 |                      1,163,036 |            1,764,235 |         1,155,015 |
+| 16 variants, least recently used |     18,800,758 |                      1,164,181 |            1,525,043 |         1,156,178 |
+
+Neither change established that the active lookup would finish. Production
+retains its current memo policy. [Memo receipts](memo-receipts.json)
+
+## The provider behind the expensive lookup
+
+The provider observer stopped at the entry to helper lookup 1,985 after
+6,257,553 total lookups. Its digest includes the same completed outer
+lookups as the two runs that stopped inside `reflect`.
+
+The live provider inventory includes `reflect` solely because
+`crates/bevy_internal/src/lib.rs` explicitly re-exports the dependency
+as `reflect`. The resolver found no matching table, associated or textual
+macro entry. The alias has one verified owner in `bevy_internal`. The active
+placement is `bevy_reflect`. Its captured dependency closure includes seven
+Rust roots, including conditional edges, and excludes that alias owner.
+The closure reports no unknown dependency graph. This qualifies the
+case for testing a crate-scoped inventory. A production proof still needs
+to cover all ways a provider can become visible, including shared source
+placements and uncertain imports.
+
 ## Reproduce
 
 Use a pinned dev-server mirror and a fresh scratch directory. Set
@@ -64,3 +122,20 @@ for limit in 3000000 10000000; do
     "$PYM_SCRATCH/bevy-analysis.v8" > "$PYM_SCRATCH/bevy-$limit.json"
 done
 ```
+
+For memo profiling, apply `memo-profile.mjs` to the same copied Rust build
+after `instrument.mjs`. Leave the operation limit at ten million to compare
+with the original observer. For the three-policy experiment give each
+replay a separate output and set these values on that command.
+
+```sh
+C107_MEMO_POLICY=stock C107_HELPER_PREFIX=1985 C107_FIND_LIMIT=25000000 \
+  timeout --signal=INT --kill-after=30 300 \
+  node evidence/c-107/replay.mjs "$PYM_SCRATCH/replay/dist" \
+  "$PYM_SCRATCH/bevy-analysis.v8"
+```
+
+Use `lru` and `wide` for the other policies. The exit code from a wall guard
+and the prefix reported by a completed diagnostic describe different limits.
+With `C107_REFLECT_PROBE=1` and the ten-million-entry limit, the observer
+records the provider inventory and stops at the selected lookup entry.

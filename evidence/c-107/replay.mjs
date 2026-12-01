@@ -33,8 +33,10 @@ let status = "completed";
 try {
   output = rustPhases.analyze(context);
 } catch (error) {
-  if (error.message !== "C107_FIND_LIMIT") throw error;
-  status = "find-limit";
+  if (error.message === "C107_FIND_LIMIT") status = "find-limit";
+  else if (error.message === "C107_HELPER_LIMIT") status = "helper-limit";
+  else if (error.message === "C107_PROVIDER_PROBE") status = "provider-probe";
+  else throw error;
 }
 let referenceEqual = null;
 if (reference) {
@@ -48,6 +50,14 @@ assert.ok(report.entries <= limit);
 if (status === "find-limit") {
   assert.equal(report.entries, limit);
   assert.ok(report.blocked);
+} else if (status === "helper-limit") {
+  assert.equal(report.stages.at(-1)?.name, "helper-stabilization");
+  assert.equal(
+    report.stages.at(-1)?.completed,
+    Number(process.env.C107_HELPER_PREFIX),
+  );
+} else if (status === "provider-probe") {
+  assert.ok(report.providerProbe);
 }
 console.log(
   JSON.stringify(
