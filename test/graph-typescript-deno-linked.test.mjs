@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -128,6 +129,8 @@ test("link text is followed physically, not lexically", async () => {
       "libs/deep/inner/.keep": "",
       "libs/sym": { link: "deep/inner" },
       "libs/plain/.keep": "",
+      "libs/deep/file.txt": "",
+      "libs/file-link": { link: "deep/file.txt" },
       "node_modules/@trial/kit": { link: "../../libs/sym/../root" },
     });
     // Deno 2.9.8 runs libs/deep/root (parent-after-symlink).
@@ -162,6 +165,17 @@ test("link text is followed physically, not lexically", async () => {
         "@trial/kit",
       ),
       { state: "present", path: "libs/root" },
+    );
+    const provider = join(root, "node_modules/@trial/kit");
+    unlinkSync(provider);
+    symlinkSync("../../libs/file-link/../root", provider);
+    assert.throws(() => statSync(provider), { code: "ENOTDIR" });
+    assert.equal(
+      new DependencyInputs(root, "typescript").installedProvider(
+        ".",
+        "@trial/kit",
+      ).state,
+      "unverified",
     );
   });
 });
