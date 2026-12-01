@@ -1432,7 +1432,11 @@ on temporary review scripts. Both license checks passed after the
 scripts were removed. The clean product run remains the full-suite
 receipt. The merge against `1300302d` is clean and adds only C-111's
 five TypeScript and evidence files to the reviewed tree. The second
-review is pending.
+independent review passed all 3,996 tests on that merged tree. Its audit
+matched the saved warm capture, all 38,625 previous targets and the
+native invalidation and restore receipts. [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106)
+merged as `3e44ea34` with the tested tree. Dangling links, including links
+into an empty nested Git link, make the declaration unavailable.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
@@ -1599,3 +1603,11 @@ With all 24 failed parses refreshed, the matched control moved from
 34,406 to 135,199 completed post-export lookups and reached a `writeln!`
 call in `bevy_dev_tools`. Both replays remain incomplete.
 [Trace and diagnostic limits](../evidence/c-114/README.md)
+
+The narrow next diagnostic owns new files under `evidence/c-114/` only.
+Test whether the resolver can use its existing cfg solver to omit an
+incompatible glob before resolving the target path. Keep uncertain
+guards and feasible alternatives. Confirm the effect on ordinary graph
+results with compiler-backed controls and on the all-recovered Bevy
+request at the fixed lookup limit. Crate-name lookup through prelude
+globs is a separate question.
