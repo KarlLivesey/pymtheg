@@ -343,6 +343,18 @@ index. It fails on `31e0f574`, where "no root config" credits
 | `test/graph-typescript-deno.test.mjs` | 15 of 15 passed |
 | Exclusion audits through the built module | 46 same, 5 conservative, 0 wrong; and 37, 5, 0 |
 
+The branch then merged `main` at `26eecd09` (C-93), which changes only
+Rust code and C-93 evidence. The TypeScript module and the C-69 tests are
+byte-identical to the fix. On the merge `3a4e8ab2` the pinned checks
+passed:
+
+- core build and format check;
+- all `graph-typescript*`, `graph-index-memory` and
+  `graph-reindex-equality` tests, 552 of 552;
+- the exclusion audit comparison, 46 same, 5 conservative and 0 wrong.
+
+The full unit suite was started on the unmerged fix `fd1beaef`.
+
 **Selector comparison.** `compare-exclusion-selectors.mjs` compared
 `31e0f574` with the fix on the retained exact graphs of the pinned Effect
 and Fresh commits, one bare name per captured file. Those graphs came from
