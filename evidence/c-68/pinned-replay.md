@@ -177,3 +177,30 @@ into the earlier prefetched comparison adds 219,869 Level 2 targets.
 The resulting paired figure is 2,054,397 of 3,457,705 links (59.42%)
 across the same 35 scored pins. This calculation uses the two recorded
 builds. The integrated Rust cohort is still pending.
+
+## Nushell replay with C-77 and C-80
+
+The earlier functional preview `21baf871` finished the exact Nushell pin
+with the prepared Cargo inputs at the default Node heap. Both Rust
+toolchain passes reported `used`. Both graph commands exited 2 and
+reported the same two failed Rust files, which the grammar rejects at
+numbered fields in test fixtures. The warm index reported all 2,016
+files unchanged.
+
+| Run | Level 2 Rust links | Score |
+| --- | ---: | ---: |
+| Earlier source-only graph | 160,033 / 453,203 | 35.31% |
+| Earlier warm toolchain graph | 306,239 / 453,203 | 67.57% |
+| Preview warm toolchain graph | 341,834 / 453,203 | 75.43% |
+
+The preview has 162,040 Level 2 links labelled `seen` and no D20 library
+module credits. A read-only query of warm `graph_links` grouped the
+stored `data.toolchainOutcome` and resolution. The opaque-expansion
+gate withheld 51,356 checkout offers, of which 45,931 remained open
+and 5,425 already resolved. It also withheld 24,848 library offers,
+of which 24,805 remained open and 43 already named a library target.
+The replay took 1,476 s cold and
+508 s warm. Substituting this one pin into the four native replays and
+earlier paired cohort gives 2,089,992 of 3,457,705 links (60.44%) across 35
+scored pins. This comparison still combines builds and precedes C-81.
+[Sanitized receipt](nushell-c77-c80.json)

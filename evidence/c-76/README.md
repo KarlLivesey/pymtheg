@@ -157,3 +157,20 @@ types, 5,272,995 instantiations, 583,096 retained intersections and
 in the active checker's strong intersection cache as the earlier return
 query, at a different source construct. The instrumented repeat also
 exited 3.
+
+## Isolated warm-up files and compiler comparison
+
+Two scratch runs kept the complete validated program and warmed just one
+file in a fresh checker. TypeScript 5.9.3 exhausted the default heap in
+both runs. The first stopped in the return query for `looseHandlers.call`
+at positions 7424–7634. The second deferred object-method return queries
+and stopped in the `nestedVisitor` variable query at positions 6390–6450.
+Those queries started at approximately 1,255 and 1,245 MiB of heap
+respectively. Neither run needed warm-up from earlier files to reach
+the same failure.
+
+A scratch-only TypeScript 6.0.3 comparison kept the same installed pin
+and isolated the first file again. It started the same return query at
+approximately 2,192 MiB and exited 3 with the worker heap-limit error.
+The project compiler dependency and original installed checkout were
+unchanged. These runs did not produce scored graphs.
