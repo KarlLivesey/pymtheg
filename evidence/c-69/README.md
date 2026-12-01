@@ -44,6 +44,15 @@ Each update's stored links equal a cold index of the same tree.
 | `test/graph-typescript-deno.test.mjs` | 5 of 5 passed |
 | `test/graph-typescript*.test.mjs` (with the new file) | 489 of 489 passed |
 
+The final candidate merges `main` `35c8a2b2`. On it:
+
+| Check | Result |
+| --- | --- |
+| `npm run build:core` | passed |
+| `npm run format:check` | passed |
+| `test/graph-typescript*.test.mjs`, `test/graph-index-memory.test.mjs` and `test/graph-reindex-equality.test.mjs` | 542 of 542 passed |
+| `npm test` (all unit tests) | 3,945 of 3,945 passed |
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect
@@ -87,40 +96,92 @@ are:
 The base build finished. Its graph had 295,348 `deno-import-unverified`
 links, the figure in the expanded benchmark.
 
-The candidate build **did not finish at the default Node heap**. The
-TypeScript analysis worker exhausted its heap during cold analysis after
-895 s, with a peak RSS of 4.30 GiB. A second cold index of a copy of the same
-installed checkout failed the same way after 950 s, also at 4.30 GiB.
-The base build's installed cold index peaked at 3.82 GiB in 456 s. This
-is unresolved resource evidence, not a passed measurement.
+The first candidate, without the memory fix in the next section, **did
+not finish at the default Node heap**. The TypeScript analysis worker
+exhausted its heap during cold analysis. It failed after 895 s in the sweep
+and after 950 s on a copy of the same installed checkout, both at a peak RSS
+of 4.30 GiB. The base build's installed cold index peaked at 3.82 GiB in
+456 s.
 
-Under the benchmark's fallback rule, an unfinished installed attempt is
-scored by the pin's bare graph. Effect's scored result would therefore move
-from the base installed graph to the candidate source-only graph: 399,050 →
-540,587 Level 2.
-
-One run outside the benchmark rules shows what the candidate does with
-enough memory. It used the same checkout with
-`--max-old-space-size=16384`, so it is an observation only. It finished in
-1,050 s with a peak RSS of 10.11 GiB.
+The final candidate includes the memory fix and the merge of `main`
+`35c8a2b2`. It finished under the sweep runner at the default heap. The
+cold index took 1,058 s with a peak RSS of 4.24 GiB, and status was `ok`.
+The warm index took 3 s with all 2,395 files unchanged, and status was `ok`.
+The queries completed.
 
 | Build | Links | Level 2 | `deno-import-unverified` |
 | --- | ---: | ---: | ---: |
 | Base, default heap | 752,240 | 399,050 (53.05%) | 295,348 |
-| Candidate, 16 GB heap (observation) | 752,240 | 549,735 (73.08%) | 145,620 |
+| Final candidate, default heap | 752,240 | 549,735 (73.08%) | 145,620 |
 
-That run kept all 752,240 links. 152,421 gained a definite target and 400
-lost one. 34 changed target, all from a Node `Buffer` member such as
-`BufferConstructor.prototype.from` to the `node:buffer` module only. The
-losses are environment globals made ambiguous and `node:buffer` members
-that became `any-receiver`.
+All 752,240 links matched:
 
-The extra memory follows from what the change resolves. Before C-69, every
-`effect` import in the excluded packages was unresolved, so those programs
-typed Effect values as `any`. Now they check their code against Effect's
-real types. This includes the generated OpenAI, OpenRouter and Anthropic
-Schema modules (tens of thousands of lines each), where most of the gained
-links are. The installed declarations add further packages to each program.
+- 152,421 links gained a definite target.
+- 400 lost one. These are environment globals made ambiguous, and
+  `node:buffer` members that became `any-receiver`.
+- 34 changed target. All went from a Node `Buffer` member, such as
+  `BufferConstructor.prototype.from`, to the `node:buffer` module only.
+
+A run of the first candidate with `--max-old-space-size=16384` produced the
+same graph: every link outcome, reason and target is identical to the final
+default-heap graph. The final source-only graph is likewise identical,
+link for link, to the first candidate's source-only graph.
+
+### Memory at the default heap
+
+A diagnostic build wrote a synchronous marker line at each TypeScript
+project boundary. Each marker came after a forced garbage collection.
+These markers were never committed. They showed:
+
+- Every package project of the first candidate stayed under 1.7 GiB of
+  live heap. Each had dropped back to between 0.2 and 0.5 GiB by the next
+  project's start.
+- The root `tsconfig.tests.json` project owns 1,055 test files. Its program
+  grew to 2,002 files and 3,943 MiB of live heap, because the tests of the
+  excluded packages now resolve Effect's sources. It finished.
+- That heap was still live at the start of the next project, the inferred
+  project (147 files). The worker then exhausted its 4,288 MiB limit
+  while building that project.
+
+The cause is the library-file cache in `project.ts`. Programs share the
+parsed `lib.*.d.ts` files, and each checker records facts on their symbols,
+so the cache holds the last program and its checker. C-40 already cleared
+it when an analysis returns. The inferred project uses different compiler
+options and library files, so it did not overwrite the tests checker's
+facts, and that program stayed reachable.
+
+The fix, in `openSession`'s `compile`, clears the library cache and the
+module's last asked node before each program is built. Each program then
+parses its own library files. Measured on Effect:
+
+| Variant (default heap) | Outcome | Peak RSS |
+| --- | --- | ---: |
+| Neither change (first candidate) | heap exhausted | 4.30 GiB |
+| Last asked node cleared only | heap exhausted, 901 s | 4.29 GiB |
+| Library files released only | finished, 1,466 s | 4.25 GiB |
+| Both (final) | finished, 1,058 s cold | 4.24 GiB |
+
+With the fix, the inferred project's program reached 1,194 MiB live. The
+diagnostic run ended at 568 MiB. The tests program itself still peaks at
+3,979 MiB live against the worker's 4,288 MiB limit. That leaves about
+300 MiB of margin on this pin.
+
+`test/graph-index-memory.test.mjs` adds a regression test. Project `a`
+uses ES2022 and DOM libraries and creates many checker types, and project
+`b` uses ES5. The test counts the live checker types at `b`'s first
+checker call and compares that with `b` analysed alone.
+
+- With both changes: 85 types alone and 85 after `a`.
+- With only the library release, or only the last-node clearing: passed.
+- With neither: failed.
+
+In this small fixture the last asked node is the holder. On Effect it is
+the library files. The fix covers both paths.
+
+This boundary is separate from the Babel memory diagnosis on the same
+graph. There, the heap is exhausted inside one warm-up query of a single
+program. Effect's exhaustion came from a finished program staying alive
+into the next project.
 
 ### Sampled gained targets
 

@@ -6,42 +6,165 @@
       "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
       "installed": "install-unavailable on both builds",
       "sourceOnly": {
-        "base": { "outcome": "finished", "links": 19448, "level2": 10824 },
-        "candidate": { "outcome": "finished", "links": 19448, "level2": 10824 },
-        "linkComparison": { "matched": 19448, "changedOutcomes": 0, "gainedDefinite": 0, "lostDefinite": 0, "changedDefinite": 0 }
+        "base": {
+          "outcome": "finished",
+          "links": 19448,
+          "level2": 10824
+        },
+        "candidate": {
+          "outcome": "finished",
+          "links": 19448,
+          "level2": 10824
+        },
+        "linkComparison": {
+          "matched": 19448,
+          "changedOutcomes": 0,
+          "gainedDefinite": 0,
+          "lostDefinite": 0,
+          "changedDefinite": 0
+        },
+        "finalCandidate": {
+          "outcome": "finished",
+          "level2": 10824,
+          "identicalTo": "base"
+        }
       }
     },
     "effect-ts/effect": {
       "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
       "sourceOnly": {
-        "base": { "outcome": "finished", "links": 752240, "level2": 395225, "denoImportUnverified": 295365, "coldWallSeconds": 422.309, "peakRssKiB": 3548696 },
-        "candidate": { "outcome": "finished", "links": 752240, "level2": 540587, "denoImportUnverified": 145621, "coldWallSeconds": 744.286, "peakRssKiB": 3826904 },
+        "base": {
+          "outcome": "finished",
+          "links": 752240,
+          "level2": 395225,
+          "denoImportUnverified": 295365,
+          "coldWallSeconds": 422.309,
+          "peakRssKiB": 3548696
+        },
+        "candidate": {
+          "outcome": "finished",
+          "links": 752240,
+          "level2": 540587,
+          "denoImportUnverified": 145621,
+          "coldWallSeconds": 744.286,
+          "peakRssKiB": 3826904
+        },
         "linkComparison": {
-          "matched": 752240, "gainedDefinite": 146527, "lostDefinite": 75, "changedDefinite": 0,
-          "lost": { "environmentGlobalAmbiguous": 65, "objectProducerUnverified": 9, "namespaceAmbiguous": 1 }
+          "matched": 752240,
+          "gainedDefinite": 146527,
+          "lostDefinite": 75,
+          "changedDefinite": 0,
+          "lost": {
+            "environmentGlobalAmbiguous": 65,
+            "objectProducerUnverified": 9,
+            "namespaceAmbiguous": 1
+          }
+        },
+        "finalCandidate": {
+          "outcome": "finished",
+          "level2": 540587,
+          "coldWallSeconds": 703.293,
+          "peakRssKiB": 3755264,
+          "identicalTo": "sourceOnly.candidate"
         }
       },
       "installed": {
-        "base": { "outcome": "finished", "links": 752240, "level2": 399050, "denoImportUnverified": 295348, "coldWallSeconds": 456.132, "coldPeakRssKiB": 4001140 },
-        "candidate": {
-          "outcome": "crashed",
-          "stage": "cold",
-          "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
-          "attempts": [
-            { "wallSeconds": 895.498, "peakRssKiB": 4505692 },
-            { "wallSeconds": 949.86, "peakRssKiB": 4508048, "note": "repeat on a copy of the same installed checkout" }
-          ],
-          "scoredUnderFallbackRule": { "source": "candidate source-only graph", "level2": 540587 }
+        "base": {
+          "outcome": "finished",
+          "links": 752240,
+          "level2": 399050,
+          "denoImportUnverified": 295348,
+          "coldWallSeconds": 456.132,
+          "coldPeakRssKiB": 4001140
         },
         "candidateLargeHeapObservation": {
           "heap": "--max-old-space-size=16384",
           "outsideBenchmarkRules": true,
-          "outcome": "finished", "coldWallSeconds": 1050.32, "peakRssKiB": 10603592,
-          "links": 752240, "level2": 549735, "denoImportUnverified": 145620,
-          "linkComparison": { "matched": 752240, "gainedDefinite": 152421, "lostDefinite": 400, "changedDefinite": 34,
-            "changedNote": "all node:buffer members reduced to the node:buffer module" }
+          "outcome": "finished",
+          "coldWallSeconds": 1050.32,
+          "peakRssKiB": 10603592,
+          "links": 752240,
+          "level2": 549735,
+          "denoImportUnverified": 145620,
+          "linkComparison": {
+            "matched": 752240,
+            "gainedDefinite": 152421,
+            "lostDefinite": 400,
+            "changedDefinite": 34,
+            "changedNote": "all node:buffer members reduced to the node:buffer module"
+          }
+        },
+        "firstCandidate": {
+          "outcome": "crashed",
+          "stage": "cold",
+          "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+          "attempts": [
+            {
+              "wallSeconds": 895.498,
+              "peakRssKiB": 4505692
+            },
+            {
+              "wallSeconds": 949.86,
+              "peakRssKiB": 4508048,
+              "note": "repeat on a copy of the same installed checkout"
+            }
+          ],
+          "scoredUnderFallbackRule": {
+            "source": "candidate source-only graph",
+            "level2": 540587
+          }
+        },
+        "candidate": {
+          "outcome": "finished",
+          "links": 752240,
+          "level2": 549735,
+          "denoImportUnverified": 145620,
+          "cold": {
+            "wallSeconds": 1057.566,
+            "peakRssKiB": 4446764,
+            "status": "ok"
+          },
+          "warm": {
+            "wallSeconds": 3.107,
+            "status": "ok",
+            "unchanged": 2395
+          },
+          "linkComparison": {
+            "matched": 752240,
+            "gainedDefinite": 152421,
+            "lostDefinite": 400,
+            "changedDefinite": 34
+          },
+          "identicalTo": "candidateLargeHeapObservation (0 outcome, reason or target changes)"
+        },
+        "memoryVariants": {
+          "neither": {
+            "outcome": "heap exhausted",
+            "peakRssKiB": 4505692
+          },
+          "lastAskedClearedOnly": {
+            "outcome": "heap exhausted",
+            "wallSeconds": 900.62,
+            "peakRssKiB": 4494428
+          },
+          "libraryFilesReleasedOnly": {
+            "outcome": "finished",
+            "wallSeconds": 1466.38,
+            "peakRssKiB": 4456604
+          },
+          "both": {
+            "outcome": "finished",
+            "coldWallSeconds": 1057.566,
+            "peakRssKiB": 4446764
+          },
+          "testsProgramLiveMiB": 3979,
+          "workerHeapLimitMiB": 4288
         }
       }
     }
+  },
+  "final": {
+    "merged": "35c8a2b2 (main)",
+    "note": "memory fix included; default Node heap; sweep runner"
   }
 }
