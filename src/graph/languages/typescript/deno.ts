@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 import ts from "typescript";
 import type { ContextFile } from "../../types.js";
@@ -34,6 +35,109 @@ function checkoutPath(directory: string, path: string): string | undefined {
   const result = posix.join(directory, path);
   if (result === "." || result === "./") return "";
   return result !== ".." && !result.startsWith("../") ? result : undefined;
+}
+
+export function denoImportSyntax(literal: ts.StringLiteralLike): boolean {
+  const parent = literal.parent;
+  if (!parent) return false;
+  return (
+    ts.isImportDeclaration(parent) ||
+    ts.isExportDeclaration(parent) ||
+    (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) ||
+    (ts.isCallExpression(parent) &&
+      parent.expression.kind === ts.SyntaxKind.ImportKeyword)
+  );
+}
+
+interface SelfExports {
+  /** An unreadable package still ends the nearest-manifest search. */
+  manifests: ReadonlyMap<string, Record<string, unknown> | undefined>;
+  hasSource: (path: string) => boolean;
+}
+
+const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const safeExportPath = (path: string, wildcard = false) =>
+  path
+    .split("/")
+    .every(
+      (part) =>
+        (wildcard ? /^[\w.@+*-]+$/ : /^[\w.@+-]+$/).test(part) &&
+        part !== "." &&
+        part !== ".." &&
+        part.toLowerCase() !== "node_modules",
+    );
+
+/** The exact export wins, then the longest pattern prefix and suffix. */
+function exportTarget(exports: Record<string, unknown>, subpath: string) {
+  const keys = Object.keys(exports);
+  if (
+    keys.some(
+      (key) =>
+        key !== "." &&
+        (!key.startsWith("./") ||
+          !safeExportPath(key.slice(2), true) ||
+          key.indexOf("*") !== key.lastIndexOf("*")),
+    )
+  )
+    return undefined;
+  if (Object.hasOwn(exports, subpath)) return exports[subpath];
+  let best: { key: string; prefix: number; capture: string } | undefined;
+  for (const key of keys) {
+    const prefix = key.indexOf("*");
+    if (prefix < 0 || subpath.length < key.length) continue;
+    const suffix = key.slice(prefix + 1);
+    if (
+      !subpath.startsWith(key.slice(0, prefix)) ||
+      !subpath.endsWith(suffix) ||
+      (best &&
+        (prefix < best.prefix ||
+          (prefix === best.prefix && key.length <= best.key.length)))
+    )
+      continue;
+    best = {
+      key,
+      prefix,
+      capture: subpath.slice(prefix, subpath.length - suffix.length),
+    };
+  }
+  if (!best) return undefined;
+  const value = exports[best.key];
+  return typeof value === "string"
+    ? value.replaceAll("*", () => best.capture)
+    : undefined;
+}
+
+function selfExportPath(
+  specifier: string,
+  from: string,
+  { manifests, hasSource }: SelfExports,
+): string | undefined {
+  let directory = posix.dirname(from);
+  while (!manifests.has(directory) && directory !== ".")
+    directory = posix.dirname(directory);
+  const manifest = manifests.get(directory);
+  const name = manifest?.name;
+  if (typeof name !== "string" || !packageName.test(name)) return undefined;
+  if (
+    isBuiltin(specifier) ||
+    (specifier !== name && !specifier.startsWith(name + "/"))
+  )
+    return undefined;
+  const subpath = "." + specifier.slice(name.length);
+  if (subpath !== "." && !safeExportPath(subpath.slice(2))) return undefined;
+  const exports = record(manifest?.exports);
+  if (!exports) return undefined;
+  const target = exportTarget(exports, subpath);
+  if (
+    typeof target !== "string" ||
+    !target.startsWith("./") ||
+    !safeExportPath(target.slice(2)) ||
+    !/\.(?:ts|tsx|mts)$/.test(target) ||
+    /\.d\.(?:ts|mts)$/.test(target)
+  )
+    return undefined;
+  const path = posix.join(directory, target);
+  return hasSource(path) ? path : undefined;
 }
 
 interface Mapping {
@@ -237,12 +341,14 @@ const relativeTo = (root: string, from: string) =>
 export function denoImports(
   contexts: readonly ContextFile[],
   configOwned: (path: string) => boolean = () => false,
+  selfExports?: SelfExports,
 ) {
   const byPath = new Map(contexts.map((item) => [item.path, item]));
   const mapNames: readonly string[] = importMapNames;
   const configNames: readonly string[] = denoConfigNames;
   type MapFile = NonNullable<ReturnType<typeof mapFile>> & {
     root: string;
+    config: boolean;
     excluded: ReturnType<typeof exclusions>;
   };
   const configurations = new Map<
@@ -284,7 +390,7 @@ export function denoImports(
       }
     } else if (config && data?.importMap !== undefined) data = undefined;
     const map = data && mapFile(source, data, config && source === file);
-    return map ? { ...map, root, excluded } : null;
+    return map ? { ...map, root, config, excluded } : null;
   }
   const maps = new Map<string, (MapFile | null)[]>();
   for (const [root, { variants, standalone }] of configurations) {
@@ -335,16 +441,18 @@ export function denoImports(
     }
     return undefined;
   }
+  const isExcluded = (map: MapFile, from: string) =>
+    typeof map.excluded === "function" &&
+    map.excluded(relativeTo(map.root, from)) &&
+    configOwned(from);
+
   function select(
     map: MapFile | null,
     specifier: string,
     from: string,
   ): string | undefined {
     if (!map) return undefined;
-    const excluded =
-      typeof map.excluded === "function" &&
-      map.excluded(relativeTo(map.root, from)) &&
-      configOwned(from);
+    const excluded = isExcluded(map, from);
     const name = relative(specifier)
       ? checkoutPath(posix.dirname(from), specifier)
       : specifier;
@@ -390,6 +498,27 @@ export function denoImports(
   }
   return {
     active: maps.size > 0,
+    selfExport(specifier: string, from: string): string | undefined {
+      if (!selfExports || !maps.size) return undefined;
+      const target = selfExportPath(specifier, from, selfExports);
+      if (target === undefined) return undefined;
+      const governing = owner(from);
+      if (
+        !governing?.length ||
+        governing.some(
+          (map) => map === null || !map.config || isExcluded(map, from),
+        ) ||
+        enclosing(from).some(
+          (map) =>
+            map === null ||
+            map.opaqueScopes ||
+            map.excluded === null ||
+            binding(map, specifier, from) !== undefined,
+        )
+      )
+        return undefined;
+      return target;
+    },
     select(specifier: string, from: string): string | undefined {
       if (!maps.size) return specifier;
       const choices = owner(from);
