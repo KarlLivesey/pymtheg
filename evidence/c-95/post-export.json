@@ -57,5 +57,26 @@
     "complete": false,
     "analysisErrors": 1,
     "resolutionErrors": 1
+  },
+  "contextMemoVariants": [
+    {
+      "capacity": 16,
+      "contextHits": 513391,
+      "activeCycleReturns": 4594446,
+      "activeRootGlobBases": 5009926
+    },
+    {
+      "capacity": 64,
+      "contextHits": 774761,
+      "activeCycleReturns": 4321845,
+      "activeRootGlobBases": 4873627
+    }
+  ],
+  "memoComparison": {
+    "depthFixAppliedToBoth": true,
+    "activeRootHeldAtLimitInBoth": true,
+    "completedImplOwnerRootsEach": 234,
+    "trackedGlobGuardsEach": 55,
+    "maxSeenEach": 50
   }
 }

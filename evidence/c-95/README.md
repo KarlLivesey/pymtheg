@@ -98,3 +98,10 @@ the default heap. Dependency preparation succeeded. Rust analysis
 reached the 60-minute cold limit at 0 of 5,172 files. The attempt
 supplied no coverage score.
 [Installed sweep receipt](../coverage-120/pnpm-main-replay.json)
+
+A matched follow-up applied C-93's measured-depth correction in both
+scratch copies and compared 16 and 64 retained contextual variants.
+At 64, contextual hits rose from 513,391 to 774,761, and active-cycle
+returns fell from 4,594,446 to 4,321,845. Both copies reached the same
+operation limit on the same `ResolutionObserver` root after 234
+completed impl-owner lookups.
