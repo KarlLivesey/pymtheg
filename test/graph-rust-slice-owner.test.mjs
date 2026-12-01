@@ -8,7 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSymbol } from "../dist/graph/languages/rust/scip.js";
-import { libraryPath } from "../dist/graph/languages/rust/toolchain-join.js";
+import {
+  libraryPath,
+  joinScip,
+} from "../dist/graph/languages/rust/toolchain-join.js";
 const symbol = (crate, tail) =>
   `rust-analyzer cargo ${crate} ${["core", "alloc"].includes(crate) ? "https://github.com/rust-lang/rust/library/" + crate : "version"} ${tail}`;
 
@@ -81,6 +84,92 @@ test("C-86: existing nominal constructor paths stay distinct", () => {
     libraryPath(parseSymbol(symbol("nominal", "impl#[`Bag<T>`][Probe]run()."))),
     "<Bag as Probe>::run",
   );
+});
+
+test("C-86: production join rejects incomplete slice descriptors without changing legacy nominal decoding", () => {
+  const text = "fn caller(x: &[u8]) { x.iter(); }";
+  const start = text.indexOf("iter");
+  const files = [
+    {
+      path: "src/lib.rs",
+      text,
+      symbolIds: ["caller"],
+      result: {
+        status: "clean",
+        diagnostics: [],
+        symbols: [
+          {
+            key: "caller",
+            name: "caller",
+            kind: "function",
+            range: { start: 0, end: text.length },
+          },
+        ],
+        links: [
+          {
+            sourceKey: "caller",
+            kind: "calls",
+            targetName: "x.iter",
+            range: { start: start - 2, end: start + 4 },
+          },
+        ],
+      },
+    },
+  ];
+  const run = (tail) =>
+    joinScip(
+      [
+        {
+          path: "src/lib.rs",
+          occurrences: [
+            {
+              range: [0, start, 0, start + 4],
+              symbol: symbol("core", tail),
+              roles: 0,
+            },
+          ],
+        },
+      ],
+      files,
+      { procMacroPackages: [] },
+      true,
+    );
+  const malformed = ["slice/impl#[`[T]`]iter(", "slice/impl#[`[T]`]iter().["];
+  assert.deepEqual(
+    malformed.map(
+      (tail) => run(tail).libraryAnswers.get("src/lib.rs")?.size ?? 0,
+    ),
+    [0, 0],
+  );
+  for (const tail of malformed)
+    assert.equal(
+      libraryPath(parseSymbol(symbol("core", tail))),
+      undefined,
+      tail,
+    );
+  for (const tail of [
+    "slice/impl#[`[T]`]iter(().",
+    "slice/impl#[`[T]`]iter().`",
+  ])
+    assert.equal(
+      libraryPath(parseSymbol(symbol("core", tail))),
+      undefined,
+      tail,
+    );
+  const good = run("slice/impl#[`[T]`]iter().");
+  assert.equal(
+    good.libraryAnswers.get("src/lib.rs").get(0).symbol,
+    "slice::[T]::iter",
+  );
+  // Completeness is an additional requirement only for the new structural case.
+  for (const tail of [
+    "vec/impl#[`Vec<T, A>`]iter(",
+    "vec/impl#[`Vec<T, A>`]iter().[",
+  ])
+    assert.equal(
+      libraryPath(parseSymbol(symbol("core", tail))),
+      "vec::Vec::iter",
+    );
 });
 
 const haveTools = ["rustc", "cargo", "rust-analyzer"].every(
