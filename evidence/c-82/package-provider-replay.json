@@ -103,7 +103,8 @@
     "coreBuild": "passed",
     "format": "passed",
     "focusedTests": 556,
-    "denoProviderControls": 7
+    "denoProviderControls": 7,
+    "fullUnitTests": 3983
   },
   "oracle": {
     "effectSelfExportsMatched": 1837,

@@ -266,6 +266,9 @@ failed files and all 2,395 files unchanged on warm. Fresh's installed
 attempt recorded `missing-manifest`.
 [Final replay receipt](package-provider-replay.json)
 
+The pinned full unit suite passed all 3,983 tests on the merged
+product inputs.
+
 On the earlier integrated build an ordinary warm search also refreshed
 an on-disk module-57 fixture to module 58 and changed its bare
 self-import call from unresolved to its captured helper. A repeated
