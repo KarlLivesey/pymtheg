@@ -53,6 +53,12 @@ interface SelfExports {
   /** An unreadable package still ends the nearest-manifest search. */
   manifests: ReadonlyMap<string, Record<string, unknown> | undefined>;
   hasSource: (path: string) => boolean;
+  /**
+   * C-99 (provisional): the physical checkout directory Deno's manual
+   * `node_modules` lookup proves for a package name from a directory, or
+   * undefined when absent or unverified. Only installed analysis has one.
+   */
+  installedProvider?: (directory: string, name: string) => string | undefined;
 }
 
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
@@ -107,6 +113,68 @@ function exportTarget(exports: Record<string, unknown>, subpath: string) {
     : undefined;
 }
 
+/** A string source export of `manifest` (in `directory`) for `specifier`. */
+function packageExportPath(
+  directory: string,
+  manifest: Record<string, unknown> | undefined,
+  name: string,
+  specifier: string,
+  hasSource: (path: string) => boolean,
+): string | undefined {
+  const subpath = "." + specifier.slice(name.length);
+  if (subpath !== "." && !safeExportPath(subpath.slice(2))) return undefined;
+  const exports = record(manifest?.exports);
+  if (!exports) return undefined;
+  const target = exportTarget(exports, subpath);
+  if (
+    typeof target !== "string" ||
+    !target.startsWith("./") ||
+    !safeExportPath(target.slice(2)) ||
+    !/\.(?:ts|tsx|mts)$/.test(target) ||
+    /\.d\.(?:ts|mts)$/.test(target)
+  )
+    return undefined;
+  const path = posix.join(directory, target);
+  return hasSource(path) ? path : undefined;
+}
+
+/**
+ * C-99 (provisional): a package that Deno's manual `node_modules` lookup
+ * finds through a link to a captured checkout package. The installed
+ * lookup must prove the directory, and its captured manifest must carry
+ * the package's name and a string source export.
+ */
+function linkedExportPath(
+  specifier: string,
+  from: string,
+  { manifests, hasSource, installedProvider }: SelfExports,
+  denoNames: ReadonlySet<string>,
+): string | undefined {
+  // Deno applies its config to checkout modules, never to an npm package's
+  // own files; their imports keep their existing route (C-99 audit).
+  if (
+    !installedProvider ||
+    isBuiltin(specifier) ||
+    from.split("/").includes("node_modules")
+  )
+    return undefined;
+  const parts = specifier.split("/");
+  const name = specifier.startsWith("@")
+    ? parts.slice(0, 2).join("/")
+    : parts[0]!;
+  if (!packageName.test(name) || denoNames.has(name)) return undefined;
+  let directory = posix.dirname(from);
+  while (!manifests.has(directory) && directory !== ".")
+    directory = posix.dirname(directory);
+  // The importing package's own name is the self-export route.
+  if (manifests.get(directory)?.name === name) return undefined;
+  const provider = installedProvider(posix.dirname(from), name);
+  if (provider === undefined) return undefined;
+  const manifest = manifests.get(provider);
+  if (manifest?.name !== name) return undefined;
+  return packageExportPath(provider, manifest, name, specifier, hasSource);
+}
+
 function selfExportPath(
   specifier: string,
   from: string,
@@ -125,21 +193,7 @@ function selfExportPath(
     (specifier !== name && !specifier.startsWith(name + "/"))
   )
     return undefined;
-  const subpath = "." + specifier.slice(name.length);
-  if (subpath !== "." && !safeExportPath(subpath.slice(2))) return undefined;
-  const exports = record(manifest?.exports);
-  if (!exports) return undefined;
-  const target = exportTarget(exports, subpath);
-  if (
-    typeof target !== "string" ||
-    !target.startsWith("./") ||
-    !safeExportPath(target.slice(2)) ||
-    !/\.(?:ts|tsx|mts)$/.test(target) ||
-    /\.d\.(?:ts|mts)$/.test(target)
-  )
-    return undefined;
-  const path = posix.join(directory, target);
-  return hasSource(path) ? path : undefined;
+  return packageExportPath(directory, manifest, name, specifier, hasSource);
 }
 
 interface Mapping {
@@ -409,6 +463,10 @@ export function denoImports(
   }
   const denoExportNames = new Set<string>();
   const opaqueDenoPackages = new Set<string>();
+  /** C-99: every captured Deno config's `name`, whatever it exports. */
+  const denoNames = new Set<string>();
+  /** C-99: a Deno config other than the root default sets nodeModulesDir. */
+  let nodeModulesDirElsewhere = false;
   function readMap(
     file: ContextFile,
     root: string,
@@ -420,6 +478,15 @@ export function denoImports(
       // Deno package exports take precedence over package.json self-exports.
       if (typeof data?.name === "string" && data.exports !== undefined)
         denoExportNames.add(data.name);
+      if (typeof data?.name === "string") denoNames.add(data.name);
+      const isRootDefault =
+        root === "." &&
+        file ===
+          configNames
+            .map((name) => byPath.get(name))
+            .find((item) => item !== undefined);
+      if (!isRootDefault && (!data || data.nodeModulesDir !== undefined))
+        nodeModulesDirElsewhere = true;
       // A local link can introduce the same Deno package from outside the
       // snapshot. An unreadable config can also declare such a package.
       // Deno 2.9.8 reads the deprecated "patch" as "links" (and ignores it
@@ -479,6 +546,14 @@ export function denoImports(
     );
   }
   const opaquePackageRoots = [...opaqueDenoPackages];
+  // C-99 (provisional): the linked-provider route needs literal manual mode
+  // in the checkout root's default Deno config and nowhere else.
+  const rootDefault = configNames
+    .map((name) => byPath.get(name))
+    .find((item) => item !== undefined);
+  const rootData = rootDefault && read(rootDefault);
+  const manualMode =
+    rootData?.nodeModulesDir === "manual" && !nodeModulesDirElsewhere;
   const owners = new Map<string, (MapFile | null)[] | undefined>();
   function owner(from: string) {
     if (owners.has(from)) return owners.get(from);
@@ -594,12 +669,11 @@ export function denoImports(
     active: maps.size > 0,
     selfExport(specifier: string, from: string): string | undefined {
       if (!selfExports || !maps.size) return undefined;
-      const target = selfExportPath(
-        specifier,
-        from,
-        selfExports,
-        denoExportNames,
-      );
+      const target =
+        selfExportPath(specifier, from, selfExports, denoExportNames) ??
+        (manualMode
+          ? linkedExportPath(specifier, from, selfExports, denoNames)
+          : undefined);
       if (target === undefined) return undefined;
       const governing = owner(from);
       if (
