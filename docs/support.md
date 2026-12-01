@@ -920,6 +920,8 @@ and never yields a version pin.
   ancestor directories must be readable and leave the specifier unbound.
   Each enclosing config must also exclude the file or recognize its
   governing directory as a workspace member with a default Deno config.
+  A governing config below the checkout root also needs a default Deno
+  config at the checkout root.
   An unmodelled scope,
   discovery filter or workspace selection keeps Deno's route.
   [C-69](changes/C-69.md) A member of an untyped imported value or a
