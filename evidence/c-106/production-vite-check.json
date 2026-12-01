@@ -1,0 +1,168 @@
+{
+  "typescript": "5.9.3",
+  "project": "tsconfig.json",
+  "roots": 1078,
+  "filesLoaded": 3843,
+  "optionDiagnostics": [
+    {
+      "code": 2688,
+      "message": "Cannot find type definition file for '@cloudflare/workers-types/experimental'.\n  The file is in the program because:\n    Entry point of type library '@cloudflare/workers-types/experimental' specified in compilerOptions"
+    }
+  ],
+  "groups": {
+    "module/imports/unresolved": 126,
+    "Plugin/imports/ambiguous": 15,
+    "Plugin/references/ambiguous": 37,
+    "ResolvedConfig/imports/ambiguous": 5,
+    "ResolvedConfig/references/ambiguous": 9,
+    "UserConfig/imports/ambiguous": 3,
+    "UserConfig/references/ambiguous": 5
+  },
+  "unverified": {},
+  "declarations": {
+    "module/imports/unresolved": [
+      {
+        "count": 126,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "SourceFile",
+            "line": 2
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "ModuleDeclaration",
+            "line": 27
+          },
+          {
+            "file": "src/build/vite/types.ts",
+            "kind": "ModuleDeclaration",
+            "line": 10
+          }
+        ]
+      }
+    ],
+    "Plugin/imports/ambiguous": [
+      {
+        "count": 15,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 2061
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 40
+          },
+          {
+            "file": "src/build/vite/types.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 18
+          }
+        ]
+      }
+    ],
+    "Plugin/references/ambiguous": [
+      {
+        "count": 37,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 2061
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 40
+          },
+          {
+            "file": "src/build/vite/types.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 18
+          }
+        ]
+      }
+    ],
+    "ResolvedConfig/imports/ambiguous": [
+      {
+        "count": 5,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 3692
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 34
+          }
+        ]
+      }
+    ],
+    "ResolvedConfig/references/ambiguous": [
+      {
+        "count": 9,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 3692
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 34
+          }
+        ]
+      }
+    ],
+    "UserConfig/imports/ambiguous": [
+      {
+        "count": 3,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 3389
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 28
+          },
+          {
+            "file": "src/build/vite/types.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 11
+          }
+        ]
+      }
+    ],
+    "UserConfig/references/ambiguous": [
+      {
+        "count": 5,
+        "declarations": [
+          {
+            "file": "node_modules/vite/dist/node/index.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 3389
+          },
+          {
+            "file": "node_modules/vitest/dist/config.d.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 28
+          },
+          {
+            "file": "src/build/vite/types.ts",
+            "kind": "InterfaceDeclaration",
+            "line": 11
+          }
+        ]
+      }
+    ]
+  }
+}
