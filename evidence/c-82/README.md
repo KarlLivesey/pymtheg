@@ -182,3 +182,12 @@ The installed Effect dependencies verified, but the cold TypeScript
 worker exhausted the default heap and warm did not start. The
 installed attempt supplies no numerator. Fresh installation remained
 unavailable. [Exact receipt](preview-results.json)
+
+A profiling copy reproduced the installed exit 3 in the warm-up of
+the `tsconfig.tests.json` program. It had 1,055 roots. At the last
+sample it had entered warm-up for 1,801 files, with 1,325,337
+checker-created types and 4,068 MiB of used JS heap. A separate
+probe found 133 declared workspace links and no synthetic links
+after dependency installation. The existing lazy warm-up policy uses
+the synthetic count. A controlled replay is testing the declared
+workspace count as the input to that policy.
