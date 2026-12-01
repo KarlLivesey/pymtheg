@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 const [file, mode] = process.argv.slice(2);
 assert.ok(file.endsWith("/probe/dist/graph/languages/rust/resolve.js"));
-assert.ok(mode === undefined || mode === "--site" || mode === "--inventory");
+assert.ok(mode === undefined || ["--site", "--inventory", "--bypass"].includes(mode));
 let code = readFileSync(file, "utf8");
 function patch(anchor, insert) {
   assert.equal(code.split(anchor).length, 2, anchor);
@@ -63,7 +63,7 @@ if (mode) {
   patch("                    name: /", `                    caller: c91Caller, file: /^[a-zA-Z0-9_./-]+\\.rs$/.test(loc.file) && !loc.file.startsWith("/") ? loc.file : null,
 `);
 }
-if (mode === "--inventory") {
+if (mode === "--inventory" || mode === "--bypass") {
   patch("        const entries = c87.calls, globs = c87Stats.globBases;", `        if (c91Part === "impl-owner-map" && stage.roots + 1 === 7121 &&
             raw === "Default" && ns === "type" && loc.file === "parquet/src/compression.rs") {
             const checkouts = reachable(loc.crate.root);
@@ -88,5 +88,14 @@ if (mode === "--inventory") {
             };
         }
 `);
+}
+if (mode === "--bypass") {
+  const anchor = "            const result = c91Find(raw, loc, scope, ns, seen, allowGlobs, accessFrom);";
+  assert.equal(code.split(anchor).length, 2, anchor);
+  code = code.replace(anchor, () => `            const bypass = c91Part === "impl-owner-map" && stage.roots === 7121 && c91Caller === "impl-trait" &&
+                raw === "Default" && loc.file === "parquet/src/compression.rs" && loc.crate.root === "parquet/src/lib.rs" &&
+                !libraryLookup && scopeMode === "baseline";
+            if (bypass) c91.bypassed = { root: stage.roots, callsBefore: c87.calls, name: raw, caller: c91Caller, file: loc.file };
+            const result = bypass ? { symbols: [], complete: false } : c91Find(raw, loc, scope, ns, seen, allowGlobs, accessFrom);`);
 }
 writeFileSync(file, code);

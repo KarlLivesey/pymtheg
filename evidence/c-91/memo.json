@@ -1,0 +1,103 @@
+{
+  "input": {
+    "files": 760,
+    "contexts": 33,
+    "parsedLinks": 504980,
+    "sha256": "9971cd436204659b6615e55063a5b63dd653f20f8228c524f52536a14069511c"
+  },
+  "profiles": [
+    {
+      "mode": "four-fifo",
+      "outcome": "find-limit",
+      "findLimit": 1000000,
+      "completedImplOwnerLookups": 7120,
+      "largestLookup": {
+        "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+        "cut": true,
+        "entries": 429918,
+        "namespace": "type",
+        "name": "Default"
+      }
+    },
+    {
+      "mode": "eight-fifo",
+      "outcome": "find-limit",
+      "findLimit": 1000000,
+      "completedImplOwnerLookups": 7120,
+      "largestLookup": {
+        "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+        "cut": true,
+        "entries": 537505,
+        "namespace": "type",
+        "name": "Default"
+      }
+    },
+    {
+      "mode": "four-recent",
+      "outcome": "find-limit",
+      "findLimit": 1000000,
+      "completedImplOwnerLookups": 7120,
+      "largestLookup": {
+        "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+        "cut": true,
+        "entries": 409864,
+        "namespace": "type",
+        "name": "Default"
+      }
+    },
+    {
+      "mode": "sixteen-fifo",
+      "outcome": "find-limit",
+      "findLimit": 1000000,
+      "completedImplOwnerLookups": 9004,
+      "completedLinkDecisionLookups": 33222,
+      "largestLookup": {
+        "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+        "cut": false,
+        "entries": 355795,
+        "namespace": "type",
+        "name": "Default"
+      }
+    },
+    {
+      "mode": "sixteen-fifo-extended",
+      "outcome": "find-limit",
+      "findLimit": 15000000,
+      "completedImplOwnerLookups": 9004,
+      "completedLinkDecisionLookups": 758948,
+      "largestLookup": {
+        "key": "6047ba814d901c1ce647f18d59d336f5c5ef00327cc12b84f60a19aa7f383886",
+        "cut": false,
+        "entries": 355831,
+        "namespace": "macro",
+        "name": "parquet::basic::ZstdLevel"
+      }
+    },
+    {
+      "mode": "single-lookup-bypass",
+      "outcome": "find-limit",
+      "findLimit": 6000000,
+      "completedImplOwnerLookups": 7126,
+      "largestLookup": {
+        "key": "cc1b96ca2d0a1f410f879b32e1259ded0dbfb4f60e5efd9348d15427445536f1",
+        "cut": true,
+        "entries": 5429913,
+        "namespace": "type",
+        "name": "Default"
+      },
+      "bypassed": {
+        "root": 7121,
+        "callsBefore": 570082,
+        "name": "Default",
+        "caller": "impl-trait",
+        "file": "parquet/src/compression.rs"
+      }
+    }
+  ],
+  "fixtures": {
+    "snapshots": 22,
+    "fullComparisonsPerMode": 88,
+    "identicalCountsAndDigests": true,
+    "digest": "517f6a8ddbe215cc966be61e48968d57be02a11e320b0c6609c1763c952be119"
+  }
+}

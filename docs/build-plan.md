@@ -944,3 +944,10 @@ cutoffs the resolver remained on the `Default` trait lookup in Arrow's
 entries at the higher cutoff. A captured test alias rules out the global
 spelling-absence check for this name. The diagnosis preserves the
 existing lookup and makes no coverage claim. [Profile](../evidence/c-91/)
+
+Retaining 16 context-checked memo entries per key let every impl-owner
+lookup finish. The 22 fixture snapshots kept identical row digests across
+the four- and sixteen-entry builds. The extended bounded run reached
+758,948 completed link-decision lookup roots before its operation cutoff.
+An ordinary cold and warm replay is running on the scratch build.
+[Memo receipts](../evidence/c-91/memo.json)

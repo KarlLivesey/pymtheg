@@ -36,8 +36,31 @@ edge is named `Default`. This is a dependency-set observation. A
 shortcut also needs to account for the resolver's module-placement
 fallbacks and prove that omitting the lookup does not change later work.
 
-These are operation cutoffs. Neither replay completed Arrow analysis or
-wrote a scored graph. A preliminary capture setup failed before indexing
+## Memo retention controls
+
+Bypassing the identified lookup let five more impl-owner lookups
+return before another `Default` lookup with the same fingerprint reached the higher cutoff. The
+bypass was an attribution experiment. Its assumed lookup result supplies
+no graph evidence.
+
+Holding eight context-checked entries per key or retaining the four most
+recently used entries still left the original query pending at one million
+entries. Holding 16 entries under the existing eviction order returned
+all 9,004 impl-owner lookups. The identified `Default` lookup completed
+after 355,795 entries. At the 15-million-entry cutoff this variant had
+completed 758,948 lookup roots in link decisions. It still did not finish
+the bounded analysis replay.
+
+The two C-90 passes kept their answer digests in both memo widths. The
+22 C-90 fixtures each ran four complete persisted comparisons per width
+under both decision orders and both early-memo modes. All stored-row
+counts and per-fixture digests matched across widths. These are fixture
+comparisons and bounded Arrow runs. An ordinary cold and warm command
+replay is running separately on the fixed Arrow pin.
+[Memo receipts](memo.json)
+
+All bounded replays stopped at their recorded operation limits.
+A preliminary capture setup failed before indexing
 because the diagnostic mirror lacked the test helper's dependencies. The
 reported run reused the pinned build's dependencies and captured the
 verified checkout successfully.
@@ -66,3 +89,10 @@ Add `--site` to the last instrumentation command on a fresh probe and
 repeat the 1,000,000-entry run to record the caller and source file.
 Use `--inventory` instead and a 700,000-entry limit to record the
 captured name and dependency indexes at that entry.
+
+For the single-lookup sensitivity run, apply `--bypass` to a fresh probe
+and use the 6,000,000-entry limit. For the memo runs, apply `--site` and
+then run `node evidence/c-91/memo.mjs "$PROBE/dist/graph/languages/rust/lookup-memo.js" MODE`
+with `MODE` equal to `8`, `16` or `recent`. Use a fresh probe for each
+mode. The fixture comparison runs `evidence/c-90/fixtures.mjs` with
+`C90_RANGE=two-passes` and a separate empty fixture directory per build.
