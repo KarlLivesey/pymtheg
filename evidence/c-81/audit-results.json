@@ -1,0 +1,346 @@
+{
+  "base": "7d471543f2cd3951561edb4232c637be2792e946",
+  "pin": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "rows": [
+    38546,
+    38546,
+    38546,
+    38546
+  ],
+  "baseChangedTargets": 16,
+  "candidateColdDifferences": 0,
+  "candidateWarmFullRowDifferences": 0,
+  "identityAudit": {
+    "mappedIdentities": 42938,
+    "checkedReferences": 127461,
+    "declarationFactsEqual": true
+  },
+  "hashes": {
+    "baseCanonical": "cf62cfa6c869442535c78b966c540587b944a6903266fe61d596b5c232eb1cbe",
+    "candidateCanonical": "cf62cfa6c869442535c78b966c540587b944a6903266fe61d596b5c232eb1cbe",
+    "candidateCold": "40bf0e895fef16c988d6a4cb82e6e63d991da13da722c2c37a02481da239af84",
+    "candidateWarm": "40bf0e895fef16c988d6a4cb82e6e63d991da13da722c2c37a02481da239af84"
+  },
+  "routes": {
+    "base": [
+      {
+        "phase": "cold",
+        "toolchain": {
+          "state": "used",
+          "cached": false,
+          "libraryAnswers": 13295,
+          "upgradedLinks": 4544,
+          "confirmedLinks": 13522,
+          "disagreements": 2
+        },
+        "rows": 38546,
+        "errors": []
+      },
+      {
+        "phase": "warm",
+        "toolchain": {
+          "state": "used",
+          "cached": true,
+          "libraryAnswers": 13295,
+          "upgradedLinks": 4544,
+          "confirmedLinks": 13522,
+          "disagreements": 2
+        },
+        "rows": 38546,
+        "errors": []
+      },
+      {
+        "changes": 16
+      }
+    ],
+    "candidate": [
+      {
+        "phase": "cold",
+        "toolchain": {
+          "state": "used",
+          "cached": true,
+          "libraryAnswers": 13295,
+          "upgradedLinks": 4544,
+          "confirmedLinks": 13522,
+          "disagreements": 2
+        },
+        "rows": 38546,
+        "errors": []
+      },
+      {
+        "phase": "warm",
+        "toolchain": {
+          "state": "used",
+          "cached": true,
+          "libraryAnswers": 13295,
+          "upgradedLinks": 4544,
+          "confirmedLinks": 13522,
+          "disagreements": 2
+        },
+        "rows": 38546,
+        "errors": []
+      },
+      {
+        "changes": 0
+      }
+    ]
+  },
+  "preservedSites": [
+    {
+      "file": "crates/ignore/src/dir.rs",
+      "range": {
+        "start": 40263,
+        "end": 40267
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/globset/src/pathutil.rs",
+      "range": {
+        "start": 1648,
+        "end": 1652
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "range": {
+        "start": 45321,
+        "end": 45325
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/dir.rs",
+      "range": {
+        "start": 28389,
+        "end": 28393
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "range": {
+        "start": 41162,
+        "end": 41166
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/dir.rs",
+      "range": {
+        "start": 40866,
+        "end": 40870
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/gitignore.rs",
+      "range": {
+        "start": 13170,
+        "end": 13174
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/searcher/src/searcher/core.rs",
+      "range": {
+        "start": 3494,
+        "end": 3498
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "range": {
+        "start": 72522,
+        "end": 72526
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/searcher/src/searcher/core.rs",
+      "range": {
+        "start": 15394,
+        "end": 15398
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "range": {
+        "start": 69669,
+        "end": 69673
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/searcher/src/lines.rs",
+      "range": {
+        "start": 3146,
+        "end": 3150
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/printer/src/hyperlink/mod.rs",
+      "range": {
+        "start": 30277,
+        "end": 30281
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/printer/src/util.rs",
+      "range": {
+        "start": 4114,
+        "end": 4118
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "range": {
+        "start": 69468,
+        "end": 69472
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    },
+    {
+      "file": "crates/searcher/src/searcher/core.rs",
+      "range": {
+        "start": 3971,
+        "end": 3975
+      },
+      "name": "None",
+      "target": [
+        {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::None",
+          "evidence": "toolchain-declaring-path"
+        }
+      ]
+    }
+  ]
+}
