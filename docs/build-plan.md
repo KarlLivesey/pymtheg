@@ -1562,8 +1562,13 @@ Draft [PR 108](https://github.com/KarlLivesey/pymtheg/pull/108) is at
 `a00b9c09`. The two-install controls pass on all five installer routes.
 The exact Effect overlap replay reused all 2,395 files with zero stale
 contexts. Build, formatting and focused tests passed; the first
-independent review is underway. The full pinned suite is running on a
-local merge with `1300302d`.
+independent review passed on the exact head. It reproduced all five
+base failures and corrected results, with frozen lockfiles and disabled
+scripts and hooks. The independent Effect attempt was stopped during cold
+analysis after the overlapping install had completed. The retained
+completed warm receipt was audited. The second independent review is
+underway. The full pinned suite is running on a local merge with
+`1300302d`.
 
 **C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
 followed an import enabled only when a backend is active, while the call
