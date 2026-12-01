@@ -2259,6 +2259,155 @@ test(
 );
 
 test(
+  "C-80: a standalone proc macro needs completed library and test metadata; a selected consumer needs the dylib",
+  needsAnalyzer,
+  async (t) => {
+    await scratch(async (root) => {
+      const project = join(root, "workspace");
+      const app = `[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+macros = { path = "../macros", optional = true, features = ["fail"] }
+[features]
+consumer = ["dep:macros"]
+`;
+      const macro = `extern crate proc_macro;
+#[cfg(feature = "fail")]
+compile_error!("active macro did not compile");
+#[proc_macro]
+pub fn unit(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    "()".parse().unwrap()
+}
+#[test]
+fn harness() {}
+`;
+      writeProject(project, {
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app", "macros"]\nresolver = "2"\n',
+        "app/Cargo.toml": app,
+        "app/src/lib.rs": `#[cfg(feature = "consumer")]
+pub fn apply() { macros::unit!(); }
+pub fn lookup(x: i32) -> i32 { x.abs() }
+`,
+        "macros/Cargo.toml": `[package]
+name = "macros"
+version = "0.1.0"
+edition = "2021"
+[lib]
+proc-macro = true
+[features]
+fail = []
+`,
+        "macros/src/lib.rs": macro,
+      });
+      execFileSync("cargo", ["generate-lockfile", "--offline"], {
+        cwd: project,
+      });
+      const options = { environment: process.env };
+      const hash = treeHash(project);
+      const first = await index(project, root, options);
+      if (
+        first.state.state === "unavailable" &&
+        /rust-src/.test(first.state.reason)
+      ) {
+        t.skip("no rust-src for the installed analyzer");
+        return;
+      }
+      assert.equal(first.state.state, "used", JSON.stringify(first.state));
+      assert.equal(treeHash(project), hash);
+      const warm = await index(project, root, options);
+      assert.equal(warm.state.state, "used", JSON.stringify(warm.state));
+      assert.equal(warm.state.cached, true);
+
+      // Keep the real SCIP and Cargo proof, varying only the diagnostic exit.
+      const analyzer = process.env.PATH.split(delimiter)
+        .filter(Boolean)
+        .map((dir) => join(dir, "rust-analyzer"))
+        .find((file) => existsSync(file));
+      const diagnosticExit = join(root, "diagnostic-exit");
+      const wrapper = join(root, "diagnostic-analyzer");
+      writeFileSync(
+        wrapper,
+        `#!${process.execPath}
+const { readFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+if (args[0] === "diagnostics") {
+  console.log('at crate app, file app/src/lib.rs: Error Ra("unresolved-import", Error) from LineCol { line: 0, col: 0 } to LineCol { line: 0, col: 1 }: unresolved import');
+  console.log("diagnostic scan complete");
+  process.exit(Number(readFileSync(${JSON.stringify(diagnosticExit)}, "utf8")));
+}
+const run = spawnSync(${JSON.stringify(analyzer)}, args, { stdio: "inherit" });
+process.exit(run.status ?? 101);
+`,
+        { mode: 0o755 },
+      );
+      const diagnosticOptions = {
+        ...options,
+        toolchains: { rust: wrapper },
+        toolchainDirectory: "diagnostic-toolchain",
+      };
+      writeFileSync(diagnosticExit, "101");
+      const fatal = await index(project, root, diagnosticOptions);
+      assert.equal(fatal.state.state, "partial", JSON.stringify(fatal.state));
+      assert.ok(
+        fatal.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(
+        fatal.state.partial.includes(
+          "rust-analyzer diagnostics did not finish (exited 101), so proc-macro failures are unknown",
+        ),
+      );
+      assert.ok(
+        fatal.links.every(
+          (link) => !link.data?.toolchain && !link.data?.toolchainLibrary,
+        ),
+      );
+      const cache = join(root, "diagnostic-toolchain", "rust");
+      assert.ok(readdirSync(cache).every((name) => !name.startsWith("scip-")));
+
+      writeFileSync(diagnosticExit, "1");
+      const ordinary = await index(project, root, diagnosticOptions);
+      assert.equal(
+        ordinary.state.state,
+        "used",
+        JSON.stringify(ordinary.state),
+      );
+      assert.equal(ordinary.state.cached, false);
+
+      writeFileSync(
+        join(project, "macros/src/lib.rs"),
+        macro + '#[cfg(test)]\ncompile_error!("macro test did not compile");\n',
+      );
+      const failedTest = await index(project, root, options);
+      assert.equal(
+        failedTest.state.state,
+        "partial",
+        JSON.stringify(failedTest.state),
+      );
+      assert.ok(
+        failedTest.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(failedTest.links.every((link) => !link.data?.toolchain));
+
+      writeFileSync(join(project, "macros/src/lib.rs"), macro);
+      writeFileSync(
+        join(project, "app/Cargo.toml"),
+        app + 'default = ["consumer"]\n',
+      );
+      const active = await index(project, root, options);
+      assert.equal(active.state.state, "partial", JSON.stringify(active.state));
+      assert.ok(
+        active.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(active.links.every((link) => !link.data?.toolchain));
+    });
+  },
+);
+
+test(
   "real rust-analyzer: a failing build script exits 0 and says nothing, and the route reports partial",
   needsAnalyzer,
   async () => {
