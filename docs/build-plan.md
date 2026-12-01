@@ -1424,7 +1424,15 @@ edit and reused the original SCIP key after restoration. The corrected
 product tree passed all 3,995 tests. Draft
 [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) now points at
 `8a6141ae`, which adds the replay and test receipts. Both fresh
-independent reviews are underway.
+independent reviews were assigned. The first passed both correction
+controls, all nine focused checks and 59 sweep tests, and verified the
+saved warm database, all 38,625 prior targets, 12 Git links and cache
+provenance. Its full run passed 3,994 tests and failed the license check
+on temporary review scripts. Both license checks passed after the
+scripts were removed. The clean product run remains the full-suite
+receipt. The merge against `1300302d` is clean and adds only C-111's
+five TypeScript and evidence files to the reviewed tree. The second
+review is pending.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
@@ -1548,6 +1556,14 @@ completed post-export lookups, inside the `compile_error` macro in
 `bevy_reflect`. A separate 64-million-entry diagnostic stopped in the same
 lookup. Bevy remains unscored.
 [Tuple grammar and replay evidence](../evidence/c-112/README.md)
+
+The production grammar candidate may own `grammars/rust/`, a dedicated
+tuple regression, its support and decision notes, and `evidence/c-112/`.
+Prepare it against main `1300302d` using the verified scratch patch. Prove
+the narrow grammar change, condition attachment, exact Bevy parsing and
+freshness of the checked-in WASM artifact. C-96 still owns the Rust module
+version. The production candidate stays local until its refresh version
+can be bound and tested on the integrated base.
 
 **C-113, isolate pnpm dependency metadata during installed sweeps.**
 Owns `scripts/sweep/install.mjs`, its installer tests and
