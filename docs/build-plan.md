@@ -1041,3 +1041,12 @@ with the prior Level 2 numerators. Effect reached 540,587 source-only and
 index. Fresh reached 10,824 source-only before D20. Its installation was
 unavailable.
 [PR 92](https://github.com/KarlLivesey/pymtheg/pull/92)
+
+**C-82 implementation preview.** A worktree based on C-69 `8650d1b3`
+reads exact string self-exports from the nearest captured package
+manifest. Its selector agrees with Deno 2.9.8 at 1,837 Effect import
+sites and leaves 435 other matching sites on their existing TypeScript
+route. It withholds all 836 sites outside the proof. The new graph
+regressions fail on C-69 and pass on the preview. All 66 focused tests
+passed. Exact Effect and Fresh replays and the whole-store comparison
+will establish the graph gains before the preview moves to review.

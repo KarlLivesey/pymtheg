@@ -151,6 +151,11 @@ require Rust 1.99. The pinned dev-server Rust compiler is 1.98.1.
 Successful dependency preparation alone does not qualify this pin
 for a verified offline score on that compiler.
 
+The unchanged warm index remained partial with the same 153 causes.
+It reused all 1,267 files and published zero toolchain upgrades. The
+331,624 link sites in the prepared source-only and offline graphs have
+identical outcomes, reasons and target identities.
+
 Mountpoint for Amazon S3's partial route also reached an unpopulated
 Git submodule. `mountpoint-s3-fs/Cargo.toml` names `s3-mock-server` as
 a path dependency under `third_party/aws-s3-transfer-manager-rs`. The
