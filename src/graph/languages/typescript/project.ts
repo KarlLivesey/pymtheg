@@ -1798,7 +1798,9 @@ export function projectModel(
     workspaceRoots: new Set(workspace.links.values()),
     workspaceBoundaries: workspace.boundaries,
     workspaceCatalogs: workspace.catalogs,
-    hasWorkspacePackages: fs.links.size > 0,
+    // Installed directories can replace every synthetic link. The resulting
+    // programs still need the workspace policy for warming dependency types.
+    hasWorkspacePackages: workspace.links.size > 0,
     hasDenoImports: deno.active,
     selectSpecifier(specifier, from, literal) {
       const selected = deno.select(specifier, from);
