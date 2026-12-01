@@ -65,6 +65,9 @@ build `74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381`.
 Both indexes exited 0 with zero failed, partial or stale files. The cold
 index analyzed all 2,395 files, and the warm index reused all 2,395
 without reanalysis. This diagnostic is separate from the 40-pin score.
+The saved graph matches the isolated C-99 retry on all 752,240 links,
+2,681 checkout candidates, 90,865 library targets and 2,395 captured
+file hashes after normalization of project-specific IDs.
 
 Additional frozen local-tarball controls ran pnpm 8.15.9, 9.6.0, 10.15.1
 and 11.28.11 with the copy flag, and 12.25.1 with separate stores. Each

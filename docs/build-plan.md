@@ -1301,7 +1301,10 @@ replays completed in both modes at the default heap with 629,989 of
 1,325,299 Rust links at Level 2 and 5,469 unchanged warm files. Both
 normalized stores match their previous completed stores on all
 1,343,923 links, including candidates and targets, and match one
-another. The corrected head's full suite is running.
+another. The corrected tree passed all 3,994 tests. Draft
+[PR 104](https://github.com/KarlLivesey/pymtheg/pull/104) now points at
+`f2cad696`, which adds the replay and test receipts. It awaits two
+fresh independent reviews.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1493,7 +1496,8 @@ The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
 the C-111 review head and binds TypeScript module 61. The only merge
 conflict was the module version. The pinned Deno, dependency-input and
 reindex-equality tests passed all 72 cases. The 40-pin score above belongs to
-the earlier frozen build.
+the earlier frozen build. Fresh Effect source-only and installed runs
+are underway on module 61.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
