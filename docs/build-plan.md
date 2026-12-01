@@ -1002,6 +1002,16 @@ The separate pinned build of `0b39c421` passed formatting, all 3,963
 package tests and the 16 focused sweep tests. The six-pin follow-up uses
 the same package digest as the corrected Arrow attempt.
 
+**C-93 merged ([PR 98](https://github.com/KarlLivesey/pymtheg/pull/98),
+`26eecd09`).** Both independent reviewers cleared `0b39c421`, and its
+tree matches the merge commit. The second reviewer reproduced the depth
+failure with the fix removed, matched every stored row in 42
+near-boundary fixtures with and without contextual memoization, and
+found zero macro-provider mismatches in the Rust suite, Vector and 12
+adversarial fixtures. The replacement Arrow source-only export
+reproduces 173,319 Level 2 links. The retained offline replay and six
+additional pin replays are tracked separately.
+
 **C-94, verify the D20 module-import boundary.** The C-69 review found
 unit-only named imports credited by the existing TypeScript refresh
 inventory. The read-only audit reconciled every published D20 credit on

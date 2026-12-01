@@ -92,7 +92,7 @@ Hyper (`stale`), Mountpoint for Amazon S3 (`partial`), Nix and TiKV
 (warm wall limits). Arrow, Bevy, Polars, rustix and SWC reached their
 cold limits in both modes. [Paired Rust receipt](../c-68/integrated-pair-04fd3912.json)
 
-The corrected C-93 draft completed Arrow in both modes on its own build.
+C-93 completed Arrow in both modes on the build merged as `26eecd09`.
 Adding that pin as a cross-build comparison gives 1,473,225 of 3,969,639
 source-only links (37.11%) and 2,597,664 paired links (65.44%) across 34
 pins with Rust links. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
