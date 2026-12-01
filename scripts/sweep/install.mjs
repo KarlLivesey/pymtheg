@@ -172,10 +172,10 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
     // hard-links packages from its content store by default, so a second
     // install from a shared store changes the metadata (ctime, link count)
     // of the first checkout's installed files, and a warm index then sees
-    // them as stale. pnpm before 12 copies from the shared store. pnpm 12
-    // rejects `--package-import-method=copy` and still links with the
-    // setting given through its environment or a project .npmrc, so each
-    // checkout gets its own store, whichever route provides pnpm 12.
+    // them as stale. pnpm before 12 copies from the shared store. Native
+    // pnpm 12.0.0 rejects the copy flag and hard-links with the copy setting
+    // in the environment or project .npmrc. Corepack pnpm 12.25.1 accepts
+    // the copy flag. Use a separate store on both pnpm 12 routes.
     const store = legacy ? join(cache, "pnpm") : await checkoutStore(cache, root);
     return {
       manager,
