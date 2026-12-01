@@ -117,6 +117,19 @@ support the narrow omission rule; bounded Bevy replays cannot prove a complete
 graph, coverage score, or production integration. Prelude crate-name recursion
 at the later `writeln!` lookup remains outside this experiment.
 
+### Check against landed Rust sources
+
+The same ten graph controls, 21 rustc configurations and three solver
+checks also passed on copied artifacts from `efe10f3f`, the corrected
+Mountpoint build. Its Rust source, grammar and dependency-lock inputs
+match main `3e44ea34`. The original emitted Rust resolver on that build
+hashes to `7bef8eacb03dce54a4720f49f357e5011b87b4e626f0dd3d3161a10d09b26c29`.
+Adding the same scratch guard and counters produced a control report
+identical to the original diagnostic after canonical JSON ordering
+(`d8e7549d44a1c95375a6b92bb95adeafb53126d2a8cd42bc99e402f93af003c6`).
+This check used the reduced fixtures. The Bevy replay still belongs to
+the C-112 prototype build described above.
+
 ## Rejected preliminary measurements
 
 The first synthetic fixture layout put `lib.rs` outside the conventional crate
