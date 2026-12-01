@@ -74,7 +74,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-8";
+export const ROUTE_VERSION = "c43-9";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -553,6 +553,7 @@ interface MetadataTarget {
   name: string;
   src_path: string;
   "required-features"?: string[];
+  test?: boolean;
 }
 interface Metadata {
   packages: {
@@ -817,10 +818,7 @@ async function profileDirs(target: string): Promise<string[]> {
  * one of its run directories holds `output`; a proc macro when its library
  * exists. Counted per name, so two versions of one package need two.
  */
-export async function unfinished(
-  target: string,
-  units: ExpectedUnits,
-): Promise<string[]> {
+async function unfinished(target: string, units: ExpectedUnits) {
   const finished = new Map<string, number>();
   const libraries: string[] = [];
   for (const profile of await profileDirs(target)) {
@@ -840,19 +838,233 @@ export async function unfinished(
       /* nothing built */
     }
   }
-  const out: string[] = [];
+  const scripts: string[] = [];
+  const macros: string[] = [];
   for (const [name, count] of Object.entries(units.buildScripts).sort())
     if ((finished.get(name) ?? 0) < count)
-      out.push(`build script of ${name} did not finish`);
+      scripts.push(`build script of ${name} did not finish`);
   for (const [name, count] of Object.entries(units.procMacros).sort()) {
     const built = libraries.filter(
       (file) =>
         (file.startsWith(`lib${name}-`) && /\.(so|dylib)$/.test(file)) ||
         (file.startsWith(`${name}-`) && file.endsWith(".dll")),
     ).length;
-    if (built < count) out.push(`proc macro ${name} was not built`);
+    if (built < count) macros.push(name);
   }
-  return out;
+  return { scripts, macros };
+}
+
+interface CargoUnit {
+  pkg_id: string;
+  target: MetadataTarget;
+  mode: string;
+  platform: string | null;
+  features: string[];
+  dependencies: { index: number }[];
+}
+
+function sameMacroTarget(actual: MetadataTarget, expected: MetadataTarget) {
+  return (
+    actual.name === expected.name &&
+    actual.src_path === expected.src_path &&
+    actual.kind.length === 1 &&
+    actual.kind[0] === "proc-macro"
+  );
+}
+
+/**
+ * In a complete all-targets check, a workspace proc macro with no incoming
+ * unit edge is checked as a root. No selected consumer needs its dylib.
+ * Cargo represents the library's test harness as a second check root.
+ */
+async function metadataOnlyMacros(
+  metadata: Metadata,
+  names: string[],
+  project: string,
+  capturedSources: ReadonlyMap<string, string>,
+  targetDir: string,
+  cargo: string,
+  options: Parameters<typeof runProcess>[2],
+): Promise<boolean> {
+  try {
+    if (metadata.workspace_root !== project || !metadata.resolve) return false;
+    const candidates = new Map<string, MetadataTarget>();
+    const packages = new Set(metadata.packages.map((pkg) => pkg.id));
+    if (packages.size !== metadata.packages.length) return false;
+    const members = new Set(metadata.workspace_members);
+    const nodes = new Set(metadata.resolve.nodes.map((node) => node.id));
+    const consumedPackages = new Set(
+      metadata.resolve.nodes.flatMap((node) => node.deps.map((dep) => dep.pkg)),
+    );
+    for (const name of names) {
+      const matches = metadata.packages.flatMap((pkg) =>
+        pkg.targets
+          .filter((target) => target.name.replace(/-/g, "_") === name)
+          .map((target) => ({ pkg, target })),
+      );
+      const match = matches[0];
+      if (!match || matches.length !== 1) return false;
+      const { pkg, target } = match;
+      if (
+        !members.has(pkg.id) ||
+        !nodes.has(pkg.id) ||
+        consumedPackages.has(pkg.id) ||
+        target.kind.length !== 1 ||
+        target.kind[0] !== "proc-macro" ||
+        typeof target.test !== "boolean" ||
+        !confinedFile(target.src_path) ||
+        capturedSources.get(target.src_path) !==
+          readFileSync(target.src_path, "utf8")
+      )
+        return false;
+      candidates.set(pkg.id, target);
+    }
+    if (candidates.size !== names.length) return false;
+
+    const command = [
+      "check",
+      "--offline",
+      "--locked",
+      "--workspace",
+      "--all-targets",
+    ];
+    const env = { ...options.env, CARGO_TARGET_DIR: targetDir };
+    // Match the implicit host build. An explicit --target <host> changes
+    // Cargo's host/dependency flags and output layout.
+    const result = await runProcess(
+      cargo,
+      ["-Zunstable-options", ...command, "--unit-graph"],
+      { ...options, env: { ...env, RUSTC_BOOTSTRAP: "1" } },
+    );
+    cancelled(result);
+    if (result.kind !== "exited" || result.code !== 0) return false;
+    const graph = JSON.parse(result.stdout) as {
+      version: number;
+      units: CargoUnit[];
+      roots: number[];
+    };
+    if (
+      graph.version !== 1 ||
+      !Array.isArray(graph.units) ||
+      !Array.isArray(graph.roots)
+    )
+      return false;
+    const validIndex = (index: number) =>
+      Number.isInteger(index) && index >= 0 && index < graph.units.length;
+    const roots = new Set(graph.roots);
+    if (roots.size !== graph.roots.length || !graph.roots.every(validIndex))
+      return false;
+    const incoming = new Set<number>();
+    for (const unit of graph.units) {
+      if (!packages.has(unit.pkg_id) || !Array.isArray(unit.dependencies))
+        return false;
+      for (const dep of unit.dependencies) {
+        if (!validIndex(dep.index)) return false;
+        incoming.add(dep.index);
+      }
+    }
+    const featureKey = (features: string[]) => {
+      if (
+        !Array.isArray(features) ||
+        features.some((value) => typeof value !== "string")
+      )
+        throw Error("invalid Cargo features");
+      return JSON.stringify([...features].sort());
+    };
+    const features = new Map<string, string>();
+    for (const [packageId, target] of candidates) {
+      const units = graph.units
+        .map((unit, index) => ({ unit, index }))
+        .filter(
+          ({ unit }) =>
+            unit.pkg_id === packageId &&
+            unit.target.kind.includes("proc-macro"),
+        );
+      const expectedCount = target.test ? 2 : 1;
+      if (units.length !== expectedCount) return false;
+      const key = featureKey(units[0]!.unit.features);
+      if (
+        !units.every(
+          ({ unit, index }) =>
+            sameMacroTarget(unit.target, target) &&
+            unit.mode === "check" &&
+            unit.platform === null &&
+            roots.has(index) &&
+            !incoming.has(index) &&
+            featureKey(unit.features) === key,
+        )
+      )
+        return false;
+      features.set(packageId, key);
+    }
+
+    // Use isolated outputs after analyzer diagnostics. A successful check
+    // confirms completion for both the library and its selected test unit.
+    const check = await runProcess(
+      cargo,
+      [...command, "--message-format=json"],
+      {
+        ...options,
+        env,
+      },
+    );
+    cancelled(check);
+    if (check.kind !== "exited" || check.code !== 0) return false;
+    const completed = new Map<string, Set<boolean>>();
+    const files = new Set<string>();
+    let finished = false;
+    for (const line of check.stdout.trim().split("\n")) {
+      if (finished) return false;
+      const message = JSON.parse(line);
+      if (message.reason === "build-finished") {
+        finished = message.success === true;
+        if (!finished) return false;
+        continue;
+      }
+      if (
+        message.reason !== "compiler-artifact" ||
+        !message.target.kind.includes("proc-macro")
+      )
+        continue;
+      const packageId: string = message.package_id;
+      const candidate = candidates.get(packageId);
+      if (!candidate) continue;
+      const test: unknown = message.profile.test;
+      const path: unknown = message.filenames?.[0];
+      const seen = completed.get(packageId) ?? new Set<boolean>();
+      if (
+        !sameMacroTarget(message.target, candidate) ||
+        featureKey(message.features) !== features.get(packageId) ||
+        typeof test !== "boolean" ||
+        (test && !candidate.test) ||
+        seen.has(test) ||
+        !Array.isArray(message.filenames) ||
+        message.filenames.length !== 1 ||
+        typeof path !== "string" ||
+        dirname(path) !== join(targetDir, "debug", "deps") ||
+        !path.endsWith(".rmeta") ||
+        !confinedFile(path) ||
+        files.has(path)
+      )
+        return false;
+      files.add(path);
+      seen.add(test);
+      completed.set(packageId, seen);
+    }
+    return (
+      finished &&
+      [...candidates].every(
+        ([packageId, target]) =>
+          completed.get(packageId)?.size === (target.test ? 2 : 1) &&
+          confinedFile(target.src_path) &&
+          readFileSync(target.src_path, "utf8") ===
+            capturedSources.get(target.src_path),
+      )
+    );
+  } catch {
+    options.signal?.throwIfAborted();
+    return false;
+  }
 }
 
 /**
@@ -869,7 +1081,8 @@ export function procMacroFailures(
   const files = new Map<string, string>();
   const line =
     /file (.+?): Error Ra\("macro-error", Error\) from LineCol \{ line: (\d+)[^}]*\} to LineCol \{[^}]*\}: (.*)$/;
-  for (const text of output.split(/\r?\n|\r/)) {
+  const lines = output.trimEnd().split(/\r?\n|\r/);
+  for (const text of lines) {
     const match = line.exec(text);
     if (!match) continue;
     const [, path, row, message] = match;
@@ -880,7 +1093,7 @@ export function procMacroFailures(
     if (!files.has(rel))
       files.set(rel, `${message!.trim()} (line ${Number(row) + 1})`);
   }
-  return { files, complete: /diagnostic scan complete/.test(output) };
+  return { files, complete: lines.at(-1) === "diagnostic scan complete" };
 }
 
 export interface AnalyzerRun {
@@ -1025,6 +1238,8 @@ export interface PreparedRun {
    */
   outside: string;
   manifest?: string;
+  /** Direct, alias-only Cargo configs eligible for the metadata-only proof. */
+  macroConfigs?: string;
 }
 
 const checkoutRelative = (path: string) =>
@@ -1067,17 +1282,20 @@ export function manifestPlan(
   return { manifest: selection };
 }
 
-/** The selected route accepts only direct Cargo configs it can read and key. */
-function selectedCargoConfigKey(
+/** Verify and hash the direct Cargo config inputs, with no includes. */
+function directCargoConfigKey(
   root: string,
   manifest: string,
   workDir: string,
   cargoHome: string,
-  run?: string,
+  { run, aliasOnly }: { run?: string; aliasOnly?: boolean } = {},
 ): string | Unavailable {
   const names = ["config", "config.toml"];
-  const filesIn = (dir: string) =>
-    names.map((name) => join(dir, ".cargo", name));
+  const filesIn = (dir: string) => {
+    if (aliasOnly && hasAnalyzerProjectAt(dir))
+      throw Error("rust-analyzer project override");
+    return names.map((name) => join(dir, ".cargo", name));
+  };
   const paths: (string | undefined)[] = [];
   try {
     for (let dir = dirname(join(root, manifest)); ; dir = dirname(dir)) {
@@ -1120,7 +1338,11 @@ function selectedCargoConfigKey(
       continue;
     }
     try {
-      if (!fstatSync(fd).isFile()) return unreadable;
+      if (
+        !fstatSync(fd).isFile() ||
+        (aliasOnly && realpathSync(path!) !== path)
+      )
+        return unreadable;
       const text = new TextDecoder("utf-8", {
         fatal: true,
         ignoreBOM: true,
@@ -1132,6 +1354,8 @@ function selectedCargoConfigKey(
           unavailable:
             "Cargo config includes are unsupported for a selected Rust manifest",
         };
+      if (aliasOnly && Object.keys(config).some((key) => key !== "alias"))
+        return unreadable;
       digests.push(sha(text));
     } catch {
       return unreadable;
@@ -1171,7 +1395,7 @@ export function prepareRun(
         unavailable:
           "the selected Rust manifest has a rust-analyzer project override",
       };
-    const outside = selectedCargoConfigKey(
+    const outside = directCargoConfigKey(
       root,
       manifest,
       workDir,
@@ -1228,7 +1452,15 @@ export function prepareRun(
       ]))
         queue.push(resolve(at, value.replace(/[*?[].*$/, "")));
   }
+  const macroConfigs = directCargoConfigKey(
+    root,
+    "Cargo.toml",
+    workDir,
+    install.cargoHome,
+    { aliasOnly: true },
+  );
   return {
+    ...(typeof macroConfigs === "string" ? { macroConfigs } : {}),
     outside: sha(
       ...[...read2, userPlain, userToml].map((text) => text ?? "\u0000absent"),
       ...outsideDependencies.sort(),
@@ -1236,14 +1468,14 @@ export function prepareRun(
   };
 }
 
+const hasAnalyzerProjectAt = (dir: string) =>
+  ["rust-project.json", ".rust-project.json"].some((file) =>
+    existsSync(join(dir, file)),
+  );
+
 function hasAnalyzerProject(root: string, manifest: string): boolean {
   for (let dir = dirname(join(root, manifest)); ; dir = dirname(dir)) {
-    if (
-      ["rust-project.json", ".rust-project.json"].some((file) =>
-        existsSync(join(dir, file)),
-      )
-    )
-      return true;
+    if (hasAnalyzerProjectAt(dir)) return true;
     if (dir === root) return false;
   }
 }
@@ -1273,6 +1505,7 @@ export async function routeKey(
   const key = sha(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
+    ...(prepared.macroConfigs ? ["c80", prepared.macroConfigs] : []),
     install.analyzer,
     install.analyzerVersion,
     install.stamp,
@@ -1685,13 +1918,13 @@ export async function runAnalyzer(
   expectedKey?: string,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  const { key, crateCache, manifest, outside } = route;
+  const { key, crateCache, manifest, outside, macroConfigs } = route;
   const configChanged = {
     unavailable: "Cargo config changed during the selected Rust toolchain run",
   };
   const originalConfigs = () =>
     manifest &&
-    selectedCargoConfigKey(root, manifest, workDir, install.cargoHome);
+    directCargoConfigKey(root, manifest, workDir, install.cargoHome);
   const config = controls.noDefaultFeatures
     ? {
         ...ANALYZER_CONFIG,
@@ -1752,7 +1985,10 @@ export async function runAnalyzer(
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
   const id = randomUUID();
-  const run = join(manifest ? await realpath(workDir) : workDir, `run-${id}`);
+  const run = join(
+    manifest || macroConfigs ? await realpath(workDir) : workDir,
+    `run-${id}`,
+  );
   // Held for the whole run; the operating system releases it if this
   // process dies, so the next run's sweep can remove the folder.
   const lock = lockRun(`${run}.lock`);
@@ -1860,16 +2096,49 @@ export async function runAnalyzer(
     }
     await crateCacheOverlay(install.cargoHome, env.CARGO_HOME);
     if (manifest) {
-      const staged = selectedCargoConfigKey(
+      const staged = directCargoConfigKey(
         project,
         manifest,
         workDir,
         env.CARGO_HOME,
-        run,
+        { run },
       );
       if (typeof staged !== "string") return staged;
       if (staged !== outside) return configChanged;
     }
+    const macroManifests = macroConfigs
+      ? new Map(
+          contexts
+            .filter((file) => basename(file.path) === "Cargo.toml")
+            .map((file) => [join(project, file.path), file.text]),
+        )
+      : new Map<string, string | undefined>();
+    const proofInputsMatch = () => {
+      if (!macroConfigs || !macroManifests.has(join(project, "Cargo.toml")))
+        return false;
+      const lock = join(project, "Cargo.lock");
+      try {
+        return (
+          confinedFile(lock) &&
+          readFileSync(lock, "utf8") ===
+            contexts.find((file) => file.path === "Cargo.lock")?.text &&
+          [...macroManifests].every(
+            ([path, text]) =>
+              confinedFile(path) && readFileSync(path, "utf8") === text,
+          ) &&
+          directCargoConfigKey(root, "Cargo.toml", workDir, install.cargoHome, {
+            aliasOnly: true,
+          }) === macroConfigs &&
+          directCargoConfigKey(project, "Cargo.toml", workDir, env.CARGO_HOME, {
+            run,
+            aliasOnly: true,
+          }) === macroConfigs
+        );
+      } catch {
+        return false;
+      }
+    };
+    const macroInputsCaptured = proofInputsMatch();
     await mkdir(target, { recursive: true });
     signal?.throwIfAborted();
     // Sol review of 3d7fe37e, item 6: Cargo's own reading of its
@@ -1947,6 +2216,7 @@ export async function runAnalyzer(
       ? new Map(sources.map((file) => [file.path, file.text]))
       : undefined;
     let units: ExpectedUnits | undefined;
+    let macroMetadata: Metadata | undefined;
     let cfgFlags: string[] = [];
     const resolvedFolders = new Set<string>();
     const packageDirs = new Map<string, string[]>();
@@ -1997,6 +2267,20 @@ export async function runAnalyzer(
             : undefined,
         );
         if (!units) partial.push("cargo metadata gave no resolved graph");
+        if (
+          macroInputsCaptured &&
+          !manifest &&
+          !controls.noDefaultFeatures &&
+          !targets.length &&
+          tree.kind === "exited" &&
+          tree.code === 0 &&
+          metadata.packages.every(
+            (pkg) =>
+              pkg.source !== null ||
+              macroManifests.has(pkg.manifest_path ?? ""),
+          )
+        )
+          macroMetadata = metadata;
         // Sol review of 3d7fe37e, item 6: the cfg flags the configuration's
         // rustflags add, as Cargo applies them: its cfg print for a member,
         // less the same print with every rustflags source overridden.
@@ -2133,7 +2417,12 @@ export async function runAnalyzer(
       return { unavailable: `the index is larger than ${SCIP_LIMIT} bytes` };
     const captured = await readCacheFile(output, SCIP_LIMIT, true, signal);
     const scip = captured.bytes!;
-    if (units) partial.push(...(await unfinished(target, units)));
+    const missing = units && (await unfinished(target, units));
+    if (missing)
+      partial.push(
+        ...missing.scripts,
+        ...missing.macros.map((name) => `proc macro ${name} was not built`),
+      );
     // Proc macros that failed to expand, per file. The same target folder,
     // so build scripts and proc macros are not built again.
     const diagnostics = await runProcess(
@@ -2143,10 +2432,24 @@ export async function runAnalyzer(
     );
     cancelled(diagnostics);
     const failures = procMacroFailures(diagnostics.stdout, cwd);
-    if (diagnostics.kind !== "exited" || !failures.complete)
+    // The analyzer emits the marker at the end for both ordinary exits:
+    // 0 for a clean scan, 1 for a scan that reported source errors.
+    if (
+      !failures.complete ||
+      diagnostics.kind !== "exited" ||
+      diagnostics.signal !== null ||
+      (diagnostics.code !== 0 && diagnostics.code !== 1)
+    ) {
+      const outcome =
+        diagnostics.kind !== "exited"
+          ? diagnostics.kind
+          : diagnostics.signal
+            ? `signal ${diagnostics.signal}`
+            : `exited ${diagnostics.code}`;
       partial.push(
-        `rust-analyzer diagnostics did not finish (${diagnostics.kind === "exited" ? `exited ${diagnostics.code}` : diagnostics.kind}), so proc-macro failures are unknown`,
+        `rust-analyzer diagnostics did not finish (${outcome}), so proc-macro failures are unknown`,
       );
+    }
     const withheld = Object.fromEntries([...failures.files].sort());
     // An item a failed macro would have generated can be called from any
     // file, and rust-analyzer may then name another item of that name: no
@@ -2182,6 +2485,29 @@ export async function runAnalyzer(
     for (const path of facts.libraryRoots)
       if (!indexedPaths.has(path))
         partial.push(`crate root ${path} is not in the index`);
+    if (
+      missing?.macros.length &&
+      partial.length === missing.macros.length &&
+      macroMetadata &&
+      !facts.ambiguousCrates?.length &&
+      !resolvedFolders.size &&
+      !cfgFlags.length
+    ) {
+      if (
+        proofInputsMatch() &&
+        (await metadataOnlyMacros(
+          macroMetadata,
+          missing.macros,
+          project,
+          new Map(sources.map((file) => [join(project, file.path), file.text])),
+          join(run, "macro-check"),
+          install.cargo,
+          options(controls.limitMs ?? RUN_LIMIT_MS),
+        )) &&
+        proofInputsMatch()
+      )
+        partial.length = 0;
+    }
     // Kept only when complete: a partial index or a failed proc macro may
     // come from the environment (a missing system library), which the key
     // does not see, so it is run again next time.
@@ -2242,13 +2568,9 @@ export async function runAnalyzer(
     if (
       manifest &&
       (originalConfigs() !== outside ||
-        selectedCargoConfigKey(
-          project,
-          manifest,
-          workDir,
-          env.CARGO_HOME,
+        directCargoConfigKey(project, manifest, workDir, env.CARGO_HOME, {
           run,
-        ) !== outside)
+        }) !== outside)
     )
       return configChanged;
     const fingerprint = inputsFingerprint(inputs);
