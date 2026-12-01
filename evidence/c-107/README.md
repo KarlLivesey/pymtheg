@@ -129,6 +129,44 @@ namespace or visibility. A future proof needs to account for path
 binding, alias forwarding and macro expansion. Bevy remains unscored.
 [Scoped prototype receipts](scoped-receipts.json)
 
+A second diagnostic used the resolver's existing visibility check to
+exclude a private alias in a foreign crate. It retained same-crate and
+public providers. Eleven stock-versus-candidate snapshots matched in
+each of observer and filter mode, including private foreign, crate-only,
+conditional private, local private and publicly forwarded aliases.
+Pinned rustc 1.98.1 confirmed that a foreign glob omits the private
+`core::any::type_name` import and that an explicit import or public
+forwarding of that private alias fails. A public proc-macro alias still
+works through a glob. Additional controls show a local module can shadow
+relative `core` and that expansion can introduce a macro called
+`type_name` alongside the standard function in the value namespace.
+
+On the fixed Bevy request, the second diagnostic still stopped at 16
+million lookup entries under `type_name` in the tests module. It again
+skipped 1,940 of 2,081. Fifteen decisions moved from reachable aliases
+to unclear alias placement. The exact pinned `bevy_utils` compile was
+attempted offline and stopped before compilation because the workspace
+cache lacked `dioxus-devtools`. These observations supply no Bevy score.
+
+The exact `tests::reflect_type_path` lookup has seven reachable crate
+roots. The `bevy_utils` import was placed and private to that dependency.
+Two other aliases had no known owner. Both are in `bevy_render` diagnostic
+files below `src/diagnostic/mod.rs`. The captured parent module declares
+both files, but the crate root `crates/bevy_render/src/lib.rs` failed at
+line 421, where `#[cfg(feature = "tracing-tracy")]` decorates a tuple
+element. The failed root emitted no module declarations and the two
+aliases therefore retain the conservative lookup.
+
+Pinned rustc 1.98.1 compiled and ran a reduced tuple-element control
+with the feature both enabled and disabled. The shipped graph parser
+failed the reduced control and the fixed crate root. Removing only that
+attribute from a diagnostic copy made the crate root parse cleanly with
+90 symbols, 556 links and the `diagnostic` module declaration. A tuple
+without the attribute also parsed in the reduced graph control. The
+source deletion is only a diagnostic control. Any candidate grammar
+must retain the attribute with its element and test whether graph facts
+respect its condition. [Tuple parsing receipt](tuple-attribute-receipt.json)
+
 The initial compiler-text patch failed before replay because a line did
 not match the emitted code. Controls against that unpatched copy are excluded.
 

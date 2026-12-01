@@ -1,0 +1,50 @@
+{
+  "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+  "compiler": "rustc 1.98.1",
+  "controlCompiledAndRan": {
+    "cfgEnabled": true,
+    "cfgDisabled": true
+  },
+  "cases": [
+    {
+      "name": "fixed-source",
+      "status": "failed",
+      "diagnostics": [
+        "line 421, column 13: unexpected `#[cfg(feature`"
+      ],
+      "symbolCount": 0,
+      "linkCount": 0,
+      "diagnosticModule": false,
+      "sourceSha256": "ad9e33869fff376e4f138e68b49f33367b012b0a486342eaafae21da5cece183"
+    },
+    {
+      "name": "scratch-remove-attribute",
+      "status": "clean",
+      "diagnostics": [],
+      "symbolCount": 90,
+      "linkCount": 556,
+      "diagnosticModule": true,
+      "sourceSha256": "7714fc5e5c3644facc1fca997edd20c505df3e1255e3ff0bdbf7cc536701f6b7"
+    },
+    {
+      "name": "rustc-control",
+      "status": "failed",
+      "diagnostics": [
+        "line 3, column 28: unexpected `#[cfg(feature`"
+      ],
+      "symbolCount": 0,
+      "linkCount": 0,
+      "diagnosticModule": false,
+      "sourceSha256": "1dbfbc1869afda7689f5063a7ee730a0f0435ffc69f2cd300f0e5aa8a23d95ab"
+    },
+    {
+      "name": "control-no-attribute",
+      "status": "clean",
+      "diagnostics": [],
+      "symbolCount": 3,
+      "linkCount": 5,
+      "diagnosticModule": false,
+      "sourceSha256": "75d51e1a1ce9dc86a9b03150be2b59199a82f023d50ece939539d66be802793b"
+    }
+  ]
+}

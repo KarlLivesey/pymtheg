@@ -1465,7 +1465,9 @@ The integrated local head `be6a8d3d` uses TypeScript module 60 on
 217 files and preserved the two parser failures. The 59-to-60 warm
 control passed.
 Draft [PR 107](https://github.com/KarlLivesey/pymtheg/pull/107) is in two
-independent reviews at `be6a8d3d`.
+independent reviews at `be6a8d3d`. Fresh source-only and installed
+replays of the fixed Microsoft TypeScript pin are running on module 60
+at the default heap with the previous 120-minute limit per mode.
 
 **C-99 TypeScript checkpoint.** The frozen provisional build at
 `30fae70a` finished the 40-pin attempt list. On standard D20 scoring
@@ -1485,3 +1487,21 @@ Native pnpm 12.0.0 rejects the copy flag and hard-links under both tested
 copy settings. Separate stores isolated the native control. The exact
 Effect graph replay with an overlapping copy-mode install is underway.
 [Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
+
+The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
+the C-111 review head and binds TypeScript module 61. The only merge
+conflict was the module version. The pinned Deno, dependency-input and
+reindex-equality tests are running. The 40-pin score above belongs to
+the earlier frozen build.
+
+**C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
+evidence under `evidence/c-112/`. The first Bevy visibility experiment
+still reaches the lookup limit. Two unknown aliases are downstream of
+`bevy_render/src/lib.rs`, which the parser rejects at a `cfg` on a tuple
+element. Pinned rustc accepts the reduced tuple under both settings.
+Verify a scratch grammar correction against the fixed source, verify
+that tuple-element conditions survive the graph parse, and replay the
+captured Bevy request at the same limit. Production parser and refresh
+ownership can be bound after C-96's review. No modified Bevy input is
+eligible for coverage scoring.
+[Bevy proof and limits](../evidence/c-107/README.md)
