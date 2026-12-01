@@ -1228,6 +1228,9 @@ order and failure metadata in the minimum retry record. A file-local
 control matched diagnostic multisets at 8,326 syntax failures under both
 decorator settings. Those matches are observations. They do not certify
 the full ordered diagnostics or restore the digest used for warm reuse.
+The production module reproduced the stored `import.defer` diagnostic on
+one exact file and traced it to the receiver cause check. The first stored
+transient analyzed cleanly in the same isolated setup.
 [Failure census and controls](../evidence/c-104/README.md)
 
 **Mountpoint compiler-only input diagnostic.** Keeping prepared
@@ -1285,7 +1288,13 @@ The pushed head `ba2fb873` completed both pnpm modes with 629,989 of
 1,325,299 Rust links at Level 2. Each repeated index reused all 5,469
 files. The full pinned unit suite finished with 3,992 passes, zero
 failures and zero skips. All 14 build receipt paths match the retained
-server build. The draft and independent reviews remain pending.
+server build. Draft [PR 104](https://github.com/KarlLivesey/pymtheg/pull/104)
+is in two independent reviews at `ba2fb873` against current main
+`9f229426`. Its tested merge base is `0855aa70`.
+The first reviewer reproduced a blocker. The malformed guard
+`lint_mode junk` loses its token boundary, passes the pairing check
+and turns an unresolved call into a definite target. Pinned rustc
+rejects the guard. A focused correction is underway.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1325,6 +1334,13 @@ prefix. The earlier CPU profile saw recursive glob work but did not locate
 the cutoff. Keep production source and scored inputs unchanged.
 [Initial profile](../evidence/c-87/initial.md) ·
 [C-98 limits](../evidence/coverage-120/c98-bevy-tikv.json)
+
+Two replays of the same C-96 Bevy worker request stopped at three and
+ten million lookup entries. The larger replay finished standard macro
+provenance and opacity accumulation. Helper stabilization was still in
+a `reflect` macro lookup in `bevy_reflect`. One structural key ran
+229,800 times under different active ancestors. No Bevy score was recorded.
+[Bounded lookup evidence](../evidence/c-107/README.md)
 
 **C-108, next offline Wasmer build barrier.** Owns `evidence/c-108/`.
 The prepared `lib/napi` Git link restored lockfile metadata, and the
@@ -1379,5 +1395,7 @@ same core sources as the verified pre-merge build. All 319 focused
 tests passed. Ordinary search refreshed the copied module-58 store and
 the next search was unchanged. The full audit matched all 46,888 IDs
 and found only the intended `RouteRules` transition to ambiguous.
-The broader unit suite runs on the rebased candidate.
+Draft [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) is in two
+independent reviews at `b885761b` against `9f229426`. The broader unit
+suite is still running on this candidate.
 [Review finding](../evidence/c-106/review-findings.md)

@@ -105,6 +105,16 @@ assertion. That bounded experiment is explicitly non-equivalent; it cannot
 certify or suppress the original failure. `controls.json` records both outcome
 and the failed exact-reproduction flag.
 
+A separate single-file run through the production TypeScript module reproduced
+the complete stored diagnostic for `dynamicImportDefer(module=commonjs).js`.
+The checker throws in `checkMetaProperty` when `receiverCauses` asks for the symbol
+at the callee expression. The first transient fixture,
+`sourceMapValidationStatements.js`, analyzed cleanly in the same isolated setup.
+`2dArrays.js` still reproduced its four ordered diagnostics. This run compares
+diagnostics on the exact captured text. Full project provenance and the stored
+failure body still depend on the original context. [Driver](retry-repro.mjs) ·
+[Output](retry-repro.json)
+
 A viable first hypothesis is a dedicated, file-local JS syntax certificate
 using exact captured source/filename, selected syntax-affecting options and the
 production formatter, with complete ordered diagnostic equality and unchanged

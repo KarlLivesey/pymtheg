@@ -1,0 +1,354 @@
+{
+  "control": {
+    "input": {
+      "sha256": "14f5b8421b174f3e74c81e23992c31c74e209f5a2788704a9283ac9eef658c9e",
+      "bytes": 3254,
+      "files": 1,
+      "contexts": 1,
+      "links": 8
+    },
+    "status": "completed",
+    "referenceEqual": true,
+    "entries": 7
+  },
+  "replays": [
+    {
+      "input": {
+        "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+        "bytes": 210962265,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584214
+      },
+      "limit": 3000000,
+      "node": "v24.21.0",
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0,
+          "untrackedGuardEntries": 0,
+          "lastCompleted": []
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 3000000,
+          "completed": 7989,
+          "maxDepth": 12,
+          "untrackedGuardEntries": 1449982,
+          "lastCompleted": [
+            {
+              "file": "crates/bevy_solari/src/scene/mod.rs",
+              "scope": "",
+              "raw": "tracing",
+              "ns": "type",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "crates/bevy_sprite/src/lib.rs",
+              "scope": "test::calculate_bounds_2d_correct_aabb_for_sprite_with_custom_rect",
+              "raw": "assert_eq",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": false,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "crates/bevy_sprite/src/lib.rs",
+              "scope": "test::calculate_bounds_2d_correct_aabb_for_sprite_with_custom_rect",
+              "raw": "assert_eq",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": false,
+              "symbols": [],
+              "reason": ""
+            }
+          ]
+        }
+      ],
+      "completedDigest": "af8447df62e107b38d827df3929fe53e537ab3ef70f601223594d3030b9726ac",
+      "blocked": {
+        "file": "crates/bevy_sprite/src/picking_backend.rs",
+        "scope": "",
+        "raw": "bevy_ecs::prelude",
+        "ns": "type",
+        "ancestors": 9
+      },
+      "root": {
+        "file": "crates/bevy_sprite/src/picking_backend.rs",
+        "scope": "sprite_picking::$block2::$block5::$block5::$block0::$block1",
+        "raw": "warn",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "currentGuards": 4096,
+      "guardsWithDifferentAncestorSets": 1034,
+      "topLookups": [
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "picking_debug",
+          "lookup": "bevy_app::prelude",
+          "namespace": "type",
+          "entries": 109600,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "picking_debug",
+          "lookup": "bevy_color::prelude",
+          "namespace": "type",
+          "entries": 109600,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "picking_debug",
+          "lookup": "bevy_ecs::prelude",
+          "namespace": "type",
+          "entries": 109600,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "picking_debug",
+          "lookup": "bevy_picking::prelude",
+          "namespace": "type",
+          "entries": 109600,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "picking_debug",
+          "lookup": "bevy_reflect::prelude",
+          "namespace": "type",
+          "entries": 109600,
+          "distinctAncestors": true
+        }
+      ],
+      "leadingLookupAncestorWitness": {
+        "first": [
+          ["crates/bevy_dev_tools/src/picking_debug.rs", "tracing", "type"]
+        ],
+        "second": [
+          ["crates/bevy_dev_tools/src/picking_debug.rs", "tracing", "type"],
+          [
+            "crates/bevy_dev_tools/src/picking_debug.rs",
+            "bevy_app::prelude",
+            "type"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+        "bytes": 210962265,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584214
+      },
+      "limit": 10000000,
+      "node": "v24.21.0",
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0,
+          "untrackedGuardEntries": 0,
+          "lastCompleted": []
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5888714,
+          "completed": 10798,
+          "maxDepth": 12,
+          "untrackedGuardEntries": 4260019,
+          "lastCompleted": [
+            {
+              "file": "tools/example-showcase/src/main.rs",
+              "scope": "main::$block1::$block12",
+              "raw": "println",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "tools/example-showcase/src/main.rs",
+              "scope": "main::$block1::$block13",
+              "raw": "println",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "tools/example-showcase/src/main.rs",
+              "scope": "main::$block1::$block13::$block0",
+              "raw": "println",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            }
+          ]
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 310528,
+          "completed": 7704,
+          "maxDepth": 8,
+          "untrackedGuardEntries": 102321,
+          "lastCompleted": [
+            {
+              "file": "tools/example-showcase/src/main.rs",
+              "scope": "main::$block1::$block12",
+              "raw": "println",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "tools/example-showcase/src/main.rs",
+              "scope": "main::$block1::$block13",
+              "raw": "println",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "tools/example-showcase/src/main.rs",
+              "scope": "main::$block1::$block13::$block0",
+              "raw": "println",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            }
+          ]
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 3800758,
+          "completed": 1984,
+          "maxDepth": 17,
+          "untrackedGuardEntries": 0,
+          "lastCompleted": [
+            {
+              "file": "crates/bevy_reflect/src/impls/annotations.rs",
+              "scope": "",
+              "raw": "reflect",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "crates/bevy_reflect/src/impls/annotations.rs",
+              "scope": "",
+              "raw": "reflect",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            },
+            {
+              "file": "crates/bevy_reflect/src/lib.rs",
+              "scope": "impls",
+              "raw": "reflect",
+              "ns": "macro",
+              "ancestors": 0,
+              "complete": true,
+              "symbols": [],
+              "reason": ""
+            }
+          ]
+        }
+      ],
+      "completedDigest": "f0f6545c006244963a4403a24e06e25869e499eda558458734a7a0fcf0ef23a7",
+      "blocked": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "info",
+        "ns": "type",
+        "ancestors": 14
+      },
+      "root": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "reflect",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "currentGuards": 2296,
+      "guardsWithDifferentAncestorSets": 734,
+      "topLookups": [
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "impls",
+          "lookup": "error",
+          "namespace": "type",
+          "entries": 229800,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "impls",
+          "lookup": "fields",
+          "namespace": "type",
+          "entries": 229799,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "impls",
+          "lookup": "from_reflect",
+          "namespace": "type",
+          "entries": 229798,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "impls",
+          "lookup": "generics",
+          "namespace": "type",
+          "entries": 229797,
+          "distinctAncestors": true
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "impls",
+          "lookup": "info",
+          "namespace": "type",
+          "entries": 229795,
+          "distinctAncestors": true
+        }
+      ],
+      "leadingLookupAncestorWitness": {
+        "first": [["crates/bevy_reflect/src/lib.rs", "reflect", "macro"]],
+        "second": [
+          ["crates/bevy_reflect/src/lib.rs", "reflect", "macro"],
+          ["crates/bevy_reflect/src/lib.rs", "error", "type"]
+        ]
+      }
+    }
+  ]
+}

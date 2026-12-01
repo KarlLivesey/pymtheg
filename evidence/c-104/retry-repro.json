@@ -1,0 +1,113 @@
+{
+  "node": "v24.21.0",
+  "observations": [
+    {
+      "path": "tsc/testdata/baselines/reference/compiler/sourceMapValidationStatements.js",
+      "hash": "89c1e1a40a4cfc4972a20a44b817113cdc7a11bd3abf55ce289edeab8cf38c9f",
+      "storedStatus": "failed",
+      "observedStatus": "clean",
+      "storedDiagnostics": [
+        {
+          "message": "Internal error in the TypeScript module while reading tsc/testdata/baselines/reference/compiler/sourceMapValidationStatements.js (a defect in pymtheg, not a problem in this file; it is retried on the next index): Cannot read properties of undefined (reading 'kind')"
+        }
+      ],
+      "observedDiagnostics": [],
+      "compilerFrames": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=commonjs).js",
+      "hash": "2f6378c8098b6735216dadfc7e4c6ee43454c00d65a6fe771241e4209fde0316",
+      "storedStatus": "failed",
+      "observedStatus": "failed",
+      "storedDiagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "observedDiagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "compilerFrames": [
+        "checkMetaProperty",
+        "checkExpressionWorker",
+        "checkExpression",
+        "getSymbolAtLocation",
+        "Object.getSymbolAtLocation",
+        "wrapped.<computed> [as getSymbolAtLocation]",
+        "receiverCauses",
+        "structural",
+        "resolveTargets",
+        "targetsOf"
+      ]
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/compiler/2dArrays.js",
+      "hash": "eba00ce4cafe29db7d3b998d8cfd0b0a972ee5dafc0ef3bd995c0bfc37cad373",
+      "storedStatus": "failed",
+      "observedStatus": "failed",
+      "storedDiagnostics": [
+        {
+          "message": "Syntax error at line 8, column 13: Type annotations can only be used in TypeScript files. Found: \"boolean\".",
+          "range": {
+            "start": 109,
+            "end": 116
+          }
+        },
+        {
+          "message": "Syntax error at line 12, column 12: Type annotations can only be used in TypeScript files. Found: \"Ship[]\".",
+          "range": {
+            "start": 154,
+            "end": 160
+          }
+        },
+        {
+          "message": "Syntax error at line 13, column 12: Type annotations can only be used in TypeScript files. Found: \"Cell[]\".",
+          "range": {
+            "start": 178,
+            "end": 184
+          }
+        },
+        {
+          "message": "Syntax error at line 15, column 5: The 'private' modifier can only be used in TypeScript files. Found: \"private\".",
+          "range": {
+            "start": 196,
+            "end": 203
+          }
+        }
+      ],
+      "observedDiagnostics": [
+        {
+          "message": "Syntax error at line 8, column 13: Type annotations can only be used in TypeScript files. Found: \"boolean\".",
+          "range": {
+            "start": 109,
+            "end": 116
+          }
+        },
+        {
+          "message": "Syntax error at line 12, column 12: Type annotations can only be used in TypeScript files. Found: \"Ship[]\".",
+          "range": {
+            "start": 154,
+            "end": 160
+          }
+        },
+        {
+          "message": "Syntax error at line 13, column 12: Type annotations can only be used in TypeScript files. Found: \"Cell[]\".",
+          "range": {
+            "start": 178,
+            "end": 184
+          }
+        },
+        {
+          "message": "Syntax error at line 15, column 5: The 'private' modifier can only be used in TypeScript files. Found: \"private\".",
+          "range": {
+            "start": 196,
+            "end": 203
+          }
+        }
+      ],
+      "compilerFrames": []
+    }
+  ]
+}
