@@ -1588,7 +1588,7 @@ Record failed or incomplete attempts separately. Score rules and product
 graph logic are outside this chunk.
 [Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
 
-Draft [PR 108](https://github.com/KarlLivesey/pymtheg/pull/108) is at
+Draft [PR 108](https://github.com/KarlLivesey/pymtheg/pull/108) opened at
 `a00b9c09`. The two-install controls pass on all five installer routes.
 The exact Effect overlap replay reused all 2,395 files with zero stale
 contexts. Build, formatting and focused tests passed; the first
@@ -1605,10 +1605,15 @@ default. Both pnpm 12 routes keep separate stores in the sweep. The
 installer's executable lines match the earlier draft, all 12 focused
 tests passed. The first fresh review passed, independently confirming
 the shared-store controls and all 13 focused checks on the current-main
-preview. The second review remains pending. The earlier
-preview `517e63bd` on main `1300302d` passed all 3,995 pinned tests
-with zero failures or skips. The full suite is running on the corrected
-local merge `188d5f42` with `3e44ea34`.
+preview. The second review found the same overstatement in a test
+comment and asked for a committed command to reproduce the Corepack
+receipt. Draft `3d4f20ab` fixes the comment and extends `--spellings`
+to generate both Corepack rows with arguments and exits. The command
+reproduced all ten controls, and all 12 focused tests passed. Both
+fresh reviews are underway at the new head. The earlier preview
+`517e63bd` on main `1300302d` passed all 3,995 pinned tests. The full
+suite is running on `188d5f42` with `3e44ea34`; the newer draft changes
+an opt-in evidence harness and one test comment.
 
 **C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
 followed an import enabled only when a backend is active, while the call
