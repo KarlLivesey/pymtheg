@@ -118,6 +118,12 @@ matches the frozen Effect graphs, which carried 395,225 plus 775 and
 targets and 264 module credits. The installed Fresh attempt was unavailable.
 [C-69 replay](https://github.com/KarlLivesey/pymtheg/pull/92)
 
+The exact C-69 and C-80 preview `adfc233e` repeated the installed
+Effect result. Build digest
+`c3a1fbb6158bf015b49dcbbf7a1a26ce572040ed478813ccb668788cac11702a`
+produced the same 752,240 denominator, 549,735 Level 2 targets and
+1,259 D20 module credits. Both indexes reported `ok`.
+
 Substituting Effect into source-only gives 3,344,500 of 4,848,888
 links (68.97%). The C-71 four-install check and five-pin calculation
 yielded 3,837,980 credits. Adding Ionic's 17,952 credits after D20 and

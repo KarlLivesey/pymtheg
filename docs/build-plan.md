@@ -877,3 +877,10 @@ the C-74 runner tests, and two scoring delta tests. The C-71 audit
 reproduced 79.1518%. C-71's next round addresses the manifest-less
 index selection finding. C-69 is awaiting fixes for Deno map scopes,
 workspace map inheritance, and Unicode exclusion matching.
+
+**C-69 and C-80 full preview checks.** The tree
+`2d69e451c60c4643732cd99e9f26ea4c5e9c283f` combined C-80 `cfe57320`
+and C-69 `2f19ee3b`. The pinned server passed the core build,
+formatting, all 3,958 package tests and all 38 sweep tests.
+The installed Effect replay finished cold and warm and confirmed
+549,735 Level 2 targets plus 1,259 D20 module credits.
