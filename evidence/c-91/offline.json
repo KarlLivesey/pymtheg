@@ -1,0 +1,81 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "c17a05ad8df968489bc7fd00405c38f61fe460c6a30d533d8488d33663dbf0c2",
+    "node": "v24.21.0"
+  },
+  "mode": "rust-toolchain",
+  "id": "apache/arrow-rs",
+  "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "outcome": "finished",
+  "wallSeconds": 3502.139,
+  "cold": {
+    "wallSeconds": 2132.159,
+    "cpuSeconds": 2696.18,
+    "peakRssKiB": 5922920,
+    "exitCode": 0,
+    "status": "ok"
+  },
+  "warm": {
+    "wallSeconds": 1361.805,
+    "cpuSeconds": 1666.05,
+    "peakRssKiB": 5623704,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 761
+  },
+  "coldState": "used",
+  "warmState": "used",
+  "failedFiles": 0,
+  "rust": {
+    "links": 511934,
+    "level2": 371120,
+    "assumed": 4401,
+    "seen": 164602,
+    "moduleLinks": 0
+  },
+  "artifact": {
+    "bytes": 95401293,
+    "sha256": "e2604e407b6ce50aedbf116b9df0f0734df541e9ab84601f434a9d0e0c1c1d1a"
+  },
+  "reportedCounts": {
+    "files": 761,
+    "symbols": 32296,
+    "links": 512155,
+    "failed": 0,
+    "partial": 0,
+    "unresolved": 140774,
+    "ambiguous": 9,
+    "library": 132113
+  },
+  "coldRoute": {
+    "state": "used",
+    "cached": false,
+    "upgradedLinks": 111772,
+    "confirmedLinks": 81285,
+    "disagreements": 54,
+    "libraryAnswers": 161288
+  },
+  "warmRoute": {
+    "state": "used",
+    "cached": true,
+    "upgradedLinks": 111772,
+    "confirmedLinks": 81285,
+    "disagreements": 54,
+    "libraryAnswers": 161288
+  },
+  "targetAudit": {
+    "build": "c17a05ad8df968489bc7fd00405c38f61fe460c6a30d533d8488d33663dbf0c2",
+    "source": {
+      "links": 511934,
+      "definite": 173319
+    },
+    "offline": {
+      "links": 511934,
+      "definite": 371120
+    },
+    "previousTargetsNotPreserved": 0,
+    "examples": []
+  }
+}

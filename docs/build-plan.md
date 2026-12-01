@@ -951,8 +951,12 @@ the four- and sixteen-entry builds. The extended bounded run reached
 758,948 completed link-decision lookup roots before its operation cutoff.
 An ordinary cold and warm source-only replay then completed on the scratch
 build. It reused all 761 files on warm index and exported 173,319 Level 2
-links of 511,934. The trusted offline run is in progress.
-[Memo receipts](../evidence/c-91/memo.json) · [Source-only replay](../evidence/c-91/source-only.json)
+links of 511,934. The trusted offline run on the same build completed
+within the 60-minute attempt, used the verified SCIP cache on warm,
+preserved all 173,319 prior targets and exported 371,120 of 511,934
+links at Level 2. [Memo receipts](../evidence/c-91/memo.json) ·
+[Source-only replay](../evidence/c-91/source-only.json) ·
+[Offline replay](../evidence/c-91/offline.json)
 
 **C-92 diagnosed Drizzle's generated workspace entry.** The pinned
 checker found targets for four previously unbound calls when supplied

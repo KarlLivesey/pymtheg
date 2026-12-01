@@ -84,9 +84,30 @@ with assumptions and zero additional library-module credits.
 The first command setup used a grammar-directory symlink, which the
 local-build digest reader refused before starting the pin. The completed
 run used a copied grammar directory. Its release digest is recorded
-with the source-only result. The trusted offline run on that scratch
-build is in progress.
+with the source-only result.
 [Source-only replay receipt](source-only.json)
+
+## Trusted offline Arrow replay
+
+The same scratch build completed the trusted offline route on the
+same pin in 3,502 seconds within the sweep's 60-minute attempt. It
+used an isolated copy of prepared Cargo inputs. Cold took 2,132
+seconds and warm took 1,362 seconds. Both reported `ok` and `used`
+with zero failed files. Warm reused the verified SCIP bytes, kept all
+761 files unchanged and reported counts identical to cold.
+
+The production export identified **371,120 of 511,934 Rust links at
+Level 2**, a gain of 197,801 between the same-build source-only and
+offline runs. The score includes 164,602 decisions marked `seen`, 4,401
+assumption-backed links and zero additional library-module credits.
+The target audit matched all 173,319 prior definite targets using
+source coordinates and the declaring file and key, or the stored
+library identity. The cold and warm readouts each report 54 compiler
+disagreements.
+[Offline and target-audit receipt](offline.json)
+
+These are scratch-build results for one pin. The C-93 implementation
+has its own pinned acceptance runs.
 
 ## Reproduction
 
@@ -121,3 +142,11 @@ mode. The fixture comparison runs `evidence/c-90/fixtures.mjs` with
 The ripgrep control runs `evidence/c-89/compare.mjs` with compiled main,
 the probe build and an untouched exact checkout. Set `C90_MODE=negative`
 and `C90_RANGE=two-passes` for that comparison.
+
+Run the same build and fixed Arrow manifest through the ordinary sweep
+runner in separate source-only and `--rust-toolchain` scratch directories.
+Use the default heap, the 60-minute limit and a private prepared Cargo
+home for the offline mode. Export each mode with the production refresh
+exporter and name its raw and exported receipts `raw.json` and
+`export.json`. Run `node evidence/c-91/compare-targets.mjs "$BARE" "$OFFLINE"`
+with those two directories.
