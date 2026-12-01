@@ -17,11 +17,12 @@ post-export decisions.
 A separate one-million-entry probe stopped in the same stage after
 425,757 helper-stabilization entries and 148 returned helper lookups.
 The active lookup was `serde` in
-`pnpm/crates/deps-restorer/src/custom_fetcher/callbacks.rs`. The
-six-million-entry probe recorded stage totals without the active
-helper, so the smaller probe identifies the lookup at its own cutoff.
+`pnpm/crates/deps-restorer/src/custom_fetcher/callbacks.rs`. A repeat
+with the helper trace enabled at six million entries reproduced the
+original stage totals and found the same active key. The completed
+helper count was 148 at both cutoffs.
 
-Both probes exited 2 with incomplete indexes and analysis errors.
+All three probes exited 2 with incomplete indexes and analysis errors.
 Their rows are unscored.
 [Profile receipt](pnpm.json)
 
@@ -40,7 +41,7 @@ C90_MODE=negative C90_RANGE=two-passes C87_FIND_LIMIT=6000000 \
   node evidence/c-89/index.mjs "$BUILD/dist" "$PNPM_COPY" cold
 ```
 
-For the one-million-entry attribution, apply `profile.mjs` with
-`--helpers` to a fresh copy of the instrumented resolver and set
-`C87_FIND_LIMIT=1000000`. This records the active and returned helper
-lookup calls at the cutoff.
+For attribution, apply `profile.mjs` with `--helpers` to a fresh copy
+of the instrumented resolver and run both `C87_FIND_LIMIT=1000000` and
+`C87_FIND_LIMIT=6000000`. This records the active and returned helper
+lookup calls at each cutoff.

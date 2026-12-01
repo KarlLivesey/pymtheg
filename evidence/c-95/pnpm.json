@@ -57,5 +57,20 @@
       "helper-stabilization": 425757
     },
     "indexExit": 2
+  },
+  "helperAttributionAtSixMillion": {
+    "calls": 6000000,
+    "stage": "helper-stabilization",
+    "helpersCompleted": 148,
+    "activeKey": "1dc6074be00286384dfdb6d539202f8fbaccb994367706e0465f83820e95993f",
+    "activeFile": "pnpm/crates/deps-restorer/src/custom_fetcher/callbacks.rs",
+    "activeName": "serde",
+    "stageCalls": {
+      "initial-setup": 0,
+      "standard-provenance": 532483,
+      "opacity-accumulation": 41760,
+      "helper-stabilization": 5425757
+    },
+    "indexExit": 2
   }
 }
