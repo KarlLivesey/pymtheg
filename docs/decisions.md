@@ -2956,6 +2956,15 @@ associated types; trait-method targets (even of checkout traits); `Box`,
 Several reviewed tests that pinned the old first-step-only outcome now expect
 the method rustc selects; [C-10](changes/C-10.md) lists each.
 
+**C-77, opt-in Rust route.** An existing bare value or type reference can
+take its C-10 owner when the exact written site has one SCIP local identity
+and one definition in the same unique document. The definition must match
+the captured binding's full span and name in that namespace. Keep the
+captured span so shadowed bindings that share one owner stay distinct.
+The usual configuration, opaque expansion, candidate and source-only
+gates still apply. This proof adds no sites or symbols and does not decide
+calls or infer a contextual owner. [C-77](changes/C-77.md)
+
 ### Graph writes use a write-ahead log on local disks (C-6)
 
 **Decided (C-6):** from its first write, a writable graph connection on a Linux
