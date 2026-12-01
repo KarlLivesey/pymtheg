@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-const root=process.argv[2],read=p=>JSON.parse(readFileSync(join(root,p)));
-const bc=read('current-main/cold.json'),bw=read('current-main/warm.json'),cc=read('integrated/cold.json'),cw=read('integrated/warm.json');
+const root=process.argv[2],variant=process.argv[3]??'integrated',read=p=>JSON.parse(readFileSync(join(root,p)));
+const bc=read('current-main/cold.json'),bw=read('current-main/warm.json'),cc=read(variant+'/cold.json'),cw=read(variant+'/warm.json');
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 assert.equal(hash(bc),hash(bw),'current main cold/warm rows differ');assert.equal(hash(cc),hash(cw),'integrated cold/warm rows differ');
 const result=[];
@@ -23,10 +23,10 @@ for(const [phase,base,candidate] of [['cold',bc,cc],['warm',bw,cw]]){
  assert.equal(gains,379);assert.equal(opaque,2);result.push({phase,rows:base.length,priorDefiniteRowsPreserved:priorDefinite,newSliceTargets:gains,opaqueWithheld:opaque,routeOffFieldChecks:guardChecks});
 }
 const logs=n=>readFileSync(join(root,n),'utf8').trim().split('\n').map(JSON.parse);
-const baselineLogs=logs('current-main.log'),candidateLogs=logs('integrated.log');
+const baselineLogs=logs('current-main.log'),candidateLogs=logs(variant+'.log');
 for(const list of [baselineLogs,candidateLogs])assert.ok(list.every(r=>r.partial.length===0));
 assert.equal(baselineLogs[1].key,candidateLogs[0].key);assert.equal(candidateLogs[0].cached,true);assert.equal(candidateLogs[1].cached,true);
 assert.equal(JSON.stringify(baselineLogs[1].artifacts),JSON.stringify(candidateLogs[0].artifacts));
 assert.equal(JSON.stringify(candidateLogs[0].artifacts),JSON.stringify(candidateLogs[1].artifacts));
 const summary={base:'959bda946ca147f1115bdb37c103a1b34870ae0b',rustModuleVersion:'56',comparisons:result,coldWarmFullRowChanges:{main:0,candidate:0},hashes:{mainCold:hash(bc),mainWarm:hash(bw),candidateCold:hash(cc),candidateWarm:hash(cw)},rawCompilerCache:{key:candidateLogs[0].key,artifacts:candidateLogs[0].artifacts,candidateColdCached:true,candidateWarmCached:true}};
-writeFileSync(join(root,'integrated-audit.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));
+writeFileSync(join(root,variant+'-audit.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));

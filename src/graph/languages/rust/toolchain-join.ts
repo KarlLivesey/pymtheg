@@ -301,6 +301,7 @@ export function libraryPath(p: ParsedSymbol): string | undefined {
     if (
       (p.crate === "core" || p.crate === "alloc") &&
       p.version === `https://github.com/rust-lang/rust/library/${p.crate}` &&
+      p.descriptorsComplete === true &&
       modules.length === 1 &&
       modules[0] === "slice" &&
       writtenSelf === "[T]" &&

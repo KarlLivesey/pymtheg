@@ -106,3 +106,24 @@ refreshes all five. Each candidate path reuses the same raw SCIP digest
 and route key. See `integrated-upgrade.json`. An earlier attempt to reuse
 a pre-C-80 version-54 checkpoint became stale; it is retained privately as
 a diagnostic and is not counted as upgrade acceptance.
+
+## Descriptor-consumption review correction
+
+The draft head `f81c9d1f` accepted two malformed external descriptors:
+``slice/impl#[`[T]`]iter(`` and ``slice/impl#[`[T]`]iter().[``. The production
+parser returned the same method shape after either an absent method closer
+or an ignored incomplete suffix. The exact new production-join assertion
+fails on that head with library-answer counts `[1, 1]`, expected `[0, 0]`.
+
+Parsing now records whether it consumed every descriptor and closing
+syntax, including quoted names and the method disambiguator. Only the new
+slice proof requires that flag. The existing path/kind decoding is retained;
+explicit malformed nominal controls keep the previous decoding. The new
+production-join fixture withholds both malformed slice forms and accepts
+the valid pinned compiler descriptor. Additional incomplete quoted-tail
+and nested-delimiter controls also stay withheld.
+
+The final pinned build and 34 focused Rust tests pass. The same-byte joins,
+current-main ripgrep comparison and ordinary persisted version-55 → 56
+upgrade are repeated after this correction; the bounded review receipts
+record preservation of the earlier accepted results.
