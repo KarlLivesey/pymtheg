@@ -46,14 +46,21 @@ for mode in source offline; do
       # restored, the explicit index reads the same cached SCIP again.
       attempt=$(jq -r '.repos[0].attempt' "$scratch/results.json")
       checkout="$scratch/$attempt/checkout"
+      graph="$checkout/.pymtheg/rebuildable/graph.sqlite"
+      test ! -s "$graph-wal"
+      cp -p "$graph" "$scratch/runner-warm.sqlite"
       header=$(find "$inputs/fuse" -name fuse.h -path '*include/fuse/*' | head -1)
       cp -p "$header" "$scratch/header.saved"
+      trap 'cp -p "$scratch/header.saved" "$header"' EXIT
       printf '/* C-109 native change */\n' >>"$header"
       node "$build/dist/cli/main.js" graph index --root "$checkout" --json \
         >"$scratch/native-changed.json" 2>"$scratch/native-changed.err" || true
       cp -p "$scratch/header.saved" "$header"
       node "$build/dist/cli/main.js" graph index --root "$checkout" --json \
         >"$scratch/native-restored.json" 2>"$scratch/native-restored.err" || true
+      test ! -s "$graph-wal"
+      cp -p "$graph" "$scratch/native-restored.sqlite"
+      cp -p "$scratch/runner-warm.sqlite" "$graph"
     fi
   ) >"$scratch/runner.log" 2>&1
   node scripts/sweep/coverage-export.mjs --refresh --scratch "$scratch" \

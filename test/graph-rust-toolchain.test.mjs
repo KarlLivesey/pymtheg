@@ -5038,7 +5038,7 @@ const NESTED = "1".repeat(40);
  * link), its export and raw commit object, and a parent checkout (the gate
  * project) that records it at `vendor/child` and leaves it unpopulated.
  */
-function gitlinkFixture(root, childFiles = {}) {
+function gitlinkFixture(root, childFiles = {}, childLinks = {}) {
   const child = join(root, "child-src");
   writeProject(child, {
     "Cargo.toml": '[package]\nname = "child"\nversion = "0.1.0"\n',
@@ -5050,6 +5050,8 @@ function gitlinkFixture(root, childFiles = {}) {
   });
   chmodSync(join(child, "run.sh"), 0o755);
   execFileSync("ln", ["-s", "src/lib.rs", join(child, "lib-link.rs")]);
+  for (const [path, target] of Object.entries(childLinks))
+    execFileSync("ln", ["-s", target, join(child, path)]);
   gitIn(child, "init", "-q", "--template=");
   gitIn(child, "add", "-A");
   gitIn(
@@ -5262,6 +5264,24 @@ test("C-109: an edited, removed, extra or unreadable byte, a wrong commit, an es
   });
 });
 
+test("C-109: Git-link confinement follows intermediate symlinks before parent steps", async () => {
+  await scratch(async (root) => {
+    const { verifyRustInputs } = await import(
+      "../dist/graph/languages/rust/toolchain-inputs.js"
+    );
+    const fx = gitlinkFixture(
+      root,
+      {},
+      {
+        "src/up": "..",
+        outside: "src/up/..",
+      },
+    );
+    const result = await verifyRustInputs(fx.project, fx.declaration, "");
+    assert.match(result.unavailable ?? "", /outside links out of its Git link/);
+  });
+});
+
 test("C-109: confinement: unclean, overlapping, unrecorded, staged, populated and in-checkout declarations are refused", async () => {
   await scratch(async (root) => {
     const fx = gitlinkFixture(root);
@@ -5406,6 +5426,18 @@ test("C-109: the declared native files and the effective pkg-config are in the k
     });
     assert.equal(shadowed.state.state, "unavailable");
     assert.match(shadowed.state.reason, /is not the declared/);
+    chmodSync(join(other, "pkg-config"), 0o644);
+    const skipped = await index(fx.project, root, {
+      ...env,
+      environment: environment(tools, {
+        PATH: `${other}${delimiter}${dirname(tools.runs)}${delimiter}${helper}`,
+      }),
+    });
+    assert.equal(skipped.state.state, "used");
+    assert.equal(
+      skipped.state.inputs.pkgConfig,
+      wrapper.state.inputs.pkgConfig,
+    );
     // A native path inside the checkout.
     const insideNative = await index(fx.project, root, {
       ...env,

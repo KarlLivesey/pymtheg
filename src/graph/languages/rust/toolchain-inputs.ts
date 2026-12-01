@@ -32,8 +32,9 @@
  * unavailable with its reason, so the source-only rows stand.
  */
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
+import { constants } from "node:fs";
 import {
+  access,
   chmod,
   copyFile,
   lstat,
@@ -42,6 +43,7 @@ import {
   readFile,
   readlink,
   realpath,
+  stat,
   symlink,
 } from "node:fs/promises";
 import { delimiter, isAbsolute, join, posix } from "node:path";
@@ -212,6 +214,14 @@ async function listFiles(
             resolved.startsWith("../")
           )
             return { unavailable: `${path} links out of its Git link` };
+          // Resolve through intermediate symlinks before accepting the
+          // target. Lexical normalization can erase a parent step that
+          // the filesystem applies after following a link.
+          const real = await realpath(full).catch(() => undefined);
+          if (!real || !(await insideCheckout(real, dir)))
+            return {
+              unavailable: `${path} links out of its Git link or cannot be resolved`,
+            };
           body = Buffer.from(target);
           mode = "120000";
         } else if (info.isFile()) {
@@ -366,11 +376,12 @@ async function effectivePkgConfig(
   let found: string | undefined;
   for (const dir of path.split(delimiter)) {
     if (!dir || !isAbsolute(dir)) continue;
+    const candidate = join(dir, "pkg-config");
     try {
-      if (statSync(join(dir, "pkg-config")).isFile()) {
-        found = join(dir, "pkg-config");
-        break;
-      }
+      if (!(await stat(candidate)).isFile()) continue;
+      await access(candidate, constants.X_OK);
+      found = candidate;
+      break;
     } catch {
       /* next */
     }
