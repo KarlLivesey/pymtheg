@@ -990,8 +990,13 @@ merge tree matches the draft head and independent review is underway.
 
 The first C-93 review found that contextual traces can understate
 lookup depth after a complete child. Retaining more traces widens
-exposure to that existing recording gap. The draft awaits a
-production-depth regression and corrected pinned evidence.
+exposure to that existing recording gap. At `0b39c421` the resolver
+records depth before either memo storage branch. The production
+regression fails on `3d39778e` and verifies that a trace can replay at
+the depth limit and is declined one frame deeper. The corrected Arrow
+run reproduced both numerators, with 3,271 s for the trusted offline
+attempt and all prior definite targets preserved. The draft awaits
+independent re-review. [Depth evidence](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
 
 **C-94, verify the D20 module-import boundary.** The C-69 review found
 unit-only named imports credited by the existing TypeScript refresh
@@ -1000,3 +1005,20 @@ the selected graphs and identified 76 named bindings missing a member
 target. Preserve D20's definition when tracing this through extraction
 and the export, and report directives and unproved star bindings
 separately. [Audit](../evidence/c-94/)
+
+**C-95 profiled pnpm's Rust timeout.** The fixed checkout reached cold
+Rust analysis on main and on the Arrow scratch build. The operation
+probe passed standard provenance and opacity accumulation, then spent
+5,425,757 entries in helper stabilization before its cutoff. A separate
+one-million-entry probe stopped in the same stage after 148 completed
+helper lookups and found `serde` active in `callbacks.rs`. Both probes
+returned incomplete, unscored graphs. [pnpm profile](../evidence/c-95/)
+
+**Paired Rust cohort on `04fd3912`.** Both exports record all 40 pin
+attempts with build digest `7656e3c7`. Thirty-five scored source-only,
+with 1,299,906 of 3,457,705 links at Level 2. The paired export uses
+29 warm offline graphs and six source-only fallbacks, raising the
+numerator to 2,226,544 (64.39%). Five pins reached their cold limits
+in both modes. Embassy and Wasmer account for 536,690 open links in
+their source-only fallback graphs.
+[Paired receipt](../evidence/c-68/integrated-pair-04fd3912.json)

@@ -71,6 +71,30 @@ Seven attempts reached the wall limit. Main supplied no usable warm
 toolchain graph, so the Rust baseline uses the source-only score. The
 separate ten-pin replay measures the local cache fix.
 
+### Later paired Rust cohort
+
+Integrated main `04fd3912` produced same-build exports for all 40 Rust
+attempts in each mode. Thirty-five pins supplied source-only rows. The
+paired result uses 29 verified warm offline graphs and six source-only
+fallbacks. The five cold wall limits in both modes remain unscored.
+
+| Mode | Scored pins | Rust links | Level 2 |
+| --- | ---: | ---: | ---: |
+| Source only | 35 | 3,457,705 | 1,299,906 (37.59%) |
+| Verified offline with source-only fallbacks | 35 | 3,457,705 | 2,226,544 (64.39%) |
+
+The paired result is 885,391 targets short of 90% at this denominator.
+Embassy and Wasmer account for 536,690 open links and fell back after
+the offline route reported `unavailable`. The other fallbacks were
+Hyper (`stale`), Mountpoint for Amazon S3 (`partial`), Nix and TiKV
+(warm wall limits). Arrow, Bevy, Polars, rustix and SWC reached their
+cold limits in both modes. [Paired Rust receipt](../c-68/integrated-pair-04fd3912.json)
+
+The corrected C-93 draft completed Arrow in both modes on its own build.
+Adding that pin as a cross-build comparison gives 1,473,225 of 3,969,639
+source-only links (37.11%) and 2,597,664 paired links (65.44%) across 36
+scored pins. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
+
 ## TypeScript and JavaScript result
 
 Thirty-eight of 40 source-only attempts finished. Thirty-three installed
@@ -159,8 +183,8 @@ denominator differs from the earlier whole-graph export.
 Fresh offline runs on integrated main `04fd3912` confirmed Nushell
 and raised jj from 163,868 to 180,851 and Meilisearch from 157,723
 to 169,909 Level 2 links on the same denominators. The combined
-comparison is 2,163,383 of 3,457,705 (62.57%). A full integrated
-Rust cohort remains pending. [Three-pin report](../c-68/pinned-replay.md#three-rust-replays-on-integrated-main)
+comparison was 2,163,383 of 3,457,705 (62.57%) before the paired
+Rust cohort above. [Three-pin report](../c-68/pinned-replay.md#three-rust-replays-on-integrated-main)
 
 For Rust-only exports from a single build, run
 `node evidence/c-68/summarize-rust-replay.mjs RUST-EXPORT.json BARE-EXPORT.json`.
