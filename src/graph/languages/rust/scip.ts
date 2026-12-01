@@ -6,7 +6,9 @@
  */
 
 export interface ScipOccurrence {
-  /** [startLine, startByte, endLine, endByte], UTF-8 bytes within lines. */
+  /** [startLine, startByte, endLine, endByte], UTF-8 bytes within lines.
+   * A malformed local definition retains an invalid line for identity counting.
+   */
   range: [number, number, number, number];
   symbol: string;
   /** Bit 1: a definition. */
@@ -80,7 +82,7 @@ function occurrence(
     } else if (f === 2 && w === 2) symbol = text(buf, v as [number, number]);
     else if (f === 3 && w === 0) roles = v as number;
   }
-  // Three numbers: one line. Anything else is not an occurrence range.
+  // Three coordinates describe a single line. Four give both line numbers.
   if (range.length === 3)
     return {
       range: [range[0]!, range[1]!, range[0]!, range[2]!],
@@ -93,6 +95,10 @@ function occurrence(
       symbol,
       roles,
     };
+  // The join counts definitions for a local ID before checking their ranges.
+  // Keep the ID and role without giving this definition a usable location.
+  if ((roles & 1) !== 0 && symbol.startsWith("local "))
+    return { range: [-1, 0, -1, 0], symbol, roles };
   return undefined;
 }
 

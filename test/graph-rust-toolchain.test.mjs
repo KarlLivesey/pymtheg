@@ -35,6 +35,7 @@ import {
 import rust, { analysisInput } from "../dist/graph/languages/rust/index.js";
 import { readScip, parseSymbol } from "../dist/graph/languages/rust/scip.js";
 import {
+  joinScip,
   libraryPath,
   nameSite,
 } from "../dist/graph/languages/rust/toolchain-join.js";
@@ -905,6 +906,95 @@ test("the SCIP reader reads documents, ranges, roles and rust-analyzer symbols; 
 });
 
 // ---------------------------------------------------------------- the join's gates
+
+test("malformed protobuf definitions cannot make a SCIP local ID unique", () => {
+  const path = "src/lib.rs";
+  const text = "fn helper() {}\nfn caller(x: u32) { x; helper(); }\n";
+  const span = (phrase, name) => {
+    const start = text.indexOf(phrase) + phrase.indexOf(name);
+    return { start, end: start + name.length };
+  };
+  const local = "local 7";
+  const helper = "rust-analyzer cargo sample 0.1.0 helper().";
+  const occurrence = (range, symbol, def = false) =>
+    field(2, [
+      ...field(1, range.flatMap(varint)),
+      ...field(2, textBytes(symbol)),
+      ...(def ? [3 * 8, 1] : []),
+    ]);
+  const run = (...extraDefinitions) => {
+    const bytes = Buffer.from(
+      field(2, [
+        ...field(1, textBytes(path)),
+        ...occurrence(at(text, "x: u32", "x"), local, true),
+        ...extraDefinitions.flat(),
+        ...occurrence(at(text, "x;", "x"), local),
+        ...occurrence(at(text, "fn helper", "helper"), helper, true),
+        ...occurrence(at(text, "helper();", "helper"), helper),
+      ]),
+    );
+    return joinScip(
+      readScip(bytes),
+      [
+        {
+          path,
+          text,
+          symbolIds: ["helper", "caller"],
+          result: {
+            symbols: [
+              {
+                key: "helper",
+                name: "helper",
+                kind: "function",
+                range: { start: 0, end: text.indexOf("\n") },
+              },
+              {
+                key: "caller",
+                name: "caller",
+                kind: "function",
+                range: { start: text.indexOf("fn caller"), end: text.length },
+              },
+            ],
+            links: [
+              {
+                kind: "values",
+                sourceKey: "caller",
+                range: span("x;", "x"),
+                targetName: "x",
+                data: { localBinding: { name: "x", ...span("x: u32", "x") } },
+              },
+              {
+                kind: "calls",
+                sourceKey: "caller",
+                range: span("helper();", "helper"),
+                targetName: "helper",
+              },
+            ],
+          },
+        },
+      ],
+      { procMacroPackages: [] },
+      true,
+    );
+  };
+
+  assert.deepEqual(
+    [...run().answers.get(path)],
+    [
+      [0, "caller"],
+      [1, "helper"],
+    ],
+  );
+  const ambiguous = run(
+    occurrence([1, 0], local, true),
+    occurrence([0, 0], helper, true),
+  );
+  assert.deepEqual(ambiguous.reasons.get(path), [
+    "none:local-definition",
+    "answer",
+  ]);
+  assert.deepEqual([...ambiguous.answers.get(path)], [[1, "helper"]]);
+});
 
 test("gates: a checkout answer at the link's own name site upgrades an unresolved link, and the link records it", async () => {
   const { caller, gated, decided, join: counts } = await gateCase();
