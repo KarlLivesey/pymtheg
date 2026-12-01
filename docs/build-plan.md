@@ -1170,3 +1170,10 @@ TypeScript links at Level 2 before D20. The executable compiler proof
 used Rust 1.98.1; upstream source confirms the dispatch rule in the
 pin's declared 1.100.1. General source-only eligibility remains open.
 [Scratch pipeline evidence](../evidence/c-96/pipeline/README.md)
+
+**C-101 qualified-call follow-up.** Of 5,072 qualified calls in the
+selected `parquet` tests, the compiler resolved 26 to free functions
+and supplied 24 receipts. Most calls were associated functions or
+constructors. Defining-crate facts also validated 75 cross-crate
+targets from the earlier unqualified experiment. The 658 earlier
+receipts still hold. [Qualified and cross-crate proof](../evidence/c-101/README.md)

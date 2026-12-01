@@ -31,3 +31,28 @@ To reproduce the two-file control, initialize a temporary workspace
 with the pinned build, then run `pymtheg graph index --json` twice
 without edits and compare `sync.report.analysisPaths`,
 `sync.report.unchanged` and `failedFiles`.
+
+## JavaScript syntax diagnostics in the C-82 capture
+
+The C-82 Microsoft TypeScript pin had 32,448 graph files and 12,680
+failures in each cold mode. Both warm attempts reached the wall
+during TypeScript analysis. The source-only stored records held
+4,064 certified content failures, 219 transient failures and 8,397
+failures without a content classification.
+[Attempt receipt](../coverage-120/typescript-c82-cohort.json)
+
+Of the unclassified failures, 8,360 were JavaScript-family files with
+captured text. A read-only probe used the recorded build's TypeScript
+5.9.3 with `noLib` and `noResolve`, then gave the resulting syntactic
+diagnostics to the existing `syntaxFailure` formatter. With
+`experimentalDecorators` disabled, 8,354 complete stored diagnostic
+sets matched. With it enabled, 8,326 matched, and those same 8,326
+matched in both runs. Every selected file loaded and neither probe
+threw. No stored failure classification changed.
+
+The compiler's JavaScript syntax walk reads the decorator option.
+Reproducing diagnostics with one default option cannot certify all
+these records as context-independent. The probe sizes the cohort
+whose diagnostic sets match both tested settings. The remaining
+failures still matter for warm reuse.
+[TypeScript syntax walk](https://github.com/microsoft/TypeScript/blob/v5.9.3/src/compiler/program.ts#L3021)
