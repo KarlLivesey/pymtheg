@@ -1225,7 +1225,41 @@ export const rustPhases = {
       files: pathOrder(input.files),
       contextFiles: pathOrder(input.contextFiles),
       symbols: symbolOrder(input.symbols),
-      links: linkOrder(input.links),
+      // Publication clears open-link facts after an accepted library offer.
+      // An unchanged analysis leaves those settled rows in place. Compare
+      // the retained offer against its original source facts again, without
+      // changing the published row or requiring an unchanged file write.
+      links: linkOrder(
+        input.links.map((link) => {
+          const data = (link.data ?? {}) as Record<string, Json>;
+          const offer = data.toolchainLibrary as
+            | Record<string, Json>
+            | undefined;
+          const routeOff = offer?.routeOff;
+          if (
+            !offer?.library ||
+            "clears" in offer ||
+            !routeOff ||
+            typeof routeOff !== "object" ||
+            Array.isArray(routeOff)
+          )
+            return link;
+          const missing = OPEN_DATA.filter(
+            (key) => !(key in data) && key in routeOff,
+          );
+          return missing.length
+            ? {
+                ...link,
+                data: {
+                  ...data,
+                  ...Object.fromEntries(
+                    missing.map((key) => [key, routeOff[key]!]),
+                  ),
+                },
+              }
+            : link;
+        }),
+      ),
     };
     const links: AddedLink[] = [];
     const decide: RustDecisionScope = ctx.scope
@@ -1314,7 +1348,7 @@ export const rustPhases = {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "54",
+  version: "55",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",

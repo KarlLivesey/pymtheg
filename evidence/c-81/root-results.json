@@ -1,0 +1,985 @@
+{
+  "base": "3e4067df",
+  "rows": [
+    38546,
+    38546
+  ],
+  "route": [
+    {
+      "phase": "cold",
+      "toolchain": {
+        "state": "used",
+        "cached": false,
+        "libraryAnswers": 13295,
+        "upgradedLinks": 4111,
+        "confirmedLinks": 9894,
+        "disagreements": 2
+      },
+      "rows": 38546,
+      "errors": []
+    },
+    {
+      "phase": "warm",
+      "toolchain": {
+        "state": "used",
+        "cached": true,
+        "libraryAnswers": 13295,
+        "upgradedLinks": 4111,
+        "confirmedLinks": 9894,
+        "disagreements": 2
+      },
+      "rows": 38546,
+      "errors": []
+    },
+    {
+      "changes": 16
+    }
+  ],
+  "changedSites": 16,
+  "changes": [
+    {
+      "file": "crates/ignore/src/dir.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 28389,
+        "end": 28393
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/searcher/src/searcher/core.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 15394,
+        "end": 15398
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/printer/src/hyperlink/mod.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 30277,
+        "end": 30281
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 69468,
+        "end": 69472
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 72522,
+        "end": 72526
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/searcher/src/searcher/core.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 3971,
+        "end": 3975
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/dir.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 40866,
+        "end": 40870
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 69669,
+        "end": 69673
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/searcher/src/lines.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 3146,
+        "end": 3150
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/searcher/src/searcher/core.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 3494,
+        "end": 3498
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/printer/src/util.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 4114,
+        "end": 4118
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 45321,
+        "end": 45325
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/gitignore.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 13170,
+        "end": 13174
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/walk.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 41162,
+        "end": 41166
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/ignore/src/dir.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 40263,
+        "end": 40267
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    },
+    {
+      "file": "crates/globset/src/pathutil.rs",
+      "kind": "values",
+      "name": "None",
+      "range": {
+        "start": 1648,
+        "end": 1652
+      },
+      "sourceOnly": {
+        "resolution": "unresolved",
+        "blocked": true,
+        "uncertainty": "local-pattern-binding-unverified",
+        "hasOffer": false
+      },
+      "cold": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "core",
+            "symbol": "option::Option::None",
+            "evidence": "toolchain-declaring-path"
+          }
+        ],
+        "hasOffer": true
+      },
+      "warm": {
+        "resolution": "library",
+        "libraries": [
+          {
+            "ecosystem": "rust-std",
+            "unit": "std",
+            "symbol": "option::Option::None",
+            "evidence": "declared-builtin"
+          }
+        ],
+        "hasOffer": false,
+        "outcome": "library:kept-other-key"
+      },
+      "analysisByteEqual": true,
+      "parsedBlocked": true,
+      "storedInputBlocked": true,
+      "analyzedBlocked": [
+        true,
+        true
+      ],
+      "analyzedOfferClears": [
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ],
+        [
+          "uncertainty",
+          "targets",
+          "blocked"
+        ]
+      ]
+    }
+  ]
+}
