@@ -629,7 +629,10 @@ export function projectModel(
 ): ProjectModel {
   const programBudget = { characters: budgetCharacters };
   const fs = new VirtualFileSystem();
-  const deno = denoImports(contexts);
+  // Files a TypeScript or JavaScript config owns; set once ownership is known.
+  // Deno selection runs only when programs are built, after that point.
+  let configOwned: (path: string) => boolean = () => false;
+  const deno = denoImports(contexts, (path) => configOwned(path));
   for (const file of contexts) fs.add(file.path, file.text);
   const manifests: Manifest[] = [];
   /** Package directory -> why its manifest is unreadable. */
@@ -1247,6 +1250,10 @@ export function projectModel(
     } else group.roots.push(toVirtual(file.path));
   }
   if (inferred) groups.push(inferred);
+  configOwned = (path) => {
+    const group = owner.get(path);
+    return group !== undefined && group.config !== null;
+  };
   if (dependencies)
     for (const group of groups) {
       if (group.explicitTypes || group.options.typeRoots || !group.roots.length)
