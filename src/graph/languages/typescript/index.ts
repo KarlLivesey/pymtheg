@@ -261,7 +261,8 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `58+typescript-${ts.version}`;
+// C-99 (provisional, local): version owned by C-82/C-88 until they land.
+const MODULE_VERSION = `59+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
