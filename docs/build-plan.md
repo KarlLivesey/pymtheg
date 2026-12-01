@@ -1245,3 +1245,15 @@ Allow pnpm's ascending-only link text for the matching explicit
 confinement and manifest checks. Prove the exact Nitro install and
 classify the changed targets under installed declarations.
 [Nitro scratch evidence](../evidence/c-106/README.md)
+
+**C-107, locate Bevy's cold Rust analysis limit.** Owns `evidence/c-107/`.
+Use the fixed Bevy pin and the C-96 build once its pnpm results are bound.
+Capture one source-only production analysis request. Replay its unchanged
+bytes at the default heap with a deterministic resolver-entry budget. Record
+the active stage and lookup, the last completed decisions and how many
+times the same structural lookup recurs under different ancestors. If the
+budget stops before the long-running lookup, report the observed stage and
+prefix. The earlier CPU profile saw recursive glob work but did not locate
+the cutoff. Keep production source and scored inputs unchanged.
+[Initial profile](../evidence/c-87/initial.md) ·
+[C-98 limits](../evidence/coverage-120/c98-bevy-tikv.json)
