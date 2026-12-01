@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
@@ -210,6 +210,78 @@ test("C-71 review 4: a receipt exports only its own repository and commit's real
     // Records must name a repository and a full commit.
     assert.throws(() => selectAttempt(scratch, { id: "owner/app", commit: "abc", attempt: rel(own) }), /Invalid repository or commit/);
     assert.throws(() => selectAttempt(scratch, { id: "../app", commit, attempt: rel(own) }), /Invalid repository or commit/);
+  } finally {
+    rmSync(scratch, { recursive: true });
+  }
+});
+
+test("C-71 review 5: the receipt's object store is confined and its commit object hashes to the pin", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "sweep-objects-"));
+  const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" };
+  const git = (cwd, ...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=always", ...args],
+    { cwd, env, encoding: "utf8" }).trim();
+  try {
+    // An upstream with two commits; the pin is the second.
+    const upstream = join(scratch, "upstream");
+    mkdirSync(upstream);
+    git(upstream, "init", "--quiet", "--template=");
+    for (const text of ["one", "two"]) {
+      writeFileSync(join(upstream, "file.txt"), text);
+      git(upstream, "add", "file.txt");
+      git(upstream, "commit", "--quiet", "-m", text);
+    }
+    const commit = git(upstream, "rev-parse", "HEAD");
+    const parent = git(upstream, "rev-parse", "HEAD~1");
+    const directory = join(scratch, "work", "owner", "app", commit);
+    // As run.mjs fetches: shallow, packed, detached.
+    const fetched = (name) => {
+      const path = join(directory, name);
+      const checkout = join(path, "checkout");
+      mkdirSync(checkout, { recursive: true });
+      git(checkout, "init", "--quiet", "--template=");
+      git(checkout, "fetch", "--quiet", "--depth", "1", "--no-tags", `file://${upstream}`, commit);
+      git(checkout, "checkout", "--quiet", "--detach", "FETCH_HEAD");
+      return path;
+    };
+    const record = (path) => ({ id: "owner/app", commit, attempt: relative(scratch, path) });
+    const shallow = fetched("11111111-1111-4111-8111-111111111111");
+    assert.ok(existsSync(join(shallow, "checkout/.git/shallow")));
+    assert.equal(selectAttempt(scratch, record(shallow)), shallow);
+
+    // A loose-object checkout, then its commit object redirected by a link
+    // to an identical copy elsewhere.
+    const loose = join(directory, "22222222-2222-4222-8222-222222222222");
+    cpSync(join(upstream, ".git"), join(loose, "checkout/.git"), { recursive: true });
+    git(join(loose, "checkout"), "checkout", "--quiet", "--detach", commit);
+    assert.equal(selectAttempt(scratch, record(loose)), loose);
+    const object = join(loose, "checkout/.git/objects", commit.slice(0, 2), commit.slice(2));
+    const copy = join(scratch, "copied-object");
+    cpSync(object, copy);
+    rmSync(object);
+    symlinkSync(copy, object);
+    assert.throws(() => selectAttempt(scratch, record(loose)), /reads objects from elsewhere/);
+    // A linked pack directory is refused the same way.
+    rmSync(object);
+    cpSync(copy, object);
+    const packs = join(loose, "checkout/.git/objects/pack");
+    renameSync(packs, join(scratch, "packs"));
+    symlinkSync(join(scratch, "packs"), packs);
+    assert.throws(() => selectAttempt(scratch, record(loose)), /reads objects from elsewhere/);
+    rmSync(packs);
+    renameSync(join(scratch, "packs"), packs);
+    assert.equal(selectAttempt(scratch, record(loose)), loose);
+
+    // A forged object: another commit's content stored under the pin's name.
+    const forged = join(directory, "33333333-3333-4333-8333-333333333333");
+    mkdirSync(join(forged, "checkout"), { recursive: true });
+    git(join(forged, "checkout"), "init", "--quiet", "--template=");
+    const name = join(forged, "checkout/.git/objects", commit.slice(0, 2), commit.slice(2));
+    mkdirSync(dirname(name), { recursive: true });
+    cpSync(join(upstream, ".git/objects", parent.slice(0, 2), parent.slice(2)), name);
+    writeFileSync(join(forged, "checkout/.git/HEAD"), `${commit}\n`);
+    assert.throws(() => selectAttempt(scratch, record(forged)), /is not at/);
   } finally {
     rmSync(scratch, { recursive: true });
   }

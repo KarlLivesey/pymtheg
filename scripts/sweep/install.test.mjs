@@ -361,6 +361,42 @@ test("C-71 review: a link: entry must be the declared path even when it holds a 
   }
 });
 
+test("C-71 review 5: an existing link: entry must load from the declared directory itself", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "sweep-outside-"));
+  const root = await fixture({
+    "package.json": { devDependencies: { plugin: "link:tools/plugin" } },
+    "tools/plugin/package.json": { name: "plugin", version: "2.0.0" },
+    "vendor/tools/plugin/package.json": { name: "plugin", version: "1.0.0" },
+    "vendor/node_modules/.keep": "",
+  });
+  try {
+    // An aliased `node_modules` parent: as written the link names
+    // tools/plugin, but it is followed from the alias's real directory.
+    await mkdir(join(outside, "node_modules"));
+    await mkdir(join(outside, "tools/plugin"), { recursive: true });
+    await writeFile(join(outside, "tools/plugin/package.json"), JSON.stringify({ name: "plugin", version: "0.0.1" }));
+    await symlink("../tools/plugin", join(outside, "node_modules/plugin"));
+    await symlink(join(outside, "node_modules"), join(root, "node_modules"));
+    assert.deepEqual(await missingPackages(root), [".: plugin"]);
+    // The same alias inside the checkout loads the wrong package version.
+    await rm(join(root, "node_modules"));
+    await symlink("../tools/plugin", join(root, "vendor/node_modules/plugin"));
+    await symlink("vendor/node_modules", join(root, "node_modules"));
+    assert.deepEqual(await missingPackages(root), [".: plugin"]);
+    // A real `node_modules` with the declared link counts.
+    await rm(join(root, "node_modules"));
+    await link(root, "../tools/plugin", "node_modules/plugin");
+    assert.deepEqual(await missingPackages(root), []);
+    // The manifest it would load must not itself be a link elsewhere.
+    await rm(join(root, "tools/plugin/package.json"));
+    await symlink("../../vendor/tools/plugin/package.json", join(root, "tools/plugin/package.json"));
+    assert.deepEqual(await missingPackages(root), [".: plugin"]);
+  } finally {
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+  }
+});
+
 test("C-71: workspace patterns with a wildcard inside a segment include and exclude directories", async () => {
   const root = await fixture({
     "package.json": { name: "root" },
