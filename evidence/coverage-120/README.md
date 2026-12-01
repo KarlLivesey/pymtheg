@@ -165,6 +165,12 @@ heap during cold TypeScript analysis. Fresh and Nitro could not
 supply installed graphs. The Microsoft TypeScript and pnpm attempts
 were still running in both modes. [Matched 38-pin receipt](typescript-c82-matched-38.json)
 
+The landed C-82 guard adds the deprecated Deno `patch` field. All 34
+Deno configs captured across the 38 source-only and 35 installed
+graphs were readable and had no `patch` field. The scores above come
+from the recorded pre-guard build; the config check establishes that
+the added guard has no input on these graphs.
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default

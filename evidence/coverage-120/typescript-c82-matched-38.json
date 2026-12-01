@@ -29,5 +29,13 @@
     { "id": "denoland/fresh", "installedOutcome": "install-unavailable", "install": "unsupported" },
     { "id": "unjs/nitro", "installedOutcome": "install-unavailable", "install": "incomplete" }
   ],
-  "stillRunningInBothModes": ["microsoft/TypeScript", "pnpm/pnpm"]
+  "stillRunningInBothModes": ["microsoft/TypeScript", "pnpm/pnpm"],
+  "landedPatchGuardInputCheck": {
+    "sourceOnlyGraphs": 38,
+    "sourceOnlyDenoConfigs": 24,
+    "installedGraphs": 35,
+    "installedDenoConfigs": 10,
+    "unreadableDenoConfigs": 0,
+    "configsWithPatch": 0
+  }
 }
