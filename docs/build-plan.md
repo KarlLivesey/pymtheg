@@ -1423,8 +1423,8 @@ matched the capture. The native control reported stale after a header
 edit and reused the original SCIP key after restoration. The corrected
 product tree passed all 3,995 tests. Draft
 [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) now points at
-`8a6141ae`, which adds the replay and test receipts. The first fresh
-independent review is underway.
+`8a6141ae`, which adds the replay and test receipts. Both fresh
+independent reviews are underway.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
@@ -1478,8 +1478,12 @@ replays of the fixed Microsoft TypeScript pin are running on module 60
 at the default heap with the previous 120-minute limit per mode.
 The first reviewer passed the exact head, independently reproducing
 all 219 base diagnostics, the 217 recoveries, the two unchanged parser
-diagnostics and the 59-to-60 warm refresh. All 3,988 pinned tests passed
-in the review. The second independent review remains pending.
+diagnostics and the 59-to-60 warm refresh. The second also passed all
+3,988 tests and reproduced the cohort with a separate driver. The 217
+recovered files contributed 2,774 symbols and 4,732 links. PR 107 merged
+as `1300302d` with the exact reviewed tree. The cohort receipt in the PR
+records the historical module 59 build; both module 60 reviews confirmed
+its hashes. Both full compiler-pin runs remain underway.
 
 **C-99 TypeScript checkpoint.** The frozen provisional build at
 `30fae70a` finished the 40-pin attempt list. On standard D20 scoring
@@ -1489,8 +1493,7 @@ Effect retry gains 27,003 targets and loses six explained global targets.
 The floating-ui retry reproduces the old stored links. Effect's initial
 installed index hit heap exhaustion on warm after shared-store metadata
 invalidated eight probe-only records on cold. Keep the initial attempts
-and retries separate. Production base and module version still need
-binding. [Checkpoint](../evidence/coverage-120/typescript-c99-checkpoint.json)
+and retries separate. [Checkpoint](../evidence/coverage-120/typescript-c99-checkpoint.json)
 
 The same eight Effect declaration paths changed inode metadata when two
 fresh pnpm 11.20.0 installations shared a store. With copy imports, all
@@ -1501,19 +1504,6 @@ Effect graph replay with an overlapping copy-mode install finished cold
 and warm. It reused all 2,395 files with no stale declaration context.
 [Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
 
-**C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
-followed an import enabled only when a backend is active, while the call
-requires both backends to be inactive. The combined cfg conditions make
-every subsequent declaration lookup in that branch empty, causing the
-resolver to recurse through root globs. A site-specific scratch control
-skipped that one edge when the existing cfg solver found a contradiction.
-It reached 492,317 post-export lookups before the fixed 16-million limit;
-the next outer lookup is a `bevy_image::TextureAccessError` import. A
-second control restricted the change to outer post-export decisions and
-reached the same point. A separate request now refreshes all 24 parses
-recovered by C-112 while preserving every other captured record.
-[Trace and diagnostic limits](../evidence/c-114/README.md)
-
 The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
 the C-111 review head and binds TypeScript module 61. The only merge
 conflict was the module version. The pinned Deno, dependency-input and
@@ -1523,6 +1513,13 @@ reused all 2,395 files on warm and matched their frozen counterparts
 on all 752,240 links and stored targets and candidates. With D20,
 Effect scored 646,463 source-only and 682,702 installed.
 [Module 61 replay](../evidence/coverage-120/effect-module-61-replay.json)
+
+The local production branch is based on landed C-111 `1300302d` and
+keeps module 61. A new filesystem control found that a pathname using
+`..` after a symlink to a regular file could prove a provider even
+though the filesystem returns `ENOTDIR`. The correction at `7a9190fb`
+requires a directory for intermediate components. The new regression
+fails on the previous preview as expected. Pinned checks are underway.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
@@ -1558,3 +1555,21 @@ metadata controls and the fixed Effect warm run with overlapping installs.
 Record failed or incomplete attempts separately. Score rules and product
 graph logic are outside this chunk.
 [Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
+
+Draft [PR 108](https://github.com/KarlLivesey/pymtheg/pull/108) is at
+`a00b9c09`. The two-install controls pass on all five installer routes.
+The exact Effect overlap replay reused all 2,395 files with zero stale
+contexts. Build, formatting and focused tests passed; the first
+independent review is underway. The full pinned suite is running on a
+local merge with `1300302d`.
+
+**C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
+followed an import enabled only when a backend is active, while the call
+requires both backends to be inactive. That contradiction led to repeated
+type lookups through root globs. Skipping the one edge in the root-only
+scratch replay completed 492,317 post-export lookups at the fixed
+16-million limit, reaching a `bevy_image::TextureAccessError` import.
+With all 24 failed parses refreshed, the matched control moved from
+34,406 to 135,199 completed post-export lookups and reached a `writeln!`
+call in `bevy_dev_tools`. Both replays remain incomplete.
+[Trace and diagnostic limits](../evidence/c-114/README.md)

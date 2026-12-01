@@ -53,6 +53,12 @@ other file records and all 104 context records match the capture.
 
 With all 24 parses refreshed and the original glob traversal retained,
 the replay completed 34,406 post-export lookups and reached the same
-`compile_error` call at the 16-million-entry limit. The replay with
-the single-edge control is running on that same request.
+`compile_error` call at the 16-million-entry limit. The single-edge
+control on that request completed 135,199 post-export lookups. It
+stopped inside a `writeln!` lookup in
+`crates/bevy_dev_tools/src/picking_debug.rs`, while looking up
+`bevy_app::prelude`. The preceding phase counts equal the all-recovered
+run with the original glob traversal. Both runs reached their limits
+before publishing any graph outcome.
 [All-recovered replay](all-tuple-parses-replay.json)
+[All-recovered single-edge control](all-tuple-parses-conditional-glob.json)
