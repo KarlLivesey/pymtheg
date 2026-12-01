@@ -988,6 +988,11 @@ seeded comparisons and 24 focused toolchain tests passed. The normal
 merge tree matches the draft head and independent review is underway.
 [PR 98](https://github.com/KarlLivesey/pymtheg/pull/98)
 
+The first C-93 review found that contextual traces can understate
+lookup depth after a complete child. Retaining more traces widens
+exposure to that existing recording gap. The draft awaits a
+production-depth regression and corrected pinned evidence.
+
 **C-94, verify the D20 module-import boundary.** The C-69 review found
 unit-only named imports credited by the existing TypeScript refresh
 inventory. The read-only audit reconciled every published D20 credit on
