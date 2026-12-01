@@ -134,3 +134,39 @@ contained only the macro packages themselves. In the all-features diagnostic
 both reverse trees included Fish. This distinguishes a metadata-only
 workspace member from a macro a selected consumer would need to load.
 The recorded Fish attempt remains partial.
+
+A separate pinned ripgrep replay on `b3a8909f` compared the 38,546
+parsed Rust link rows after the cold and cached warm indexes. Sixteen
+references written as `None` were `rust-std` library links in both passes.
+They changed from unit `core` to `std`, retaining the symbol
+`option::Option::None`. The cold rows carried a toolchain library offer
+and the warm rows did not. The transition leaves the Level 2 count
+unchanged and also appears in C-77's baseline replay.
+
+## Vector native preparation
+
+On pin `62db166791160b8fc567e127fc2bd4de55cfe665`, the earlier attempt
+listed 17 unfinished build scripts. A locked host Cargo check for the
+proto packages in a scratch copy confirmed missing `protoc` and Perl
+modules required by the vendored OpenSSL build. The checkout's setup
+script pins `protoc` 21.12. The Linux x86-64 archive was fetched from the
+official release and verified against SHA-256
+`3a4c1e5f2516c639d3079b1586e703fc7bcfa2136d58bda24d1d54f949c315e8`.
+Signed Fedora 44 Perl packages were extracted into scratch. `perl` and
+`make` wrappers supplied their library paths through the route's existing
+`PATH`. The locked proto-package check then exited 0.
+
+The full Vector replay on `b3a8909f` used the same prepared `PATH` and a
+prefetched Cargo cache. Both indexes reported `used`, and warm reported
+`cached: true`. Each exited 2 with two Rust and two TypeScript failed
+files. The warm export counted **248,073 of 420,367 Rust links at Level 2
+(59.01%)**, up from **115,870 (27.56%)** source-only. It credited 121,859
+links labelled `seen`. The route reported 40,474 checkout upgrades,
+31,949 confirmations and three disagreements. Cold took 1,738 s and
+warm took 313 s as observed on the pinned server.
+
+Substituting the prepared Dioxus, Tauri, Alacritty and Vector results
+into the earlier prefetched comparison adds 219,869 Level 2 targets.
+The resulting paired figure is 2,054,397 of 3,457,705 links (59.42%)
+across the same 35 scored pins. This calculation uses the two recorded
+builds. The integrated Rust cohort is still pending.
