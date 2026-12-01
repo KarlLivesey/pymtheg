@@ -53,6 +53,29 @@ reported three disagreements with source-only answers, which it preserved.
 The final cold and warm commands together took 363 seconds and peaked at
 2,163,604 KiB RSS on the pinned server.
 
+## Review rerun after C-77
+
+The diagnostic-exit regression uses real SCIP and Cargo evidence while
+substituting the diagnostic command's result. A completion marker followed
+by exit 101 reproduced a used route before the fix. After the fix, both
+the missing macro library and the failed diagnostic scan keep the route
+partial. The failed run publishes no toolchain links or reusable SCIP
+cache. A fresh scan with the marker and ordinary exit 1 can use the
+metadata evidence.
+
+The fixed candidate on `e9747455` replayed the same complete Fish checkout
+with the default Node heap. A pass-through wrapper recorded the pinned
+analyzer's actual diagnostic exit of 1. The cold and warm routes both
+reported `used`, and the warm run reused SCIP. The combined graph has
+75,571 Level 2 links out of 89,074. None of the 31,354 baseline definite
+targets changed. Joining the verified cached SCIP against the stored
+source facts identified 12,426 applied C-77 local-anchor upgrades. The
+other 63,145 Level 2 links match the standalone C-80 count above.
+
+The pinned core build, format check, and 12 targeted tests passed on the
+combined tree. The tests included the C-77 malformed protobuf case and
+the C-80 active-consumer and fatal diagnostic cases.
+
 ## Reproduction
 
 On the pinned server, prepare a fresh scratch copy of the exact Fish pin,
