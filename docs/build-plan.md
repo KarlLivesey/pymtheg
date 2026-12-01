@@ -1199,6 +1199,12 @@ comma-value alias, destructuring, a function result, a class field and
 a typed parameter. A runtime namespace origin needs affirmative evidence
 before the detached call receives a target.
 
+The unpublished `0a538b1e` build exposed a separate direction error in
+its self-check. Rebinding an established alias to a typed factory value
+gave that factory value a positive namespace origin. Preserve its replay
+as a diagnostic and require a directed origin proof. A possible sharing
+edge can invalidate a target but cannot establish one.
+
 **C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
 Read the exact Microsoft TypeScript cold capture and reproduce the
 first failure that declines same-snapshot warm reuse. Distinguish
