@@ -66,65 +66,102 @@ function mappings(input: unknown, base: string): Mapping[] | undefined {
 }
 
 /**
+ * The path segments an `exclude` entry may use: `**`, or names of ASCII
+ * letters, digits and `._@+~-` with `*` and `?` wildcards. Deno 2.9.8 was
+ * checked on every form this module reads (evidence/c-69): it rejects a
+ * list with `**` inside a segment, rejects `https://`, and treats spaces,
+ * colons, brackets, braces, escapes, empty segments and `.` or `..`
+ * segments in ways this module does not model.
+ */
+const excludeSegment = /^(?:\*\*|[A-Za-z0-9._@+~*?-]+)$/;
+
+/** One exclusion entry as path segments, or undefined outside the subset. */
+function excludeSegments(entry: string): string[] | undefined {
+  let path = entry.startsWith("./") ? entry.slice(2) : entry;
+  if (path.endsWith("/")) path = path.slice(0, -1);
+  if (!path) return undefined;
+  const parts = path.split("/");
+  return parts.every(
+    (part) =>
+      excludeSegment.test(part) &&
+      part !== "." &&
+      part !== ".." &&
+      (part === "**" || !part.includes("**")),
+  )
+    ? parts
+    : undefined;
+}
+
+/**
+ * Whether a segment pattern matches one path segment. `*` and `?` match
+ * code points within the segment. A wildcard at the start never matches a
+ * leading `.`, as in Deno (`pkg/*.ts` leaves `pkg/.setup.ts`).
+ */
+function segmentMatches(pattern: string, name: string): boolean {
+  if (/^[*?]/.test(pattern) && name.startsWith(".")) return false;
+  const source = pattern
+    .replace(/[.+^$()|\\[\]{}]/g, "\\$&")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, "[^/]");
+  return new RegExp(`^${source}$`, "u").test(name);
+}
+
+/**
+ * Whether `parts` matches `path` or one of its ancestor directories. `**`
+ * matches zero or more segments and does not enter a directory whose name
+ * starts with `.`. A final bare `*` or `**` matches fewer dot names than
+ * Deno's, which only keeps those files on Deno's route.
+ */
+function excludes(parts: readonly string[], path: readonly string[]) {
+  const match = (i: number, j: number): boolean => {
+    if (j === parts.length) return true;
+    if (parts[j] === "**")
+      return (
+        match(i, j + 1) ||
+        (i < path.length && !path[i]!.startsWith(".") && match(i + 1, j))
+      );
+    return (
+      i < path.length &&
+      segmentMatches(parts[j]!, path[i]!) &&
+      match(i + 1, j + 1)
+    );
+  };
+  return match(0, 0);
+}
+
+/**
  * A config's top-level `exclude` list as a path test relative to the config
  * directory, or undefined when no path is excluded or the list cannot be
  * read exactly. Deno applies `exclude` to file discovery for its
  * subcommands. An excluded file is still resolved through the config when
  * Deno reaches it, so callers decide what an exclusion proves (C-69).
  *
- * Supported entries are checkout paths and globs with `*`, `**` and `?`. An
- * entry matches a file or any of its ancestor directories. Like Deno, `?`
- * and `*` match code points, so `?` matches one astral character. `**`
- * must be a whole path segment, or Deno rejects the configuration. Negated entries
- * can re-include files, so a list containing one excludes nothing here.
- * Other entries are skipped: a missed exclusion keeps Deno's route.
+ * Each entry is a checkout path with an optional leading `./` and one
+ * optional trailing `/`, made of the segments `excludeSegment` allows. An
+ * entry matches a file or any of its ancestor directories. A negated entry
+ * can re-include files, and an entry outside the subset may make Deno
+ * reject the list or read it differently. Either one means the whole list
+ * excludes nothing here, whatever its other entries say.
  */
 function exclusions(
   data: Record<string, unknown>,
 ): ((path: string) => boolean) | undefined {
   const list = data.exclude;
   if (!Array.isArray(list) || data.include !== undefined) return undefined;
-  const patterns: RegExp[] = [];
-  // Deno 2.9.8 rejects the whole configuration ("Invalid exclude config")
-  // when a path segment combines `**` with anything else, such as
-  // `pkg/ch**ter` or `***`. Such a list excludes nothing here, whatever
-  // its other entries say.
-  if (
-    list.some(
-      (entry) =>
-        typeof entry !== "string" ||
-        entry.split("/").some((part) => part.includes("**") && part !== "**"),
-    )
-  )
-    return undefined;
-  for (const entry of list as string[]) {
-    if (entry.startsWith("!")) return undefined;
-    const path = entry.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
-    if (
-      !path ||
-      path.startsWith("/") ||
-      protocol(path) ||
-      /[\\%#[\]{}]/.test(path) ||
-      path.split("/").some((part) => part === "." || part === ".." || !part)
-    )
-      continue;
-    const parts = path.split("/");
-    const source = parts
-      .map((part, i) =>
-        part === "**"
-          ? i === parts.length - 1
-            ? ".*"
-            : "(?:[^/]+/)*"
-          : part
-              .replace(/[.+^$()|]/g, "\\$&")
-              .replace(/\*/g, "[^/]*")
-              .replace(/\?/g, "[^/]") + (i === parts.length - 1 ? "" : "/"),
-      )
-      .join("");
-    patterns.push(new RegExp(`^${source}(?:/.*)?$`, "u"));
+  const patterns: string[][] = [];
+  for (const entry of list) {
+    const parts =
+      typeof entry === "string" && !entry.startsWith("!")
+        ? excludeSegments(entry)
+        : undefined;
+    if (!parts) return undefined;
+    patterns.push(parts);
   }
   return patterns.length
-    ? (path) => patterns.some((pattern) => pattern.test(path))
+    ? (path) => {
+        const segments = path.split("/");
+        return patterns.some((parts) => excludes(parts, segments));
+      }
     : undefined;
 }
 
