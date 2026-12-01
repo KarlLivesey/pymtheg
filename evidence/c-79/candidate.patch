@@ -1,0 +1,43 @@
+diff --git a/src/graph/languages/rust/lookup-memo.ts b/src/graph/languages/rust/lookup-memo.ts
+index 55e67b19..f5da3ca0 100644
+--- a/src/graph/languages/rust/lookup-memo.ts
++++ b/src/graph/languages/rust/lookup-memo.ts
+@@ -71,6 +71,7 @@ export class LookupTrace {
+ type Entry<T> = { result: T; cut: boolean; trace: LookupTrace };
+ 
+ export class LookupMemo<T> {
++  private readonly order = new Map<Entry<T>, string>();
+   private readonly entries = new Map<string, Entry<T>[]>();
+ 
+   get(key: string, seen: Set<string>, expansions: Map<string, number[]>) {
+@@ -80,18 +81,22 @@ export class LookupMemo<T> {
+   }
+ 
+   set(key: string, entry: Entry<T>) {
+-    const variants = this.entries.get(key);
+-    if (variants) {
+-      if (variants.length === 4) variants.shift();
+-      variants.push(entry);
+-    } else {
+-      if (this.entries.size === reusableEntries)
+-        this.entries.delete(this.entries.keys().next().value!);
+-      this.entries.set(key, [entry]);
++    if (this.order.size === reusableEntries) {
++      const oldest = this.order.keys().next().value!;
++      const oldKey = this.order.get(oldest)!;
++      const list = this.entries.get(oldKey)!;
++      list.splice(list.indexOf(oldest), 1);
++      if (!list.length) this.entries.delete(oldKey);
++      this.order.delete(oldest);
+     }
++    this.order.set(entry, key);
++    const variants = this.entries.get(key);
++    if (variants) variants.push(entry);
++    else this.entries.set(key, [entry]);
+   }
+ 
+   clear() {
++    this.order.clear();
+     this.entries.clear();
+   }
+ }
