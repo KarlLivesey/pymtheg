@@ -1201,3 +1201,10 @@ targets preserved. Both warm indexes preserved graph rows and the
 offline run reused SCIP. This core API run establishes the proof
 boundary for a later sweep path with verified compiler-only inputs.
 [Diagnostic](../evidence/c-68/mountpoint-hydrated.json)
+
+**C-98 in independent review ([PR 102](https://github.com/KarlLivesey/pymtheg/pull/102)).**
+The revised path tests passed the pinned 3,982-test suite before the
+C-82 merge. The C-82 integration build passed formatting and 118
+focused checks. Its exact Hyper replay produced 7,940 source-only and
+10,965 trusted offline Level 2 links out of 28,928, with zero failures,
+verified warm SCIP reuse and all prior definite targets preserved.

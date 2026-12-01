@@ -119,6 +119,14 @@ returned an incomplete zero-link source-only graph, and its partial
 offline route reached the warm wall limit. These 12 attempts supplied
 no Rust denominators. [Six-pin replay](c93-critical-pins.json)
 
+C-98 recovered Hyper on a separate candidate build after recognizing
+captured external module paths with leading parent segments. Its exact
+pin completed cold and warm at the default heap with zero failed files.
+It scored 7,940 source-only and 10,965 trusted offline out of 28,928
+Rust links. The route reused verified SCIP and preserved all prior
+definite targets. The draft is in independent review.
+[Hyper recovery receipts](https://github.com/KarlLivesey/pymtheg/pull/102)
+
 ## TypeScript and JavaScript result
 
 Thirty-eight of 40 source-only attempts finished. Thirty-three installed
