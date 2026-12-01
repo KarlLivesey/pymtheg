@@ -105,3 +105,6 @@ The exact warm stores score 38,622 source-only and 60,568 trusted offline
 Level 2 Rust links out of 94,030. All 38,625 source-only Rust rows whose
 outcome is resolved or library preserve that outcome and their target
 identity, including the 38,622 scored rows. [Replay audit](review-replay.json)
+
+The pinned core build and formatting passed. The full suite on the
+corrected product tree passed all 3,995 tests with zero failures or skips.
