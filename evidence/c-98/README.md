@@ -44,6 +44,16 @@ focused tests passed. With only the new path proof disabled in a copied
 compiled build, all 44 comparison fixtures and all stored ripgrep rows
 matched the candidate, including 39,819 links.
 
+The first full suite on this product passed 3,979 tests and failed two
+older fixtures that required these leading-parent paths to stay
+unresolved. Pinned rustc 1.98.1 selected the sibling child in both layouts,
+even with a same-named child in the stem directory whose return type
+differed. The updated tests require that specific captured sibling target.
+The review fixture also keeps an embedded-dot suffix as an unresolved
+control with its original sibling hint. Build, formatting and all 99
+focused tests passed after these expectation updates. The production
+source and the Hyper replay digest are unchanged by the test edits.
+
 ## Reproduce
 
 Run on the pinned dev server. Keep a writable, prepared Cargo home
