@@ -919,7 +919,8 @@ and never yields a version pin.
   written specifier on that config's route. Every Deno config in its
   ancestor directories must be readable and leave the specifier unbound.
   Each enclosing config must also exclude the file or recognize its
-  governing directory as a workspace member. An unmodelled scope,
+  governing directory as a workspace member with a default Deno config.
+  An unmodelled scope,
   discovery filter or workspace selection keeps Deno's route.
   [C-69](changes/C-69.md) A member of an untyped imported value or a
   directly rewritten module member names the package only.
