@@ -3,6 +3,7 @@
 // An incomplete lookup can replay only while its cycle tests give the same
 // answers. A trace records the ancestor tests the evaluation actually used.
 const reusableEntries = 16_384;
+const reusableVariants = 16;
 const traceLimit = 256;
 export const lookupDepth = 128;
 export type ImportExpansion = { key: string; length: number };
@@ -82,7 +83,7 @@ export class LookupMemo<T> {
   set(key: string, entry: Entry<T>) {
     const variants = this.entries.get(key);
     if (variants) {
-      if (variants.length === 4) variants.shift();
+      if (variants.length === reusableVariants) variants.shift();
       variants.push(entry);
     } else {
       if (this.entries.size === reusableEntries)
