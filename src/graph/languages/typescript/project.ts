@@ -649,6 +649,12 @@ export function projectModel(
   const deno = denoImports(contexts, (path) => configOwned(path), {
     manifests: denoManifests,
     hasSource: (path) => owner.has(path),
+    ...(dependencies && {
+      installedProvider: (directory: string, name: string) => {
+        const found = dependencies.installedProvider(directory, name);
+        return found.state === "present" ? found.path : undefined;
+      },
+    }),
   });
   const denoSelfExport = (literal: ts.StringLiteralLike, from: string) =>
     deno.active && denoImportSyntax(literal)
