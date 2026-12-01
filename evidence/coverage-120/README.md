@@ -103,6 +103,37 @@ Including the compiler's cold rows as a sensitivity check gives 67.61% bare
 and 78.44% with installed declarations. Both warm attempts reached the
 wall limit while TypeScript analysis was running again.
 
+## Provisional comparisons from later pin replays
+
+These arithmetic comparisons combine builds. The original 240 attempts
+and their outcomes remain in `results.json`.
+
+The C-69 Effect export with build digest
+`fd5d5f266d63e6adc4bb8d725ce1619c57d12905115734a2bbd8f0c15b9c6d37`
+scored 540,587 source-only links plus 1,275 D20 library module links,
+and 549,735 installed links plus 1,259 D20 module links. Both modes
+finished cold and warm at the default heap. Its 752,240 denominator
+matches the frozen Effect graphs, which carried 395,225 plus 775 and
+399,050 plus 756 credits respectively. Fresh kept its 10,824 source-only
+targets and 264 module credits. The installed Fresh attempt was unavailable.
+[C-69 replay](https://github.com/KarlLivesey/pymtheg/pull/92)
+
+Substituting Effect into source-only gives 3,344,500 of 4,848,888
+links (68.97%). The C-71 four-install check and five-pin calculation
+yielded 3,837,980 credits. Adding Ionic's 17,952 credits after D20 and
+Effect's 151,188 gives 4,007,120 of 4,848,888 (82.64%) across 38 scored
+pins, with 356,880 credits to 90%. C-69 and C-71 still have review findings
+at the heads used for these results. [C-71 replay](https://github.com/KarlLivesey/pymtheg/pull/89) · [Ionic audit](../c-74/)
+
+The newer Nushell warm export and the C-77 plus C-80 Fish replay
+substitute 341,834 and 75,571 credits respectively for 306,239 and
+31,349. Along with the four earlier native toolchain replays this gives
+2,134,214 of 3,457,705 Rust links (61.72%) across 35 scored pins.
+The Fish result uses a draft head under review. The focused ripgrep
+replays are left out of this calculation because their parsed-only
+denominator differs from the earlier whole-graph export.
+[Rust cohort and Nushell receipt](../c-68/pinned-replay.md) · [Fish replay](https://github.com/KarlLivesey/pymtheg/pull/95)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
