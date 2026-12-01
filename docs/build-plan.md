@@ -1204,6 +1204,10 @@ its self-check. Rebinding an established alias to a typed factory value
 gave that factory value a positive namespace origin. Preserve its replay
 as a diagnostic and require a directed origin proof. A possible sharing
 edge can invalidate a target but cannot establish one.
+The same diagnostic build recovered zero installed Material UI targets.
+Its legacy resolver replay probed 11 extra Babel helper contexts without
+the checker's actual require mode. The follow-up reads the pinned program's
+selected module cache and uses a conditional-exports control.
 
 **C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
 Read the exact Microsoft TypeScript cold capture and reproduce the
@@ -1257,6 +1261,11 @@ and `evidence/c-96-product/`. Keep the two provider absence checks
 separate from the exact paired crate-root presence rule. Verify the
 Rust 2024 proof and replay both exact pnpm modes on the production
 candidate before review. Rust module 58 belongs to the presence change.
+The pushed head `ba2fb873` completed both pnpm modes with 629,989 of
+1,325,299 Rust links at Level 2. Each repeated index reused all 5,469
+files. The full pinned unit suite finished with 3,992 passes, zero
+failures and zero skips. All 14 build receipt paths match the retained
+server build. The draft and independent reviews remain pending.
 
 **C-106, parent-only installed workspace link.** Owns
 `scripts/sweep/install.mjs`, its focused tests and `evidence/c-106/`.
@@ -1269,6 +1278,10 @@ The independent audit verified the 3,278 Vitest alias changes and used
 the installed TypeScript checker to explain all 200 Vite withdrawals.
 Those sites comprise 126 whole-module imports and 74 genuinely merged
 named type sites. Keep these categories distinct in the production audit.
+The production draft reproduced 33,580 source-only and 40,063 installed
+Level 2 links across 46,888 sites. Both warm indexes reused all 1,128 files.
+Independent review is assigned at `e425a377`.
+[PR 103](https://github.com/KarlLivesey/pymtheg/pull/103)
 
 **C-107, locate Bevy's cold Rust analysis limit.** Owns `evidence/c-107/`.
 Use the fixed Bevy pin and the C-96 build once its pnpm results are bound.
@@ -1295,5 +1308,10 @@ for the whole workspace with Cranelift and Singlepass selected. The
 default whole workspace still fails at the unconfigured equivalence
 fuzzer. Bind any future graph replay to explicit compiler, feature and
 native inputs and the C-103 compiler-copy boundary.
+Two offline rust-analyzer runs with the explicit feature pair produced
+byte-identical SCIP with all 32 required library roots. A control showed
+that `diagnostics` uses default Cargo settings while `scip` accepts the
+selected features. The analyzer artifact remains a diagnostic until the
+selected configuration can be checked end to end.
 [Earlier Wasmer replay](../evidence/c-68/pinned-replay.md) ·
 [Wasmer configuration probe](../evidence/c-108/README.md)

@@ -137,3 +137,33 @@ bash evidence/c-108/reproduce.sh check-default-prepared "$probe"
 ```
 
 [Reproduction script](reproduce.sh)
+
+## Offline rust-analyzer experiment
+
+Two independent analyzer processes used the prepared checkout, the same
+Cargo cache, Rust 1.100.1, and the explicit Cranelift and Singlepass
+features. Both included host all-targets, default features, test `cfg`,
+build scripts, and proc-macro loading. A tracing Cargo wrapper passed
+the command arguments through and recorded them in scratch. Both processes
+ran in network namespaces. The repeated run observed two metadata calls
+with both features and a build-script Cargo check with both features.
+All four metadata calls and the check exited zero on that run.
+
+Both analyzer processes produced the same **65,885,888-byte** SCIP index
+with SHA-256 `de7a10d6f698bb96427085098bf9260b042084b92092fab9144f314e594c3013`.
+There were 1,097 documents and 625,499 occurrences. Of 1,209 parent-tracked
+Rust files, 1,081 appear in the artifact. Another 16 documents come from
+the prepared NAPI child. All 32 required workspace library and proc-macro
+roots appear. The parent, three children and lockfile remained clean.
+[Analyzer reproduction](probe-analyzer.sh) · [Document audit](audit-analyzer.mjs)
+
+The production Rust route runs a separate `rust-analyzer diagnostics`
+command to detect failed expansions. In this analyzer release that command
+constructs default Cargo settings, while `scip` reads `--config-path`.
+A small workspace with a feature-controlled declaration and a default-only
+`compile_error!` reproduced the difference on the same Rust tools. SCIP
+passed `--features observed`, produced an index and exited zero. Diagnostics
+omitted the feature from metadata and its check, reported the default-only
+macro error and exited one. A selected-feature graph route still needs
+diagnostics for the same configuration and the fixed compiler-copy scope.
+[Diagnostics implementation](https://github.com/rust-lang/rust/blob/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/src/tools/rust-analyzer/crates/rust-analyzer/src/cli/diagnostics.rs#L25) · [SCIP configuration](https://github.com/rust-lang/rust/blob/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/src/tools/rust-analyzer/crates/rust-analyzer/src/cli/scip.rs#L39)
