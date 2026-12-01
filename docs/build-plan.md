@@ -846,3 +846,10 @@ sibling rows were identical, the warm run reused its cache, and turning
 off the route restored all 60 rows in the control. The pinned server
 passed 3,939 package tests and formatting on the merged tree.
 [Selected-manifest evidence](../evidence/c-75/)
+
+**C-74 merged ([PR 90](https://github.com/KarlLivesey/pymtheg/pull/90), `3e4067df`).**
+Both reviewers cleared `0466f73d` and reproduced the Ionic `core` result.
+The exact integration tree passed 3,948 package tests and 49 focused
+sweep and toolchain-mode tests on the pinned server. Ionic rose from
+67,901 to 86,081 Level 2 links out of 118,874, including 775 merged
+environment globals. [Ionic audit](../evidence/c-74/)
