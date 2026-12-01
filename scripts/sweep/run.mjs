@@ -481,7 +481,9 @@ async function corpusSize(root, listing) {
 // toolchain: "go" or "rust" for an opt-in offline toolchain run (C-43 adds Rust).
 // installRoot: C-74's configured independent root for this pin, from the
 // verified selection (effectiveInstallRoot); installed mode only.
-export async function runRepository(repo, release, scratch, limitSeconds, installed, toolchain, installRoot) {
+// rustInputs: C-109's declaration file for this pin (Rust mode only), bound
+// through the CLI's own machine-local setting after init answers --trust.
+export async function runRepository(repo, release, scratch, limitSeconds, installed, toolchain, installRoot, rustInputs) {
   // A retry gets a distinct directory even if a previous child is winding down.
   const work = join(scratch, "work", ...repo.id.split("/"), repo.commit, randomUUID());
   const root = join(work, "checkout");
@@ -681,6 +683,13 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
     // folder, scripts/isolated-home.mjs), and the committed settings turn the
     // other route off, which committed settings may still do.
     await cli("init", ["init", ".", "--name", repo.id, ...(toolchain ? ["--trust"] : []), "--format", "json"]);
+    if (rustInputs) {
+      if (toolchain !== "rust") throw Error("Declared Rust inputs need the Rust toolchain mode");
+      // C-109: the same machine-local setting a user records, in the run's
+      // isolated configuration; nothing in the checkout declares inputs.
+      record.rustInputs = { declaration: createHash("sha256").update(await readFile(rustInputs)).digest("hex") };
+      await cli("rust-inputs", ["trust", "--rust-inputs", rustInputs, "."]);
+    }
     if (toolchain) {
       const path = join(root, ".pymtheg/settings.json");
       const settings = JSON.parse(await readFile(path, "utf8"));
@@ -705,6 +714,12 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
     record.warm = { wallSeconds: warm.wallSeconds, cpuSeconds: warm.cpuSeconds, peakRssKiB: warm.peakRssKiB, exitCode: warm.code,
       status: warm.body.status, unchanged: warm.body.sync.report.unchanged };
     if (toolchain) record.warmToolchainState = warm.body.toolchain?.[toolchain]?.state ?? "absent";
+    if (toolchain === "rust") {
+      // C-109: cold and warm cache provenance.
+      const [coldRust, warmRust] = [cold, warm].map((step) => step.body.toolchain?.rust);
+      record.warmToolchainCached = warmRust?.cached === true;
+      record.warmToolchainSameKey = typeof coldRust?.key === "string" && coldRust.key === warmRust?.key;
+    }
     await query("status");
     const found = await query("search", "init");
     const sample = selectSearchSample(found?.matches, repo.language);
@@ -744,7 +759,33 @@ export function rustToolchainRecord(state, redact) {
   // gives Level 2 counting only none-seen links beside the route’s figure.
   return { state: state.state, ...(state.reason && { reason: redact(state.reason) }),
     version, configuration, ...(partial && { partialCount: partial.length }),
-    upgradedLinks, upgradedSeen, upgradedNoneSeen, confirmedLinks, disagreements, withheld, libraryAnswers };
+    upgradedLinks, upgradedSeen, upgradedNoneSeen, confirmedLinks, disagreements, withheld, libraryAnswers,
+    // C-109: commits, trees and digests only; the report has no machine paths.
+    ...(state.inputs && { cached: state.cached === true, inputs: state.inputs }) };
+}
+
+/**
+ * C-109: each `REPO@COMMIT=DECLARATION` binding names one selected Rust pin
+ * exactly and an absolute declaration file; anything else is refused before
+ * any run. The digest covers every binding's pin and declaration bytes, so
+ * records from other inputs are never reused.
+ */
+export async function rustInputBindings(values, repos, toolchain) {
+  const bindings = new Map();
+  if (!values.length) return Object.assign(bindings, { digest: "" });
+  if (toolchain !== "rust") throw Error("--rust-inputs needs --rust-toolchain");
+  const hash = createHash("sha256");
+  for (const value of [...values].sort()) {
+    const match = /^([^@=\s]+)@([0-9a-f]{40})=(\/.+)$/.exec(value);
+    if (!match) throw Error(`--rust-inputs ${value}: use REPO@COMMIT=/absolute/declaration.json`);
+    const [, id, commit, file] = match;
+    if (!repos.some((repo) => repo.id === id && repo.commit === commit))
+      throw Error(`--rust-inputs ${id}@${commit} is not a selected Rust pin`);
+    if (bindings.has(`${id}@${commit}`)) throw Error(`--rust-inputs ${id}@${commit} is bound twice`);
+    bindings.set(`${id}@${commit}`, file);
+    hash.update(`${id}@${commit}\0`).update(await readFile(file)).update("\0");
+  }
+  return Object.assign(bindings, { digest: hash.digest("hex").slice(0, 16) });
 }
 
 async function main() {
@@ -757,6 +798,8 @@ async function main() {
     installed: { type: "boolean" },
     "go-toolchain": { type: "boolean" },
     "rust-toolchain": { type: "boolean" },
+    // C-109: REPO@COMMIT=DECLARATION, one per pin (Rust mode only).
+    "rust-inputs": { type: "string", multiple: true },
     "serial-pin": { type: "string", multiple: true },
     "retry-unfinished": { type: "boolean" },
     output: { type: "string" },
@@ -775,6 +818,7 @@ async function main() {
   const toolchain = values["go-toolchain"] ? "go" : values["rust-toolchain"] ? "rust" : undefined;
   const repos = (await checkedSelection(values.manifest)).filter((repo) =>
     !opted.length || repo.language === modeLanguage[mode]);
+  const rustInputs = await rustInputBindings(values["rust-inputs"] ?? [], repos, toolchain);
   const selectedRoots = values.installed
     ? checkedInstallRoots(JSON.parse(await readFile(values["install-roots"], "utf8"))) : undefined;
   const rootOf = (repo) => effectiveInstallRoot(selectedRoots, repo, values.installed);
@@ -782,7 +826,8 @@ async function main() {
   const recordsDirectory = values.installed
     ? join(scratch, "installed-records", createHash("sha256").update(await readFile(new URL("./install.mjs", import.meta.url)))
       .update(await readFile(new URL(import.meta.url))).digest("hex"), release.sha256 ?? "release")
-    : toolchain ? join(scratch, `${toolchain}-toolchain-records`, release.sha256 ?? "release")
+    : toolchain ? join(scratch, `${toolchain}-toolchain-records`, release.sha256 ?? "release",
+      ...(rustInputs.size ? [`inputs-${rustInputs.digest}`] : []))
     : join(scratch, release.sha256 ? "build-records" : "records", release.sha256 ?? "");
   const outputPath = values.output ? resolve(values.output) : join(scratch, `results${mode === "source-only (default)" ? "" : `-${mode}`}${release.sha256 ? `-${release.sha256}` : ""}.json`);
   await mkdir(recordsDirectory, { recursive: true });
@@ -809,7 +854,8 @@ async function main() {
   let output = Promise.resolve();
   const run = async (repo) => {
     console.error(`${repo.id} started`);
-    const record = await runRepository(repo, release, scratch, limitSeconds, values.installed, toolchain, rootOf(repo));
+    const record = await runRepository(repo, release, scratch, limitSeconds, values.installed, toolchain, rootOf(repo),
+      rustInputs.get(`${repo.id}@${repo.commit}`));
     await mkdir(join(recordsDirectory, ...repo.id.split("/")), { recursive: true });
     await writeAtomic(recordPath(repo), `${JSON.stringify(record)}\n`);
     records.set(repo.id, record);
