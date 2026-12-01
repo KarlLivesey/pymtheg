@@ -204,3 +204,23 @@ The replay took 1,476 s cold and
 earlier paired cohort gives 2,089,992 of 3,457,705 links (60.44%) across 35
 scored pins. This comparison still combines builds and precedes C-81.
 [Sanitized receipt](nushell-c77-c80.json)
+
+## Three Rust replays on integrated main
+
+The `04fd3912` tree reran jj, Meilisearch and Nushell with prepared
+Cargo inputs and the trusted offline route. The export matched each
+warm CLI count, and all three reported `used` cold and
+`cached: true` warm. Nushell retained its two Rust parse failures.
+[Integrated receipt](integrated-heavy.json)
+
+| Pin | Stored Rust links | Earlier warm Level 2 | Integrated warm Level 2 |
+| --- | ---: | ---: | ---: |
+| jj | 223,552 | 163,868 | 180,851 (80.90%) |
+| Meilisearch | 243,760 | 157,723 | 169,909 (69.70%) |
+| Nushell | 453,203 | 306,239 | 341,834 (75.43%) |
+
+The Nushell numerator matches the earlier C-77 and C-80 preview.
+Substituting all three into the Fish and native-replay comparison
+gives 2,163,383 of 3,457,705 links (62.57%) across 35 scored pins.
+The cohort result combines builds. The three rows in this table use
+one integrated build and preserve their individual denominators.

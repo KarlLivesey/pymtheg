@@ -140,6 +140,12 @@ replays are left out of this calculation because their parsed-only
 denominator differs from the earlier whole-graph export.
 [Rust cohort and Nushell receipt](../c-68/pinned-replay.md) · [Fish replay](https://github.com/KarlLivesey/pymtheg/pull/95)
 
+Fresh offline runs on integrated main `04fd3912` confirmed Nushell
+and raised jj from 163,868 to 180,851 and Meilisearch from 157,723
+to 169,909 Level 2 links on the same denominators. The combined
+comparison is 2,163,383 of 3,457,705 (62.57%). A full integrated
+Rust cohort remains pending. [Three-pin report](../c-68/pinned-replay.md#three-rust-replays-on-integrated-main)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
