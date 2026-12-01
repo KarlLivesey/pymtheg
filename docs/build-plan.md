@@ -893,7 +893,8 @@ offline route cold and reused SCIP on warm. It reached 75,571 of 89,074
 Level 2 Rust links, including 12,426 C-77 local-reference upgrades,
 from 31,349 on the baseline. All 31,354 prior definite targets kept
 their identities. An analyzer exit 101 retains the partial result
-even if it printed the completion marker. [Fish replay](../evidence/c-80/)
+even if it printed the completion marker. The standalone tree passed
+3,952 package tests and 38 sweep tests. [Fish replay](../evidence/c-80/)
 
 **C-71 round seven and combined checks.** Both reviewers cleared
 `388ea82e`. The pinned preview tree
