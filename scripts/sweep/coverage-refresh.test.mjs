@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { hash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { auditRange, combineLabels, firstBlocker, itemRange, missColumns, overlayInstalled, pairedRepos, proportionalQuotas, score, storedReasons, verifyModes } from "./coverage-refresh-data.mjs";
 import { runTables, scoreTable } from "./coverage-refresh-plan.mjs";
-import { selectAttempt } from "./coverage-refresh-export.mjs";
+import { exportRefresh, selectAttempt } from "./coverage-refresh-export.mjs";
 
 test("multiple stored reasons count the first blocker and preserve secondary reasons", () => {
   const fixture = JSON.parse(readFileSync(new URL("fixtures/protobuf-open-call.json", import.meta.url), "utf8"));
@@ -282,6 +283,64 @@ test("C-71 review 5: the receipt's object store is confined and its commit objec
     cpSync(join(upstream, ".git/objects", parent.slice(0, 2), parent.slice(2)), name);
     writeFileSync(join(forged, "checkout/.git/HEAD"), `${commit}\n`);
     assert.throws(() => selectAttempt(scratch, record(forged)), /is not at/);
+  } finally {
+    rmSync(scratch, { recursive: true });
+  }
+});
+
+test("C-71 review 6: a promised commit is never fetched and its receipt is not exported", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "sweep-promisor-"));
+  const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" };
+  const git = (cwd, ...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, env, encoding: "utf8" }).trim();
+  const files = (path) => readdirSync(path, { recursive: true }).sort();
+  try {
+    const upstream = join(scratch, "upstream");
+    mkdirSync(upstream);
+    git(upstream, "init", "--quiet", "--template=");
+    writeFileSync(join(upstream, "file.txt"), "one");
+    git(upstream, "add", "file.txt");
+    git(upstream, "commit", "--quiet", "-m", "one");
+    const commit = git(upstream, "rev-parse", "HEAD");
+    // A partial clone whose HEAD commit is only promised by a reachable
+    // local remote.
+    const attempt = join(scratch, "work", "owner", "app", commit, "11111111-1111-4111-8111-111111111111");
+    const checkout = join(attempt, "checkout");
+    mkdirSync(checkout, { recursive: true });
+    git(checkout, "init", "--quiet", "--template=");
+    git(checkout, "config", "core.repositoryformatversion", "1");
+    git(checkout, "config", "extensions.partialClone", "origin");
+    git(checkout, "config", "remote.origin.url", `file://${upstream}`);
+    git(checkout, "config", "remote.origin.promisor", "true");
+    git(checkout, "config", "remote.origin.partialclonefilter", "blob:none");
+    writeFileSync(join(checkout, ".git/HEAD"), `${commit}\n`);
+    writeFileSync(join(attempt, "warm.out"), "{}");
+    writeFileSync(join(attempt, "query-status.out"), "{}");
+    const objects = join(checkout, ".git/objects");
+    const before = files(objects);
+
+    // Control: ordinary Git would fetch the promised commit from the remote.
+    const control = join(scratch, "control");
+    cpSync(checkout, control, { recursive: true });
+    assert.equal(git(control, "-c", "protocol.file.allow=always", "rev-parse", "--verify", "HEAD^{commit}"), commit);
+    assert.ok(files(join(control, ".git/objects")).some((name) => name.endsWith(".pack")));
+
+    const record = { id: "owner/app", commit, attempt: relative(scratch, attempt), language: "typescript", outcome: "finished" };
+    assert.throws(() => selectAttempt(scratch, record), /is not at/);
+    assert.deepEqual(files(objects), before);
+
+    // The export stops at the receipt check, before its cache is read.
+    const output = join(scratch, "export.json");
+    const exporter = hash("sha256", Buffer.concat([readFileSync(new URL("./coverage-refresh-export.mjs", import.meta.url)),
+      readFileSync(new URL("./coverage-refresh-data.mjs", import.meta.url))]));
+    const cached = join(`${output}.cache`, `${hash("sha256", `${exporter}\0${attempt}\0${"f".repeat(64)}\0installed`)}.json`);
+    mkdirSync(dirname(cached), { recursive: true });
+    writeFileSync(cached, JSON.stringify({ counts: { typescript: { links: 1, level2: 1 } } }));
+    assert.throws(() => exportRefresh({ mode: "installed", release: { sha256: "f".repeat(64) }, repos: [record] }, output,
+      (repo) => selectAttempt(scratch, repo)), /is not at/);
+    assert.equal(existsSync(output), false);
+    assert.deepEqual(files(objects), before);
   } finally {
     rmSync(scratch, { recursive: true });
   }
