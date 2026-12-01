@@ -168,6 +168,15 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
     const version = exact?.[2] ?? (/lockfileVersion:\s*['"]?6/.test(lock) ? "8.15.9" : "10.15.1");
     // The native pnpm 12 CLI uses the installer defaults for its virtual store.
     const legacy = Number.parseInt(version, 10) < 12;
+    // C-113: an installation must not change another checkout's files. pnpm
+    // hard-links packages from its content store by default, so a second
+    // install from a shared store changes the metadata (ctime, link count)
+    // of the first checkout's installed files, and a warm index then sees
+    // them as stale. pnpm before 12 copies from the shared store. Native
+    // pnpm 12.0.0 rejects the copy flag and hard-links with the copy setting
+    // in the environment or project .npmrc. Corepack pnpm 12.25.1 accepts
+    // the copy flag. Use a separate store on both pnpm 12 routes.
+    const store = legacy ? join(cache, "pnpm") : await checkoutStore(cache, root);
     return {
       manager,
       command: "corepack",
@@ -182,9 +191,10 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
           "--config.manage-package-manager-versions=false",
           "--virtual-store-dir=node_modules/.pnpm",
           `--config.cache-dir=${join(cache, "pnpm-meta")}`,
+          "--package-import-method=copy",
         ] : []),
         "--store-dir",
-        join(cache, "pnpm"),
+        store,
       ],
     };
   }
@@ -221,6 +231,16 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
         : ["--immutable", "--mode=skip-build"]),
     ],
   };
+}
+
+/**
+ * C-113: the pnpm 12 content store for one installation directory, keyed by
+ * the directory's real location so that no two checkouts share a store and a
+ * repeated install into the same checkout reuses its own.
+ */
+export async function checkoutStore(cache, root) {
+  const location = await realpath(root).catch(() => resolve(root));
+  return join(cache, "pnpm-checkout-stores", createHash("sha256").update(location).digest("hex").slice(0, 32));
 }
 
 /**
