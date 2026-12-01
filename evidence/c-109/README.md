@@ -89,3 +89,19 @@ cold key. `audit.mjs` (adapted from C-103) checks capture equivalence with
 the unhydrated baseline, target preservation by the C-93 rule, the cached
 SCIP against its receipt, the cold and warm route keys and inputs, and the
 native change.
+
+## Review correction replay
+
+The corrected tree `efe10f3f` integrates main `650a14ec`. Both modes
+finished cold and warm with the default Node heap and reused all 361
+indexed files. The runner saved its exact warm database before the
+native-file control. After restoring the native input, the route reused
+the original SCIP key. The runner then restored its saved warm database
+for export. Its SHA-256 matches the saved file.
+
+The audit uses an independent copy of the previous C-109 source-only
+run as the baseline. Capture and source-only outcome classes match it.
+The exact warm stores score 38,622 source-only and 60,568 trusted offline
+Level 2 Rust links out of 94,030. All 38,625 source-only Rust rows whose
+outcome is resolved or library preserve that outcome and their target
+identity, including the 38,622 scored rows. [Replay audit](review-replay.json)
