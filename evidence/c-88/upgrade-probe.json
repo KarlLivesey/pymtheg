@@ -1,0 +1,101 @@
+[
+  {
+    "mode": "old",
+    "sync": "index",
+    "resolution": "unresolved",
+    "reason": "no-symbol",
+    "modules": [
+      {
+        "id": "go",
+        "version": "36",
+        "indexedVersions": []
+      },
+      {
+        "id": "rust",
+        "version": "54",
+        "indexedVersions": []
+      },
+      {
+        "id": "typescript",
+        "version": "56+typescript-5.9.3",
+        "indexedVersions": [
+          "56+typescript-5.9.3"
+        ]
+      }
+    ]
+  },
+  {
+    "mode": "warm",
+    "sync": "unchanged",
+    "resolution": "unresolved",
+    "reason": "no-symbol",
+    "modules": [
+      {
+        "id": "go",
+        "version": "36",
+        "indexedVersions": []
+      },
+      {
+        "id": "rust",
+        "version": "54",
+        "indexedVersions": []
+      },
+      {
+        "id": "typescript",
+        "version": "56+typescript-5.9.3",
+        "indexedVersions": [
+          "56+typescript-5.9.3"
+        ]
+      }
+    ]
+  },
+  {
+    "mode": "explicit",
+    "sync": "index",
+    "resolution": "unresolved",
+    "reason": "no-symbol",
+    "modules": [
+      {
+        "id": "go",
+        "version": "36",
+        "indexedVersions": []
+      },
+      {
+        "id": "rust",
+        "version": "54",
+        "indexedVersions": []
+      },
+      {
+        "id": "typescript",
+        "version": "56+typescript-5.9.3",
+        "indexedVersions": [
+          "56+typescript-5.9.3"
+        ]
+      }
+    ]
+  },
+  {
+    "mode": "version-warm",
+    "sync": "updated",
+    "resolution": "resolved",
+    "modules": [
+      {
+        "id": "go",
+        "version": "36",
+        "indexedVersions": []
+      },
+      {
+        "id": "rust",
+        "version": "54",
+        "indexedVersions": []
+      },
+      {
+        "id": "typescript",
+        "version": "56+typescript-5.9.3-c88-probe",
+        "indexedVersions": [
+          "56+typescript-5.9.3-c88-probe"
+        ]
+      }
+    ]
+  }
+]

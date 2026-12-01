@@ -1,0 +1,62 @@
+[
+  {
+    "name": "baseline",
+    "counts": {
+      "go": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0
+      },
+      "rust": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0
+      },
+      "typescript": {
+        "links": 479866,
+        "level2": 352141,
+        "assumed": 10708,
+        "seen": 0,
+        "merged": 911
+      }
+    },
+    "mergedControl": {
+      "marked": 911,
+      "proven": 911,
+      "libraryCandidates": 1852,
+      "checkoutCandidates": 0
+    }
+  },
+  {
+    "name": "candidate-final",
+    "counts": {
+      "go": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0
+      },
+      "rust": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0
+      },
+      "typescript": {
+        "links": 479866,
+        "level2": 367002,
+        "assumed": 10708,
+        "seen": 0,
+        "merged": 911
+      }
+    },
+    "mergedControl": {
+      "marked": 911,
+      "proven": 911,
+      "libraryCandidates": 1852,
+      "checkoutCandidates": 0
+    }
+  }
+]

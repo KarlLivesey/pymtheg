@@ -1,0 +1,19 @@
+{
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "projectId": "c88-material-ui",
+  "preparation": "Copied installed checkout from retained C-71 script-free preparation; no reinstall",
+  "files": 28585,
+  "links": 479866,
+  "sourceInventorySha256": "616db93b2798e09d091073193a8718faf9b61587a2665f5c085a88ff6aad3361",
+  "contextInventorySha256": "f7dcbc5094668ca61a909ad9f6ee85be770f1958597e189858e2ea99e2176db3",
+  "baselineModuleVersion": "56+typescript-5.9.3",
+  "candidateCheckpoint": "9321c52c",
+  "tests": {
+    "passed": 105,
+    "failed": 0,
+    "skipped": 0
+  },
+  "basePositiveAssertion": "Expected resolved; actual unresolved",
+  "formatCheck": "passed",
+  "heap": "default"
+}

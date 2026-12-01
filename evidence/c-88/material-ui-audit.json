@@ -1,0 +1,68 @@
+{
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "projectId": "c88-material-ui",
+  "links": 479866,
+  "changedPublishedRows": 14861,
+  "gains": 14861,
+  "kinds": {
+    "unresolved:no-symbol->library:undefined": 14861
+  },
+  "members": {
+    "_jsxRuntime.jsx": 14735,
+    "_jsxRuntime.jsxs": 126
+  },
+  "parsedChanged": 14861,
+  "parseKinds": {
+    "no-symbol->undefined": 14861
+  },
+  "unchangedTables": {
+    "graph_meta": 0,
+    "graph_parse_failures": 0,
+    "graph_contexts": 0,
+    "graph_symbols": 0,
+    "graph_candidates": 0
+  },
+  "coldWarmDifferences": {
+    "graph_meta": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_files": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_parse_failures": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_contexts": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_symbols": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_links": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_candidates": {
+      "base": 0,
+      "candidate": 0
+    },
+    "graph_library_targets": {
+      "base": 0,
+      "candidate": 0
+    }
+  },
+  "priorLibraryRowsPreserved": true,
+  "failures": [
+    "packages/mui-icons-material/templateSvgIcon.js"
+  ],
+  "storedDefiniteLevel2": {
+    "before": 351230,
+    "after": 366091
+  },
+  "mergedGlobalAmbiguities": 911
+}

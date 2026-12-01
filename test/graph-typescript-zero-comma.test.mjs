@@ -1,81 +1,161 @@
 // SPDX-License-Identifier: MIT
-import './isolated-config.mjs';
-import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,dirname} from 'node:path';
-import {indexProject,LanguageRegistry,SqliteGraphStore} from '../dist/graph/index.js';
-import typescript from '../dist/graph/languages/typescript/index.js';
-async function graph(t,source,extra={}){
- const work=await mkdtemp(join(tmpdir(),'pym-zero-comma-')),root=join(work,'project');
- t.after(()=>rm(work,{recursive:true,force:true}));
- const files={
-  'package.json':'{"name":"fixture","type":"commonjs"}',
-  'tsconfig.json':JSON.stringify({compilerOptions:{allowJs:true,checkJs:true,strict:true,target:'ES2022',module:'NodeNext',moduleResolution:'NodeNext'},include:['src']}),
-  'src/api.ts':'export function called() {}\nexport class C {}\n',
-  'src/main.js':source,
-  'node_modules/runtime/package.json':'{"name":"runtime","version":"1.0.0","types":"index.d.ts"}',
-  'node_modules/runtime/index.d.ts':'export declare function jsx(...args: unknown[]): object;\nexport declare namespace nested { function jsx(): object; }\n',
-  ...extra,
- };
- for(const [path,text] of Object.entries(files)){const p=join(root,path);await mkdir(dirname(p),{recursive:true});await writeFile(p,text);}
- const store=new SqliteGraphStore(join(work,'graph.sqlite'),'zero-comma');t.after(()=>store.close());
- const report=await indexProject(root,new LanguageRegistry([typescript]),store);
- assert.deepEqual([...report.errors,...report.analysisErrors,...report.resolutionErrors],[]);
- const calls=store.moduleLinks('typescript').filter(l=>l.file==='src/main.js'&&l.kind==='calls');
- const at=text=>{const start=source.indexOf(text);assert.ok(start>=0);const found=calls.filter(l=>l.range.start===start&&l.range.end===start+text.length);assert.equal(found.length,1,text);return found[0];};
- return {store,report,calls,at};
+import "./isolated-config.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import {
+  indexProject,
+  LanguageRegistry,
+  SqliteGraphStore,
+} from "../dist/graph/index.js";
+import typescript from "../dist/graph/languages/typescript/index.js";
+async function graph(t, source, extra = {}) {
+  const work = await mkdtemp(join(tmpdir(), "pym-zero-comma-")),
+    root = join(work, "project");
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const files = {
+    "package.json": '{"name":"fixture","type":"commonjs"}',
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        allowJs: true,
+        checkJs: true,
+        strict: true,
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+      },
+      include: ["src"],
+    }),
+    "src/api.ts": "export function called() {}\nexport class C {}\n",
+    "src/main.js": source,
+    "node_modules/runtime/package.json":
+      '{"name":"runtime","version":"1.0.0","types":"index.d.ts"}',
+    "node_modules/runtime/index.d.ts":
+      "export declare function jsx(...args: unknown[]): object;\nexport declare namespace nested { function jsx(): object; }\n",
+    ...extra,
+  };
+  for (const [path, text] of Object.entries(files)) {
+    const p = join(root, path);
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(p, text);
+  }
+  const store = new SqliteGraphStore(join(work, "graph.sqlite"), "zero-comma");
+  t.after(() => store.close());
+  const report = await indexProject(
+    root,
+    new LanguageRegistry([typescript]),
+    store,
+  );
+  assert.deepEqual(
+    [...report.errors, ...report.analysisErrors, ...report.resolutionErrors],
+    [],
+  );
+  const calls = store
+    .moduleLinks("typescript")
+    .filter((l) => l.file === "src/main.js" && l.kind === "calls");
+  const at = (text) => {
+    const start = source.indexOf(text);
+    assert.ok(start >= 0);
+    const found = calls.filter(
+      (l) => l.range.start === start && l.range.end === start + text.length,
+    );
+    assert.equal(found.length, 1, text);
+    return found[0];
+  };
+  return { store, report, calls, at };
 }
-test('C-88: zero-comma checkout and declared CommonJS members preserve the full written site',async t=>{
- const source='var ns = require("./api");\nvar runtime = require("runtime");\n(0, ns.called)();\n(0, runtime.jsx)({});\n(0, Math.max)(1, 2);\n';
- const {store,at}=await graph(t,source);
- const direct=at('(0, ns.called)');assert.equal(direct.resolution,'resolved');assert.equal(store.getSymbol(direct.targetId).identity,'called');
- assert.equal(direct.targetName,'(expression)');
- const library=at('(0, runtime.jsx)');assert.equal(library.resolution,'library');assert.equal(library.targetName,'(expression)');assert.equal(library.libraries[0].unit,'runtime');assert.equal(library.libraries[0].symbol,'jsx');
- assert.equal(at('(0, Math.max)').resolution,'library');
+test("C-88: zero-comma checkout and declared CommonJS members preserve the full written site", async (t) => {
+  const source =
+    'var ns = require("./api");\nvar runtime = require("runtime");\n(0, ns.called)();\n(0, runtime.jsx)({});\n(0, Math.max)(1, 2);\n';
+  const { store, at } = await graph(t, source);
+  const direct = at("(0, ns.called)");
+  assert.equal(direct.resolution, "resolved");
+  assert.equal(store.getSymbol(direct.targetId).identity, "called");
+  assert.equal(direct.targetName, "(expression)");
+  const library = at("(0, runtime.jsx)");
+  assert.equal(library.resolution, "library");
+  assert.equal(library.targetName, "(expression)");
+  assert.equal(library.libraries[0].unit, "runtime");
+  assert.equal(library.libraries[0].symbol, "jsx");
+  assert.equal(at("(0, Math.max)").resolution, "library");
 });
-test('C-88: effectful, unsupported and nonordinary callees keep their prior open outcome',async t=>{
- const source='var ns = require("./api");\nfunction effect() {}\n(effect(), ns.called)();\nnew (0, ns.C)();\n(0, ns.called)`tag`;\n(0, ns["called"])();\n(0, ns.called)?.();\n(0, ns?.called)();\n(1, ns.called)();\n((0), ns.called)();\n(0, 0, ns.called)();\n(0x0, ns.called)();\nconst f = () => ns.called; f()();\n';
- const {calls,at}=await graph(t,source);
- const commaCalls=calls.filter(l=>l.targetName==='(expression)'&&source.slice(l.range.start,l.range.end).includes(','));
- assert.equal(commaCalls.length,10);
- for(const call of commaCalls)assert.equal(call.resolution,'unresolved',source.slice(call.range.start,call.range.end));
- assert.equal(at('f()').resolution,'unresolved');
- assert.equal(calls.find(l=>l.targetName==='effect').resolution,'resolved');
- assert.ok(calls.some(l=>l.targetName==='(expression)'&&l.resolution==='unresolved'));
+test("C-88: effectful, unsupported and nonordinary callees keep their prior open outcome", async (t) => {
+  const source =
+    'var ns = require("./api");\nfunction effect() {}\n(effect(), ns.called)();\nnew (0, ns.C)();\n(0, ns.called)`tag`;\n(0, ns["called"])();\n(0, ns.called)?.();\n(0, ns?.called)();\n(1, ns.called)();\n((0), ns.called)();\n(0, 0, ns.called)();\n(0x0, ns.called)();\nconst f = () => ns.called; f()();\n';
+  const { calls, at } = await graph(t, source);
+  const commaCalls = calls.filter(
+    (l) =>
+      l.targetName === "(expression)" &&
+      source.slice(l.range.start, l.range.end).includes(","),
+  );
+  assert.equal(commaCalls.length, 10);
+  for (const call of commaCalls)
+    assert.equal(
+      call.resolution,
+      "unresolved",
+      source.slice(call.range.start, call.range.end),
+    );
+  assert.equal(at("f()").resolution, "unresolved");
+  assert.equal(
+    calls.find((l) => l.targetName === "effect").resolution,
+    "resolved",
+  );
+  assert.ok(
+    calls.some(
+      (l) => l.targetName === "(expression)" && l.resolution === "unresolved",
+    ),
+  );
 });
-test('C-88: dynamic receivers, scope and rebinding do not gain a target',async t=>{
- const source='var runtime = require("runtime");\nruntime = globalThis.unknown;\n(0, runtime.jsx)();\nfunction f(anything) { (0, anything.jsx)(); }\nwith ({}) { (0, runtime.jsx)(); }\n';
- const {calls}=await graph(t,source);
- const zero=calls.filter(l=>l.targetName==='(expression)');assert.equal(zero.length,3);
- for(const l of zero)assert.equal(l.resolution,'unresolved');
+test("C-88: dynamic receivers, scope and rebinding do not gain a target", async (t) => {
+  const source =
+    'var runtime = require("runtime");\nruntime = globalThis.unknown;\n(0, runtime.jsx)();\nfunction f(anything) { (0, anything.jsx)(); }\nwith ({}) { (0, runtime.jsx)(); }\n';
+  const { calls } = await graph(t, source);
+  const zero = calls.filter((l) => l.targetName === "(expression)");
+  assert.equal(zero.length, 3);
+  for (const l of zero) assert.equal(l.resolution, "unresolved");
 });
-test('C-88: union ambiguity and failed declarations remain guarded',async t=>{
- const source='const { value, missing } = require("./types");\n(0, value.run)();\n(0, missing.run)();\n';
- const {at,report}=await graph(t,source,{
-  'src/types.ts':'import { Broken } from "./broken";\nexport declare const missing: Broken;\nexport declare const value: { run(): void } | { run(): void };\n',
-  'src/broken.ts':'export interface Broken { run(\n',
- });
- assert.ok(report.failed.length>=1);
- assert.equal(at('(0, value.run)').resolution,'ambiguous');
- const failed=at('(0, missing.run)');assert.equal(failed.resolution,'unresolved');assert.equal(failed.data.reason,'invalid-code');
+test("C-88: union ambiguity and failed declarations remain guarded", async (t) => {
+  const source =
+    'const { value, missing } = require("./types");\n(0, value.run)();\n(0, missing.run)();\n';
+  const { at, report } = await graph(t, source, {
+    "src/types.ts":
+      'import { Broken } from "./broken";\nexport declare const missing: Broken;\nexport declare const value: { run(): void } | { run(): void };\n',
+    "src/broken.ts": "export interface Broken { run(\n",
+  });
+  assert.ok(report.failed.length >= 1);
+  assert.equal(at("(0, value.run)").resolution, "ambiguous");
+  const failed = at("(0, missing.run)");
+  assert.equal(failed.resolution, "unresolved");
+  assert.equal(failed.data.reason, "invalid-code");
 });
 
-test('C-88: member writes, global rebinding and direct eval do not become named calls',async t=>{
- const source='var runtime = require("runtime");\nruntime.jsx = globalThis.unknown;\n(0, runtime.jsx)();\nMath = globalThis.unknown;\n(0, Math.max)();\n';
- const {at}=await graph(t,source);
- assert.equal(at('(0, runtime.jsx)').resolution,'unresolved');assert.equal(at('(0, Math.max)').resolution,'unresolved');
- const evaluated=await graph(t,'var runtime = require("runtime");\neval("runtime = anything");\n(0, runtime.jsx)();\n');
- assert.equal(evaluated.at('(0, runtime.jsx)').resolution,'unresolved');
+test("C-88: member writes, global rebinding and direct eval do not become named calls", async (t) => {
+  const source =
+    'var runtime = require("runtime");\nruntime.jsx = globalThis.unknown;\n(0, runtime.jsx)();\nMath = globalThis.unknown;\n(0, Math.max)();\n';
+  const { at } = await graph(t, source);
+  assert.equal(at("(0, runtime.jsx)").resolution, "unresolved");
+  assert.equal(at("(0, Math.max)").resolution, "unresolved");
+  const evaluated = await graph(
+    t,
+    'var runtime = require("runtime");\neval("runtime = anything");\n(0, runtime.jsx)();\n',
+  );
+  assert.equal(evaluated.at("(0, runtime.jsx)").resolution, "unresolved");
 });
 
-test('C-88: a write beneath the receiver namespace stays open',async t=>{
- const {at}=await graph(t,'var runtime = require("runtime");\nruntime.nested.jsx = globalThis.unknown;\n(0, runtime.nested.jsx)();\n');
- assert.equal(at('(0, runtime.nested.jsx)').resolution,'unresolved');
+test("C-88: a write beneath the receiver namespace stays open", async (t) => {
+  const { at } = await graph(
+    t,
+    'var runtime = require("runtime");\nruntime.nested.jsx = globalThis.unknown;\n(0, runtime.nested.jsx)();\n',
+  );
+  assert.equal(at("(0, runtime.nested.jsx)").resolution, "unresolved");
 });
 
-test('C-88: a rebound const alias does not bypass its binding write',async t=>{
- const {at}=await graph(t,'var runtime = require("runtime");\nconst alias = runtime;\nalias = globalThis.unknown;\n(0, alias.jsx)();\n');
- assert.equal(at('(0, alias.jsx)').resolution,'unresolved');
+test("C-88: a rebound const alias does not bypass its binding write", async (t) => {
+  const { at } = await graph(
+    t,
+    'var runtime = require("runtime");\nconst alias = runtime;\nalias = globalThis.unknown;\n(0, alias.jsx)();\n',
+  );
+  assert.equal(at("(0, alias.jsx)").resolution, "unresolved");
 });
