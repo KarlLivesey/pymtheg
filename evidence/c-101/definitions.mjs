@@ -18,7 +18,7 @@ export function loadDefinitions(dir, checkout) {
       );
     return digests.get(file);
   };
-  return function proven(target) {
+  return function proven(target, kind = "Fn") {
     const crate = target.def?.crate;
     if (!crate) return false;
     if (!crates.has(crate)) {
@@ -47,7 +47,7 @@ export function loadDefinitions(dir, checkout) {
     return Boolean(
       facts &&
         !facts.test &&
-        owner?.kind === "Fn" &&
+        owner?.kind === kind &&
         owner.definitionChain.length === 0 &&
         ident?.root &&
         posix.normalize(ident.file) === target.ident.file &&

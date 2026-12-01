@@ -88,6 +88,22 @@ node evidence/c-101/qualified.mjs "$qual/qualified_cases.json" "$qual/candidates
 node evidence/c-101/qualified-controls.mjs check "$qual/details.jsonl" \
   >"$out/receipts/qualified-controls.json"
 
+# Inherent associated-call controls.
+inh=$out/inherent
+mkdir -p "$inh"
+cp -R evidence/c-101/fixture-inherent "$inh/project"
+( cd "$inh/project"
+  export CARGO_HOME=$inh/cargo-home CARGO_TARGET_DIR=$inh/target C101_DEFINITIONS=helpers
+  cargo test --offline --locked >"$inh/test.log" 2>&1
+  wrap inherent_cases "$inh" cargo test --offline --locked --no-run --lib \
+    >"$inh/build.log" 2>&1 )
+grep -q "test result: ok. 16 passed" "$inh/test.log"
+node evidence/c-101/inherent-controls.mjs candidates "$inh/project" "$inh/candidates.jsonl"
+node evidence/c-101/inherent.mjs "$inh/inherent_cases.json" "$inh/candidates.jsonl" \
+  "$inh/project" "$inh" "$inh/details.jsonl" >"$inh/receipt.json"
+node evidence/c-101/inherent-controls.mjs check "$inh/details.jsonl" \
+  >"$out/receipts/inherent-controls.json"
+
 # Arrow: the C-83 census cohorts, then one selected Cargo test target.
 node evidence/c-101/rows.mjs "$graph" "$scip" "$scip_receipt" "$out/rows.jsonl" \
   "$out/qualified-rows.jsonl" >"$out/census.json"
@@ -134,4 +150,17 @@ node evidence/c-101/qualified.mjs "$out/parquet-2/parquet.json" \
   "$out/parquet-1" >"$out/qualified-receipt.json"
 node evidence/c-101/qualified-summary.mjs "$out" "$src" \
   >"$out/receipts/arrow-parquet-qualified.json"
+# Type-relative `Type::name(..)` calls in the same target.
+node evidence/c-101/inherent.mjs "$out/parquet-2/parquet.json" \
+  "$out/qualified-rows-parquet-lib.jsonl" "$src" "$out/parquet-1" \
+  "$out/inherent-details.jsonl" >"$out/inherent-receipt.json"
+node -e 'const fs = require("fs");
+  const read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+  const q = read(process.argv[1]), r = read(process.argv[2]);
+  const expected = q.selectedQualifiedRows.compilerResolution["type-relative associated call"];
+  if (r.typeRelativeCandidates !== expected) throw new Error("type-relative count");
+  const { crate, ...rest } = r;
+  console.log(JSON.stringify({ selection: q.selection, ...rest }, null, 2));' \
+  "$out/receipts/arrow-parquet-qualified.json" "$out/inherent-receipt.json" \
+  >"$out/receipts/arrow-parquet-inherent.json"
 printf 'C-101 receipts written to %s/receipts\n' "$out"

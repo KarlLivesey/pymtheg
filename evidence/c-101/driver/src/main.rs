@@ -21,11 +21,11 @@ extern crate rustc_middle;
 extern crate rustc_span;
 
 use rustc_driver::{Callbacks, Compilation};
-use rustc_hir::def::Res;
+use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{Expr, ExprKind, HirId, Node, QPath};
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::hygiene::{ExpnId, ExpnKind, LocalExpnId, SyntaxContext, walk_chain};
 use rustc_span::{FileName, Span};
 use std::collections::{BTreeMap, HashMap};
@@ -196,8 +196,8 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
     ) {
         let tcx = self.facts.tcx;
         let QPath::Resolved(qself, path) = qpath else {
-            if let QPath::TypeRelative(_, segment) = qpath {
-                self.record_relative(call, callee, segment);
+            if let QPath::TypeRelative(ty, segment) = qpath {
+                self.record_relative(call, callee, ty, segment);
             }
             return;
         };
@@ -295,6 +295,7 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
         &mut self,
         call: &'tcx Expr<'tcx>,
         callee: &'tcx Expr<'tcx>,
+        ty: &'tcx rustc_hir::Ty<'tcx>,
         segment: &'tcx rustc_hir::PathSegment<'tcx>,
     ) {
         let tcx = self.facts.tcx;
@@ -302,16 +303,89 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
             .typeck
             .type_dependent_def(callee.hir_id)
             .map(|(kind, def_id)| {
+                // The associated item's container: a trait, an inherent impl
+                // or a trait impl. For an impl, its trait status, generic
+                // parameter count and self type.
+                let item = tcx.opt_associated_item(def_id);
+                let container = item
+                    .map(|item| match item.container {
+                        ty::AssocContainer::Trait => "trait",
+                        ty::AssocContainer::InherentImpl => "inherent-impl",
+                        ty::AssocContainer::TraitImpl(_) => "trait-impl",
+                    })
+                    .unwrap_or("none");
+                let parent = tcx.parent(def_id);
+                let implementation = if matches!(tcx.def_kind(parent), DefKind::Impl { .. }) {
+                    format!(
+                        "{{\"def\":{},\"generics\":{},\"selfTy\":{},\"definitionChain\":[{}]}}",
+                        self.facts.def_json(parent),
+                        tcx.generics_of(parent).count(),
+                        esc(&tcx.type_of(parent).instantiate_identity().skip_normalization().to_string()),
+                        if parent.is_local() {
+                            self.facts
+                                .definition_chain(parent)
+                                .iter()
+                                .map(|e| self.facts.expn_json(*e))
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        } else {
+                            String::new()
+                        }
+                    )
+                } else {
+                    "null".into()
+                };
+                let chain = if def_id.is_local() {
+                    self.facts.definition_chain(def_id)
+                } else {
+                    Vec::new()
+                };
                 format!(
-                    "{{\"res\":{},\"def\":{}}}",
+                    "{{\"res\":{},\"def\":{},\"container\":{},\"impl\":{},\"local\":{},\"ident\":{},\"generics\":{},\"definitionChain\":[{}]}}",
                     esc(&format!("{kind:?}")),
-                    self.facts.def_json(def_id)
+                    self.facts.def_json(def_id),
+                    esc(container),
+                    implementation,
+                    def_id.is_local(),
+                    tcx.def_ident_span(def_id)
+                        .map(|s| self.facts.place_json(s))
+                        .unwrap_or_else(|| "null".into()),
+                    tcx.generics_of(def_id).count(),
+                    chain
+                        .iter()
+                        .map(|e| self.facts.expn_json(*e))
+                        .collect::<Vec<_>>()
+                        .join(",")
                 )
             })
             .unwrap_or_else(|| "null".into());
+        // The written self type: a resolved path with its segments, or
+        // another type form.
+        let qself = match ty.kind {
+            rustc_hir::TyKind::Path(QPath::Resolved(None, path)) => format!(
+                "{{\"kind\":\"path\",\"span\":{},\"res\":{},\"segments\":[{}]}}",
+                self.facts.place_json(ty.span),
+                self.facts.res_json(path.res),
+                path.segments
+                    .iter()
+                    .map(|segment| format!(
+                        "{{\"name\":{},\"span\":{},\"res\":{},\"args\":{}}}",
+                        esc(segment.ident.name.as_str()),
+                        self.facts.place_json(segment.ident.span),
+                        self.facts.res_json(segment.res),
+                        segment.args.is_some()
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            _ => format!(
+                "{{\"kind\":\"other\",\"span\":{}}}",
+                self.facts.place_json(ty.span)
+            ),
+        };
         let marked = self.marked(call);
         self.relative.push(format!(
-            "{{\"owner\":{},\"name\":{},\"token\":{},\"path\":{},\"markedAncestors\":[{}],\"target\":{}}}",
+            "{{\"owner\":{},\"name\":{},\"token\":{},\"path\":{},\"markedAncestors\":[{}],\"target\":{},\"qself\":{},\"segmentArgs\":{}}}",
             esc(&tcx.def_path(self.owner.to_def_id()).to_string_no_crate_verbose()),
             esc(segment.ident.name.as_str()),
             self.facts.place_json(segment.ident.span),
@@ -321,7 +395,9 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
                 .map(|e| esc(&format!("{e:?}")))
                 .collect::<Vec<_>>()
                 .join(","),
-            chosen
+            chosen,
+            qself,
+            segment.args.is_some()
         ));
     }
 }

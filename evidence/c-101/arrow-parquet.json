@@ -16,7 +16,7 @@
       "host: x86_64-unknown-linux-gnu",
       "release: 1.98.1"
     ],
-    "driverSourceSha256": "f17a23f65af2e9662569b5dbc0a5b77c27c55035089071c64e3a46afd8a9b576",
+    "driverSourceSha256": "ed01e00b8b4098b0e03ba2b700f1d20fae3e73b1bb974d4e195da8f6c7401a75",
     "arrowToolchainFileChannel": "1.100.0",
     "selectedBy": "RUSTUP_TOOLCHAIN=1.98.1"
   },
@@ -27,7 +27,7 @@
     "features": "default",
     "profile": "test",
     "crate": "parquet",
-    "compiledFiles": 282,
+    "compiledFiles": 315,
     "hirCalls": 40203,
     "expansions": 29101,
     "rebuild": {
@@ -35,7 +35,7 @@
       "ownSourceFiles": 151,
       "sourceMapFiles": [
         989,
-        453
+        844
       ]
     },
     "registrations": {
@@ -125,7 +125,7 @@
       "registeredTests": 261,
       "targets": 141
     },
-    "compiledFiles": 282,
+    "compiledFiles": 315,
     "hirCalls": 40203,
     "expansions": 29101
   },
@@ -137,12 +137,12 @@
       "standard-macro-stack": 191
     },
     "firstFailure": {
-      "token-absent-from-hir": 370,
-      "file-not-in-compilation": 332,
+      "token-absent-from-hir": 636,
+      "file-not-in-compilation": 66,
       "target-not-free-fn": 7
     }
   },
   "facts": {
-    "files": 282
+    "files": 315
   }
 }
