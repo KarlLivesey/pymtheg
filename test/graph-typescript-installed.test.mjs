@@ -557,6 +557,52 @@ test("an augmentation contributes its members, not the installed module's identi
   });
 });
 
+test("a type re-export keeps an empty installed interface and its checkout augmentation", async () => {
+  const { request, read, write } = await project();
+  await write(
+    "package.json",
+    '{"type":"module","dependencies":{"reexport-kit":"1.0.0"}}',
+  );
+  await write(
+    "tsconfig.json",
+    '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext"},"files":["main.ts"]}',
+  );
+  await write(
+    "node_modules/reexport-kit/package.json",
+    manifest("reexport-kit", "1.0.0"),
+  );
+  await write(
+    "node_modules/reexport-kit/index.d.ts",
+    "export interface Empty {} export interface Shaped { original: boolean }",
+  );
+  await write(
+    "main.ts",
+    [
+      'export type { Empty, Shaped } from "reexport-kit";',
+      'declare module "reexport-kit" {',
+      "  interface Empty { added: number }",
+      "  interface Shaped { added: number }",
+      "}",
+    ].join("\n"),
+  );
+  await request("index");
+  read((store) => {
+    for (const name of ["Empty", "Shaped"]) {
+      const matches = store
+        .links()
+        .filter((link) => link.kind === "exports" && link.targetName === name);
+      assert.equal(matches.length, 1, name);
+      const [link] = matches;
+      assert.equal(link.resolution, "ambiguous", name);
+      assert.equal(link.candidates.length, 1, name);
+      assert.deepEqual(
+        link.libraries.map(({ unit, symbol }) => [unit, symbol]),
+        [["reexport-kit", name]],
+      );
+    }
+  });
+});
+
 test("an installed directory augmentation keeps the original type identity", async () => {
   const { request, read, write } = await project();
   await write(
