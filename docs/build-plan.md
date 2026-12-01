@@ -1499,8 +1499,11 @@ The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
 the C-111 review head and binds TypeScript module 61. The only merge
 conflict was the module version. The pinned Deno, dependency-input and
 reindex-equality tests passed all 72 cases. The 40-pin score above belongs to
-the earlier frozen build. Fresh Effect source-only and installed runs
-are underway on module 61.
+the earlier frozen build. Both Effect modes completed on module 61,
+reused all 2,395 files on warm and matched their frozen counterparts
+on all 752,240 links and stored targets and candidates. With D20,
+Effect scored 646,463 source-only and 682,702 installed.
+[Module 61 replay](../evidence/coverage-120/effect-module-61-replay.json)
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment

@@ -209,6 +209,14 @@ on this checkpoint. Microsoft TypeScript and pnpm remain unscored.
 This is a separate build from the later Nitro and pnpm replays.
 [Attempt and scoring receipt](typescript-c99-checkpoint.json)
 
+The module 61 preview `b9bbb9c2` reran the fixed Effect pin at the
+default Node heap. It scored 646,463 source-only (85.94%) and 682,702
+installed (90.76%) Level 2 links including D20, out of 752,240.
+Both modes reused all 2,395 files on warm with zero failures or partial
+files. Every normalized link, checkout candidate and library target
+matched its corresponding frozen C-99 run. This replay covers Effect.
+[Module 61 replay and comparison](effect-module-61-replay.json)
+
 On a separate scratch build, the two C-95 provider checks and the
 C-96 paired crate attribute proof completed pnpm at the default heap
 in both modes. The TypeScript exporter counted 14,385 Level 2 links
