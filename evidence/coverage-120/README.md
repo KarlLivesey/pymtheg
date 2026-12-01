@@ -174,8 +174,9 @@ yielded 3,837,980 credits. Adding Ionic's 17,952 credits after D20 and
 Effect's 151,188 gives 4,007,120 of 4,848,888 (82.64%) across 38 scored
 pins, with 356,880 credits to 90%. C-69 and C-71 still have review findings
 at the heads used for these results. C-71 subsequently merged after its
-round-seven replay reproduced the same installer delta. C-69 remains in
-review. [C-71 replay](https://github.com/KarlLivesey/pymtheg/pull/89) · [Ionic audit](../c-74/)
+round-seven replay reproduced the same installer delta. C-69 merged as
+`c71f0e28` after both reviewers verified that the final exclusion proof
+preserves the retained Effect and Fresh selections. [C-71 replay](https://github.com/KarlLivesey/pymtheg/pull/89) · [Ionic audit](../c-74/)
 
 The newer Nushell warm export and the C-77 plus C-80 Fish replay
 substitute 341,834 and 75,571 credits respectively for 306,239 and

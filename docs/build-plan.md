@@ -1081,3 +1081,13 @@ The installed trace found repeated eager dependency warm-up in small
 programs. The snapshot reports 133 declared workspace links and no
 synthetic links. A diagnostic checks the existing lazy dependency
 policy with that installed workspace layout.
+
+**C-69 merged ([PR 92](https://github.com/KarlLivesey/pymtheg/pull/92),
+`c71f0e28`).** Both independent reviewers cleared `34755d70`.
+Nested exclusions now require a default Deno config at the checkout root.
+Deno 2.9.8 reproduced both missing-root cases and the positive controls.
+The integrated product passed the pinned build, formatting and 552 focused
+checks. The full 3,976-test suite passed on the fix before the C-93 merge.
+Both exclusion audits found zero unsafe exclusions, and retained Effect
+and Fresh selectors matched on all files. Full sweep results remain tied
+to their recorded build digests.
