@@ -59,3 +59,24 @@ describe stored identities and still need declaration-level review.
 Of the 305 withdrawals, 121 became ambiguous and 184 became unresolved
 with reason `external`. Vite accounts for 200 of them, `srvx` for 45 and
 `@rspack/core` for 27. These counts describe the exact scratch pair.
+
+### Vite declaration check
+
+The pinned TypeScript 5.9.3 checker read the installed checkout using
+its root `tsconfig.json`. All 200 Vite sites joined at their exact graph
+ranges, with compiler source text matching the installed graph's capture.
+The checker loaded 3,843 files and reported one option diagnostic for
+the missing `@cloudflare/workers-types/experimental` type entry.
+[Reproduction](audit-vite-withdrawals.mjs) · [Receipt](vite-withdrawals.json)
+
+The 126 unresolved module specifiers each identify Vite's selected
+`dist/node/index.d.ts` together with module augmentations from Nitro and
+Vitest. The 74 ambiguous named sites select merged interface symbols.
+`Plugin` contributes 52 sites and `UserConfig` eight, each with an original
+Vite declaration and both augmentations. `ResolvedConfig` contributes
+14 sites with its Vite declaration and the Vitest augmentation.
+
+A separate resolver experiment could check whether an installed entry
+already selected by module resolution can identify the whole module while
+preserving every merged member candidate. This check leaves graph behavior
+and D20 scoring unchanged.
