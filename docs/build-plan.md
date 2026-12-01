@@ -1383,6 +1383,12 @@ run. Replay both modes through the normal sweep and verify the warm
 SCIP receipt, invalidation controls and preservation of prior targets.
 [C-103 prototype](../evidence/c-103/README.md)
 
+Draft [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) opened with
+focused workstation checks. The LAN route timed out before the pinned
+production checks. The alternate pinned route is reachable. The builder
+is integrating current main and running the normal Mountpoint sweep,
+binding controls and full suite on the dev server.
+
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
 The exact Nitro compiler declared both an empty `h3` interface and the
@@ -1397,5 +1403,20 @@ the next search was unchanged. The full audit matched all 46,888 IDs
 and found only the intended `RouteRules` transition to ambiguous.
 Draft [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) is in two
 independent reviews at `b885761b` against `9f229426`. The broader unit
-suite is still running on this candidate.
+suite's first run hit the Unix socket path limit. All nine cancellation
+tests passed in a shorter mirror, where the full suite is running again.
 [Review finding](../evidence/c-106/review-findings.md)
+
+**C-111, unnamed TypeScript compiler parameters.** Owns
+`symbols.ts`, its regression and the refresh version to be bound at
+integration. All 219 stored compiler-pin transient diagnostics reproduced
+when analyzed together. Of those, 217 threw from `anchorOf` while
+handling an unnamed parameter in a JSDoc function type. The scratch
+name guard cleared all 217 and preserved the two parser failures.
+A two-file reproduction and a smaller control also distinguish the
+stock build from the name guard. The pinned product build at local
+`43dac888` reproduces the 217 recoveries and two unchanged parser failures.
+The new graph regression fails on stock and passes with the guard. The
+constructor-property control also passes. Module 59 is provisional and
+the broader focused run is underway. The Microsoft TypeScript warm run
+remains unscored. [Cohort evidence](../evidence/c-104/README.md)

@@ -115,6 +115,22 @@ diagnostics on the exact captured text. Full project provenance and the stored
 failure body still depend on the original context. [Driver](retry-repro.mjs) ·
 [Output](retry-repro.json)
 
+One reduced program containing the 219 exact transient files reproduced all
+219 stored diagnostics with no checkout configs or installed dependencies.
+Of those failures, 217 reached `anchorOf` through a JSDoc function type with
+an unnamed parameter, then passed the missing name to `ts.isIdentifier`.
+The first throwing node came from
+`tsc/testdata/tests/cases/conformance/jsdoc/jsdocDisallowedInTypescript.ts`,
+in `function(new: number, string)`. Pairing that file with the first
+transient JavaScript file reproduces both failures.
+
+A single guard on the parameter name in a copied compiled build made
+217 of the 219 files clean. The two parser failures retained identical
+diagnostics. This replay used the same input file digest in both modes.
+It establishes the extraction fault in the reduced program. The full
+compiler warm run and the remaining failures are still open.
+[Cohort driver](retry-cohort.mjs) · [Cohort receipt](retry-cohort.json)
+
 A viable first hypothesis is a dedicated, file-local JS syntax certificate
 using exact captured source/filename, selected syntax-affecting options and the
 production formatter, with complete ordered diagnostic equality and unchanged
