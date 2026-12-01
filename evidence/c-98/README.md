@@ -54,6 +54,10 @@ control with its original sibling hint. Build, formatting and all 99
 focused tests passed after these expectation updates. The production
 source and the Hyper replay digest are unchanged by the test edits.
 
+The pinned full-suite rerun on the `f67c5bd7` product and test inputs
+passed all 3,982 tests with no skips. That suite ran before the C-82
+merge. The merged build and its targeted checks are recorded below.
+
 ## Replay after the C-82 merge
 
 The pinned build and format check passed on `f4daa543` and all 118
