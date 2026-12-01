@@ -35,8 +35,27 @@ attempt.
 
 Every stored link site matched across modes. The Level 2 target audit
 found 6,788 gains, 305 withdrawals, 3,794 changed target identities
-and 29,481 preserved targets. Examples of changed identities include
-written `@solidjs/start` subpath symbols such as `router:FileRoutes`
-becoming the installed declaration's `FileRoutes`. The aggregate
-audit does not classify every transition. These are separate scratch
-results for the installer check.
+and 29,481 preserved targets. A second comparison opened both retained
+stores in SQLite read-only immutable mode and matched each of the 46,888
+unique TypeScript sites by file, kind, range, written name and origin.
+[Audit script](audit-target-identities.py) · [Receipt](target-identities.json)
+
+| Changed stored identity | Sites |
+| --- | ---: |
+| Vitest `expect` now names `globalExpect` | 3,278 |
+| Same library unit, earlier subpath prefix removed | 205 |
+| Same library unit, other identity change | 264 |
+| Different library unit or ecosystem | 46 |
+| Library symbol now has a checkout declaration | 1 |
+
+Vitest contributes 3,077 calls and 201 imports in the first row. Every
+installed target in that group names the same Vitest 5.1.0 provider.
+Its `dist/index.d.ts` declares `globalExpect` and exports it as `expect`.
+An example of the second row is `@solidjs/start`'s `router:FileRoutes`
+becoming `FileRoutes`. The checkout target is the `RouteRules` interface
+in Nitro's `declare module "h3/rules"` augmentation. The remaining groups
+describe stored identities and still need declaration-level review.
+
+Of the 305 withdrawals, 121 became ambiguous and 184 became unresolved
+with reason `external`. Vite accounts for 200 of them, `srvx` for 45 and
+`@rspack/core` for 27. These counts describe the exact scratch pair.
