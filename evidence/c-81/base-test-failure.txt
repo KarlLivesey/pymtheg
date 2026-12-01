@@ -1,0 +1,84 @@
+✖ C-81: unchanged stored library offer compares the original source guards (539.639424ms)
+✔ C-81: source-only checkout and library targets keep precedence on repeated offers (559.994338ms)
+✔ C-81: opaque attribute expansions do not retain a library offer (279.931318ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1726.667541
+
+✖ failing tests:
+
+test at test/graph-rust-library-cache.test.mjs:45:1
+✖ C-81: unchanged stored library offer compares the original source guards (539.639424ms)
+  AssertionError [ERR_ASSERTION]: retained library identity and evidence must stay byte-identical
+  + actual - expected
+  ... Skipped lines
+  
+    {
+      candidates: [],
+      data: {
+        conditions: [],
+        implScope: '',
+  ...
+        scope: 'f',
+  +     toolchainOutcome: 'library:kept-other-key'
+  -     toolchainLibrary: {
+  -       configuration: 'controlled',
+  -       library: {
+  -         ecosystem: 'rust-std',
+  -         symbol: 'option::Option::None',
+  -         unit: 'core'
+  -       },
+  -       routeOff: {
+  -         blocked: true,
+  -         conditions: [],
+  -         implScope: '',
+  -         implType: '',
+  -         localBinding: {
+  -           end: 54,
+  -           name: 'None',
+  -           start: 50
+  -         },
+  -         scope: 'f',
+  -         targets: [],
+  -         uncertainty: 'local-pattern-binding-unverified'
+  -       },
+  -       rustAnalyzer: 'controlled',
+  -       selection: 'none-seen',
+  -       written: 'None'
+  -     }
+      },
+      file: 'src/lib.rs',
+      id: 'link:01b0616fc6fbebc27ca1599d89432b84e7209036d14ae03e8b5190d72e90f17f',
+      kind: 'values',
+      libraries: [
+        {
+          ecosystem: 'rust-std',
+  +       evidence: 'declared-builtin',
+  +       id: 'library:f4825b1ea5552fb369c85e864ef3ff73e2188711f6c2bb13ec91f4c9a3f15a2b',
+  -       evidence: 'toolchain-declaring-path',
+  -       id: 'library:ad4d4f73c4d0f28d37607deb2ce55f06059f60e71d7a4a8431d2966e1d775ff8',
+          symbol: 'option::Option::None',
+  +       unit: 'std'
+  -       unit: 'core'
+        }
+      ],
+      module: 'rust',
+      origin: 'parse',
+      range: {
+  
+      at TestContext.<anonymous> (file://<worktree>/test/graph-rust-library-cache.test.mjs:55:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { sourceKey: 'item:0', kind: 'values', targetName: 'None', range: { start: 58, end: 62 }, data: { scope: 'f', conditions: [], implType: '', implScope: '', localBinding: [Object], toolchainOutcome: 'library:kept-other-key' }, id: 'link:01b0616fc6fbebc27ca1599d89432b84e7209036d14ae03e8b5190d72e90f17f', file: 'src/lib.rs', module: 'rust', origin: 'parse', sourceStatus: 'clean', targetStatus: null, candidates: [], sourceId: 'symbol:abe0a874bf5c1b8e7e95b20933e838709433a9be388b0c27dbec8acd2969282d', targetId: null, resolution: 'library', libraries: [ [Object] ] },
+    expected: { sourceKey: 'item:0', kind: 'values', targetName: 'None', range: { start: 58, end: 62 }, data: { scope: 'f', conditions: [], implType: '', implScope: '', localBinding: [Object], toolchainLibrary: [Object] }, id: 'link:01b0616fc6fbebc27ca1599d89432b84e7209036d14ae03e8b5190d72e90f17f', file: 'src/lib.rs', module: 'rust', origin: 'parse', sourceStatus: 'clean', targetStatus: null, candidates: [], sourceId: 'symbol:abe0a874bf5c1b8e7e95b20933e838709433a9be388b0c27dbec8acd2969282d', targetId: null, resolution: 'library', libraries: [ [Object] ] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+

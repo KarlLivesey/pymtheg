@@ -1,0 +1,44 @@
+{
+  "implementationCommit": "5400d54ae3c6e99c96ba62654cff34dba99155d4",
+  "integratedMain": "e9747455",
+  "node": "v24.21.0",
+  "heapOverride": false,
+  "build": "npm run build:core passed",
+  "format": "prettier --check src/graph/languages/rust/index.ts test/graph-rust-library-cache.test.mjs passed",
+  "newRegression": {
+    "tests": 3,
+    "suites": 0,
+    "pass": 3,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 1707.460109
+  },
+  "focused": {
+    "tests": 136,
+    "suites": 0,
+    "pass": 136,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 1109372.986834
+  },
+  "c77Locals": {
+    "tests": 2,
+    "suites": 0,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 35454.25259
+  },
+  "focusedCommand": "node --import ./test/isolated-config.mjs --test --test-concurrency=2 test/graph-rust-library*.test.mjs test/graph-rust-toolchain.test.mjs test/graph-rust-selected-manifest.test.mjs test/graph-rust-toolchain-integrity.test.mjs test/graph-rust-condition-cache.test.mjs test/graph-rust-recall-4-cache.test.mjs",
+  "localCommand": "node --import ./test/isolated-config.mjs --test test/graph-rust-local-toolchain.test.mjs",
+  "sha256": {
+    "src/graph/languages/rust/index.ts": "fcded6117958e51a4b8ee19daef071952537abec2a88400acad21f02bd9c25a9",
+    "test/graph-rust-library-cache.test.mjs": "a1a6fc42d066b6d68d835e67afc2f8ef2446115542705e80e50da667f7edc4b7"
+  }
+}
