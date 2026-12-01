@@ -917,9 +917,10 @@ and never yields a version pin.
   Deno config, and every named variant of it, excludes through its top-level
   `exclude` list, and that a `tsconfig` or `jsconfig` owns, keeps its
   written specifier on that config's route. Every Deno config in its
-  ancestor directories must be readable, model all its scopes, and bind
-  the specifier through no entry ([C-69](changes/C-69.md)). A member of an untyped imported
-  value or a directly rewritten module member names the package only.
+  ancestor directories must be readable and leave the specifier unbound.
+  An unmodelled scope or top-level discovery filter keeps Deno's route.
+  [C-69](changes/C-69.md) A member of an untyped imported value or a
+  directly rewritten module member names the package only.
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
   An ambient type request can establish Vitest, Jest or Mocha globals. A

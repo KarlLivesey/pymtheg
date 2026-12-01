@@ -370,6 +370,38 @@ test("a workspace root's map applies to a file its member excludes", async () =>
     );
 });
 
+test("an unreadable workspace exclusion cannot prove a member's TypeScript route", async () => {
+  const rootConfig = (exclude) =>
+    JSON.stringify({ workspace: ["./pkg"], exclude });
+  const tree = {
+    "deno.json": rootConfig(),
+    "pkg/deno.json": JSON.stringify({ exclude: ["legacy"] }),
+    "pkg/legacy/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "pkg/legacy/helper.ts": helper,
+    "pkg/legacy/main.ts": user("@trial/helper"),
+  };
+  const main = "pkg/legacy/main.ts";
+  await workspace(tree, async (graph, index) => {
+    clean(graph.report);
+    assert.equal(graph.answer(main, "helper"), "pkg/legacy/helper.ts#helper");
+    for (const exclude of [["https://"], ["ch**ter", "other"]]) {
+      const config = rootConfig(exclude);
+      await graph.write("deno.json", config);
+      clean(await graph.reindex());
+      assert.equal(
+        graph.answer(main, "helper"),
+        "unresolved:deno-import-unverified",
+      );
+      const cold = await index({ ...tree, "deno.json": config });
+      clean(cold.report);
+      assert.deepEqual(graph.outcomes(), cold.outcomes());
+    }
+    await graph.write("deno.json", rootConfig(["other"]));
+    clean(await graph.reindex());
+    assert.equal(graph.answer(main, "helper"), "pkg/legacy/helper.ts#helper");
+  });
+});
+
 test("? in a Deno exclusion matches one code point", async () => {
   const files = {
     "pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),

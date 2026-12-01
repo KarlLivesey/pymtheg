@@ -131,10 +131,10 @@ function excludes(parts: readonly string[], path: readonly string[]) {
 
 /**
  * A config's top-level `exclude` list as a path test relative to the config
- * directory, or undefined when no path is excluded or the list cannot be
- * read exactly. Deno applies `exclude` to file discovery for its
- * subcommands. An excluded file is still resolved through the config when
- * Deno reaches it, so callers decide what an exclusion proves (C-69).
+ * directory. Undefined means there is no exclusion, and null means the
+ * config cannot supply exclusion evidence. Deno applies `exclude` to
+ * file discovery for its subcommands. It still resolves imports through
+ * that config when it reaches an excluded file (C-69).
  *
  * Each entry is a checkout path with an optional leading `./` and one
  * optional trailing `/`, made of the segments `excludeSegment` allows. An
@@ -145,16 +145,18 @@ function excludes(parts: readonly string[], path: readonly string[]) {
  */
 function exclusions(
   data: Record<string, unknown>,
-): ((path: string) => boolean) | undefined {
+): ((path: string) => boolean) | undefined | null {
+  if (data.include !== undefined) return null;
   const list = data.exclude;
-  if (!Array.isArray(list) || data.include !== undefined) return undefined;
+  if (list === undefined) return undefined;
+  if (!Array.isArray(list)) return null;
   const patterns: string[][] = [];
   for (const entry of list) {
     const parts =
       typeof entry === "string" && !entry.startsWith("!")
         ? excludeSegments(entry)
         : undefined;
-    if (!parts) return undefined;
+    if (!parts) return null;
     patterns.push(parts);
   }
   return patterns.length
@@ -241,7 +243,7 @@ export function denoImports(
   const configNames: readonly string[] = denoConfigNames;
   type MapFile = NonNullable<ReturnType<typeof mapFile>> & {
     root: string;
-    excluded: ((path: string) => boolean) | undefined;
+    excluded: ReturnType<typeof exclusions>;
   };
   const configurations = new Map<
     string,
@@ -340,7 +342,7 @@ export function denoImports(
   ): string | undefined {
     if (!map) return undefined;
     const excluded =
-      map.excluded !== undefined &&
+      typeof map.excluded === "function" &&
       map.excluded(relativeTo(map.root, from)) &&
       configOwned(from);
     const name = relative(specifier)
@@ -361,10 +363,11 @@ export function denoImports(
         )
       )
         return undefined;
-      // Every applicable map was read and leaves the name unbound: the
-      // owning TypeScript config's route. Otherwise Deno's own answer.
+      // An invalid workspace exclusion can make Deno reject discovery
+      // even when the member's own exclusion is valid.
       return enclosingMaps.every(
-        (other) => other !== null && !other.opaqueScopes,
+        (other) =>
+          other !== null && !other.opaqueScopes && other.excluded !== null,
       )
         ? specifier
         : unbound();
