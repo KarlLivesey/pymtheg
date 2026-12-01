@@ -1241,6 +1241,13 @@ identities, confinement and cache invalidation. Use ordinary trusted
 cold and warm indexing and compare with the unhydrated source-only
 graph. Keep the standard sweep and production source unchanged.
 [Core diagnostic](../evidence/c-68/mountpoint-hydrated.json)
+The scratch implementation reproduced both modes through the ordinary
+sweep CLI. It preserved all 38,622 source-only targets and exported
+60,568 of 94,030 Rust links at Level 2 with the trusted route. Both captures
+match the unhydrated baseline, and the warm route reused verified SCIP.
+The 12 Git links were commit-verified. The native FUSE input remains a
+separate part of the production cache proof.
+[CLI evidence and controls](../evidence/c-103/README.md)
 
 **C-95 and C-96 evidence.** The C-95 guards matched all 44 differential
 fixtures, every stored ripgrep row and 128 helper and macro-use
@@ -1315,3 +1322,17 @@ selected features. The analyzer artifact remains a diagnostic until the
 selected configuration can be checked end to end.
 [Earlier Wasmer replay](../evidence/c-68/pinned-replay.md) ·
 [Wasmer configuration probe](../evidence/c-108/README.md)
+
+**C-109, verified Git links in the production Rust compiler copy.** Owns
+the Rust toolchain route and its command-side key and reporting, local
+trust configuration and its command, the sweep runner's input binding,
+focused tests, `docs/changes/C-109.md` and `evidence/c-109/`.
+Accept explicitly prepared inputs through the machine's per-project
+trust configuration. Verify the parent and index Git links, child commit
+and bytes before keying and again in the compiler copy. Keep the declared
+FUSE inputs and helper used for the Mountpoint replay in the freshness
+proof. The checkout and graph capture stay identical to the unhydrated
+pin, and retrieval and dependency preparation happen before the offline
+run. Replay both modes through the normal sweep and verify the warm
+SCIP receipt, invalidation controls and preservation of prior targets.
+[C-103 prototype](../evidence/c-103/README.md)
