@@ -1225,3 +1225,15 @@ at all 25 upstream Rust 2024 release tags through 1.100.1. It
 supports the exact guarded crate-root pair as an item-presence proof
 in that language domain. The production resolver remains queued
 behind C-98. [Provider and compiler history](../evidence/c-96/provider-history/README.md)
+
+**C-98 merged ([PR 102](https://github.com/KarlLivesey/pymtheg/pull/102),
+`0855aa70`).** Both reviewers cleared `ce1879ef` and reproduced Hyper's
+paired counts, verified warm SCIP and prior-target preservation.
+The merge tree matches the reviewed head. Rust module 57 is landed.
+
+**C-96 production from `0855aa70`.** Owns the Rust parser, resolver,
+module version, narrow Rust types, new focused tests, the change note
+and `evidence/c-96-product/`. Keep the two provider absence checks
+separate from the exact paired crate-root presence rule. Verify the
+Rust 2024 proof and replay both exact pnpm modes on the production
+candidate before review. Rust module 58 belongs to the presence change.
