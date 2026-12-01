@@ -1520,8 +1520,11 @@ keeps module 61. A new filesystem control found that a pathname using
 though the filesystem returns `ENOTDIR`. The correction at `7a9190fb`
 requires a directory for intermediate components. The new regression
 fails on the previous preview and passes on the correction. Pinned build
-and formatting passed. The broader tests and both Effect replays are
-underway on the corrected build.
+and formatting passed, along with all 72 focused tests. Both Effect
+replays completed on the corrected build and reused all 2,395 files on
+warm. Their normalized links, targets and candidates match the module 61
+preview, including the same 646,463 source-only and 682,702 installed
+Level 2 links. The full pinned suite is still running.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
