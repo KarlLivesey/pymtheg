@@ -1180,6 +1180,15 @@ export function resolveRust(
       value.split("/").every((part) => !!part && part !== "." && part !== "..")
     );
   }
+  // The capture walks regular directories and omits symlinks. Leading
+  // parents ascend from the captured source directory without crossing an
+  // unchecked component. The literal suffix must name a captured file.
+  function capturedParentModulePath(value: string, from: string): boolean {
+    const suffix = value.replace(/^(?:\.\.\/)+/, "");
+    if (suffix === value || !plainModulePath(suffix)) return false;
+    const target = p.normalize(p.join(p.dirname(from), value));
+    return target !== ".." && !target.startsWith("../") && files.has(target);
+  }
   function hintedFiles(names: string[]): string[] {
     const wanted = new Set(names);
     return [...files.keys()].filter(
@@ -1265,9 +1274,17 @@ export function resolveRust(
       } else {
         const path = str(data(s).path);
         const pathValues = (data(s).paths ?? []) as string[];
+        const parentPath =
+          !!data(s).pathExplicit &&
+          !place.local &&
+          !data(s).blockModuleLocation &&
+          capturedParentModulePath(path, place.file);
         const pathUnverified =
           !!data(s).pathOpaque ||
-          pathValues.some((value) => !plainModulePath(value));
+          pathValues.some(
+            (value) =>
+              !plainModulePath(value) && !(parentPath && value === path),
+          );
         const locationUnverified =
           !!place.directoryUnverified ||
           pathUnverified ||
