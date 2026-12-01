@@ -285,3 +285,55 @@ on their matched project IDs. Every semantic table is byte-identical in each
 mode, including all parsed/published rows and library targets. Those exact
 comparisons are in `review-*-prior-comparison.json`; they do not replace the
 new corrected cold/warm production runs above.
+
+
+## Second-review supersession and narrow namespace diagnosis
+
+The preceding module-59 gains are historical observations, not acceptance for
+promotion. Both independent reviews blocked head `23cc909d`: cached loader
+aliases, direct loader-result writes, receiver methods exposing `this`, assignment
+results and mutable callable-member receivers can publish incorrect definite
+edges. Reverse-direction mutations also reach holder fields, comma aliases,
+array destructuring, returned values, class fields and typed/JSDoc parameters.
+Those raw builds and graphs remain preserved.
+
+The replacement hypothesis admits only direct static namespace origins and
+unrebound directed identifier-initializer chains. Checker types and sharing
+unions invalidate possible aliases but cannot establish origins. Two additional
+executable counterexamples showed why: an alias rebound to a typed fresh factory
+result, and an alias rebound to a typed parameter, incorrectly gained targets in
+intermediate build `0a538b1e`. Their failing assertions are retained in
+`namespace-origin-*-before.txt`. All reported forward/reverse controls execute
+under Node before graph assertions, including real-package `this` mutation.
+Standard globals and callable-member receivers receive no new positive contract.
+
+The intermediate strict-origin build's exact Material UI installed/source-only
+pair is diagnostic only. It retained zero installed gains and added eleven
+missing ESM helper probe contexts, so its installed full audit failed. It is not
+a replacement acceptance result. The raw output remains separate from every
+prior replay. Its immutable build digest is
+`0a538b1efc51e06ea54edda7c48750a513f470766010b7184696e092c0aafae8`.
+
+A bounded follow-up found all 14,861 former gains in 10,750 files alongside an
+untyped Babel interopRequireDefault loader; 385 calls also coexist with
+interopRequireWildcard. `namespace-helper-census.json` records exact counts and
+three source digests from the preserved prior graph and unchanged captured input.
+The compiler host deliberately admits installed declarations and JSON metadata,
+not dependency runtime JavaScript. A program-cache probe correctly observes
+CommonJS resolution mode and the typed runtime namespace, but has no resolution
+for the untyped conditional helper. `namespace-cache-trace.json` records the
+bounded trace. The attempted expected-positive test failed and is preserved in
+`namespace-cache-diagnostic.txt`; that experiment did not establish acceptance.
+
+The resulting narrow boundary must withhold when an installed loader's provider
+cannot be distinguished using observed compiler evidence. A runtime-only helper
+that Node executes harmlessly still does not supply this proof. Its corresponding
+observed declaration is a separate positive control. Recovering the real corpus
+cohort requires a justified runtime-provider identity contract; silently ignoring
+an unresolved helper or inferring origin from type is not an acceptable fix.
+
+The final bounded paired-helper check passes both outcomes: runtime-only remains
+open; the observed declaration permits the closed namespace target. The pinned
+core build and all 75 focused tests pass with no skips. This is a local parked
+checkpoint, not a corpus-accepted or pushed product candidate. PR #101 remains a
+draft at blocked head `23cc909d`; no runtime-provider scope was added.

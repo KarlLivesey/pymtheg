@@ -1,0 +1,36 @@
+{
+  "calls": 14861,
+  "files": 10750,
+  "counts": {
+    "jsx": 14735,
+    "interopRequireDefault_calls": 14861,
+    "interopRequireWildcard_calls": 385,
+    "jsxs": 126
+  },
+  "examples": [
+    {
+      "file": "packages/mui-icons-material/lib/ViewQuiltTwoTone.js",
+      "range": {
+        "start": 416,
+        "end": 436
+      },
+      "sourceSha256": "119dd6dced4b5c1d13a4adee65cb348fc06ba6caea838020197b6e0d133fa3fb"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/ScreenSearchDesktopOutlined.js",
+      "range": {
+        "start": 587,
+        "end": 607
+      },
+      "sourceSha256": "9697ff7628a7e10ffde39fc01bc5cb98e01d86f9421df91fd9b3ef5e90365e9c"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/PhoneCallbackRounded.js",
+      "range": {
+        "start": 415,
+        "end": 435
+      },
+      "sourceSha256": "a98c52dc457f03fa813cfe777212d6d678be6721e8fd281bd250119ffdeb6c8c"
+    }
+  ]
+}

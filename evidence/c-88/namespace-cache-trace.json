@@ -1,0 +1,60 @@
+[
+  {
+    "stage": "provider",
+    "specifier": "runtime",
+    "key": "node_modules/runtime/index.d.ts",
+    "cached": "/node_modules/runtime/index.d.ts",
+    "mode": 1,
+    "commonjs": "/node_modules/runtime/index.d.ts",
+    "options": {
+      "module": 99,
+      "resolution": 100
+    },
+    "cjs": true,
+    "esm": false,
+    "imports": [
+      "runtime",
+      "conditional-helper"
+    ]
+  },
+  {
+    "stage": "register",
+    "name": "runtime",
+    "module": "\"/node_modules/runtime/index\"",
+    "decls": [
+      {
+        "kind": "SourceFile",
+        "file": "/node_modules/runtime/index.d.ts"
+      }
+    ],
+    "sourcePresent": true,
+    "variableType": 524288
+  },
+  {
+    "stage": "provider",
+    "specifier": "conditional-helper",
+    "mode": 1,
+    "options": {
+      "module": 99,
+      "resolution": 100
+    },
+    "cjs": true,
+    "esm": false,
+    "imports": [
+      "runtime",
+      "conditional-helper"
+    ]
+  },
+  {
+    "stage": "result",
+    "name": "runtime",
+    "unknownLoader": true,
+    "positive": [
+      "runtime"
+    ],
+    "unsafe": [],
+    "providers": [
+      "node_modules/runtime/index.d.ts"
+    ]
+  }
+]

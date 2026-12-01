@@ -3191,205 +3191,399 @@ export function extractFile(
       ? { symbol, receiver, name }
       : {};
   }
-  // Unlike a const namespace, a CommonJS `var` can be rebound. Keep a
-  // separate all-binding write set for this newly recognized call form;
-  // the existing local-call proof keeps its own narrower mutation set.
-  let detachedWrites: Set<ts.Symbol> | undefined;
-  function detachedBindingWrites(): Set<ts.Symbol> {
-    if (detachedWrites) return detachedWrites;
-    const writes = new Set<ts.Symbol>();
-    const aliases = new Map<ts.Symbol, Set<ts.Symbol>>();
-    const escaped: ts.Symbol[] = [];
-    const escape = (node: ts.Expression): void => {
-      const root = rootOf(node);
-      const symbol = root && checker.getSymbolAtLocation(root);
-      if (symbol) escaped.push(symbol);
-      const value = unwrap(node);
-      const member = ts.isPropertyAccessExpression(value)
-        ? checker.getSymbolAtLocation(value.name)
-        : ts.isElementAccessExpression(value)
-          ? checker.getSymbolAtLocation(value.argumentExpression)
-          : undefined;
-      if (member) escaped.push(member);
+  // The new form needs a closed namespace object, not just a member type.
+  // Module evidence identifies loader cache aliases; every use must preserve
+  // that object. This proof does not admit local objects or callable receivers.
+  let detachedWrittenKeys: Set<string | undefined> | undefined;
+  let detachedNamespaceProof:
+    | ((receiver: ts.Expression) => boolean)
+    | undefined;
+  function closedDetachedNamespace(
+    receiver: ts.Expression,
+    member: string,
+  ): boolean {
+    detachedWrittenKeys ??= new Set(
+      propertyWrites.flatMap((write) => [...propertyWriteKeys(write)]),
+    );
+    if (detachedWrittenKeys.has(undefined) || detachedWrittenKeys.has(member))
+      return false;
+    if (detachedNamespaceProof) return detachedNamespaceProof(receiver);
+    const parents = new Map<ts.Symbol, ts.Symbol>();
+    const root = (symbol: ts.Symbol): ts.Symbol => {
+      let current = symbol;
+      const trail: ts.Symbol[] = [];
+      while (parents.has(current) && parents.get(current) !== current) {
+        trail.push(current);
+        current = parents.get(current)!;
+      }
+      parents.set(current, current);
+      for (const prior of trail) parents.set(prior, current);
+      return current;
     };
-    // Like the receiver namespace walk, allow member reads, but withhold
-    // when the object itself may be reached through an untracked value.
-    const localUse = (node: ts.Expression): boolean => {
-      let use: ts.Node = node;
+    const join = (a: ts.Symbol | undefined, b: ts.Symbol | undefined): void => {
+      if (a && b && root(a) !== root(b)) parents.set(root(a), root(b));
+    };
+    const providers = new Map<string, ts.Symbol>();
+    const moduleObjects = new Map<ts.Symbol, ts.Symbol>();
+    const possibleShares: [ts.Symbol, ts.Symbol][] = [];
+    const locals = new Map<ts.Symbol, ts.Identifier>();
+    const eligible = new Set<ts.Symbol>();
+    const initialAliases = new Map<ts.Symbol, ts.Symbol>();
+    const unsafe = new Set<ts.Symbol>();
+    const rebound = new Set<ts.Symbol>();
+    const unsafeProviders = new Set<string>();
+    const loaders = new Set<ts.CallExpression>();
+    let unknownLoader = (context.renamed?.uncertain.length ?? 0) > 0;
+    const outer = (node: ts.Node): ts.Node => {
       while (
-        ts.isParenthesizedExpression(use.parent) ||
-        ts.isAsExpression(use.parent) ||
-        ts.isTypeAssertionExpression(use.parent) ||
-        ts.isNonNullExpression(use.parent)
+        ts.isParenthesizedExpression(node.parent) ||
+        ts.isAsExpression(node.parent) ||
+        ts.isTypeAssertionExpression(node.parent) ||
+        ts.isNonNullExpression(node.parent)
       )
-        use = use.parent;
-      const parent = use.parent;
+        node = node.parent;
+      return node;
+    };
+    const localAlias = (name: ts.Identifier): ts.Symbol | undefined => {
+      const symbol = checker.getSymbolAtLocation(name);
+      return symbol?.declarations?.length === 1 &&
+        symbol.declarations.every(
+          (declaration) =>
+            declaration.getSourceFile() === file &&
+            (ts.isVariableDeclaration(declaration) ||
+              ts.isParameter(declaration) ||
+              ts.isBindingElement(declaration)) &&
+            !(
+              ts.getCombinedModifierFlags(declaration) &
+              (ts.ModifierFlags.Export | ts.ModifierFlags.Ambient)
+            ) &&
+            !ts.findAncestor(
+              declaration,
+              (node) =>
+                ts.isModuleDeclaration(node) &&
+                !!(node.flags & ts.NodeFlags.GlobalAugmentation),
+            ),
+        )
+        ? symbol
+        : undefined;
+    };
+    const unusedAssignment = (node: ts.BinaryExpression): boolean =>
+      ts.isExpressionStatement(outer(node).parent);
+    const provider = (specifier: ts.StringLiteralLike): string | undefined => {
+      if (/^(?:node:)?module$/.test(specifier.text)) unknownLoader = true;
+      // Read the selected program's observed resolution, including its actual
+      // import/require mode. Re-running resolution here can select another
+      // export condition and add inputs the program never used.
+      const parent = specifier.parent;
       if (
-        ts.isPropertyAccessExpression(node) ||
-        ts.isElementAccessExpression(node)
+        !ts.isImportDeclaration(parent) &&
+        !(ts.isCallExpression(parent) && isCommonJsRequire(parent))
       ) {
-        if (ts.isCallExpression(parent) && parent.expression === use)
-          return true;
-        if (
-          ts.isBinaryExpression(parent) &&
-          parent.operatorToken.kind === ts.SyntaxKind.CommaToken &&
-          parent.right === use &&
-          ts.isNumericLiteral(parent.left) &&
-          parent.left.getText(file) === "0"
-        ) {
-          let callee: ts.Node = parent;
-          while (ts.isParenthesizedExpression(callee.parent))
-            callee = callee.parent;
-          if (
-            ts.isCallExpression(callee.parent) &&
-            callee.parent.expression === callee
-          )
-            return true;
+        unknownLoader = true;
+        return undefined;
+      }
+      const cached = (
+        program as ts.Program & {
+          getResolvedModuleFromModuleSpecifier?: (
+            specifier: ts.StringLiteralLike,
+            source: ts.SourceFile,
+          ) => { resolvedModule?: ts.ResolvedModuleFull } | undefined;
         }
+      ).getResolvedModuleFromModuleSpecifier?.(
+        specifier,
+        specifier.getSourceFile(),
+      );
+      const key =
+        cached?.resolvedModule &&
+        fromVirtual(cached.resolvedModule.resolvedFileName);
+      if (!key) unknownLoader = true;
+      return key;
+    };
+    const register = (
+      symbol: ts.Symbol,
+      specifier: ts.StringLiteralLike,
+    ): void => {
+      const key = provider(specifier);
+      if (!key) return;
+      const prior = providers.get(key);
+      if (prior) join(symbol, prior);
+      else providers.set(key, symbol);
+      if (key === path) unsafeProviders.add(key); // A self import shares exports.
+      let module = checker.getSymbolAtLocation(specifier);
+      if (module?.flags && module.flags & ts.SymbolFlags.Alias)
+        module = checker.getAliasedSymbol(module);
+      if (module) {
+        const previous = moduleObjects.get(module);
+        if (previous) possibleShares.push([symbol, previous]);
+        else moduleObjects.set(module, symbol);
       }
-      return (
-        ((ts.isPropertyAccessExpression(parent) ||
-          ts.isElementAccessExpression(parent)) &&
-          parent.expression === use) ||
-        ts.isTypeOfExpression(parent) ||
-        ts.isVoidExpression(parent) ||
-        ts.isTypeQueryNode(parent) ||
-        ts.isQualifiedName(parent) ||
-        (ts.isVariableDeclaration(parent) &&
-          ts.isIdentifier(parent.name) &&
-          parent.initializer === use &&
-          !(ts.getCombinedModifierFlags(parent) & ts.ModifierFlags.Export)) ||
-        (ts.isBinaryExpression(parent) &&
-          parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-          ts.isIdentifier(parent.left) &&
-          (parent.left === use || parent.right === use))
-      );
-    };
-    const namespaceValue = (node: ts.Expression): boolean => {
-      const type = checker.getTypeAtLocation(node);
-      return (
-        (!type.getCallSignatures().length &&
-          !type.getConstructSignatures().length) ||
-        type.getProperties().length > 0
-      );
-    };
-    const connect = (name: ts.Identifier, value: ts.Expression): void => {
-      const shared = unwrap(value);
+      // An external module's namespace, with no export= callable/object value.
+      // Existing target proof still decides its particular exported member.
       if (
-        !ts.isIdentifier(shared) &&
-        !ts.isPropertyAccessExpression(shared) &&
-        !ts.isElementAccessExpression(shared)
+        symbol.declarations?.length === 1 &&
+        module?.declarations?.length &&
+        module.declarations.every(
+          (declaration) =>
+            ts.isSourceFile(declaration) &&
+            ts.isExternalModule(declaration) &&
+            !declaration.statements.some(
+              (statement) =>
+                ts.isExportAssignment(statement) && statement.isExportEquals,
+            ),
+        )
       )
-        return;
-      if (!ts.isIdentifier(shared) && !namespaceValue(shared)) return;
-      const root = rootOf(shared);
-      const left = checker.getSymbolAtLocation(name);
-      const right = root && checker.getSymbolAtLocation(root);
-      if (!left || !right || left === right) return;
-      const member = ts.isPropertyAccessExpression(shared)
-        ? checker.getSymbolAtLocation(shared.name)
-        : ts.isElementAccessExpression(shared)
-          ? checker.getSymbolAtLocation(shared.argumentExpression)
-          : undefined;
-      const peersOfValue =
-        member && member !== right ? [right, member] : [right];
-      for (const [a, b] of peersOfValue.flatMap((value) => [
-        [left, value],
-        [value, left],
-      ])) {
-        let peers = aliases.get(a!);
-        if (!peers) aliases.set(a!, (peers = new Set()));
-        peers.add(b!);
-      }
+        eligible.add(symbol);
     };
-    const visit = (node: ts.Node): void => {
-      // A mutable alias can retain the original object even after another
-      // binding is reassigned. Keep every explicit possible sharing edge.
+    const collect = (node: ts.Node): void => {
+      if (
+        (ts.isVariableDeclaration(node) || ts.isParameter(node)) &&
+        ts.isIdentifier(node.name)
+      ) {
+        const symbol = checker.getSymbolAtLocation(node.name);
+        if (symbol) locals.set(symbol, node.name);
+      }
       if (
         ts.isVariableDeclaration(node) &&
         ts.isIdentifier(node.name) &&
         node.initializer
-      )
-        connect(node.name, node.initializer);
-      else if (
+      ) {
+        const value = unwrap(node.initializer);
+        if (ts.isIdentifier(value)) {
+          const alias = localAlias(node.name),
+            source = checker.getSymbolAtLocation(value);
+          join(alias, source);
+          if (alias && source) initialAliases.set(alias, source);
+        }
+      } else if (
         ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
         ts.isIdentifier(node.left)
-      )
-        connect(node.left, node.right);
-      if (ts.isIdentifier(node) && syntax.getAssignmentTargetKind(node)) {
-        const symbol = ts.isShorthandPropertyAssignment(node.parent)
-          ? checker.getShorthandAssignmentValueSymbol(node.parent)
-          : checker.getSymbolAtLocation(node);
-        if (symbol) writes.add(symbol);
+      ) {
+        const value = unwrap(node.right);
+        if (ts.isIdentifier(value))
+          join(localAlias(node.left), checker.getSymbolAtLocation(value));
+      }
+      if (
+        ts.isImportDeclaration(node) &&
+        !node.importClause?.isTypeOnly &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
+        const binding = node.importClause?.namedBindings;
+        if (binding && ts.isNamespaceImport(binding)) {
+          const symbol = checker.getSymbolAtLocation(binding.name);
+          if (symbol) register(symbol, node.moduleSpecifier);
+        } else {
+          const key = provider(node.moduleSpecifier);
+          if (key && node.importClause) unsafeProviders.add(key);
+        }
+      }
+      if (ts.isCallExpression(node)) {
+        if (node.expression.kind === ts.SyntaxKind.ImportKeyword)
+          unknownLoader = true;
+        if (isCommonJsRequire(node) || requireForm(node)) {
+          loaders.add(node);
+          const specifier = node.arguments[0];
+          if (!specifier || !ts.isStringLiteralLike(specifier))
+            unknownLoader = true;
+          else {
+            const holder = outer(node).parent;
+            if (
+              ts.isVariableDeclaration(holder) &&
+              ts.isIdentifier(holder.name) &&
+              holder.initializer &&
+              unwrap(holder.initializer) === node
+            ) {
+              const symbol = checker.getSymbolAtLocation(holder.name);
+              if (symbol) register(symbol, specifier);
+            } else {
+              const key = provider(specifier);
+              if (key) unsafeProviders.add(key);
+            }
+          }
+        } else if (
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "require"
+        )
+          unknownLoader = true;
+      }
+      ts.forEachChild(node, collect);
+    };
+    collect(file);
+    // Types and assignments add possible sharing only. They cannot establish
+    // an origin for a parameter, factory result or rebound binding.
+    for (const pair of possibleShares) join(...pair);
+    for (const [symbol, node] of locals) {
+      const identity = checker
+        .getTypeOfSymbolAtLocation(symbol, node)
+        .getSymbol();
+      if (identity) join(symbol, moduleObjects.get(identity));
+    }
+    const namespaceRoots = new Set([...providers.values()].map(root));
+    const mark = (symbol: ts.Symbol | undefined) => {
+      if (symbol) unsafe.add(root(symbol));
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && !loaders.has(node)) {
+        const identity = checker.getTypeAtLocation(node).getSymbol();
+        if (identity) mark(moduleObjects.get(identity));
       }
       if (ts.isIdentifier(node)) {
-        const parent = node.parent;
-        const declarationName =
-          (ts.isVariableDeclaration(parent) ||
-            ts.isParameter(parent) ||
-            ts.isFunctionDeclaration(parent) ||
-            ts.isClassDeclaration(parent) ||
-            ts.isImportClause(parent) ||
-            ts.isNamespaceImport(parent) ||
-            ts.isImportSpecifier(parent) ||
-            ts.isBindingElement(parent)) &&
-          parent.name === node;
-        const memberName =
-          (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-          ((ts.isPropertyAssignment(parent) ||
-            ts.isMethodDeclaration(parent)) &&
-            parent.name === node);
-        if (ts.isShorthandPropertyAssignment(parent)) {
-          const symbol = checker.getShorthandAssignmentValueSymbol(parent);
-          if (symbol) escaped.push(symbol);
-        } else if (ts.isExportSpecifier(parent)) {
-          const symbol = checker.getExportSpecifierLocalTargetSymbol(parent);
-          if (symbol) escaped.push(symbol);
-        } else if (declarationName) {
+        const parent = node.parent,
+          use = outer(node),
+          owner = use.parent;
+        // A loader exposed as a value, cache, alias or dynamic callee can reach
+        // the same provider; no namespace in this file is then closed.
+        if (
+          node.text === "require" &&
+          !(ts.isPropertyAccessExpression(parent) && parent.name === node)
+        ) {
           if (
-            ts.getCombinedModifierFlags(parent as ts.Declaration) &
-            ts.ModifierFlags.Export
+            !(
+              ts.isCallExpression(owner) &&
+              owner.expression === use &&
+              loaders.has(owner)
+            )
           )
-            escape(node);
-        } else if (!memberName && !localUse(node)) escape(node);
-      } else if (
-        (ts.isPropertyAccessExpression(node) ||
-          ts.isElementAccessExpression(node)) &&
-        !localUse(node)
+            unknownLoader = true;
+        }
+        if (
+          node.text === "module" &&
+          !(ts.isPropertyAccessExpression(parent) && parent.name === node)
+        ) {
+          if (
+            !(
+              ts.isPropertyAccessExpression(owner) &&
+              owner.expression === use &&
+              (owner.name.text === "exports" ||
+                (owner.name.text === "require" &&
+                  ts.isCallExpression(owner.parent) &&
+                  loaders.has(owner.parent)))
+            )
+          )
+            unknownLoader = true;
+        }
+        let symbol = ts.isShorthandPropertyAssignment(parent)
+          ? checker.getShorthandAssignmentValueSymbol(parent)
+          : ts.isExportSpecifier(parent)
+            ? checker.getExportSpecifierLocalTargetSymbol(parent)
+            : checker.getSymbolAtLocation(node);
+        if (symbol && namespaceRoots.has(root(symbol))) {
+          if (syntax.getAssignmentTargetKind(node)) rebound.add(symbol);
+          const declarationName =
+            (ts.isVariableDeclaration(parent) ||
+              ts.isNamespaceImport(parent) ||
+              ts.isBindingElement(parent) ||
+              ts.isParameter(parent)) &&
+            parent.name === node;
+          if (declarationName) {
+            if (
+              ts.getCombinedModifierFlags(parent as ts.Declaration) &
+              ts.ModifierFlags.Export
+            )
+              mark(symbol);
+          } else if (
+            (ts.isPropertyAccessExpression(owner) ||
+              ts.isElementAccessExpression(owner)) &&
+            owner.expression === use
+          ) {
+            const access = outer(owner),
+              consumer = access.parent;
+            const staticMember =
+              ts.isPropertyAccessExpression(owner) ||
+              ts.isStringLiteralLike(owner.argumentExpression);
+            const methodCall =
+              (ts.isCallExpression(consumer) &&
+                consumer.expression === access) ||
+              (ts.isTaggedTemplateExpression(consumer) &&
+                consumer.tag === access);
+            const type = staticMember && checker.getTypeAtLocation(owner);
+            if (
+              !staticMember ||
+              methodCall ||
+              syntax.getAssignmentTargetKind(owner) ||
+              ts.isDeleteExpression(consumer) ||
+              !type ||
+              (!type.getCallSignatures().length &&
+                !type.getConstructSignatures().length)
+            )
+              mark(symbol);
+          } else if (
+            ts.isVariableDeclaration(owner) &&
+            ts.isIdentifier(owner.name) &&
+            localAlias(owner.name) !== undefined &&
+            owner.initializer === use &&
+            !(ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Export)
+          ) {
+            // The direct identifier alias was joined in collect().
+          } else if (
+            ts.isBinaryExpression(owner) &&
+            owner.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isIdentifier(owner.left) &&
+            localAlias(owner.left) !== undefined &&
+            unusedAssignment(owner) &&
+            (owner.left === use || owner.right === use)
+          ) {
+            // Its unused result cannot expose the shared object. Binding writes
+            // reject this alias, without invalidating the original namespace.
+          } else if (
+            !ts.isTypeOfExpression(owner) &&
+            !ts.isVoidExpression(owner) &&
+            !ts.isTypeQueryNode(owner) &&
+            !ts.isQualifiedName(owner)
+          )
+            mark(symbol);
+        }
+      }
+      if (
+        (ts.isPropertyAccessExpression(node) && node.name.text === "require") ||
+        (ts.isElementAccessExpression(node) &&
+          ts.isStringLiteralLike(node.argumentExpression) &&
+          node.argumentExpression.text === "require")
       ) {
-        // A member callable can be used as a value without exposing its
-        // containing namespace. Nested objects need the same escape guard.
-        if (namespaceValue(node)) escape(node);
+        const use = outer(node);
+        if (
+          !(
+            ts.isCallExpression(use.parent) &&
+            use.parent.expression === use &&
+            loaders.has(use.parent)
+          )
+        )
+          unknownLoader = true;
       }
       ts.forEachChild(node, visit);
     };
     visit(file);
-    // Propagate object writes, rather than binding reassignments, through
-    // aliases. Rebinding an alias alone does not mutate its former object.
-    const pending: ts.Symbol[] = [...escaped];
-    for (const write of propertyWrites)
-      for (const receiver of write.receivers) {
-        const root = rootOf(receiver);
-        const binding = root && checker.getSymbolAtLocation(root);
-        if (binding) pending.push(binding);
-        const value = unwrap(receiver);
-        const member = ts.isPropertyAccessExpression(value)
-          ? checker.getSymbolAtLocation(value.name)
-          : ts.isElementAccessExpression(value)
-            ? checker.getSymbolAtLocation(value.argumentExpression)
-            : undefined;
-        if (member) pending.push(member);
-      }
-    const objects = new Set<ts.Symbol>();
-    for (let i = 0; i < pending.length; i++) {
-      const binding = pending[i]!;
-      if (objects.has(binding)) continue;
-      objects.add(binding);
-      writes.add(binding);
-      for (const peer of aliases.get(binding) ?? []) pending.push(peer);
+    for (const key of unsafeProviders) mark(providers.get(key));
+    // Follow directed initializers only. The invalidation union cannot prove
+    // origins: assigning alias = other must not certify other's origin.
+    const positiveSymbols = new Set(
+      [...eligible].filter((symbol) => !rebound.has(symbol)),
+    );
+    const dependents = new Map<ts.Symbol, ts.Symbol[]>();
+    for (const [alias, source] of initialAliases) {
+      const children = dependents.get(source) ?? [];
+      children.push(alias);
+      dependents.set(source, children);
     }
-    return (detachedWrites = writes);
+    const pending = [...positiveSymbols];
+    for (let i = 0; i < pending.length; i++)
+      for (const alias of dependents.get(pending[i]!) ?? [])
+        if (!rebound.has(alias) && !positiveSymbols.has(alias)) {
+          positiveSymbols.add(alias);
+          pending.push(alias);
+        }
+    detachedNamespaceProof = (expression) => {
+      const value = unwrap(expression);
+      if (!ts.isIdentifier(value) || unknownLoader) return false;
+      const symbol = checker.getSymbolAtLocation(value);
+      return (
+        !!symbol &&
+        positiveSymbols.has(symbol) &&
+        !unsafe.has(root(symbol)) &&
+        !rebound.has(symbol)
+      );
+    };
+    return detachedNamespaceProof(receiver);
   }
   function callLink(
     owner: string,
@@ -3417,20 +3611,6 @@ export function extractFile(
       !ts.isOptionalChain(written.right)
         ? written.right
         : undefined;
-    if (detachedMember) {
-      const root = rootOf(detachedMember.expression);
-      const checked = root && symbolOf(root);
-      const binding = checked !== LIMIT && root ? memberBinding(root) : checked;
-      if (
-        insideWith(detachedMember) ||
-        localMutations().eval ||
-        binding === LIMIT ||
-        (checked && detachedBindingWrites().has(checked)) ||
-        (binding && detachedBindingWrites().has(binding)) ||
-        memberWritten(detachedMember.expression, detachedMember.name.text)
-      )
-        detachedMember = undefined;
-    }
     const { at, symbol } = calleeTarget(detachedMember ?? callee);
     const expression = unwrap(callee);
     const name = isEntityChain(expression)
@@ -3505,6 +3685,20 @@ export function extractFile(
         )
           found = narrowed;
       }
+    }
+    if (
+      detachedMember &&
+      !found.reason &&
+      found.targets.length + (found.libraryFacts?.length ?? 0) === 1 &&
+      (insideWith(detachedMember) ||
+        localMutations().eval ||
+        !closedDetachedNamespace(
+          detachedMember.expression,
+          detachedMember.name.text,
+        ))
+    ) {
+      const original = calleeTarget(callee);
+      found = targetsOf({ ...original.symbol, at: original.at }, "call");
     }
     link(owner, "calls", name, detachedMember ? callee : at, found, extra);
   }

@@ -1,0 +1,110 @@
+
+> pymtheg@0.1.0 build:core
+> tsc
+
+✔ C-88: zero-comma checkout and declared CommonJS members preserve the full written site (1078.655605ms)
+✔ C-88: effectful, unsupported and nonordinary callees keep their prior open outcome (657.135372ms)
+✔ C-88: dynamic receivers, scope and rebinding do not gain a target (561.711256ms)
+✔ C-88: union ambiguity and failed declarations remain guarded (661.836559ms)
+✔ C-88: member writes, global rebinding and direct eval do not become named calls (1120.471114ms)
+✔ C-88: a write beneath the receiver namespace stays open (563.346883ms)
+✔ C-88: a rebound const alias does not bypass its binding write (566.244241ms)
+✔ C-88: mutable namespace aliases cannot hide object writes (2690.50309ms)
+▶ C-88: escaped namespace objects and sharing aliases stay open
+  ✔ function mutate(x) { x.jsx = replacement; } mutate(runtime); (547.13294ms)
+  ✔ const holder = { x: runtime }; holder.x.jsx = replacement; (490.930018ms)
+  ✔ const alias = runtime; function mutate(x) { x.jsx = replacement; } mutate(alias); (497.075039ms)
+  ✔ let alias; alias = runtime; const holder = [alias]; holder[0].jsx = replacement; (522.424753ms)
+  ✔ class Holder { field = runtime; } const holder = new Holder(); holder.field.jsx = replacement; (520.786617ms)
+  ✔ function expose() { return runtime; } expose().jsx = replacement; (502.262651ms)
+  ✔ module.exports = runtime; (567.282683ms)
+  ✔ export { runtime }; (841.220554ms)
+  ✔ export const exported = runtime; (840.7762ms)
+  ✔ Reflect.set(runtime, "jsx", replacement); (578.479923ms)
+  ✔ const alias = runtime; Object.defineProperty(alias, "jsx", { value: replacement }); (592.447339ms)
+  ✔ const nested = { x: runtime.nested }; nested.x.jsx = replacement; (568.28499ms)
+  ✔ var alias = runtime || {}; alias.jsx = replacement; (625.151226ms)
+  ✔ var alias = globalThis.condition ? runtime : {}; alias.jsx = replacement; (552.580438ms)
+  ✔ var alias = (0, runtime); alias.jsx = replacement; (538.316328ms)
+  ✔ var [alias] = [runtime]; alias.jsx = replacement; (520.973101ms)
+✔ C-88: escaped namespace objects and sharing aliases stay open (9311.202148ms)
+✔ C-88: member uses and binding-only alias reassignment preserve the namespace (561.544139ms)
+✔ C-88: an escaped callable namespace member stays open (478.95128ms)
+✔ C-88: global namespace member aliases do not hide escapes or writes (1601.005329ms)
+▶ C-88: Node witnesses require a closed namespace receiver
+  ✔ cached provider alias (554.159542ms)
+  ✔ direct loader result (551.565869ms)
+  ✔ local method shares this (605.734559ms)
+  ✔ assignment result escapes (656.805863ms)
+  ✔ callable member receiver (644.641642ms)
+  ✔ namespace method shares this (596.618687ms)
+  ✔ dynamic loader (609.305002ms)
+  ✔ loader value alias (759.13751ms)
+  ✔ canonical entry alias (702.973341ms)
+  ✔ loader cache access (628.92109ms)
+  ✔ cache alias method receiver (665.150278ms)
+  ✔ direct loader method receiver (655.880334ms)
+  ✔ module loader method receiver (697.828834ms)
+  ✔ global alias observed through helper (599.370252ms)
+  ✔ untracked global alias (641.671276ms)
+  ✔ assignment value to opaque method (643.617313ms)
+  ✔ dynamic loader method receiver (683.446844ms)
+  ✔ loader alias method receiver (691.241214ms)
+  ✔ createRequire shared cache (603.317148ms)
+  ✔ computed standard global (633.038767ms)
+✔ C-88: Node witnesses require a closed namespace receiver (12832.998694ms)
+▶ C-88: Node witnesses reject reverse sharing origins
+  ✔ holder field / runtime.jsx = replacement; (650.377784ms)
+  ✔ holder field / mutate(runtime); (685.490132ms)
+  ✔ bound holder field / runtime.jsx = replacement; (605.283206ms)
+  ✔ bound holder field / mutate(runtime); (787.107353ms)
+  ✔ comma value / runtime.jsx = replacement; (630.260122ms)
+  ✔ comma value / mutate(runtime); (610.907517ms)
+  ✔ destructured array / runtime.jsx = replacement; (665.730723ms)
+  ✔ destructured array / mutate(runtime); (601.444161ms)
+  ✔ function result / runtime.jsx = replacement; (604.60847ms)
+  ✔ function result / mutate(runtime); (549.350819ms)
+  ✔ class field / runtime.jsx = replacement; (580.606242ms)
+  ✔ class field / mutate(runtime); (787.277045ms)
+  ✔ JSDoc parameter / runtime.jsx = replacement; (585.258264ms)
+  ✔ JSDoc parameter / mutate(runtime); (617.351125ms)
+✔ C-88: Node witnesses reject reverse sharing origins (8966.727595ms)
+✔ C-88: a closed direct namespace alias remains positive (593.124405ms)
+✔ C-88: a locally shadowed loader is not a namespace origin (565.550045ms)
+✔ C-88: possible sharing cannot create a namespace origin (586.077262ms)
+✔ C-88: rebinding an alias cannot give a typed parameter a namespace origin (626.821191ms)
+▶ C-88: duplicate initializers cannot retain a namespace origin
+  ✔ var runtime = require("runtime"); var runtime = make(); (644.301659ms)
+  ✔ var runtime = require("runtime"); var alias = runtime; var alias = make(); (627.7879ms)
+✔ C-88: duplicate initializers cannot retain a namespace origin (1273.143579ms)
+✔ C-88: directed namespace initializer chains remain positive (681.570547ms)
+✖ C-88: namespace proof uses the program's observed CommonJS export condition (595.719299ms)
+ℹ tests 73
+ℹ suites 0
+ℹ pass 72
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47321.065639
+
+✖ failing tests:
+
+test at test/graph-typescript-zero-comma.test.mjs:610:1
+✖ C-88: namespace proof uses the program's observed CommonJS export condition (595.719299ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'unresolved'
+  - 'library'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:638:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unresolved',
+    expected: 'library',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

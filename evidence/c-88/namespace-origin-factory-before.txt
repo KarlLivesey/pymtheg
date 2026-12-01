@@ -1,0 +1,30 @@
+✖ C-88: possible sharing cannot create a namespace origin (1129.452486ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1857.450523
+
+✖ failing tests:
+
+test at test/graph-typescript-zero-comma.test.mjs:522:1
+✖ C-88: possible sharing cannot create a namespace origin (1129.452486ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'library'
+  - 'unresolved'
+  
+      at TestContext.<anonymous> (test/graph-typescript-zero-comma.test.mjs:529:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'library',
+    expected: 'unresolved',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
