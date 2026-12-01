@@ -814,6 +814,7 @@ The complete clean-machine gate passed on main `8acd147e` with all nine scenario
 - **C-83, Rust evidence for references inside attribute macros.** Diagnosis owns `evidence/c-83/`. The verified Nushell preview records 51,356 checkout offers withheld by the opaque-expansion gate. Reconcile the stored offers with distinct open links and the attributes at those sites, and check whether a verified build can prove that a narrowly identified attribute preserves particular source occurrences and targets. Keep controls for removed and rewritten bodies and for competing macro bindings. Keep production joins and scoring unchanged during the diagnosis. [Nushell replay](../evidence/c-68/pinned-replay.md)
 - **C-84, Rust receiver evidence after a successful compiler route.** Diagnosis owns `evidence/c-84/`. On warm toolchain graphs, reconcile open calls whose first stored blocker is `receiver-type-unverified` with the actual SCIP join and published decision. Quantify missed concrete definitions separately from absent source spans and trait dispatch. Use verified cached artifacts on several pinned repositories, beginning with Nushell and ripgrep. Test any proposed proof on a focused positive control and on a genuinely generic receiver. Keep production joins, scoring and scope unchanged during the diagnosis. [Pinned replay](../evidence/c-68/pinned-replay.md)
 - **C-85, unchanged source encoding failures.** Owns the source-capture and previous-result handoff in `src/graph/indexer.ts`, focused regressions, `docs/changes/C-85.md` and `evidence/c-85/`. An unchanged deterministic UTF-8 decoding failure with known bytes rebuilds a whole TypeScript program. Preserve the named failure and reread the file while reusing its empty graph record when the captured bytes and certified result agree. Recheck real read failures, changed bytes, edits back to valid text, context and module changes, and interrupted runs. Verify the warm path on the fixed Microsoft TypeScript pin without dropping any fixture or changing the sweep rules. [Diagnosis](../evidence/c-85/README.md)
+- **C-86, verified Rust slice method owners.** Owns library identity normalization in `src/graph/languages/rust/toolchain-join.ts`, focused tests, `docs/changes/C-86.md` and `evidence/c-86/`. C-84 found concrete inherent slice owners on open calls in Nushell, ripgrep and jj that the nominal owner parser refuses. Admit only the compiler-proved standard-library slice descriptors, keep trait dispatch and unsupported owners withheld, and measure definite warm gains with exact target-preservation checks. The existing opaque-expansion and candidate gates apply.
 
 **Baseline and C-68 merged ([PR 87](https://github.com/KarlLivesey/pymtheg/pull/87), `ee62a4f0`).**
 The 120-pin manifest and 240 baseline attempts are recorded. The pinned
@@ -866,3 +867,12 @@ checks on the prospective merge tree. The ripgrep replay gained 433
 definite local references while preserving all 35,462 previous definite
 targets in the warm graph. The earlier cold-to-warm library identity
 changes are tracked in C-81. [Ripgrep replay](../evidence/c-77/)
+
+**C-71, C-80 and C-81 integration preview.** The prospective tree
+`0e335dfe23dfe4a8e530858b298840751a3a8fdd` combined C-80 `cfe57320`,
+C-81 `f75caca8`, and C-71 `86e346ed` on `e9747455`. The pinned
+server passed the core build, formatting, 75 focused tests including
+the C-74 runner tests, and two scoring delta tests. The C-71 audit
+reproduced 79.1518%. C-71's next round addresses the manifest-less
+index selection finding. C-69 is awaiting fixes for Deno map scopes,
+workspace map inheritance, and Unicode exclusion matching.
