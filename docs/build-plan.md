@@ -854,3 +854,11 @@ The exact integration tree passed 3,948 package tests and 49 focused
 sweep and toolchain-mode tests on the pinned server. Ionic rose from
 67,901 to 86,081 Level 2 links out of 118,874, including 775 merged
 environment globals. [Ionic audit](../evidence/c-74/)
+
+**C-77 merged ([PR 94](https://github.com/KarlLivesey/pymtheg/pull/94), `e9747455`).**
+Both reviewers cleared `7d471543`. The pinned server passed 3,942
+package tests on the reviewed product inputs, plus 51 sweep and Rust
+checks on the prospective merge tree. The ripgrep replay gained 433
+definite local references while preserving all 35,462 previous definite
+targets in the warm graph. The earlier cold-to-warm library identity
+changes are tracked in C-81. [Ripgrep replay](../evidence/c-77/)
