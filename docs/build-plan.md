@@ -1598,7 +1598,7 @@ to Corepack 12.25.1 as well. The corrected draft is at `31944874`. With a
 shared store, Corepack 12.25.1 copies with the flag and hard-links by
 default. Both pnpm 12 routes keep separate stores in the sweep. The
 installer's executable lines match the earlier draft, all 12 focused
-tests passed, and independent re-review has started. The earlier
+tests passed, and both fresh independent reviews have started. The earlier
 preview `517e63bd` on main `1300302d` passed all 3,995 pinned tests
 with zero failures or skips. The full suite is running on the corrected
 local merge `188d5f42` with `3e44ea34`.
@@ -1621,3 +1621,13 @@ guards and feasible alternatives. Confirm the effect on ordinary graph
 results with compiler-backed controls and on the all-recovered Bevy
 request at the fixed lookup limit. Crate-name lookup through prelude
 globs is a separate question.
+
+The general scratch guard passed ten whole-index controls and 21 pinned
+rustc configurations. It reads the current lookup conditions and the
+same import conditions the existing target resolution would add. At the
+fixed 16-million limit on the all-recovered request it increased completed
+post-export lookups from 34,406 to 135,222 and omitted 23 incompatible
+glob traversals. The next stop is `Ordering::Equal` in Bevy's
+`picking_debug.rs`, inside a type lookup for `bevy_picking::prelude`.
+Both runs reached the limit before publishing graph outcomes.
+[General diagnostic](../evidence/c-114/general-glob-method.md)
