@@ -4234,4 +4234,5 @@ import-map entries and C-69's TypeScript ownership rule retain
 precedence. An unmodelled scope, invalid discovery filter, conditional
 export, blocked export or missing file leaves the answer open. Other
 workspace packages require their own evidence of the runtime's package
-link. [C-82](changes/C-82.md)
+link. A captured Deno export with the same package name, or an applicable
+local link with unverified providers, also leaves the answer open. [C-82](changes/C-82.md)

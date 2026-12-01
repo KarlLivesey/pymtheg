@@ -1757,6 +1757,8 @@ captured package manifest. A string export at the winning exact or
 single-wildcard key names an exact captured TypeScript source file.
 Applicable Deno import-map bindings and config-owned TypeScript routes
 retain precedence. [C-82](changes/C-82.md)
+The fallback withholds when a captured Deno export uses the same package
+name or an applicable local link can provide a Deno package.
 A captured outside declaration package needs installation, type-package or
 dependency evidence. Literal CommonJS binding names use their written keys.
 Same-file writes to a module object suppress that member's export name.

@@ -111,6 +111,7 @@ function selfExportPath(
   specifier: string,
   from: string,
   { manifests, hasSource }: SelfExports,
+  denoExportNames: ReadonlySet<string>,
 ): string | undefined {
   let directory = posix.dirname(from);
   while (!manifests.has(directory) && directory !== ".")
@@ -119,6 +120,7 @@ function selfExportPath(
   const name = manifest?.name;
   if (typeof name !== "string" || !packageName.test(name)) return undefined;
   if (
+    denoExportNames.has(name) ||
     isBuiltin(specifier) ||
     (specifier !== name && !specifier.startsWith(name + "/"))
   )
@@ -405,6 +407,8 @@ export function denoImports(
     if (variant) choices.variants.push(file);
     else if (standalone) choices.standalone.push(file);
   }
+  const denoExportNames = new Set<string>();
+  const opaqueDenoPackages = new Set<string>();
   function readMap(
     file: ContextFile,
     root: string,
@@ -412,6 +416,19 @@ export function denoImports(
   ): MapFile | null {
     let source = file;
     let data = read(file);
+    if (config && selfExports) {
+      // Deno package exports take precedence over package.json self-exports.
+      if (typeof data?.name === "string" && data.exports !== undefined)
+        denoExportNames.add(data.name);
+      // A local link can introduce the same Deno package from outside the
+      // snapshot. An unreadable config can also declare such a package.
+      const links = data?.links;
+      if (
+        !data ||
+        (links !== undefined && (!Array.isArray(links) || links.length > 0))
+      )
+        opaqueDenoPackages.add(root);
+    }
     const excluded = config && data ? exclusions(data) : undefined;
     const workspaceMember =
       config && data
@@ -460,6 +477,7 @@ export function denoImports(
           : [null],
     );
   }
+  const opaquePackageRoots = [...opaqueDenoPackages];
   const owners = new Map<string, (MapFile | null)[] | undefined>();
   function owner(from: string) {
     if (owners.has(from)) return owners.get(from);
@@ -575,7 +593,12 @@ export function denoImports(
     active: maps.size > 0,
     selfExport(specifier: string, from: string): string | undefined {
       if (!selfExports || !maps.size) return undefined;
-      const target = selfExportPath(specifier, from, selfExports);
+      const target = selfExportPath(
+        specifier,
+        from,
+        selfExports,
+        denoExportNames,
+      );
       if (target === undefined) return undefined;
       const governing = owner(from);
       if (
@@ -588,7 +611,13 @@ export function denoImports(
             map === null ||
             map.opaqueScopes ||
             map.excluded === null ||
-            binding(map, specifier, from) !== undefined,
+            map.workspaceMember === null ||
+            binding(map, specifier, from) !== undefined ||
+            opaquePackageRoots.some(
+              (root) =>
+                root === map.root ||
+                map.workspaceMember?.(relativeTo(map.root, root)),
+            ),
         )
       )
         return undefined;
