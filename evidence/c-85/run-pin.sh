@@ -17,8 +17,10 @@ for name in head main; do
   mkdir -p "$build"
   tar -xf "$( [ "$name" = head ] && echo "$head_tar" || echo "$main_tar" )" -C "$build"
   (cd "$build" && npm ci --no-audit --no-fund >"$scratch/build-$name.log" 2>&1 && npm run build >>"$scratch/build-$name.log" 2>&1)
-  node -e 'import(process.argv[1]).then(async (m) => console.log(process.argv[2], (await m.localBuild(process.argv[3], process.argv[4])).sha256))' \
-    "$tree/scripts/sweep/run.mjs" "$name" "$scratch" "$build" >>"$scratch/builds.txt"
+  # The build's name comes first: run.mjs runs its own command line when the
+  # first argument is its own path.
+  node -e 'import(process.argv[2]).then(async (m) => console.log(process.argv[1], (await m.localBuild(process.argv[3], process.argv[4])).sha256))' \
+    "$name" "$tree/scripts/sweep/run.mjs" "$scratch" "$build" >>"$scratch/builds.txt"
 done
 node -e 'const r = require(process.argv[1]); require("fs").writeFileSync(process.argv[2], JSON.stringify(r.filter((x) => x.id === "microsoft/TypeScript"), null, 2))' \
   "$tree/sweep/repos-120.json" "$scratch/pin.json"
