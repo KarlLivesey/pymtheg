@@ -1598,8 +1598,10 @@ to Corepack 12.25.1 as well. The corrected draft is at `31944874`. With a
 shared store, Corepack 12.25.1 copies with the flag and hard-links by
 default. Both pnpm 12 routes keep separate stores in the sweep. The
 installer's executable lines match the earlier draft, all 12 focused
-tests passed, and independent re-review has started. The full pinned
-suite is running on the corrected local merge with `3e44ea34`.
+tests passed, and independent re-review has started. The earlier
+preview `517e63bd` on main `1300302d` passed all 3,995 pinned tests
+with zero failures or skips. The full suite is running on the corrected
+local merge `188d5f42` with `3e44ea34`.
 
 **C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
 followed an import enabled only when a backend is active, while the call
