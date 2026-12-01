@@ -157,3 +157,6 @@ Each normalized store matches its prior completed production store
 on all 1,343,923 stored links, including candidate and target fields.
 The corrected modes also match one another. No files or registration
 roots changed in the comparison. [Replay audit](review-replay.json)
+
+The pinned build and formatting passed. The full suite on the corrected
+product tree passed all 3,994 tests with zero failures or skips.
