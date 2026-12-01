@@ -951,3 +951,10 @@ the four- and sixteen-entry builds. The extended bounded run reached
 758,948 completed link-decision lookup roots before its operation cutoff.
 An ordinary cold and warm replay is running on the scratch build.
 [Memo receipts](../evidence/c-91/memo.json)
+
+**C-92 diagnosed Drizzle's generated workspace entry.** The pinned
+checker found targets for four previously unbound calls when supplied
+the checked-in build's unique source entries and the library's own
+private path mapping. Two calls needed that second step. A colliding
+export key was excluded and no graph gains were measured.
+[Drizzle receipt](../evidence/c-92/)
