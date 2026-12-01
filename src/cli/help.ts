@@ -19,8 +19,8 @@ const commands = [
     "Start here: create .pymtheg/ without overwriting existing work; old layouts are unused. Asks once whether you trust the repository (--trust or --source-only answers it).",
   ],
   [
-    "trust [--list] | trust --revoke [DIRECTORY] [--format text|json]",
-    "List your trust answers (kept in your own configuration, never in a repository), or remove one so the next init asks again.",
+    "trust [--list] | trust --revoke [DIRECTORY] | trust --rust-inputs FILE|none [DIRECTORY] [--format text|json]",
+    "List your trust answers (kept in your own configuration, never in a repository), remove one so the next init asks again, or declare prepared Rust compiler inputs for a trusted checkout.",
   ],
   [
     "studio PATH [--port PORT] [--plugin TARGET=PATH]",
