@@ -4135,8 +4135,10 @@ file to its owning TypeScript config's route. All of these must hold:
 - the nearest captured Deno config excludes the file, and so does every
   named variant;
 - a `tsconfig` or `jsconfig` owns the file;
-- no import-map entry, scope or derived package subpath binds the
-  specifier.
+- no Deno config in the file's ancestor directories binds the specifier
+  through an import, an applicable scope or a derived package subpath;
+- each of those configs is readable and has no scope whose reach is not
+  modelled (`/`, `file:///`, keys without `./`).
 
 The written specifier is then resolved by the compiler. A Deno binding for
 such a file is withheld as `deno-import-unverified`.
@@ -4156,8 +4158,10 @@ packages that have their own configs.
 - the config also has a top-level `include`;
 - it is not an array of strings.
 
-Other glob syntax and paths outside the config directory are skipped. Each
-of these can only leave a file on Deno's route. A root exclusion does not
+Other glob syntax and paths outside the config directory are skipped.
+Globs match code points, as Deno's do. Each of these can only leave a file
+on Deno's route. A workspace member's exclusion still needs the root's map
+to leave the name unbound, because Deno runs the excluded file with it. A root exclusion does not
 cross a nested Deno config. Files Deno does not exclude keep Deno's route.
 On Effect, that leaves 133,792 links in `packages/effect` that need
 Deno's `package.json` fallback.

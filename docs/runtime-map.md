@@ -1730,10 +1730,14 @@ Module 57 reads each Deno config's top-level `exclude` list as paths and
 - the config also has a top-level `include`.
 
 Other glob syntax, absolute paths, URLs and `.` or `..` segments are
-skipped. A file excluded by the owning directory's config and every named
-variant, and owned by a `tsconfig` or `jsconfig`, keeps its written
-specifier when no import-map entry or scope binds it. A binding entry for
-such a file is withheld as `deno-import-unverified`. A root exclusion does
+skipped. Globs match code points. Some files are excluded by the owning
+directory's config and every named variant, and are owned by a `tsconfig`
+or `jsconfig`. Such a file keeps its written specifier only when every
+Deno config in its ancestor directories is readable, has no scope this
+module does not model, and binds the specifier through no import or
+applicable scope. Remote scopes are ignored. A binding in any of those
+configs is withheld as `deno-import-unverified`. An unreadable config or
+an unmodelled scope leaves Deno's ordinary answer. A root exclusion does
 not reach a directory with its own Deno config. Module 57 also clears the
 cached library files and the last node passed to the checker before each
 program is built. [C-69](changes/C-69.md)

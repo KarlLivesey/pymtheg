@@ -53,6 +53,47 @@ The final candidate merges `main` `35c8a2b2`. On it:
 | `test/graph-typescript*.test.mjs`, `test/graph-index-memory.test.mjs` and `test/graph-reindex-equality.test.mjs` | 542 of 542 passed |
 | `npm test` (all unit tests) | 3,945 of 3,945 passed |
 
+## Review fixes
+
+Review of `2f19ee3b` found three cases where an excluded file took the
+TypeScript route although Deno binds the name or discovers the file.
+[deno-review-controls.sh](deno-review-controls.sh) records Deno 2.9.8's
+behaviour, and each case has a positive control.
+[Output](deno-review-controls.txt)
+
+| Case | Deno 2.9.8 | Graph before | Graph after |
+| --- | --- | --- | --- |
+| Scope `/` or `file:///` maps the name | runs `other/helper.ts` | TypeScript target | withheld |
+| Scope `./pkg/` maps the name | runs `other/helper.ts` | withheld | withheld |
+| Scope `./other/` or `https://…` (control) | no binding | TypeScript target | TypeScript target |
+| Workspace root maps the name; member excludes the file | runs `other/helper.ts` | TypeScript target | withheld |
+| Workspace root maps another name (control) | no binding | TypeScript target | TypeScript target |
+| `pkg/??.ts` against `pkg/😀.ts` | discovered | TypeScript target | Deno route |
+| `pkg/?.ts` against `pkg/😀.ts` (control) | excluded | Deno route | TypeScript target |
+
+The three new tests in `test/graph-typescript-deno.test.mjs` fail on
+`2f19ee3b` with the wrong answers above and pass on `1aaae65c`.
+
+| Check on `1aaae65c` | Result |
+| --- | --- |
+| `npm run build:core` and `npm run format:check` | passed |
+| `test/graph-typescript-deno.test.mjs` | 8 of 8 passed |
+| `npm test` (all unit tests) | 3,948 of 3,948 passed |
+
+The Effect and Fresh replay was repeated on `1aaae65c` at the default
+heap with the sweep runner. Every stored link of each graph is identical
+to the `08c705cb` graph:
+
+- Effect installed: Level 2 549,735, with 1,259 D20 module links. The cold
+  index took 1,073 s at 4.24 GiB RSS, and the warm index was `ok` with
+  2,395 files unchanged.
+- Effect source-only: Level 2 540,587, with 1,275 D20 module links.
+- Fresh: Level 2 10,824, with 264 D20 module links.
+
+The base D20 counts were 756 for Effect installed and 775 for Effect
+source-only. Effect's configs have no import map or scopes, so the
+revision changes no Effect answer.
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect

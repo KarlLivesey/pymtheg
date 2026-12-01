@@ -166,5 +166,37 @@
   "final": {
     "merged": "35c8a2b2 (main)",
     "note": "memory fix included; default Node heap; sweep runner"
+  },
+  "reviewRevision": {
+    "commit": "1aaae65c10bbd757502955d06653306e30022f25",
+    "tests": {
+      "deno": "8/8",
+      "unit": "3948/3948"
+    },
+    "effect": {
+      "installed": {
+        "level2": 549735,
+        "d20ModuleLinks": 1259,
+        "coldWallSeconds": 1073.103,
+        "coldPeakRssKiB": 4445100,
+        "warm": "ok, 2395 unchanged",
+        "identicalTo": "08c705cb graph"
+      },
+      "sourceOnly": {
+        "level2": 540587,
+        "d20ModuleLinks": 1275,
+        "identicalTo": "08c705cb graph"
+      }
+    },
+    "fresh": {
+      "level2": 10824,
+      "d20ModuleLinks": 264,
+      "identicalTo": "08c705cb graph"
+    },
+    "base": {
+      "effectInstalledD20": 756,
+      "effectSourceOnlyD20": 775,
+      "freshD20": 264
+    }
   }
 }
