@@ -1,0 +1,50 @@
+{
+  "candidate": "b7f22ff7",
+  "candidateDigest": "d1f8743f095b2700414a463e3b24db230cb029e9005944639091b9276cb26250",
+  "reference": "8650d1b3",
+  "referenceDigest": "78eba0da329f97311afb9592aeae27b35db421b9d933147caf1ac2dfe1433e0a",
+  "node": "v24.21.0",
+  "heap": "default",
+  "oracle": {
+    "matchedSelfExports": 1837,
+    "keptTypeScriptRoute": 435,
+    "withheld": 836
+  },
+  "effectSourceOnly": {
+    "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+    "status": "finished",
+    "rustLinks": 0,
+    "typescriptLinks": 752240,
+    "referenceLevel2BeforeD20": 540587,
+    "candidateLevel2BeforeD20": 645188,
+    "d20Each": 1275,
+    "gainedTargets": 104603,
+    "lostTargets": 2,
+    "retargeted": 0,
+    "warmUnchanged": 2395,
+    "coldSeconds": 726.512,
+    "coldPeakRssKiB": 4225676
+  },
+  "effectInstalled": {
+    "install": "installed",
+    "outcome": "crashed",
+    "stage": "cold",
+    "exit": 3,
+    "lastProgress": "graph analyze typescript: 0/2395",
+    "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+    "wallSeconds": 787.625,
+    "peakRssKiB": 5842404
+  },
+  "freshSourceOnly": {
+    "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+    "status": "finished",
+    "typescriptLinks": 19448,
+    "level2BeforeD20": 10824,
+    "d20": 264,
+    "changedLinks": 0
+  },
+  "freshInstalled": {
+    "status": "install-unavailable"
+  },
+  "tests": { "focusedPassed": 66, "typescriptReindexMemoryPassed": 550 }
+}

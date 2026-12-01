@@ -1,0 +1,94 @@
+app-declares | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+app-declares | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+app-declares | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+app-declares | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+baseline | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+baseline | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+baseline | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+baseline | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+conditions | main.ts | lib | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/index.ts | rule=conditional-export | captured-rule-withholds-deno-answers
+conditions | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+conditions | main.ts | lib/internal/hidden | deno=packages/lib/src/internal/hidden.ts | compiler=packages/lib/src/internal/hidden.ts | rule=member-export:packages/lib/src/internal/hidden.ts | captured-rule-agrees
+conditions | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+declared-no-link | main.ts | lib | deno=error: Could not resolve "lib", but found it in a package.json. Deno expects the node_modules/ directory to be up to date. Did  | compiler=unresolved | rule=member-export:packages/lib/src/index.ts | captured-rule-answers-deno-refuses
+declared-no-link | main.ts | lib/sub | deno=error: Could not resolve "lib/sub", but found it in a package.json. Deno expects the node_modules/ directory to be up to date.  | compiler=unresolved | rule=member-export:packages/lib/src/sub.ts | captured-rule-answers-deno-refuses
+declared-no-link | main.ts | lib/internal/hidden | deno=error: Could not resolve "lib/internal/hidden", but found it in a package.json. Deno expects the node_modules/ directory to be  | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+declared-no-link | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+excluded-member-declared | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+excluded-member-declared | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+excluded-member-declared | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+excluded-member-declared | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+excluded-member | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+excluded-member | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+excluded-member | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+excluded-member | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+import-map | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+import-map | main.ts | lib/sub | deno=other.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-disagrees
+import-map | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+import-map | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+member-file-excluded | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+member-file-excluded | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+member-file-excluded | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+member-file-excluded | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+missing-target | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+missing-target | main.ts | lib/sub | deno=error: [ERR_MODULE_NOT_FOUND] Cannot find module '<file> imported from '<file> | compiler=unresolved | rule=export-target-not-captured:packages/lib/src/sub.ts | deno-unresolved
+missing-target | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+missing-target | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+modules-auto-no-link | main.ts | lib | deno=packages/lib/src/index.ts | compiler=unresolved | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees-deno-only
+modules-auto-no-link | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=unresolved | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees-deno-only
+modules-auto-no-link | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+modules-auto-no-link | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+modules-auto | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+modules-auto | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+modules-auto | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+modules-auto | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+modules-none-no-link | main.ts | lib | deno=packages/lib/src/index.ts | compiler=unresolved | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees-deno-only
+modules-none-no-link | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=unresolved | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees-deno-only
+modules-none-no-link | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+modules-none-no-link | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+modules-none | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+modules-none | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+modules-none | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+modules-none | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+no-node-modules-setting | main.ts | lib | deno=error: Could not resolve "lib", but found it in a package.json. Deno expects the node_modules/ directory to be up to date. Did  | compiler=unresolved | rule=member-export:packages/lib/src/index.ts | captured-rule-answers-deno-refuses
+no-node-modules-setting | main.ts | lib/sub | deno=error: Could not resolve "lib/sub", but found it in a package.json. Deno expects the node_modules/ directory to be up to date.  | compiler=unresolved | rule=member-export:packages/lib/src/sub.ts | captured-rule-answers-deno-refuses
+no-node-modules-setting | main.ts | lib/internal/hidden | deno=error: Could not resolve "lib/internal/hidden", but found it in a package.json. Deno expects the node_modules/ directory to be  | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+no-node-modules-setting | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+no-workspace | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=not-a-member | deno-and-compiler-agree-outside-rule
+no-workspace | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=not-a-member | deno-and-compiler-agree-outside-rule
+no-workspace | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=not-a-member | deno-unresolved
+no-workspace | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=not-a-member | deno-and-compiler-agree-outside-rule
+not-member | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=not-a-member | deno-and-compiler-agree-outside-rule
+not-member | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=not-a-member | deno-and-compiler-agree-outside-rule
+not-member | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=not-a-member | deno-unresolved
+not-member | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+scoped | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+scoped | main.ts | lib/sub | deno=other.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-disagrees
+scoped | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+scoped | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+self-conditional | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+self-conditional | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+self-conditional | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+self-conditional | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=conditional-export | captured-rule-withholds-deno-answers
+self-nested | deep/x.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+self-nested | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+self-nested | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+self-nested | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+self-nested | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+self-no-exports | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+self-no-exports | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+self-no-exports | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+self-no-exports | main.ts | app/helper | deno=error: Import "app/helper" not a dependency | compiler=unresolved | rule=member-without-export-map | deno-unresolved
+unavailable | extra.ts | absent-pkg | deno=error: Could not resolve "absent-pkg", but found it in a package.json. Deno expects the node_modules/ directory to be up to dat | compiler=unresolved | rule=not-a-member | deno-unresolved
+unavailable | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-export:packages/lib/src/index.ts | captured-rule-agrees
+unavailable | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-export:packages/lib/src/sub.ts | captured-rule-agrees
+unavailable | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=subpath-blocked | deno-unresolved
+unavailable | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+undeclared-no-link | main.ts | lib | deno=error: Import "lib" not a dependency | compiler=unresolved | rule=member-not-declared | deno-unresolved
+undeclared-no-link | main.ts | lib/sub | deno=error: Import "lib/sub" not a dependency | compiler=unresolved | rule=member-not-declared | deno-unresolved
+undeclared-no-link | main.ts | lib/internal/hidden | deno=error: Import "lib/internal/hidden" not a dependency | compiler=unresolved | rule=member-not-declared | deno-unresolved
+undeclared-no-link | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees
+undeclared | main.ts | lib | deno=packages/lib/src/index.ts | compiler=packages/lib/src/index.ts | rule=member-not-declared | captured-rule-withholds-deno-answers
+undeclared | main.ts | lib/sub | deno=packages/lib/src/sub.ts | compiler=packages/lib/src/sub.ts | rule=member-not-declared | captured-rule-withholds-deno-answers
+undeclared | main.ts | lib/internal/hidden | deno=error: [ERR_PACKAGE_PATH_NOT_EXPORTED] Package subpath './internal/hidden' is not defined by "exports" in '<path> | compiler=unresolved | rule=member-not-declared | deno-unresolved
+undeclared | main.ts | app/helper | deno=packages/app/src/helper.ts | compiler=packages/app/src/helper.ts | rule=member-export:packages/app/src/helper.ts | captured-rule-agrees

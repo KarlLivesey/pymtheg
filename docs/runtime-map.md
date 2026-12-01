@@ -1752,6 +1752,14 @@ clears the cached library files and the last node passed to the checker before e
 program is built. [C-69](changes/C-69.md)
 An extension supplied by a map resolves the file without changing the
 written import's extension diagnostics.
+Module 58 can resolve a Deno package self-import through the nearest
+captured package manifest. A string export at the winning exact or
+single-wildcard key names an exact captured TypeScript source file.
+Applicable Deno import-map bindings and config-owned TypeScript routes
+retain precedence. [C-82](changes/C-82.md)
+The fallback withholds when a captured Deno export uses the same package
+name or an applicable local link can provide a Deno package. A non-empty
+or malformed `links` or deprecated `patch` counts as a local link.
 A captured outside declaration package needs installation, type-package or
 dependency evidence. Literal CommonJS binding names use their written keys.
 Same-file writes to a module object suppress that member's export name.
