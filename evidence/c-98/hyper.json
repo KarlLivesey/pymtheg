@@ -1,0 +1,58 @@
+{
+  "pin": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+  "productHead": "d3aeded7",
+  "buildDigest": "a71ec2b803e55d7bd2d0ac69f3fca9cbd6964c7486f5d90d309ba9c48613b142",
+  "node": "v24.21.0",
+  "rustc": "1.98.1 (48a229cea 2026-09-01)",
+  "heap": "default",
+  "limitSeconds": 3600,
+  "files": 99,
+  "rustLinks": 28928,
+  "placementsDiagnostic": { "main": 8073, "leadingParentPath": 141 },
+  "sourceOnly": {
+    "coldStatus": "ok",
+    "warmStatus": "ok",
+    "coldSeconds": 25.981,
+    "warmSeconds": 1.037,
+    "wallSeconds": 33.537,
+    "peakRssKiB": 884492,
+    "failedFiles": 0,
+    "warmUnchanged": 99,
+    "level2": 7940,
+    "assumptionBacked": 601
+  },
+  "offline": {
+    "coldStatus": "ok",
+    "warmStatus": "ok",
+    "coldSeconds": 75.957,
+    "warmSeconds": 14.184,
+    "wallSeconds": 96.093,
+    "peakRssKiB": 1249296,
+    "failedFiles": 0,
+    "warmUnchanged": 99,
+    "coldRoute": "used",
+    "warmRoute": "used",
+    "warmCached": true,
+    "scipBytes": 2303524,
+    "scipSha256": "c8189a94a21766c7df58d79c523517b1dbe16e0f39017146f516cf42e0798361",
+    "scipMatchesCacheReceipt": true,
+    "level2": 10965,
+    "assumptionBacked": 601,
+    "seen": 2699,
+    "level2WithoutSeen": 8266,
+    "disagreements": 0
+  },
+  "targetAudit": {
+    "previousDefiniteTargets": 7940,
+    "previousTargetsNotPreserved": 0
+  },
+  "validation": {
+    "pinnedCoreBuild": "passed",
+    "format": "passed",
+    "focusedTests": 62,
+    "rustcPathControls": 4,
+    "oldPathProofRegression": "expected unresolved call",
+    "unchangedFixtureComparisons": 44,
+    "unchangedRipgrepStoredLinks": 39819
+  }
+}
