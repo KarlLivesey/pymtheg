@@ -1,0 +1,41 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "be152442e8d604b70e0cbb802fe64f9f42ef43f3bf839af0ec34f5dc4fa381d4",
+    "node": "v24.21.0"
+  },
+  "mode": "source-only (default)",
+  "id": "apache/arrow-rs",
+  "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "outcome": "finished",
+  "limitSeconds": 3600,
+  "wallSeconds": 1512.094,
+  "peakRssKiB": 4641164,
+  "cold": {
+    "wallSeconds": 1501.995,
+    "cpuSeconds": 1723.09,
+    "peakRssKiB": 4641164,
+    "exitCode": 0,
+    "status": "ok",
+    "complete": true
+  },
+  "warm": {
+    "wallSeconds": 1.374,
+    "cpuSeconds": 1.7000000000000002,
+    "peakRssKiB": 166360,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 761,
+    "complete": true
+  },
+  "countsEqual": true,
+  "failedFiles": 0,
+  "indexErrors": null,
+  "rust": {
+    "links": 511934,
+    "level2": 173319,
+    "assumed": 4401,
+    "seen": 0
+  }
+}

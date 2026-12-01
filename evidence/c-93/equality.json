@@ -1,0 +1,281 @@
+{
+  "fixtureComparisons": 44,
+  "fixtures": {
+    "cyclicAbsence": {
+      "counts": {
+        "files": 1,
+        "symbols": 13,
+        "contexts": 1,
+        "links": 25,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "8643e6d3f1eb2d4aca4f72629e6bc3ca01c469cd120d6b2ac5ec834090f7a961"
+    },
+    "reverseGlobs": {
+      "counts": {
+        "files": 1,
+        "symbols": 13,
+        "contexts": 1,
+        "links": 25,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "19c970c89917690f870a48dc9a769161ffb37b7241b61cb5be71c9468318d85c"
+    },
+    "explicitAlias": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "1d6f25550e067eabef24ad67054a6400049361f141ebda47dba3f746cbbad5bf"
+    },
+    "shadowedAliases": {
+      "counts": {
+        "files": 1,
+        "symbols": 6,
+        "contexts": 1,
+        "links": 12,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "daecabe5274d6154a7c35599d6e7185ff134abf84e7962b8d9dfb0d7cc94f1f3"
+    },
+    "possibleAliasOnly": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "257dd3fca58a53a872fe3af324ffc7b40757e685600354940efe89e56a301143"
+    },
+    "guardedAlias": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "ac47ea97e3926a370543ec5e424834465384f43b2d8d8c8890c25f9a4875b60e"
+    },
+    "crossCrateGlob": {
+      "counts": {
+        "files": 2,
+        "symbols": 6,
+        "contexts": 2,
+        "links": 9,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "586111bb4c64568cdc28f2ebbd310c0aadad82fb62657f4a53ad22e5c545174a"
+    },
+    "macroUse": {
+      "counts": {
+        "files": 2,
+        "symbols": 5,
+        "contexts": 2,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "970f6c7f764bc2d7903db162c169abbf65681376e531300c381332d8f27d14f1"
+    },
+    "exportedOnly": {
+      "counts": {
+        "files": 2,
+        "symbols": 5,
+        "contexts": 2,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "e9d9ed1bf1757952a976fea28085925e84b059a432cc0c03c462b1d67ca2fa47"
+    },
+    "textual": {
+      "counts": {
+        "files": 2,
+        "symbols": 10,
+        "contexts": 1,
+        "links": 14,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "f2cc893f082bc3b0dc883882a5dbbf69be087e0f89be319cb51ea74fd5d7a560"
+    },
+    "textualAlias2015": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "74f8e5bb336af615eff61256b8ad531dc6e1961c8b2628b7fd3a72e89e58053c"
+    },
+    "textualAliasUnknownEdition": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "ea5249d1fe5aa0f9b82f84f9e710b1ba68f987bc6a4fb3c7cfa153e2b6a7d18d"
+    },
+    "textualAliasModern": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "de5fa24b6b62f31f858c7f50ab3998ccb0c172d498e5e54dc7c12426639d8a59"
+    },
+    "semanticExport": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 9,
+        "candidates": 0,
+        "library_targets": 2,
+        "parse_failures": 0
+      },
+      "sha256": "0f0bad02f8e90cbce940efcacab14324ecafa428c14484ded6a4ecf4cbbd572d"
+    },
+    "unverifiedExport": {
+      "counts": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 9,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "d09307054619da12cf9ab44b27ddb0bb97573c9a4ff3db193278c5d730a65c0c"
+    },
+    "failedInput": {
+      "counts": {
+        "files": 2,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 1
+      },
+      "sha256": "c5c5ef4a83dedbd6d9a2b51dc5d56b5ac87cbb1ee948acdc9d929b6815430109"
+    },
+    "placementGuards": {
+      "counts": {
+        "files": 3,
+        "symbols": 8,
+        "contexts": 1,
+        "links": 11,
+        "candidates": 2,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "0f715d1767a50ff63fd785a3f21c39e8bbb9dfc71d0b1f72c01dea22eb6fc741"
+    },
+    "noStd": {
+      "counts": {
+        "files": 1,
+        "symbols": 2,
+        "contexts": 1,
+        "links": 3,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "a9b4582bf35e619018eaec1ccb3a8c7ab3ad514ab149128f6b5c3a647d9dae95"
+    },
+    "noPrelude": {
+      "counts": {
+        "files": 1,
+        "symbols": 3,
+        "contexts": 1,
+        "links": 5,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "5717c7aaa990d4cb640dfc29269edf01b49fde93168da1ead71c45a71be5c05f"
+    },
+    "qualifiedShadow": {
+      "counts": {
+        "files": 1,
+        "symbols": 3,
+        "contexts": 1,
+        "links": 4,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "47bae4edb61c16116809752b549a172dcd03d286d6cb0e0b4a1facc72f19edbd"
+    },
+    "generatedRebind": {
+      "counts": {
+        "files": 1,
+        "symbols": 5,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "a4d4d0e56a6c30a679f230b04c25a227b8362918b823e102873ed6de5aac5cf6"
+    },
+    "generatedWildcard": {
+      "counts": {
+        "files": 1,
+        "symbols": 6,
+        "contexts": 1,
+        "links": 10,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "e5267744b5feb00e38affdf9e85d730a01026077e45b03a5b696e7dfb006d1ac"
+    }
+  },
+  "ripgrep": {
+    "counts": {
+      "files": 102,
+      "symbols": 4392,
+      "contexts": 14,
+      "links": 39819,
+      "candidates": 24,
+      "library_targets": 8159,
+      "parse_failures": 0
+    },
+    "sha256": "9b7f1af17eaafbf627bb68ef99cee3663ddde3253e35cc04fdad0106025dc392"
+  }
+}
