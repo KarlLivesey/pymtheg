@@ -1,0 +1,13 @@
+{
+  "base": "c71f0e28d104f7052e53a57fa49477b73b0a8c01",
+  "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+  "retainedReleaseSha256": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+  "retainedProductBuildSha256": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+  "productBuildMatchesGraphRelease": true,
+  "graphSha256": "8b1b0ae56e942e7f1c98f375df55bfc73ebc039c1089791eed75a2c2f1368524",
+  "warmReceiptSha256": "d7f593603e38da62292fbdf24b78f1ed335f08d1b8c032eded174843671cbd86",
+  "graphAndWarmReceiptIdenticalToOriginal": true,
+  "node": "v24.21.0",
+  "moduleVersion": "58+typescript-5.9.3",
+  "sourceOnlyDiagnostic": true
+}
