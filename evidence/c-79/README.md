@@ -1,36 +1,48 @@
-# Rustix source lookup profile
+# C-79 lookup experiment
 
-The fixed Rustix pin `4a563ad698b2c20ff848515821023d2265a788d0`
-reached the 60-minute allowance while analyzing Rust source in both the
-frozen baseline and the prefetched toolchain replay. The source-only
-diagnostic used the integrated Go and selected-manifest build `15cba4e4`
-on the pinned dev server, at Node 24.21.0's default heap. It fetched the
-exact pin with no submodules and used a fresh graph store.
+The bounded FIFO variant is not accepted. It matches the focused fixture,
+but the real pin remains unresolved. No production source is changed.
 
-A scratch copy of the compiled worker launcher used
-`Worker.startCpuProfile()` after the Rust analysis worker reported
-`online`. The 12.11-second sample had `find` on the stack for 10.09 s,
-including 4.95 s attributed to `find` itself. `resolveUse` appeared on
-the stack for 9.58 s, including 1.26 s attributed to that function itself.
-The diagnostic was stopped at its 210-second allowance while reporting
-`graph analyze rust: 0/460`, with peak RSS 1,160,972 KiB.
+The authoritative pin is `4a563ad698b2c20ff848515821023d2265a788d0`.
+The initial ledger is preserved in `initial.md`. Main `35c8a2b2` is incorporated;
+its source resolver is identical to the reference `379ea73f`.
 
-A separate fresh graph used a scratch copy of the compiled resolver with
-counters at `find` entry, memo returns, active-cycle returns, and
-`lookupPath` computation. At eight million calls it recorded:
+## Hypothesis
 
-| Event | Count |
-| --- | ---: |
-| Calls with `src/fs/mod.rs` as lookup location | 7,958,131 |
-| Active-cycle returns | 6,982,330 |
-| Context-checked memo returns | 370,833 |
-| Context-free memo returns | 11,438 |
-| Calls to compute a lookup path | 635,398 |
+The four-entry per-key limit evicts stack-sensitive answers before repeated
+searches can reuse them. `candidate.patch.gz` replaces it with a FIFO budget of
+16,384 total entries. The old bound allowed up to 65,536 entries. The patch
+keeps the exact trace matcher and result records; it changes only eviction.
 
-The counters report at call entry, so a snapshot may precede the branch
-taken by the latest call. `src/fs/mod.rs` contains conditional filesystem
-modules and a series of glob re-exports. The high fraction of repeated
-cycle returns makes this tree a candidate for a small reproduction of the
-resolver's contextual memo behaviour. The diagnostic has no score. Any
-change needs to preserve the cycle and depth conditions, configuration
-filtering, binding precedence and the full candidate and uncertainty data.
+The fixture contains overlapping parent globs in eight modules. Reference
+work was 317,049 `find` calls per cold resolution, versus 33,927 with the
+candidate. The six-module control was 6,955 versus 4,575.
+
+`equivalence.mjs` compares every stored source record, symbol and link, including
+order, all uncertainty records and candidates. Both ordinary and reversed
+decision order pass, as do no-edit and edited snapshots. These are fixture
+results, not proof for the real corpus.
+
+## Remaining gap
+
+The Rustix probe demonstrates continuing enumeration of ancestor-sensitive
+states. At one million calls, the reference had computed 96,936 lookups and the
+candidate 96,740; at two million, 173,858 versus 173,664. Each continues
+to add about 76,920 actual computations per million calls. This is the same
+context enumeration, with only about 194 computations saved after setup.
+The 600-second instrumented diagnostic ended at `0/460`, exit 124, after
+3.4 million logged calls. It is not an ordinary benchmark result.
+
+The experiment has not shown a bound on this work. Increasing the
+cache again would not establish that bound. A subsequent attempt needs to
+understand which state distinctions can be removed without changing cycle
+cuts, scope-read traces, import-expansion limits or uncertainty records.
+
+All work used the pinned server. Machine paths are excluded. The scratch
+package-scope error is recorded as a test setup failure, not a regression.
+
+Validation finished with 1,342 passes and 10 failures. The unchanged reference
+reproduced the nine recall tests and the cache fixture failure. These are
+reported failures, not a green run. The short Rustix allowance is diagnostic;
+the counters show essentially the same contextual enumeration. No 60-minute
+acceptance run was justified.
