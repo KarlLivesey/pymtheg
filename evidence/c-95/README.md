@@ -85,9 +85,16 @@ lookups. The budget then stopped at impl-owner root 235, a type lookup
 for `ResolutionObserver` in `pnpm/crates/cli/src/cli_args/audit/remediation.rs`.
 That root took 5,425,372 resolver entries and 5,009,926 glob-base
 attempts. This name has a captured trait declaration and a written
-`super` import, so the macro absence proof does not apply. This
+`super` import. This lookup requires a different proof. The
 experiment also returned an incomplete graph.
 
 Run `helper-absence.mjs RESOLVER --presence` in a fresh instrumented
 copy to allow the check in the additional phase. Use the same
 six-million-entry limit for both modes.
+
+The production sweep also tried the first scratch variant, with
+provider absence during helper stabilization, on the installed pin at
+the default heap. Dependency preparation succeeded. Rust analysis
+reached the 60-minute cold limit at 0 of 5,172 files. The attempt
+supplied no coverage score.
+[Installed sweep receipt](../coverage-120/pnpm-main-replay.json)

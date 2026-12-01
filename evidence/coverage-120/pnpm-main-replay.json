@@ -56,5 +56,24 @@
     "exit": 124,
     "lastProgress": "graph analyze rust: 0/5172",
     "scored": false
+  },
+  "helperStabilizationScratchBuild": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "8cf90de11c9178c3dea3b248a98f6f29fb7f843d1188d7d07551e230069325e1",
+      "node": "v24.21.0"
+    },
+    "mode": "installed",
+    "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+    "outcome": "wall-limit",
+    "limitSeconds": 3600,
+    "wallSeconds": 3601.714,
+    "peakRssKiB": 5130840,
+    "install": "installed",
+    "stage": "cold",
+    "exit": 124,
+    "lastProgress": "graph analyze rust: 0/5172",
+    "scored": false
   }
 }
