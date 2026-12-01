@@ -1111,3 +1111,28 @@ selected Arrow target and test against renamed, removed and duplicated
 proc-macro calls. Keep corpus and production gates unchanged, and report
 the measured proof yield and its input and configuration requirements.
 [Arrow census](../evidence/coverage-120/arrow-opaque-census.json)
+
+**C-100 completed.** The selected programs supplied zero declarations at
+17,955 unresolved Rollup calls rooted in `this`. The largest cohort is
+the input and expected output of a parser regression fixture with an
+absent base class. The 24 controls passed. The result supports keeping
+the calls open. [Rollup evidence](../evidence/c-100/README.md)
+
+**C-102, Drizzle generated workspace declarations.** Owns
+`evidence/c-102/`. Classify which open calls reach the absent
+`drizzle-orm/dist` publish directory through a declared workspace link.
+An installed Drizzle graph has 24,727 `external-package` calls, including
+unrelated providers. Measure the exact Drizzle cohort and the package
+export map's proof boundary using captured build inputs and pinned
+TypeScript controls in scratch. Keep package scripts, production source
+and scoring unchanged. [Workspace preparation](changes/C-71.md)
+
+**C-96 paired crate attributes.** The pinned compiler skips the exact
+crate-inner `feature(register_tool)` and `register_tool` names when
+selecting a procedural invocation. Competing imports in the controls
+rejected the build without executing the proc attribute. The pnpm
+scratch worker finished at the default heap after applying this
+presence proof at 37 verified crate roots with the two C-95 checks.
+It preserved all 63 previously complete impl-owner decisions in the
+measured prefix. An ordinary cold and warm sweep is required to
+measure stored graphs. [Compiler and worker evidence](../evidence/c-96/register-tool/paired/README.md)
