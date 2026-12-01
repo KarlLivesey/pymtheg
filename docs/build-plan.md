@@ -1538,7 +1538,9 @@ and formatting passed, along with all 72 focused tests. Both Effect
 replays completed on the corrected build and reused all 2,395 files on
 warm. Their normalized links, targets and candidates match the module 61
 preview, including the same 646,463 source-only and 682,702 installed
-Level 2 links. The full pinned suite is still running.
+Level 2 links. The corrected product commit `7a9190fb` passed all
+3,994 pinned tests with zero failures or skips. Its merge with
+`3e44ea34` is clean.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
@@ -1598,7 +1600,9 @@ to Corepack 12.25.1 as well. The corrected draft is at `31944874`. With a
 shared store, Corepack 12.25.1 copies with the flag and hard-links by
 default. Both pnpm 12 routes keep separate stores in the sweep. The
 installer's executable lines match the earlier draft, all 12 focused
-tests passed, and both fresh independent reviews have started. The earlier
+tests passed. The first fresh review passed, independently confirming
+the shared-store controls and all 13 focused checks on the current-main
+preview. The second review remains pending. The earlier
 preview `517e63bd` on main `1300302d` passed all 3,995 pinned tests
 with zero failures or skips. The full suite is running on the corrected
 local merge `188d5f42` with `3e44ea34`.
