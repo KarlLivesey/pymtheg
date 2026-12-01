@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSymbol } from "../dist/graph/languages/rust/scip.js";
 import { libraryPath } from "../dist/graph/languages/rust/toolchain-join.js";
-const symbol = (crate, tail) => `rust-analyzer cargo ${crate} version ${tail}`;
+const symbol = (crate, tail) =>
+  `rust-analyzer cargo ${crate} ${["core", "alloc"].includes(crate) ? "https://github.com/rust-lang/rust/library/" + crate : "version"} ${tail}`;
 
 test("C-86: exact core and alloc inherent slice methods retain declaring owners", () => {
   for (const crate of ["core", "alloc"])
@@ -43,6 +44,12 @@ test("C-86: slice-like positional, package, type and trait forms remain unnameab
       undefined,
       tail,
     );
+  assert.equal(
+    libraryPath(
+      parseSymbol("rust-analyzer cargo core 1.0.0 slice/impl#[`[T]`]iter()."),
+    ),
+    undefined,
+  );
   const good = parseSymbol(symbol("core", "slice/impl#[`[T]`]iter()."));
   assert.equal(
     libraryPath({ ...good, kinds: [...good.kinds, "type"] }),

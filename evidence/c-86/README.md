@@ -2,7 +2,9 @@
 
 The change names only the compiler-proved `core` or `alloc` descriptor
 `slice/impl#[[T]]method().`, with exactly one slice module, the inherent
-impl/type-parameter/method positions and no trailing descriptor. The path
+impl/type-parameter/method positions, the standard-library source marker,
+and no trailing descriptor. A registry version merely named `core` or
+`alloc` is rejected by this new case. The path
 is `slice::[T]::method`; the declaring unit remains distinct. Arrays, trait
 objects, pointers, other element spellings, qualified owners, trait markers,
 other descriptor kinds and package lookalikes remain withheld.
