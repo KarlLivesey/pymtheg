@@ -1548,9 +1548,13 @@ Level 2 links. The corrected product commit `7a9190fb` passed all
 Ordinary graph search refreshed a linked-workspace fixture from module
 60 to 61. Both linked calls resolved and the self-import answer stayed
 the same. The repeat search was unchanged, and all 12 normalized links
-matched a cold module 61 index. The local draft candidate is `b88d248a`.
-T3 failed to attach the thread to that worktree and its PR tool remains
-bound to the evidence branch. The draft is pending.
+matched a cold module 61 index. The local draft candidate was `b88d248a`.
+The local merge `2a14baff` includes main `361c87bb`. The decision ledger
+conflict was resolved by retaining both the C-99 and C-113 entries. The
+C-99 product and test files match `b88d248a`; the core build and all six
+linked-provider tests passed on the merged tree at the default heap.
+T3 failed to attach the thread to the product worktree and its PR tool
+remains bound to the evidence branch. The draft is pending.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
