@@ -26,6 +26,17 @@ if (mode === "--helpers") {
         };
     }
 `);
+  patch(
+    "        stage.roots++;\n        let cut = false;",
+    `        stage.roots++;
+        c91.active = helperProfileOrigin({ file: loc.file, name: raw, scope });
+        c91.active.part = c91Part;
+        c91.active.ordinal = stage.roots;
+        c91.active.namespace = ns;
+        c91.active.entriesBefore = entries;
+        c91.active.globBasesBefore = globs;
+        let cut = false;`,
+  );
   const declaration = "    function helperShadowed(origin) {";
   patch(declaration, declaration + `
         if (c87Stage !== "helper-stabilization") return measuredHelper(origin);
@@ -41,7 +52,13 @@ if (mode === "--helpers") {
 ` + declaration.replace("helperShadowed", "measuredHelper"));
 }
 const summary = mode === "--helpers"
-  ? '                helpers: { completed: helperProfile.completed, active: helperProfile.active.map(helperProfileOrigin) },\n'
+  ? `                helpers: { completed: helperProfile.completed, active: helperProfile.active.map(helperProfileOrigin) },
+                postExport: c91.stages,
+                activeRoot: c87Stage === "post-export-decisions" && c91.active ? {
+                    ...c91.active, entries: c87.calls - c91.active.entriesBefore,
+                    globBases: c87Stats.globBases - c91.active.globBasesBefore
+                } : null,
+`
   : "";
 patch(
   '        if (c87Cap && c87.calls === c87Cap) throw Error("C87_FIND_LIMIT");',

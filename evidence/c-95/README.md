@@ -67,3 +67,14 @@ lookup calls at each cutoff.
 For the helper absence experiment, apply `helper-absence.mjs` after
 `profile.mjs --helpers`, then use the six-million-entry operation limit.
 [Scratch probe](helper-absence.mjs)
+
+## Post-export cutoff
+
+The bounded helper-absence experiment was repeated with a trace of the
+post-export lookup roots. The first 268 presence roots completed in
+275 resolver entries. Root 269 was an unqualified `serde` macro lookup
+from `pnpm/crates/deps-restorer/src/lib.rs`. That single root consumed
+5,425,467 resolver entries and 5,017,336 glob-base attempts before the
+shared six-million-entry limit. The index remained incomplete.
+`profile.mjs --helpers` records the active post-export root at cutoff.
+[Post-export receipt](post-export.json)

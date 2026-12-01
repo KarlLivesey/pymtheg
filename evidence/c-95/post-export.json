@@ -1,0 +1,22 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "node": "v24.21.0",
+  "heap": "default",
+  "mode": "source-only",
+  "experiment": "helper-stabilization provider absence with post-export profile",
+  "limit": { "resolverEntries": 6000000, "exitCode": 2 },
+  "result": { "complete": false, "analysisErrors": 1, "resolutionErrors": 1 },
+  "activeRoot": {
+    "stage": "post-export-decisions",
+    "part": "presence",
+    "ordinal": 269,
+    "file": "pnpm/crates/deps-restorer/src/lib.rs",
+    "scope": "",
+    "name": "serde",
+    "namespace": "macro",
+    "resolverEntries": 5425467,
+    "globBases": 5017336
+  },
+  "priorPresenceRoots": { "complete": 268, "resolverEntries": 275, "globBases": 7 },
+  "helperStabilizationSkipped": { "all": 1391, "serde": 1032 }
+}
