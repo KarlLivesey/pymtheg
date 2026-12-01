@@ -218,3 +218,27 @@ sites, including 1,837 self-export matches, 435 TypeScript routes and
 836 withheld cases. The scratch receipt records a patched build. The
 production sweep uses the exact committed candidate and records its own
 build digest.
+
+## Production pin replay
+
+Product commit `227d4f7c` includes the checkout-root Deno exclusion
+proof and the merged C-93 Rust resolver. It passed the pinned core
+build, formatting and all 555 TypeScript, memory and reindex tests.
+The default-heap production sweep used the exact Effect and Fresh pins
+in both modes and exported both graphs with build digest
+`670ac18ef49467a5a413d0bfdc85f85d12b9fb7959a6d85288c2adc2237f2318`.
+The comparison uses the retained `8650d1b3` reference graphs.
+[Replay and target audits](integrated-replay.json)
+
+| Pin and mode | TypeScript links | Reference Level 2 | Candidate Level 2 | D20 in both |
+| --- | ---: | ---: | ---: | ---: |
+| Effect, source only | 752,240 | 540,587 | 645,188 | 1,275 |
+| Effect, installed | 752,240 | 549,735 | 654,446 | 1,259 |
+| Fresh, source only | 19,448 | 10,824 | 10,824 | 264 |
+
+Level 2 columns are before D20. The Effect target audit counted
+104,603 gains source-only and 104,713 installed. It recorded two
+withdrawals and zero retargets in each mode. Both warm indexes left
+all 2,395 files unchanged, and both cold and warm completed without
+failed files. Fresh's source-only sites, outcomes, reasons and targets
+matched the reference. Fresh installation was unavailable.
