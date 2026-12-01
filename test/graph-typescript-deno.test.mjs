@@ -207,6 +207,70 @@ test("Deno self-imports select only captured string exports", async () => {
   );
 });
 
+test("Deno package providers withhold a conflicting npm self-export", async () => {
+  const name = "@trial/app";
+  const written = name + "/helper";
+  const provider = JSON.stringify({
+    name,
+    version: "1.0.0",
+    exports: { "./helper": "./deno.ts" },
+  });
+  const files = {
+    "deno.json": "{}",
+    "package.json": JSON.stringify({
+      name,
+      exports: { "./helper": "./npm.ts" },
+    }),
+    "main.ts": user(written),
+    "npm.ts": helper,
+    "deno.ts": helper,
+  };
+  const withheld = "unresolved:deno-import-unverified";
+  await workspace(files, async (graph, cold) => {
+    assert.equal(graph.answer("main.ts", "helper"), "npm.ts#helper");
+    const cases = {
+      "root export": { "deno.json": provider },
+      "alternate export": { "deno.jsonc": provider },
+      "member export": {
+        "deno.json": '{"workspace":["./member"]}',
+        "member/deno.json": provider,
+        "member/deno.ts": helper,
+      },
+      "local link": { "deno.json": '{"links":["../provider"]}' },
+      "unreadable member": {
+        "deno.json": '{"workspace":["./member"]}',
+        "member/deno.json": "{",
+      },
+    };
+    for (const [label, additions] of Object.entries(cases)) {
+      const current = await cold({ ...files, ...additions });
+      clean(current.report);
+      assert.equal(current.answer("main.ts", "helper"), withheld, label);
+    }
+    const controls = [
+      { name, links: [] },
+      { name: "@trial/unrelated", exports: "./deno.ts" },
+      { ...JSON.parse(provider), imports: { [written]: "./deno.ts" } },
+    ];
+    for (const [index, config] of controls.entries()) {
+      const current = await cold({
+        ...files,
+        "deno.json": JSON.stringify(config),
+      });
+      const expected = index === 2 ? "deno.ts#helper" : "npm.ts#helper";
+      assert.equal(current.answer("main.ts", "helper"), expected);
+    }
+    await graph.write("deno.json", provider);
+    clean(await graph.reindex());
+    assert.equal(graph.answer("main.ts", "helper"), withheld);
+    const current = await cold({ ...files, "deno.json": provider });
+    assert.deepEqual(graph.outcomes(), current.outcomes());
+    await graph.write("deno.json", "{}");
+    clean(await graph.reindex());
+    assert.equal(graph.answer("main.ts", "helper"), "npm.ts#helper");
+  });
+});
+
 test("Deno self-imports preserve map precedence and refresh when an export changes", async () => {
   const manifest = (target) =>
     JSON.stringify({
