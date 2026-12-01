@@ -1722,6 +1722,21 @@ paths use `Owner.prototype.member`. [C-11](changes/C-11.md)
 
 Module 26 selects Deno import-map entries before module and package lookup.
 The captured Deno configurations in the owning directory must agree.
+Module 57 reads each Deno config's top-level `exclude` list as paths and
+`*`, `**` and `?` globs relative to its directory. A list is unused if:
+
+- it is not an array of strings;
+- it has a negated entry;
+- the config also has a top-level `include`.
+
+Other glob syntax, absolute paths, URLs and `.` or `..` segments are
+skipped. A file excluded by the owning directory's config and every named
+variant, and owned by a `tsconfig` or `jsconfig`, keeps its written
+specifier when no import-map entry or scope binds it. A binding entry for
+such a file is withheld as `deno-import-unverified`. A root exclusion does
+not reach a directory with its own Deno config. Module 57 also clears the
+cached library files and the last node passed to the checker before each
+program is built. [C-69](changes/C-69.md)
 An extension supplied by a map resolves the file without changing the
 written import's extension diagnostics.
 A captured outside declaration package needs installation, type-package or

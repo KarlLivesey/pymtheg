@@ -4126,3 +4126,58 @@ carries up to eight sorted example paths from the project's failed files.
 The project shares the sample across file extractions and updates it after
 a drop. Known dependence still carries its causal paths.
 [C-52](changes/C-52.md)
+
+### C-69 Deno exclusions route config-owned files; each program parses its own library files
+
+**Decided (C-69):** a Deno config's top-level `exclude` list can move a
+file to its owning TypeScript config's route. All of these must hold:
+
+- the nearest captured Deno config excludes the file, and so does every
+  named variant;
+- a `tsconfig` or `jsconfig` owns the file;
+- no import-map entry, scope or derived package subpath binds the
+  specifier.
+
+The written specifier is then resolved by the compiler. A Deno binding for
+such a file is withheld as `deno-import-unverified`.
+
+**Why:** Deno 2.9.8 applies `exclude` to file discovery, not resolution. It
+still runs an excluded file with the import map. It does not type-check an
+excluded file, even when named. It gives no binding for an unmapped bare
+import without a `package.json`. A Deno exclusion is therefore not proof
+for a mapped import, while an unmapped import has no Deno answer to
+disagree with. On the pinned Effect checkout, 295,348 installed links were
+`deno-import-unverified` because the root workspace config excludes
+packages that have their own configs.
+
+**Conservative limits:** an exclusion list is not used if:
+
+- it has a negated entry;
+- the config also has a top-level `include`;
+- it is not an array of strings.
+
+Other glob syntax and paths outside the config directory are skipped. Each
+of these can only leave a file on Deno's route. A root exclusion does not
+cross a nested Deno config. Files Deno does not exclude keep Deno's route.
+On Effect, that leaves 133,792 links in `packages/effect` that need
+Deno's `package.json` fallback.
+
+**Program lifetime:** `openSession` clears the cached library files and
+the module's last asked node before it builds each program, not only when
+the analysis returns (C-40). The cached library files carry the last
+checker's facts. A later project with other compiler options does not
+overwrite them. On Effect, the 3.9 GiB tests program stayed alive into the
+inferred project and exhausted the default heap. Each change was measured
+alone on Effect. With only the library release, Effect finished; with only
+the last-node clearing, it exhausted the heap. A small fixture is held
+through the last node instead.
+
+**Trade:** each program parses its library files again. Effect's installed
+cold index took 1,058 s, against 456 s on base, mostly because the
+newly resolved packages are checked against real types. Its peak RSS was
+4.24 GiB.
+
+**Unchanged:** link answers. The default-heap graph equals one built with a
+16 GB heap without the lifetime change. **Known margin:** Effect's tests
+program still peaks at 3,979 MiB live against the worker's 4,288 MiB
+limit. See [C-69](changes/C-69.md).
