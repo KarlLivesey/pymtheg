@@ -4157,7 +4157,11 @@ file to its owning TypeScript config's route. All of these must hold:
 - each of those configs is readable and has no unmodelled scope or
   top-level discovery filter. Deno can reject a workspace's discovery
   when its root contains an invalid exclusion, even if its member has
-  a valid list.
+  a valid list;
+- each enclosing Deno config excludes the file or recognizes the nearest
+  config's directory as a workspace member. Membership requires a captured
+  config or package manifest for a literal selection, or a final directory
+  wildcard. Unknown or overlapping workspace selections supply no proof.
 
 The written specifier is then resolved by the compiler. A Deno binding for
 such a file is withheld as `deno-import-unverified`.
@@ -4188,9 +4192,10 @@ packages that have their own configs.
 Wildcards match code points. A leading wildcard never matches a dot name,
 and `**` never enters a dot directory, as in Deno. Where Deno's final bare
 `*` or `**` reaches dot names, the graph does not. Each of these limits can
-only leave a file on Deno's route. A workspace member's exclusion still needs the root's map
-to leave the name unbound, because Deno runs the excluded file with it. A root exclusion does not
-cross a nested Deno config. Files Deno does not exclude keep Deno's route.
+only leave a file on Deno's route. A workspace member's exclusion
+still needs the root's map to leave the name unbound, because Deno runs
+the excluded file with it. Root discovery can ignore a non-member's
+local filter. Files without proof of exclusion keep Deno's route.
 On Effect, that leaves 133,792 links in `packages/effect` that need
 Deno's `package.json` fallback.
 

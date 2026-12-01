@@ -1743,8 +1743,9 @@ scope or top-level discovery filter, and leaves the specifier unbound.
 Remote scopes are ignored. A binding in any of those configs is withheld
 as `deno-import-unverified`. An invalid workspace root exclusion can make
 Deno reject discovery even when the member's own list is valid. That
-case keeps Deno's ordinary answer. A root exclusion does
-not reach a directory with its own Deno config. Module 57 also clears the
+case keeps Deno's ordinary answer. Each enclosing Deno config must
+exclude the file itself or list the governing directory as a verified
+workspace member. Module 57 also clears the
 cached library files and the last node passed to the checker before each
 program is built. [C-69](changes/C-69.md)
 An extension supplied by a map resolves the file without changing the

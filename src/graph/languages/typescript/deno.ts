@@ -167,6 +167,39 @@ function exclusions(
     : undefined;
 }
 
+/** Literal directories and a final directory "*" are the supported members. */
+function workspaceMembership(
+  data: Record<string, unknown>,
+  hasManifest: (path: string) => boolean,
+): ((path: string) => boolean) | null | undefined {
+  const workspace = data.workspace;
+  if (workspace === undefined) return undefined;
+  const object = record(workspace);
+  const members =
+    object && Object.keys(object).length === 1 ? object.members : workspace;
+  if (!Array.isArray(members)) return null;
+  const exact = new Set<string>();
+  const wildcards = new Set<string>();
+  for (const member of members) {
+    const parts =
+      typeof member === "string" ? excludeSegments(member) : undefined;
+    if (!parts || parts.includes("node_modules")) return null;
+    const wildcard = parts.at(-1) === "*";
+    const directories = wildcard ? parts.slice(0, -1) : parts;
+    if (directories.some((part) => /[*?]/.test(part))) return null;
+    const path = directories.join("/") || ".";
+    const entries = wildcard ? wildcards : exact;
+    if (entries.has(path) || (!wildcard && !hasManifest(path))) return null;
+    entries.add(path);
+  }
+  if ([...exact].some((path) => wildcards.has(posix.dirname(path))))
+    return null;
+  return (path) =>
+    exact.has(path) ||
+    (!posix.basename(path).startsWith(".") &&
+      wildcards.has(posix.dirname(path)));
+}
+
 function mapFile(
   file: ContextFile,
   data: Record<string, unknown>,
@@ -233,6 +266,8 @@ const relativeTo = (root: string, from: string) =>
  * is checked, with each named variant. A binding there, an unreadable
  * config or a scope whose reach is not modelled would give the two
  * applicable configs different answers, so the answer is withheld (C-69).
+ * An enclosing config must exclude the file itself or recognise the
+ * governing config as one of its workspace members.
  */
 export function denoImports(
   contexts: readonly ContextFile[],
@@ -243,7 +278,9 @@ export function denoImports(
   const configNames: readonly string[] = denoConfigNames;
   type MapFile = NonNullable<ReturnType<typeof mapFile>> & {
     root: string;
+    config: boolean;
     excluded: ReturnType<typeof exclusions>;
+    workspaceMember: ReturnType<typeof workspaceMembership>;
   };
   const configurations = new Map<
     string,
@@ -269,6 +306,15 @@ export function denoImports(
     let source = file;
     let data = read(file);
     const excluded = config && data ? exclusions(data) : undefined;
+    const workspaceMember =
+      config && data
+        ? workspaceMembership(data, (path) =>
+            [...denoConfigNames, "package.json"].some(
+              (name) =>
+                byPath.get(posix.join(root, path, name))?.status === "clean",
+            ),
+          )
+        : undefined;
     if (config && typeof data?.importMap === "string") {
       const reference = data.importMap;
       const path =
@@ -284,7 +330,7 @@ export function denoImports(
       }
     } else if (config && data?.importMap !== undefined) data = undefined;
     const map = data && mapFile(source, data, config && source === file);
-    return map ? { ...map, root, excluded } : null;
+    return map ? { ...map, root, config, excluded, workspaceMember } : null;
   }
   const maps = new Map<string, (MapFile | null)[]>();
   for (const [root, { variants, standalone }] of configurations) {
@@ -363,12 +409,23 @@ export function denoImports(
         )
       )
         return undefined;
-      // An invalid workspace exclusion can make Deno reject discovery
-      // even when the member's own exclusion is valid.
-      return enclosingMaps.every(
-        (other) =>
-          other !== null && !other.opaqueScopes && other.excluded !== null,
-      )
+      return enclosingMaps.every((other) => {
+        if (
+          !other ||
+          other.opaqueScopes ||
+          other.excluded === null ||
+          other.workspaceMember === null
+        )
+          return false;
+        // Deno started above a non-member may discover its files despite
+        // the local exclusion. Every enclosing config must also exclude it.
+        return (
+          !other.config ||
+          other.root === map.root ||
+          other.excluded?.(relativeTo(other.root, from)) ||
+          other.workspaceMember?.(relativeTo(other.root, map.root))
+        );
+      })
         ? specifier
         : unbound();
     }
