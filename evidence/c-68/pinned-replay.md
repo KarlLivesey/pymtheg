@@ -122,7 +122,9 @@ existing sweep inputs.
 A separate diagnostic copy fetched the `lib/napi` Git link at its recorded
 commit `2dc61a15c253395f38862342d0688b71ac101d15`. The same manifest-only
 Cargo command then succeeded and reported 36 workspace members. This
-isolates the first missing manifest. The diagnostic has no graph score.
+isolates the first missing manifest. After fetching the locked host Cargo
+dependencies separately, offline host metadata resolved 738 packages and
+the same 36 members. The diagnostic has no graph score.
 
 Mountpoint for Amazon S3's partial route also reached an unpopulated
 Git submodule. `mountpoint-s3-fs/Cargo.toml` names `s3-mock-server` as
