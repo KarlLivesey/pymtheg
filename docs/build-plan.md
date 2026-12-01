@@ -1303,8 +1303,8 @@ normalized stores match their previous completed stores on all
 1,343,923 links, including candidates and targets, and match one
 another. The corrected tree passed all 3,994 tests. Draft
 [PR 104](https://github.com/KarlLivesey/pymtheg/pull/104) now points at
-`f2cad696`, which adds the replay and test receipts. It awaits two
-fresh independent reviews.
+`f2cad696`, which adds the replay and test receipts. The first fresh
+independent review is underway.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1474,6 +1474,10 @@ Draft [PR 107](https://github.com/KarlLivesey/pymtheg/pull/107) is in two
 independent reviews at `be6a8d3d`. Fresh source-only and installed
 replays of the fixed Microsoft TypeScript pin are running on module 60
 at the default heap with the previous 120-minute limit per mode.
+The first reviewer passed the exact head, independently reproducing
+all 219 base diagnostics, the 217 recoveries, the two unchanged parser
+diagnostics and the 59-to-60 warm refresh. All 3,988 pinned tests passed
+in the review. The second independent review remains pending.
 
 **C-99 TypeScript checkpoint.** The frozen provisional build at
 `30fae70a` finished the 40-pin attempt list. On standard D20 scoring
