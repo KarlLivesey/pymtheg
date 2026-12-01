@@ -960,3 +960,16 @@ the checked-in build's unique source entries and the library's own
 private path mapping. Two calls needed that second step. A colliding
 export key was excluded and no graph gains were measured.
 [Drizzle receipt](../evidence/c-92/)
+
+**C-93, complete Arrow's Rust lookup with existing proofs.** Owns
+`src/graph/languages/rust/resolve.ts`,
+`src/graph/languages/rust/lookup-memo.ts`, focused Rust tests,
+`docs/changes/C-93.md` and `evidence/c-93/`. Apply the C-90 negative
+provider check to the two validated standard-macro passes and retain
+the measured contextual memo width. Keep the existing cycle, depth,
+context and complete-promotion rules. Prove unchanged decisions,
+candidates and provenance on adversarial fixtures and a completed pin.
+Reproduce the fixed Arrow source-only and trusted offline cold and warm
+commands under the default heap and benchmark limits. Preserve any
+failure and the production export's coverage rules.
+[Arrow scratch replay](../evidence/c-91/)
