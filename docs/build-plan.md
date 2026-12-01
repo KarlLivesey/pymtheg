@@ -1553,8 +1553,9 @@ The local merge `2a14baff` includes main `361c87bb`. The decision ledger
 conflict was resolved by retaining both the C-99 and C-113 entries. The
 C-99 product and test files match `b88d248a`; the core build and all six
 linked-provider tests passed on the merged tree at the default heap.
-T3 failed to attach the thread to the product worktree and its PR tool
-remains bound to the evidence branch. The draft is pending.
+T3 failed to attach the thread to the product worktree. It failed again
+at the thread metadata update when retried using `2a14baff`. The PR tool
+remains bound to the evidence branch, and the draft is pending.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
