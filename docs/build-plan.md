@@ -1011,7 +1011,8 @@ found zero macro-provider mismatches in the Rust suite, Vector and 12
 adversarial fixtures. The replacement Arrow replay reproduced both
 Level 2 counts. The retained database audit preserved all 173,319
 source-only targets, and the stored SCIP bytes match the cache receipt.
-The six additional pin replays are tracked separately.
+The six additional pins supplied no scored denominator in either mode.
+[Six-pin replay](../evidence/coverage-120/c93-critical-pins.json)
 [Replacement receipt](../evidence/coverage-120/arrow-c93-replacement.json)
 
 **C-94, verify the D20 module-import boundary.** The C-69 review found

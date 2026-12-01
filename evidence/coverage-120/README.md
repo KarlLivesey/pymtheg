@@ -101,6 +101,14 @@ Adding that pin as a cross-build comparison gives 1,473,225 of 3,969,639
 source-only links (37.11%) and 2,597,664 paired links (65.44%) across 34
 pins with Rust links. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
 
+Six additional pins were replayed on the Arrow build in both modes.
+Bevy, rustix, Polars and SWC reached their cold wall limits. SWC reached
+TypeScript analysis in source-only mode. Hyper returned incomplete
+zero-link graphs after Rust worker heap failures in both modes. TiKV
+returned an incomplete zero-link source-only graph, and its partial
+offline route reached the warm wall limit. These 12 attempts supplied
+no Rust denominators. [Six-pin replay](c93-critical-pins.json)
+
 ## TypeScript and JavaScript result
 
 Thirty-eight of 40 source-only attempts finished. Thirty-three installed
