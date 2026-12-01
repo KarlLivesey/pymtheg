@@ -55,5 +55,30 @@
     "offlineLevel2": 60583,
     "offlineSeen": 20042,
     "originalUnhydratedLinks": 94030
+  },
+  "compilerOnlyInputsDiagnostic": {
+    "capturedFiles": 361,
+    "capturedContexts": 9,
+    "allLinks": 96977,
+    "rustLinks": 94030,
+    "sourceOnlyLevel2": 38622,
+    "offlineLevel2": 60568,
+    "offlineSeen": 19966,
+    "sourceOnlyAssumed": 3267,
+    "offlineAssumed": 3267,
+    "moduleLinks": 0,
+    "failedFiles": 0,
+    "sourceOnlyRowsChangedWhenHydratedAndExcluded": 0,
+    "previousDefiniteTargetsPreserved": 38622,
+    "sourceOnlyColdSeconds": 115.85,
+    "sourceOnlyWarmSeconds": 65.36,
+    "offlineColdSeconds": 1045.76,
+    "offlineWarmSeconds": 69.86,
+    "warmUnchangedPerMode": 361,
+    "warmRowsChangedPerMode": 0,
+    "warmCached": true,
+    "scipBytes": 17312401,
+    "scipSha256": "577a497e10a88140df265f64f8f6d23bf9d3b3c362143359e0bf1df524a967e1",
+    "scipHashMatchesCacheReceipt": true
   }
 }

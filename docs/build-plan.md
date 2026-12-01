@@ -1177,3 +1177,27 @@ and supplied 24 receipts. Most calls were associated functions or
 constructors. Defining-crate facts also validated 75 cross-crate
 targets from the earlier unqualified experiment. The 658 earlier
 receipts still hold. [Qualified and cross-crate proof](../evidence/c-101/README.md)
+
+**C-88 in independent review ([PR 101](https://github.com/KarlLivesey/pymtheg/pull/101)).**
+Pinned build, formatting, 125 tests and an ordinary module-58 to 59
+warm refresh passed on the draft. The exact Material UI installed
+replay gained 14,861 React JSX runtime targets and preserved 911 D23
+credits, prior targets and the existing syntax failure. Both modes
+matched their own cold graphs on warm.
+
+**C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
+Read the exact Microsoft TypeScript cold capture and reproduce the
+first failure that declines same-snapshot warm reuse. Distinguish
+JavaScript syntax, compiler limits, transient failures and unreadable
+source. Test whether any repeated JavaScript diagnostics can be
+certified from the captured file without relaxing option or diagnostic
+equality. [Syntax probe](../evidence/c-85/README.md)
+
+**Mountpoint compiler-only input diagnostic.** Keeping prepared
+Git links available to Cargo while excluding them from graph capture
+preserved every source-only row. The same 94,030 Rust link sites
+scored 38,622 source-only and 60,568 offline, with all prior definite
+targets preserved. Both warm indexes preserved graph rows and the
+offline run reused SCIP. This core API run establishes the proof
+boundary for a later sweep path with verified compiler-only inputs.
+[Diagnostic](../evidence/c-68/mountpoint-hydrated.json)

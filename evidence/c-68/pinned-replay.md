@@ -181,6 +181,19 @@ targets. Projecting only links written in parent-tracked paths gives
 attempt has 94,030 Rust links, so both hydrated comparisons remain
 separate from the fixed sweep. [Diagnostic receipt](mountpoint-hydrated.json)
 
+A diagnostic using the core indexer's existing directory exclusions
+kept the prepared Git links available to Cargo while omitting their
+directories from graph capture. It compared an unhydrated source-only
+store with a hydrated source-only store under the exclusions. All
+stored rows matched, including the same 361 files, 9 contexts and
+94,030 Rust links. The prepared trusted offline index used that same
+scope and scored 60,568 Level 2 links, up from 38,622. It preserved all
+38,622 source-only definite targets. Both repeated indexes left all
+361 files unchanged and kept identical graph rows. The trusted repeat
+reused SCIP, whose hash matched the cache receipt. This used the
+indexer API because the sweep CLI does not supply the exclusions.
+[Compiler-only inputs diagnostic](mountpoint-hydrated.json)
+
 On the Fish pin, the route reported that two extraction proc macros were
 missing. The pinned server's offline, locked Cargo workspace check with
 default features, all targets and `x86_64-unknown-linux-gnu` passed. It
