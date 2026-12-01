@@ -1,0 +1,47 @@
+{
+  "seed": 3601,
+  "edits": 200,
+  "cases": 10,
+  "coldOrderChecks": 20,
+  "comparisons": 200,
+  "scopedEdits": 68,
+  "cutEdits": 87,
+  "kinds": {
+    "choice-lead-b": 5,
+    "choice-lead-a": 7,
+    "chain-call": 3,
+    "add-fn": 9,
+    "body-call": 24,
+    "add-glob": 8,
+    "chain-other": 6,
+    "remove-call": 17,
+    "rename-fn": 11,
+    "add-util-macro": 10,
+    "trailing-comment": 15,
+    "cfg-variant": 7,
+    "chain-doc": 9,
+    "add-macro": 13,
+    "remove-macro": 15,
+    "leading-comment": 11,
+    "whitespace": 9,
+    "chain-trait": 4,
+    "remove-use": 11,
+    "toggle-macro-use": 6
+  },
+  "shapes": {
+    "glob-cycle": 6,
+    "mutual-pub-use": 5,
+    "macro-shadowed-glob": 6,
+    "macro-use-extern-crate": 5,
+    "serde-helper-alias": 6,
+    "cfg-siblings": 6,
+    "glob-chain-method": 5,
+    "cfg-attr-path-macro": 7
+  },
+  "orders": {
+    "forward": 144,
+    "reversed": 143,
+    "shuffled": 143
+  },
+  "permutedLoops": 667
+}
