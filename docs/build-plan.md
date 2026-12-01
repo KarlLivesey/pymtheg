@@ -1405,6 +1405,8 @@ Draft [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) is in two
 independent reviews at `b885761b` against `9f229426`. The broader unit
 suite's first run hit the Unix socket path limit. All nine cancellation
 tests passed in a shorter mirror, where the full suite is running again.
+The first independent review passed and reproduced the 319 tests, the
+stored refresh and the single intended Nitro row change.
 [Review finding](../evidence/c-106/review-findings.md)
 
 **C-111, unnamed TypeScript compiler parameters.** Owns
@@ -1418,5 +1420,7 @@ stock build from the name guard. The pinned product build at local
 `43dac888` reproduces the 217 recoveries and two unchanged parser failures.
 The new graph regression fails on stock and passes with the guard. The
 constructor-property control also passes. Module 59 is provisional and
-the broader focused run is underway. The Microsoft TypeScript warm run
-remains unscored. [Cohort evidence](../evidence/c-104/README.md)
+the broader focused run is underway. Ordinary search refreshed the
+two-file fixture without failures and the next search was unchanged.
+The Microsoft TypeScript warm run remains unscored.
+[Cohort evidence](../evidence/c-104/README.md)
