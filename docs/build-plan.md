@@ -1541,9 +1541,12 @@ preview, including the same 646,463 source-only and 682,702 installed
 Level 2 links. The corrected product commit `7a9190fb` passed all
 3,994 pinned tests with zero failures or skips. Its merge with
 `3e44ea34` is clean.
-The local draft candidate is `118b17bd`. T3 failed to attach the thread
-to that worktree and the PR tool remains bound to the evidence branch.
-The draft is pending.
+Ordinary graph search refreshed a linked-workspace fixture from module
+60 to 61. Both linked calls resolved and the self-import answer stayed
+the same. The repeat search was unchanged, and all 12 normalized links
+matched a cold module 61 index. The local draft candidate is `b88d248a`.
+T3 failed to attach the thread to that worktree and its PR tool remains
+bound to the evidence branch. The draft is pending.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
