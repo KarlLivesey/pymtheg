@@ -1185,6 +1185,15 @@ replay gained 14,861 React JSX runtime targets and preserved 911 D23
 credits, prior targets and the existing syntax failure. Both modes
 matched their own cold graphs on warm.
 
+The next head, `23cc909d`, withheld the original parameter and aggregate
+escape cases and retained the exact Material UI results. Re-review found
+five wrong definite targets, with Node executing the replacement in each
+control. The missed paths were a second cached CommonJS loader binding,
+a write through a loader result, a method mutating its receiver through
+`this`, an assignment value escaping as a call argument, and mutation of
+a callable's own member after escape. The head is blocked. The follow-up
+must cover those sharing paths and recheck the exact corpus result.
+
 **C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
 Read the exact Microsoft TypeScript cold capture and reproduce the
 first failure that declines same-snapshot warm reuse. Distinguish
