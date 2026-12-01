@@ -312,6 +312,102 @@ test("a Deno binding for an excluded file's import is withheld as a disagreement
   );
 });
 
+// Deno 2.9.8 controls: evidence/c-69/deno-review-controls.sh. Scopes `/`,
+// `file:///` and `./pkg/` apply to pkg/main.ts; `./other/` and remote
+// scopes do not.
+test("a scope that can apply to an excluded file withholds its import", async () => {
+  const owned = {
+    "pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "pkg/helper.ts": helper,
+    "pkg/main.ts": user("@trial/helper"),
+    "other/helper.ts": helper,
+  };
+  const expected = {
+    "/": "unresolved:deno-import-unverified",
+    "file:///": "unresolved:deno-import-unverified",
+    "pkg/": "unresolved:deno-import-unverified",
+    "./pkg/": "unresolved:deno-import-unverified",
+    "./other/": "pkg/helper.ts#helper",
+    "https://example.test/": "pkg/helper.ts#helper",
+  };
+  for (const [scope, answer] of Object.entries(expected))
+    await workspace(
+      {
+        "deno.json": JSON.stringify({
+          scopes: { [scope]: { "@trial/helper": "./other/helper.ts" } },
+          exclude: ["pkg"],
+        }),
+        ...owned,
+      },
+      async (graph) => {
+        clean(graph.report);
+        assert.equal(graph.answer("pkg/main.ts", "helper"), answer, scope);
+      },
+    );
+});
+
+test("a workspace root's map applies to a file its member excludes", async () => {
+  for (const [key, answer] of [
+    ["@trial/helper", "unresolved:deno-import-unverified"],
+    ["@trial/other", "pkg/legacy/helper.ts#helper"],
+  ])
+    await workspace(
+      {
+        "deno.json": JSON.stringify({
+          workspace: ["./pkg"],
+          imports: { [key]: "./other/helper.ts" },
+        }),
+        "other/helper.ts": helper,
+        "pkg/deno.json": JSON.stringify({ exclude: ["legacy"] }),
+        "pkg/legacy/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+        "pkg/legacy/helper.ts": helper,
+        "pkg/legacy/main.ts": user("@trial/helper"),
+      },
+      async (graph) => {
+        clean(graph.report);
+        assert.equal(graph.answer("pkg/legacy/main.ts", "helper"), answer, key);
+      },
+    );
+});
+
+test("? in a Deno exclusion matches one code point", async () => {
+  const files = {
+    "pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "pkg/helper.ts": helper,
+    "pkg/ab.ts": user("@trial/helper"),
+    "pkg/a.ts": user("@trial/helper"),
+    "pkg/\u{1F600}.ts": user("@trial/helper"),
+  };
+  const owned = "pkg/helper.ts#helper";
+  const unverified = "unresolved:deno-import-unverified";
+  for (const [pattern, answers] of [
+    [
+      "pkg/??.ts",
+      {
+        "pkg/ab.ts": owned,
+        "pkg/a.ts": unverified,
+        "pkg/\u{1F600}.ts": unverified,
+      },
+    ],
+    [
+      "pkg/?.ts",
+      { "pkg/ab.ts": unverified, "pkg/a.ts": owned, "pkg/\u{1F600}.ts": owned },
+    ],
+  ])
+    await workspace(
+      { "deno.json": JSON.stringify({ exclude: [pattern] }), ...files },
+      async (graph) => {
+        clean(graph.report);
+        for (const [file, answer] of Object.entries(answers))
+          assert.equal(
+            graph.answer(file, "helper"),
+            answer,
+            `${pattern} ${file}`,
+          );
+      },
+    );
+});
+
 test("an update that moves the Deno or TypeScript boundary matches a cold index", async () => {
   const base = {
     "deno.json": JSON.stringify({ exclude: ["scripts/"] }),
