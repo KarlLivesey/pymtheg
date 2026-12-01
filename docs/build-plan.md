@@ -818,6 +818,7 @@ The complete clean-machine gate passed on main `8acd147e` with all nine scenario
 - **C-87, repeated Rust glob lookups before scope stabilization.** Diagnosis owns `evidence/c-87/`. The first analysis-worker profiles on the fixed Arrow, Bevy and Polars pins all contain recursive glob path lookups. Arrow spends much of that interval in standard macro shadow checks, which can run before the incomplete lookup memo is enabled. Measure repeated work and the stage that performs it, starting with Arrow. Prove which inputs an early lookup can reuse using a deterministic positive fixture and controls that change macro scope or cycle context. Keep the resolver unchanged while testing the hypothesis. [Initial profiles](../evidence/c-87/initial.md)
 - **C-88, TypeScript calls to members through a zero comma expression.** Owns the call handling in `src/graph/languages/typescript/extract.ts`, focused tests, `docs/changes/C-88.md` and `evidence/c-88/`. In an existing ordinary call, an exact `(0, receiver.member)` callee passes the value of its right operand. Derive the same member evidence with the existing resolver, preserve the written range, and keep effectful left operands and calls with unresolved member evidence open. A scratch replay recovered 14,861 named JSX runtime targets on installed Material UI. Verify the fixed pin cold and warm with matching IDs and show the unchanged targets and parse failure. [Initial replay](../evidence/c-88/initial.md)
 - **C-89, bounded lookup reuse in the first Rust macro pass.** Owns `src/graph/languages/rust/resolve.ts` and the existing lookup memo if needed, a focused regression, `docs/changes/C-89.md` and `evidence/c-89/`. Use C-87's demonstrated first-pass boundary. Reuse the existing incomplete trace only while scope inputs are stable, retain depth and complete-promotion semantics, and clear early entries before adding opacity and helper facts. Promote only with an exact completed Arrow run at the default heap, deterministic fixtures and a whole-store comparison on a completed control. [C-87 evidence](../evidence/c-87/)
+- **C-90, absence of standard macro bindings.** Diagnosis owns `evidence/c-90/`. C-89 reached the Arrow cold wall limit while checking one `assert_eq` binding through glob paths. Enumerate every positive source of the current imported-standard predicate, including exported macro aliases and ambiguous namespace facts. Check whether an absence proof can end a query before following those paths. Compare predicate outputs, cache effects and full stored decisions on adversarial fixtures before applying a candidate on the exact Arrow request. Keep production unchanged during diagnosis. [C-89 attempts](../evidence/c-89/)
 
 **Baseline and C-68 merged ([PR 87](https://github.com/KarlLivesey/pymtheg/pull/87), `ee62a4f0`).**
 The 120-pin manifest and 240 baseline attempts are recorded. The pinned
@@ -912,3 +913,10 @@ and verified that version 55 refreshed the original answer. All 38,546
 candidate ripgrep cold and warm rows matched byte for byte. The
 verified prospective merge tree includes the C-80 toolchain changes.
 [Ripgrep replay](../evidence/c-81/)
+
+**C-89 remains unresolved.** The early memo preserved every stored
+row on the completed ripgrep control. Arrow reached its 60-minute
+cold limit at the default heap, and a separate operation-count probe
+remained inside the same `assert_eq` query from three million to
+twelve million resolver entries. The candidate stays on its local
+branch. [Reports and retained attempts](../evidence/c-89/)
