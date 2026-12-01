@@ -1298,8 +1298,10 @@ rejects the guard. A focused correction is underway.
 The token-aware fix at `3d7a8a3a` passed 42 compiler and graph
 controls. Its integration with current main is `e86caf76`. Fresh pnpm
 replays completed in both modes at the default heap with 629,989 of
-1,325,299 Rust links at Level 2 and 5,469 unchanged warm files. The
-normalized row audit and integrated full suite are underway.
+1,325,299 Rust links at Level 2 and 5,469 unchanged warm files. Both
+normalized stores match their previous completed stores on all
+1,343,923 links, including candidates and targets, and match one
+another. The corrected head's full suite is running.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1409,6 +1411,12 @@ earlier non-executable PATH entry interfered with identifying
 `pkg-config`. Both checks fail on the old head and all seven focused
 graph tests pass with the local correction. A fresh replay and full
 suite on main `650a14ec` are underway.
+Both corrected replays finished. The exact warm database kept all
+38,625 source-only resolved or library Rust targets and scored the same
+60,568 Level 2 links. The independent earlier C-109 source-only run
+matched the capture. The native control reported stale after a header
+edit and reused the original SCIP key after restoration. The corrected
+head's full suite is running.
 
 **C-110, empty installed interfaces in a merged re-export.** Owns the
 DOM compatibility-interface filter, its regression and refresh version.
@@ -1456,6 +1464,8 @@ The integrated local head `be6a8d3d` uses TypeScript module 60 on
 `650a14ec`. All 3,988 tests passed. The exact retry cohort again recovered
 217 files and preserved the two parser failures. The 59-to-60 warm
 control passed.
+Draft [PR 107](https://github.com/KarlLivesey/pymtheg/pull/107) is in two
+independent reviews at `be6a8d3d`.
 
 **C-99 TypeScript checkpoint.** The frozen provisional build at
 `30fae70a` finished the 40-pin attempt list. On standard D20 scoring
@@ -1467,3 +1477,11 @@ installed index hit heap exhaustion on warm after shared-store metadata
 invalidated eight probe-only records on cold. Keep the initial attempts
 and retries separate. Production base and module version still need
 binding. [Checkpoint](../evidence/coverage-120/typescript-c99-checkpoint.json)
+
+The same eight Effect declaration paths changed inode metadata when two
+fresh pnpm 11.20.0 installations shared a store. With copy imports, all
+eight kept their first installation's metadata and all hashes matched.
+Native pnpm 12.0.0 rejects the copy flag and hard-links under both tested
+copy settings. Separate stores isolated the native control. The exact
+Effect graph replay with an overlapping copy-mode install is underway.
+[Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
