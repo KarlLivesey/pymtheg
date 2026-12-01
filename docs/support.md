@@ -918,7 +918,10 @@ and never yields a version pin.
   `exclude` list, and that a `tsconfig` or `jsconfig` owns, keeps its
   written specifier on that config's route. Every Deno config in its
   ancestor directories must be readable and leave the specifier unbound.
-  An unmodelled scope or top-level discovery filter keeps Deno's route.
+  Each enclosing config must also exclude the file or recognize its
+  governing directory as a workspace member with a default Deno config.
+  An unmodelled scope,
+  discovery filter or workspace selection keeps Deno's route.
   [C-69](changes/C-69.md) A member of an untyped imported value or a
   directly rewritten module member names the package only.
   An unbound Deno self-import can select exact captured TypeScript

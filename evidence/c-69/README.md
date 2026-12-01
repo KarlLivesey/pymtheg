@@ -255,6 +255,46 @@ invalid root lists. The regression verifies that adding either invalid
 root list withholds the TypeScript target and matches a cold index.
 Replacing it with a valid unrelated exclusion restores the target.
 
+### Member and non-member discovery
+
+With Deno 2.9.8 started at the fixture root, an exclusion in
+`packages/pkg/deno.json` is ignored if the root has no workspace, an empty
+workspace, or a workspace that contains only another directory. Root
+discovery skips that file when the workspace lists the directory
+literally or through a final `*`. A root exclusion of the same file also
+skips it. The oracle checks folder spellings, member objects, overlapping
+selectors and a configless member.
+[Probe](deno-workspace-members.mjs)
+
+The graph regression fails on `8650d1b3`, which credits the TypeScript
+alias when neither enclosing variant recognizes the directory. The
+fixed route requires every enclosing choice to prove exclusion.
+Changing each root configuration matches a cold index, and positive
+member and root-exclusion cases retain the TypeScript target.
+
+The pinned core build, formatting and all 65 focused tests passed.
+Deno 2.9.8 matched all 12 oracle cases. A direct comparison with
+8650d1b3 tested the bare-name selector with and without TypeScript
+ownership for every captured file on the retained Effect source-only,
+Effect installed and Fresh source-only graphs. All selections matched
+across 2,395, 2,395 and 384 files respectively. That check exercises
+the new gate on the fixed inputs; the full graph receipts below
+belong to their recorded builds.
+
+A wildcard's member with only `deno.browser.json` is discovered by
+root Deno even if it has a `package.json`. A standard Deno config
+carrying the same exclusion is recognized. For a root with both
+standard configs, ordinary Deno discovery selected `deno.json` and
+skipped the file, while `deno check --no-lock --config deno.jsonc`
+discovered it. Both disagreements now keep the TypeScript alias open.
+The graph regressions have controls for an independent root exclusion
+and matching standard configs.
+
+The final variant checks passed the pinned build, formatting, 67
+focused tests and 16 discovery controls. The same retained Effect
+and Fresh captures still have identical exclusion decisions.
+[Selector comparison](compare-exclusion-selectors.mjs)
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect
