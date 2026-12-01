@@ -78,3 +78,16 @@ from `pnpm/crates/deps-restorer/src/lib.rs`. That single root consumed
 shared six-million-entry limit. The index remained incomplete.
 `profile.mjs --helpers` records the active post-export root at cutoff.
 [Post-export receipt](post-export.json)
+
+Allowing the same guarded absence check during symbol presence cleared
+that stage in a new scratch copy. It skipped 707 additional helper
+lookups. The budget then stopped at impl-owner root 235, a type lookup
+for `ResolutionObserver` in `pnpm/crates/cli/src/cli_args/audit/remediation.rs`.
+That root took 5,425,372 resolver entries and 5,009,926 glob-base
+attempts. This name has a captured trait declaration and a written
+`super` import, so the macro absence proof does not apply. This
+experiment also returned an incomplete graph.
+
+Run `helper-absence.mjs RESOLVER --presence` in a fresh instrumented
+copy to allow the check in the additional phase. Use the same
+six-million-entry limit for both modes.
