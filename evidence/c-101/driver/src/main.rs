@@ -5,9 +5,11 @@
 //! `C101_CRATE` that is a `--test` build, it records compiler facts after
 //! analysis: the expansion that defined each body owner and that
 //! expansion's parents, every local expansion with its macro definition and
-//! call site, each direct path call with its type-checked resolution, every
-//! path segment in a body by source range, and the compiler's source-file
-//! hashes. Every other compilation runs unchanged.
+//! call site, each direct path call with its type-checked resolution and
+//! per-segment resolutions, type-relative calls, every path segment in a
+//! body by source range, and the compiler's source-file hashes. Library
+//! compilations of the crates named by `C101_DEFINITIONS` record each body
+//! owner's defining expansions. Every other compilation runs unchanged.
 //! The facts come from unstable internal compiler interfaces and are only
 //! meaningful for the exact compiler build named above.
 #![feature(rustc_private)]
@@ -99,6 +101,17 @@ impl<'tcx> Facts<'tcx> {
         )
     }
 
+    fn res_json(&self, res: Res) -> String {
+        match res {
+            Res::Def(kind, def_id) => format!(
+                "{{\"kind\":{},\"def\":{}}}",
+                esc(&format!("{kind:?}")),
+                self.def_json(def_id)
+            ),
+            other => format!("{{\"kind\":{}}}", esc(&format!("{other:?}"))),
+        }
+    }
+
     fn expn_json(&self, expn: ExpnId) -> String {
         let data = expn.expn_data();
         let kind = match data.kind {
@@ -139,6 +152,9 @@ struct BodyVisitor<'a, 'tcx> {
     typeck: &'tcx rustc_middle::ty::TypeckResults<'tcx>,
     segments: &'a mut HashMap<(String, u32, u32), Vec<String>>,
     calls: &'a mut Vec<String>,
+    /// Every path segment visit, including method and type-relative ones.
+    uses: &'a mut HashMap<(String, u32, u32), u32>,
+    relative: &'a mut Vec<String>,
 }
 
 impl<'a, 'tcx> Visitor<'tcx> for BodyVisitor<'a, 'tcx> {
@@ -152,6 +168,13 @@ impl<'a, 'tcx> Visitor<'tcx> for BodyVisitor<'a, 'tcx> {
             }
         }
         intravisit::walk_path(self, path);
+    }
+
+    fn visit_path_segment(&mut self, segment: &'tcx rustc_hir::PathSegment<'tcx>) {
+        if let Some(key) = self.facts.place(segment.ident.span) {
+            *self.uses.entry(key).or_default() += 1;
+        }
+        intravisit::walk_path_segment(self, segment);
     }
 
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
@@ -173,6 +196,9 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
     ) {
         let tcx = self.facts.tcx;
         let QPath::Resolved(qself, path) = qpath else {
+            if let QPath::TypeRelative(_, segment) = qpath {
+                self.record_relative(call, callee, segment);
+            }
             return;
         };
         let Some(last) = path.segments.last() else {
@@ -185,20 +211,7 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
         };
         let sm = tcx.sess.source_map();
         let snippet = sm.span_to_snippet(last.ident.span).ok();
-        // Ancestors from the call to its body owner whose spans are marked by
-        // an expansion.
-        let mut marked = Vec::new();
-        for (id, node) in tcx.hir_parent_iter(call.hir_id) {
-            let span = tcx.hir_span(id);
-            if span.from_expansion() {
-                marked.push(span.ctxt().outer_expn());
-            }
-            if matches!(node, Node::Item(_) | Node::ImplItem(_) | Node::TraitItem(_)) {
-                break;
-            }
-        }
-        marked.sort_by_key(|e| format!("{e:?}"));
-        marked.dedup();
+        let marked = self.marked(call);
         let target_json = match target {
             Some((kind, def_id)) => {
                 let ident = tcx.def_ident_span(def_id);
@@ -224,8 +237,22 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
             }
             None => format!("{{\"res\":{}}}", esc(&format!("{res:?}"))),
         };
+        // Each written segment with the compiler's resolution for it.
+        let segments = path
+            .segments
+            .iter()
+            .map(|segment| {
+                format!(
+                    "{{\"name\":{},\"span\":{},\"res\":{}}}",
+                    esc(segment.ident.name.as_str()),
+                    self.facts.place_json(segment.ident.span),
+                    self.facts.res_json(segment.res)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
         self.calls.push(format!(
-            "{{\"owner\":{},\"qself\":{},\"segments\":{},\"name\":{},\"snippet\":{},\"token\":{},\"call\":{},\"markedAncestors\":[{}],\"target\":{}}}",
+            "{{\"owner\":{},\"qself\":{},\"segments\":{},\"name\":{},\"snippet\":{},\"token\":{},\"call\":{},\"markedAncestors\":[{}],\"target\":{},\"path\":{},\"pathSegments\":[{}]}}",
             esc(&tcx.def_path(self.owner.to_def_id()).to_string_no_crate_verbose()),
             qself.is_some(),
             path.segments.len(),
@@ -238,7 +265,63 @@ impl<'a, 'tcx> BodyVisitor<'a, 'tcx> {
                 .map(|e| esc(&format!("{e:?}")))
                 .collect::<Vec<_>>()
                 .join(","),
-            target_json
+            target_json,
+            self.facts.place_json(callee.span),
+            segments
+        ));
+    }
+
+    /// Ancestors from the call to its body owner whose spans are marked by
+    /// an expansion.
+    fn marked(&self, call: &'tcx Expr<'tcx>) -> Vec<ExpnId> {
+        let tcx = self.facts.tcx;
+        let mut marked = Vec::new();
+        for (id, node) in tcx.hir_parent_iter(call.hir_id) {
+            let span = tcx.hir_span(id);
+            if span.from_expansion() {
+                marked.push(span.ctxt().outer_expn());
+            }
+            if matches!(node, Node::Item(_) | Node::ImplItem(_) | Node::TraitItem(_)) {
+                break;
+            }
+        }
+        marked.sort_by_key(|e| format!("{e:?}"));
+        marked.dedup();
+        marked
+    }
+
+    /// A `Type::name(..)` call: type checking chooses an associated item.
+    fn record_relative(
+        &mut self,
+        call: &'tcx Expr<'tcx>,
+        callee: &'tcx Expr<'tcx>,
+        segment: &'tcx rustc_hir::PathSegment<'tcx>,
+    ) {
+        let tcx = self.facts.tcx;
+        let chosen = self
+            .typeck
+            .type_dependent_def(callee.hir_id)
+            .map(|(kind, def_id)| {
+                format!(
+                    "{{\"res\":{},\"def\":{}}}",
+                    esc(&format!("{kind:?}")),
+                    self.facts.def_json(def_id)
+                )
+            })
+            .unwrap_or_else(|| "null".into());
+        let marked = self.marked(call);
+        self.relative.push(format!(
+            "{{\"owner\":{},\"name\":{},\"token\":{},\"path\":{},\"markedAncestors\":[{}],\"target\":{}}}",
+            esc(&tcx.def_path(self.owner.to_def_id()).to_string_no_crate_verbose()),
+            esc(segment.ident.name.as_str()),
+            self.facts.place_json(segment.ident.span),
+            self.facts.place_json(callee.span),
+            marked
+                .iter()
+                .map(|e| esc(&format!("{e:?}")))
+                .collect::<Vec<_>>()
+                .join(","),
+            chosen
         ));
     }
 }
@@ -248,6 +331,8 @@ fn collect(tcx: TyCtxt<'_>) -> String {
     let mut segments: HashMap<(String, u32, u32), Vec<String>> = HashMap::new();
     let mut owners = Vec::new();
     let mut fn_calls: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut uses: HashMap<(String, u32, u32), u32> = HashMap::new();
+    let mut relative: Vec<String> = Vec::new();
     for owner in tcx.hir_body_owners() {
         let kind = tcx.def_kind(owner);
         let body = tcx.hir_body_owned_by(owner);
@@ -259,6 +344,8 @@ fn collect(tcx: TyCtxt<'_>) -> String {
             typeck,
             segments: &mut segments,
             calls: &mut calls,
+            uses: &mut uses,
+            relative: &mut relative,
         };
         visitor.visit_body(body);
         let path = tcx.def_path(owner.to_def_id()).to_string_no_crate_verbose();
@@ -326,8 +413,18 @@ fn collect(tcx: TyCtxt<'_>) -> String {
         ));
     }
     let calls: Vec<String> = fn_calls.into_values().flatten().collect();
+    let mut use_keys: Vec<_> = uses
+        .iter()
+        .filter(|((file, _, _), _)| !file.starts_with('/'))
+        .collect();
+    use_keys.sort();
+    let use_list = use_keys
+        .iter()
+        .map(|((file, lo, hi), n)| format!("[{},{},{},{}]", esc(file), lo, hi, n))
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
-        "{{\"compiler\":{},\"crate\":{},\"test\":{},\"files\":[{}],\"expansions\":[{}],\"owners\":[{}],\"calls\":[{}],\"segments\":[{}]}}\n",
+        "{{\"compiler\":{},\"crate\":{},\"test\":{},\"files\":[{}],\"expansions\":[{}],\"owners\":[{}],\"calls\":[{}],\"segments\":[{}],\"typeRelativeCalls\":[{}],\"segmentUses\":[{}]}}\n",
         esc(rustc_interface::util::rustc_version_str().unwrap_or("unknown")),
         esc(tcx.crate_name(rustc_hir::def_id::LOCAL_CRATE).as_str()),
         tcx.sess.is_test_crate(),
@@ -336,7 +433,71 @@ fn collect(tcx: TyCtxt<'_>) -> String {
         owners.join(","),
         calls.join(","),
         seg.join(","),
+        relative.join(","),
+        use_list,
     )
+}
+
+/// The defining crate's own record of each body owner: its kind, span and
+/// the expansions that defined it, with the crate's source hashes. Metadata
+/// does not carry `expn_that_defined` for functions, so a caller cannot read
+/// it for a function in another crate.
+fn definitions(tcx: TyCtxt<'_>) -> String {
+    let facts = Facts { tcx };
+    let mut owners = Vec::new();
+    for owner in tcx.hir_body_owners() {
+        let chain = facts.definition_chain(owner.to_def_id());
+        owners.push(format!(
+            "{{\"owner\":{},\"kind\":{},\"span\":{},\"ident\":{},\"definitionChain\":[{}]}}",
+            esc(&tcx.def_path(owner.to_def_id()).to_string_no_crate_verbose()),
+            esc(&format!("{:?}", tcx.def_kind(owner))),
+            facts.place_json(tcx.def_span(owner)),
+            tcx.def_ident_span(owner.to_def_id())
+                .map(|s| facts.place_json(s))
+                .unwrap_or_else(|| "null".into()),
+            chain
+                .iter()
+                .map(|e| facts.expn_json(*e))
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
+    let mut files = Vec::new();
+    for sf in tcx.sess.source_map().files().iter() {
+        if let FileName::Real(_) = sf.name {
+            let name = facts.file_name(&sf.name);
+            if !name.starts_with('/') {
+                files.push(format!(
+                    "{{\"file\":{},\"hash\":{}}}",
+                    esc(&name),
+                    esc(&format!("{:?}", sf.src_hash))
+                ));
+            }
+        }
+    }
+    format!(
+        "{{\"compiler\":{},\"crate\":{},\"test\":{},\"files\":[{}],\"owners\":[{}]}}\n",
+        esc(rustc_interface::util::rustc_version_str().unwrap_or("unknown")),
+        esc(tcx.crate_name(rustc_hir::def_id::LOCAL_CRATE).as_str()),
+        tcx.sess.is_test_crate(),
+        files.join(","),
+        owners.join(",")
+    )
+}
+
+struct Definitions {
+    out: std::path::PathBuf,
+}
+
+impl Callbacks for Definitions {
+    fn after_analysis<'tcx>(
+        &mut self,
+        _compiler: &rustc_interface::interface::Compiler,
+        tcx: TyCtxt<'tcx>,
+    ) -> Compilation {
+        std::fs::write(&self.out, definitions(tcx)).expect("write definitions");
+        Compilation::Continue
+    }
 }
 
 struct Receipt {
@@ -379,7 +540,18 @@ fn main() {
     }
     let is_test = args.iter().any(|a| a == "--test");
     let selected = wanted.is_some() && crate_name == wanted && is_test;
-    if selected {
+    // Library compilations whose definitions a receipt may need.
+    let defining = !is_test
+        && crate_name.as_ref().is_some_and(|name| {
+            std::env::var("C101_DEFINITIONS")
+                .is_ok_and(|list| list.split(',').any(|wanted| wanted == name))
+        });
+    if defining {
+        let dir = std::env::var("C101_OUT").expect("C101_OUT");
+        let out =
+            std::path::Path::new(&dir).join(format!("{}.definitions.json", crate_name.unwrap()));
+        rustc_driver::run_compiler(&args, &mut Definitions { out });
+    } else if selected {
         let dir = std::env::var("C101_OUT").expect("C101_OUT");
         let out = std::path::Path::new(&dir).join(format!("{}.json", crate_name.unwrap()));
         rustc_driver::run_compiler(&args, &mut Receipt { out });

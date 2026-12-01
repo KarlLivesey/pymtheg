@@ -2,6 +2,7 @@
 // Evaluate written call tokens against one compilation's driver facts.
 //
 // node receipt.mjs <facts.json> <candidates.jsonl> <checkout> [details.jsonl]
+//   [definitions-dir]
 //
 // A candidate names a file relative to the Cargo workspace root, the byte
 // range of one written callee token, its spelling, and the offered checkout
@@ -12,9 +13,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { loadDefinitions } from "./definitions.mjs";
 
-const [factsPath, candidatesPath, checkout, detailsPath] =
+const [factsPath, candidatesPath, checkout, detailsPath, definitionsDir] =
   process.argv.slice(2);
+// Optional: definition facts from the defining crates' own compilations.
+const proven = definitionsDir
+  ? loadDefinitions(definitionsDir, checkout)
+  : undefined;
 const facts = JSON.parse(readFileSync(factsPath, "utf8"));
 const candidates = readFileSync(candidatesPath, "utf8")
   .split("\n")
@@ -192,6 +198,11 @@ function decide(candidate) {
         ))
     )
       fail("target-generated");
+    // Metadata omits a function's defining expansion, so a target in
+    // another crate needs that crate's own definition facts.
+    else if (proven && !target.local && !proven(target))
+      fail("target-definition-unproven");
+    out.crossCrate = target.local === false;
     // A fn defined by the owner's own builtin test expansion is a written
     // item nested in the retained test fn: that expansion emits only the
     // input item, a descriptor const and an `extern crate test`.
@@ -224,6 +235,7 @@ function decide(candidate) {
     inClosure: out.inClosure ?? false,
     nestedFn: out.nested ?? false,
     targetInTest: out.targetInTest ?? false,
+    crossCrate: out.crossCrate ?? false,
     test: out.test ?? null,
     desugaring: out.stack.some(({ kind }) => kind.startsWith("Desugaring(")),
   };
@@ -247,6 +259,7 @@ for (const d of decisions) {
     acceptedTargets.add(`${d.target.crate}${d.target.path}`);
     for (const flag of ["inClosure", "nestedFn", "targetInTest", "desugaring"])
       if (d[flag]) bump(acceptedShapes, flag);
+    if (proven && d.crossCrate) bump(acceptedShapes, "crossCrateProven");
   }
 }
 if (detailsPath)

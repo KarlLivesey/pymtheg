@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Reproduce the C-101 controls and the selected Arrow test-target receipt.
+# Reproduce the C-101 controls and the selected Arrow test-target receipts
+# for unqualified and qualified direct calls.
 #
 # bash evidence/c-101/run.sh <fresh-scratch> <c-83-dir> <arrow-source> \
 #   <graph.sqlite> <index.scip> <scip-receipt.json>
@@ -71,15 +72,37 @@ node evidence/c-101/receipt.mjs "$stack/stack_cases.json" "$stack/candidates.jso
 node evidence/c-101/stack-controls.mjs check "$stack/details.jsonl" \
   >"$out/receipts/stack-controls.json"
 
-# Arrow: the C-83 census cohort, then one selected Cargo test target.
+# Qualified-call controls, with definition facts from the helper crate.
+qual=$out/qualified
+mkdir -p "$qual"
+cp -R evidence/c-101/fixture-qualified "$qual/project"
+( cd "$qual/project"
+  export CARGO_HOME=$qual/cargo-home CARGO_TARGET_DIR=$qual/target C101_DEFINITIONS=helpers
+  cargo test --offline --locked >"$qual/test.log" 2>&1
+  wrap qualified_cases "$qual" cargo test --offline --locked --no-run --lib \
+    >"$qual/build.log" 2>&1 )
+grep -q "test result: ok. 19 passed" "$qual/test.log"
+node evidence/c-101/qualified-controls.mjs candidates "$qual/project" "$qual/candidates.jsonl"
+node evidence/c-101/qualified.mjs "$qual/qualified_cases.json" "$qual/candidates.jsonl" \
+  "$qual/project" "$qual/details.jsonl" "$qual" >"$qual/receipt.json"
+node evidence/c-101/qualified-controls.mjs check "$qual/details.jsonl" \
+  >"$out/receipts/qualified-controls.json"
+
+# Arrow: the C-83 census cohorts, then one selected Cargo test target.
 node evidence/c-101/rows.mjs "$graph" "$scip" "$scip_receipt" "$out/rows.jsonl" \
-  >"$out/census.json"
+  "$out/qualified-rows.jsonl" >"$out/census.json"
 src=$out/arrow
 cp -R "$arrow" "$src"
 ( cd "$src"
   export CARGO_HOME=$out/arrow-cargo CARGO_TARGET_DIR=$out/arrow-target
   cargo fetch --locked >"$out/fetch.log" 2>&1
   export CARGO_NET_OFFLINE=true
+  # Every workspace library records its own definition facts when built.
+  C101_DEFINITIONS=$(cargo metadata --no-deps --format-version 1 --offline --locked |
+    node -e 'const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      console.log(m.packages.flatMap((p) => p.targets)
+        .filter((t) => t.kind.includes("lib")).map((t) => t.name.replace(/-/g, "_")).join(","))')
+  export C101_DEFINITIONS
   for run in 1 2; do
     mkdir -p "$out/parquet-$run"
     touch parquet/src/lib.rs
@@ -97,4 +120,18 @@ node evidence/c-101/registrations.mjs "$out/parquet-2/parquet.json" \
   "$out/parquet-list.txt" >"$out/registrations.json"
 node evidence/c-101/summary.mjs "$out" "$tree" "$graph" "$scip" "$scip_receipt" "$src" \
   >"$out/receipts/arrow-parquet.json"
+# The qualified experiment, and the unqualified receipt with definition
+# facts for targets in other workspace crates.
+node evidence/c-101/receipt.mjs "$out/parquet-2/parquet.json" "$out/rows-parquet-lib.jsonl" \
+  "$src" "$out/parquet-details-defined.jsonl" "$out/parquet-1" >"$out/parquet-receipt-defined.json"
+node -e 'const fs = require("fs");
+  const rows = fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)
+    .filter((line) => JSON.parse(line).file.startsWith("parquet/src/"));
+  fs.writeFileSync(process.argv[2], rows.join("\n") + "\n");' \
+  "$out/qualified-rows.jsonl" "$out/qualified-rows-parquet-lib.jsonl"
+node evidence/c-101/qualified.mjs "$out/parquet-2/parquet.json" \
+  "$out/qualified-rows-parquet-lib.jsonl" "$src" "$out/qualified-details.jsonl" \
+  "$out/parquet-1" >"$out/qualified-receipt.json"
+node evidence/c-101/qualified-summary.mjs "$out" "$src" \
+  >"$out/receipts/arrow-parquet-qualified.json"
 printf 'C-101 receipts written to %s/receipts\n' "$out"

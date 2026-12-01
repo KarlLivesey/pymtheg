@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // C-101: the C-83 census with Arrow's expected totals. It also writes the
 // unqualified native-test body-call cohort, one JSON row per line, to a
-// scratch file named by the fourth argument. Only aggregates go to stdout.
+// scratch file named by the fourth argument, and the qualified cohort to an
+// optional fifth. Only aggregates go to stdout.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +17,8 @@ import {
 import { parseSymbol, readScip } from "../../dist/graph/languages/rust/scip.js";
 import { storedLibraryIdentity } from "../../scripts/sweep/coverage-rules.mjs";
 
-const [dbPath, scipPath, receiptPath, rowsPath] = process.argv.slice(2);
+const [dbPath, scipPath, receiptPath, rowsPath, qualifiedPath] =
+  process.argv.slice(2);
 assert.ok(rowsPath, "pass a scratch path for the cohort rows");
 const bytes = readFileSync(scipPath);
 const receipt = JSON.parse(readFileSync(receiptPath));
@@ -249,6 +251,7 @@ const exclusiveNativeTests = {};
 const nativeDirectCalls = {};
 const diagnosticBuckets = {};
 const cohortRows = [];
+const qualifiedRows = [];
 const getSymbol = db.prepare(
   "SELECT file, name, kind, body FROM graph_symbols WHERE id=?",
 );
@@ -298,6 +301,7 @@ function cohortRow(row, current) {
         byteStart: byteAt(source, body.range.start),
         byteEnd: byteAt(source, body.range.end),
         scope: body.data?.scope ?? "",
+        ...(qualifiedPath ? { conditions: body.data?.conditions ?? [] } : {}),
       };
     }),
   };
@@ -394,9 +398,11 @@ for (const row of outcomes.iterate()) {
           /^(?:::)?[a-zA-Z_][a-zA-Z0-9_]*(?:::[a-zA-Z_][a-zA-Z0-9_]*)+$/.test(
             targetName,
           )
-        )
+        ) {
           bump(nativeDirectCalls, `${cohort}:qualified`);
-        else bump(nativeDirectCalls, `${cohort}:other`);
+          if (cohort === "checkout" && qualifiedPath)
+            qualifiedRows.push(cohortRow(row, current));
+        } else bump(nativeDirectCalls, `${cohort}:other`);
       }
     }
     const stack = [
@@ -453,6 +459,13 @@ writeFileSync(
   rowsPath,
   cohortRows.map((r) => JSON.stringify(r)).join("\n") + "\n",
 );
+if (qualifiedPath) {
+  assert.equal(qualifiedRows.length, nativeDirectCalls["checkout:qualified"]);
+  writeFileSync(
+    qualifiedPath,
+    qualifiedRows.map((r) => JSON.stringify(r)).join("\n") + "\n",
+  );
+}
 const cohortFiles = {};
 for (const { file } of cohortRows) bump(cohortFiles, file);
 parser.delete();

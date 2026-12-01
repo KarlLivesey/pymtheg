@@ -16,7 +16,7 @@
       "host: x86_64-unknown-linux-gnu",
       "release: 1.98.1"
     ],
-    "driverSourceSha256": "a10a9a86b2c8ce35cb914d27ead92960425fab30dfe42a8f204d9af3cece22b1",
+    "driverSourceSha256": "f17a23f65af2e9662569b5dbc0a5b77c27c55035089071c64e3a46afd8a9b576",
     "arrowToolchainFileChannel": "1.100.0",
     "selectedBy": "RUSTUP_TOOLCHAIN=1.98.1"
   },
