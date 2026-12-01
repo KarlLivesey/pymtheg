@@ -1,0 +1,568 @@
+{
+  "cargoCheck": "passed",
+  "scipSha256": "aa674d3ec56bad971fbbeabcea57223fc841fa0b00a715928355300a72c5b68c",
+  "runs": [
+    {
+      "phase": "cold",
+      "cached": false,
+      "rows": [
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_concrete",
+          "name": "x.iter",
+          "range": {
+            "start": 42,
+            "end": 48
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::iter",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "array_concrete",
+          "name": "x.map",
+          "range": {
+            "start": 1000,
+            "end": 1005
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "nominal_constructor",
+          "name": "nominal::Bag",
+          "range": {
+            "start": 558,
+            "end": 570
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "nominal",
+              "symbol": "Bag",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_generic",
+          "name": "x.len",
+          "range": {
+            "start": 150,
+            "end": 155
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::len",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "external_dyn",
+          "name": "x.run",
+          "range": {
+            "start": 786,
+            "end": 791
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "any_inherent",
+          "name": "x.is",
+          "range": {
+            "start": 908,
+            "end": 912
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "any_inherent",
+          "name": "x.downcast_ref",
+          "range": {
+            "start": 930,
+            "end": 944
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "generic_dispatch",
+          "name": "x.len",
+          "range": {
+            "start": 355,
+            "end": 360
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "blanket_std",
+          "name": "x.to_string",
+          "range": {
+            "start": 838,
+            "end": 849
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "array_generic",
+          "name": "x.map",
+          "range": {
+            "start": 1077,
+            "end": 1082
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_generic",
+          "name": "x.iter",
+          "range": {
+            "start": 132,
+            "end": 138
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::iter",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "nominal_constructor",
+          "name": "nominal::Bag(1u8).run",
+          "range": {
+            "start": 558,
+            "end": 579
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "nominal",
+              "symbol": "<Bag as Probe>::run",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "external_generic",
+          "name": "x.run",
+          "range": {
+            "start": 721,
+            "end": 726
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_concrete",
+          "name": "x.len",
+          "range": {
+            "start": 60,
+            "end": 65
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::len",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "vector",
+          "name": "x.capacity",
+          "range": {
+            "start": 200,
+            "end": 210
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "alloc",
+              "symbol": "vec::Vec::capacity",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "blanket_bare",
+          "name": "blanket::Thing.run",
+          "range": {
+            "start": 637,
+            "end": 655
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "nominal_bare",
+          "name": "nominal::Thing.run",
+          "range": {
+            "start": 475,
+            "end": 493
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_concrete",
+          "name": "x.get",
+          "range": {
+            "start": 77,
+            "end": 82
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::get",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "dyn_dispatch",
+          "name": "x.len",
+          "range": {
+            "start": 412,
+            "end": 417
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "text",
+          "name": "x.len",
+          "range": {
+            "start": 247,
+            "end": 252
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "str::len",
+              "evidence": "declaring-owner"
+            }
+          ],
+          "outcome": "library:kept-other-key"
+        }
+      ]
+    },
+    {
+      "phase": "warm",
+      "cached": true,
+      "rows": [
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_concrete",
+          "name": "x.iter",
+          "range": {
+            "start": 42,
+            "end": 48
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::iter",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "array_concrete",
+          "name": "x.map",
+          "range": {
+            "start": 1000,
+            "end": 1005
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "nominal_constructor",
+          "name": "nominal::Bag",
+          "range": {
+            "start": 558,
+            "end": 570
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "nominal",
+              "symbol": "Bag",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_generic",
+          "name": "x.len",
+          "range": {
+            "start": 150,
+            "end": 155
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::len",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "external_dyn",
+          "name": "x.run",
+          "range": {
+            "start": 786,
+            "end": 791
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "any_inherent",
+          "name": "x.is",
+          "range": {
+            "start": 908,
+            "end": 912
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "any_inherent",
+          "name": "x.downcast_ref",
+          "range": {
+            "start": 930,
+            "end": 944
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "generic_dispatch",
+          "name": "x.len",
+          "range": {
+            "start": 355,
+            "end": 360
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "blanket_std",
+          "name": "x.to_string",
+          "range": {
+            "start": 838,
+            "end": 849
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "array_generic",
+          "name": "x.map",
+          "range": {
+            "start": 1077,
+            "end": 1082
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_generic",
+          "name": "x.iter",
+          "range": {
+            "start": 132,
+            "end": 138
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::iter",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "nominal_constructor",
+          "name": "nominal::Bag(1u8).run",
+          "range": {
+            "start": 558,
+            "end": 579
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "nominal",
+              "symbol": "<Bag as Probe>::run",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "external_generic",
+          "name": "x.run",
+          "range": {
+            "start": 721,
+            "end": 726
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_concrete",
+          "name": "x.len",
+          "range": {
+            "start": 60,
+            "end": 65
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::len",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "vector",
+          "name": "x.capacity",
+          "range": {
+            "start": 200,
+            "end": 210
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "alloc",
+              "symbol": "vec::Vec::capacity",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "blanket_bare",
+          "name": "blanket::Thing.run",
+          "range": {
+            "start": 637,
+            "end": 655
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "nominal_bare",
+          "name": "nominal::Thing.run",
+          "range": {
+            "start": 475,
+            "end": 493
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "slice_concrete",
+          "name": "x.get",
+          "range": {
+            "start": 77,
+            "end": 82
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "slice::[T]::get",
+              "evidence": "toolchain-declaring-path"
+            }
+          ]
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "dyn_dispatch",
+          "name": "x.len",
+          "range": {
+            "start": 412,
+            "end": 417
+          },
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        {
+          "file": "src/lib.rs",
+          "owner": "text",
+          "name": "x.len",
+          "range": {
+            "start": 247,
+            "end": 252
+          },
+          "resolution": "library",
+          "library": [
+            {
+              "unit": "core",
+              "symbol": "str::len",
+              "evidence": "declaring-owner"
+            }
+          ],
+          "outcome": "library:kept-other-key"
+        }
+      ]
+    }
+  ]
+}
