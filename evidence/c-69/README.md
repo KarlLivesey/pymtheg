@@ -80,6 +80,11 @@ The three new tests in `test/graph-typescript-deno.test.mjs` fail on
 | `test/graph-typescript-deno.test.mjs` | 8 of 8 passed |
 | `npm test` (all unit tests) | 3,948 of 3,948 passed |
 
+The branch then merged `main` `78908952`. On the merge, `npm run build:core`
+and `npm run format:check` passed, and `npm test` passed 3,961 of 3,961.
+The merge brings Rust and sweep tooling changes and no TypeScript module
+change.
+
 The Effect and Fresh replay was repeated on `1aaae65c` at the default
 heap with the sweep runner. Every stored link of each graph is identical
 to the `08c705cb` graph:
