@@ -423,6 +423,76 @@ test("a nested Deno exclusion needs evidence from each enclosing workspace", asy
   });
 });
 
+// Deno 2.9.8 started at a checkout root with no Deno config, or with only a
+// package.json workspace, discovers the member's excluded file and rejects
+// its alias (evidence/c-69/deno-workspace-members.mjs).
+test("a nested Deno exclusion needs a checkout-root Deno config", async () => {
+  const member = {
+    "packages/pkg/deno.json": JSON.stringify({ exclude: ["legacy"] }),
+    "packages/pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "packages/pkg/helper.ts": helper,
+    "packages/pkg/legacy/main.ts": user("@trial/helper"),
+  };
+  const from = "packages/pkg/legacy/main.ts";
+  const unverified = "unresolved:deno-import-unverified";
+  const target = "packages/pkg/helper.ts#helper";
+  const workspaces = JSON.stringify({
+    name: "root",
+    private: true,
+    workspaces: ["packages/*"],
+  });
+  for (const [label, root, answer] of [
+    ["no root config", {}, unverified],
+    [
+      "root package.json workspaces",
+      { "package.json": workspaces },
+      unverified,
+    ],
+    ["empty root config", { "deno.json": "{}" }, unverified],
+    [
+      "root named variant only",
+      {
+        "deno.browser.json": JSON.stringify({ workspace: ["./packages/pkg"] }),
+      },
+      unverified,
+    ],
+    // Positive controls.
+    [
+      "root workspace",
+      { "deno.json": JSON.stringify({ workspace: ["./packages/pkg"] }) },
+      target,
+    ],
+    [
+      "root exclusion",
+      { "deno.json": JSON.stringify({ exclude: ["packages/pkg/legacy"] }) },
+      target,
+    ],
+    [
+      "root deno.jsonc workspace",
+      { "deno.jsonc": JSON.stringify({ workspace: ["./packages/*"] }) },
+      target,
+    ],
+  ])
+    await workspace({ ...member, ...root }, async (graph) => {
+      clean(graph.report);
+      assert.equal(graph.answer(from, "helper"), answer, label);
+    });
+  // Adding and removing the root config matches a cold index.
+  await workspace(member, async (graph, index) => {
+    const rootConfig = JSON.stringify({ workspace: ["./packages/pkg"] });
+    await graph.write("deno.json", rootConfig);
+    clean(await graph.reindex());
+    assert.equal(graph.answer(from, "helper"), target);
+    const withRoot = await index({ ...member, "deno.json": rootConfig });
+    assert.deepEqual(graph.outcomes(), withRoot.outcomes());
+    await graph.remove("deno.json");
+    clean(await graph.reindex());
+    assert.equal(graph.answer(from, "helper"), unverified);
+    const without = await index(member);
+    assert.deepEqual(graph.outcomes(), without.outcomes());
+  });
+});
+
 test("root discovery uses a member's default Deno config", async () => {
   const from = "packages/pkg/legacy/main.ts";
   const excluded = JSON.stringify({ exclude: ["legacy"] });
