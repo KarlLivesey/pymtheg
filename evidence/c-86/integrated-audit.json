@@ -1,0 +1,45 @@
+{
+  "base": "959bda946ca147f1115bdb37c103a1b34870ae0b",
+  "rustModuleVersion": "56",
+  "comparisons": [
+    {
+      "phase": "cold",
+      "rows": 38546,
+      "priorDefiniteRowsPreserved": 35895,
+      "newSliceTargets": 379,
+      "opaqueWithheld": 2,
+      "routeOffFieldChecks": 7052
+    },
+    {
+      "phase": "warm",
+      "rows": 38546,
+      "priorDefiniteRowsPreserved": 35895,
+      "newSliceTargets": 379,
+      "opaqueWithheld": 2,
+      "routeOffFieldChecks": 7052
+    }
+  ],
+  "coldWarmFullRowChanges": {
+    "main": 0,
+    "candidate": 0
+  },
+  "hashes": {
+    "mainCold": "09ec6b7d17ed1d8041182545ce03d021d86a9444674d9bb9b1b2ac2efe9afa5e",
+    "mainWarm": "09ec6b7d17ed1d8041182545ce03d021d86a9444674d9bb9b1b2ac2efe9afa5e",
+    "candidateCold": "9db4f217365b6716fe6e55e5d42d510bc67c87eafa11d559879249df2cf3149c",
+    "candidateWarm": "9db4f217365b6716fe6e55e5d42d510bc67c87eafa11d559879249df2cf3149c"
+  },
+  "rawCompilerCache": {
+    "key": "6e7021d007a6f8fddadc377e410dddbb8a6d8452805a80ae9950032ec6ae787a",
+    "artifacts": [
+      {
+        "sha256": "6fbf5e7a6f638c59b7a1eb7ef29ab0001e9f42adb47a183d84ca8a9511664d8e"
+      },
+      {
+        "sha256": "413e52bab4b01204ff79579e77f594a30298326a7fff85320bc77841517df626"
+      }
+    ],
+    "candidateColdCached": true,
+    "candidateWarmCached": true
+  }
+}

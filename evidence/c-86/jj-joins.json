@@ -1,0 +1,245 @@
+{
+  "scipSha256": "003854d76eaca9c6aecd9eca85e23a723694cfb25ba2c82f11a9c2505f015d79",
+  "files": 462,
+  "priorAnswers": 116716,
+  "priorLibraries": 65198,
+  "priorTraces": 181914,
+  "priorDefiniteJoinChanges": 0,
+  "newSliceOffers": 1608,
+  "storedGateClassification": {
+    "open-after-stored-gates": 1478,
+    "opaque-expansion": 130
+  },
+  "examples": [
+    {
+      "file": "cli/examples/custom-commit-templater/main.rs",
+      "index": 53,
+      "name": "RevsetExpression::all()\n                .evaluate(repo)\n                .unwrap()\n                .stream()\n                .try_collect::<Vec<_>>()\n                .block_on()\n                .unwrap()\n                .iter",
+      "range": {
+        "start": 2280,
+        "end": 2504
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "generic-call",
+        "blocked": true
+      }
+    },
+    {
+      "file": "cli/examples/custom-commit-templater/main.rs",
+      "index": 82,
+      "name": "RevsetExpression::all()\n            .evaluate(repo)\n            .map_err(|err| RevsetResolutionError::Other(err.into()))?\n            .stream()\n            .try_collect::<Vec<_>>()\n            .block_on()\n            .unwrap()\n            .iter",
+      "range": {
+        "start": 3010,
+        "end": 3254
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "opaque-expansion",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "generic-call",
+        "blocked": true
+      }
+    },
+    {
+      "file": "cli/src/cli_args.rs",
+      "index": 79,
+      "name": "values.iter",
+      "range": {
+        "start": 8638,
+        "end": 8649
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "receiverGap": "pattern-binding",
+        "blocked": true
+      }
+    },
+    {
+      "file": "cli/src/cli_args.rs",
+      "index": 83,
+      "name": "pos_values.sort_unstable_by_key",
+      "range": {
+        "start": 8699,
+        "end": 8730
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::sort_unstable_by_key",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified; opaque-item-may-shadow-name",
+      "guards": {
+        "blocked": false
+      }
+    },
+    {
+      "file": "cli/src/cli_args.rs",
+      "index": 99,
+      "name": "string_args\n        .iter",
+      "range": {
+        "start": 9079,
+        "end": 9104
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified; opaque-item-may-shadow-name",
+      "guards": {
+        "blocked": false
+      }
+    },
+    {
+      "file": "cli/src/cli_args.rs",
+      "index": 100,
+      "name": "PRIORITY_FLAGS.contains",
+      "range": {
+        "start": 9126,
+        "end": 9149
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::contains",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified",
+      "guards": {
+        "blocked": true
+      }
+    },
+    {
+      "file": "cli/src/cli_args.rs",
+      "index": 239,
+      "name": "recursion_check_stack.last",
+      "range": {
+        "start": 14230,
+        "end": 14256
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::last",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified; opaque-item-may-shadow-name",
+      "guards": {
+        "blocked": false
+      }
+    },
+    {
+      "file": "cli/src/cli_args.rs",
+      "index": 243,
+      "name": "recursion_check_stack.iter",
+      "range": {
+        "start": 14460,
+        "end": 14486
+      },
+      "key": {
+        "ecosystem": "rust-std",
+        "unit": "core",
+        "symbol": "slice::[T]::iter",
+        "scipVersion": "https://github.com/rust-lang/rust/library/core"
+      },
+      "gate": "open-after-stored-gates",
+      "priorResolution": "unresolved",
+      "priorUncertainty": "receiver-type-unverified; opaque-item-may-shadow-name",
+      "guards": {
+        "blocked": false
+      }
+    }
+  ],
+  "baselineCounts": {
+    "library": 65198,
+    "none:kind-not-joined": 13074,
+    "answer": 88590,
+    "answer:local-binding": 25388,
+    "unapplied:library-blanket": 4513,
+    "none:no-graph-symbol": 1354,
+    "filter:collision": 47,
+    "none:local-definition": 2100,
+    "unapplied:generated": 7685,
+    "filter:import-names-module": 682,
+    "none:trait-declaration": 7697,
+    "none:local": 2677,
+    "answer:type-parameter": 2544,
+    "none:no-name-site": 118,
+    "none:no-occurrence-at-site": 145,
+    "none:local-anchor": 366,
+    "none:local-anchor-mismatch": 14,
+    "none:file-not-indexed": 801,
+    "answer:trait-associated": 183,
+    "filter:extern-crate": 3,
+    "filter:kind-incompatible": 9,
+    "answer:const-parameter": 11
+  },
+  "candidateCounts": {
+    "library": 66806,
+    "none:kind-not-joined": 13074,
+    "answer": 88590,
+    "answer:local-binding": 25388,
+    "unapplied:library-blanket": 2905,
+    "none:no-graph-symbol": 1354,
+    "filter:collision": 47,
+    "none:local-definition": 2100,
+    "unapplied:generated": 7685,
+    "filter:import-names-module": 682,
+    "none:trait-declaration": 7697,
+    "none:local": 2677,
+    "answer:type-parameter": 2544,
+    "none:no-name-site": 118,
+    "none:no-occurrence-at-site": 145,
+    "none:local-anchor": 366,
+    "none:local-anchor-mismatch": 14,
+    "none:file-not-indexed": 801,
+    "answer:trait-associated": 183,
+    "filter:extern-crate": 3,
+    "filter:kind-incompatible": 9,
+    "answer:const-parameter": 11
+  },
+  "productionOfferDecider": {
+    "calls": 1608,
+    "productionOffers": 1478,
+    "opaqueWithheld": 130,
+    "retainedGuardChecks": 5325,
+    "productionDecisionCounts": {
+      "library:offered": 1478,
+      "library:withheld:opaque-expansion": 130
+    },
+    "scope": "unchanged production offer decider on stored analysis facts; no source lookup or corpus score recomputed"
+  }
+}
