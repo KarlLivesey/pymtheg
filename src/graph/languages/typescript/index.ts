@@ -409,6 +409,13 @@ function openSession(
     // symbol to 34.5 million declarations and the index out of the default
     // heap (C-52, docs/changes/C-52.md).
     if (built++ > 0) replaceHost();
+    // C-69: the cached library files carry the last checker's facts on
+    // their symbols, so reusing them kept every earlier program alive while
+    // this one was built. On Effect's installed checkout the 3.9 GiB tests
+    // program outlived its project and the next program exhausted the
+    // default heap. Each program parses its own library files instead.
+    releaseLibraryFiles();
+    lastAsked = undefined;
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({
       rootNames: roots(),
