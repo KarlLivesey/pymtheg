@@ -72,5 +72,26 @@
       "helper-stabilization": 5425757
     },
     "indexExit": 2
+  },
+  "absenceProbe": {
+    "calls": 6000000,
+    "stage": "post-export-decisions",
+    "helpersCompleted": 603,
+    "helpersActive": [],
+    "macroAcceptedUnits": 0,
+    "serdeProviders": {},
+    "helperLookupsObserved": 1673,
+    "helperLookupsSkipped": 1391,
+    "serdeLookupsSkipped": 1032,
+    "stageCalls": {
+      "initial-setup": 0,
+      "standard-provenance": 532483,
+      "opacity-accumulation": 41760,
+      "helper-stabilization": 15,
+      "captured-exports": 0,
+      "post-export-decisions": 5425742
+    },
+    "indexExit": 2,
+    "analysisComplete": false
   }
 }

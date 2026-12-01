@@ -26,6 +26,24 @@ All three probes exited 2 with incomplete indexes and analysis errors.
 Their rows are unscored.
 [Profile receipt](pnpm.json)
 
+## Captured provider absence during helper stabilization
+
+The captured macro provider inventory contained no entry for `serde`
+and no macro-accepted crate units. A scratch experiment checked that
+inventory before the ordinary macro lookup during helper stabilization.
+The owner and scope walk, explicit macro-use checks and later resolution
+still ran. The probe used the same six-million-entry cutoff.
+
+Helper stabilization finished in 15 resolver entries, compared with
+5,425,757 before the earlier cutoff. The trace recorded 603 helper
+returns and 1,391 skipped lookups, 1,032 of them for `serde`. Standard
+provenance and opacity counts matched the reference. At cutoff,
+post-export resolution had used 5,425,742 resolver entries.
+
+The experiment exited 2 with an incomplete index. It establishes that
+the helper stage can be cleared on this input. Complete graph equality
+and a finished pnpm run remain to be verified.
+
 ## Reproduction
 
 Use a fresh tracked-source copy of the exact pnpm pin, an isolated
@@ -45,3 +63,7 @@ For attribution, apply `profile.mjs` with `--helpers` to a fresh copy
 of the instrumented resolver and run both `C87_FIND_LIMIT=1000000` and
 `C87_FIND_LIMIT=6000000`. This records the active and returned helper
 lookup calls at each cutoff.
+
+For the helper absence experiment, apply `helper-absence.mjs` after
+`profile.mjs --helpers`, then use the six-million-entry operation limit.
+[Scratch probe](helper-absence.mjs)
