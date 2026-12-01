@@ -37,9 +37,16 @@ The diagnostic scopes the alternative mapping to `~/` imports from the
 library's tracked source directory.
 [Checker and stored-link receipt](compiler.json)
 
-The four observations establish compiler bindings for the sampled calls.
-The two population counts are unresolved inventory, and recovered graph
-rows remain unmeasured. A product change would need verified workspace
+The integration census uses each stored file, callee name and exact
+UTF-16 range to find one compiler node. The two programs cover the files
+from both unresolved-call groups. Of 13,038 matched `external-package`
+sites, 12,818 gained a declaration in tracked library source. Of 17,683
+matched `no-symbol` sites, 17,205 gained one. A site counts only when all
+declarations returned for that symbol are in one tracked source file.
+[Integration census](census.json)
+
+These are compiler bindings. Recovered graph rows remain unmeasured.
+A product change would need verified workspace
 edge and source-entry evidence, precedence for installed exports, a
 collision rule, and correct project-specific resolution for checked-in
 library aliases. The production graph, manifests and checkout were
@@ -53,3 +60,5 @@ its verified attempt receipts.
 unset NODE_OPTIONS
 node evidence/c-92/diagnose.mjs "$SWEEP_SCRATCH" "$RESULTS_JSON"
 ```
+
+Add `--census` to repeat the exact call-site comparison for the two groups.

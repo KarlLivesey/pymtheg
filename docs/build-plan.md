@@ -958,8 +958,9 @@ links of 511,934. The trusted offline run is in progress.
 checker found targets for four previously unbound calls when supplied
 the checked-in build's unique source entries and the library's own
 private path mapping. Two calls needed that second step. A colliding
-export key was excluded and no graph gains were measured.
-[Drizzle receipt](../evidence/c-92/)
+export key was excluded. The integration census found 30,023 matched
+calls with new checkout compiler declarations. Graph gains remain
+unmeasured. [Drizzle receipt](../evidence/c-92/)
 
 **C-93, complete Arrow's Rust lookup with existing proofs.** Owns
 `src/graph/languages/rust/resolve.ts`,

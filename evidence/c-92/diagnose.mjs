@@ -9,7 +9,8 @@ import ts from "typescript";
 import { storedReasons } from "../../scripts/sweep/coverage-refresh-data.mjs";
 import { selectAttempt } from "../../scripts/sweep/coverage-refresh-export.mjs";
 
-const [scratch, receipt] = process.argv.slice(2);
+const [scratch, receipt, mode] = process.argv.slice(2);
+assert.ok(mode === undefined || mode === "--census");
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const input = read(receipt);
 const pin = read(new URL("../../sweep/repos-120.json", import.meta.url))
@@ -56,15 +57,25 @@ const unresolvedCalls = {
   "external-package": { total: 0, integrationTests: 0 },
   "no-symbol": { total: 0, integrationTests: 0 },
 };
+const censusSites = new Map();
 const db = new DatabaseSync(join(root, ".pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
 try {
-  const calls = db.prepare(`SELECT file, body FROM graph_links
+  const calls = db.prepare(`SELECT id, file, body FROM graph_links
     WHERE module='typescript' AND resolution='unresolved' AND kind='calls'`);
-  for (const { file, body } of calls.iterate()) {
-    const reason = storedReasons(JSON.parse(body).data ?? {})[0];
+  for (const { id, file, body } of calls.iterate()) {
+    const { data, range, targetName } = JSON.parse(body);
+    const reason = storedReasons(data ?? {})[0];
     if (!Object.hasOwn(unresolvedCalls, reason)) continue;
     unresolvedCalls[reason].total++;
-    if (file.startsWith("integration-tests/tests/")) unresolvedCalls[reason].integrationTests++;
+    if (!file.startsWith("integration-tests/tests/")) continue;
+    unresolvedCalls[reason].integrationTests++;
+    if (!mode) continue;
+    const sites = censusSites.get(file) ?? new Map();
+    const key = JSON.stringify([range.start, range.end, targetName]);
+    const records = sites.get(key) ?? [];
+    records.push({ id, reason });
+    sites.set(key, records);
+    censusSites.set(file, sites);
   }
 } finally {
   db.close();
@@ -78,6 +89,11 @@ function calleeName(expression, source) {
       : expression.getText(source);
   }
   return "";
+}
+
+function symbolAt(checker, node) {
+  const symbol = checker.getSymbolAtLocation(node);
+  return symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 }
 
 function observe(target, program, checker) {
@@ -97,8 +113,7 @@ function observe(target, program, checker) {
   assert.equal(matches.length, 1, JSON.stringify(target));
   const [expression] = matches;
   const at = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
-  let symbol = checker.getSymbolAtLocation(at);
-  if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const symbol = symbolAt(checker, at);
   const declarations = (symbol?.declarations ?? []).map((declaration) => {
     const file = declaration.getSourceFile();
     const path = relative(root, file.fileName);
@@ -108,7 +123,38 @@ function observe(target, program, checker) {
   return { ...target, declarations: [...new Set(declarations)].sort() };
 }
 
-function check(useSourceAliases, useLibraryOwner) {
+function census(program, checker) {
+  const counts = new Map();
+  for (const [file, sites] of censusSites) {
+    const source = program.getSourceFile(join(root, file));
+    assert.ok(source, file);
+    const matches = new Map();
+    function walk(node) {
+      const expression = ts.isCallExpression(node) ? node.expression
+        : ts.isTaggedTemplateExpression(node) ? node.tag : undefined;
+      if (expression) {
+        const name = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+        const key = JSON.stringify([name.getStart(source), name.end, calleeName(expression, source)]);
+        if (sites.has(key)) matches.set(key, matches.has(key) ? null : name);
+      }
+      ts.forEachChild(node, walk);
+    }
+    walk(source);
+    for (const [key, records] of sites) {
+      const name = matches.get(key);
+      if (!name) continue;
+      const declarations = symbolAt(checker, name)?.declarations ?? [];
+      const files = new Set(declarations.map((declaration) =>
+        relative(root, declaration.getSourceFile().fileName)));
+      const [path] = files;
+      const checkout = files.size === 1 && path.startsWith("drizzle-orm/src/") && trackedSources.includes(path);
+      for (const { id, reason } of records) counts.set(id, { reason, checkout });
+    }
+  }
+  return counts;
+}
+
+function check(useSourceAliases, useLibraryOwner, collectCensus = false) {
   const options = { ...testOptions, noEmit: true };
   if (useSourceAliases) options.paths = { ...options.paths, ...aliases };
   const host = ts.createCompilerHost(options);
@@ -121,24 +167,40 @@ function check(useSourceAliases, useLibraryOwner) {
         host, isLibraryAlias ? libraryCache : testCache).resolvedModule;
     });
   }
-  const rootNames = [...new Set(targets.map(({ file }) => join(root, file)))];
+  const files = collectCensus ? [...censusSites.keys()] : targets.map(({ file }) => file);
+  const rootNames = [...new Set(files.map((file) => join(root, file)))];
   const program = ts.createProgram(rootNames, options, host);
   const checker = program.getTypeChecker();
-  return targets.map((target) => observe(target, program, checker));
+  return { rows: targets.map((target) => observe(target, program, checker)),
+    ...(collectCensus && { sites: census(program, checker) }) };
 }
 
-const pinned = check(false, false);
-const sourceAliases = check(true, false);
-const owningAliases = check(true, true);
+const reference = check(false, false, !!mode);
+const candidate = check(true, true, !!mode);
+const pinned = reference.rows;
+const sourceAliases = check(true, false).rows;
+const owningAliases = candidate.rows;
 const bound = (rows) => rows.map(({ declarations }) => declarations.some((path) => path.startsWith("drizzle-orm/src/")));
 assert.deepEqual(bound(pinned), [false, false, false, false]);
 assert.deepEqual(bound(sourceAliases), [true, true, false, false]);
 assert.deepEqual(bound(owningAliases), [true, true, true, true]);
+
+const measured = {};
+if (mode) {
+  assert.deepEqual([...reference.sites.keys()], [...candidate.sites.keys()]);
+  for (const [id, { reason, checkout }] of candidate.sites) {
+    const count = measured[reason] ??= { matchedSites: 0, boundInPinned: 0, newlyBound: 0 };
+    const before = reference.sites.get(id).checkout;
+    count.matchedSites++;
+    if (before) count.boundInPinned++;
+    if (!before && checkout) count.newlyBound++;
+  }
+}
 
 console.log(JSON.stringify({
   pin: repo.commit, node: process.version, compiler: ts.version, build: input.release.sha256,
   unresolvedCalls,
   exportCandidates: exports.size, uniqueSourceAliases: Object.keys(aliases).length,
   collidingExportKeys: [...exports].filter(([, paths]) => paths.length > 1).map(([key]) => key),
-  pinned, sourceAliases, owningAliases,
+  pinned, sourceAliases, owningAliases, ...(mode && { integrationCensus: measured }),
 }, null, 2));
