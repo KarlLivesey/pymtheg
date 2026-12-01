@@ -80,3 +80,12 @@ A separate resolver experiment could check whether an installed entry
 already selected by module resolution can identify the whole module while
 preserving every merged member candidate. This check leaves graph behavior
 and D20 scoring unchanged.
+
+A read-only census looked for unresolved import links with reason
+`external`, the written name equal to the stored module specifier, and
+a quoted namespace in `data.targets`. It found 185 on scratch installed
+Nitro, including the 126 Vite sites checked above. The same shape occurs
+in the retained C-82 graphs for Storybook (663), Ionic (228), Drizzle
+(72) and Effect (28). It occurs zero times on installed Material UI and
+source-only Babel. These are candidate sites. The census makes no claim
+about what the checker could prove on those other pins.

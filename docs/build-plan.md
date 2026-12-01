@@ -1193,6 +1193,11 @@ a write through a loader result, a method mutating its receiver through
 `this`, an assignment value escaping as a call argument, and mutation of
 a callable's own member after escape. The head is blocked. The follow-up
 must cover those sharing paths and recheck the exact corpus result.
+The second independent review found the reverse direction also fails.
+Mutating the original namespace left wrong targets through a holder,
+comma-value alias, destructuring, a function result, a class field and
+a typed parameter. A runtime namespace origin needs affirmative evidence
+before the detached call receives a target.
 
 **C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
 Read the exact Microsoft TypeScript cold capture and reproduce the
@@ -1254,6 +1259,10 @@ Allow pnpm's ascending-only link text for the matching explicit
 confinement and manifest checks. Prove the exact Nitro install and
 classify the changed targets under installed declarations.
 [Nitro scratch evidence](../evidence/c-106/README.md)
+The independent audit verified the 3,278 Vitest alias changes and used
+the installed TypeScript checker to explain all 200 Vite withdrawals.
+Those sites comprise 126 whole-module imports and 74 genuinely merged
+named type sites. Keep these categories distinct in the production audit.
 
 **C-107, locate Bevy's cold Rust analysis limit.** Owns `evidence/c-107/`.
 Use the fixed Bevy pin and the C-96 build once its pnpm results are bound.
@@ -1266,3 +1275,18 @@ prefix. The earlier CPU profile saw recursive glob work but did not locate
 the cutoff. Keep production source and scored inputs unchanged.
 [Initial profile](../evidence/c-87/initial.md) ·
 [C-98 limits](../evidence/coverage-120/c98-bevy-tikv.json)
+
+**C-108, next offline Wasmer build barrier.** Owns `evidence/c-108/`.
+The prepared `lib/napi` Git link restored lockfile metadata, and the
+previous build stopped because locked dependencies require Rust 1.99.
+The server also has Rust and Cargo 1.100.1, with compiler commit
+`20ddd01716a87c0fcf06ae4752d85a4abc15bcdf` and Cargo commit
+`3acc79c0c841844675bc53a605922dbfc441e750` for the x86-64 Linux host.
+That installation lacks rust-analyzer and rust-src. In isolated scratch,
+verify the unchanged Wasmer parent, child and lockfile. Use the exact
+1.100.1 binaries for locked offline metadata and the previously blocked
+Cargo check. Report the first remaining error or the completed target
+configuration. Keep the default pinned tools and scoring unchanged. A
+subsequent graph replay would require independently verified analyzer
+and standard-library inputs as well as the C-103 compiler-copy boundary.
+[Earlier Wasmer replay](../evidence/c-68/pinned-replay.md)
