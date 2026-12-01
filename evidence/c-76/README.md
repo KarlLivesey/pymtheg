@@ -150,3 +150,10 @@ A detailed repeat identified warm-up operation 64,589,
 1,841 MiB when the query began. Both attempts exited 3 with a worker
 memory-limit error. This moves the failure from return inference to
 variable inference. The largest group still has no completed index.
+
+The compiler-counter repeat for the variable query reached 1,600,000
+types, 5,272,995 instantiations, 583,096 retained intersections and
+60,488 unions at about 4,061 MiB of heap. The counts show the same growth
+in the active checker's strong intersection cache as the earlier return
+query, at a different source construct. The instrumented repeat also
+exited 3.
