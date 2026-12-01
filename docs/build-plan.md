@@ -1519,8 +1519,10 @@ and warm. It reused all 2,395 files with no stale declaration context.
 The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
 the C-111 review head and binds TypeScript module 61. The only merge
 conflict was the module version. The pinned Deno, dependency-input and
-reindex-equality tests passed all 72 cases. The 40-pin score above belongs to
-the earlier frozen build. Both Effect modes completed on module 61,
+reindex-equality tests passed all 72 cases. The same tree at `b6ffadca`
+on main `1300302d` passed all 3,994 pinned tests with zero failures or
+skips. Its build digest matches the module 61 preview. The 40-pin score
+above belongs to the earlier frozen build. Both Effect modes completed on module 61,
 reused all 2,395 files on warm and matched their frozen counterparts
 on all 752,240 links and stored targets and candidates. With D20,
 Effect scored 646,463 source-only and 682,702 installed.
