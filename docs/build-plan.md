@@ -1237,3 +1237,11 @@ and `evidence/c-96-product/`. Keep the two provider absence checks
 separate from the exact paired crate-root presence rule. Verify the
 Rust 2024 proof and replay both exact pnpm modes on the production
 candidate before review. Rust module 58 belongs to the presence change.
+
+**C-106, parent-only installed workspace link.** Owns
+`scripts/sweep/install.mjs`, its focused tests and `evidence/c-106/`.
+Allow pnpm's ascending-only link text for the matching explicit
+`link:` declaration, keeping the existing nearest entry, realpath,
+confinement and manifest checks. Prove the exact Nitro install and
+classify the changed targets under installed declarations.
+[Nitro scratch evidence](../evidence/c-106/README.md)
