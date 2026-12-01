@@ -273,3 +273,64 @@ On the earlier integrated build an ordinary warm search also refreshed
 an on-disk module-57 fixture to module 58 and changed its bare
 self-import call from unresolved to its captured helper. A repeated
 search kept the module-58 result.
+
+## Deprecated `patch` (review of `fc86a74e`)
+
+The second review found that Deno 2.9.8 reads the deprecated `patch` key
+as `links`. With `{"patch":["../external"]}` it runs the linked Deno
+package and warns that `patch` was renamed. At `fc86a74e` the graph still
+published the package.json self-export `npm.ts#helper`.
+[package-provider-controls.sh](package-provider-controls.sh) now has 13
+cases, run on the pinned server's Deno 2.9.8 binary:
+
+| Config | Deno 2.9.8 |
+| --- | --- |
+| `patch: ["../external"]` | Deno package |
+| `links: ["../external"], patch: []` | Deno package |
+| `links: [], patch: ["../external"]` | npm package (`links` present, so `patch` is ignored) |
+| `patch: []`, and `links: [], patch: []` | npm package |
+| `patch: "../external"` | the configuration fails |
+
+A Deno config whose `links` or `patch` is anything but an empty array now
+withholds the self-export, as `links` already did. This includes a
+malformed value. The one case where Deno uses the npm package is
+non-empty `patch` beside an empty `links`. There the graph withholds,
+which is conservative.
+
+The regression adds these graph cases:
+
+- a local `patch`;
+- `links` beside an empty `patch`;
+- `patch` beside empty `links`;
+- a malformed `patch`;
+- a member's `patch`.
+
+Positive controls are empty `patch` and empty `links` with empty `patch`.
+A warm edit that adds a `patch` and then empties it matches a cold index
+at each step. The test fails on `fc86a74e` at "local patch", which
+credits `npm.ts#helper`. It passes on the fix.
+
+| Check on the fix | Result |
+| --- | --- |
+| core build and format check | passed |
+| `test/graph-typescript-deno.test.mjs` | 18 of 18 passed |
+| all `graph-typescript*`, `graph-index-memory`, `graph-reindex-equality` and `graph-dependency-inputs` tests | 562 of 562 passed |
+| `package-provider-controls.sh` on Deno 2.9.8 | 13 of 13 matched |
+
+No captured Deno config in the retained exact product graphs has a `patch`
+key. Only two Fresh test fixtures have non-empty `links`, and those were
+already withheld.
+[compare-self-export-decisions.mjs](compare-self-export-decisions.mjs)
+evaluated `select` and `selfExport` for every bare specifier written in
+every captured file, with and without TypeScript ownership, on
+`fc86a74e` and the fix. Every decision matched:
+
+| Retained graph | Files | Decisions | Self-export targets |
+| --- | ---: | ---: | ---: |
+| Effect installed | 2,395 | 19,810 | 5,259 |
+| Effect source-only | 2,395 | 19,810 | 5,259 |
+| Fresh source-only | 384 | 1,128 | 0 |
+
+The product replay figures above therefore carry over to this head. The
+TypeScript module stays at version 58.
+

@@ -4235,4 +4235,6 @@ precedence. An unmodelled scope, invalid discovery filter, conditional
 export, blocked export or missing file leaves the answer open. Other
 workspace packages require their own evidence of the runtime's package
 link. A captured Deno export with the same package name, or an applicable
-local link with unverified providers, also leaves the answer open. [C-82](changes/C-82.md)
+local link with unverified providers, also leaves the answer open. Deno
+2.9.8 reads the deprecated `patch` as `links`, so a non-empty or malformed
+value of either key counts as a local link. [C-82](changes/C-82.md)
