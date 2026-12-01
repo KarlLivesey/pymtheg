@@ -1365,7 +1365,8 @@ and git databases are symbolic links to the user's own folders, which offline
 cargo only reads; the user's `PATH` follows the toolchain's, since build
 scripts link and may call `cc` or `pkg-config`. A build script that probes
 the system (libraries, `pkg-config`, tools on `PATH`) is not in the key: a
-change there is not noticed while an index is in use. A relative `#[path]` or `include!` that reaches outside the checkout does not resolve from the run's copy; its links get no answer. Running it runs the
+change there is not noticed while an index is in use, except for the native
+files and `pkg-config` a declaration of compiler inputs names (C-109, below). A relative `#[path]` or `include!` that reaches outside the checkout does not resolve from the run's copy; its links get no answer. Running it runs the
 project's build scripts and proc macros, as building it would; there is no
 sandbox. Each subprocess is bounded, not the run as a whole: `cargo metadata`
 ten minutes (past it the index is `partial`), `cargo tree` ten minutes
@@ -1504,6 +1505,40 @@ and configurations whose direct files cannot be verified leave the selected
 route unavailable. Changing a used configuration first syncs source-only
 without launching the toolchain. A checkout with a root manifest uses the
 root route. [C-75](changes/C-75.md)
+
+**Declared compiler inputs (C-109, decision D25).** A checkout whose Git
+links (submodules) are recorded but not populated can give the Rust route
+prepared contents for its compiler copy. This machine's owner records a
+declaration for one trusted checkout with `pymtheg trust --rust-inputs FILE
+[DIRECTORY]` (`none` removes it); the file must lie outside the checkout and
+is copied into that checkout's trust answer, which `--revoke` removes with
+it. Nothing committed can declare inputs, and nothing is fetched. A
+declaration (`{"version": 1, "gitlinks": [{"path", "files", "commitObject",
+"nested"?}], "native"?: {"paths", "pkgConfig"?}}`, absolute paths) is
+verified before each key: the checkout's `HEAD` tree and index both record
+each path as one Git link with the same commit, and its folder there is
+empty or absent; the commit object hashes to that commit; the files, read
+without following links, hash to its tree by Git's blob and tree rules, with
+nested Git links as empty folders and symbolic links kept inside the Git
+link; paths are clean, none inside another, and the files and checkout do
+not overlap. An edited, extra, removed or unreadable file, an empty folder,
+a populated nested Git link, a wrong commit, a staged Git link change, a
+populated checkout folder or another form makes the route `unavailable`
+with the reason (`declared compiler inputs: …`), and the source-only rows
+stand. The declared native files (path, mode and content) and the
+`pkg-config` the route's `PATH` finds (path and content; it must be the
+declared `pkgConfig` when one is named) are hashed with them. The
+fingerprint joins the route's key, which the warm query recomputes, and the
+declaration's digest joins the command checkpoint, so any change runs the
+route again or, on a used index, first reports `stale`. The verified files
+are written into the run's copy only, after the snapshot's files, and
+verified again there; the native files are checked again after the run.
+`toolchain.rust.inputs` reports each Git link's path, commit, tree and
+digest, the native and `pkg-config` digests and the fingerprint, with no
+machine paths. Without a declaration the route and its key are unchanged.
+Limits: Git filters (LFS, `export-subst`) cannot be supplied; a nested Git
+link must stay unpopulated; each index hashes every declared byte.
+[C-109](changes/C-109.md)
 
 **Trust at init (decision D22, C-44).** `init` asks once whether the
 repository is trusted and records the answer for this checkout on this
