@@ -191,3 +191,30 @@ probe found 133 declared workspace links and no synthetic links
 after dependency installation. The existing lazy warm-up policy uses
 the synthetic count. A controlled replay is testing the declared
 workspace count as the input to that policy.
+
+## Installed workspace warm-up
+
+The scratch build used declared workspace links to select the existing
+lazy checker warm-up. Effect has 133 declared workspace links. Its
+installed directories replace all 133 synthetic links, so selecting the
+policy by synthetic links sent the installed checkout through eager
+warm-up.
+
+Installed Effect completed cold and warm at the default heap with
+752,240 links and zero failed files. Cold took 824.04 s and warm took
+2.47 s, with all 2,395 files unchanged. The production refresh exporter
+counted 654,446 Level 2 links before D20 against 549,735 on the retained
+C-69 installed graph. D20 counted 1,259 on both. The target audit found
+104,713 gains, two withdrawals and zero retargets. The withdrawals are
+the same two sites as in the source-only replay.
+[Scratch receipt](workspace-warmup-diagnostic.json)
+
+Commit `2dd21c85` applies this change to the product and includes a
+regression using an actual installed workspace symlink. The pinned core
+build, format check and 28 focused tests passed. Restoring the synthetic
+link test in a copied compiled build fails the installed assertion. The
+candidate also matches the retained Effect oracle at all 3,108 import
+sites, including 1,837 self-export matches, 435 TypeScript routes and
+836 withheld cases. The scratch receipt records a patched build. The
+production sweep uses the exact committed candidate and records its own
+build digest.
