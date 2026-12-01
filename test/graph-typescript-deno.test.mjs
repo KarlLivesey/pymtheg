@@ -446,6 +446,75 @@ test("an exclude list that Deno rejects excludes nothing", async () => {
     );
 });
 
+// Deno 2.9.8 (evidence/c-69/deno-exclude-dots.sh): a doubled trailing
+// slash leaves the file discovered, `https://` rejects the whole list,
+// spaces are not trimmed, and a leading wildcard or `**` never matches a
+// name starting with `.`.
+test("exclusion entries outside the proven grammar or dot names keep Deno's route", async () => {
+  const files = {
+    // TypeScript's default include skips dot names; this config owns them.
+    "pkg/tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        module: "esnext",
+        moduleResolution: "bundler",
+        paths: { "@trial/helper": ["./helper.ts"] },
+      },
+      include: ["**/*.ts", ".setup.ts", ".hidden/*.ts"],
+    }),
+    "pkg/helper.ts": helper,
+    "pkg/main.ts": user("@trial/helper"),
+    "pkg/.setup.ts": user("@trial/helper"),
+    "pkg/chapter/main.ts": user("@trial/helper"),
+    "pkg/deep/main.ts": user("@trial/helper"),
+    "pkg/.hidden/main.ts": user("@trial/helper"),
+  };
+  const owned = "pkg/helper.ts#helper";
+  const deno = "unresolved:deno-import-unverified";
+  const cases = [
+    // The list cannot authorize an exclusion.
+    [["pkg/chapter/*.ts//"], { "pkg/chapter/main.ts": deno }],
+    [["pkg/chapter", "https://"], { "pkg/chapter/main.ts": deno }],
+    [["pkg/chapter", "pkg/ch apter"], { "pkg/chapter/main.ts": deno }],
+    [["pkg/chapter", "pkg/chapter "], { "pkg/chapter/main.ts": deno }],
+    [["pkg/chapter", "pkg//deep"], { "pkg/chapter/main.ts": deno }],
+    // Positive controls.
+    [["pkg/chapter/*.ts/"], { "pkg/chapter/main.ts": owned }],
+    [["pkg/chapter"], { "pkg/chapter/main.ts": owned }],
+    // Wildcards and recursion do not reach dot names.
+    [["pkg/*.ts"], { "pkg/main.ts": owned, "pkg/.setup.ts": deno }],
+    [["pkg/.*.ts"], { "pkg/main.ts": deno, "pkg/.setup.ts": owned }],
+    [["pkg/?setup.ts"], { "pkg/.setup.ts": deno }],
+    [
+      ["pkg/*/main.ts"],
+      { "pkg/deep/main.ts": owned, "pkg/.hidden/main.ts": deno },
+    ],
+    [
+      ["pkg/**/main.ts"],
+      { "pkg/deep/main.ts": owned, "pkg/.hidden/main.ts": deno },
+    ],
+    [["**/main.ts"], { "pkg/main.ts": owned, "pkg/.hidden/main.ts": deno }],
+    [
+      ["pkg/.hidden/**"],
+      { "pkg/.hidden/main.ts": owned, "pkg/deep/main.ts": deno },
+    ],
+    [["**/.hidden"], { "pkg/.hidden/main.ts": owned }],
+    [["pkg"], { "pkg/.setup.ts": owned, "pkg/.hidden/main.ts": owned }],
+  ];
+  for (const [exclude, answers] of cases)
+    await workspace(
+      { "deno.json": JSON.stringify({ exclude }), ...files },
+      async (graph) => {
+        clean(graph.report);
+        for (const [file, answer] of Object.entries(answers))
+          assert.equal(
+            graph.answer(file, "helper"),
+            answer,
+            `${JSON.stringify(exclude)} ${file}`,
+          );
+      },
+    );
+});
+
 test("an update that moves the Deno or TypeScript boundary matches a cold index", async () => {
   const base = {
     "deno.json": JSON.stringify({ exclude: ["scripts/"] }),

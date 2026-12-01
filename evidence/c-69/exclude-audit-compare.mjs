@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 // C-69: compares the graph's reading of each audited `exclude` entry with
 // Deno 2.9.8's discovery in deno-exclude-audit.txt.
-// Usage: node exclude-audit-compare.mjs <dist deno.js> <deno-exclude-audit.txt>
+// Usage: node exclude-audit-compare.mjs <dist deno.js> <audit.txt> [files]
+// `files` is the audit's fixture, comma-separated (default: the files of
+// deno-exclude-audit.sh).
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const [module, audit] = process.argv.slice(2);
+const [module, audit, fileList] = process.argv.slice(2);
 const { denoImports } = await import(pathToFileURL(module));
-const files = ["pkg/chapter/main.ts", "pkg/ch/ter/main.ts", "pkg/x/main.ts", "pkg/deep/x/main.ts", "other.ts"];
+const files = fileList
+  ? fileList.split(",")
+  : ["pkg/chapter/main.ts", "pkg/ch/ter/main.ts", "pkg/x/main.ts", "pkg/deep/x/main.ts", "other.ts"];
 let agree = 0, conservative = 0, wrong = 0;
 for (const line of readFileSync(audit, "utf8").split("\n").slice(1)) {
   const match = /^(.*?)\s+exit=(\d+) (.*)$/.exec(line);
