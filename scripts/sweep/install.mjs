@@ -642,7 +642,18 @@ export async function missingPackages(root) {
             return false;
           }
           if (loaded !== declaredReal || !within(topReal, loaded)) return false;
-          for (const file of ["package.json", "index.js", "index.json", "index.node"])
+          // Node reads package.json first whenever it exists (its `main` may
+          // name another file), so an index file is a fallback only when no
+          // manifest is there at all. An existing manifest that is a link or
+          // not a regular file declines the load.
+          let manifestInfo;
+          try {
+            manifestInfo = await lstat(join(loaded, "package.json"));
+          } catch (error) {
+            if (error.code !== "ENOENT") return false;
+          }
+          if (manifestInfo) return manifestInfo.isFile();
+          for (const file of ["index.js", "index.json", "index.node"])
             if (await loadable(join(loaded, file))) return true;
           return false;
         }

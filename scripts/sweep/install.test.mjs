@@ -397,6 +397,33 @@ test("C-71 review 5: an existing link: entry must load from the declared directo
   }
 });
 
+test("C-71 review 6: an existing manifest that is not a plain file declines before any index fallback", async () => {
+  const root = await fixture({
+    "package.json": { devDependencies: { plugin: "link:tools/plugin" } },
+    "tools/plugin/index.js": "module.exports = {};\n",
+    "tools/elsewhere/package.json": { name: "plugin", main: "other.js" },
+  });
+  try {
+    await link(root, "../tools/plugin", "node_modules/plugin");
+    // No manifest at all: Node loads index.js.
+    assert.deepEqual(await missingPackages(root), []);
+    // A manifest that is a link: Node would follow it and its `main`, so the
+    // index file beside it is not what loads.
+    await symlink("../elsewhere/package.json", join(root, "tools/plugin/package.json"));
+    assert.deepEqual(await missingPackages(root), [".: plugin"]);
+    // A manifest that is not a regular file.
+    await rm(join(root, "tools/plugin/package.json"));
+    await mkdir(join(root, "tools/plugin/package.json"));
+    assert.deepEqual(await missingPackages(root), [".: plugin"]);
+    // A regular manifest is what loads.
+    await rm(join(root, "tools/plugin/package.json"), { recursive: true });
+    await writeFile(join(root, "tools/plugin/package.json"), JSON.stringify({ name: "plugin" }));
+    assert.deepEqual(await missingPackages(root), []);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
 test("C-71: workspace patterns with a wildcard inside a segment include and exclude directories", async () => {
   const root = await fixture({
     "package.json": { name: "root" },

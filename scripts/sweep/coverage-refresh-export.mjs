@@ -188,8 +188,10 @@ function save(path, data) {
  * directory or regular file. Git must then resolve the checkout's HEAD to
  * that commit in the checkout's own object database (no alternates or shared
  * common directory), and the stored commit object must hash to it. A `.git`
- * with only the expected HEAD text does not pass. Shallow and packed
- * repositories, as run.mjs fetches them, do. This runs before the export
+ * with only the expected HEAD text does not pass. Git runs read-only: lazy
+ * fetching of promised objects and every transport are off, so a partial
+ * clone missing the commit is refused, not completed. Shallow and packed
+ * repositories, as run.mjs fetches them, pass. This runs before the export
  * cache is consulted. Without an attempt path the single completed attempt
  * in the directory is used, as before.
  */
@@ -257,7 +259,7 @@ export function selectAttempt(scratch, repo) {
   confined(git);
   let head;
   try {
-    head = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+    head = execFileSync("git", ["--no-lazy-fetch", ...readOnlyGit,
       `--git-dir=${git}`, "rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}"], {
       encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: gitEnvironment(),
     }).trim();
@@ -269,7 +271,7 @@ export function selectAttempt(scratch, repo) {
   // only its name, belongs to the pin.
   let body;
   try {
-    body = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+    body = execFileSync("git", ["--no-lazy-fetch", ...readOnlyGit,
       `--git-dir=${git}`, "cat-file", "commit", repo.commit], { stdio: ["ignore", "pipe", "ignore"], env: gitEnvironment() });
   } catch {
     body = undefined;
@@ -279,11 +281,17 @@ export function selectAttempt(scratch, repo) {
   return path;
 }
 
+const readOnlyGit = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never",
+  "-c", "fetch.recurseSubmodules=false", "-c", "core.sshCommand=false", "-c", "credential.helper="];
+
 // Git's view of one repository only: no system, global or inherited settings,
 // object directories or repository paths.
 function gitEnvironment() {
+  // Read-only: no lazy fetch of promised objects (partial clones), and no
+  // transport at all, whatever the repository's own configuration says.
   const env = { PATH: process.env.PATH, LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_COUNT: "0", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_NO_REPLACE_OBJECTS: "1" };
+    GIT_CONFIG_COUNT: "0", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_PROTOCOL_FROM_USER: "0" };
   if (process.env.HOME) env.HOME = process.env.HOME;
   return env;
 }
