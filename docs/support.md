@@ -1377,7 +1377,7 @@ declared, as they are now. Answers are taken under C-19's strict join: the occur
 at the link's own name site, the one symbol there, a kind that fits the link,
 no module answer for a `use`, no `extern crate` or crate root, no symbol
 defined more than once, no non-macro item of a proc-macro crate from another
-package, no local binding, no trait-method declaration (dispatch stays open or
+package, no trait-method declaration (dispatch stays open or
 a candidate set), no answer under a `name version` that two packages share
 (a checkout package and a vendored one: SCIP names both alike;
 `none:ambiguous-package`), and no answer inside an item under an attribute
@@ -1389,6 +1389,13 @@ right for the configuration it records and makes no claim about any other
 feature set, target or cfg; changing one of them re-runs the route, and no
 earlier answer is reused. An import decides only when the imported name is
 bound in one namespace where it comes from (`withheld:import-namespaces`).
+For a SCIP local identity (C-77), only an existing bare value or type
+reference is eligible. The one definition in its unique document must match
+the captured `localBinding` or `typeParameter` declaration name and full
+span, and its C-10 owner must contain the definition and reference. The link
+keeps that declaration span and uses the existing graph owner. Calls through
+local values, generated declarations without a captured anchor, and
+unverified namespaces stay outside this rule.
 Every decided link carries a label ([C-43](changes/C-43.md)):
 `selection: "seen"` with a `selectionReason` (`cfg-link`, `opaque-shadow`,
 `selected-binding`, `selected-receiver`, `trace-incomplete`,

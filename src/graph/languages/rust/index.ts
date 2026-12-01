@@ -903,7 +903,7 @@ function decideToolchain(
       const data = (l.data ?? {}) as Record<string, Json>;
       if ("tcl" in data) return decideLibrary(l, data, f.path);
       if (!("tc" in data)) return l;
-      const { tc, tcTrace, ...rest } = data;
+      const { tc, tcLocal, tcTrace, ...rest } = data;
       const target = String(tc);
       const id = facts[i]!.links[j]!.id;
       // Every answer not applied records why on the link
@@ -988,8 +988,18 @@ function decideToolchain(
       // removes it only then. A link whose source-only answer is kept in
       // the resolve phase keeps its route-off data exactly (fifth review).
       const decided: Record<string, Json> = { ...rest };
+      // A warm resolve can read the stored answer's data directly. Preserve
+      // the captured lookup guards for a local offer so that reusing an
+      // unchanged row cannot expose a same-named global to source-only lookup.
       const clears =
-        from === "definite" ? [] : OPEN_DATA.filter((key) => key in rest);
+        from === "definite"
+          ? []
+          : OPEN_DATA.filter(
+              (key) =>
+                key in rest &&
+                (!tcLocal ||
+                  (key !== "blocked" && key !== "stdFallbackBlocked")),
+            );
       decided.toolchain = {
         origin: "toolchain",
         rustAnalyzer: toolchain.rustAnalyzer,
@@ -1304,7 +1314,7 @@ export const rustPhases = {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "53",
+  version: "54",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
@@ -1332,6 +1342,7 @@ const rust: LanguageModule = {
       projectId,
       files: files.map(({ path, module, result }) => {
         const answers = route?.answers.get(path);
+        const localAnswers = route?.localAnswers.get(path);
         const libraries = route?.libraryAnswers.get(path);
         const traces = route?.traces.get(path);
         // Design B: the trace rides along, transient, removed by the decision.
@@ -1353,6 +1364,9 @@ const rust: LanguageModule = {
                           data: {
                             ...((link.data ?? {}) as Record<string, Json>),
                             tc: answers.get(index)!,
+                            ...(localAnswers?.has(index)
+                              ? { tcLocal: true }
+                              : {}),
                             ...trace(index),
                           },
                         }
