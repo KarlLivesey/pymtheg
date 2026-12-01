@@ -7,18 +7,49 @@ Production form of the C-103 prototype. See [the change](../../docs/changes/C-10
 | Proof | State |
 | --- | --- |
 | Focused controls, base-failing | **Done.** Seven new tests fail on `0855aa70` and pass on the candidate. [controls.json](controls.json) |
-| Existing Rust route, trust and fingerprint test files, no declaration | **Done.** 158 of 158 pass, including the real rust-analyzer tests. [controls.json](controls.json) |
-| Sweep end-to-end binding (`test/sweep-toolchain-modes.test.mjs`) | **Not run.** It needs `/usr/bin/time`, which only the dev server has. |
-| Full `npm test` | **Not run.** Dev server unreachable. |
-| Mountpoint pair in both modes | **Not run.** Dev server unreachable. The retained inputs are only there. |
+| Full pinned suite on the dev server, including the sweep binding test | **Done.** 3,993 of 3,993 (none skipped); `scripts/sweep` 59 of 59; build and format pass. [suite.json](suite.json) |
+| Mountpoint pair in both modes, normal CLI and sweep runner, default heap | **Done.** [mountpoint.json](mountpoint.json) |
 
-The dev server (pinned toolchains, retained Mountpoint inventory) did not
-answer SSH or ping from 1 December 2026 onward. The focused tests were run
-on the workstation as the allowed fallback. Nothing here claims the
-Mountpoint figures. The C-103 receipts (38,622 source-only to 60,568
-offline of 94,030 Rust links, unhydrated capture identical, 38,622 targets
-preserved, warm SCIP reuse) were reached with the prototype and are what
-this run must reproduce.
+## Mountpoint `64a54c55` (integrated head, dev server)
+
+The candidate merged `main` at `9f229426` (C-106 installer). Pinned
+toolchain: Node v24.21.0, rustc and rust-analyzer 1.98.1. The retained
+inventory was read only; `prepare-mountpoint.sh` made owned copies of the
+parent's Git objects, the 12 Git-link exports, the Cargo closure and the
+FUSE files. Both FUSE RPMs pass `rpm -K` (digests and signatures OK), their
+x86_64 payload is identical to the retained extraction, and the scoped
+wrapper reports FUSE 2.9.9.
+
+| Mountpoint `64a54c55` | Source-only | Trusted offline, declared inputs |
+| --- | ---: | ---: |
+| Rust links | 94,030 | 94,030 |
+| **Level 2** | **38,622** | **60,568** |
+| Labelled `seen` | 0 | 19,966 |
+| Assumption-backed | 3,267 | 3,267 |
+| Cold | ok | ok, route `used`, not cached |
+| Warm | ok, 361 unchanged | ok, route `used`, cached, same key |
+| Source-only definite targets preserved | — | 38,622 of 38,622 |
+
+- **Capture unchanged.** The trusted store has the same files (361),
+  contexts (11), symbols (8,892) and link sites (96,977) as this build's
+  source-only store. These are the C-103 baseline's counts. An older
+  retained store was not used as the baseline: later parser changes (C-98)
+  make it a different build.
+- **Inputs.** All 12 Git links verified; each path, commit, tree and digest
+  equals the C-103 export receipt. The native digest covers the FUSE folder
+  and the wrapper; the effective `pkg-config` is the declared wrapper.
+- **Cache provenance.** The warm run read the cached SCIP under the cold
+  key. The cached SCIP's SHA-256 matches its receipt, with no partial causes.
+- **Native control.** One appended comment in a declared FUSE header made
+  the next `graph index` report `stale` (inputs changed); restored, the
+  explicit index read the same cached SCIP under the cold key.
+- **Attempts.** Every attempt finished; no incomplete attempt to record.
+- Upgraded 8,502, confirmed 11,826, 0 disagreements, withheld 6,974
+  opaque-expansion and 2 import-namespaces, 26,307 library answers: the
+  C-103 figures.
+
+Timings and memory in the receipt are observations. The SCIP is 7 bytes
+smaller than C-103's, an observation of a different run folder.
 
 ## Focused controls
 
@@ -36,7 +67,7 @@ this run must reproduce.
 
 Run on the pinned dev server from a built candidate tree. `INVENTORY` is
 the retained Mountpoint inventory (read only; the scripts copy from it).
-`BASELINE` is a copy of the retained unhydrated source-only store.
+`BASELINE` is a copy of a source-only store of the same build; the recorded run used a copy of its own source-only store.
 
 ```sh
 bash evidence/c-109/prepare-mountpoint.sh "$INVENTORY" "$PYM_SCRATCH/inputs"

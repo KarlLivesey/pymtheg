@@ -6,7 +6,7 @@
 //
 // Checks both runs finished on the pin with one build, that the source-only
 // and trusted stores captured the same files, contexts, symbols and link
-// sites as the retained unhydrated source-only baseline, that every
+// sites as the given source-only baseline store, that every
 // source-only definite target survives in the trusted store, and that the
 // trusted SCIP cache matches its receipt, that the route reported the same
 // verified Git links cold and warm, and that a declared native change made
@@ -247,7 +247,7 @@ console.log(
         contexts: base.contexts.rows,
         symbols: base.symbols.rows,
         linkSites: base.sites.rows,
-        identicalToUnhydratedBaseline: true,
+        identicalToBaseline: true,
         sourceOnlyOutcomesIdentical: true,
       },
       sourceOnly: { ...counts(source), ...phase(source.receipt) },
