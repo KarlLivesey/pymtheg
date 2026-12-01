@@ -171,6 +171,22 @@ graphs were readable and had no `patch` field. The scores above come
 from the recorded pre-guard build; the config check establishes that
 the added guard has no input on these graphs.
 
+The completed attempt list includes all 40 pins in each mode. The
+scores remain 71.13% source-only and 84.67% paired across the 38 pins
+with links. pnpm reached the cold Rust analysis limit in both modes.
+Microsoft TypeScript produced an incomplete cold graph with 12,680
+failed files in each mode, then reached the 120-minute limit during
+warm TypeScript analysis. Both pins are unscored on this build.
+[All TypeScript attempts](typescript-c82-cohort.json)
+
+On a separate scratch build, the two C-95 provider checks and the
+C-96 paired crate attribute proof completed pnpm at the default heap
+in both modes. The TypeScript exporter counted 14,385 Level 2 links
+before D20 out of 18,624. The audit matched all 1,343,923 stored links
+across modes, and warm reused all 5,469 files. The compiler eligibility
+for the source-only production rule remains under review.
+[pnpm scratch replay](../c-96/pipeline/README.md)
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default

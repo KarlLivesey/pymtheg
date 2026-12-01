@@ -1162,3 +1162,11 @@ test registration, retaining expansion, written token and concrete
 checkout declarations. The other 697 rows in the cohort are outside
 that target. The evidence did not publish graph answers.
 [Compiler receipts and controls](../evidence/c-101/README.md)
+
+**C-96 pnpm pipeline diagnosis.** The pinned scratch build finished
+both exact pnpm modes at the default heap. Warm reused all 5,469 files.
+The two modes agreed on every stored link and yielded 14,385 of 18,624
+TypeScript links at Level 2 before D20. The executable compiler proof
+used Rust 1.98.1; upstream source confirms the dispatch rule in the
+pin's declared 1.100.1. General source-only eligibility remains open.
+[Scratch pipeline evidence](../evidence/c-96/pipeline/README.md)
