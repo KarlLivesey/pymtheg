@@ -239,7 +239,11 @@ npm runs `ci --ignore-scripts`. pnpm, Bun and Nub use
 `install --frozen-lockfile --ignore-scripts`. Yarn Berry uses
 `install --immutable --mode=skip-build`. Yarn 1 uses
 `install --frozen-lockfile --ignore-scripts`. The runner disables pnpm hooks
-and project Yarn plugins. It keeps installer caches and checksum-verified
+and project Yarn plugins. One installation must leave other checkouts'
+installed files as they were: pnpm before 12 copies packages from the shared
+store with `--package-import-method=copy`, and pnpm 12, native or through
+Corepack, gets a separate store for each installation directory
+([C-113](../evidence/c-113/README.md)). It keeps installer caches and checksum-verified
 native tools in scratch on the dev server. The install receipt records the
 observed version and arguments. Git dependencies and unavailable tools or
 lockfiles are reported in the receipt. The Nest pin uses its contributor

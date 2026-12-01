@@ -2565,6 +2565,23 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+### D25: declared compiler inputs belong to the machine's trust answer
+
+**Decided (manager, C-109 assignment, 1 December 2026):** prepared contents
+for a checkout's unpopulated Git links, and the native files its build
+reads, may reach the Rust route's compiler copy only through a machine-local,
+per-checkout setting kept with that checkout's trust answer (D22), recorded
+by the owner (`pymtheg trust --rust-inputs`) or by the sweep runner's
+explicit per-pin binding through the same command. Nothing committed and
+nothing implicit can declare them, and nothing is fetched. Every declared
+byte is verified against the parent's recorded Git link and the child's
+commit before each key, and the proof joins the existing route key and
+report; a failed proof leaves the source-only rows. **Why:** the C-103
+prototype showed the Mountpoint Rust links depend on Git links the sweep
+does not hydrate, and supplying them is as trusted as building the project.
+**Rules out:** a repository, an environment variable or a default naming
+compiler inputs.
+
 ### D19: coverage is judged with dependencies installed
 
 **Decided (Karl, 21 November 2026):** "we will assume in 99% of cases
@@ -4249,3 +4266,20 @@ string source export establish the module after the C-82 route checks.
 Record missing paths, entry kinds and link text so that a changed
 installation invalidates both positive and withheld provider answers.
 [C-99](changes/C-99.md)
+
+### C-113 Installed sweeps keep each checkout's pnpm files to itself
+
+An installation in the installed sweep must not change the metadata of
+files that another checkout has installed. With a shared pnpm store, a
+second installation hard-linked the same store files, changed their
+`ctime` and link count in the first checkout, and could leave that
+checkout's warm index with stale declaration contexts. pnpm before 12 now
+copies packages from the shared store. Native pnpm 12.0.0 rejects the
+copy flag and hard-links when the copy setting comes from its environment
+or a project `.npmrc`. Corepack pnpm 12.25.1 accepts the flag and copies
+packages. The sweep uses a separate store per installation directory on
+both pnpm 12 routes so they follow the same policy.
+
+Copies and separate stores use more disk and install time than
+shared hard links. The evidence records the measured costs.
+[C-113](../evidence/c-113/README.md)
