@@ -4154,8 +4154,10 @@ file to its owning TypeScript config's route. All of these must hold:
 - a `tsconfig` or `jsconfig` owns the file;
 - no Deno config in the file's ancestor directories binds the specifier
   through an import, an applicable scope or a derived package subpath;
-- each of those configs is readable and has no scope whose reach is not
-  modelled (`/`, `file:///`, keys without `./`).
+- each of those configs is readable and has no unmodelled scope or
+  top-level discovery filter. Deno can reject a workspace's discovery
+  when its root contains an invalid exclusion, even if its member has
+  a valid list.
 
 The written specifier is then resolved by the compiler. A Deno binding for
 such a file is withheld as `deno-import-unverified`.

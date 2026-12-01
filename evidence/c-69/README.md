@@ -240,6 +240,21 @@ found that this over-credits at least 23 unit-only named imports on Effect
 installed. This PR does not change the scorer, so every D20 figure here,
 base and candidate alike, carries that behaviour.
 
+### Workspace-root exclusion check
+
+Deno 2.9.8 was run with `deno check --no-lock` in a workspace with
+`workspace: ["./pkg"]` at the root and `exclude: ["legacy"]` in
+`pkg/deno.json`. With no root exclusion, discovery succeeds and skips
+`pkg/legacy/main.ts`. A root list with `https://` or `ch**ter` fails
+with `Invalid exclude config`. An invalid exclusion under `test`,
+`lint` or `fmt` does not affect this `deno check` control.
+
+With a TypeScript config mapping `@trial/helper` to `./helper.ts`,
+the graph at `479367cb` resolves `helper()` in the member for both
+invalid root lists. The regression verifies that adding either invalid
+root list withholds the TypeScript target and matches a cold index.
+Replacing it with a valid unrelated exclusion restores the target.
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect

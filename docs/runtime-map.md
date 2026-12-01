@@ -1738,11 +1738,12 @@ name, and `**` never enters a dot directory. The whole list is unused if:
 Some files are excluded by the owning
 directory's config and every named variant, and are owned by a `tsconfig`
 or `jsconfig`. Such a file keeps its written specifier only when every
-Deno config in its ancestor directories is readable, has no scope this
-module does not model, and binds the specifier through no import or
-applicable scope. Remote scopes are ignored. A binding in any of those
-configs is withheld as `deno-import-unverified`. An unreadable config or
-an unmodelled scope leaves Deno's ordinary answer. A root exclusion does
+Deno config in its ancestor directories is readable, has no unmodelled
+scope or top-level discovery filter, and leaves the specifier unbound.
+Remote scopes are ignored. A binding in any of those configs is withheld
+as `deno-import-unverified`. An invalid workspace root exclusion can make
+Deno reject discovery even when the member's own list is valid. That
+case keeps Deno's ordinary answer. A root exclusion does
 not reach a directory with its own Deno config. Module 57 also clears the
 cached library files and the last node passed to the checker before each
 program is built. [C-69](changes/C-69.md)
