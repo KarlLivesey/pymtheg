@@ -1208,3 +1208,20 @@ C-82 merge. The C-82 integration build passed formatting and 118
 focused checks. Its exact Hyper replay produced 7,940 source-only and
 10,965 trusted offline Level 2 links out of 28,928, with zero failures,
 verified warm SCIP reuse and all prior definite targets preserved.
+
+**C-103, prepared Git links in the trusted Rust copy.** Owns
+`evidence/c-103/`. Test a scratch route that can supply the exact
+verified Git links to the compiler copy of the Mountpoint pin without
+adding those files to graph capture. Prove the parent and child
+identities, confinement and cache invalidation. Use ordinary trusted
+cold and warm indexing and compare with the unhydrated source-only
+graph. Keep the standard sweep and production source unchanged.
+[Core diagnostic](../evidence/c-68/mountpoint-hydrated.json)
+
+**C-95 and C-96 evidence.** The C-95 guards matched all 44 differential
+fixtures, every stored ripgrep row and 128 helper and macro-use
+comparisons. The C-96 history verified builtin dispatch exclusion
+at all 25 upstream Rust 2024 release tags through 1.100.1. It
+supports the exact guarded crate-root pair as an item-presence proof
+in that language domain. The production resolver remains queued
+behind C-98. [Provider and compiler history](../evidence/c-96/provider-history/README.md)

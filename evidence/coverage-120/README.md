@@ -127,6 +127,10 @@ Rust links. The route reused verified SCIP and preserved all prior
 definite targets. The draft is in independent review.
 [Hyper recovery receipts](https://github.com/KarlLivesey/pymtheg/pull/102)
 
+The earlier C-98 build also attempted Bevy and TiKV in both modes.
+All four attempts reached the cold limit during Rust analysis and
+supplied no scored denominator. [Bevy and TiKV outcomes](c98-bevy-tikv.json)
+
 ## TypeScript and JavaScript result
 
 Thirty-eight of 40 source-only attempts finished. Thirty-three installed
