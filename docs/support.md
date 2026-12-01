@@ -1465,6 +1465,17 @@ immediately. A query with sync disabled withholds graph results when the
 stored Rust toolchain rows are known stale. Status and no-sync queries do
 not check external toolchain inputs.
 
+**Metadata-only workspace proc macros (C-80).** The root Cargo route can
+accept metadata for an unambiguous workspace proc macro in the implicit-host,
+default-feature build. The route requires a captured lockfile and manifests,
+direct alias-only Cargo config, and a version-1 Cargo unit graph in which every
+unit for that macro is a check root with no incoming edge. An offline, locked
+workspace check of all targets must succeed and report distinct metadata
+artifacts for the library and its test harness when selected. An active
+consumer still requires a loadable library. The analyzer diagnostic scan
+must finish with its completion marker and a normal exit of 0 or 1. The
+build-script, SCIP root and link-joining gates still apply.
+
 **Selected Rust binary (C-75).** A trusted checkout without a root
 `Cargo.toml` can set `graph.rustManifest` to one captured, checkout-relative
 manifest. The selected manifest must resolve offline to an independent
