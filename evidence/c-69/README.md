@@ -295,6 +295,81 @@ focused tests and 16 discovery controls. The same retained Effect
 and Fresh captures still have identical exclusion decisions.
 [Selector comparison](compare-exclusion-selectors.mjs)
 
+### Checkout-root config (review of `31e0f574`)
+
+The review found a definite alias for a file under `packages/pkg/legacy`
+when `packages/pkg/deno.json` excludes `legacy` and the checkout root has
+no Deno config. The same happened when the root had only a `package.json`
+with `workspaces`. Deno 2.9.8 started at the checkout root discovers
+`packages/pkg/legacy/main.ts` and rejects `@trial/helper` in both cases.
+An empty root `deno.json` was already withheld correctly.
+
+A governing config below the checkout root now needs a captured default
+Deno config at the checkout root. The existing enclosing checks then
+require that config to exclude the file or list the governing directory
+as a workspace member. All earlier ancestor, variant, alternate and
+membership checks are unchanged.
+
+The probe [deno-workspace-members.mjs](deno-workspace-members.mjs) adds
+five root cases on Deno 2.9.8. Each one records the exit status, whether
+`legacy/main.ts` is discovered, and whether `@trial/helper` is rejected:
+
+| Root | Exit | Discovered | Alias rejected |
+| --- | ---: | --- | --- |
+| no Deno config | 1 | yes | yes |
+| `package.json` with `workspaces` only | 1 | yes | yes |
+| empty `deno.json` | 1 | yes | yes |
+| `deno.json` with `workspace: ["./packages/pkg"]` (control) | 0 | no | no |
+| `deno.json` excluding `packages/pkg/legacy` (control) | 0 | no | no |
+
+All 16 earlier discovery controls still match.
+
+The new graph test covers seven root shapes:
+
+- no config;
+- a `package.json` workspace;
+- an empty config;
+- a root named variant only, with no default config;
+- root workspace, root exclusion and root `deno.jsonc` workspace as
+  positive controls.
+
+It also adds and removes the root config, and each state matches a cold
+index. It fails on `31e0f574`, where "no root config" credits
+`packages/pkg/helper.ts`, and passes on the fix.
+
+| Check on the fix | Result |
+| --- | --- |
+| `npm run build:core` and `npm run format:check` | passed |
+| `test/graph-typescript-deno.test.mjs` | 15 of 15 passed |
+| Exclusion audits through the built module | 46 same, 5 conservative, 0 wrong; and 37, 5, 0 |
+
+**Selector comparison.** `compare-exclusion-selectors.mjs` compared
+`31e0f574` with the fix on the retained exact graphs of the pinned Effect
+and Fresh commits, one bare name per captured file. Those graphs came from
+a source-only and an installed sweep run of the build with digest
+`78eba0da329f97311afb9592aeae27b35db421b9d933147caf1ac2dfe1433e0a`.
+
+- Every selection matched, with and without TypeScript ownership.
+- That covers 2,395 files for Effect source-only, 2,395 for Effect
+  installed and 384 for Fresh source-only.
+- With ownership, 1,104 Effect files take the TypeScript route on both
+  heads.
+- Both checkouts have a root `deno.json`, so the new condition cannot
+  change them.
+
+## Provenance of the pin figures
+
+The full default-heap replays in the next section ran on `08e32061`.
+Their graphs are identical, link for link, to those of `08c705cb`.
+The later heads `8650d1b3`, `5161cfe2`, `31e0f574` and this fix were not
+fully replayed. Each was checked instead by comparing exclusion
+selections on retained exact graphs. This fix used the digest
+`78eba0da…` graphs above. The earlier heads' comparisons are described in
+their own sections. The Level 2, D20 and memory figures
+therefore belong to the builds named with them. The selector comparisons
+show that the exclusion route these heads change makes the same decisions
+on those inputs.
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect
