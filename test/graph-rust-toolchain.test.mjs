@@ -2284,7 +2284,8 @@ pub fn unit(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
 fn harness() {}
 `;
       writeProject(project, {
-        "Cargo.toml": '[workspace]\nmembers = ["app", "macros"]\nresolver = "2"\n',
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app", "macros"]\nresolver = "2"\n',
         "app/Cargo.toml": app,
         "app/src/lib.rs": `#[cfg(feature = "consumer")]
 pub fn apply() { macros::unit!(); }
@@ -2301,7 +2302,9 @@ fail = []
 `,
         "macros/src/lib.rs": macro,
       });
-      execFileSync("cargo", ["generate-lockfile", "--offline"], { cwd: project });
+      execFileSync("cargo", ["generate-lockfile", "--offline"], {
+        cwd: project,
+      });
       const options = { environment: process.env };
       const hash = treeHash(project);
       const first = await index(project, root, options);
@@ -2340,7 +2343,9 @@ fail = []
       );
       const active = await index(project, root, options);
       assert.equal(active.state.state, "partial", JSON.stringify(active.state));
-      assert.ok(active.state.partial.includes("proc macro macros was not built"));
+      assert.ok(
+        active.state.partial.includes("proc macro macros was not built"),
+      );
       assert.ok(active.links.every((link) => !link.data?.toolchain));
     });
   },
