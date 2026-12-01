@@ -3186,13 +3186,72 @@ export function extractFile(
       ? { symbol, receiver, name }
       : {};
   }
+  // Unlike a const namespace, a CommonJS `var` can be rebound. Keep a
+  // separate all-binding write set for this newly recognized call form;
+  // the existing local-call proof keeps its own narrower mutation set.
+  let detachedWrites: Set<ts.Symbol> | undefined;
+  function detachedBindingWrites(): Set<ts.Symbol> {
+    if (detachedWrites) return detachedWrites;
+    const writes = new Set<ts.Symbol>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node) && syntax.getAssignmentTargetKind(node)) {
+        const symbol = ts.isShorthandPropertyAssignment(node.parent)
+          ? checker.getShorthandAssignmentValueSymbol(node.parent)
+          : checker.getSymbolAtLocation(node);
+        if (symbol) writes.add(symbol);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    // A nested or computed property write can change the object reached
+    // through this namespace too. Const aliases share the same root.
+    for (const write of propertyWrites)
+      for (const receiver of write.receivers) {
+        const root = rootOf(receiver);
+        const binding = root && memberBinding(root);
+        if (binding) writes.add(binding);
+      }
+    return (detachedWrites = writes);
+  }
   function callLink(
     owner: string,
     callee: ts.Expression,
     extra: { [key: string]: Json } = {},
     call?: ts.CallExpression | ts.NewExpression,
   ) {
-    const { at, symbol } = calleeTarget(callee);
+    // A generated detached ordinary call can discard its receiver with a
+    // pure zero. Prove the right member exactly as a direct call, while
+    // keeping the original comma callee as the stored source site.
+    let written = callee;
+    while (ts.isParenthesizedExpression(written)) written = written.expression;
+    let detachedMember =
+      call &&
+      ts.isCallExpression(call) &&
+      !ts.isOptionalChain(call) &&
+      ts.isParenthesizedExpression(callee) &&
+      ts.isBinaryExpression(written) &&
+      written.operatorToken.kind === ts.SyntaxKind.CommaToken &&
+      ts.isNumericLiteral(written.left) &&
+      written.left.getText(file) === "0" &&
+      ts.isPropertyAccessExpression(written.right) &&
+      !ts.isOptionalChain(written.right)
+        ? written.right
+        : undefined;
+    if (detachedMember) {
+      const root = rootOf(detachedMember.expression);
+      const checked = root && symbolOf(root);
+      const binding = checked !== LIMIT && root ? memberBinding(root) : checked;
+      if (
+        insideWith(detachedMember) ||
+        localMutations().eval ||
+        binding === LIMIT ||
+        (checked && detachedBindingWrites().has(checked)) ||
+        (binding && detachedBindingWrites().has(binding)) ||
+        memberWritten(detachedMember.expression, detachedMember.name.text)
+      )
+        detachedMember = undefined;
+    }
+    const { at, symbol } = calleeTarget(detachedMember ?? callee);
     const expression = unwrap(callee);
     const name = isEntityChain(expression)
       ? expression.getText(file)
@@ -3267,7 +3326,7 @@ export function extractFile(
           found = narrowed;
       }
     }
-    link(owner, "calls", name, at, found, extra);
+    link(owner, "calls", name, detachedMember ? callee : at, found, extra);
   }
   function selectedMergedDeclaration(
     found: Lookup,
