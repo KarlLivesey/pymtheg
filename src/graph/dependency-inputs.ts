@@ -37,6 +37,118 @@ const stamp = (path: string, stat: BigIntStats) =>
     stat.ctimeNs,
   ].join("\0");
 const MAX_FILE = 4 * 1024 * 1024;
+
+/**
+ * C-99: what Deno's manual `node_modules` lookup selects for a package name.
+ * `present` is a physical checkout directory with a package.json; `absent`
+ * means every candidate up to the checkout root is proved missing;
+ * `unverified` covers a candidate that leaves the checkout, cannot be read,
+ * loops, is not a directory or has no manifest, and a walk that reaches the
+ * root without a provider (Deno would look above the checkout).
+ */
+export type InstalledProvider =
+  | { state: "present"; path: string }
+  | { state: "absent" }
+  | { state: "unverified"; reason: string };
+/** Recorded instead of a location stamp for one provider lookup's trace. */
+const TRACE = "\0trace\0";
+const MAX_LINK_HOPS = 40;
+/** What is at a checkout-relative path, without following a final link. */
+function entryKind(root: string, path: string): string {
+  try {
+    const stat = lstatSync(join(root, path));
+    if (stat.isSymbolicLink()) return "link:" + readlinkSync(join(root, path));
+    return stat.isDirectory() ? "dir" : stat.isFile() ? "file" : "other";
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" ? "absent" : `error:${code}`;
+  }
+}
+/**
+ * Resolves a checkout-relative path one component at a time, applying each
+ * link's text to the link's physical parent. A `..` after a linked
+ * component therefore leaves that link's physical destination, as the
+ * operating system does. Every path read goes to `trace`.
+ */
+function physical(
+  root: string,
+  path: string,
+  trace: Map<string, string>,
+):
+  | { state: "present"; path: string }
+  | { state: "absent" }
+  | { state: "unverified"; reason: string } {
+  let hops = 0;
+  const walk = (
+    start: string[],
+    parts: readonly string[],
+  ):
+    | { state: "present"; segments: string[] }
+    | { state: "absent" }
+    | { state: "unverified"; reason: string } => {
+    let segments = start;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
+      if (part === "" || part === ".") continue;
+      if (part === "..") {
+        if (!segments.length)
+          return { state: "unverified", reason: "escapes-checkout" };
+        segments = segments.slice(0, -1);
+        continue;
+      }
+      if (part.includes("\0") || part.includes("\\"))
+        return { state: "unverified", reason: "unsupported-name" };
+      const at = [...segments, part].join("/");
+      const kind = entryKind(root, at);
+      trace.set(at, kind);
+      if (kind === "absent") return { state: "absent" };
+      if (kind.startsWith("link:")) {
+        if (++hops > MAX_LINK_HOPS)
+          return { state: "unverified", reason: "link-loop" };
+        const text = kind.slice(5);
+        let next: ReturnType<typeof walk>;
+        if (isAbsolute(text)) {
+          const inside =
+            text === root
+              ? ""
+              : text.startsWith(root + sep)
+                ? text.slice(root.length + 1)
+                : undefined;
+          if (inside === undefined)
+            return { state: "unverified", reason: "escapes-checkout" };
+          next = walk([], inside.split(sep));
+        } else next = walk(segments, text.split("/"));
+        if (next.state !== "present") return next;
+        segments = next.segments;
+      } else if (kind === "dir" || (kind === "file" && i === parts.length - 1))
+        segments = [...segments, part];
+      else return { state: "unverified", reason: `not-a-directory:${kind}` };
+    }
+    return { state: "present", segments };
+  };
+  const result = walk([], path.split("/"));
+  return result.state === "present"
+    ? { state: "present", path: result.segments.join("/") }
+    : result;
+}
+/** The provider lookup's trace still reads as it was recorded. */
+function traceHolds(root: string, recorded: string): boolean {
+  let entries: [string, string][];
+  try {
+    entries = JSON.parse(recorded.slice(TRACE.length)) as [string, string][];
+  } catch {
+    return false;
+  }
+  return (
+    Array.isArray(entries) &&
+    entries.every(
+      (entry) =>
+        Array.isArray(entry) &&
+        typeof entry[0] === "string" &&
+        entryKind(root, entry[0]) === entry[1],
+    )
+  );
+}
 /**
  * The content hash of the regular file at `absolute` now, or undefined.
  * Used only where a stamp moved: metadata alone (a hard link added by
@@ -147,6 +259,10 @@ export function checkDependencyInputs<
   const current = inputs.map((entry) => {
     const { path, hash, dependency } = entry;
     if (!dependency) return entry;
+    if (dependency.stamp.startsWith(TRACE)) {
+      if (!traceHolds(paths.root, dependency.stamp)) changed.push(path);
+      return entry;
+    }
     const location = installed(path) ? paths.location(path) : undefined;
     const actual = location ? stamp(location.path, location.stat) : "";
     if (actual === dependency.stamp) return entry;
@@ -179,6 +295,7 @@ export function changedDependencyInputs(
 
 export class DependencyInputs {
   private readonly paths: Paths;
+  private readonly providers = new Map<string, InstalledProvider>();
   private readonly entries = new Map<string, ContextFile>();
   /**
    * The bytes this run used, by installed location: the first read wins for
@@ -247,6 +364,69 @@ export class DependencyInputs {
 
   realpath(path: string): string | undefined {
     return this.probe(path)?.path;
+  }
+
+  /**
+   * C-99: the directory Deno's manual lookup selects for package `name`
+   * from checkout directory `from`. Every path read is recorded as one
+   * dependency input, so a later change to any of them, including a
+   * missing path that appears, invalidates the answer.
+   */
+  installedProvider(from: string, name: string): InstalledProvider {
+    const key = `${from}\0${name}`;
+    const known = this.providers.get(key);
+    if (known) return known;
+    const trace = new Map<string, string>();
+    let result: InstalledProvider = {
+      state: "unverified",
+      reason: "no-provider-in-checkout",
+    };
+    if (
+      (from !== "." && !safe(from)) ||
+      !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name)
+    )
+      result = { state: "unverified", reason: "unsupported-name" };
+    else
+      for (let directory = from; ; directory = posix.dirname(directory)) {
+        const candidate =
+          (directory === "." ? "" : directory + "/") + "node_modules/" + name;
+        const found = physical(this.paths.root, candidate, trace);
+        if (found.state === "present") {
+          const manifest = physical(
+            this.paths.root,
+            found.path + "/package.json",
+            trace,
+          );
+          const kind = trace.get(found.path);
+          result =
+            kind !== undefined && kind !== "dir" && !kind.startsWith("link:")
+              ? { state: "unverified", reason: "not-a-directory" }
+              : manifest.state !== "present" ||
+                  trace.get(manifest.path) !== "file"
+                ? { state: "unverified", reason: "no-manifest" }
+                : { state: "present", path: found.path };
+          break;
+        }
+        if (found.state === "unverified") {
+          result = found;
+          break;
+        }
+        if (directory === ".") break;
+      }
+    this.providers.set(key, result);
+    const record = `node_modules/.pymtheg-provider/${contentHash(key)}`;
+    this.entries.set(record, {
+      path: record,
+      text: "",
+      hash: "",
+      status: "clean",
+      diagnostics: [],
+      dependency: {
+        module: this.module,
+        stamp: TRACE + JSON.stringify([...trace]),
+      },
+    });
+    return result;
   }
 
   directoryExists(path: string): boolean {
