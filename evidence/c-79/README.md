@@ -46,3 +46,14 @@ reproduced the nine recall tests and the cache fixture failure. These are
 reported failures, not a green run. The short Rustix allowance is diagnostic;
 the counters show essentially the same contextual enumeration. No 60-minute
 acceptance run was justified.
+
+## Lookups in the repeated cycle
+
+A follow-up source-only probe counted active-cycle returns by spelling,
+namespace and active depth in `src/fs/mod.rs`. At three million total
+calls, this file accounted for 2,958,131. The busiest type lookups at
+active depth 53 were `abs`, `at`, `constants` and `xattr`, each with about
+82,107 cycle returns. Each names a module used as the base of a glob
+re-export in the same file. The probe reached its 110-second diagnostic
+allowance before Rust analysis returned. This isolates the repeated
+glob-base work for a future semantic fixture.
