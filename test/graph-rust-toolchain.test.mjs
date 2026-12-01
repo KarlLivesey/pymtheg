@@ -6,7 +6,7 @@ import "./isolated-config.mjs";
 // rust-src. No test asserts a time; the hang is ended by the index's
 // signal or a controlled clock after a readiness handshake.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { createHash } from "node:crypto";
 import {
@@ -18,6 +18,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   statSync,
   watch,
   writeFileSync,
@@ -442,6 +443,7 @@ async function index(project, work, options = {}) {
           options.toolchainDirectory ?? "toolchain",
         ),
         environment: options.environment,
+        ...(options.rustInputs ? { rustInputs: options.rustInputs } : {}),
         ...(options.toolchains === null
           ? {}
           : { toolchains: options.toolchains ?? { rust: true } }),
@@ -4994,3 +4996,582 @@ test(
     });
   },
 );
+
+// ---------------------------------------------------------------- C-109: declared compiler inputs
+
+const { rustInputs: readRustInputs, localRustInputs } = await import(
+  "../dist/shared/config.js"
+);
+const { writeRustInputs, readLocalTrust, revokeTrust } = await import(
+  "../dist/project/local-trust.js"
+);
+const MAIN_JS = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
+
+/** Git with no user or system configuration and fixed dates. */
+const gitIn = (cwd, ...args) =>
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "core.hooksPath=/dev/null",
+      ...args,
+    ],
+    {
+      cwd,
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z",
+        GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
+      },
+    },
+  ).trim();
+const NESTED = "1".repeat(40);
+/**
+ * A child repository (a symbolic link, an executable file and a nested Git
+ * link), its export and raw commit object, and a parent checkout (the gate
+ * project) that records it at `vendor/child` and leaves it unpopulated.
+ */
+function gitlinkFixture(root, childFiles = {}) {
+  const child = join(root, "child-src");
+  writeProject(child, {
+    "Cargo.toml": '[package]\nname = "child"\nversion = "0.1.0"\n',
+    "src/lib.rs": "pub fn child() {}\n",
+    "run.sh": "#!/bin/sh\nexit 0\n",
+    ".gitmodules":
+      '[submodule "inner"]\n\tpath = deps/inner\n\turl = https://example.invalid/inner.git\n',
+    ...childFiles,
+  });
+  chmodSync(join(child, "run.sh"), 0o755);
+  execFileSync("ln", ["-s", "src/lib.rs", join(child, "lib-link.rs")]);
+  gitIn(child, "init", "-q", "--template=");
+  gitIn(child, "add", "-A");
+  gitIn(
+    child,
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `160000,${NESTED},deps/inner`,
+  );
+  gitIn(child, "commit", "-q", "-m", "child");
+  const commit = gitIn(child, "rev-parse", "HEAD");
+  const tree = gitIn(child, "rev-parse", "HEAD^{tree}");
+  const files = join(root, "inputs", "child");
+  mkdirSync(files, { recursive: true });
+  execFileSync("sh", [
+    "-c",
+    `git -C "$1" archive HEAD | tar -x -C "$2"`,
+    "sh",
+    child,
+    files,
+  ]);
+  mkdirSync(join(files, "deps", "inner"), { recursive: true });
+  const commitObject = join(root, "inputs", "child.commit");
+  writeFileSync(
+    commitObject,
+    execFileSync("git", ["-C", child, "cat-file", "commit", "HEAD"]),
+  );
+  const project = join(root, "project");
+  writeProject(project, GATES);
+  gitIn(project, "init", "-q", "--template=");
+  gitIn(project, "add", "-A");
+  gitIn(
+    project,
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `160000,${commit},vendor/child`,
+  );
+  gitIn(project, "commit", "-q", "-m", "parent");
+  const declaration = {
+    version: 1,
+    gitlinks: [
+      {
+        path: "vendor/child",
+        files,
+        commitObject,
+        nested: [{ path: "deps/inner", commit: NESTED }],
+      },
+    ],
+  };
+  return { child, commit, tree, files, commitObject, project, declaration };
+}
+const ids = (dump) => dump.links.map((l) => l.id).sort();
+
+test("C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before", async () => {
+  await scratch(async (root) => {
+    const fx = gitlinkFixture(root);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+    });
+    const env = { environment: environment(tools) };
+    const before = treeHash(fx.project);
+    const plain = await index(fx.project, root, env);
+    assert.equal(plain.state.state, "used");
+    assert.equal(plain.state.inputs, undefined);
+    let seen = JSON.parse(readFileSync(tools.seen, "utf8"));
+    assert.equal(seen.files.includes("vendor/child/src/lib.rs"), false);
+    const cold = await index(fx.project, root, {
+      ...env,
+      rustInputs: fx.declaration,
+    });
+    assert.equal(cold.state.state, "used", JSON.stringify(cold.state));
+    assert.equal(cold.state.cached, false);
+    assert.notEqual(cold.state.key, plain.state.key);
+    assert.deepEqual(
+      cold.state.inputs.gitlinks.map(({ path, commit, tree, nested }) => [
+        path,
+        commit,
+        tree,
+        nested,
+      ]),
+      [["vendor/child", fx.commit, fx.tree, 1]],
+    );
+    assert.equal(cold.state.inputs.pkgConfig, "absent");
+    seen = JSON.parse(readFileSync(tools.seen, "utf8"));
+    for (const file of [
+      "vendor/child/src/lib.rs",
+      "vendor/child/run.sh",
+      "vendor/child/lib-link.rs",
+      "vendor/child/deps/inner",
+    ])
+      assert.ok(seen.files.includes(file), file);
+    // The checkout is never written; its Git link stays unpopulated.
+    assert.equal(treeHash(fx.project), before);
+    assert.equal(existsSync(join(fx.project, "vendor")), false);
+    // The capture is the same with and without the declaration.
+    assert.deepEqual(ids(cold), ids(plain));
+    const warm = await index(fx.project, root, {
+      ...env,
+      rustInputs: fx.declaration,
+    });
+    assert.equal(warm.state.cached, true);
+    assert.equal(warm.state.key, cold.state.key);
+    assert.equal(runs(tools), 2);
+    // Without the declaration again: the first key, from the cache.
+    const again = await index(fx.project, root, env);
+    assert.equal(again.state.key, plain.state.key);
+    assert.equal(again.state.cached, true);
+    assert.equal(runs(tools), 2);
+  });
+});
+
+test("C-109: an edited, removed, extra or unreadable byte, a wrong commit, an escaping link or a populated nested Git link is refused; source-only rows stand", async () => {
+  await scratch(async (root) => {
+    const fx = gitlinkFixture(root);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+    });
+    const off = await index(fx.project, root, { toolchains: null });
+    const refused = async (change, pattern, restore) => {
+      change();
+      try {
+        const dump = await index(fx.project, root, {
+          environment: environment(tools),
+          rustInputs: fx.declaration,
+        });
+        assert.equal(dump.state.state, "unavailable", String(pattern));
+        assert.match(dump.state.reason, pattern);
+        assert.match(dump.state.reason, /^declared compiler inputs: /);
+        assert.deepEqual(
+          dump.links.map((l) => [l.id, l.resolution, l.targetId]),
+          off.links.map((l) => [l.id, l.resolution, l.targetId]),
+        );
+      } finally {
+        restore();
+      }
+    };
+    const lib = join(fx.files, "src", "lib.rs");
+    const text = readFileSync(lib, "utf8");
+    await refused(
+      () => writeFileSync(lib, text.replace("child", "chilD")),
+      /vendor\/child contents do not match commit/,
+      () => writeFileSync(lib, text),
+    );
+    const manifest = join(fx.files, "Cargo.toml");
+    const manifestText = readFileSync(manifest, "utf8");
+    await refused(
+      () => rmSync(manifest),
+      /contents do not match commit/,
+      () => writeFileSync(manifest, manifestText),
+    );
+    const extra = join(fx.files, "extra.rs");
+    await refused(
+      () => writeFileSync(extra, "x"),
+      /contents do not match commit/,
+      () => rmSync(extra, { force: true }),
+    );
+    const empty = join(fx.files, "empty");
+    await refused(
+      () => mkdirSync(empty),
+      /empty is.* an empty folder|empty folder/,
+      () => rmSync(empty, { recursive: true, force: true }),
+    );
+    const run = join(fx.files, "run.sh");
+    await refused(
+      () => chmodSync(run, 0o644),
+      /contents do not match commit/,
+      () => chmodSync(run, 0o755),
+    );
+    if (process.getuid?.() !== 0)
+      await refused(
+        () => chmodSync(lib, 0o000),
+        /src\/lib.rs in a Git link input is unreadable/,
+        () => chmodSync(lib, 0o644),
+      );
+    const out = join(fx.files, "out");
+    await refused(
+      () => execFileSync("ln", ["-s", "../../../x", out]),
+      /out links out of its Git link/,
+      () => rmSync(out, { force: true }),
+    );
+    const inner = join(fx.files, "deps", "inner", "x");
+    await refused(
+      () => writeFileSync(inner, "x"),
+      /nested Git link deps\/inner is not empty/,
+      () => rmSync(inner, { force: true }),
+    );
+    const object = readFileSync(fx.commitObject);
+    await refused(
+      () =>
+        writeFileSync(
+          fx.commitObject,
+          Buffer.concat([object, Buffer.from("\n")]),
+        ),
+      /commit object is not the recorded commit/,
+      () => writeFileSync(fx.commitObject, object),
+    );
+    // Still valid after every restore.
+    const dump = await index(fx.project, root, {
+      environment: environment(tools),
+      rustInputs: fx.declaration,
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+  });
+});
+
+test("C-109: confinement: unclean, overlapping, unrecorded, staged, populated and in-checkout declarations are refused", async () => {
+  await scratch(async (root) => {
+    const fx = gitlinkFixture(root);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+    });
+    const [link] = fx.declaration.gitlinks;
+    const reason = async (gitlinks, project = fx.project) => {
+      const dump = await index(project, root, {
+        environment: environment(tools),
+        rustInputs: { version: 1, gitlinks },
+      });
+      assert.equal(dump.state.state, "unavailable");
+      return dump.state.reason;
+    };
+    assert.match(
+      await reason([{ ...link, path: "../x" }]),
+      /is not a clean relative path/,
+    );
+    assert.match(
+      await reason([{ ...link, path: "vendor/child/.git" }]),
+      /is not a clean relative path/,
+    );
+    assert.match(
+      await reason([link, { ...link, path: "vendor/child/deps" }]),
+      /vendor\/child\/deps is inside the declared Git link vendor\/child/,
+    );
+    assert.match(await reason([link, link]), /declared twice/);
+    assert.match(
+      await reason([{ ...link, path: "src" }]),
+      /src is not a recorded Git link of the checkout/,
+    );
+    // Contents inside the checkout, and a checkout inside the contents.
+    const inside = join(fx.project, "notes", "child");
+    cpSync(fx.files, inside, { recursive: true });
+    assert.match(
+      await reason([{ ...link, files: inside }]),
+      /contents overlap the checkout/,
+    );
+    rmSync(join(fx.project, "notes"), { recursive: true, force: true });
+    assert.match(
+      await reason([{ ...link, files: root }]),
+      /contents overlap the checkout/,
+    );
+    // Populated in the checkout.
+    writeProject(fx.project, { "vendor/child/README": "x" });
+    assert.match(await reason([link]), /already populated in the checkout/);
+    rmSync(join(fx.project, "vendor"), { recursive: true, force: true });
+    // The index records another commit than HEAD.
+    gitIn(
+      fx.project,
+      "update-index",
+      "--cacheinfo",
+      `160000,${"2".repeat(40)},vendor/child`,
+    );
+    assert.match(await reason([link]), /has a staged Git link change/);
+    // Recorded and committed: the old contents are another commit's.
+    gitIn(fx.project, "commit", "-q", "-m", "bump");
+    assert.match(await reason([link]), /is not the recorded commit/);
+    // The parent records the new commit and its contents are declared.
+    const next = gitlinkFixture(join(root, "next"), {
+      "src/more.rs": "pub fn more() {}\n",
+    });
+    gitIn(
+      fx.project,
+      "update-index",
+      "--cacheinfo",
+      `160000,${next.commit},vendor/child`,
+    );
+    gitIn(fx.project, "commit", "-q", "-m", "bump again");
+    const dump = await index(fx.project, root, {
+      environment: environment(tools),
+      rustInputs: next.declaration,
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    assert.equal(dump.state.inputs.gitlinks[0].commit, next.commit);
+  });
+});
+
+test("C-109: the declared native files and the effective pkg-config are in the key; a change runs the route again, a different pkg-config is refused", async () => {
+  await scratch(async (root) => {
+    const fx = gitlinkFixture(root);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+    });
+    const fuse = join(root, "fuse");
+    writeProject(fuse, {
+      "usr/include/fuse.h": "#define FUSE 29\n",
+      "usr/lib64/pkgconfig/fuse.pc": "prefix=/x\nVersion: 2.9.9\n",
+    });
+    const helper = join(root, "helper");
+    writeProject(helper, {
+      "pkg-config": `#!/bin/sh\nPKG_CONFIG_PATH=${fuse}/usr/lib64/pkgconfig exec /usr/bin/pkg-config "$@"\n`,
+    });
+    chmodSync(join(helper, "pkg-config"), 0o755);
+    const declaration = {
+      ...fx.declaration,
+      native: { paths: [fuse], pkgConfig: join(helper, "pkg-config") },
+    };
+    const env = {
+      environment: environment(tools, {
+        PATH: `${dirname(tools.runs)}${delimiter}${helper}`,
+      }),
+      rustInputs: declaration,
+    };
+    const cold = await index(fx.project, root, env);
+    assert.equal(cold.state.state, "used", JSON.stringify(cold.state));
+    assert.match(cold.state.inputs.native, /^[0-9a-f]{64}$/);
+    assert.match(cold.state.inputs.pkgConfig, /^[0-9a-f]{64}$/);
+    const warm = await index(fx.project, root, env);
+    assert.equal(warm.state.cached, true);
+    assert.equal(runs(tools), 1);
+    // A native header changes: the warm answer is not reused.
+    writeFileSync(join(fuse, "usr/include/fuse.h"), "#define FUSE 30\n");
+    const header = await index(fx.project, root, env);
+    assert.equal(header.state.cached, false);
+    assert.notEqual(header.state.key, cold.state.key);
+    assert.equal(runs(tools), 2);
+    // The pkg-config helper changes.
+    writeFileSync(
+      join(helper, "pkg-config"),
+      readFileSync(join(helper, "pkg-config"), "utf8") + "# changed\n",
+    );
+    const wrapper = await index(fx.project, root, env);
+    assert.equal(wrapper.state.cached, false);
+    assert.equal(runs(tools), 3);
+    // Another pkg-config earlier on PATH is not the declared one.
+    const other = join(root, "other");
+    writeProject(other, { "pkg-config": "#!/bin/sh\n" });
+    chmodSync(join(other, "pkg-config"), 0o755);
+    const shadowed = await index(fx.project, root, {
+      ...env,
+      environment: environment(tools, {
+        PATH: `${other}${delimiter}${dirname(tools.runs)}${delimiter}${helper}`,
+      }),
+    });
+    assert.equal(shadowed.state.state, "unavailable");
+    assert.match(shadowed.state.reason, /is not the declared/);
+    // A native path inside the checkout.
+    const insideNative = await index(fx.project, root, {
+      ...env,
+      rustInputs: {
+        ...declaration,
+        native: { paths: [join(fx.project, "src")] },
+      },
+    });
+    assert.equal(insideNative.state.state, "unavailable");
+    assert.match(insideNative.state.reason, /overlaps the checkout/);
+  });
+});
+
+test("C-109: only this machine's trusted answer holds declared inputs; committed settings and other forms cannot", async () => {
+  // The form: unknown settings, versions and relative paths are refused.
+  const good = {
+    version: 1,
+    gitlinks: [{ path: "a", files: "/x", commitObject: "/y" }],
+  };
+  assert.deepEqual(readRustInputs(good), good);
+  assert.throws(() => readRustInputs({ ...good, version: 2 }), /version/);
+  assert.throws(() => readRustInputs({ ...good, fetch: true }), /unknown/);
+  assert.throws(
+    () =>
+      readRustInputs({
+        version: 1,
+        gitlinks: [{ path: "a", files: "x", commitObject: "/y" }],
+      }),
+    /absolute/,
+  );
+  assert.throws(
+    () => readRustInputs({ version: 1, gitlinks: [] }),
+    /declares nothing/,
+  );
+  assert.throws(() => graphConfig({ rustInputs: good }), /Unknown graph/);
+  const config = (graph = {}) => ({
+    version: 1,
+    scenarios: {},
+    graph: graphConfig(graph),
+  });
+  const trusted = { trust: "trusted", rustInputs: good };
+  assert.deepEqual(localRustInputs(config(), trusted), good);
+  assert.equal(
+    localRustInputs(config(), { ...trusted, trust: "source-only" }),
+    undefined,
+  );
+  assert.equal(
+    localRustInputs(config({ trust: "source-only" }), trusted),
+    undefined,
+  );
+  assert.equal(
+    localRustInputs(config({ toolchain: { rust: false } }), trusted),
+    undefined,
+  );
+  assert.equal(
+    localRustInputs(config(), { ...trusted, toolchain: { rust: false } }),
+    undefined,
+  );
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, GATES);
+    await initializeWorkspace(project, undefined, {});
+    await assert.rejects(writeRustInputs(project, good), /not trusted/);
+    await revokeTrust(project);
+    await initializeWorkspace(project, undefined, { trust: "source-only" });
+    await assert.rejects(writeRustInputs(project, good), /not trusted/);
+    await revokeTrust(project);
+    await initializeWorkspace(project, undefined, { trust: "trusted" });
+    // The user entry point: a declaration inside the checkout is refused.
+    writeFileSync(join(project, "inputs.json"), JSON.stringify(good));
+    const cli = (...args) =>
+      spawnSyncNode([MAIN_JS, "trust", ...args], project);
+    const inside = cli("--rust-inputs", "inputs.json", ".");
+    assert.notEqual(inside.status, 0);
+    assert.match(inside.stderr, /outside the checkout/);
+    writeFileSync(join(root, "inputs.json"), JSON.stringify(good));
+    const set = cli("--rust-inputs", join(root, "inputs.json"), ".");
+    assert.equal(set.status, 0, set.stderr);
+    assert.deepEqual((await readLocalTrust(project)).rustInputs, good);
+    // A wrong-form entry makes the answer unanswered, never partly used.
+    const answers = JSON.parse(readFileSync(trustFile(), "utf8"));
+    const entry = answers.checkouts[realpathSync(project)];
+    writeFileSync(
+      trustFile(),
+      JSON.stringify({
+        ...answers,
+        checkouts: {
+          [realpathSync(project)]: { ...entry, rustInputs: { version: 9 } },
+        },
+      }),
+    );
+    assert.equal(await readLocalTrust(project), undefined);
+    writeFileSync(trustFile(), JSON.stringify(answers));
+    const cleared = cli("--rust-inputs", "none", ".");
+    assert.equal(cleared.status, 0, cleared.stderr);
+    assert.equal((await readLocalTrust(project)).rustInputs, undefined);
+    cli("--rust-inputs", join(root, "inputs.json"), ".");
+    // Revoking the trust answer removes the declaration with it.
+    await revokeTrust(project);
+    assert.equal(await readLocalTrust(project), undefined);
+  });
+});
+
+test("C-109: the command's warm freshness and checkpoint follow the declaration and its bytes", async () => {
+  await scratch(async (root) => {
+    const fx = gitlinkFixture(root);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+    });
+    const saved = { ...process.env };
+    Object.assign(
+      process.env,
+      environment(tools, {
+        PATH: `${dirname(tools.runs)}${delimiter}/usr/bin${delimiter}/bin`,
+      }),
+    );
+    try {
+      await initializeWorkspace(fx.project, undefined, { trust: "trusted" });
+      await writeRustInputs(fx.project, fx.declaration);
+      const go = (command, extra = {}) =>
+        executeGraph({ command, root: fx.project, ...extra });
+      const cold = await go("index");
+      assert.equal(
+        cold.toolchain.rust.state,
+        "used",
+        JSON.stringify(cold.toolchain),
+      );
+      assert.equal(cold.toolchain.rust.inputs.gitlinks[0].commit, fx.commit);
+      const warm = await go("index");
+      assert.equal(warm.toolchain.rust.state, "used");
+      assert.equal(runs(tools), 1);
+      // An edited declared byte: the warm key changes, the next query does
+      // not reuse the answer, and the explicit index reports why.
+      const lib = join(fx.files, "src", "lib.rs");
+      writeFileSync(lib, "pub fn edited() {}\n");
+      const query = await go("search", { args: ["caller"] });
+      assert.equal(query.toolchain.rust.state, "stale");
+      const next = await go("index");
+      assert.equal(next.toolchain.rust.state, "unavailable");
+      assert.match(next.toolchain.rust.reason, /contents do not match commit/);
+      assert.equal(runs(tools), 1);
+      writeFileSync(lib, "pub fn child() {}\n");
+      const restored = await go("index");
+      assert.equal(restored.toolchain.rust.state, "used");
+      assert.equal(restored.toolchain.rust.key, cold.toolchain.rust.key);
+      // Removing the declaration changes the checkpoint and the key.
+      await writeRustInputs(fx.project, undefined);
+      const plain = await go("index");
+      assert.equal(plain.toolchain.rust.inputs, undefined);
+      assert.notEqual(plain.toolchain.rust.key, cold.toolchain.rust.key);
+    } finally {
+      for (const key of Object.keys(process.env))
+        if (!(key in saved)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
+  });
+});
+
+function spawnSyncNode(args, cwd) {
+  const result = spawnSync(process.execPath, args, {
+    cwd,
+    encoding: "utf8",
+    env: process.env,
+  });
+  return result;
+}
