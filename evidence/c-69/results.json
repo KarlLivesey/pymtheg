@@ -198,5 +198,39 @@
       "effectSourceOnlyD20": 775,
       "freshD20": 264
     }
+  },
+  "embeddedGlobRevision": {
+    "commit": "41ccf0f2",
+    "tests": {
+      "deno": "9/9",
+      "unit": "3962/3962"
+    },
+    "audit": {
+      "entries": 51,
+      "rejectedByDeno": 13,
+      "same": 46,
+      "conservative": 5,
+      "wrong": 0
+    },
+    "effect": {
+      "installed": {
+        "level2": 549735,
+        "d20ModuleLinks": 1259,
+        "coldWallSeconds": 1100.119,
+        "coldPeakRssKiB": 4453504,
+        "warm": "ok, 2395 unchanged",
+        "identicalTo": "08c705cb graph"
+      },
+      "sourceOnly": {
+        "level2": 540587,
+        "d20ModuleLinks": 1275,
+        "identicalTo": "08c705cb graph"
+      }
+    },
+    "fresh": {
+      "level2": 10824,
+      "d20ModuleLinks": 264,
+      "identicalTo": "08c705cb graph"
+    }
   }
 }

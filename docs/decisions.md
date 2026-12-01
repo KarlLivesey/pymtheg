@@ -4172,6 +4172,9 @@ packages that have their own configs.
 **Conservative limits:** an exclusion list is not used if:
 
 - it has a negated entry;
+- an entry has `**` inside a path segment with other characters, such as
+  `pkg/ch**ter` or `***`, which Deno 2.9.8 rejects for the whole
+  configuration, whatever the other entries say;
 - the config also has a top-level `include`;
 - it is not an array of strings.
 

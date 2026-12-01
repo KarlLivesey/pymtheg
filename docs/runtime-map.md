@@ -1727,6 +1727,8 @@ Module 57 reads each Deno config's top-level `exclude` list as paths and
 
 - it is not an array of strings;
 - it has a negated entry;
+- an entry has `**` inside a path segment with other characters, which
+  Deno 2.9.8 rejects as an invalid configuration;
 - the config also has a top-level `include`.
 
 Other glob syntax, absolute paths, URLs and `.` or `..` segments are

@@ -99,6 +99,56 @@ The base D20 counts were 756 for Effect installed and 775 for Effect
 source-only. Effect's configs have no import map or scopes, so the
 revision changes no Effect answer.
 
+## Embedded `**` (review of `93257c8a`)
+
+Deno 2.9.8 rejects an exclude list whose entry has `**` inside a path
+segment together with other characters ("Invalid exclude config"). The
+rejection applies to the whole list, even when another entry would match.
+`93257c8a` read `pkg/ch**ter` as ordinary wildcards and credited a
+TypeScript target in `pkg/chapter/main.ts`. Such a list now excludes
+nothing.
+
+[deno-exclude-audit.sh](deno-exclude-audit.sh) runs 51 entries beside a
+valid one, each with a fresh `DENO_DIR`.
+[Output](deno-exclude-audit.txt) It finds 13 rejected lists:
+
+- the segments `ch**ter`, `**ter`, `ch**`, `a**` and `***`;
+- `[**]`, `{**}` and `[a]**`;
+- the same with `!`, `./` or a trailing `/`.
+
+Whole-segment `**` is accepted in every position tried.
+[exclude-audit-compare.mjs](exclude-audit-compare.mjs) reads every
+entry through the built module and compares the result with Deno's
+discovery. [Output](exclude-audit-compare.txt)
+
+- 46 entries give the same result as Deno, including all 13 rejected lists.
+- 5 exclude fewer files than Deno, which only keeps Deno's route: `pkg//x`, `pkg/./x`, `pkg/../pkg/x`, the empty entry, and an escaped `**`.
+- None exclude a file that Deno discovers.
+
+The new graph test has four rejected lists. One pairs `pkg/ch**ter` with a
+valid `pkg/chapter`, and one negates `pkg/ch**ter`. Its five positive
+controls are `pkg/ch*ter`, `pkg/**`, `**/main.ts`, `pkg/**/main.ts` and
+`**/deep`. It fails on `93257c8a` for `["pkg/ch**ter"]`, which credits
+`pkg/helper.ts`, and passes on `41ccf0f2`. The three earlier review tests
+still pass.
+
+| Check on `41ccf0f2` | Result |
+| --- | --- |
+| `npm run build:core` and `npm run format:check` | passed |
+| `test/graph-typescript-deno.test.mjs` | 9 of 9 passed |
+| `npm test` (all unit tests) | 3,962 of 3,962 passed |
+
+The default-heap replay with the sweep runner on `41ccf0f2` matches the
+`08c705cb` graphs, link for link:
+
+- Effect installed: Level 2 549,735, with 1,259 D20 module links. The cold
+  index took 1,100 s at 4.25 GiB RSS. The warm index was `ok` with 2,395
+  files unchanged.
+- Effect source-only: Level 2 540,587, with 1,275 D20 module links.
+- Fresh: Level 2 10,824, with 264 D20 module links.
+
+Effect's exclude list uses `**` only as a whole segment.
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect
