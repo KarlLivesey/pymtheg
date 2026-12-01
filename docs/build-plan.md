@@ -902,3 +902,12 @@ even if it printed the completion marker. The standalone tree passed
 and both scoring tests with C-80 and C-81. The final installer and
 receipt checks retained the three scored graph exports and reproduced
 79.1518% with 36 installed graphs.
+
+**C-81 merged ([PR 96](https://github.com/KarlLivesey/pymtheg/pull/96), `959bda94`).**
+Both reviewers cleared `f75caca8`. The pinned standalone tree passed
+3,954 package tests and 38 sweep tests. The reviewed lifecycle case
+reproduced the version-54 warm identity change on an existing graph
+and verified that version 55 refreshed the original answer. All 38,546
+candidate ripgrep cold and warm rows matched byte for byte. The
+verified prospective merge tree includes the C-80 toolchain changes.
+[Ripgrep replay](../evidence/c-81/)
