@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -524,15 +524,6 @@ export async function missingPackages(root) {
   };
   const exists = (path) => lstat(path).then(() => true, (error) =>
     error.code === "ENOENT" ? false : Promise.reject(error));
-  // A loadable file: a regular file that is not itself a link, named from a
-  // directory already resolved to its real location in the checkout.
-  const loadable = async (path) => {
-    try {
-      return (await stat(path)).isFile() && (await realpath(path)) === path;
-    } catch {
-      return false;
-    }
-  };
   // pnpm links a workspace dependency to the package's publish directory,
   // which only the project's build creates: Material UI's
   // `packages/mui-material/build` (`publishConfig.directory`) and Drizzle's
@@ -653,8 +644,24 @@ export async function missingPackages(root) {
             if (error.code !== "ENOENT") return false;
           }
           if (manifestInfo) return manifestInfo.isFile();
-          for (const file of ["index.js", "index.json", "index.node"])
-            if (await loadable(join(loaded, file))) return true;
+          // Without a manifest Node tries index.js, index.json, then
+          // index.node, skipping what is missing or a directory, and loads
+          // the first other entry, following a link. That first entry
+          // decides here: a plain regular file counts, anything else (a
+          // link to a file anywhere, or, conservatively, a link to a
+          // directory or a dangling link) declines the load, whatever
+          // follows it.
+          for (const file of ["index.js", "index.json", "index.node"]) {
+            let info;
+            try {
+              info = await lstat(join(loaded, file));
+            } catch (error) {
+              if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
+              return false;
+            }
+            if (info.isDirectory()) continue;
+            return info.isFile();
+          }
           return false;
         }
       } else if ((await read(relative(top, join(entry, "package.json")))) !== undefined ||

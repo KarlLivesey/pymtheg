@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { createRequire } from "node:module";
 import test from "node:test";
 import { installation, missingPackages, yarnSettings } from "./install.mjs";
 
@@ -421,6 +422,67 @@ test("C-71 review 6: an existing manifest that is not a plain file declines befo
     assert.deepEqual(await missingPackages(root), []);
   } finally {
     await rm(root, { recursive: true });
+  }
+});
+
+test("C-71 review 7: without a manifest, the index Node selects first decides", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "sweep-outside-"));
+  await writeFile(join(outside, "elsewhere.js"), "module.exports = 'outside';\n");
+  // One project per case, so Node's resolution cache never carries over.
+  const project = async (files, links = {}) => {
+    const root = await fixture({ "package.json": { devDependencies: { plugin: "link:tools/plugin" } }, ...files });
+    await mkdir(join(root, "tools/plugin"), { recursive: true });
+    for (const [path, target] of Object.entries(links)) await symlink(target, join(root, path));
+    await link(root, "../tools/plugin", "node_modules/plugin");
+    return root;
+  };
+  // The real file the pinned Node loads for `plugin` from the project root.
+  const selected = async (root) => {
+    try {
+      return relative(await realpath(root), createRequire(join(root, "package.json")).resolve("plugin"));
+    } catch {
+      return null;
+    }
+  };
+  const roots = [];
+  try {
+    // Drizzle's shape: a regular index.js and no manifest.
+    const drizzle = await project({ "tools/plugin/index.js": "module.exports = {};\n" });
+    roots.push(drizzle);
+    assert.equal(await selected(drizzle), "tools/plugin/index.js");
+    assert.deepEqual(await missingPackages(drizzle), []);
+    // Only a regular index.json.
+    const json = await project({ "tools/plugin/index.json": "{}" });
+    roots.push(json);
+    assert.equal(await selected(json), "tools/plugin/index.json");
+    assert.deepEqual(await missingPackages(json), []);
+    // A linked index.js leading outside the checkout comes first: Node loads
+    // it, so the regular index.json after it does not count.
+    const linked = await project({ "tools/plugin/index.json": "{}" },
+      { "tools/plugin/index.js": join(outside, "elsewhere.js") });
+    roots.push(linked);
+    // Node selects index.js and loads the file it links to, outside.
+    assert.equal(join(await realpath(linked), await selected(linked)), join(await realpath(outside), "elsewhere.js"));
+    assert.deepEqual(await missingPackages(linked), [".: plugin"]);
+    // The same with the earlier redirected entry at index.json and a regular
+    // index.node after it.
+    const later = await project({ "tools/plugin/index.node": "" },
+      { "tools/plugin/index.json": join(outside, "elsewhere.js") });
+    roots.push(later);
+    assert.deepEqual(await missingPackages(later), [".: plugin"]);
+    // A real directory named index.js is skipped by Node, as here.
+    const directory = await project({ "tools/plugin/index.js/.keep": "", "tools/plugin/index.json": "{}" });
+    roots.push(directory);
+    assert.equal(await selected(directory), "tools/plugin/index.json");
+    assert.deepEqual(await missingPackages(directory), []);
+    // A dangling link first is refused conservatively.
+    const dangling = await project({ "tools/plugin/index.json": "{}" },
+      { "tools/plugin/index.js": join(outside, "missing.js") });
+    roots.push(dangling);
+    assert.deepEqual(await missingPackages(dangling), [".: plugin"]);
+  } finally {
+    for (const root of roots) await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
   }
 });
 
