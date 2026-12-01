@@ -1008,9 +1008,11 @@ tree matches the merge commit. The second reviewer reproduced the depth
 failure with the fix removed, matched every stored row in 42
 near-boundary fixtures with and without contextual memoization, and
 found zero macro-provider mismatches in the Rust suite, Vector and 12
-adversarial fixtures. The replacement Arrow source-only export
-reproduces 173,319 Level 2 links. The retained offline replay and six
-additional pin replays are tracked separately.
+adversarial fixtures. The replacement Arrow replay reproduced both
+Level 2 counts. The retained database audit preserved all 173,319
+source-only targets, and the stored SCIP bytes match the cache receipt.
+The six additional pin replays are tracked separately.
+[Replacement receipt](../evidence/coverage-120/arrow-c93-replacement.json)
 
 **C-94, verify the D20 module-import boundary.** The C-69 review found
 unit-only named imports credited by the existing TypeScript refresh

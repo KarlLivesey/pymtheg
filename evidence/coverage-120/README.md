@@ -93,6 +93,10 @@ Hyper (`stale`), Mountpoint for Amazon S3 (`partial`), Nix and TiKV
 cold limits in both modes. [Paired Rust receipt](../c-68/integrated-pair-04fd3912.json)
 
 C-93 completed Arrow in both modes on the build merged as `26eecd09`.
+The replacement replay reproduced 173,319 source-only and 371,120
+offline Level 2 links. An audit of the retained databases matched all
+173,319 prior definite targets, and the retained SCIP hash matched the
+cache receipt. [Replacement replay](arrow-c93-replacement.json)
 Adding that pin as a cross-build comparison gives 1,473,225 of 3,969,639
 source-only links (37.11%) and 2,597,664 paired links (65.44%) across 34
 pins with Rust links. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
