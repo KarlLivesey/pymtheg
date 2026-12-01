@@ -1,0 +1,708 @@
+{
+ "duplicateSites": {
+  "before": 0,
+  "after": 0
+ },
+ "before": {
+  "links": 118874,
+  "level2": 67901,
+  "mergedGlobals": 0,
+  "byModule": {
+   "typescript": {
+    "links": 118874,
+    "level2": 67901
+   }
+  },
+  "byTopDirectory": {
+   ".scripts": {
+    "links": 7,
+    "level2": 3,
+    "mergedGlobals": 0
+   },
+   "core": {
+    "links": 69756,
+    "level2": 43995,
+    "mergedGlobals": 0
+   },
+   "packages": {
+    "links": 49111,
+    "level2": 23903,
+    "mergedGlobals": 0
+   }
+  }
+ },
+ "after": {
+  "links": 118874,
+  "level2": 86081,
+  "mergedGlobals": 775,
+  "byModule": {
+   "typescript": {
+    "links": 118874,
+    "level2": 86081
+   }
+  },
+  "byTopDirectory": {
+   ".scripts": {
+    "links": 7,
+    "level2": 4,
+    "mergedGlobals": 1
+   },
+   "core": {
+    "links": 69756,
+    "level2": 62028,
+    "mergedGlobals": 653
+   },
+   "packages": {
+    "links": 49111,
+    "level2": 24049,
+    "mergedGlobals": 121
+   }
+  }
+ },
+ "transitions": {
+  "ambiguous -> ambiguous": 1206,
+  "ambiguous -> library": 147,
+  "library -> ambiguous": 131,
+  "library -> library": 25679,
+  "library -> unresolved": 228,
+  "resolved -> resolved": 45225,
+  "resolved -> unresolved": 2,
+  "unresolved -> ambiguous": 4443,
+  "unresolved -> library": 14937,
+  "unresolved -> resolved": 2106,
+  "unresolved -> unresolved": 24770
+ },
+ "byTopDirectory": [
+  [
+   "changed",
+   "core",
+   7253
+  ],
+  [
+   "changed",
+   "packages",
+   101
+  ],
+  [
+   "gained",
+   "core",
+   18035
+  ],
+  [
+   "gained",
+   "packages",
+   146
+  ],
+  [
+   "gained",
+   ".scripts",
+   1
+  ],
+  [
+   "withheld",
+   "core",
+   2
+  ]
+ ],
+ "groups": {
+  "changed": {
+   "count": 7354,
+   "details": [
+    [
+     "package @playwright/test -> playwright; version playwright null -> 1.65.1",
+     3712
+    ],
+    [
+     "version @stencil/core null -> 4.45.5",
+     2620
+    ],
+    [
+     "symbol in @stencil/core; version @stencil/core null -> 4.45.5",
+     447
+    ],
+    [
+     "library -> ambiguous",
+     131
+    ],
+    [
+     "package @playwright/test -> playwright-core; version playwright-core null -> 1.65.1",
+     103
+    ],
+    [
+     "symbol in @axe-core/playwright; version @axe-core/playwright null -> 4.14.1",
+     98
+    ],
+    [
+     "symbol in path; version path null -> 24.13.3",
+     91
+    ],
+    [
+     "version fs null -> 24.13.3",
+     42
+    ],
+    [
+     "symbol in ionicons; version ionicons null -> 8.1.1",
+     35
+    ],
+    [
+     "version child_process null -> 24.13.3",
+     16
+    ],
+    [
+     "version url null -> 24.13.3",
+     10
+    ],
+    [
+     "version @capacitor/haptics null -> 8.0.2",
+     7
+    ],
+    [
+     "version @capacitor/keyboard null -> 8.0.6",
+     7
+    ],
+    [
+     "package @stencil/core -> dom",
+     6
+    ],
+    [
+     "version @capacitor/status-bar null -> 8.0.4",
+     6
+    ],
+    [
+     "version @capacitor/core null -> 8.6.3",
+     4
+    ],
+    [
+     "version @stencil/angular-output-target null -> 1.5.3",
+     3
+    ],
+    [
+     "symbol in fs; version fs null -> 24.13.3",
+     2
+    ],
+    [
+     "version @eslint/eslintrc null -> 3.3.6",
+     2
+    ],
+    [
+     "version @stencil/react-output-target null -> 1.7.0",
+     2
+    ],
+    [
+     "version @stencil/sass null -> 3.0.9",
+     2
+    ],
+    [
+     "version rollup null -> 2.80.0",
+     2
+    ],
+    [
+     "version source @stencil/vue-output-target",
+     2
+    ],
+    [
+     "symbol in chalk; version chalk 4.1.2 -> 6.0.1",
+     1
+    ],
+    [
+     "version chalk 4.1.2 -> 6.0.1",
+     1
+    ],
+    [
+     "version domino null -> 2.1.6",
+     1
+    ],
+    [
+     "version ionicons null -> 8.1.1",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "file": "core/src/components/loading/loading.tsx",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 5886,
+     "target": "Event",
+     "before": {
+      "resolution": "library",
+      "identity": "library @stencil/core Event @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library @stencil/core Event @4.45.5 from core/node_modules/@stencil/core/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/breadcrumb/test/aria.spec.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 222,
+     "target": "newSpecPage",
+     "before": {
+      "resolution": "library",
+      "identity": "library @stencil/core testing:newSpecPage @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library @stencil/core newSpecPage @4.45.5 from core/node_modules/@stencil/core/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/utils/test/playwright/playwright-page.ts",
+     "module": "typescript",
+     "kind": "references",
+     "offset": 1108,
+     "target": "TestInfo",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test TestInfo @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright TestInfo @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/list/test/lines/list.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 4068,
+     "target": "expect",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test expect @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright expect @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/popover/test/safe-area/popover.e2e.ts",
+     "module": "typescript",
+     "kind": "imports",
+     "offset": 9,
+     "target": "expect",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test expect @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright expect @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/range/test/basic/range.spec.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 5663,
+     "target": "newSpecPage",
+     "before": {
+      "resolution": "library",
+      "identity": "library @stencil/core testing:newSpecPage @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library @stencil/core newSpecPage @4.45.5 from core/node_modules/@stencil/core/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/segment-view/segment-view.tsx",
+     "module": "typescript",
+     "kind": "imports",
+     "offset": 80,
+     "target": "Component",
+     "before": {
+      "resolution": "library",
+      "identity": "library @stencil/core Component @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library @stencil/core Component @4.45.5 from core/node_modules/@stencil/core/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/range/test/dual-knobs/range.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 1488,
+     "target": "expect",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test expect @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright expect @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/loading/loading.tsx",
+     "module": "typescript",
+     "kind": "references",
+     "offset": 5441,
+     "target": "EventEmitter",
+     "before": {
+      "resolution": "library",
+      "identity": "library @stencil/core EventEmitter @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library @stencil/core EventEmitter @4.45.5 from core/node_modules/@stencil/core/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/select/test/basic/select.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 13853,
+     "target": "expect",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test expect @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright expect @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/refresher/test/scroll-target/refresher.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 1283,
+     "target": "expect",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test expect @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright expect @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/themes/test/colors/theme.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 5447,
+     "target": "expect",
+     "before": {
+      "resolution": "library",
+      "identity": "library @playwright/test expect @? from ?",
+      "reason": null
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright expect @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    }
+   ]
+  },
+  "gained": {
+   "count": 18182,
+   "details": [
+    [
+     "unresolved -> library",
+     14936
+    ],
+    [
+     "unresolved -> resolved",
+     2106
+    ],
+    [
+     "ambiguous -> ambiguous",
+     642
+    ],
+    [
+     "library -> library",
+     349
+    ],
+    [
+     "ambiguous -> library",
+     147
+    ],
+    [
+     "unresolved -> ambiguous",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "file": "core/src/components/range/test/range.spec.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 15682,
+     "target": "expect",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "no-symbol"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library jest expect @29.5.6 from core/node_modules/@types/jest/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/router/test/matching.spec.tsx",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 13388,
+     "target": "(expression).toBeFalsy",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "no-symbol"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library jest jest.Matchers.prototype.toBeFalsy @29.5.6 from core/node_modules/@types/jest/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/radio-group/test/form/radio-group.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 1150,
+     "target": "(expression).toHaveAttribute",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "external-package"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright types/test.d.ts:LocatorAssertions.prototype.toHaveAttribute @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/picker-column/test/disabled/picker-column.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 1686,
+     "target": "page.waitForChanges",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "any-receiver"
+     },
+     "after": {
+      "resolution": "resolved",
+      "identity": "checkout core/src/utils/test/playwright/playwright-declarations.ts#waitForChanges#property",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components.d.ts",
+     "module": "typescript",
+     "kind": "references",
+     "offset": 273714,
+     "target": "EventListenerOptions",
+     "before": {
+      "resolution": "ambiguous",
+      "identity": null,
+      "reason": null
+     },
+     "after": {
+      "resolution": "ambiguous",
+      "identity": "merged dom EventListenerOptions | globals EventListenerOptions",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/utils/test/attribute-controller.spec.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 22750,
+     "target": "(expression).toEqual",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "no-symbol"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library jest jest.Matchers.prototype.toEqual @29.5.6 from core/node_modules/@types/jest/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/select/test/basic/select.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 24920,
+     "target": "wrapper.click",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "any-receiver"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright-core Locator.prototype.click @1.65.1 from core/node_modules/playwright-core/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/item/test/custom/item.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 4850,
+     "target": "shadowRoot?.querySelector",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "any-receiver"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library dom ParentNode.prototype.querySelector @? from ?",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/picker-column/test/picker-column.spec.tsx",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 1277,
+     "target": "(expression).querySelector",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "no-symbol"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library dom ParentNode.prototype.querySelector @? from ?",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/utils/animation/test/animation.spec.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 6170,
+     "target": "(expression).toEqual",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "no-symbol"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library jest jest.Matchers.prototype.toEqual @29.5.6 from core/node_modules/@types/jest/package.json",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/utils/test/overlays/overlays-root-locking.spec.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 2738,
+     "target": "modal.present",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "no-symbol"
+     },
+     "after": {
+      "resolution": "resolved",
+      "identity": "checkout core/src/components.d.ts#\"present\"#property",
+      "reason": null
+     }
+    },
+    {
+     "file": "core/src/components/modal/test/sheet/modal.e2e.ts",
+     "module": "typescript",
+     "kind": "calls",
+     "offset": 2541,
+     "target": "(expression).toBeFocused",
+     "before": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "external-package"
+     },
+     "after": {
+      "resolution": "library",
+      "identity": "library playwright types/test.d.ts:LocatorAssertions.prototype.toBeFocused @1.65.1 from core/node_modules/playwright/package.json",
+      "reason": null
+     }
+    }
+   ]
+  },
+  "withheld": {
+   "count": 2,
+   "details": [
+    [
+     "resolved -> unresolved",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "file": "core/src/jest.d.ts",
+     "module": "typescript",
+     "kind": "references",
+     "offset": 87,
+     "target": "R",
+     "before": {
+      "resolution": "resolved",
+      "identity": "checkout core/src/jest.d.ts#Matchers#interface",
+      "reason": null
+     },
+     "after": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "local"
+     }
+    },
+    {
+     "file": "core/src/utils/test/playwright/testExpect.d.ts",
+     "module": "typescript",
+     "kind": "references",
+     "offset": 623,
+     "target": "R",
+     "before": {
+      "resolution": "resolved",
+      "identity": "checkout core/src/utils/test/playwright/testExpect.d.ts#Matchers#interface",
+      "reason": null
+     },
+     "after": {
+      "resolution": "unresolved",
+      "identity": null,
+      "reason": "local"
+     }
+    }
+   ]
+  }
+ }
+}
