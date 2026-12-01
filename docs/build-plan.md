@@ -1303,8 +1303,8 @@ normalized stores match their previous completed stores on all
 1,343,923 links, including candidates and targets, and match one
 another. The corrected tree passed all 3,994 tests. Draft
 [PR 104](https://github.com/KarlLivesey/pymtheg/pull/104) now points at
-`f2cad696`, which adds the replay and test receipts. The first fresh
-independent review is underway.
+`f2cad696`, which adds the replay and test receipts. Both fresh independent
+reviews are underway at that head.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
@@ -1520,6 +1520,17 @@ captured Bevy request at the same limit. Production parser and refresh
 ownership can be bound after C-96's review. No modified Bevy input is
 eligible for coverage scoring.
 [Bevy proof and limits](../evidence/c-107/README.md)
+
+The scratch grammar passed its corpus tests and made 24 pinned Bevy files
+parse cleanly. The other 2,015 parse results matched byte for byte. The
+exact render root captured 556 links and retained the tuple element's cfg
+condition. Replacing only that parse result in the captured request gave
+both diagnostic aliases a crate owner. With the private-foreign alias
+filter the replay completed helper stabilization and stopped at 33,100
+completed post-export lookups, inside the `compile_error` macro in
+`bevy_reflect`. A separate 64-million-entry diagnostic stopped in the same
+lookup. Bevy remains unscored.
+[Tuple grammar and replay evidence](../evidence/c-112/README.md)
 
 **C-113, isolate pnpm dependency metadata during installed sweeps.**
 Owns `scripts/sweep/install.mjs`, its installer tests and
