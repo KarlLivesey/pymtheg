@@ -55,6 +55,19 @@ With copies, link count remained 1 for all eight.
 | `packages/platform/node-shared/node_modules/@types/ws/index.d.mts` | 2 → 3 | `41b2a25018200d1deef82999c2f44a23bd4b8618aa788fff90292ce25366fa68` |
 | `packages/platform/node/node_modules/undici/index.d.ts` | 4 → 7 | `b3fb72492a07a76f7bfa29ecadd029eea081df11512e4dfe6f930a5a9cb1fb75` |
 
-These installation controls contribute no scored run. The separate graph
-replay starts the second install at the cold TypeScript analysis marker
-and checks warm capture reuse.
+## Graph replay with an overlapping installation
+
+The exact Effect pin was installed into two fresh checkouts using the
+same store and copy mode. The second install started at the first
+checker's cold TypeScript analysis marker and finished before the cold
+index exited. The CLI and graph implementation were the frozen C-99
+build `74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381`.
+Both indexes exited 0 with zero failed, partial or stale files. The cold
+index analyzed all 2,395 files, and the warm index reused all 2,395
+without reanalysis. This diagnostic is separate from the 40-pin score.
+
+Additional frozen local-tarball controls ran pnpm 8.15.9, 9.6.0, 10.15.1
+and 11.28.11 with the copy flag, and 12.25.1 with separate stores. Each
+gave distinct installed inodes, stable first `ctime` and identical bytes.
+The first link count stayed at 1 for copy installs and 2 for separate-store
+12.25.1 installs.

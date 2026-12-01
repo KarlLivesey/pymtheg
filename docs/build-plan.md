@@ -1485,13 +1485,14 @@ fresh pnpm 11.20.0 installations shared a store. With copy imports, all
 eight kept their first installation's metadata and all hashes matched.
 Native pnpm 12.0.0 rejects the copy flag and hard-links under both tested
 copy settings. Separate stores isolated the native control. The exact
-Effect graph replay with an overlapping copy-mode install is underway.
+Effect graph replay with an overlapping copy-mode install finished cold
+and warm. It reused all 2,395 files with no stale declaration context.
 [Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
 
 The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
 the C-111 review head and binds TypeScript module 61. The only merge
 conflict was the module version. The pinned Deno, dependency-input and
-reindex-equality tests are running. The 40-pin score above belongs to
+reindex-equality tests passed all 72 cases. The 40-pin score above belongs to
 the earlier frozen build.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
@@ -1505,3 +1506,15 @@ captured Bevy request at the same limit. Production parser and refresh
 ownership can be bound after C-96's review. No modified Bevy input is
 eligible for coverage scoring.
 [Bevy proof and limits](../evidence/c-107/README.md)
+
+**C-113, isolate pnpm dependency metadata during installed sweeps.**
+Owns `scripts/sweep/install.mjs`, its installer tests and
+`evidence/c-113/`. Existing pnpm 8–11 installations can copy packages
+from a shared content store. Native pnpm 12.0.0 rejects that flag and
+ignores the tested settings. Keep its stores separate per checkout, with
+the same arrangement for the other pnpm 12 route. Preserve lockfile,
+script, workspace and install validation behavior. Verify the two-install
+metadata controls and the fixed Effect warm run with overlapping installs.
+Record failed or incomplete attempts separately. Score rules and product
+graph logic are outside this chunk.
+[Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
