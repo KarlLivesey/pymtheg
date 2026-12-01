@@ -1,0 +1,55 @@
+{
+ "package": "@effect/vitest",
+ "prefix": "packages/effect/",
+ "importingFiles": 454,
+ "directories": 35,
+ "unverifiedLinksInImportingFiles": 40454,
+ "rootNodeModulesDir": "manual",
+ "rootPackageJson": true,
+ "verdictsByFile": {
+  "unverified no-provider-in-checkout": 454
+ },
+ "selectedTargets": {},
+ "sampleTrace": [
+  {
+   "path": "packages",
+   "kind": "dir"
+  },
+  {
+   "path": "packages/effect",
+   "kind": "dir"
+  },
+  {
+   "path": "packages/effect/test",
+   "kind": "dir"
+  },
+  {
+   "path": "packages/effect/test/node_modules",
+   "kind": "absent"
+  },
+  {
+   "path": "packages",
+   "kind": "dir"
+  },
+  {
+   "path": "packages/effect",
+   "kind": "dir"
+  },
+  {
+   "path": "packages/effect/node_modules",
+   "kind": "absent"
+  },
+  {
+   "path": "packages",
+   "kind": "dir"
+  },
+  {
+   "path": "packages/node_modules",
+   "kind": "absent"
+  },
+  {
+   "path": "node_modules",
+   "kind": "absent"
+  }
+ ]
+}

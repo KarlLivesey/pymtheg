@@ -1,0 +1,500 @@
+{
+ "baseLinks": 752240,
+ "candidateLinks": 752240,
+ "addedInCandidate": 0,
+ "cohortPattern": "^@effect/vitest(/utils)?$",
+ "cohortLinksInBase": 37218,
+ "changes": {
+  "cohort gained": 16314,
+  "cohort outcome": 20904,
+  "outside cohort gained": 10689,
+  "outside cohort lost": 9,
+  "outside cohort outcome": 1237
+ },
+ "cohortGainedTargetFiles": {
+  "packages/vitest/src/index.ts": 10561,
+  "packages/vitest/src/utils.ts": 5753
+ },
+ "outsideCohortSample": [
+  {
+   "file": "ai-docs/src/09_testing/10_effect-tests.ts",
+   "start": 1729,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:unknown-receiver",
+   "after": "library: typescript-lib:es#String.prototype.split"
+  },
+  {
+   "file": "ai-docs/src/09_testing/10_effect-tests.ts",
+   "start": 1739,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "library: typescript-lib:es#Array.prototype.reverse"
+  },
+  {
+   "file": "ai-docs/src/09_testing/10_effect-tests.ts",
+   "start": 1749,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "library: typescript-lib:es#Array.prototype.reverse"
+  },
+  {
+   "file": "ai-docs/src/09_testing/10_effect-tests.ts",
+   "start": 1759,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "library: typescript-lib:es#Array.prototype.join"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 10015,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 10736,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 10748,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Effect.ts#fail"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11660,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11668,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Pipeable.ts#Pipeable.pipe"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11687,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#serializable"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11896,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11904,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Pipeable.ts#Pipeable.pipe"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11925,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#serializable"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 11989,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#Schema"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1207,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12391,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12419,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.mount"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12457,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.set"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12496,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.mount"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12538,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.getNodes"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12549,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "library: typescript-lib:es#ReadonlyMap.prototype.get"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12602,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#success"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12644,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.mount"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12686,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.getNodes"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12697,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "library: typescript-lib:es#ReadonlyMap.prototype.get"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12750,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#failure"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12764,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Cause.ts#fail"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12808,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.mount"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 12942,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Hydration.ts#dehydrate"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 13270,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#match"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1331,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Context.ts#Service"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 13629,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#match"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1388,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Effect.ts#succeed"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 13988,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#match"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 14313,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1466,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Layer.ts#effect"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 14925,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Latch.ts#makeUnsafe"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15001,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15022,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Effect.ts#gen"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15161,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Pipeable.ts#Pipeable.pipe"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15180,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#serializable"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15248,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AsyncResult.ts#Schema"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1525,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#runtime"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15340,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.mount"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15449,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Hydration.ts#dehydrate"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 15794,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1583,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#AtomRuntime.atom"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1598,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/Context.ts#Service.use"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 1616,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Effect.ts#succeed"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16207,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Effect.ts#runSync"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16255,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Effect.ts#runPromise"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16310,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.get"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16682,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16690,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/Pipeable.ts#Pipeable.pipe"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16709,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Atom.ts#serializable"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16814,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#make"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16848,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:no-symbol",
+   "after": "resolved: packages/effect/src/reactivity/AtomRegistry.ts#AtomRegistry.set"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 16894,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "resolved: packages/effect/src/reactivity/Hydration.ts#dehydrate"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 17228,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "unresolved:no-symbol"
+  },
+  {
+   "file": "packages/atom/react/test/index.test.tsx",
+   "start": 17571,
+   "kind": "calls",
+   "specifier": null,
+   "before": "unresolved:deno-import-unverified",
+   "after": "unresolved:no-symbol"
+  }
+ ]
+}
