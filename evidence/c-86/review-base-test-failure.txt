@@ -1,0 +1,37 @@
+✖ C-86: production join rejects incomplete slice descriptors without changing legacy nominal decoding 
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 367.182707
+
+✖ failing tests:
+
+test at test/graph-rust-slice-owner.test.mjs:86:1
+✖ C-86: production join rejects incomplete slice descriptors without changing legacy nominal decoding 
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   1,
+  +   1
+  -   0,
+  -   0
+    ]
+  
+      at TestContext.<anonymous> (test/graph-rust-slice-owner.test.mjs:98:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 1, 1 ],
+    expected: [ 0, 0 ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+

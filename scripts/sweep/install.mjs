@@ -2,8 +2,8 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -192,6 +192,15 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
     ? exact[2].startsWith("1.")
     : /^# yarn lockfile v1/m.test(lock);
   const yarn = exact ? declared : classic ? "yarn@1.22.22" : "yarn@4.9.2";
+  if (!classic) {
+    // The project's .yarnrc.yml is not given to Yarn (it can name plugins and
+    // a yarnPath). Its catalogs and compression level are read as data and
+    // written afresh to the sweep's own configuration file.
+    const settings = yarnSettings((await read(".yarnrc.yml")) ?? "");
+    if (settings === undefined)
+      return { manager, status: "unsupported", reason: "unsupported-yarn-settings" };
+    if (settings) await writeFile(join(root, env.YARN_RC_FILENAME), settings, { flag: "wx" });
+  }
   return {
     manager,
     command: "corepack",
@@ -212,6 +221,206 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
         : ["--immutable", "--mode=skip-build"]),
     ],
   };
+}
+
+/**
+ * C-71: the catalogs (`catalog`, `catalogs`) and `compressionLevel` of a
+ * .yarnrc.yml, read as data and serialized afresh. Catalogs map `catalog:`
+ * dependency ranges to registry ranges; the compression level sets the
+ * lockfile's cache key, which an immutable install must reproduce.
+ *
+ * The reader accepts a narrow YAML subset and refuses everything else. Every
+ * line must stand alone: quotes and flow brackets close on their line, and
+ * block scalars, anchors, aliases, tags, directives, document markers, merge
+ * and complex keys, tabs in indentation and control characters other than
+ * the YAML line breaks (LF, CR, CRLF) are refused. Under those rules a line
+ * at column 0 is always a top-level key, so the three settings are found
+ * without reading the rest. Each must then be a block mapping of plain or
+ * quoted scalars with fixed indentation: package names to npm ranges (or
+ * `npm:` aliases), catalog names to such mappings, and `mixed` or 0–9.
+ *
+ * Returns the configuration text ("" when there is nothing to copy) or
+ * undefined to refuse: when a document that mentions these settings falls
+ * outside the subset, or a value fails validation. A document outside the
+ * subset that never mentions them yields "" as before C-71.
+ */
+const packageName = /^(?:@[A-Za-z0-9._~-]+\/)?[A-Za-z0-9._~-]+$/;
+const catalogName = /^[A-Za-z0-9._~-]+$/;
+const registryRange = /^(?:npm:(?:@[A-Za-z0-9._~-]+\/)?[A-Za-z0-9._~-]+@)?[A-Za-z0-9^~<>=|*.+ -]+$/;
+
+export function yarnSettings(text) {
+  const mentioned = /catalog|compressionLevel/.test(text);
+  const refuse = () => (mentioned ? undefined : "");
+  const source = text.replace(/^\uFEFF/, "");
+  if (/[\0-\x08\x0B\x0C\x0E-\x1F\x7F\x85\u2028\u2029\uFEFF]/.test(source)) return refuse();
+  const lines = [];
+  for (const raw of source.split(/\r\n|\r|\n/)) {
+    const line = scanYamlLine(raw);
+    if (line === undefined) return refuse();
+    if (line) lines.push(line);
+  }
+  const found = {};
+  for (let i = 0; i < lines.length; i++) {
+    const { indent, key, value } = lines[i];
+    // A sequence may sit at its parent key's indentation (`plugins:` then
+    // `- path: …` at column 0).
+    if (indent > 0 || lines[i].sequence) continue;
+    if (key === undefined) return refuse();
+    if (!["catalog", "catalogs", "compressionLevel"].includes(key)) continue;
+    if (key in found) return undefined;
+    const block = [];
+    while (i + 1 < lines.length && (lines[i + 1].indent > 0 || lines[i + 1].sequence)) block.push(lines[++i]);
+    if (key === "compressionLevel") {
+      if (block.length || value === undefined || !/^(?:mixed|[0-9])$/.test(value)) return undefined;
+      found[key] = value;
+    } else {
+      if (value !== undefined) return undefined;
+      const map = blockMapping(block, 0);
+      if (!map) return undefined;
+      if (key === "catalog") {
+        if (!ranges(map)) return undefined;
+        found.catalog = map.entries;
+      } else {
+        const groups = [];
+        for (const [name, , children] of map.entries) {
+          if (!catalogName.test(name) || !children) return undefined;
+          const inner = blockMapping(children, map.indent);
+          if (!inner || !ranges(inner)) return undefined;
+          groups.push([name, inner.entries]);
+        }
+        found.catalogs = groups;
+      }
+    }
+  }
+  const out = [];
+  const pairs = (entries, pad) => entries.map(([name, range]) =>
+    `${pad}${JSON.stringify(name)}: ${JSON.stringify(range)}`);
+  if (found.catalog?.length) out.push("catalog:", ...pairs(found.catalog, "  "));
+  if (found.catalogs?.length) {
+    out.push("catalogs:");
+    for (const [name, entries] of found.catalogs)
+      if (entries.length) out.push(`  ${JSON.stringify(name)}:`, ...pairs(entries, "    "));
+  }
+  if (found.compressionLevel !== undefined) out.push(`compressionLevel: ${found.compressionLevel}`);
+  return out.length ? `${out.join("\n")}\n` : "";
+}
+
+// A block mapping deeper than `parent`: every entry at one indentation, with
+// its value on the line or (value-less) its deeper lines as children.
+function blockMapping(lines, parent) {
+  if (!lines.length) return { indent: parent + 2, entries: [] };
+  const indent = lines[0].indent;
+  if (indent <= parent) return undefined;
+  const entries = [];
+  const names = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.indent !== indent || line.key === undefined || names.has(line.key)) return undefined;
+    names.add(line.key);
+    const children = [];
+    while (i + 1 < lines.length && lines[i + 1].indent > indent) children.push(lines[++i]);
+    if (line.value !== undefined && children.length) return undefined;
+    entries.push([line.key, line.value, line.value === undefined ? children : undefined]);
+  }
+  return { indent, entries };
+}
+
+function ranges(map) {
+  for (const entry of map.entries) {
+    const [name, range, children] = entry;
+    if (children || typeof range !== "string" || !packageName.test(name) ||
+        !registryRange.test(range) || range !== range.trim() || /^(?:null|true|false|~)$/i.test(range))
+      return false;
+    entry.length = 2;
+  }
+  return true;
+}
+
+// One line of the subset: undefined to refuse, null for a blank or comment
+// line, or its indentation and (for a `key: value` line) the key and the
+// scalar value (undefined when empty). Lines that are not `key: value`
+// (sequence entries, one-line flow collections) are kept without a key.
+function scanYamlLine(raw) {
+  const indent = /^ */.exec(raw)[0].length;
+  const body = raw.slice(indent);
+  if (body === "" || body.startsWith("#")) return null;
+  if (body.startsWith("\t")) return undefined;
+  if (indent === 0 && /^(?:---|\.\.\.|%)/.test(body)) return undefined;
+  // Tokenize: quoted scalars must close; flow brackets must balance; a
+  // comment starts at `#` after whitespace outside quotes.
+  let depth = 0;
+  let start = true;
+  let content = body.length;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === "#" && (i === 0 || body[i - 1] === " ")) {
+      content = i;
+      break;
+    }
+    if (start && (c === "\"" || c === "'")) {
+      let j = i + 1;
+      for (; j < body.length; j++) {
+        if (c === "\"" && body[j] === "\\") j++;
+        else if (body[j] === c) {
+          if (c === "'" && body[j + 1] === "'") j++;
+          else break;
+        }
+      }
+      if (j >= body.length) return undefined;
+      i = j;
+      start = false;
+      continue;
+    }
+    if (start && /[|>&*!%@`?]/.test(c)) return undefined;
+    if (c === "[" || c === "{") {
+      if (!start && depth === 0) {
+        start = false;
+        continue;
+      }
+      depth++;
+      start = true;
+      continue;
+    }
+    if ((c === "]" || c === "}") && depth > 0) {
+      depth--;
+      start = false;
+      continue;
+    }
+    if (c === "," && depth > 0) {
+      start = true;
+      continue;
+    }
+    if ((c === ":" || c === "-") && (body[i + 1] === " " || i + 1 === body.length) &&
+        (c === ":" || start)) {
+      start = true;
+      continue;
+    }
+    if (c !== " ") start = false;
+  }
+  if (depth !== 0) return undefined;
+  const text = body.slice(0, content).trimEnd();
+  if (/^<<\s*:/.test(text)) return undefined;
+  const pair = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'#:[\]{},-][^:#]*?|-[^\s:#][^:#]*?)\s*:(?:\s+(.*))?$/.exec(text);
+  if (!pair) return { indent, sequence: /^-(?: |$)/.test(text) };
+  const key = scalar(pair[1]);
+  if (key === undefined) return undefined;
+  if (pair[2] === undefined || pair[2] === "") return { indent, key, value: undefined };
+  const value = /^[[{]/.test(pair[2]) ? null : scalar(pair[2]);
+  if (value === undefined) return undefined;
+  return { indent, key, value };
+}
+
+function scalar(text) {
+  if (text.startsWith("\"")) {
+    try {
+      const value = JSON.parse(text);
+      return typeof value === "string" ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (text.startsWith("'")) return /^'(?:[^']|'')*'$/.test(text) ? text.slice(1, -1).replaceAll("''", "'") : undefined;
+  return /:\s|\s#/.test(text) ? undefined : text.trim();
 }
 
 /**
@@ -245,12 +454,22 @@ export async function missingPackages(root) {
     : rootManifest.workspaces?.packages ?? [];
   const yaml = (await read("pnpm-workspace.yaml")) ?? "";
   const listed = workspacePatterns(yaml);
-  const patterns = [...declared, ...listed].filter(
-    (pattern) => typeof pattern === "string" && !pattern.startsWith("!"),
-  );
-  const excluded = [...declared, ...listed]
-    .filter((pattern) => typeof pattern === "string" && pattern.startsWith("!"))
-    .map((pattern) => pattern.slice(1));
+  // Equivalent spellings (`./packages/*`, `packages//*/`) compare equal;
+  // a pattern that leaves the root is ignored.
+  const normalize = (pattern) => {
+    const parts = [];
+    for (const part of pattern.split("/")) {
+      if (part === "" || part === ".") continue;
+      if (part === "..") return undefined;
+      parts.push(part);
+    }
+    return parts.join("/");
+  };
+  const all = [...declared, ...listed].filter((pattern) => typeof pattern === "string");
+  const patterns = all.filter((pattern) => !pattern.startsWith("!")).map(normalize)
+    .filter((pattern) => pattern !== undefined);
+  const excluded = all.filter((pattern) => pattern.startsWith("!")).map((pattern) => normalize(pattern.slice(1)))
+    .filter((pattern) => pattern !== undefined);
   const { readdir } = await import("node:fs/promises");
   const directories = async (path) => {
     try {
@@ -262,17 +481,21 @@ export async function missingPackages(root) {
     }
   };
   const expand = async (pattern) => {
-    const parts = pattern.replace(/\/+$/, "").split("/");
     let found = [""];
-    for (const part of parts) {
+    for (const part of pattern ? pattern.split("/") : []) {
       const next = [];
       for (const base of found)
         if (part === "*") next.push(...(await directories(base)));
-        else if (part === "**") {
-          const all = [base];
-          for (let i = 0; i < all.length; i++)
-            all.push(...(await directories(all[i])));
-          next.push(...all);
+        else if (part.includes("*") && part !== "**") {
+          // A wildcard inside a segment, as in TanStack Query's `!examples/vue/2*`.
+          const match = new RegExp(`^${part.split("*").map((text) =>
+            text.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")}$`);
+          next.push(...(await directories(base)).filter((path) => match.test(path.slice(path.lastIndexOf("/") + 1))));
+        } else if (part === "**") {
+          const every = [base];
+          for (let i = 0; i < every.length; i++)
+            every.push(...(await directories(every[i])));
+          next.push(...every);
         } else next.push(base ? `${base}/${part}` : part);
       found = next;
     }
@@ -286,19 +509,173 @@ export async function missingPackages(root) {
     for (const path of await expand(pattern))
       if (!skip.has(path) && (await read(`${path}/package.json`)) !== undefined)
         workspaces.add(path);
-  const resolves = async (from, name) => {
-    for (let path = from; ; path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "") {
-      if ((await read(`${path ? `${path}/` : ""}node_modules/${name}/package.json`)) !== undefined)
+  const manifests = new Map();
+  const named = new Map();
+  for (const workspace of workspaces) {
+    const own = manifest(await read(`${workspace ? `${workspace}/` : ""}package.json`)) ?? {};
+    manifests.set(workspace, own);
+    if (typeof own.name === "string") named.set(own.name, workspace);
+  }
+  const top = resolve(root);
+  const topReal = await realpath(top);
+  const within = (base, path) => {
+    const inside = relative(base, path);
+    return inside === "" || (inside !== ".." && !inside.startsWith("../") && !isAbsolute(inside));
+  };
+  const exists = (path) => lstat(path).then(() => true, (error) =>
+    error.code === "ENOENT" ? false : Promise.reject(error));
+  // pnpm links a workspace dependency to the package's publish directory,
+  // which only the project's build creates: Material UI's
+  // `packages/mui-material/build` (`publishConfig.directory`) and Drizzle's
+  // `drizzle-orm/dist` (`workspace:./drizzle-orm/dist`, and
+  // `link:../drizzle-orm/dist` in its integrations). Such a link counts as
+  // installed only when its target is missing, lies strictly inside the
+  // same-named workspace, and is exactly that workspace's declared
+  // `publishConfig.directory` or the path the dependency itself declares
+  // (`workspace:` with an explicit `./` or `../` path, or `link:`).
+  //
+  // The declared path may come from the dependent workspace or from the
+  // workspace whose `node_modules` holds the link (`level`). Node skips a
+  // dangling link and looks further up: Drizzle's drizzle-kit declares
+  // `workspace:./drizzle-orm/dist`, which pnpm resolves under drizzle-kit,
+  // and drizzle-kit then resolves through the root's link, which the root
+  // declares with the same text.
+  const explicitPath = (owner, specifier) => {
+    const path = typeof specifier === "string" &&
+      (/^workspace:(\.\.?\/.*)$/.exec(specifier) ?? /^link:([^/].*)$/.exec(specifier));
+    return path ? resolve(top, owner, path[1]) : undefined;
+  };
+  const unbuilt = async (entry, target, name, workspace, specifier, level) => {
+    const owner = named.get(name);
+    if (owner === undefined) return false;
+    const ownerDirectory = resolve(top, owner);
+    const declared = [explicitPath(workspace, specifier)];
+    const directory = manifests.get(owner)?.publishConfig?.directory;
+    if (typeof directory === "string") declared.push(resolve(ownerDirectory, directory));
+    const holder = manifests.get(level);
+    if (holder && level !== workspace)
+      declared.push(explicitPath(level, holder.dependencies?.[name] ?? holder.devDependencies?.[name]));
+    if (!declared.includes(target) || target === ownerDirectory || !within(ownerDirectory, target)) return false;
+    // The paths as written must be where the files are: the link's own
+    // directory and the workspace are real directories from the checkout
+    // root down, with no symbolic link among them, and so is every existing
+    // directory on the way to the output, which must be missing. A link out
+    // and back (`out -> /elsewhere -> …/dist`) does not count.
+    return (await plainPath(dirname(entry))) === "present" && (await plainPath(ownerDirectory)) === "present" &&
+      (await plainPath(target)) === "missing";
+  };
+  // "present" when every component of `path` below the checkout root is a
+  // directory that is not a symbolic link, "missing" when such components
+  // lead to one that does not exist, otherwise undefined.
+  const plainPath = async (path) => {
+    if (!within(top, path)) return undefined;
+    let current = top;
+    for (const part of relative(top, path).split(sep).filter(Boolean)) {
+      current = join(current, part);
+      let info;
+      try {
+        info = await lstat(current);
+      } catch (error) {
+        return error.code === "ENOENT" ? "missing" : undefined;
+      }
+      if (info.isSymbolicLink() || !info.isDirectory()) return undefined;
+    }
+    return "present";
+  };
+  // A link's target as Node follows it, for a raw target in the forms pnpm
+  // writes: relative, with `..` only as its leading segments
+  // (`../../packages/mui-material/build`). A later `..` (`bridge/../dist`)
+  // would be resolved by the system after following `bridge`, not as written,
+  // so such a target is not used.
+  const linkTarget = async (path) => {
+    let raw;
+    try {
+      if (!(await lstat(path)).isSymbolicLink()) return undefined;
+      raw = await readlink(path);
+    } catch {
+      return undefined;
+    }
+    const parts = raw.split("/");
+    const climb = parts.findIndex((part) => part !== "..");
+    if (isAbsolute(raw) || climb < 0 || parts.slice(climb).some((part) => part === ".." || part === "." || part === ""))
+      return undefined;
+    return resolve(dirname(path), raw);
+  };
+  // A `link:` dependency is decided by the nearest `node_modules` entry,
+  // which must be a symbolic link to exactly the declared path inside the
+  // checkout, whatever it holds. Node loads it from its manifest or, without
+  // one, from an index file (Drizzle's
+  // `link:eslint/eslint-plugin-drizzle-internal` holds only an index.js).
+  const resolves = async (workspace, name, specifier) => {
+    const link = typeof specifier === "string" && specifier.startsWith("link:");
+    const declared = link ? resolve(top, workspace, specifier.slice(5)) : undefined;
+    if (link && (specifier.length === 5 || isAbsolute(specifier.slice(5)) || !within(top, declared)))
+      return false;
+    for (let path = workspace; ; path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "") {
+      const entry = resolve(top, path, "node_modules", name);
+      const target = await linkTarget(entry);
+      if (link) {
+        if (target !== undefined || (await exists(entry))) {
+          if (target !== declared) return false;
+          // Where Node really loads it from: the entry with every link on
+          // the way followed (an aliased `node_modules` parent leads
+          // elsewhere) must be the declared directory's real location, in
+          // the checkout, and the file it loads must sit there itself.
+          let loaded, declaredReal;
+          try {
+            loaded = await realpath(entry);
+          } catch {
+            return unbuilt(entry, target, name, workspace, specifier, path);
+          }
+          try {
+            declaredReal = await realpath(declared);
+          } catch {
+            return false;
+          }
+          if (loaded !== declaredReal || !within(topReal, loaded)) return false;
+          // Node reads package.json first whenever it exists (its `main` may
+          // name another file), so an index file is a fallback only when no
+          // manifest is there at all. An existing manifest that is a link or
+          // not a regular file declines the load.
+          let manifestInfo;
+          try {
+            manifestInfo = await lstat(join(loaded, "package.json"));
+          } catch (error) {
+            if (error.code !== "ENOENT") return false;
+          }
+          if (manifestInfo) return manifestInfo.isFile();
+          // Without a manifest Node tries index.js, index.json, then
+          // index.node, skipping what is missing or a directory, and loads
+          // the first other entry, following a link. That first entry
+          // decides here: a plain regular file counts, anything else (a
+          // link to a file anywhere, or, conservatively, a link to a
+          // directory or a dangling link) declines the load, whatever
+          // follows it.
+          for (const file of ["index.js", "index.json", "index.node"]) {
+            let info;
+            try {
+              info = await lstat(join(loaded, file));
+            } catch (error) {
+              if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
+              return false;
+            }
+            if (info.isDirectory()) continue;
+            return info.isFile();
+          }
+          return false;
+        }
+      } else if ((await read(relative(top, join(entry, "package.json")))) !== undefined ||
+          (target !== undefined && (await unbuilt(entry, target, name, workspace, specifier, path))))
         return true;
       if (!path) return false;
     }
   };
   const missing = [];
   for (const workspace of [...workspaces].sort()) {
-    const own = manifest(await read(`${workspace ? `${workspace}/` : ""}package.json`)) ?? {};
+    const own = manifests.get(workspace);
     for (const field of ["dependencies", "devDependencies"])
-      for (const name of Object.keys(own[field] ?? {}).sort())
-        if (!(await resolves(workspace, name)))
+      for (const [name, specifier] of Object.entries(own[field] ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        if (!(await resolves(workspace, name, specifier)))
           missing.push(`${workspace || "."}: ${name}`);
   }
   return missing;

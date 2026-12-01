@@ -1,0 +1,49 @@
+{
+  "stage": "diagnostic version probe before C-81 main integration",
+  "results": [
+    {
+      "mode": "old",
+      "sync": "index",
+      "toolchain": {
+        "state": "used",
+        "cached": false,
+        "key": "1aa6e783236b00235cbbf74a26643f3c9eb3b9d92fa910fcbe154d3f26913a34"
+      },
+      "calls": 5,
+      "sliceTargets": 0
+    },
+    {
+      "mode": "warm",
+      "sync": "unchanged",
+      "toolchain": {
+        "state": "used",
+        "cached": false,
+        "key": "1aa6e783236b00235cbbf74a26643f3c9eb3b9d92fa910fcbe154d3f26913a34"
+      },
+      "calls": 5,
+      "sliceTargets": 0
+    },
+    {
+      "mode": "explicit",
+      "sync": "index",
+      "toolchain": {
+        "state": "used",
+        "cached": true,
+        "key": "1aa6e783236b00235cbbf74a26643f3c9eb3b9d92fa910fcbe154d3f26913a34"
+      },
+      "calls": 5,
+      "sliceTargets": 5
+    },
+    {
+      "mode": "version-warm",
+      "sync": "updated",
+      "toolchain": {
+        "state": "used",
+        "cached": true,
+        "key": "1aa6e783236b00235cbbf74a26643f3c9eb3b9d92fa910fcbe154d3f26913a34"
+      },
+      "calls": 5,
+      "sliceTargets": 5
+    }
+  ]
+}

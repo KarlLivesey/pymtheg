@@ -1,0 +1,64 @@
+{
+  "graphs": {
+    "reusedFrom": "review-6 run",
+    "commit": "53b4ebf7",
+    "installMjsSha256": "79c61784f2b5be5db1b873cb5ca033379790f0b1d507409bcbf5ceebdf4df936",
+    "runMjsSha256": "c1ac4f50609b30a65205099e15868ce81d0dd9c7aeac6ffd2c3b1ed11b0a896b",
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+      "node": "v24.21.0"
+    },
+    "attempts": [
+      {
+        "id": "TanStack/query",
+        "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+        "outcome": "finished",
+        "install": "installed",
+        "attempt": "work/TanStack/query/e7916a9e2eb695531fe3aa7bc9983e3bc734889a/ec43c73f-589c-4c60-a047-d2d2424b8c7b"
+      },
+      {
+        "id": "denoland/fresh",
+        "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+        "outcome": "install-unavailable",
+        "install": "unsupported",
+        "attempt": "work/denoland/fresh/86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b/b3190bb2-3375-4a8f-ad58-cacac321e92a"
+      },
+      {
+        "id": "drizzle-team/drizzle-orm",
+        "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+        "outcome": "finished",
+        "install": "installed",
+        "attempt": "work/drizzle-team/drizzle-orm/3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d/ea90b6da-5d04-4a7b-95d5-ecb6d7d5dced"
+      },
+      {
+        "id": "mui/material-ui",
+        "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+        "outcome": "finished",
+        "install": "installed",
+        "attempt": "work/mui/material-ui/63c1adaf0e2713bf772f07356c568441f310ad46/b69ed45f-91d3-4abb-b81a-486cb251c49f"
+      }
+    ]
+  },
+  "preparationRecheck": {
+    "commit": "ddc899b5",
+    "installMjsSha256": "a5308d34b2be1fa687796833a3cad5b9c3defabea6ab78a03f6818e407c4a898",
+    "missing": {
+      "babel/babel": [],
+      "mui/material-ui": [],
+      "TanStack/query": [],
+      "drizzle-team/drizzle-orm": []
+    },
+    "headsMatchPins": true,
+    "drizzleLintPlugin": "node_modules/eslint-plugin-drizzle-internal -> ../eslint/eslint-plugin-drizzle-internal, a directory holding only a regular index.js"
+  },
+  "export": {
+    "commit": "ddc899b5",
+    "exporter": {
+      "coverage-export.mjs": "087a0b23cbef69a88dc2662a7c90c90fb0fccefbdc8779e678a39104c2265b4f",
+      "coverage-refresh-export.mjs": "0fb177dbbb3d663a01c3c1d223f3b2f1843988f3790fc3f1d51a324073605ba1"
+    },
+    "freshCache": true
+  }
+}

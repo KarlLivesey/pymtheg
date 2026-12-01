@@ -1,0 +1,32 @@
+{
+  "base": "e9747455",
+  "build": "core compilation passed",
+  "focused": {
+    "tests": 29,
+    "pass": 29,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 30625.256428
+  },
+  "slices": {
+    "tests": 4,
+    "pass": 4,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 26767.731276
+  },
+  "gates": {
+    "tests": 22,
+    "pass": 22,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 112457.010065
+  },
+  "scopedGatePattern": "D24|gates:|^partial:|^Sol review item 2|^local offers"
+}
