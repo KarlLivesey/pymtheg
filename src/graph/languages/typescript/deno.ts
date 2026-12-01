@@ -371,7 +371,9 @@ const relativeTo = (root: string, from: string) =>
  * config or a scope whose reach is not modelled would give the two
  * applicable configs different answers, so the answer is withheld (C-69).
  * An enclosing config must exclude the file itself or recognise the
- * governing config as one of its workspace members.
+ * governing config as one of its workspace members. A governing config
+ * below the checkout root also needs a captured default Deno config at the
+ * checkout root.
  */
 export function denoImports(
   contexts: readonly ContextFile[],
@@ -524,6 +526,12 @@ export function denoImports(
         )
       )
         return undefined;
+      // Deno started at the checkout root without a default config there
+      // discovers a nested config's excluded files and resolves them
+      // without that config's map. A nested proof needs a root config,
+      // which the checks below then require to exclude the file or list
+      // the governing directory as a workspace member.
+      if (map.root !== "." && !defaultConfigRoots.has(".")) return unbound();
       return enclosingMaps.every((other) => {
         if (
           !other ||
