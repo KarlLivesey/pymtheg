@@ -1307,6 +1307,11 @@ another. The corrected tree passed all 3,994 tests. Draft
 reviews were assigned at that head. The first passed 381 focused tests and
 independently reproduced the guard regression and the complete corrected
 pnpm comparison. The second review remains pending.
+The clean merge preview `3c935324` on `361c87bb` passed the core build,
+formatting, all 59 sweep tests and all 117 focused tests at the default
+Node heap. The focused run covered registration, Rust toolchain inputs
+and cache freshness, and sweep mode and pnpm install behavior. It used
+tree `96bf56f674e7ab4ddf73ed473f29e8a125eec086`.
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
