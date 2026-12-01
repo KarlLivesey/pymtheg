@@ -1048,5 +1048,13 @@ manifest. Its selector agrees with Deno 2.9.8 at 1,837 Effect import
 sites and leaves 435 other matching sites on their existing TypeScript
 route. It withholds all 836 sites outside the proof. The new graph
 regressions fail on C-69 and pass on the preview. All 66 focused tests
-passed. Exact Effect and Fresh replays and the whole-store comparison
-will establish the graph gains before the preview moves to review.
+passed, and the broader TypeScript, memory and reindex suite passed all
+550 tests. The fixed Effect source-only run gained 104,601 Level 2 links
+before D20 on the same denominator. Its exact target audit found zero
+retargets and two withdrawn targets that did not identify the called
+declarations. Fresh matched. Installed Effect exhausted the default heap
+with dependency installation already verified and has no scored result.
+The installed trace found repeated eager dependency warm-up in small
+programs. The snapshot reports 133 declared workspace links and no
+synthetic links. A diagnostic checks the existing lazy dependency
+policy with that installed workspace layout.

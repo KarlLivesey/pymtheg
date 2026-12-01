@@ -114,6 +114,16 @@ analysis to completion with the production coordinator, preserving all
 failures and comparing complete stored outcomes and targets. A warm-up-only
 stop, an OOM, a cancellation or a wall limit remains unresolved evidence.
 
+## Demand-only diagnostic on the fixed installation
+
+A later scratch build copied the same installed Babel pin and skipped
+the entire eager warm-up call. Compiler construction, validation,
+extraction and resolution still used the production coordinator. The
+installed cold command ran without network on Node 24.21.0 at the
+default heap. The TypeScript worker exhausted its heap at 0 of 19,195
+files, exited 3 and produced no graph. It took 566.75 s with peak RSS
+4,468,584 KiB. Omitting eager queries alone did not complete this pin.
+
 ## Reproduction and evidence
 
 Build the exact base with `npm run build:core` in a named dev-server mirror.
