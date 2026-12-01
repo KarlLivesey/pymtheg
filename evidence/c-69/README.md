@@ -149,6 +149,17 @@ The default-heap replay with the sweep runner on `41ccf0f2` matches the
 
 Effect's exclude list uses `**` only as a whole segment.
 
+The branch then merged `main` at `04fd3912` and `7b912a37` (C-71, C-81
+and C-86). Those merges change no TypeScript module source and no C-69
+test. On the merge `d91093ab`:
+
+- `npm run build:core` and `npm run format:check` passed;
+- `npm test` passed 3,970 of 3,970;
+- the audit comparison again gave 46 same, 5 conservative and 0 wrong.
+
+The pin replay above stands for this head, because the TypeScript source
+is identical to `41ccf0f2`.
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect
