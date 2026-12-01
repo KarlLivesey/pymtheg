@@ -39,7 +39,7 @@ the module-58 → 59 production check below supersedes its upgrade status.
 All heavy work uses the pinned server, the existing installation and default
 heap. Raw inputs and machine-specific records stay outside Git.
 
-## Final matching-input results
+## Historical module-56 matching-input results
 
 The fixed graph identity preserves all 479,866 site IDs. Exactly 14,861
 published rows change from unresolved `no-symbol` to named library targets:
@@ -65,7 +65,7 @@ all seven new controls and the 98 existing member/installed/reader tests.
 Formatting and diff checks pass. No installation scripts, new corpus pin,
 extra heap or scoring changes are involved. That run preceded the prospective C-82 integration described below.
 
-## Prospective module-59 integration
+## Historical prospective module-59 integration
 
 The existing C-88 worktree merges exact prospective C-82 product commit
 `f2f13201`, containing merged C-69 `c71f0e28`. The merge is clean; C-88 then
@@ -110,3 +110,82 @@ The prospective pinned build, targeted formatting and 124 focused/related
 tests pass with no failures or skips, including the C-82 Deno and workspace
 controls. Local submission remains held until C-82 lands and the final
 base is matched.
+
+## Landed-main module-59 validation
+
+The final branch integrates exact main
+`77d94ca767e3867220a68560472d983d6566b82c`. The TypeScript product changes
+remain confined to call handling in `extract.ts` and the one-line module
+58 → 59 increment. Ordinary direct-call handling is unchanged.
+
+An additional control exposed an object write hidden by a mutable `var`
+namespace alias. The new-form guard now propagates object writes through
+explicit possible-sharing aliases, including mutable declarations and
+assignments, using a visited set. It propagates object writes rather than
+binding-only reassignments, so changing an alias alone preserves a call
+through the original binding. The failing pre-fix control is retained as
+a diagnostic; only the fixed build is accepted below.
+
+The final pinned core build, repository-wide format check and 125 focused
+and related tests pass, with no failures or skips. The exact added positive
+assertion fails against landed main's module-58 build. The ordinary
+module-58 fixture warm/next-warm command check is repeated with the fixed
+module-59 build, preserving the original site and complete repeated row.
+
+Current corpus measurements use ordinary CLI cold and warm index commands
+at the default heap, with separate installed and source-only copied inputs.
+A standard empty store is seeded only with the retained graph's project ID
+before the cold CLI command. No symbols, links, parse facts or completion
+checkpoint are seeded. This makes the ID audit exact while still indexing
+every file cold. Full raw CLI reports and process receipts stay outside Git.
+
+Earlier attempts that generated a fresh project ID, and attempts started
+before the mutable-alias correction, are preserved as diagnostics and are
+not accepted corpus results. The final frozen release has its own build
+digest and is used for both accepted modes.
+
+The retained C-82 reference build is verified byte-for-byte. Its JavaScript
+files differ from landed main only in `deno.js`; that final C-82 change is
+the linked/patch guard. Both Material UI inputs contain no Deno contexts,
+and both reference and landed Deno models are inactive. The changed guard
+cannot affect these reference graphs. The candidate JavaScript differs
+from landed main only in `extract.js` and `index.js`. The lock, compiler
+and compiler-library bytes are also compared. This establishes the scope
+for reusing the completed C-82 reference graphs.
+
+All 28,585 captured source files match the copied filesystem in each mode.
+All present captured contexts also match: 7,714 installed and 166 source-only.
+The source-only copy has no root `node_modules`. Reference SQL tables are
+compared to the untouched shared originals. Copied dependency inode/device/
+ctime stamps may differ; the audit requires their logical path, mode, file
+byte size, mtime, content, status and diagnostics to match and records the
+stamp change count. Directory allocation sizes can differ across copies;
+matching sorted directory entry lists are required before accepting that
+metadata-only difference. Module/analyzer versions are explicitly checked as 58 → 59;
+other unrelated parse facts and published graph rows must match.
+
+The accepted current module-59 results are:
+
+| Mode        | Reference Level 2 | Cold / warm Level 2 | New definite targets | D23 merged globals |
+| ----------- | ----------------: | ------------------: | -------------------: | -----------------: |
+| Installed   |           352,141 |             367,002 |               14,861 |     911 throughout |
+| Source-only |           335,282 |             335,282 |                    0 |       0 throughout |
+
+The installed gains comprise 14,735 `jsx` and 126 `jsxs` import-binding
+library targets from React. Source-only changes those same sites from
+`no-symbol` to `external-package`, without inventing targets. All other
+published rows and prior targets remain equal. All semantic tables match
+exactly between cold and warm in each mode. The one existing syntax failure,
+`packages/mui-icons-material/templateSvgIcon.js`, remains; both commands
+return the expected incomplete status and exit 2, with no partial files.
+Failure-cache changes in the reference comparison are solely the checked
+58 → 59 analyzer version refresh.
+
+Installed cold/warm observations are 754.825 / 11.504 seconds and
+4,213,448 / 403,132 KiB peak RSS. Source-only observations are
+461.793 / 10.494 seconds and 3,232,072 / 354,568 KiB. These use the ordinary
+3,600-second allowance and default heap. They are observations, not timing
+acceptance assertions. The `landed-*-process.json` projections retain the
+process outcomes; full raw reports and databases remain in the owned server
+scratch. The `landed-*-audit.json`, input and reference proofs describe only
+this final build, independently of the historical module-56 evidence above.

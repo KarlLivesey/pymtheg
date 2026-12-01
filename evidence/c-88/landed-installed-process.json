@@ -1,0 +1,53 @@
+{
+  "mode": "installed",
+  "identityControl": "empty standard store seeded only with reference project ID",
+  "heap": "default",
+  "records": [
+    {
+      "phase": "cold",
+      "process": {
+        "code": 2,
+        "wallSeconds": 754.825,
+        "peakRssKiB": 4213448,
+        "cpuSeconds": 934.96
+      },
+      "status": "incomplete",
+      "counts": {
+        "files": 28585,
+        "symbols": 117190,
+        "links": 479866,
+        "failed": 1,
+        "partial": 0,
+        "unresolved": 57965,
+        "ambiguous": 1108,
+        "library": 173189
+      },
+      "syncMode": "index",
+      "indexed": 28585,
+      "unchanged": 0
+    },
+    {
+      "phase": "warm",
+      "process": {
+        "code": 2,
+        "wallSeconds": 11.504,
+        "peakRssKiB": 403132,
+        "cpuSeconds": 13.349999999999998
+      },
+      "status": "incomplete",
+      "counts": {
+        "files": 28585,
+        "symbols": 117190,
+        "links": 479866,
+        "failed": 1,
+        "partial": 0,
+        "unresolved": 57965,
+        "ambiguous": 1108,
+        "library": 173189
+      },
+      "syncMode": "index",
+      "indexed": 0,
+      "unchanged": 28585
+    }
+  ]
+}

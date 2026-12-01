@@ -1,0 +1,9 @@
+{
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "mode": "source-only",
+  "sourceFilesMatched": 28585,
+  "presentContextsMatched": 166,
+  "sourceInventorySha256": "616db93b2798e09d091073193a8718faf9b61587a2665f5c085a88ff6aad3361",
+  "contextInventorySha256": "3948b0397de4083407b354ddda4add87cb3a11eafd589991f190c29966278111",
+  "sourceOnlyHasNoRootNodeModules": true
+}

@@ -1,0 +1,19 @@
+{
+  "base": "77d94ca767e3867220a68560472d983d6566b82c",
+  "moduleVersion": "59+typescript-5.9.3",
+  "coreBuild": "passed",
+  "format": "repository-wide passed",
+  "tests": {
+    "passed": 125,
+    "failed": 0,
+    "skipped": 0
+  },
+  "sourceHashes": {
+    "extract": "c5e1689880360b3cd0452591e021e381d1a2766c1c61defbd3d3ebc307b25462",
+    "index": "77e5dda863a615f651f3d5d6a5f707d29c8fbb3c37be677a3d131814427b855d"
+  },
+  "frozenCandidateBuildSha256": "ab7ea71410b92284e9d3f4ad7e4839ac37d98f4c093077b843a51a99d8806ee2",
+  "ordinaryWarmUpgrade": "passed, repeated unchanged",
+  "addedPositiveFailsOnBase": true,
+  "mutableAliasFailsBeforeFix": true
+}

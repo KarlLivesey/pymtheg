@@ -1,0 +1,157 @@
+{
+  "base": "77d94ca767e3867220a68560472d983d6566b82c",
+  "rows": [
+    {
+      "mode": "old",
+      "rows": [
+        {
+          "sourceKey": "module",
+          "kind": "calls",
+          "targetName": "(expression)",
+          "range": {
+            "start": 27,
+            "end": 38
+          },
+          "data": {
+            "reason": "no-symbol"
+          },
+          "id": "link:5e2dbd58f41301b41c242d05b1835d6491a1b72e9a88694755ba98fafb49f5e0",
+          "file": "src/main.js",
+          "module": "typescript",
+          "origin": "parse",
+          "sourceStatus": "clean",
+          "targetStatus": null,
+          "candidates": [],
+          "sourceId": "symbol:0a29f192cdb6ae52a873525ba37eed6ef12526fd87689159e3b30416f9f628d8",
+          "targetId": null,
+          "resolution": "unresolved"
+        }
+      ],
+      "targets": [null],
+      "sync": "index",
+      "resolution": "unresolved",
+      "reason": "no-symbol",
+      "modules": [
+        {
+          "id": "go",
+          "version": "36",
+          "indexedVersions": []
+        },
+        {
+          "id": "rust",
+          "version": "56",
+          "indexedVersions": []
+        },
+        {
+          "id": "typescript",
+          "version": "58+typescript-5.9.3",
+          "indexedVersions": ["58+typescript-5.9.3"]
+        }
+      ]
+    },
+    {
+      "mode": "warm",
+      "rows": [
+        {
+          "sourceKey": "module",
+          "kind": "calls",
+          "targetName": "(expression)",
+          "range": {
+            "start": 27,
+            "end": 38
+          },
+          "data": {
+            "targets": [
+              {
+                "file": "src/api.ts",
+                "key": "function:run"
+              }
+            ]
+          },
+          "id": "link:5e2dbd58f41301b41c242d05b1835d6491a1b72e9a88694755ba98fafb49f5e0",
+          "file": "src/main.js",
+          "module": "typescript",
+          "origin": "parse",
+          "sourceStatus": "clean",
+          "targetStatus": "clean",
+          "candidates": [],
+          "sourceId": "symbol:0a29f192cdb6ae52a873525ba37eed6ef12526fd87689159e3b30416f9f628d8",
+          "targetId": "symbol:5c962e2b18e1d37b0fb905f1b44603f0f584f6e63855a1ea5637e53ea2668b23",
+          "resolution": "resolved"
+        }
+      ],
+      "targets": ["run"],
+      "sync": "updated",
+      "resolution": "resolved",
+      "modules": [
+        {
+          "id": "go",
+          "version": "36",
+          "indexedVersions": []
+        },
+        {
+          "id": "rust",
+          "version": "56",
+          "indexedVersions": []
+        },
+        {
+          "id": "typescript",
+          "version": "59+typescript-5.9.3",
+          "indexedVersions": ["59+typescript-5.9.3"]
+        }
+      ]
+    },
+    {
+      "mode": "warm",
+      "rows": [
+        {
+          "sourceKey": "module",
+          "kind": "calls",
+          "targetName": "(expression)",
+          "range": {
+            "start": 27,
+            "end": 38
+          },
+          "data": {
+            "targets": [
+              {
+                "file": "src/api.ts",
+                "key": "function:run"
+              }
+            ]
+          },
+          "id": "link:5e2dbd58f41301b41c242d05b1835d6491a1b72e9a88694755ba98fafb49f5e0",
+          "file": "src/main.js",
+          "module": "typescript",
+          "origin": "parse",
+          "sourceStatus": "clean",
+          "targetStatus": "clean",
+          "candidates": [],
+          "sourceId": "symbol:0a29f192cdb6ae52a873525ba37eed6ef12526fd87689159e3b30416f9f628d8",
+          "targetId": "symbol:5c962e2b18e1d37b0fb905f1b44603f0f584f6e63855a1ea5637e53ea2668b23",
+          "resolution": "resolved"
+        }
+      ],
+      "targets": ["run"],
+      "sync": "unchanged",
+      "resolution": "resolved",
+      "modules": [
+        {
+          "id": "go",
+          "version": "36",
+          "indexedVersions": []
+        },
+        {
+          "id": "rust",
+          "version": "56",
+          "indexedVersions": []
+        },
+        {
+          "id": "typescript",
+          "version": "59+typescript-5.9.3",
+          "indexedVersions": ["59+typescript-5.9.3"]
+        }
+      ]
+    }
+  ]
+}

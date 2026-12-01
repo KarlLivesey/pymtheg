@@ -3198,7 +3198,36 @@ export function extractFile(
   function detachedBindingWrites(): Set<ts.Symbol> {
     if (detachedWrites) return detachedWrites;
     const writes = new Set<ts.Symbol>();
+    const aliases = new Map<ts.Symbol, Set<ts.Symbol>>();
+    const connect = (name: ts.Identifier, value: ts.Expression): void => {
+      const root = rootOf(unwrap(value));
+      const left = checker.getSymbolAtLocation(name);
+      const right = root && checker.getSymbolAtLocation(root);
+      if (!left || !right || left === right) return;
+      for (const [a, b] of [
+        [left, right],
+        [right, left],
+      ]) {
+        let peers = aliases.get(a!);
+        if (!peers) aliases.set(a!, (peers = new Set()));
+        peers.add(b!);
+      }
+    };
     const visit = (node: ts.Node): void => {
+      // A mutable alias can retain the original object even after another
+      // binding is reassigned. Keep every explicit possible sharing edge.
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer
+      )
+        connect(node.name, node.initializer);
+      else if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isIdentifier(node.left)
+      )
+        connect(node.left, node.right);
       if (ts.isIdentifier(node) && syntax.getAssignmentTargetKind(node)) {
         const symbol = ts.isShorthandPropertyAssignment(node.parent)
           ? checker.getShorthandAssignmentValueSymbol(node.parent)
@@ -3208,14 +3237,23 @@ export function extractFile(
       ts.forEachChild(node, visit);
     };
     visit(file);
-    // A nested or computed property write can change the object reached
-    // through this namespace too. Const aliases share the same root.
+    // Propagate object writes, rather than binding reassignments, through
+    // aliases. Rebinding an alias alone does not mutate its former object.
+    const pending: ts.Symbol[] = [];
     for (const write of propertyWrites)
       for (const receiver of write.receivers) {
         const root = rootOf(receiver);
-        const binding = root && memberBinding(root);
-        if (binding) writes.add(binding);
+        const binding = root && checker.getSymbolAtLocation(root);
+        if (binding) pending.push(binding);
       }
+    const objects = new Set<ts.Symbol>();
+    for (let i = 0; i < pending.length; i++) {
+      const binding = pending[i]!;
+      if (objects.has(binding)) continue;
+      objects.add(binding);
+      writes.add(binding);
+      for (const peer of aliases.get(binding) ?? []) pending.push(peer);
+    }
     return (detachedWrites = writes);
   }
   function callLink(

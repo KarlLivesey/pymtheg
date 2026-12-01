@@ -159,3 +159,23 @@ test("C-88: a rebound const alias does not bypass its binding write", async (t) 
   );
   assert.equal(at("(0, alias.jsx)").resolution, "unresolved");
 });
+
+test("C-88: mutable namespace aliases cannot hide object writes", async (t) => {
+  for (const setup of [
+    "var alias = runtime;",
+    "let alias = runtime;",
+    "var alias; alias = runtime;",
+    "var alias = runtime.nested;",
+  ]) {
+    const { at } = await graph(
+      t,
+      `var runtime = require("runtime");\n${setup}\nalias.jsx = globalThis.unknown;\n(0, runtime.jsx)();\n`,
+    );
+    assert.equal(at("(0, runtime.jsx)").resolution, "unresolved", setup);
+  }
+  const { at } = await graph(
+    t,
+    'var runtime = require("runtime");\nvar alias = runtime; alias = globalThis.unknown;\n(0, runtime.jsx)();\n',
+  );
+  assert.equal(at("(0, runtime.jsx)").resolution, "library");
+});
