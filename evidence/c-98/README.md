@@ -5,7 +5,7 @@ default heap in both modes and produced zero Rust links. The pinned
 trace reached recursive textual macro indexing after constructing
 8,073 module placements. It performed no ordinary name lookups before
 the heap failure. At 10,000 recursive textual imports the worker had
-3,340 MiB of JavaScript heap in use. [Prior attempts](../coverage-120/c93-critical-pins.json)
+3,340 MiB of JavaScript heap in use. [Prior attempts](hyper.json)
 
 Hyper's `examples/client_json.rs` uses
 `#[path = "../benches/support/mod.rs"]`. The resolver treated the leading

@@ -8,7 +8,10 @@
   "limitSeconds": 3600,
   "files": 99,
   "rustLinks": 28928,
-  "placementsDiagnostic": { "main": 8073, "leadingParentPath": 141 },
+  "placementsDiagnostic": {
+    "main": 8073,
+    "leadingParentPath": 141
+  },
   "sourceOnly": {
     "coldStatus": "ok",
     "warmStatus": "ok",
@@ -54,5 +57,23 @@
     "oldPathProofRegression": "expected unresolved call",
     "unchangedFixtureComparisons": 44,
     "unchangedRipgrepStoredLinks": 39819
+  },
+  "previousBuild": {
+    "productHead": "0b39c421",
+    "buildDigest": "2ec3f83308cc14a64d388b938c5d02e571b51a67272229659d23dcfee815fb0d",
+    "sourceOnly": {
+      "coldStatus": "incomplete",
+      "warmStatus": "incomplete",
+      "rustLinks": 0,
+      "failedFiles": 99
+    },
+    "offline": {
+      "coldStatus": "incomplete",
+      "warmStatus": "incomplete",
+      "warmRoute": "stale",
+      "rustLinks": 0,
+      "failedFiles": 99
+    },
+    "analysisError": "Worker terminated due to reaching memory limit: JS heap out of memory"
   }
 }
