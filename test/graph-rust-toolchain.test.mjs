@@ -2321,6 +2321,62 @@ fail = []
       assert.equal(warm.state.state, "used", JSON.stringify(warm.state));
       assert.equal(warm.state.cached, true);
 
+      // Keep the real SCIP and Cargo proof, varying only the diagnostic exit.
+      const analyzer = process.env.PATH.split(delimiter)
+        .filter(Boolean)
+        .map((dir) => join(dir, "rust-analyzer"))
+        .find((file) => existsSync(file));
+      const diagnosticExit = join(root, "diagnostic-exit");
+      const wrapper = join(root, "diagnostic-analyzer");
+      writeFileSync(
+        wrapper,
+        `#!${process.execPath}
+const { readFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+if (args[0] === "diagnostics") {
+  console.log('at crate app, file app/src/lib.rs: Error Ra("unresolved-import", Error) from LineCol { line: 0, col: 0 } to LineCol { line: 0, col: 1 }: unresolved import');
+  console.log("diagnostic scan complete");
+  process.exit(Number(readFileSync(${JSON.stringify(diagnosticExit)}, "utf8")));
+}
+const run = spawnSync(${JSON.stringify(analyzer)}, args, { stdio: "inherit" });
+process.exit(run.status ?? 101);
+`,
+        { mode: 0o755 },
+      );
+      const diagnosticOptions = {
+        ...options,
+        toolchains: { rust: wrapper },
+        toolchainDirectory: "diagnostic-toolchain",
+      };
+      writeFileSync(diagnosticExit, "101");
+      const fatal = await index(project, root, diagnosticOptions);
+      assert.equal(fatal.state.state, "partial", JSON.stringify(fatal.state));
+      assert.ok(
+        fatal.state.partial.includes("proc macro macros was not built"),
+      );
+      assert.ok(
+        fatal.state.partial.includes(
+          "rust-analyzer diagnostics did not finish (exited 101), so proc-macro failures are unknown",
+        ),
+      );
+      assert.ok(
+        fatal.links.every(
+          (link) => !link.data?.toolchain && !link.data?.toolchainLibrary,
+        ),
+      );
+      const cache = join(root, "diagnostic-toolchain", "rust");
+      assert.ok(readdirSync(cache).every((name) => !name.startsWith("scip-")));
+
+      writeFileSync(diagnosticExit, "1");
+      const ordinary = await index(project, root, diagnosticOptions);
+      assert.equal(
+        ordinary.state.state,
+        "used",
+        JSON.stringify(ordinary.state),
+      );
+      assert.equal(ordinary.state.cached, false);
+
       writeFileSync(
         join(project, "macros/src/lib.rs"),
         macro + '#[cfg(test)]\ncompile_error!("macro test did not compile");\n',

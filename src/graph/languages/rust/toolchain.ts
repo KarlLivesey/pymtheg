@@ -74,7 +74,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-8";
+export const ROUTE_VERSION = "c43-9";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -1081,7 +1081,8 @@ export function procMacroFailures(
   const files = new Map<string, string>();
   const line =
     /file (.+?): Error Ra\("macro-error", Error\) from LineCol \{ line: (\d+)[^}]*\} to LineCol \{[^}]*\}: (.*)$/;
-  for (const text of output.split(/\r?\n|\r/)) {
+  const lines = output.trimEnd().split(/\r?\n|\r/);
+  for (const text of lines) {
     const match = line.exec(text);
     if (!match) continue;
     const [, path, row, message] = match;
@@ -1092,7 +1093,7 @@ export function procMacroFailures(
     if (!files.has(rel))
       files.set(rel, `${message!.trim()} (line ${Number(row) + 1})`);
   }
-  return { files, complete: /diagnostic scan complete/.test(output) };
+  return { files, complete: lines.at(-1) === "diagnostic scan complete" };
 }
 
 export interface AnalyzerRun {
@@ -2431,10 +2432,24 @@ export async function runAnalyzer(
     );
     cancelled(diagnostics);
     const failures = procMacroFailures(diagnostics.stdout, cwd);
-    if (diagnostics.kind !== "exited" || !failures.complete)
+    // The analyzer emits the marker at the end for both ordinary exits:
+    // 0 for a clean scan, 1 for a scan that reported source errors.
+    if (
+      !failures.complete ||
+      diagnostics.kind !== "exited" ||
+      diagnostics.signal !== null ||
+      (diagnostics.code !== 0 && diagnostics.code !== 1)
+    ) {
+      const outcome =
+        diagnostics.kind !== "exited"
+          ? diagnostics.kind
+          : diagnostics.signal
+            ? `signal ${diagnostics.signal}`
+            : `exited ${diagnostics.code}`;
       partial.push(
-        `rust-analyzer diagnostics did not finish (${diagnostics.kind === "exited" ? `exited ${diagnostics.code}` : diagnostics.kind}), so proc-macro failures are unknown`,
+        `rust-analyzer diagnostics did not finish (${outcome}), so proc-macro failures are unknown`,
       );
+    }
     const withheld = Object.fromEntries([...failures.files].sort());
     // An item a failed macro would have generated can be called from any
     // file, and rust-analyzer may then name another item of that name: no
