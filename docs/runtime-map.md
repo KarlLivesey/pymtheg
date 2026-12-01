@@ -1745,7 +1745,7 @@ as `deno-import-unverified`. An invalid workspace root exclusion can make
 Deno reject discovery even when the member's own list is valid. That
 case keeps Deno's ordinary answer. Each enclosing Deno config must
 exclude the file itself or list the governing directory as a verified
-workspace member. Module 57 also clears the
+workspace member with a default Deno config. Module 57 also clears the
 cached library files and the last node passed to the checker before each
 program is built. [C-69](changes/C-69.md)
 An extension supplied by a map resolves the file without changing the

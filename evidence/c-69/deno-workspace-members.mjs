@@ -20,17 +20,45 @@ const cases = [
   ["overlap", { workspace: ["./packages/pkg", "./packages/*"] }, 1, false],
   ["configless member", { workspace: ["./packages/pkg", "./empty"] }, 1, false],
   ["unmodelled workspace", { workspace: "packages/pkg" }, 1, false],
+  ["named config only", { workspace: ["./packages/*"] }, 0, true, "named"],
+  [
+    "member manifest and named config",
+    { workspace: ["./packages/*"] },
+    0,
+    true,
+    "package",
+  ],
+  [
+    "default and named configs",
+    { workspace: ["./packages/*"] },
+    0,
+    false,
+    "both",
+  ],
+  [
+    "named config and direct exclusion",
+    { workspace: ["./packages/*"], exclude: ["packages/pkg/legacy"] },
+    0,
+    false,
+    "named",
+  ],
 ];
 try {
-  for (const [index, [label, config, exit, discovered]] of cases.entries()) {
+  for (const [
+    index,
+    [label, config, exit, discovered, member],
+  ] of cases.entries()) {
     const root = join(scratch, String(index));
     for (const dir of ["packages/pkg/legacy", "other", "empty"])
       mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, "deno.json"), JSON.stringify(config));
-    writeFileSync(
-      join(root, "packages/pkg/deno.json"),
-      JSON.stringify({ exclude: ["legacy"] }),
-    );
+    const exclusion = JSON.stringify({ exclude: ["legacy"] });
+    if (!member || member === "both")
+      writeFileSync(join(root, "packages/pkg/deno.json"), exclusion);
+    if (member)
+      writeFileSync(join(root, "packages/pkg/deno.browser.json"), exclusion);
+    if (member === "package")
+      writeFileSync(join(root, "packages/pkg/package.json"), '{"name":"pkg"}');
     writeFileSync(join(root, "other/deno.json"), "{}");
     for (const file of [
       "packages/pkg/legacy/main.ts",

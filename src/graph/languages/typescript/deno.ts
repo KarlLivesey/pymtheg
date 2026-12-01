@@ -333,10 +333,16 @@ export function denoImports(
     return map ? { ...map, root, config, excluded, workspaceMember } : null;
   }
   const maps = new Map<string, (MapFile | null)[]>();
+  const defaultConfigRoots = new Set<string>();
+  // Discovery can be invoked with an explicit deno.jsonc even when the
+  // default import-map route selects deno.json. Check both for exclusions.
+  const alternateDefaults = new Map<string, MapFile | null>();
   for (const [root, { variants, standalone }] of configurations) {
-    const standard = configNames
+    const [standard, alternate] = configNames
       .map((name) => byPath.get(posix.join(root, name)))
-      .find((file) => file !== undefined);
+      .filter((file) => file !== undefined);
+    if (standard) defaultConfigRoots.add(root);
+    if (alternate) alternateDefaults.set(root, readMap(alternate, root, true));
     const configs = standard ? [standard, ...variants] : variants;
     maps.set(
       root,
@@ -362,6 +368,8 @@ export function denoImports(
     const result: (MapFile | null)[] = [];
     for (let directory = posix.dirname(from); ; ) {
       result.push(...(maps.get(directory) ?? []));
+      const alternate = alternateDefaults.get(directory);
+      if (alternate !== undefined) result.push(alternate);
       if (directory === ".") return result;
       directory = posix.dirname(directory);
     }
@@ -421,9 +429,12 @@ export function denoImports(
         // the local exclusion. Every enclosing config must also exclude it.
         return (
           !other.config ||
-          other.root === map.root ||
           other.excluded?.(relativeTo(other.root, from)) ||
-          other.workspaceMember?.(relativeTo(other.root, map.root))
+          // Workspace discovery uses a member's default config. A named
+          // variant on its own applies only when explicitly selected.
+          (other.root !== map.root &&
+            defaultConfigRoots.has(map.root) &&
+            other.workspaceMember?.(relativeTo(other.root, map.root)))
         );
       })
         ? specifier

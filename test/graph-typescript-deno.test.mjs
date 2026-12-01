@@ -423,6 +423,58 @@ test("a nested Deno exclusion needs evidence from each enclosing workspace", asy
   });
 });
 
+test("root discovery uses a member's default Deno config", async () => {
+  const from = "packages/pkg/legacy/main.ts";
+  const excluded = JSON.stringify({ exclude: ["legacy"] });
+  const root = { workspace: ["./packages/*"] };
+  const files = {
+    "packages/pkg/deno.browser.json": excluded,
+    "packages/pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "packages/pkg/helper.ts": helper,
+    [from]: user("@trial/helper"),
+  };
+  const open = "unresolved:deno-import-unverified";
+  const target = "packages/pkg/helper.ts#helper";
+  for (const [config, packageFiles, answer] of [
+    [root, {}, open],
+    [root, { "packages/pkg/package.json": '{"name":"pkg"}' }, open],
+    [root, { "packages/pkg/deno.json": excluded }, target],
+    [{ ...root, exclude: ["packages/pkg/legacy"] }, {}, target],
+  ])
+    await workspace(
+      { ...files, ...packageFiles, "deno.json": JSON.stringify(config) },
+      async (graph) => {
+        clean(graph.report);
+        assert.equal(graph.answer(from, "helper"), answer);
+      },
+    );
+});
+
+test("an explicitly selectable deno.jsonc can disagree with deno.json", async () => {
+  const members = JSON.stringify({ workspace: ["./packages/*"] });
+  const from = "packages/pkg/legacy/main.ts";
+  const tree = {
+    "deno.json": members,
+    "deno.jsonc": "{}",
+    "packages/pkg/deno.json": JSON.stringify({ exclude: ["legacy"] }),
+    "packages/pkg/tsconfig.json": aliasConfig("@trial/helper", "./helper.ts"),
+    "packages/pkg/helper.ts": helper,
+    [from]: user("@trial/helper"),
+  };
+  await workspace(tree, async (graph, index) => {
+    clean(graph.report);
+    assert.equal(
+      graph.answer(from, "helper"),
+      "unresolved:deno-import-unverified",
+    );
+    await graph.write("deno.jsonc", members);
+    clean(await graph.reindex());
+    assert.equal(graph.answer(from, "helper"), "packages/pkg/helper.ts#helper");
+    const cold = await index({ ...tree, "deno.jsonc": members });
+    assert.deepEqual(graph.outcomes(), cold.outcomes());
+  });
+});
+
 test("an unreadable workspace exclusion cannot prove a member's TypeScript route", async () => {
   const rootConfig = (exclude) =>
     JSON.stringify({ workspace: ["./pkg"], exclude });

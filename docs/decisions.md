@@ -4161,7 +4161,8 @@ file to its owning TypeScript config's route. All of these must hold:
 - each enclosing Deno config excludes the file or recognizes the nearest
   config's directory as a workspace member. Membership requires a captured
   config or package manifest for a literal selection, or a final directory
-  wildcard. Unknown or overlapping workspace selections supply no proof.
+  wildcard. The member must have a default Deno config. Unknown or
+  overlapping workspace selections supply no proof.
 
 The written specifier is then resolved by the compiler. A Deno binding for
 such a file is withheld as `deno-import-unverified`.

@@ -281,6 +281,20 @@ across 2,395, 2,395 and 384 files respectively. That check exercises
 the new gate on the fixed inputs; the full graph receipts below
 belong to their recorded builds.
 
+A wildcard's member with only `deno.browser.json` is discovered by
+root Deno even if it has a `package.json`. A standard Deno config
+carrying the same exclusion is recognized. For a root with both
+standard configs, ordinary Deno discovery selected `deno.json` and
+skipped the file, while `deno check --no-lock --config deno.jsonc`
+discovered it. Both disagreements now keep the TypeScript alias open.
+The graph regressions have controls for an independent root exclusion
+and matching standard configs.
+
+The final variant checks passed the pinned build, formatting, 67
+focused tests and 16 discovery controls. The same retained Effect
+and Fresh captures still have identical exclusion decisions.
+[Selector comparison](compare-exclusion-selectors.mjs)
+
 ## Pins
 
 Both builds ran with `scripts/sweep/run.mjs`. The manifest held the Effect
