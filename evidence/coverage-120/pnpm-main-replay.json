@@ -38,5 +38,23 @@
       "lastProgress": "graph analyze rust: 0/5172",
       "scored": false
     }
-  ]
+  ],
+  "arrowScratchBuild": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "c17a05ad8df968489bc7fd00405c38f61fe460c6a30d533d8488d33663dbf0c2",
+      "node": "v24.21.0"
+    },
+    "mode": "installed",
+    "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+    "outcome": "wall-limit",
+    "wallSeconds": 3602.592,
+    "peakRssKiB": 4926592,
+    "install": "installed",
+    "stage": "cold",
+    "exit": 124,
+    "lastProgress": "graph analyze rust: 0/5172",
+    "scored": false
+  }
 }

@@ -96,6 +96,9 @@ source-only and installed attempts reached their cold wall limits in
 Rust analysis at 0 of 5,172 files. The installed dependency preparation
 succeeded. Both attempts remain unscored. [Same-build pnpm receipt](pnpm-main-replay.json)
 
+The installed pnpm control on the C-91 Arrow scratch build also hit the
+60-minute limit at the same cold Rust analysis stage. [Scratch-build attempt](pnpm-main-replay.json)
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default
