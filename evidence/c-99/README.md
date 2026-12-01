@@ -409,8 +409,8 @@ the isolated build stay on the pinned server beside the retained
 The isolated candidate ran on frozen preview artifacts. Nothing is pushed,
 and the production module version and integration base are not yet bound.
 
-- **Source:** local commit `30fae70a`. Its tree has C-82's `patch` fix,
-  the same tree as landed `77d94ca7`. The TypeScript module version is a
+- **Source:** local commit `30fae70a`. It includes C-82's `patch` fix
+  (`58af29c3`), whose tree matches landed C-82 `77d94ca7`. The TypeScript module version is a
   provisional local 59.
 - **Build:** one exact build with digest
   `74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381`,
