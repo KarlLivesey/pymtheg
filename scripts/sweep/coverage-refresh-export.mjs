@@ -183,10 +183,13 @@ function save(path, data) {
  * must be the directory for the record's own repository and commit or one
  * attempt directly inside it (an older layout used that directory itself).
  * Every component from the scratch directory down to `checkout/.git` must be
- * a real directory, not a symbolic link, so nothing redirects the read. Git
- * must then resolve the checkout's HEAD to that commit in the checkout's own
- * object database (no alternates or shared common directory). A `.git` with
- * only the expected HEAD text does not pass. This runs before the export
+ * a real directory, not a symbolic link, so nothing redirects the read, and
+ * everything inside `.git` (every object, pack, ref and HEAD) must be a real
+ * directory or regular file. Git must then resolve the checkout's HEAD to
+ * that commit in the checkout's own object database (no alternates or shared
+ * common directory), and the stored commit object must hash to it. A `.git`
+ * with only the expected HEAD text does not pass. Shallow and packed
+ * repositories, as run.mjs fetches them, do. This runs before the export
  * cache is consulted. Without an attempt path the single completed attempt
  * in the directory is used, as before.
  */
@@ -241,6 +244,17 @@ export function selectAttempt(scratch, repo) {
   if (existsSync(join(git, "commondir")) || existsSync(join(git, "objects", "info", "alternates")) ||
       existsSync(join(git, "objects", "info", "http-alternates")))
     throw Error(`Attempt checkout for ${repo.id} reads objects from elsewhere`);
+  // The whole repository, objects included, is confined to `.git`: only real
+  // directories and regular files, so no loose object, pack, ref or HEAD is
+  // a link to data elsewhere.
+  const confined = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const child = join(directory, entry.name);
+      if (entry.isDirectory()) confined(child);
+      else if (!entry.isFile()) throw Error(`Attempt checkout for ${repo.id} reads objects from elsewhere`);
+    }
+  };
+  confined(git);
   let head;
   try {
     head = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
@@ -251,6 +265,17 @@ export function selectAttempt(scratch, repo) {
     head = undefined;
   }
   if (head !== repo.commit) throw Error(`Attempt checkout for ${repo.id} is not at ${repo.commit}`);
+  // The stored commit object must hash to that commit: its content, not
+  // only its name, belongs to the pin.
+  let body;
+  try {
+    body = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+      `--git-dir=${git}`, "cat-file", "commit", repo.commit], { stdio: ["ignore", "pipe", "ignore"], env: gitEnvironment() });
+  } catch {
+    body = undefined;
+  }
+  if (!body || hash("sha1", Buffer.concat([Buffer.from(`commit ${body.length}\0`), body])) !== repo.commit)
+    throw Error(`Attempt checkout for ${repo.id} is not at ${repo.commit}`);
   return path;
 }
 

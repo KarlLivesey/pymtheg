@@ -524,10 +524,11 @@ export async function missingPackages(root) {
   };
   const exists = (path) => lstat(path).then(() => true, (error) =>
     error.code === "ENOENT" ? false : Promise.reject(error));
-  // A loadable file: a regular file (after links) that stays in the checkout.
+  // A loadable file: a regular file that is not itself a link, named from a
+  // directory already resolved to its real location in the checkout.
   const loadable = async (path) => {
     try {
-      return (await stat(path)).isFile() && within(topReal, await realpath(path));
+      return (await stat(path)).isFile() && (await realpath(path)) === path;
     } catch {
       return false;
     }
@@ -625,9 +626,25 @@ export async function missingPackages(root) {
       if (link) {
         if (target !== undefined || (await exists(entry))) {
           if (target !== declared) return false;
+          // Where Node really loads it from: the entry with every link on
+          // the way followed (an aliased `node_modules` parent leads
+          // elsewhere) must be the declared directory's real location, in
+          // the checkout, and the file it loads must sit there itself.
+          let loaded, declaredReal;
+          try {
+            loaded = await realpath(entry);
+          } catch {
+            return unbuilt(entry, target, name, workspace, specifier, path);
+          }
+          try {
+            declaredReal = await realpath(declared);
+          } catch {
+            return false;
+          }
+          if (loaded !== declaredReal || !within(topReal, loaded)) return false;
           for (const file of ["package.json", "index.js", "index.json", "index.node"])
-            if (await loadable(join(target, file))) return true;
-          return unbuilt(entry, target, name, workspace, specifier, path);
+            if (await loadable(join(loaded, file))) return true;
+          return false;
         }
       } else if ((await read(relative(top, join(entry, "package.json")))) !== undefined ||
           (target !== undefined && (await unbuilt(entry, target, name, workspace, specifier, path))))
