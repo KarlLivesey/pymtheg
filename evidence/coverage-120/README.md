@@ -74,14 +74,16 @@ separate ten-pin replay measures the local cache fix.
 ### Later paired Rust cohort
 
 Integrated main `04fd3912` produced same-build exports for all 40 Rust
-attempts in each mode. Thirty-five pins supplied source-only rows. The
-paired result uses 29 verified warm offline graphs and six source-only
-fallbacks. The five cold wall limits in both modes remain unscored.
+attempts in each mode. Thirty-five attempts returned source-only reports.
+The paired result uses 29 verified warm offline graphs and six source-only
+fallback records. Hyper and TiKV have zero source-only links after Rust
+worker heap failures, leaving 33 pins with nonzero denominators. Five cold
+wall limits in both modes remain unscored.
 
-| Mode | Scored pins | Rust links | Level 2 |
+| Mode | Pins with Rust links | Rust links | Level 2 |
 | --- | ---: | ---: | ---: |
-| Source only | 35 | 3,457,705 | 1,299,906 (37.59%) |
-| Verified offline with source-only fallbacks | 35 | 3,457,705 | 2,226,544 (64.39%) |
+| Source only | 33 | 3,457,705 | 1,299,906 (37.59%) |
+| Verified offline with source-only fallbacks | 33 | 3,457,705 | 2,226,544 (64.39%) |
 
 The paired result is 885,391 targets short of 90% at this denominator.
 Embassy and Wasmer account for 536,690 open links and fell back after
@@ -92,8 +94,8 @@ cold limits in both modes. [Paired Rust receipt](../c-68/integrated-pair-04fd391
 
 The corrected C-93 draft completed Arrow in both modes on its own build.
 Adding that pin as a cross-build comparison gives 1,473,225 of 3,969,639
-source-only links (37.11%) and 2,597,664 paired links (65.44%) across 36
-scored pins. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
+source-only links (37.11%) and 2,597,664 paired links (65.44%) across 34
+pins with Rust links. [Arrow receipts](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
 
 ## TypeScript and JavaScript result
 

@@ -1015,8 +1015,10 @@ helper lookups and found `serde` active in `callbacks.rs`. Both probes
 returned incomplete, unscored graphs. [pnpm profile](../evidence/c-95/)
 
 **Paired Rust cohort on `04fd3912`.** Both exports record all 40 pin
-attempts with build digest `7656e3c7`. Thirty-five scored source-only,
-with 1,299,906 of 3,457,705 links at Level 2. The paired export uses
+attempts with build digest `7656e3c7`. Thirty-three pins supplied
+source-only links, with 1,299,906 of 3,457,705 at Level 2. Hyper and TiKV
+have no source-only links after Rust worker heap failures. Hyper's
+offline report also has zero links. The paired export uses
 29 warm offline graphs and six source-only fallbacks, raising the
 numerator to 2,226,544 (64.39%). Five pins reached their cold limits
 in both modes. Embassy and Wasmer account for 536,690 open links in
