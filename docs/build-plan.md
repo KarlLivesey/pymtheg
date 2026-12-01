@@ -1519,7 +1519,9 @@ keeps module 61. A new filesystem control found that a pathname using
 `..` after a symlink to a regular file could prove a provider even
 though the filesystem returns `ENOTDIR`. The correction at `7a9190fb`
 requires a directory for intermediate components. The new regression
-fails on the previous preview as expected. Pinned checks are underway.
+fails on the previous preview and passes on the correction. Pinned build
+and formatting passed. The broader tests and both Effect replays are
+underway on the corrected build.
 
 **C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
 evidence under `evidence/c-112/`. The first Bevy visibility experiment
