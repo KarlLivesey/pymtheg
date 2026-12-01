@@ -17,7 +17,7 @@ JSON
 provider "$stage/external"
 
 "$deno" --version | head -1
-for mode in npm-only same-config alternate-config workspace-member local-link named-no-exports unrelated-name; do
+for mode in npm-only same-config alternate-config workspace-member local-link local-patch patch-with-empty-links links-with-empty-patch empty-patch empty-links-and-patch malformed-patch named-no-exports unrelated-name; do
   root="$stage/$mode"
   mkdir "$root"
   printf '%s\n' '{"nodeModulesDir":"manual"}' > "$root/deno.json"
@@ -37,15 +37,31 @@ for mode in npm-only same-config alternate-config workspace-member local-link na
       provider "$root/provider";;
     local-link)
       printf '%s\n' '{"links":["../external"],"nodeModulesDir":"manual"}' > "$root/deno.json";;
+    local-patch)
+      # Deprecated alias of links.
+      printf '%s\n' '{"patch":["../external"],"nodeModulesDir":"manual"}' > "$root/deno.json";;
+    patch-with-empty-links)
+      printf '%s\n' '{"links":[],"patch":["../external"],"nodeModulesDir":"manual"}' > "$root/deno.json";;
+    links-with-empty-patch)
+      printf '%s\n' '{"links":["../external"],"patch":[],"nodeModulesDir":"manual"}' > "$root/deno.json";;
+    empty-patch)
+      printf '%s\n' '{"patch":[],"nodeModulesDir":"manual"}' > "$root/deno.json";;
+    empty-links-and-patch)
+      printf '%s\n' '{"links":[],"patch":[],"nodeModulesDir":"manual"}' > "$root/deno.json";;
+    malformed-patch)
+      printf '%s\n' '{"patch":"../external","nodeModulesDir":"manual"}' > "$root/deno.json";;
     named-no-exports)
       printf '%s\n' '{"name":"@trial/kit","version":"1.0.0","nodeModulesDir":"manual"}' > "$root/deno.json";;
     unrelated-name)
       printf '%s\n' '{"name":"@trial/unrelated","exports":"./package.ts","nodeModulesDir":"manual"}' > "$root/deno.json";;
   esac
-  answer=$(cd "$root" && "$deno" run --no-lock --cached-only "${flags[@]}" main.ts)
+  answer=$(cd "$root" && "$deno" run --no-lock --cached-only "${flags[@]}" main.ts 2>/dev/null | tail -n 1 || true)
+  [ -n "$answer" ] || answer=error
   printf '%s %s\n' "$mode" "$answer"
   case "$mode" in
-    npm-only|named-no-exports|unrelated-name) test "$answer" = package;;
+    # With "links" present, Deno ignores the deprecated "patch".
+    npm-only|named-no-exports|unrelated-name|empty-patch|empty-links-and-patch|patch-with-empty-links) test "$answer" = package;;
+    malformed-patch) test "$answer" = error;;
     *) test "$answer" = deno;;
   esac
 done
