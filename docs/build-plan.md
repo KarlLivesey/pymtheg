@@ -1599,13 +1599,17 @@ completed post-export lookups, inside the `compile_error` macro in
 lookup. Bevy remains unscored.
 [Tuple grammar and replay evidence](../evidence/c-112/README.md)
 
-The production grammar candidate may own `grammars/rust/`, a dedicated
-tuple regression, its support and decision notes, and `evidence/c-112/`.
-Prepare it against main `1300302d` using the verified scratch patch. Prove
-the narrow grammar change, condition attachment, exact Bevy parsing and
-freshness of the checked-in WASM artifact. C-96 still owns the Rust module
-version. The production candidate stays local until its refresh version
-can be bound and tested on the integrated base.
+The production grammar candidate is `c81bcabb` on main `1300302d`.
+It reproduces WASM `2cd71c12` and recovers 24 exact Bevy parses.
+The builder passed all 3,990 unit tests and 54 focused tests. The local
+preview `3ab76dba` combines C-112 with corrected C-96 `745dba81` and main
+`361c87bb`, preserving C-96's version 58 and binding the new grammar to
+version 59. Build, formatting and all 61 focused tests passed. Ordinary
+graph search with the new bytes at version 58 retains the cached failure.
+At version 59 it reindexes both fixture files, clears the failure and
+resolves the decorated element with its cfg condition. The repeat search
+and fresh index produce identical stored rows using the same project ID.
+The preview remains local pending C-96 integration. Bevy is unscored.
 
 **C-113, isolate pnpm dependency metadata during installed sweeps.**
 Owns `scripts/sweep/install.mjs`, its installer tests and
