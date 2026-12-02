@@ -1641,6 +1641,18 @@ export function typescriptModule(
       function retriedOnly(
         retried: readonly GraphFile[],
       ): ScopedAnalysis | undefined {
+        // This path can only reproduce the single diagnostic from a failed
+        // config. Richer failures still take the full analysis.
+        if (
+          retried.some(({ result }) => {
+            const message = result.diagnostics[0]?.message;
+            return (
+              message === undefined ||
+              JSON.stringify(result) !== JSON.stringify(failed(message))
+            );
+          })
+        )
+          return declined("a retried failure");
         const model = buildModel();
         const again: AnalyzedFile[] = [];
         for (const old of retried) {
