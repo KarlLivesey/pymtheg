@@ -225,6 +225,13 @@ across modes, and warm reused all 5,469 files. The compiler eligibility
 for the source-only production rule remains under review.
 [pnpm scratch replay](../c-96/pipeline/README.md)
 
+The later C-96 keyword correction at `745dba81` completed fresh source-only
+and installed pnpm replays in parallel at the default Node heap. Each mode
+scored 629,989 of 1,325,299 Rust links and reused all 5,469 files on warm.
+The 1,343,923 normalized stored links match across modes and reproduce
+the earlier production replay's digest. This result covers the pnpm pin.
+[Exact-head replay receipt](pnpm-keyword-head-replay.json)
+
 ## Microsoft TypeScript cold graphs
 
 The full checkout stored 32,448 files and 988,380 links at the default

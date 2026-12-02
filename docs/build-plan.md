@@ -1319,9 +1319,13 @@ The pinned 171-case matrix reproduced 59 false exemptions on `f2cad696`
 and found zero on the correction. All 15 weak-keyword cases pass. The
 pinned core build, formatting and all 1,276 Rust graph tests outside the
 toolchain suite pass. The 42 affected pnpm parse results per mode match
-byte for byte on the retained inputs. The sweep scores above remain
-historical, and the new head awaits review.
+byte for byte on the retained inputs. Fresh concurrent pnpm replays at
+`745dba81` both finished cold and warm with the default heap, scoring
+629,989 of 1,325,299 Rust links and reusing all 5,469 files. All 1,343,923
+stored links match across modes and reproduce the historical normalized
+digest. The new head still awaits review.
 [Keyword controls](https://github.com/KarlLivesey/pymtheg/blob/745dba81b55180269131163719abfacf2df3dcf6/evidence/c-96-product/keyword-review.json)
+[Exact-head pnpm replay](../evidence/coverage-120/pnpm-keyword-head-replay.json)
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
