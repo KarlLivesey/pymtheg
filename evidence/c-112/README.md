@@ -292,3 +292,26 @@ bash evidence/c-112/production.sh checks
 node evidence/c-112/production-summary.mjs "$PYM_SCRATCH" \
   > evidence/c-112/production-receipts.json
 ```
+
+## Integrated Rust refresh
+
+The preview joins C-112 with corrected C-96 and main. The core build,
+formatting and 61 focused tests pass on the pinned dev server at the
+default Node heap. The Rust 58 store contains a cached failure for the
+tuple fixture. Running an ordinary graph search with the new grammar
+and the same module version leaves it cached. With Rust 59, the same
+search reindexes the two files, clears the failure and links the tuple
+element to `RenderDiagnosticsPlugin` with `feature="tracing-tracy"`.
+The repeated query is unchanged. A fresh index using the same project
+ID produces identical stored rows.
+[Refresh proof](integrated-refresh.json)
+
+Build the base and candidate on the pinned server. For the control,
+copy the base's `dist` and `package.json` beside the candidate's
+`grammars` directory and link the locked `node_modules`. Give the
+driver the three build roots and a disposable fixture directory.
+
+```sh
+node --import ./test/isolated-config.mjs evidence/c-112/refresh.mjs \
+  "$BASE" "$NO_BUMP" "$CANDIDATE" "$PYM_SCRATCH"
+```

@@ -10,7 +10,8 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { compareRows, storeRows } from "../../scripts/reindex/dump.mjs";
 
@@ -107,7 +108,13 @@ const repeated = search(candidate);
 assert.equal(repeated.mode, "unchanged");
 assert.deepEqual(compareRows(refreshedRows, storeRows(path)), []);
 
-renameSync(rebuildable, join(scratch, "tuple-refresh-saved"));
+renameSync(rebuildable, join(scratch, basename(root) + "-saved"));
+mkdirSync(rebuildable);
+const { SqliteGraphStore } = await import(
+  pathToFileURL(join(candidate, "dist/graph/index.js"))
+);
+new SqliteGraphStore(path, refreshedRows.project[0]).close();
+assert.deepEqual(storeRows(path).graph_files, []);
 const cold = invoke(candidate, "index");
 assert.equal(cold.exit, 0);
 assert.deepEqual(compareRows(refreshedRows, storeRows(path)), []);
