@@ -6,7 +6,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [dist, scratch] = process.argv.slice(2).map((path) => resolve(path));
+const [distPath, scratchPath, mode] = process.argv.slice(2);
+const dist = resolve(distPath);
+const scratch = resolve(scratchPath);
 const fromBuild = (path) => import(pathToFileURL(join(dist, path)));
 const { indexProject, LanguageRegistry, SqliteGraphStore } =
   await fromBuild("graph/index.js");
@@ -59,7 +61,30 @@ const cases = {
   matchingEscapes: [String.raw`feature = "a\u{42}\x43\n"`],
   mismatchedLiteral: ['feature = "with space"', 'feature = "withspace"'],
   mismatchedGuard: ["lint_mode", "other"],
+  strictKeywordFlag: ["dyn"],
+  reservedKeywordKey: ['yield = "lint"'],
+  editionKeywordGuard: ["all(gen)"],
+  strictKeywordTool: ["lint_mode", "lint_mode", "move"],
+  reservedKeywordTool: ["lint_mode", "lint_mode", "virtual"],
+  weakKeywordFlag: ["union"],
+  weakKeywordKey: ['safe = "lint"'],
+  weakKeywordTool: ["lint_mode", "lint_mode", "raw"],
 };
+
+if (mode === "--keyword-matrix") {
+  const keywords = `
+    as async await break const continue crate dyn else enum extern false fn
+    for if impl in let loop match mod move mut pub ref return self Self static
+    struct super trait true type unsafe use where while abstract become box do
+    final gen macro override priv try typeof unsized virtual yield auto
+    macro_rules raw safe union
+  `.trim().split(/\s+/);
+  for (const keyword of keywords) {
+    cases[`keyword-flag-${keyword}`] = [keyword];
+    cases[`keyword-key-${keyword}`] = [`${keyword} = "lint"`];
+    cases[`keyword-tool-${keyword}`] = ["lint_mode", "lint_mode", keyword];
+  }
+}
 
 const crate = "registration_guard";
 const env = { ...process.env };
@@ -70,11 +95,11 @@ assert.match(compiler.stdout, /48a229ceaefd4985c50990b14116b6d856af0985/);
 const registry = new LanguageRegistry([rust]);
 mkdirSync(scratch);
 const results = {};
-for (const [name, [left, right = left]] of Object.entries(cases)) {
+for (const [name, [left, right = left, tool = "example_lint"]] of Object.entries(cases)) {
   const directory = join(scratch, name);
   const file = "src/lib.rs";
   const source = `#![cfg_attr(${left}, feature(register_tool))]
-#![cfg_attr(${right}, register_tool(example_lint))]
+#![cfg_attr(${right}, register_tool(${tool}))]
 pub fn target() {}
 pub fn caller() { target(); }
 `;
@@ -99,6 +124,10 @@ pub fn caller() { target(); }
       "lint_modejunk",
       "--cfg",
       'feature="lint"',
+      "--cfg",
+      "union",
+      "--cfg",
+      'safe="lint"',
       file,
     ],
     {

@@ -1,0 +1,201 @@
+{
+  "priorHead": "f2cad696c98b3304d33abc6786d0ddcce7f1be84",
+  "node": "v24.21.0",
+  "compiler": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "rustEdition": 2024,
+  "matrix": {
+    "cases": 171,
+    "rejectedByRustc": 150,
+    "registeredBeforeDespiteRefusal": 59,
+    "registeredAfterDespiteRefusal": 0,
+    "acceptedChanges": [
+      {
+        "case": "keyword-tool-Self",
+        "registrationBefore": true,
+        "registrationAfter": false
+      },
+      {
+        "case": "keyword-flag-union",
+        "registrationBefore": false,
+        "registrationAfter": true
+      },
+      {
+        "case": "keyword-key-union",
+        "registrationBefore": false,
+        "registrationAfter": true
+      },
+      {
+        "case": "keyword-tool-union",
+        "registrationBefore": false,
+        "registrationAfter": true
+      }
+    ],
+    "weakKeywordCases": 15,
+    "weakKeywordRegistrations": 15
+  },
+  "examples": {
+    "strictKeywordFlag": {
+      "rustcExit": 1,
+      "diagnostics": [
+        "expected identifier, found keyword `dyn`"
+      ],
+      "before": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      },
+      "after": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      }
+    },
+    "reservedKeywordKey": {
+      "rustcExit": 1,
+      "diagnostics": [
+        "expected identifier, found reserved keyword `yield`"
+      ],
+      "before": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      },
+      "after": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      }
+    },
+    "editionKeywordGuard": {
+      "rustcExit": 1,
+      "diagnostics": [
+        "expected identifier, found reserved keyword `gen`"
+      ],
+      "before": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      },
+      "after": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      }
+    },
+    "strictKeywordTool": {
+      "rustcExit": 1,
+      "diagnostics": [
+        "expected identifier, found keyword `move`"
+      ],
+      "before": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      },
+      "after": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      }
+    },
+    "reservedKeywordTool": {
+      "rustcExit": 1,
+      "diagnostics": [
+        "expected identifier, found reserved keyword `virtual`"
+      ],
+      "before": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      },
+      "after": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      }
+    },
+    "weakKeywordFlag": {
+      "rustcExit": 0,
+      "diagnostics": [],
+      "before": {
+        "marker": false,
+        "call": "unresolved",
+        "opacity": [
+          "register_tool"
+        ]
+      },
+      "after": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      }
+    },
+    "weakKeywordKey": {
+      "rustcExit": 0,
+      "diagnostics": [],
+      "before": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      },
+      "after": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      }
+    },
+    "weakKeywordTool": {
+      "rustcExit": 0,
+      "diagnostics": [],
+      "before": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      },
+      "after": {
+        "marker": true,
+        "call": "resolved",
+        "opacity": []
+      }
+    }
+  },
+  "pnpmParserComparison": {
+    "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+    "modes": {
+      "bare": {
+        "totalRustFiles": 5172,
+        "comparedRustFiles": 42,
+        "markers": 42,
+        "sourceSha256": "00666b7185112fbc59ef0cd41db6bf4e713495f0a22697955669951cbc9249e4",
+        "matchingParseSha256": "70720bc214d54185577b44d082e2d9d54f3886122abb44e1429c022d8f70a4ff"
+      },
+      "installed": {
+        "totalRustFiles": 5172,
+        "comparedRustFiles": 42,
+        "markers": 42,
+        "sourceSha256": "00666b7185112fbc59ef0cd41db6bf4e713495f0a22697955669951cbc9249e4",
+        "matchingParseSha256": "70720bc214d54185577b44d082e2d9d54f3886122abb44e1429c022d8f70a4ff"
+      }
+    }
+  }
+}

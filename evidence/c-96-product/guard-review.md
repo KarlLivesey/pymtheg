@@ -42,3 +42,40 @@ node --import ./test/isolated-config.mjs evidence/c-96-product/guard-review.mjs 
   "$BUILD/dist" "$CASE_DIR"
 node --import ./test/isolated-config.mjs --test test/graph-rust-registration.test.mjs
 ```
+
+## Rust 2024 keywords
+
+The next review found that tree-sitter emits some strict and reserved
+keywords as identifiers inside attribute token trees. The registration
+proof now checks the spelling in both guard and tool positions. It also
+accepts the dedicated tokens that tree-sitter uses for weak keywords.
+
+Pinned rustc rejected 150 of the 171 keyword cases. The prior head
+`f2cad696` granted 59 of those exemptions. The correction granted zero.
+All 15 weak-keyword cases receive an exemption after the correction,
+including three `union` cases that the prior head withheld. The one
+other change among compiler-accepted rows is `register_tool(Self)`.
+The graph conservatively keeps its opacity under the strict keyword rule.
+The original 42 guard cases keep their prior outcomes. The added graph
+regression fails on the prior head and passes on the correction.
+The pinned core build, formatting check and all 1,276 Rust graph tests
+outside the Rust toolchain suite passed at the default Node heap.
+[Keyword controls](keyword-review.json)
+
+The separate pnpm check opened the retained completed stores with
+immutable SQLite. In each mode it selected every captured Rust file
+containing both `cfg_attr` and `register_tool`, the spellings required
+by this proof. All 42 results, including their registration markers, are
+byte-identical between the two parsers. This comparison covers captured
+parse results. The cold and warm scores come from the earlier replays.
+[Historical replay](README.md#review-correction-replay)
+
+Run both commands on the pinned server. Run the first for each build
+with its own fresh case directory. The retained production directory
+has the `bare` and `installed` runs described in the replay evidence.
+
+```sh
+node evidence/c-96-product/guard-review.mjs "$BUILD/dist" "$CASE_DIR" --keyword-matrix
+node evidence/c-96-product/registration-parse-diff.mjs \
+  "$RETAINED_PRODUCTION" "$BEFORE/dist" "$AFTER/dist"
+```

@@ -173,7 +173,7 @@ test("the paired rule keeps unmatched, malformed and competing registration orig
 
 test("the registration proof validates cfg token shape before comparing the guards", async (t) => {
   const file = "src/lib.rs";
-  for (const [name, left, right, eligible] of [
+  for (const [name, left, right, eligible, tool = "example_lint"] of [
     ["review", "lint_mode junk", "lint_mode junk", false],
     ["one malformed", "lint_modejunk", "lint_mode junk", false],
     ["nested adjacent", "all(lint_mode junk)", "all(lint_mode junk)", false],
@@ -205,6 +205,14 @@ test("the registration proof validates cfg token shape before comparing the guar
       false,
     ],
     ["literal mismatch", 'feature = "a b"', 'feature = "ab"', false],
+    ["strict keyword flag", "dyn", "dyn", false],
+    ["reserved keyword key", 'yield = "lint"', 'yield = "lint"', false],
+    ["edition keyword guard", "all(gen)", "all(gen)", false],
+    ["strict keyword tool", "lint_mode", "lint_mode", false, "move"],
+    ["reserved keyword tool", "lint_mode", "lint_mode", false, "virtual"],
+    ["weak keyword flag", "union", "union", true],
+    ["weak keyword key", 'safe = "lint"', 'safe = "lint"', true],
+    ["weak keyword tool", "lint_mode", "lint_mode", true, "raw"],
     ["single flag", "lint_modejunk", "lint_modejunk", true],
     ["ordinary comment", "lint_mode /* trivia */", "lint_mode", true],
     [
@@ -229,7 +237,7 @@ test("the registration proof validates cfg token shape before comparing the guar
         ", feature(register_tool))]\n" +
         "#![cfg_attr(" +
         right +
-        ", register_tool(example_lint))]\n" +
+        `, register_tool(${tool}))]\n` +
         "pub fn target() {} pub fn caller() { target(); }\n",
     });
     assert.deepEqual(
