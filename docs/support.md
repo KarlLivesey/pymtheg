@@ -932,6 +932,10 @@ and never yields a version pin.
   A matching Deno package export or an unverified applicable Deno
   package link leaves the npm self-reference open.
   [C-82](changes/C-82.md)
+  In manual Deno mode an installed workspace link can also prove a
+  captured package provider. The directory walk must verify its nearest
+  entry, and the captured manifest must name the package and select an
+  exact TypeScript source export. [C-99](changes/C-99.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
   An ambient type request can establish Vitest, Jest or Mocha globals. A

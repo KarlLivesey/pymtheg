@@ -1,0 +1,59 @@
+{
+  "baseRelease": "4c1e2e535f0291721f0ca70c8963de522c924da6b464353e60228eb43a738133",
+  "candidateRelease": "6f4acfa75e8319819129c710ede34d8268018ab2a53f3c9a625a31c8f8b7bf96",
+  "node": "v24.21.0",
+  "baseModule": "60+typescript-5.9.3",
+  "candidateModule": "61+typescript-5.9.3",
+  "refreshMode": "updated",
+  "repeatMode": "unchanged",
+  "links": 12,
+  "coldEqualsRefreshed": true,
+  "repeatEqualsRefreshed": true,
+  "sourceSelfImportPreserved": true,
+  "calls": {
+    "before": [
+      {
+        "file": "packages/app/src/main.ts",
+        "kind": "calls",
+        "name": "helper",
+        "range": "{\"start\":79,\"end\":85}",
+        "resolution": "unresolved",
+        "reason": "deno-import-unverified",
+        "targetFile": null,
+        "targetIdentity": null
+      },
+      {
+        "file": "packages/app/src/main.ts",
+        "kind": "calls",
+        "name": "main",
+        "range": "{\"start\":89,\"end\":93}",
+        "resolution": "unresolved",
+        "reason": "deno-import-unverified",
+        "targetFile": null,
+        "targetIdentity": null
+      }
+    ],
+    "after": [
+      {
+        "file": "packages/app/src/main.ts",
+        "kind": "calls",
+        "name": "helper",
+        "range": "{\"start\":79,\"end\":85}",
+        "resolution": "resolved",
+        "reason": null,
+        "targetFile": "packages/kit/helper.ts",
+        "targetIdentity": "helper"
+      },
+      {
+        "file": "packages/app/src/main.ts",
+        "kind": "calls",
+        "name": "main",
+        "range": "{\"start\":89,\"end\":93}",
+        "resolution": "resolved",
+        "reason": null,
+        "targetFile": "packages/kit/index.ts",
+        "targetIdentity": "main"
+      }
+    ]
+  }
+}
