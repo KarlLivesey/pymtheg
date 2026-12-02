@@ -1674,3 +1674,20 @@ glob traversals. The next stop is `Ordering::Equal` in Bevy's
 `picking_debug.rs`, inside a type lookup for `bevy_picking::prelude`.
 Both runs reached the limit before publishing graph outcomes.
 [General diagnostic](../evidence/c-114/general-glob-method.md)
+
+**C-115, skip an impossible TypeScript retry shortcut.** A stored failure
+with ranges or analysis metadata cannot match the single-diagnostic result
+the broken-configuration retry shortcut constructs. The local candidate
+`35d1c589` declines before building the shortcut's model. Full analysis
+still retries the file. The pinned controls reduce warm model builds from
+two to one for a JS syntax failure in both source-only and installed
+fixtures, with identical stored rows and diagnostics. The broken-config
+and clean controls keep their previous model counts and decisions. The
+broken-config regression and all six analysis-path tests passed. The fixed
+Microsoft TypeScript pin has not been rerun with this candidate.
+
+The local integration preview `746c09eb` joins the C-96 correction,
+C-99 and C-115 with main `361c87bb`. The pinned core build, formatting,
+59 sweep tests and 19 focused graph tests passed. The exact preview tree
+is `e4ef59370ea022784980ce977ab371ec3c6c0988`. No corpus score follows from
+this test run.
