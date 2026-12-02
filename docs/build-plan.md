@@ -1306,12 +1306,22 @@ another. The corrected tree passed all 3,994 tests. Draft
 `f2cad696`, which adds the replay and test receipts. Both fresh independent
 reviews were assigned at that head. The first passed 381 focused tests and
 independently reproduced the guard regression and the complete corrected
-pnpm comparison. The second review remains pending.
+pnpm comparison. The second identified Rust keywords that tree-sitter
+classifies as identifiers inside attribute token trees.
 The clean merge preview `3c935324` on `361c87bb` passed the core build,
 formatting, all 59 sweep tests and all 117 focused tests at the default
 Node heap. The focused run covered registration, Rust toolchain inputs
 and cache freshness, and sweep mode and pnpm install behavior. It used
 tree `96bf56f674e7ab4ddf73ed473f29e8a125eec086`.
+The draft now points at `745dba81`, which rejects strict and reserved
+keywords in guard and tool names while recognizing weak-keyword tokens.
+The pinned 171-case matrix reproduced 59 false exemptions on `f2cad696`
+and found zero on the correction. All 15 weak-keyword cases pass. The
+pinned core build, formatting and all 1,276 Rust graph tests outside the
+toolchain suite pass. The 42 affected pnpm parse results per mode match
+byte for byte on the retained inputs. The sweep scores above remain
+historical, and the new head awaits review.
+[Keyword controls](https://github.com/KarlLivesey/pymtheg/blob/745dba81b55180269131163719abfacf2df3dcf6/evidence/c-96-product/keyword-review.json)
 The C-96 and landed C-106 installers both report zero missing packages
 on the same retained, completed pnpm installation. That check did not
 rerun the pnpm sweep.
