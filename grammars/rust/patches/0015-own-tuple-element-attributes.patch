@@ -1,0 +1,232 @@
+Pymtheg patch 0015 (C-112, not upstream): attributes on later tuple elements.
+
+Accepts valid Rust: outer attributes before any element of a tuple
+expression (`(a, #[cfg(feature = "x")] b,)`), not only the first. Upstream
+reads attributes only before the first element, so a file with a cfg on a
+later element (Bevy's plugin tuples, the zerovec and sqlx `match (..)`
+shapes) failed to parse. The attribute items are children of
+`tuple_expression` directly before their element, the shape
+`array_expression` already uses for its elements. The first element, an
+ordinary tuple and every other rule are unchanged. Outer attributes on
+expressions in comma-separated lists are valid Rust; inner attributes, an
+attribute with no element and an attribute before a comma stay errors.
+Reference: https://doc.rust-lang.org/reference/expressions.html#expression-attributes
+No upstream issue or pull request.
+
+diff --git a/grammar.js b/grammar.js
+index 0cb98dc..0336635 100644
+--- a/grammar.js
++++ b/grammar.js
+@@ -1191,8 +1191,10 @@ module.exports = grammar({
+       '(',
+       repeat($.attribute_item),
+       seq($._expression, ','),
+-      repeat(seq($._expression, ',')),
+-      optional($._expression),
++      // Pymtheg patch 0015: outer attributes on later elements too, as
++      // array_expression already allows.
++      repeat(seq(repeat($.attribute_item), $._expression, ',')),
++      optional(seq(repeat($.attribute_item), $._expression)),
+       ')',
+     ),
+ 
+diff --git a/test/corpus/pymtheg_tuple_attributes.txt b/test/corpus/pymtheg_tuple_attributes.txt
+new file mode 100644
+index 0000000..1c7a6ef
+--- /dev/null
++++ b/test/corpus/pymtheg_tuple_attributes.txt
+@@ -0,0 +1,194 @@
++================================================================================
++Attribute on a later tuple element
++================================================================================
++
++let p = (1u8, #[cfg(feature = "control")] on(),);
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (tuple_expression
++      (integer_literal)
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier)
++            (string_literal
++              (string_content)))))
++      (call_expression
++        function: (identifier)
++        arguments: (arguments)))))
++
++================================================================================
++Attribute on a later scoped tuple element before a trailing comma
++================================================================================
++
++let p = (Storage, #[cfg(x)] diagnostic::Plugin,);
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (tuple_expression
++      (identifier)
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (scoped_identifier
++        path: (identifier)
++        name: (identifier)))))
++
++================================================================================
++Several attributes on a final tuple element without a trailing comma
++================================================================================
++
++let p = (a, #[cfg(x)] #[allow(unused)] b);
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (tuple_expression
++      (identifier)
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (identifier))))
++
++================================================================================
++Attributes on a middle and the last tuple element
++================================================================================
++
++let p = (a, #[cfg(x)] b, c, #[cfg(y)] d);
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (tuple_expression
++      (identifier)
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (identifier)
++      (identifier)
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (identifier))))
++
++================================================================================
++Attribute on the first tuple element
++================================================================================
++
++let p = (#[cfg(x)] a, b);
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (tuple_expression
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (identifier)
++      (identifier))))
++
++================================================================================
++Ordinary tuple
++================================================================================
++
++let p = (a, b, c);
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (tuple_expression
++      (identifier)
++      (identifier)
++      (identifier))))
++
++================================================================================
++Attributes on array elements
++================================================================================
++
++let p = [#[cfg(x)] a, #[cfg(y)] b];
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (let_declaration
++    pattern: (identifier)
++    value: (array_expression
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (identifier)
++      (attribute_item
++        (attribute
++          (identifier)
++          arguments: (token_tree
++            (identifier))))
++      (identifier))))
++
++================================================================================
++Tuple attribute with no element
++:error
++================================================================================
++
++let p = (a, #[cfg(x)]);
++
++--------------------------------------------------------------------------------
++
++================================================================================
++Tuple attribute before a comma
++:error
++================================================================================
++
++let p = (a, #[cfg(x)], b);
++
++--------------------------------------------------------------------------------
++
++================================================================================
++Tuple attribute after an element with no comma
++:error
++================================================================================
++
++let p = (a #[cfg(x)] b);
++
++--------------------------------------------------------------------------------
++
++================================================================================
++Inner attribute on a tuple element
++:error
++================================================================================
++
++let p = (a, #![cfg(x)] b);
++
++--------------------------------------------------------------------------------

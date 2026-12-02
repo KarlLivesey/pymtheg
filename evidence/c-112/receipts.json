@@ -1,0 +1,2852 @@
+{
+  "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+  "grammarBuild": {
+    "treeSitterCli": "0.27.2",
+    "wasiSdk": "34.0",
+    "binaryen": "version_132",
+    "scratchPatchSha256": "07b7b29ebc223d0682e23264e5da950c213311b6a60c4a29e82c299630039a4d",
+    "baseline": {
+      "wasmSha256": "421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+      "manifestSha256": "421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+      "corpusTests": "all pass"
+    },
+    "candidate": {
+      "wasmSha256": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb",
+      "corpusTests": "all pass, including three new tuple cases"
+    }
+  },
+  "rustc": [
+    {
+      "name": "enabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "disabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "complementEnabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "complementDisabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "multipleBoth",
+      "compiledAndRan": true
+    },
+    {
+      "name": "multipleOne",
+      "compiledAndRan": true
+    },
+    {
+      "name": "firstEnabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "firstDisabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "ordinary",
+      "compiledAndRan": true
+    },
+    {
+      "name": "malformed-attributeOnly",
+      "rejected": true,
+      "error": "error: expected expression, found `)`"
+    },
+    {
+      "name": "malformed-attributeComma",
+      "rejected": true,
+      "error": "error: expected expression, found `,`"
+    },
+    {
+      "name": "malformed-noComma",
+      "rejected": true,
+      "error": "error: expected one of `)`, `,`, `.`, `?`, or an operator, found `#`"
+    },
+    {
+      "name": "malformed-innerAttribute",
+      "rejected": true,
+      "error": "error: an inner attribute is not permitted in this context"
+    },
+    {
+      "compiler": "rustc 1.98.1"
+    }
+  ],
+  "parserControls": {
+    "stock": {
+      "grammarSha256": "421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+      "cases": [
+        {
+          "name": "bevyRenderRoot",
+          "sourceSha256": "ad9e33869fff376e4f138e68b49f33367b012b0a486342eaafae21da5cece183",
+          "status": "failed",
+          "diagnostics": ["line 421, column 13: unexpected `#[cfg(feature`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "element": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "9ec55701fe2d59dba5ad27057ca66ba7163aa1439d2eec7a8ec413f707801c0e"
+        },
+        {
+          "name": "enabledShape",
+          "sourceSha256": "43fc2c33d3af467c6e38835f85357a731e272fce162ae801d116f404ced1f5d8",
+          "status": "failed",
+          "diagnostics": ["line 3, column 28: unexpected `#[cfg(feature`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "34ad7a7d1ccd539df96dbcee7df3129eb5ef27ca3c204526f1930c3eb63a70c6"
+        },
+        {
+          "name": "disabledShape",
+          "sourceSha256": "f17f498a1a84f2dd3d19774dae144bdcb11c02dde56314464319e2ced45620ed",
+          "status": "failed",
+          "diagnostics": ["line 4, column 28: unexpected `#[cfg(not(feature`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "7374299133a39ba8f1c0a9063c128dff5e0ac9b425e2180f3cff34b0f175569e"
+        },
+        {
+          "name": "multipleAttributes",
+          "sourceSha256": "530ccf270a05a84b5a1e348cb2920d965a0088432b2bec8dd44f5d28ff20edd3",
+          "status": "failed",
+          "diagnostics": ["line 3, column 28: unexpected `#[cfg(feature`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "ffb5ff2a505f76b6f791b76515b2559593c8f8d51a86f855675be71fe08c289b"
+        },
+        {
+          "name": "firstElement",
+          "sourceSha256": "5422ea953c458fd14429c8b55f7c97ab927caf680c14eba4d4c46cd10bd875a9",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 3,
+          "linkCount": 3,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": ["feature=\"control\""]
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": [
+              {
+                "line": 3,
+                "attribute": "#[cfg(feature = \"control\")]",
+                "element": "call_expression: on()"
+              }
+            ]
+          },
+          "resultSha256": "07cb88340f2faf0aac30c367cab364f86b925c13e4bcd16d90d5f5454690662c"
+        },
+        {
+          "name": "ordinaryTuple",
+          "sourceSha256": "e9cde41a597f91f2b8c7a6fa5488b79f9bb1bfc86d6cca188fd848574f3d8a2c",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 4,
+          "linkCount": 5,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "calls",
+              "conditions": []
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": []
+          },
+          "resultSha256": "2aa5593acaa95a2164ded291f27e541d8be3ec43c7203e251a9bd3ac39b9700a"
+        },
+        {
+          "name": "malformedAttributeOnly",
+          "sourceSha256": "bfea3a235de3369f67edb80d995306261e8900e511022401781d42943a0446af",
+          "status": "failed",
+          "diagnostics": ["line 2, column 28: unexpected `#`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "df66bfcbbd94020f3cf1c7aba2ca41c7de83c06a358c5c0ef2411a4b3e37ad5e"
+        },
+        {
+          "name": "malformedAttributeComma",
+          "sourceSha256": "123c19a62919162b91123fddb1f426f4eba534149a4401958b97dfc597f4615c",
+          "status": "failed",
+          "diagnostics": ["line 2, column 28: unexpected `#`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "df66bfcbbd94020f3cf1c7aba2ca41c7de83c06a358c5c0ef2411a4b3e37ad5e"
+        },
+        {
+          "name": "malformedNoComma",
+          "sourceSha256": "fe0b18d7291beb955b743d3ab4b440ad3fb02c794cb99adc0b9990389495bfa4",
+          "status": "failed",
+          "diagnostics": ["line 3, column 23: unexpected `1u8`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "b384ea08681a14518d2a561a397221d9f6ddb06544ab11da4766fd657ce5dace"
+        },
+        {
+          "name": "malformedInnerAttribute",
+          "sourceSha256": "4a43bc8b44c6468588c368144104436aa3c529ba159224c8a93b71a5243993bd",
+          "status": "failed",
+          "diagnostics": ["line 3, column 28: unexpected `#![cfg(feature`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "7283bee6edf3d828f6f04c5d2541504884201a281488776a93499f0239ea3e35"
+        }
+      ]
+    },
+    "candidate": {
+      "grammarSha256": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb",
+      "cases": [
+        {
+          "name": "bevyRenderRoot",
+          "sourceSha256": "ad9e33869fff376e4f138e68b49f33367b012b0a486342eaafae21da5cece183",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 90,
+          "linkCount": 556,
+          "diagnosticModule": true,
+          "calls": [],
+          "element": [
+            {
+              "line": 420,
+              "targetName": "MaterialBindGroupPlugin",
+              "kind": "values",
+              "conditions": []
+            },
+            {
+              "line": 422,
+              "targetName": "diagnostic::RenderDiagnosticsPlugin",
+              "kind": "values",
+              "conditions": ["feature=\"tracing-tracy\""]
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": [
+              {
+                "line": 421,
+                "attribute": "#[cfg(feature = \"tracing-tracy\")]",
+                "element": "scoped_identifier: diagnostic::RenderDiagnosticsPlugin"
+              }
+            ]
+          },
+          "resultSha256": "78474ef2a639815f17353ffaf147a2b9f42766159dab2f0ab205e5b86819ef99"
+        },
+        {
+          "name": "enabledShape",
+          "sourceSha256": "43fc2c33d3af467c6e38835f85357a731e272fce162ae801d116f404ced1f5d8",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 3,
+          "linkCount": 3,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": ["feature=\"control\""]
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": [
+              {
+                "line": 3,
+                "attribute": "#[cfg(feature = \"control\")]",
+                "element": "call_expression: on()"
+              }
+            ]
+          },
+          "resultSha256": "e60e6b88436b2f15398a1fa93d5d8b5fd4998b9905e3bfc53f44f7859cd07a21"
+        },
+        {
+          "name": "disabledShape",
+          "sourceSha256": "f17f498a1a84f2dd3d19774dae144bdcb11c02dde56314464319e2ced45620ed",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 4,
+          "linkCount": 5,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "calls",
+              "conditions": ["not(feature=\"control\")"]
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": []
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": [
+              {
+                "line": 4,
+                "attribute": "#[cfg(not(feature = \"control\"))]",
+                "element": "call_expression: off()"
+              }
+            ]
+          },
+          "resultSha256": "509dbb3c5ef04e5ead58376f83a97ba661e14808ee5cff97533d33959593d072"
+        },
+        {
+          "name": "multipleAttributes",
+          "sourceSha256": "530ccf270a05a84b5a1e348cb2920d965a0088432b2bec8dd44f5d28ff20edd3",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 3,
+          "linkCount": 3,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": ["feature=\"control\"", "feature=\"second\""]
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": [
+              {
+                "line": 3,
+                "attribute": "#[cfg(feature = \"control\")]",
+                "element": "call_expression: on()"
+              },
+              {
+                "line": 3,
+                "attribute": "#[cfg(feature = \"second\")]",
+                "element": "call_expression: on()"
+              }
+            ]
+          },
+          "resultSha256": "615502cfee4ddcf9bbc7cd3e253ca6a10113ab99ade4368d5ef948499ec614d8"
+        },
+        {
+          "name": "firstElement",
+          "sourceSha256": "5422ea953c458fd14429c8b55f7c97ab927caf680c14eba4d4c46cd10bd875a9",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 3,
+          "linkCount": 3,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": ["feature=\"control\""]
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": [
+              {
+                "line": 3,
+                "attribute": "#[cfg(feature = \"control\")]",
+                "element": "call_expression: on()"
+              }
+            ]
+          },
+          "resultSha256": "07cb88340f2faf0aac30c367cab364f86b925c13e4bcd16d90d5f5454690662c"
+        },
+        {
+          "name": "ordinaryTuple",
+          "sourceSha256": "e9cde41a597f91f2b8c7a6fa5488b79f9bb1bfc86d6cca188fd848574f3d8a2c",
+          "status": "clean",
+          "diagnostics": [],
+          "symbolCount": 4,
+          "linkCount": 5,
+          "diagnosticModule": false,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "calls",
+              "conditions": []
+            }
+          ],
+          "ast": {
+            "hasError": false,
+            "tupleAttributes": []
+          },
+          "resultSha256": "2aa5593acaa95a2164ded291f27e541d8be3ec43c7203e251a9bd3ac39b9700a"
+        },
+        {
+          "name": "malformedAttributeOnly",
+          "sourceSha256": "bfea3a235de3369f67edb80d995306261e8900e511022401781d42943a0446af",
+          "status": "failed",
+          "diagnostics": ["line 2, column 55: missing `identifier`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": [
+              {
+                "line": 2,
+                "attribute": "#[cfg(feature = \"control\")]",
+                "element": null
+              }
+            ]
+          },
+          "resultSha256": "91665cd80be76b024909bf55aa281bc261a5c6b41d2a699d238f91b61477eab5"
+        },
+        {
+          "name": "malformedAttributeComma",
+          "sourceSha256": "123c19a62919162b91123fddb1f426f4eba534149a4401958b97dfc597f4615c",
+          "status": "failed",
+          "diagnostics": ["line 2, column 55: unexpected `,`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": [
+              {
+                "line": 2,
+                "attribute": "#[cfg(feature = \"control\")]",
+                "element": "ERROR: ,"
+              }
+            ]
+          },
+          "resultSha256": "de1065f63877da9748043dbedf2228cf23d089efa803622b3a487eef024df21e"
+        },
+        {
+          "name": "malformedNoComma",
+          "sourceSha256": "fe0b18d7291beb955b743d3ab4b440ad3fb02c794cb99adc0b9990389495bfa4",
+          "status": "failed",
+          "diagnostics": ["line 3, column 23: unexpected `1u8`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": []
+          },
+          "resultSha256": "b384ea08681a14518d2a561a397221d9f6ddb06544ab11da4766fd657ce5dace"
+        },
+        {
+          "name": "malformedInnerAttribute",
+          "sourceSha256": "4a43bc8b44c6468588c368144104436aa3c529ba159224c8a93b71a5243993bd",
+          "status": "failed",
+          "diagnostics": ["line 3, column 29: unexpected `!`"],
+          "symbolCount": 0,
+          "linkCount": 0,
+          "diagnosticModule": false,
+          "calls": [],
+          "ast": {
+            "hasError": true,
+            "tupleAttributes": [
+              {
+                "line": 3,
+                "attribute": "#![cfg(feature = \"control\")]",
+                "element": "call_expression: on()"
+              }
+            ]
+          },
+          "resultSha256": "a830c134d2f72ba0208db73b31ca9eca6a15fa510d1b9ee08afccb7454376d54"
+        }
+      ]
+    }
+  },
+  "graphControls": [
+    {
+      "name": "enabled",
+      "identicalSnapshot": false,
+      "stock": {
+        "snapshotSha256": "c6b49ef660baee4fbc5336a65a0114b723b0d06e92155283c1d014a3687e8c8f",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbolCount": 3,
+        "linkCount": 2,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      },
+      "candidate": {
+        "snapshotSha256": "afaefe25457f635304ff7e56e5953f2c23c0ac09e2e4d338cc9b289a65db6d7e",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbolCount": 7,
+        "linkCount": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": ["feature=\"control\""]
+          }
+        ]
+      }
+    },
+    {
+      "name": "disabled",
+      "identicalSnapshot": false,
+      "stock": {
+        "snapshotSha256": "c6b49ef660baee4fbc5336a65a0114b723b0d06e92155283c1d014a3687e8c8f",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbolCount": 3,
+        "linkCount": 2,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      },
+      "candidate": {
+        "snapshotSha256": "afaefe25457f635304ff7e56e5953f2c23c0ac09e2e4d338cc9b289a65db6d7e",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbolCount": 7,
+        "linkCount": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": ["feature=\"control\""]
+          }
+        ]
+      }
+    },
+    {
+      "name": "multipleAttributes",
+      "identicalSnapshot": false,
+      "stock": {
+        "snapshotSha256": "6265c8d89f16f4599f527ab421e1988e01da990703fe6265e8760c606db07b13",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbolCount": 3,
+        "linkCount": 2,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      },
+      "candidate": {
+        "snapshotSha256": "e3d805c1ad911f47d7d0e42b78c3963004d400976887edc483f3ed682c91da75",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbolCount": 7,
+        "linkCount": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": ["feature=\"control\"", "feature=\"second\""]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ordinaryTuple",
+      "identicalSnapshot": true,
+      "stock": {
+        "snapshotSha256": "a017d03f5c52d621a2abaa055e03bd227bf44f1e6816ea9d4beb5982afb70f13",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbolCount": 7,
+        "linkCount": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      },
+      "candidate": {
+        "snapshotSha256": "a017d03f5c52d621a2abaa055e03bd227bf44f1e6816ea9d4beb5982afb70f13",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbolCount": 7,
+        "linkCount": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "malformed",
+      "identicalSnapshot": false,
+      "stock": {
+        "snapshotSha256": "1a3cbf4221459a69d1912930c41763c26d3b5bf6937ce7b43da491364db6b947",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbolCount": 3,
+        "linkCount": 2,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      },
+      "candidate": {
+        "snapshotSha256": "195dd3bf0c0b71bc426f52c3eb55589e700b2e242709618595d8200f1e9c03ef",
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbolCount": 3,
+        "linkCount": 2,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      }
+    }
+  ],
+  "bevyCorpusParse": {
+    "files": 2039,
+    "stock": {
+      "clean": 2012,
+      "partial": 0,
+      "failed": 27
+    },
+    "candidate": {
+      "clean": 2036,
+      "partial": 0,
+      "failed": 3
+    },
+    "changed": [
+      {
+        "path": "crates/bevy_anti_alias/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 32, column 13: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 9,
+          "links": 29,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_gizmos_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 207, column 13: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 45,
+          "links": 503,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_gizmos_render/src/retained.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 81, column 13: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 2,
+          "links": 57,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_input_focus/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 372, column 17: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 68,
+          "links": 789,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_light/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 206, column 21: unexpected `#`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 53,
+          "links": 659,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_pbr/src/render/mesh_view_bindings.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 296, column 17: unexpected `#`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 27,
+          "links": 799,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 421, column 13: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 90,
+          "links": 556,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_sprite_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 92, column 25: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 10,
+          "links": 112,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_ui_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 291, column 21: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 121,
+          "links": 2260,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/2d/2d_shapes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 52, column 9: unexpected `#[cfg(not(target_arch`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 17,
+          "links": 220,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/3d_shapes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 32, column 13: unexpected `#[cfg(not(target_arch`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 20,
+          "links": 303,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/atmosphere.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 49, column 13: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 15,
+          "links": 303,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/blend_modes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 156, column 9: unexpected `#[cfg(target_arch`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 10,
+          "links": 265,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/motion_blur.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 31, column 9: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 23,
+          "links": 434,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/pcss.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 120, column 13: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 32,
+          "links": 300,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/skybox.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 76, column 9: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 9,
+          "links": 134,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/transmission.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 314, column 9: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 11,
+          "links": 486,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/mobile/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 144, column 9: unexpected `#[cfg(target_os`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 7,
+          "links": 199,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/shader_advanced/mesh_shader_intro.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 75, column 13: unexpected `#`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 9,
+          "links": 230,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/stress_tests/many_cubes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 230, column 21: unexpected `#[cfg(all(`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 28,
+          "links": 605,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/stress_tests/many_foxes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 233, column 13: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 17,
+          "links": 296,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/stress_tests/many_morph_targets.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 241, column 13: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 42,
+          "links": 388,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/tools/scene_viewer/main.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 268, column 17: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 11,
+          "links": 234,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "tests/3d/test_invalid_skinned_mesh.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 67, column 9: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 11,
+          "links": 196,
+          "diagnostic": null
+        }
+      }
+    ],
+    "stillFailing": [
+      {
+        "path": "crates/bevy_pbr/src/render/mesh.rs",
+        "diagnostic": "line 256, column 42: unexpected `::<no_gpu_preprocessing::BatchedInstance`"
+      },
+      {
+        "path": "examples/time/virtual_time.rs",
+        "diagnostic": "line 22, column 37: unexpected `-`"
+      },
+      {
+        "path": "examples/ui/scroll_and_overflow/drag_to_scroll.rs",
+        "diagnostic": "line 101, column 101: unexpected `|`"
+      }
+    ]
+  },
+  "substitution": {
+    "captured": {
+      "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+      "bytes": 210962265
+    },
+    "substituted": {
+      "sha256": "09879bd8f10c03bd68fc92c3811d087aefba875671699b1100c0714fa59f98fd",
+      "bytes": 211143411
+    },
+    "file": "crates/bevy_render/src/lib.rs",
+    "sourceSha256": "ad9e33869fff376e4f138e68b49f33367b012b0a486342eaafae21da5cece183",
+    "grammarSha256": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb",
+    "before": {
+      "status": "failed",
+      "diagnostics": ["line 421, column 13: unexpected `#[cfg(feature`"],
+      "symbols": 0,
+      "links": 0
+    },
+    "after": {
+      "status": "clean",
+      "diagnostics": [],
+      "symbols": 90,
+      "links": 556,
+      "diagnosticModule": true
+    },
+    "unchangedFiles": 2038,
+    "contextFiles": 104,
+    "links": 584770
+  },
+  "placementProbe": {
+    "captured": {
+      "lookup": {
+        "root": "crates/bevy_reflect/src/lib.rs",
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "tests::reflect_type_path"
+      },
+      "closure": [
+        "crates/bevy_annotations/src/lib.rs",
+        "crates/bevy_macro_utils/src/lib.rs",
+        "crates/bevy_platform/src/lib.rs",
+        "crates/bevy_ptr/src/lib.rs",
+        "crates/bevy_reflect/derive/src/lib.rs",
+        "crates/bevy_reflect/src/lib.rs",
+        "crates/bevy_utils/src/lib.rs"
+      ],
+      "aliases": [
+        {
+          "file": "crates/bevy_asset/src/loader.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "loader",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_asset/src/loader_builders.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "loader_builders",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_asset/src/server/info.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "server::info",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_asset/src/server/mod.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "server",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_core_pipeline/src/fullscreen_material.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_core_pipeline/src/lib.rs",
+              "scope": "fullscreen_material",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_curve/src/adaptors.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_curve/src/lib.rs",
+              "scope": "adaptors",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_curve/src/sample_curves.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_curve/src/lib.rs",
+              "scope": "sample_curves",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/inspection/extension_methods.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_dev_tools/src/lib.rs",
+              "scope": "inspection::extension_methods",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_ecs/src/observer/mod.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_ecs/src/lib.rs",
+              "scope": "observer::tests",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_ecs/src/query/mod.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_ecs/src/lib.rs",
+              "scope": "query::tests",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_pbr/src/diagnostic.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_pbr/src/lib.rs",
+              "scope": "diagnostic",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_reflect2/src/impls/core/marker.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_reflect2/src/lib.rs",
+              "scope": "impls::core::marker",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_render/src/diagnostic/erased_render_asset_diagnostic_plugin.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": []
+        },
+        {
+          "file": "crates/bevy_render/src/diagnostic/render_asset_diagnostic_plugin.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": []
+        },
+        {
+          "file": "crates/bevy_utils/src/debug_info.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_utils/src/lib.rs",
+              "scope": "debug_info",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": true,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "examples/remote/client.rs",
+          "target": "std::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "examples/remote/client.rs",
+              "scope": "",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "examples/remote/integration_test.rs",
+          "target": "std::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "examples/remote/integration_test.rs",
+              "scope": "",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        }
+      ]
+    },
+    "substituted": {
+      "lookup": {
+        "root": "crates/bevy_reflect/src/lib.rs",
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "tests::reflect_type_path"
+      },
+      "closure": [
+        "crates/bevy_annotations/src/lib.rs",
+        "crates/bevy_macro_utils/src/lib.rs",
+        "crates/bevy_platform/src/lib.rs",
+        "crates/bevy_ptr/src/lib.rs",
+        "crates/bevy_reflect/derive/src/lib.rs",
+        "crates/bevy_reflect/src/lib.rs",
+        "crates/bevy_utils/src/lib.rs"
+      ],
+      "aliases": [
+        {
+          "file": "crates/bevy_asset/src/loader.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "loader",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_asset/src/loader_builders.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "loader_builders",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_asset/src/server/info.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "server::info",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_asset/src/server/mod.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_asset/src/lib.rs",
+              "scope": "server",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_core_pipeline/src/fullscreen_material.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_core_pipeline/src/lib.rs",
+              "scope": "fullscreen_material",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_curve/src/adaptors.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_curve/src/lib.rs",
+              "scope": "adaptors",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_curve/src/sample_curves.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_curve/src/lib.rs",
+              "scope": "sample_curves",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/inspection/extension_methods.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_dev_tools/src/lib.rs",
+              "scope": "inspection::extension_methods",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_ecs/src/observer/mod.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_ecs/src/lib.rs",
+              "scope": "observer::tests",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_ecs/src/query/mod.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_ecs/src/lib.rs",
+              "scope": "query::tests",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_pbr/src/diagnostic.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_pbr/src/lib.rs",
+              "scope": "diagnostic",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_reflect2/src/impls/core/marker.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_reflect2/src/lib.rs",
+              "scope": "impls::core::marker",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_render/src/diagnostic/erased_render_asset_diagnostic_plugin.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_render/src/lib.rs",
+              "scope": "diagnostic::erased_render_asset_diagnostic_plugin",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_render/src/diagnostic/render_asset_diagnostic_plugin.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_render/src/lib.rs",
+              "scope": "diagnostic::render_asset_diagnostic_plugin",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "crates/bevy_utils/src/debug_info.rs",
+          "target": "core::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "crates/bevy_utils/src/lib.rs",
+              "scope": "debug_info",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": true,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "examples/remote/client.rs",
+          "target": "std::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "examples/remote/client.rs",
+              "scope": "",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        },
+        {
+          "file": "examples/remote/integration_test.rs",
+          "target": "std::any::type_name",
+          "visibility": "private",
+          "owners": [
+            {
+              "root": "examples/remote/integration_test.rs",
+              "scope": "",
+              "uncertain": false,
+              "directoryUnverified": false,
+              "inClosure": false,
+              "visibleAtLookup": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "replays": [
+    {
+      "name": "captured-without",
+      "input": {
+        "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+        "bytes": 210962265,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584214
+      },
+      "limit": 16000000,
+      "status": "find-limit",
+      "entries": 16000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completedOuterLookups": 0,
+          "maxDepth": 0,
+          "lookup": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5888714,
+          "completedOuterLookups": 10798,
+          "maxDepth": 12,
+          "lookup": {
+            "evaluate": 802129,
+            "complete-hit": 1850901,
+            "cycle": 3196063
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 310528,
+          "completedOuterLookups": 7704,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 104303,
+            "complete-hit": 142574,
+            "cycle": 61702
+          }
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 9800758,
+          "completedOuterLookups": 140,
+          "maxDepth": 17,
+          "lookup": {
+            "evaluate": 602988,
+            "cycle": 8111063,
+            "complete-hit": 170438,
+            "trace-hit": 916265
+          }
+        }
+      ],
+      "blocked": {
+        "query": {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "reflectable",
+          "ns": "type",
+          "ancestors": 16
+        },
+        "stack": [
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_name",
+            "ns": "macro",
+            "ancestors": 0
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "error",
+            "ns": "type",
+            "ancestors": 1
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "fields",
+            "ns": "type",
+            "ancestors": 2
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "from_reflect",
+            "ns": "type",
+            "ancestors": 3
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "generics",
+            "ns": "type",
+            "ancestors": 4
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "info",
+            "ns": "type",
+            "ancestors": 5
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "is",
+            "ns": "type",
+            "ancestors": 6
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_data",
+            "ns": "type",
+            "ancestors": 7
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "path",
+            "ns": "type",
+            "ancestors": 8
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_path",
+            "ns": "type",
+            "ancestors": 9
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "kind",
+            "ns": "type",
+            "ancestors": 10
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflect",
+            "ns": "type",
+            "ancestors": 11
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflectable",
+            "ns": "type",
+            "ancestors": 12
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "remote",
+            "ns": "type",
+            "ancestors": 13
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "ty",
+            "ns": "type",
+            "ancestors": 14
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_registry",
+            "ns": "type",
+            "ancestors": 15
+          }
+        ]
+      },
+      "completedDigest": "a6cbd4865d55c0d870f6041bd1090e9ac1a9ad4ee2743a9210542ca5f5cf45a9",
+      "guardsWithDifferentAncestorSets": 218,
+      "scoped": [
+        {
+          "mode": "filter",
+          "eligible": 1940,
+          "checked": 2081,
+          "skipped": 1940,
+          "kept": {
+            "reachable-alias": 96,
+            "unknown-alias-placement": 45
+          }
+        }
+      ],
+      "reportSha256": "a237393a50940379d423e11cddb88a25868622a1a710857f26e76f0463754e8f",
+      "scopedSha256": "21dbb8b5385d6c0602f9359085373aa9bafe99dc570fb469a50d07bc6a07675d"
+    },
+    {
+      "name": "captured-with",
+      "input": {
+        "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+        "bytes": 210962265,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584214
+      },
+      "limit": 16000000,
+      "status": "find-limit",
+      "entries": 16000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completedOuterLookups": 0,
+          "maxDepth": 0,
+          "lookup": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5888714,
+          "completedOuterLookups": 10798,
+          "maxDepth": 12,
+          "lookup": {
+            "evaluate": 802129,
+            "complete-hit": 1850901,
+            "cycle": 3196063
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 310528,
+          "completedOuterLookups": 7704,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 104303,
+            "complete-hit": 142574,
+            "cycle": 61702
+          }
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 9800758,
+          "completedOuterLookups": 140,
+          "maxDepth": 17,
+          "lookup": {
+            "evaluate": 602988,
+            "cycle": 8111063,
+            "complete-hit": 170438,
+            "trace-hit": 916265
+          }
+        }
+      ],
+      "blocked": {
+        "query": {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "reflectable",
+          "ns": "type",
+          "ancestors": 16
+        },
+        "stack": [
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_name",
+            "ns": "macro",
+            "ancestors": 0
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "error",
+            "ns": "type",
+            "ancestors": 1
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "fields",
+            "ns": "type",
+            "ancestors": 2
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "from_reflect",
+            "ns": "type",
+            "ancestors": 3
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "generics",
+            "ns": "type",
+            "ancestors": 4
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "info",
+            "ns": "type",
+            "ancestors": 5
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "is",
+            "ns": "type",
+            "ancestors": 6
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_data",
+            "ns": "type",
+            "ancestors": 7
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "path",
+            "ns": "type",
+            "ancestors": 8
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_path",
+            "ns": "type",
+            "ancestors": 9
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "kind",
+            "ns": "type",
+            "ancestors": 10
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflect",
+            "ns": "type",
+            "ancestors": 11
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflectable",
+            "ns": "type",
+            "ancestors": 12
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "remote",
+            "ns": "type",
+            "ancestors": 13
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "ty",
+            "ns": "type",
+            "ancestors": 14
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_registry",
+            "ns": "type",
+            "ancestors": 15
+          }
+        ]
+      },
+      "completedDigest": "a6cbd4865d55c0d870f6041bd1090e9ac1a9ad4ee2743a9210542ca5f5cf45a9",
+      "guardsWithDifferentAncestorSets": 218,
+      "scoped": [
+        {
+          "mode": "filter",
+          "eligible": 1940,
+          "checked": 2081,
+          "skipped": 1940,
+          "kept": {
+            "unknown-alias-placement": 60,
+            "reachable-alias": 81
+          }
+        }
+      ],
+      "reportSha256": "a237393a50940379d423e11cddb88a25868622a1a710857f26e76f0463754e8f",
+      "scopedSha256": "f210475a1ca2225185452cd551ae0879bf97098a6fde5553de689df31e6ca811"
+    },
+    {
+      "name": "substituted-without",
+      "input": {
+        "sha256": "09879bd8f10c03bd68fc92c3811d087aefba875671699b1100c0714fa59f98fd",
+        "bytes": 211143411,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584770
+      },
+      "limit": 16000000,
+      "status": "find-limit",
+      "entries": 16000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completedOuterLookups": 0,
+          "maxDepth": 0,
+          "lookup": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5870915,
+          "completedOuterLookups": 11102,
+          "maxDepth": 12,
+          "lookup": {
+            "evaluate": 773680,
+            "complete-hit": 1895399,
+            "cycle": 3197303
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 311409,
+          "completedOuterLookups": 7855,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 104642,
+            "complete-hit": 143594,
+            "cycle": 61727
+          }
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 9817676,
+          "completedOuterLookups": 140,
+          "maxDepth": 17,
+          "lookup": {
+            "evaluate": 604101,
+            "cycle": 8124859,
+            "complete-hit": 170932,
+            "trace-hit": 917784
+          }
+        }
+      ],
+      "blocked": {
+        "query": {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "fields",
+          "ns": "type",
+          "ancestors": 15
+        },
+        "stack": [
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_name",
+            "ns": "macro",
+            "ancestors": 0
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "error",
+            "ns": "type",
+            "ancestors": 1
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "fields",
+            "ns": "type",
+            "ancestors": 2
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "from_reflect",
+            "ns": "type",
+            "ancestors": 3
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "generics",
+            "ns": "type",
+            "ancestors": 4
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "info",
+            "ns": "type",
+            "ancestors": 5
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "is",
+            "ns": "type",
+            "ancestors": 6
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_data",
+            "ns": "type",
+            "ancestors": 7
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "path",
+            "ns": "type",
+            "ancestors": 8
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_path",
+            "ns": "type",
+            "ancestors": 9
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_registry",
+            "ns": "type",
+            "ancestors": 10
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "kind",
+            "ns": "type",
+            "ancestors": 11
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "remote",
+            "ns": "type",
+            "ancestors": 12
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "ty",
+            "ns": "type",
+            "ancestors": 13
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflectable",
+            "ns": "type",
+            "ancestors": 14
+          }
+        ]
+      },
+      "completedDigest": "0e3f82e04f4ab7a765ede814ef3e790979a23f9b0d60eae8ecf331744878804f",
+      "guardsWithDifferentAncestorSets": 237,
+      "scoped": [
+        {
+          "mode": "filter",
+          "eligible": 1940,
+          "checked": 2081,
+          "skipped": 1940,
+          "kept": {
+            "reachable-alias": 99,
+            "unknown-alias-placement": 42
+          }
+        }
+      ],
+      "reportSha256": "0a7ff74542ef90850d97c0d8ce13b3007e79ee76ea7a923bc2887b24cf01b895",
+      "scopedSha256": "a850cf0ad8fb0baf3bad83d7825a6e1b2f701fe6097d95f1f05ed284095dfdca"
+    },
+    {
+      "name": "substituted-with",
+      "input": {
+        "sha256": "09879bd8f10c03bd68fc92c3811d087aefba875671699b1100c0714fa59f98fd",
+        "bytes": 211143411,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584770
+      },
+      "limit": 16000000,
+      "status": "find-limit",
+      "entries": 16000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completedOuterLookups": 0,
+          "maxDepth": 0,
+          "lookup": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5870915,
+          "completedOuterLookups": 11102,
+          "maxDepth": 12,
+          "lookup": {
+            "evaluate": 773680,
+            "complete-hit": 1895399,
+            "cycle": 3197303
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 311409,
+          "completedOuterLookups": 7855,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 104642,
+            "complete-hit": 143594,
+            "cycle": 61727
+          }
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 13553,
+          "completedOuterLookups": 184,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 6817,
+            "cycle": 1293,
+            "complete-hit": 4858,
+            "trace-hit": 459,
+            "trace-invalid": 2
+          }
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completedOuterLookups": 12,
+          "maxDepth": 3,
+          "lookup": {
+            "evaluate": 32,
+            "complete-hit": 4,
+            "cycle": 1
+          }
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 9804086,
+          "completedOuterLookups": 33100,
+          "maxDepth": 18,
+          "lookup": {
+            "evaluate": 681704,
+            "cycle": 7681994,
+            "complete-hit": 388118,
+            "trace-hit": 1052035,
+            "trace-invalid": 4967
+          }
+        }
+      ],
+      "blocked": {
+        "query": {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "info",
+          "ns": "type",
+          "ancestors": 16
+        },
+        "stack": [
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "__macro_exports::auto_register",
+            "raw": "compile_error",
+            "ns": "macro",
+            "ancestors": 0
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "__macro_exports::auto_register",
+            "raw": "__automatic_type_registration_impl",
+            "ns": "type",
+            "ancestors": 1
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "error",
+            "ns": "type",
+            "ancestors": 2
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "fields",
+            "ns": "type",
+            "ancestors": 3
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "from_reflect",
+            "ns": "type",
+            "ancestors": 4
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "generics",
+            "ns": "type",
+            "ancestors": 5
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "info",
+            "ns": "type",
+            "ancestors": 6
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "is",
+            "ns": "type",
+            "ancestors": 7
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "ty",
+            "ns": "type",
+            "ancestors": 8
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_path",
+            "ns": "type",
+            "ancestors": 9
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflectable",
+            "ns": "type",
+            "ancestors": 10
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "remote",
+            "ns": "type",
+            "ancestors": 11
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflect",
+            "ns": "type",
+            "ancestors": 12
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_data",
+            "ns": "type",
+            "ancestors": 13
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_registry",
+            "ns": "type",
+            "ancestors": 14
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "kind",
+            "ns": "type",
+            "ancestors": 15
+          }
+        ]
+      },
+      "completedDigest": "9dddbb2ffcaad03678a9c2b359f8d20ab0e3fed8f613751759ee6d8eec6236a2",
+      "guardsWithDifferentAncestorSets": 1060,
+      "scoped": [
+        {
+          "mode": "filter",
+          "eligible": 5115,
+          "checked": 5410,
+          "skipped": 5115,
+          "kept": {
+            "unknown-alias-placement": 123,
+            "reachable-alias": 172
+          }
+        }
+      ],
+      "reportSha256": "22fefdd21a4d1a9e38c9b41c7ccccb88160fe30f6a229eb03725df9980c654a1",
+      "scopedSha256": "9cbc40e4b6183531fcdef9b14160db7c88705e1d8e5df89c7de1b5cc703f3614"
+    },
+    {
+      "name": "substituted-with-64m",
+      "input": {
+        "sha256": "09879bd8f10c03bd68fc92c3811d087aefba875671699b1100c0714fa59f98fd",
+        "bytes": 211143411,
+        "files": 2039,
+        "contexts": 104,
+        "links": 584770
+      },
+      "limit": 64000000,
+      "status": "find-limit",
+      "entries": 64000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completedOuterLookups": 0,
+          "maxDepth": 0,
+          "lookup": {}
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 5870915,
+          "completedOuterLookups": 11102,
+          "maxDepth": 12,
+          "lookup": {
+            "evaluate": 773680,
+            "complete-hit": 1895399,
+            "cycle": 3197303
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 311409,
+          "completedOuterLookups": 7855,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 104642,
+            "complete-hit": 143594,
+            "cycle": 61727
+          }
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 13553,
+          "completedOuterLookups": 184,
+          "maxDepth": 8,
+          "lookup": {
+            "evaluate": 6817,
+            "cycle": 1293,
+            "complete-hit": 4858,
+            "trace-hit": 459,
+            "trace-invalid": 2
+          }
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completedOuterLookups": 12,
+          "maxDepth": 3,
+          "lookup": {
+            "evaluate": 32,
+            "complete-hit": 4,
+            "cycle": 1
+          }
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 57804086,
+          "completedOuterLookups": 33100,
+          "maxDepth": 18,
+          "lookup": {
+            "evaluate": 3635230,
+            "cycle": 47489487,
+            "complete-hit": 1131713,
+            "trace-hit": 5547421,
+            "trace-invalid": 4967
+          }
+        }
+      ],
+      "blocked": {
+        "query": {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "ty",
+          "ns": "type",
+          "ancestors": 16
+        },
+        "stack": [
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "__macro_exports::auto_register",
+            "raw": "compile_error",
+            "ns": "macro",
+            "ancestors": 0
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "__macro_exports::auto_register",
+            "raw": "__automatic_type_registration_impl",
+            "ns": "type",
+            "ancestors": 1
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "error",
+            "ns": "type",
+            "ancestors": 2
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "fields",
+            "ns": "type",
+            "ancestors": 3
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "from_reflect",
+            "ns": "type",
+            "ancestors": 4
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "generics",
+            "ns": "type",
+            "ancestors": 5
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "info",
+            "ns": "type",
+            "ancestors": 6
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflect",
+            "ns": "type",
+            "ancestors": 7
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_data",
+            "ns": "type",
+            "ancestors": 8
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "is",
+            "ns": "type",
+            "ancestors": 9
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "remote",
+            "ns": "type",
+            "ancestors": 10
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "bevy_reflect_derive",
+            "ns": "type",
+            "ancestors": 11
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "kind",
+            "ns": "type",
+            "ancestors": 12
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "path",
+            "ns": "type",
+            "ancestors": 13
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "reflectable",
+            "ns": "type",
+            "ancestors": 14
+          },
+          {
+            "file": "crates/bevy_reflect/src/lib.rs",
+            "scope": "",
+            "raw": "type_path",
+            "ns": "type",
+            "ancestors": 15
+          }
+        ]
+      },
+      "completedDigest": "9dddbb2ffcaad03678a9c2b359f8d20ab0e3fed8f613751759ee6d8eec6236a2",
+      "guardsWithDifferentAncestorSets": 1060,
+      "scoped": [
+        {
+          "mode": "filter",
+          "eligible": 5115,
+          "checked": 5410,
+          "skipped": 5115,
+          "kept": {
+            "unknown-alias-placement": 123,
+            "reachable-alias": 172
+          }
+        }
+      ],
+      "reportSha256": "795c41c6c8ddc73a96b31c73b73e50c44569461d3dfdf59753ee3c5dd19264be",
+      "scopedSha256": "9cbc40e4b6183531fcdef9b14160db7c88705e1d8e5df89c7de1b5cc703f3614"
+    }
+  ]
+}

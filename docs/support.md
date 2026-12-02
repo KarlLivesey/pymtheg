@@ -779,18 +779,20 @@ crate tracing;` therefore gets no proven standard names, so its argument
 
 Grammar: the module loads `grammars/rust/tree-sitter-rust.wasm`, built by
 Pymtheg from upstream `tree-sitter-rust` v0.24.2 plus six upstream pull requests
-and eight patches of its own (`grammars/README.md`). It reads `&raw` borrows and a
+and nine patches of its own (`grammars/README.md`). It reads `&raw` borrows and a
 variable named `raw`, `unsafe extern "C" { … }` with `safe fn`, `#[cfg]` on
 a struct-pattern field, macros named like primitives (`str![[r#"…"#]]`), a
 lifetime first in `dyn` bounds (`dyn 'a + Display`), any number of attributes
 on function and closure parameters, nightly `box` patterns, `where dyn Trait:`,
-and a turbofish in a struct pattern. It still rejects some valid Rust, which
+a turbofish in a struct pattern, and outer attributes on any tuple element
+(`(a, #[cfg(feature = "x")] b,)`; the condition belongs to that element's
+link). It still rejects some valid Rust, which
 fails the whole file: a turbofish on a function named like a primitive
 (`char::<_, E>(…)`), `impl A + for<'a> B<'a>` (2 files of Vector), a
-numbered field in a struct pattern (`S { 0: x }`, 5 generated swc files), an
-attribute on a later tuple element, a `()` type in a where clause, and the
+numbered field in a struct pattern (`S { 0: x }`, 5 generated swc files), a
+`()` type in a where clause, and the
 other shapes in `test/fixtures/rust-grammar/remaining/`. Sources:
-[W2-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-C.md), [W2-P](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-P.md), [W2-V](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-V.md), [C-21](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-21.md).
+[W2-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-C.md), [W2-P](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-P.md), [W2-V](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-V.md), [C-21](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-21.md), [C-112](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-112.md).
 
 #### TypeScript and JavaScript
 
