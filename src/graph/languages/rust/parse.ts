@@ -16,6 +16,82 @@ import type { Json, ParseResult, SourceInput } from "../../types.js";
 const field = (n: Node, name: string) => n.childForFieldName(name);
 const span = (n: Node) => ({ start: n.startIndex, end: n.endIndex });
 const compact = (s: string) => s.replace(/\s+/g, "").replace(/\br#/g, "");
+// Strict and reserved Rust 2024 keywords. Weak keywords can be identifiers.
+const rust2024Keywords = new Set([
+  "as",
+  "async",
+  "await",
+  "break",
+  "const",
+  "continue",
+  "crate",
+  "dyn",
+  "else",
+  "enum",
+  "extern",
+  "false",
+  "fn",
+  "for",
+  "if",
+  "impl",
+  "in",
+  "let",
+  "loop",
+  "match",
+  "mod",
+  "move",
+  "mut",
+  "pub",
+  "ref",
+  "return",
+  "self",
+  "Self",
+  "static",
+  "struct",
+  "super",
+  "trait",
+  "true",
+  "type",
+  "unsafe",
+  "use",
+  "where",
+  "while",
+  "abstract",
+  "become",
+  "box",
+  "do",
+  "final",
+  "gen",
+  "macro",
+  "override",
+  "priv",
+  "try",
+  "typeof",
+  "unsized",
+  "virtual",
+  "yield",
+]);
+
+// Tree-sitter can emit a dedicated token for a weak keyword in a token tree.
+const rustWeakIdentifierTokens = new Set([
+  "auto",
+  "macro_rules",
+  "raw",
+  "safe",
+  "union",
+]);
+
+function registrationIdentifier(node: Node): boolean {
+  const { text, type } = node;
+  return (
+    (type === "identifier" ||
+      (type === text && rustWeakIdentifierTokens.has(text))) &&
+    text !== "_" &&
+    !rust2024Keywords.has(text) &&
+    /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(text)
+  );
+}
+
 /** Classify references by their syntax, never by an enclosing guard's pattern. */
 function referencePosition(n: Node):
   | {
@@ -1072,11 +1148,7 @@ async function createHelper(): Promise<Helper> {
         if (!head) return undefined;
         if (head.type === "boolean_literal")
           return nodes.length === 1 ? head.text : undefined;
-        if (
-          head.type !== "identifier" ||
-          !/^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(head.text)
-        )
-          return undefined;
+        if (!registrationIdentifier(head)) return undefined;
         if (nodes.length === 1) return head.text;
         if (nodes.length === 3 && next?.type === "=" && literal)
           return registrationString(literal)
@@ -1131,18 +1203,15 @@ async function createHelper(): Promise<Helper> {
           const [identifier, ...rest] = registrationParens(args2) ?? [];
           if (
             name?.type !== "identifier" ||
-            identifier?.type !== "identifier" ||
-            rest.length
+            !identifier ||
+            rest.length ||
+            !registrationIdentifier(identifier)
           )
             continue;
-          if (name?.text === "feature" && identifier.text === "register_tool") {
+          if (name.text === "feature" && identifier.text === "register_tool") {
             if (featureGuard !== undefined) return undefined;
             featureGuard = guard;
-          } else if (
-            name?.text === "register_tool" &&
-            identifier.text !== "_" &&
-            /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(identifier.text)
-          ) {
+          } else if (name.text === "register_tool") {
             if (registration) return undefined;
             registration = { guard, start: name.startIndex };
           }
