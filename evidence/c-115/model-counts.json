@@ -1,0 +1,92 @@
+{
+  "base": "361c87bb852d26b96674f587e07dded51224337d",
+  "node": "v24.21.0",
+  "measurements": {
+    "syntax": {
+      "coldModelBuilds": {
+        "before": 1,
+        "after": 1
+      },
+      "warmModelBuilds": {
+        "before": 2,
+        "after": 1
+      },
+      "warmAnalysis": [
+        {
+          "module": "typescript",
+          "path": "full",
+          "declined": [
+            "a retried failure"
+          ]
+        }
+      ],
+      "identicalStoredRows": true
+    },
+    "syntaxWithInstalled": {
+      "coldModelBuilds": {
+        "before": 1,
+        "after": 1
+      },
+      "warmModelBuilds": {
+        "before": 2,
+        "after": 1
+      },
+      "warmAnalysis": [
+        {
+          "module": "typescript",
+          "path": "full",
+          "declined": [
+            "a retried failure"
+          ]
+        }
+      ],
+      "identicalStoredRows": true
+    },
+    "brokenConfig": {
+      "coldModelBuilds": {
+        "before": 1,
+        "after": 1
+      },
+      "warmModelBuilds": {
+        "before": 1,
+        "after": 1
+      },
+      "warmAnalysis": [
+        {
+          "module": "typescript",
+          "path": "reused"
+        }
+      ],
+      "identicalStoredRows": true
+    },
+    "clean": {
+      "coldModelBuilds": {
+        "before": 1,
+        "after": 1
+      },
+      "warmModelBuilds": {
+        "before": 0,
+        "after": 0
+      },
+      "warmAnalysis": [
+        {
+          "module": "typescript",
+          "path": "reused"
+        }
+      ],
+      "identicalStoredRows": true
+    }
+  },
+  "installedContexts": [
+    {
+      "path": "node_modules/example/index.d.ts",
+      "hashChars": 64,
+      "bytes": 0
+    },
+    {
+      "path": "node_modules/example/package.json",
+      "hashChars": 64,
+      "bytes": 58
+    }
+  ]
+}
