@@ -2633,6 +2633,16 @@ upstream issue or PR. Nightly-only syntax that real crates write (`box`
 patterns) is accepted and documented as nightly. C-21 adds 0009–0014: on the 20
 Rust pins, turborepo's Rust and Vector, every file that parsed before keeps an
 identical tree and 48 files are newly read.
+**Extension (C-112, 1 December 2026):** own patch 0015 reads outer attributes
+on later tuple elements, as array elements already allow, so a `#[cfg]` on
+the last element of Bevy's plugin tuple no longer fails the crate root. It is
+a grammar correction only. The attribute stays a sibling directly before its
+element, where the existing attribute walk already finds it for array
+elements, so the cfg condition attaches to that element's link with no
+parser or resolver change. Gate on the exact pinned Bevy source: 24 files go
+from failed to clean, and the other 2,015 Rust files give identical results.
+The Rust module version stays with C-96; the refreshed grammar is bound to a
+module version when the candidate is integrated.
 
 ### Code links store identity, never a resolved target
 
