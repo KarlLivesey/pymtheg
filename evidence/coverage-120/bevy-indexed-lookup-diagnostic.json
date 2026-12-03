@@ -415,5 +415,28 @@
         "clears": 130
       }
     }
-  ]
+  ],
+  "extendedReplay": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "resolverSha256": "2fbb391398576ce951c6ca9e1012078c47064557539e5b1c72f7a38fc2dfc292",
+    "memoPolicy": { "indexed": true, "variants": 64, "keys": 16384 },
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "heapSizeLimitBytes": 4496293888,
+    "wallLimitSeconds": 1800,
+    "wallSeconds": 1264.16,
+    "peakRssKiB": 4400368,
+    "limit": 72000000,
+    "status": "find-limit",
+    "graphOutcomePublished": false,
+    "postExportCompleted": 956025,
+    "postExportEntries": 60726839,
+    "completedDigest": "c523579bd4d0c493659b76776153363c4d7a651f2d572b2357768c81aca2e3f3",
+    "stop": {
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "outer": { "scope": "tests::should_reflect_remote_type", "name": "MyType::type_info", "namespace": "value" },
+      "nested": { "scope": "", "placeScope": "tests", "name": "reflect", "namespace": "type", "ancestors": 14 }
+    },
+    "setupRetry": "The first command stopped before analysis because its scratch build lacked the dependency link. The measured command used the same dependency tree as the previous replay."
+  }
 }
