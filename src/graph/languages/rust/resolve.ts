@@ -884,7 +884,8 @@ export function resolveRust(
               )
                 shadow = true;
               if (!assumeUnseenHelperBindings && !found.complete) shadow = true; // unseen helper lookup
-              if (!scope) break;
+              // The parent place carries the enclosing module's namespace.
+              if (!scope || scope === loc.local) break;
               scope = scope.includes("::")
                 ? scope.slice(0, scope.lastIndexOf("::"))
                 : "";
