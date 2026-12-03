@@ -279,17 +279,17 @@ interface Place {
   pathPredicate?: string[];
 }
 interface Found {
-  symbols: GraphSymbol[];
+  symbols: readonly GraphSymbol[];
   complete: boolean;
   reason?: string;
   /** Explanation for an empty result that did not make lookup incomplete. */
   emptyReason?: string;
   failedFiles?: string[];
   bound?: boolean;
-  opaqueAttributes?: string[];
+  opaqueAttributes?: readonly string[];
   // Captured import spellings survive even when their target/namespace cannot
   // be resolved. These are shadowing evidence, never semantic target proofs.
-  possibleImportNames?: string[];
+  possibleImportNames?: readonly string[];
   library?: LibraryPath;
   libraryScopes?: string[];
   associatedFallback?: true;
@@ -297,8 +297,9 @@ interface Found {
   /** C-15: the receiver gap cannot depend on a failed file. */
   unreadReceiver?: true;
 }
-const unique = (ss: GraphSymbol[]) =>
+const unique = (ss: readonly GraphSymbol[]) =>
   ss.length < 2 ? ss.slice() : [...new Map(ss.map((s) => [s.id, s])).values()];
+const emptyLookupList: readonly never[] = Object.freeze([]);
 const accepts = (s: GraphSymbol, ns: Namespace) => {
   if (ns === "any") return true;
   if (data(s).semanticKind === "macro") return ns === "macro" || ns === "value";
@@ -370,7 +371,7 @@ export function resolveRust(
     targets: GraphSymbol[],
     reason: string,
     files?: string[],
-    attributes?: string[],
+    attributes?: readonly string[],
   ) => void,
   markPresence?: (
     symbol: GraphSymbol,
@@ -2325,7 +2326,10 @@ export function resolveRust(
     observedImportProofs.clear();
     lookupRevision++;
   }
-  const empty = (complete = true): Found => ({ symbols: [], complete });
+  const empty = (complete = true): Found => ({
+    symbols: emptyLookupList,
+    complete,
+  });
   const opaqueLibraryBinding = (scope: string): Found => ({
     ...empty(false),
     reason: "opaque-item-may-shadow-name",
@@ -2365,9 +2369,13 @@ export function resolveRust(
       complete &&= found.complete;
     }
     const common = {
-      possibleImportNames: importNames ? [...importNames] : [],
-      symbols: symbols.length < 2 ? symbols : unique(symbols),
-      opaqueAttributes: attributes ? [...attributes].sort() : [],
+      possibleImportNames: importNames ? [...importNames] : emptyLookupList,
+      symbols: symbols.length
+        ? symbols.length === 1
+          ? symbols
+          : unique(symbols)
+        : emptyLookupList,
+      opaqueAttributes: attributes ? [...attributes].sort() : emptyLookupList,
     };
     if (causes)
       return {
@@ -6202,7 +6210,7 @@ export function resolveRust(
   function autorefClear(
     name: string,
     form: string,
-    types: GraphSymbol[],
+    types: readonly GraphSymbol[],
     loc: Place,
     site: { file: string; scope: string },
   ): boolean {
