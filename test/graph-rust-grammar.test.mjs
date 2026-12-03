@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // W2-V, C-21: Rust shapes the vendored grammar (tree-sitter-rust v0.24.2 + PRs
 // #319, #271, #317, #312, #283, #281 + our patches 0007 `raw`, 0008 `safe`
-// and 0009-0014 from C-21) reads, and the ones it still cannot read. Every
+// and 0009-0014 from C-21, 0015 from C-112) reads, and the ones it still
+// cannot read. Patch 0015's graph regression is graph-rust-tuple-attributes;
+// its fixture here is only compiled. Every
 // fixture is valid Rust: checked with rustc below when the toolchain is
 // installed (edition from the fixture's first line; a fixture marked
 // "nightly" is checked with RUSTC_BOOTSTRAP=1 for its feature gate).
