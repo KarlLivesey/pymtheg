@@ -21,7 +21,22 @@
     "statement": "https://registry.npmjs.org/-/npm/v1/attestations/drizzle-orm@0.45.4",
     "observedProvenanceCommit": "eab8bedbb65d5429c54e612ddbd88aa23091d398",
     "matchesPin": false,
-    "signatureVerified": false
+    "signatureVerified": true,
+    "attestationVerified": true,
+    "tarballMatchesAttestedSubject": true,
+    "tarballSha512": "362335619a49d94c72784ebb0e90c367e4ecc3860b5f7b6b4a590d4fb4e6f5e2a850d6f52ef680690cd781842c5acf8043d4d49a6c0c9813825eeaaac5458a29",
+    "equalTreeEntries": [
+      "drizzle-orm",
+      "drizzle-orm/src",
+      "pnpm-lock.yaml",
+      "tsconfig.json",
+      "pnpm-workspace.yaml"
+    ],
+    "onlyDifferentTrackedPaths": [
+      ".github/workflows/drizzle-pulse-publish.yml",
+      ".github/workflows/postgres-publish.yml",
+      ".github/workflows/unpublish-release-feature-branch.yaml"
+    ]
   },
   "receiptSha256": "ab6f0f3f23cb1a311146aa24e6d18fa331669e52cd6e423fd8a6e6217d920a2a",
   "operation": "Direct TypeScript compiler diagnostic. When projected, map absent Drizzle names to their unique source entries as enumerated by the captured build. Count declarations of selected signatures only.",
@@ -479,5 +494,206 @@
     "cause": "Absent generated Prisma client types",
     "generatedProjectInputs": false,
     "outputUsedForCoverage": false
+  },
+  "preparedInstalledReplay": {
+    "mode": "separate installed-declaration replay",
+    "candidateHead": "49b32835aec0f2b4b4a157d83f3a40acf5ab2763",
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+      "node": "v24.21.0"
+    },
+    "exportSha256": "d9daae2165be9e7d81aeb2ea98216d41b586da038fca5dba3ab1ff8f42836be9",
+    "baseline": {
+      "links": 188916,
+      "level2": 129198
+    },
+    "prepared": {
+      "links": 188916,
+      "level2": 180936
+    },
+    "cold": {
+      "status": "ok",
+      "exitCode": 0,
+      "unchanged": 0
+    },
+    "warm": {
+      "status": "ok",
+      "exitCode": 0,
+      "unchanged": 972
+    },
+    "installedProjectsMountedReadOnly": true,
+    "sourceTreesUnmodified": true,
+    "audit": {
+      "duplicatedSites": 0,
+      "examples": {},
+      "gainedTotal": 51738,
+      "normalizedLinks": {
+        "baseline": "636befa5ca49825e68c0feb537b0376f9387c4e730600c2788d10407a261241c",
+        "candidate": "7352a291ea2dd689ec3117d66b5011a1bbf022213a1ed602bcb17d2b0fc2dfd9"
+      },
+      "outcomeTransitions": [
+        [
+          [
+            "unresolved",
+            "library"
+          ],
+          51738
+        ]
+      ],
+      "retargetedTotal": 0,
+      "storedFileHashes": {
+        "files": 972,
+        "sha256": "1f5c14f82c470e154c65c6441c9f4ef8c7aa881f989a21aac2d74cf97d3360b5"
+      },
+      "topGains": [
+        [
+          [
+            "calls",
+            "library",
+            "no-symbol",
+            "(expression)"
+          ],
+          9865
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "no-symbol",
+            "db"
+          ],
+          9220
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "(expression)"
+          ],
+          6165
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "sql"
+          ],
+          4363
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "text"
+          ],
+          1943
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "int"
+          ],
+          1508
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "integer"
+          ],
+          1435
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "any-receiver",
+            "(expression)"
+          ],
+          1090
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "eq"
+          ],
+          1064
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "pgTable"
+          ],
+          841
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "drizzle"
+          ],
+          665
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "serial"
+          ],
+          639
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "sqliteTable"
+          ],
+          575
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "no-symbol",
+            "this"
+          ],
+          425
+        ],
+        [
+          [
+            "calls",
+            "library",
+            "external-package",
+            "mysqlTable"
+          ],
+          399
+        ]
+      ],
+      "topRetargets": [],
+      "topWithdrawals": [],
+      "totals": {
+        "changed": 52101,
+        "equalIncludingNotes": 136815,
+        "equalOutcomeAndTargetsChangedNotes": 363,
+        "links": 188916
+      },
+      "withdrawnTotal": 0
+    },
+    "includedInCohortAggregate": false
   }
 }

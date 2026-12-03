@@ -455,6 +455,36 @@
         "assumed": 190,
         "seen": 0
       }
+    },
+    "offline": {
+      "initialAttempt": {
+        "outcome": "finished",
+        "cold": "partial",
+        "warm": "partial",
+        "reason": "offline toolchain index partial"
+      },
+      "generatedLockSha256": "d22790e1c86ca2dbd7c40f4be3ea8e622492a8275f111b90e4ce1d52fca7d785",
+      "generatedLockReproducedFromIndependentCopy": true,
+      "lockfileAddedToIndexedCheckout": false,
+      "preparedAttempt": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+          "node": "v24.21.0"
+        },
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "warmReused": 461,
+        "counts": {
+          "links": 68659,
+          "level2": 28687,
+          "assumed": 190,
+          "seen": 933
+        }
+      }
     }
   },
   "bevy": {
@@ -490,5 +520,109 @@
     "explicitAliasAndExternPrelude": "explicit alias",
     "absolutePathAndGlob": "external crate",
     "ordinaryExpressionAndGlob": "glob binding"
+  },
+  "cfgCandidateSourceOnlyPins": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+      "node": "v24.21.0"
+    },
+    "repos": [
+      {
+        "id": "actix/actix-web",
+        "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+        "outcome": "finished",
+        "counts": {
+          "links": 86640,
+          "level2": 36229,
+          "assumed": 3111,
+          "seen": 0
+        },
+        "warmReused": 329
+      },
+      {
+        "id": "apache/arrow-rs",
+        "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+        "outcome": "finished",
+        "counts": {
+          "links": 511934,
+          "level2": 173660,
+          "assumed": 4401,
+          "seen": 0
+        },
+        "warmReused": 761
+      },
+      {
+        "id": "bytecodealliance/rustix",
+        "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+        "outcome": "finished",
+        "counts": {
+          "links": 68659,
+          "level2": 27589,
+          "assumed": 190,
+          "seen": 0
+        },
+        "warmReused": 461
+      },
+      {
+        "id": "embassy-rs/embassy",
+        "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+        "outcome": "finished",
+        "counts": {
+          "links": 516425,
+          "level2": 193276,
+          "assumed": 499,
+          "seen": 0
+        },
+        "warmReused": 2514
+      },
+      {
+        "id": "tokio-rs/axum",
+        "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+        "outcome": "finished",
+        "counts": {
+          "links": 41067,
+          "level2": 16583,
+          "assumed": 1144,
+          "seen": 0
+        },
+        "warmReused": 310
+      }
+    ]
+  },
+  "cfgSourceOnlyTargetAudit": {
+    "actix/actix-web": {
+      "duplicateSites": 86,
+      "links": 86640,
+      "newOrRetargeted": 0,
+      "preservedDefinite": 36242,
+      "previousDefinite": 36242,
+      "withdrawnOrRetargeted": 0
+    },
+    "apache/arrow-rs": {
+      "duplicateSites": 1126,
+      "links": 512155,
+      "newOrRetargeted": 226,
+      "preservedDefinite": 173686,
+      "previousDefinite": 173686,
+      "withdrawnOrRetargeted": 0
+    },
+    "embassy-rs/embassy": {
+      "duplicateSites": 388,
+      "links": 516425,
+      "newOrRetargeted": 2,
+      "preservedDefinite": 194323,
+      "previousDefinite": 194323,
+      "withdrawnOrRetargeted": 0
+    },
+    "tokio-rs/axum": {
+      "duplicateSites": 27,
+      "links": 41099,
+      "newOrRetargeted": 0,
+      "preservedDefinite": 16620,
+      "previousDefinite": 16620,
+      "withdrawnOrRetargeted": 0
+    }
   }
 }

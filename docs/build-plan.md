@@ -1793,9 +1793,16 @@ longer fixture replay returned all 10,001 classifications byte for byte
 with the same digest as the candidate and 10,001 file-level searches.
 All 21 scope boundary comparisons preserve classifications, and the
 100-, 200- and 400-write controls each drop to one file-level search.
-Core build, formatting and all 195 focused tests passed. The exact
-compiler pair is running on the new integrated candidate at the default heap.
+Core build, formatting and all 195 focused tests passed. On this
+candidate the source-only compiler sweep finishes with 422,992 of 507,602
+TypeScript links at Level 2. Cold and warm both report 12,456 failed files.
+The installed cold index takes 51.4 observed minutes, down from 109.1
+minutes on the frozen build. Its warm process exhausts the default heap.
+The retained installed store has 922,442,851 characters of serialized
+TypeScript file results. This identifies a warm-memory hypothesis for a
+separate replay.
 [Scope diagnostic](../evidence/coverage-120/typescript-file-scope-lookup.json)
+· [Exact corpus attempts](../evidence/coverage-120/typescript-scope-corpus-attempts.json)
 
 **Bevy contextual lookup memo.** A scratch index buckets each trace by
 one required ancestor and still returns the oldest matching variant.
@@ -1838,9 +1845,17 @@ compiler probe that supplies nine source entries recovers checker signatures
 at 1,653 of 2,693 selected sites in three test files. The build strips
 internal declarations and rewrites declaration imports. Running just its
 pinned TypeScript emit writes 448 declaration files and exits 2 because the
-generated Prisma client is absent. The same-version registry attestation
-names a different Git commit. These diagnostics contribute no coverage score.
-[Drizzle diagnosis](../evidence/coverage-120/drizzle-workspace-diagnosis.json)
+generated Prisma client is absent. The registry package's signature and
+attestation verify. Its attested commit differs from the pin in three
+unrelated workflow files. The package source, build scripts, root
+TypeScript config, workspace definition and lockfile match. A replay
+mounts the original installs read-only and places the published artifact
+under an ignored dependency directory. It raises the pin's installed score
+from 129,198 to 180,936 of 188,916 links. The warm pass reuses all 972 files.
+Every previous definite target remains and both indexes exit 0. This
+prepared run is recorded separately from the primary cohort.
+[Drizzle diagnosis](../evidence/coverage-120/drizzle-workspace-diagnosis.json) ·
+[Replay script](../evidence/coverage-120/drizzle-verified-declarations.sh)
 
 **Rust cfg-incompatible glob imports.** Integrated candidate `49b32835`
 combines the TypeScript changes with Rust module 60, which skips a glob
@@ -1856,6 +1871,13 @@ was still resolving `Dev` at the four-million-entry diagnostic limit and
 reached the cold wall limit in the production sweep. On the integrated
 candidate, both source-only passes finish in 194.643 observed seconds and
 score 27,589 of 68,659 Rust links. The warm pass reuses all 461 files.
+The first offline attempt lacks cached dependencies. Independent scratch
+copies select the same generated lockfile from the unchanged, unlocked
+pin. With that cache, the offline route reports `used` in both passes and
+scores 28,687 of 68,659 links.
+Of the other four pins replayed on the cfg candidate, Arrow gains 226
+Level 2 links and Embassy gains two. Actix and Axum keep their counts.
+All four preserve every previous definite target.
 
 Reusing contextual traces during the first provenance pass takes the
 TiKV diagnostic past `test_func_init` and into post-export decisions.
@@ -1866,8 +1888,11 @@ including 200 seeded edits, and reproduces all 39,819 stored ripgrep
 links and their evidence. Its exact TiKV attempt is in progress.
 [Resolver study](../evidence/coverage-120/rust-resolver-wall-study.json)
 
-The installed Babel diagnostic injected failures at the two known checker
-hotspots on a copied checkout. The normal recovery path reached both fault
-sites and the worker still exhausted the default heap. This attempt returned
-exit 3 and supplies no graph. A source-only SWC retry on `88827cb7` is running
-with the original 60-minute limit.
+The installed Babel diagnostic injected failures at two known checker
+hotspots. The normal recovery path reached both fault sites. The next heap
+exhaustion occurred in `getSymbolAtLocation` for `path.get("expressions")`
+in `decorators.ts`, after 1.5 million compiler types and 531,020 cached
+intersections. The diagnostic returned exit 3 and supplies no graph.
+[Babel checker receipt](../evidence/coverage-120/babel-third-checker-failure.json)
+A source-only SWC retry on `88827cb7` also
+reaches the original 60-minute wall limit during cold TypeScript analysis.
