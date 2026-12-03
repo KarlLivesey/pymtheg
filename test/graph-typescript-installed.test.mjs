@@ -70,6 +70,43 @@ const target = (link) => {
   return rest;
 };
 
+test("an emitted detached call uses the selected installed property", async () => {
+  const { request, read, write } = await project();
+  const pkg = "detached-runtime";
+  await write(
+    "package.json",
+    JSON.stringify({ dependencies: { [pkg]: "1.0.0" } }),
+  );
+  await write(`node_modules/${pkg}/package.json`, manifest(pkg, "1.0.0"));
+  await write(
+    `node_modules/${pkg}/index.d.ts`,
+    "export function render(this: void, name: string): unknown;",
+  );
+  await write(
+    "main.cjs",
+    `const runtime = require("${pkg}");
+(0, runtime.render)("svg");`,
+  );
+  await write(
+    "effect.cjs",
+    `let runtime = require("${pkg}");
+(runtime = {}, runtime.render)("svg");`,
+  );
+  const result = await request("index");
+  assert.equal(result.status, "ok");
+  read((store, call) => {
+    const detached = call("main.cjs", "(expression)");
+    const text = store.getFile("main.cjs").text;
+    assert.equal(
+      text.slice(detached.range.start, detached.range.end),
+      "(0, runtime.render)",
+    );
+    assert.equal(target(detached).unit, pkg);
+    assert.equal(target(detached).symbol, "render");
+    assert.equal(call("effect.cjs", "(expression)").resolution, "unresolved");
+  });
+});
+
 test("Deno manual mode uses an installed ESM declaration when both routes agree", async () => {
   const { request, read, write } = await project();
   const name = "manual-kit";

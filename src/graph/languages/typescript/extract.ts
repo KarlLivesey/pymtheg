@@ -3142,11 +3142,10 @@ export function extractFile(
       return { reason: "index-signature", receiver };
     return symbol ? member(symbol) : previous;
   }
-  function calleeTarget(callee: ts.Expression): {
-    at: ts.Node;
-    symbol: Lookup;
-  } {
-    const expression = unwrap(callee);
+  function calleeTarget(
+    callee: ts.Expression,
+    expression: ts.Expression,
+  ): { at: ts.Node; symbol: Lookup } {
     if (ts.isPropertyAccessExpression(expression))
       return {
         at: expression.name,
@@ -3210,8 +3209,21 @@ export function extractFile(
     extra: { [key: string]: Json } = {},
     call?: ts.CallExpression | ts.NewExpression,
   ) {
-    const { at, symbol } = calleeTarget(callee);
     const expression = unwrap(callee);
+    // Emitters use (0, module.member)() to call the property value without
+    // passing the module as `this`. The right-hand lookup still selects that
+    // property. Keep the original call and source span for both decisions.
+    const detached =
+      call &&
+      ts.isCallExpression(call) &&
+      ts.isBinaryExpression(expression) &&
+      expression.operatorToken.kind === ts.SyntaxKind.CommaToken &&
+      ts.isNumericLiteral(expression.left) &&
+      expression.left.text === "0" &&
+      ts.isPropertyAccessExpression(expression.right)
+        ? expression.right
+        : undefined;
+    const { at, symbol } = calleeTarget(callee, detached ?? expression);
     const name = isEntityChain(expression)
       ? expression.getText(file)
       : ts.isPropertyAccessExpression(expression)
@@ -3285,7 +3297,7 @@ export function extractFile(
           found = narrowed;
       }
     }
-    link(owner, "calls", name, at, found, extra);
+    link(owner, "calls", name, detached ? callee : at, found, extra);
   }
   function selectedMergedDeclaration(
     found: Lookup,

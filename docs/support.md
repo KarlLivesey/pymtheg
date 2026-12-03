@@ -920,6 +920,8 @@ and never yields a version pin.
   version and subpath.
   Calls use the same declaration rule for relative imports, workspace imports
   and local aliases, including when TypeScript selects a `types` export.
+  An emitted `(0, module.member)(...)` expression uses the same member
+  lookup while retaining its detached call and full callee span.
 - **Library targets:** checker-proven JavaScript or web declarations, captured
   dependency declarations with package evidence, and names directly proved
   by literal outside imports and re-exports. Deno imports use the nearest
