@@ -3171,6 +3171,13 @@ facade and its implementation. Unverified implementations leave the
 expansion opaque without a supported output proof. Verified identities feed the C-12 effect rules and its existing
 external effect assumption. [C-18](changes/C-18.md)
 
+The Rust source record retains the guards on each `cfg_attr` application
+through full and warm analysis. The registry catalogue describes
+`defmt::Format` as both a type and a derive. Its expansion uses the C-12
+scope assumption only when the existing registry checks establish
+`defmt-macros` as the implementation. Rust module 63 refreshes stored
+attribute links. [Compiler and package audit](../evidence/coverage-120/defmt-format-audit.md)
+
 ### C-34 Fixed impl items in Rust macro transcribers
 
 A resolved `macro_rules!` definition can bound its lexical output to no

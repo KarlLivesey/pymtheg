@@ -90,6 +90,64 @@ async function projectObservations(sources, manifest, manifests = []) {
 const proved = (target) => ({ target, assumes: [] });
 const assumed = (target) => ({ target, assumes: ["rust-external-macro-name"] });
 
+test("nested cfg_attr keeps the source guards of its derive link", async () => {
+  const text = `
+    #[cfg_attr(feature = "outer", cfg_attr(feature = "inner", derive(::serde::Serialize)))]
+    pub struct Item;
+  `;
+  const parsed = await rust.parse({ path: "src/lib.rs", text });
+  const link = parsed.links.find(
+    (link) => link.targetName === "::serde::Serialize",
+  );
+  assert.ok(link);
+  assert.deepEqual(
+    parsed.data.attributeContexts[link.data.attributeContext].sourceConditions,
+    ['feature="outer"', 'feature="inner"'],
+  );
+});
+
+test("a registry defmt derive keeps its proof across an unrelated override", async () => {
+  const text = `
+    #[cfg_attr(feature = "logging", derive(::defmt::Format))]
+    pub struct Item;
+
+    #[cfg(feature = "logging")]
+    pub fn sibling(_: &impl ::defmt::Format) -> Option<u8> { Some(0) } // sibling
+  `;
+  const dependencies = `defmt = { version = "1.0.1", optional = true }
+    [features]
+    logging = ["dep:defmt"]
+    [patch.crates-io]
+  `;
+  const unrelated = dependencies + 'unrelated = { path = "./local" }';
+  const local = {
+    "local/Cargo.toml": '[package]\nname="unrelated"\nversion="1.0.1"',
+    "local/src/lib.rs": "",
+  };
+  const unaffected = await observations(text, unrelated, local);
+  assert.deepEqual(
+    unaffected("types", "Option", "// sibling"),
+    assumed("option::Option"),
+  );
+
+  const replaced = await observations(
+    text,
+    dependencies + 'defmt-macros = { path = "./local" }',
+    {
+      "local/Cargo.toml":
+        '[package]\nname="defmt-macros"\nversion="1.0.1"\n[lib]\nproc-macro=true',
+      "local/src/lib.rs": "",
+    },
+  );
+  assert.deepEqual(replaced("types", "Option", "// sibling"), proved(null));
+  const wrongFlavor = await observations(
+    text.replace("derive(::defmt::Format)", "defmt::Format"),
+    unrelated,
+    local,
+  );
+  assert.deepEqual(wrongFlavor("types", "Option", "// sibling"), proved(null));
+});
+
 test("Rust macro impls with fixed item boundaries cannot introduce a sibling name", async () => {
   const at = await observations(
     await readFile(
