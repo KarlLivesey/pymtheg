@@ -69,6 +69,39 @@ const targetOf = (g, l) => {
   return t ? `${t.file}#${t.identity}` : null;
 };
 
+test("a glob that conflicts with the selected module file cannot hide the active supplier", async () => {
+  await scratch(async (dir) => {
+    const project = join(dir, "p");
+    await write(project, {
+      "Cargo.toml": CARGO,
+      "src/lib.rs": SELECTORS + "pub fn call() { choice::run(); }\n",
+      "src/fast.rs": `
+        mod inactive { pub fn hit() {} }
+        #[cfg(not(feature = "fast"))] use inactive::*;
+        mod active { pub fn hit() {} }
+        use active::*;
+        pub fn run() { hit(); }
+      `,
+      "src/slow.rs": `
+        mod active { pub fn hit() {} }
+        use active::*;
+        pub fn run() { hit(); }
+      `,
+    });
+    const g = await indexInto(project, join(dir, "g.sqlite"));
+    const calls = g.links.filter((link) => link.kind === "calls");
+    const hit = calls.find(
+      (link) => link.file === "src/fast.rs" && link.targetName === "hit",
+    );
+    assert.equal(hit?.resolution, "resolved");
+    assert.equal(g.symbols.get(hit.targetId)?.name, "hit");
+    assert.match(targetOf(g, hit), /^src\/fast\.rs#.*active::hit$/);
+    const run = calls.find((link) => link.targetName === "choice::run");
+    assert.equal(run?.resolution, "ambiguous");
+    assert.equal(run.candidates.length, 2);
+  });
+});
+
 test("C-57 (1): a macro two cfg_attr(path) alternatives define is never one definite target", async () => {
   await scratch(async (dir) => {
     await write(join(dir, "p"), MACROS);
