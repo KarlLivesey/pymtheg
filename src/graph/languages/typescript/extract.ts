@@ -158,6 +158,7 @@ import {
   objectMember,
   overloadHead,
   rangeOf,
+  returnedFunction,
   unwrap,
 } from "./symbols.js";
 
@@ -3246,6 +3247,19 @@ export function extractFile(
           { ...symbol, at, construct: extra.construct === true },
           "call",
         );
+    if (
+      !limited &&
+      !incompleteConfig &&
+      !context.anyFailed &&
+      call &&
+      ts.isCallExpression(call) &&
+      ts.isCallExpression(expression) &&
+      found.reason === "no-symbol" &&
+      !found.targets.length
+    ) {
+      const target = returnedFunctionTarget(expression);
+      if (target) found = target;
+    }
     // The callee decides a call; its arguments only pick between distinct
     // overload targets. With two or more, a tainted argument fails the link.
     if (
@@ -3311,6 +3325,43 @@ export function extractFile(
       }
     }
     link(owner, "calls", name, detached ? callee : at, found, extra);
+  }
+
+  function returnedFunctionTarget(
+    call: ts.CallExpression,
+  ): Targets | undefined {
+    if (insideWith(call) || ts.isOptionalChain(call)) return undefined;
+    const callee = unwrap(call.expression);
+    if (ts.isPropertyAccessExpression(callee)) {
+      if (!ts.isIdentifier(callee.expression)) return undefined;
+      const receiver = symbolOf(callee.expression);
+      if (
+        !receiver ||
+        receiver === LIMIT ||
+        !(receiver.flags & ts.SymbolFlags.Alias)
+      )
+        return undefined;
+      const declarations = checker.getAliasedSymbol(receiver).declarations;
+      if (declarations?.length !== 1 || !ts.isSourceFile(declarations[0]!))
+        return undefined;
+    } else if (!ts.isIdentifier(callee)) return undefined;
+    const { at, symbol } = calleeTarget(call.expression, callee);
+    const checked = targetsOf({ ...symbol, at }, "call");
+    if (
+      checked.reason ||
+      checked.targets.length !== 1 ||
+      checked.libraryFacts?.length ||
+      checked.unbuiltEntry ||
+      checked.declarations?.length !== 1
+    )
+      return undefined;
+    const result = returnedFunction(checked.declarations[0]!);
+    const target = checked.targets[0]!;
+    if (!result || anchorOf(result) !== result) return undefined;
+    return {
+      ...checked,
+      targets: [{ file: target.file, key: keyOf(result) }],
+    };
   }
   function selectedMergedDeclaration(
     found: Lookup,
