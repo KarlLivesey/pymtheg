@@ -7294,6 +7294,15 @@ export function resolveRust(
     )
       return;
     const borrow = ref.borrow === "owned" ? t.borrow : ref.borrow;
+    // The written brackets prove slice identity for a simple element type.
+    // Arrays and additional references need separate method lookup evidence.
+    if (
+      borrow !== "owned" &&
+      /^\[(?:::)?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*\]$/u.test(
+        compact(ref.text),
+      )
+    )
+      return { owner: "slice::[T]", borrow };
     const owner = base(compact(ref.text));
     if (
       !/^(?:::)?[_\p{ID_Start}][\p{ID_Continue}]*(?:::[_\p{ID_Start}][\p{ID_Continue}]*)*$/u.test(

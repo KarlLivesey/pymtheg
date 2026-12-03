@@ -91,6 +91,10 @@ const groups = [
   ["result::Result", "owned", 17, 1, "expect_err"],
   ["result::Result", "shared", 0, 0, "as_ref is_err is_ok iter"],
   ["result::Result", "mutable", 0, 0, "as_mut iter_mut"],
+  ["slice::[T]", "shared", 0, 0, "len is_empty first last as_ptr iter"],
+  ["slice::[T]", "shared", 5, 0, "split_first split_last"],
+  ["slice::[T]", "shared", 0, 1, "windows chunks split_at"],
+  ["slice::[T]", "mutable", 0, 0, "as_mut_ptr iter_mut"],
 ] as const;
 
 type Method = { receiver: Receiver; since: number; arity: number };
