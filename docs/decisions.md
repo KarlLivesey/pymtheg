@@ -4412,6 +4412,9 @@ sections have separate symbol identities and refer to the original physical
 file. Preserve syntax diagnostics for sections that cannot be analysed.
 Ordinary analysis continues to treat the standalone transcript as invalid
 as a dependency, including when a section could be recovered for inspection.
+Command-line baselines have a different format. Recover source entries in
+the initial workspace snapshot before the command, exit status and output
+markers. A virtual symlink or later output cannot supply a declaration.
 
 ### UTF-16 TypeScript and JavaScript sources
 

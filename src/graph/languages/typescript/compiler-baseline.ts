@@ -19,6 +19,12 @@ const filenameDirective =
   /^[ \t]*\/\/[ \t]*@filename:[ \t]*([^\r\n]+?)[ \t]*(?:\r\n|\n|$)/gim;
 const testOptions =
   /^\uFEFF?(?:\s|\/\/[ \t]*@[a-z][a-z0-9]*:[^\r\n]*(?:\r\n|\n))*$/i;
+const commandWorkspace =
+  /^\uFEFF?currentDirectory::[^\r\n]+\r?\nuseCaseSensitiveFileNames::(?:true|false)\r?\nInput::\r?\n/;
+const firstCommand =
+  /^tsc(?:[ \t][^\r\n]*)?\r?\nExitStatus:: [a-z_]+\r?\nOutput::(?:\r\n|\n|$)/im;
+const workspaceEntry =
+  /^\/\/\/\/ \[([^\]\r\n]+)\] (?:(\*new\*)|-> [^\r\n]+ \*new\*)[ \t]*(?:\r\n|\n|$)/gm;
 const sourceName = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 const maxProjectedCharacters = 8_000_000;
 const outside = () => undefined;
@@ -185,8 +191,20 @@ export function recoverCompilerBaseline(
   text: string,
 ): ParseResult | undefined {
   const heading = header.exec(text);
+  const workspace = commandWorkspace.exec(text);
   let markers: RegExpExecArray[];
-  if (heading) {
+  let endOfSources = text.length;
+  if (workspace) {
+    const command = firstCommand.exec(text);
+    if (!command || command.index < workspace[0].length) return undefined;
+    endOfSources = command.index;
+    markers = [...text.slice(0, endOfSources).matchAll(workspaceEntry)];
+    if (
+      !markers.length ||
+      text.slice(workspace[0].length, markers[0]!.index).trim()
+    )
+      return undefined;
+  } else if (heading) {
     markers = [...text.matchAll(delimiter)];
     if (
       !markers.length ||
@@ -207,12 +225,15 @@ export function recoverCompilerBaseline(
   const sections = markers.map((marker, index) => ({
     name: marker[1]!,
     start: marker.index + marker[0].length,
-    end: markers[index + 1]?.index ?? text.length,
+    end: markers[index + 1]?.index ?? endOfSources,
+    source:
+      (!workspace || marker[2] !== undefined) && sourceName.test(marker[1]!),
   }));
   if (
-    sections.some(
-      ({ name }) => !sourceName.test(name) && !/\.jsonc?$/i.test(name),
-    ) ||
+    (!workspace &&
+      sections.some(
+        ({ name, source }) => !source && !/\.jsonc?$/i.test(name),
+      )) ||
     sections.reduce((total, section) => total + section.end, 0) >
       maxProjectedCharacters
   )
@@ -225,8 +246,8 @@ export function recoverCompilerBaseline(
     links: [],
   };
   let analysed = 0;
-  for (const { name, start, end } of sections) {
-    if (!sourceName.test(name)) continue;
+  for (const { name, start, end, source } of sections) {
+    if (!source) continue;
     const occurrence = (occurrences.get(name) ?? 0) + 1;
     occurrences.set(name, occurrence);
     try {
@@ -248,6 +269,12 @@ export function recoverCompilerBaseline(
   if (!analysed) return undefined;
   return {
     ...result,
-    data: { compilerBaseline: { analysed, sections: sections.length } },
+    data: {
+      compilerBaseline: {
+        analysed,
+        sections: sections.length,
+        ...(workspace ? { initialWorkspace: true } : {}),
+      },
+    },
   };
 }

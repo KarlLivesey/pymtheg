@@ -1467,7 +1467,7 @@ run cache separately, so a damaged run cache cannot disable draft recovery.
 
 **Graph indexing.** `indexProject` walks the root (skipping `.git`,
 `node_modules`, `.codegraph` and supplied exclusions; symlinks are not
-followed), captures bytes and strict UTF-8 text, assigns each path to one module
+followed), captures original bytes and text in a supported encoding, assigns each path to one module
 by claim specificity, then per module: `parse` for changed files and for failed
 files without a stored content-failure marker (`graph_parse_failures`, keyed by
 hash, module and version), `analyze` over the whole snapshot on every run, and
