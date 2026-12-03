@@ -1,0 +1,289 @@
+{
+  "build": {
+    "head": "e33459aeaf6e935b7fc7cf465a618eb47a320151",
+    "tree": "2877a431f7d5e41e31601e05140fc9f868f7699c",
+    "release": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0",
+    "defaultHeap": true,
+    "focused": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "bevyPin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+  "controls": {
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cfgCases": 10,
+    "compilerConfigurations": 21,
+    "solver": [
+      {
+        "name": "contradiction",
+        "conditions": [
+          "flag",
+          "not(flag)"
+        ],
+        "expected": false,
+        "possible": false
+      },
+      {
+        "name": "unknown-marker",
+        "conditions": [
+          "?opaque",
+          "not(?opaque)"
+        ],
+        "expected": true,
+        "possible": true
+      },
+      {
+        "name": "bounded-expansion",
+        "conditions": [
+          "any(a0,b0)",
+          "any(a1,b1)",
+          "any(a2,b2)",
+          "any(a3,b3)",
+          "any(a4,b4)",
+          "any(a5,b5)",
+          "any(a6,b6)",
+          "any(a7,b7)",
+          "flag",
+          "not(flag)"
+        ],
+        "expected": true,
+        "possible": true
+      }
+    ]
+  },
+  "variants": [
+    {
+      "role": "stock",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "resolverSha256": "9489977574d05639c4b7669c366798b6203fe0c2cb1aaf90c176e4ed975a61be",
+      "status": "find-limit",
+      "completedDigest": "66a2aa0c84769df2a36bf02a3855889e91052024be7cf6e2ea9d28fc7636165d",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10967575,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 4705113,
+          "completed": 2092,
+          "maxDepth": 17
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "reflect",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "path",
+        "ns": "type",
+        "ancestors": 15
+      },
+      "pruning": null
+    },
+    {
+      "role": "guarded",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "resolverSha256": "c6f21428b372b6f7d9a65484621eed0b51807b2d51a5845cfdd9b5f1da62e2c7",
+      "status": "find-limit",
+      "completedDigest": "77a73a21c3e1b77cc01847a24e07904c723fa7a2cea9907f5af7912ab64a9091",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 4738013,
+          "completed": 2092,
+          "maxDepth": 17
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "reflect",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "path",
+        "ns": "type",
+        "ancestors": 13
+      },
+      "pruning": {
+        "tested": 11978924,
+        "skipped": 8
+      }
+    },
+    {
+      "role": "scoped",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "resolverSha256": "13743d226a9c7d0b2222e9f25b8ce8f5e58fb1aaec20215ae5590764cd4b9e28",
+      "status": "find-limit",
+      "completedDigest": "e18d5e81f88f56fd9bd51d2601e9101e5397fb34ce442b52e3c6f066597fd6b5",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10967575,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 4705113,
+          "completed": 98,
+          "maxDepth": 17
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "type_name",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "reflectable",
+        "ns": "type",
+        "ancestors": 15
+      },
+      "pruning": null
+    },
+    {
+      "role": "scoped-guarded",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "resolverSha256": "80016394858244ce54fe35c8155351050ffb209b04af17e846dd061e5fb6f999",
+      "status": "find-limit",
+      "completedDigest": "0ec93f7229ac0829c0adf9d966aedfed4c3ec3bff2873860eff8f57624a57399",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 4738013,
+          "completed": 98,
+          "maxDepth": 17
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "type_name",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "error",
+        "ns": "type",
+        "ancestors": 13
+      },
+      "pruning": {
+        "tested": 12006092,
+        "skipped": 8
+      }
+    }
+  ]
+}

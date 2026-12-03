@@ -1699,3 +1699,18 @@ C-99 and C-115 with main `361c87bb`. The pinned core build, formatting,
 59 sweep tests and 19 focused graph tests passed. The exact preview tree
 is `e4ef59370ea022784980ce977ab371ec3c6c0988`. No corpus score follows from
 this test run.
+
+The next preview `e33459ae` adds C-112 and Rust module 59 to that tree.
+Core build, formatting and all 22 focused tests pass at the default Node
+heap. Mode runs on the same build cover all TypeScript pins, the Go pair
+and source-only Rust. The single Microsoft TypeScript pin keeps its
+120-minute limit. Other attempts keep their 60-minute limit.
+
+A fresh capture from that exact build contains 2,039 pinned Bevy Rust
+files, 104 context records and 594,571 parsed links. Four scratch resolver
+variants reached the 16-million lookup limit without returning analysis.
+Stock and cfg-only pruning stop in `reflect`. The scoped provider
+inventory advances to `type_name`, with or without cfg pruning. The
+cfg guard still avoids eight glob traversals and 32,900 standard-provenance
+lookups. All ten reduced graph cases and 21 compiler configurations pass.
+[Integrated Bevy diagnostic](../evidence/coverage-120/integrated-rust59-bevy.json)
