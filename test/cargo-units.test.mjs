@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: MIT
+import "./isolated-config.mjs";
+// The trusted Rust route's proof that Cargo completed each expected build
+// script and proc macro, read from a target directory in Cargo's per-unit
+// and legacy layouts. The fixture cases write Cargo's files directly; the
+// last test builds a real workspace when cargo is installed. The route-level
+// controls (partial state, caching, declared inputs) are in
+// graph-rust-toolchain.test.mjs.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { test } from "node:test";
+import { unfinished } from "../dist/graph/languages/rust/cargo-units.js";
+import { expectedUnits } from "../dist/graph/languages/rust/toolchain.js";
+import { cargoMacro, cargoScript } from "./cargo-unit-fixtures.mjs";
+
+const LAYOUTS = ["unit", "legacy"];
+const NONE = { scripts: [], macros: [] };
+const SCRIPT = {
+  scripts: ["build script of gates did not finish"],
+  macros: [],
+};
+const MACRO = { scripts: [], macros: ["pm"] };
+
+function writeTree(root, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+}
+
+async function scratch(use) {
+  const root = await mkdtemp(join(tmpdir(), "pym-cargo-units-"));
+  try {
+    return await use(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+/** What `unfinished` reports for `files` written into a fresh target's debug profile. */
+async function proof(root, name, files, units, workspace) {
+  const target = join(root, name);
+  writeTree(join(target, "debug"), files);
+  return unfinished(target, { units, root: workspace });
+}
+
+const gatesScript = {
+  kind: "script",
+  package: "gates",
+  crate: "build_script_build",
+  src: "/w/build.rs",
+};
+const pmMacro = (src = "/x0/src/lib.rs") => ({
+  kind: "macro",
+  package: "pm",
+  crate: "pm",
+  src,
+});
+
+test("completed units in either layout are proved", async () => {
+  await scratch(async (root) => {
+    for (const layout of LAYOUTS)
+      assert.deepEqual(
+        await proof(
+          root,
+          layout,
+          {
+            ...cargoScript(layout, "gates", "/w/build.rs"),
+            ...cargoMacro(layout, "pm", "pm", "/x0/src/lib.rs"),
+          },
+          [gatesScript, pmMacro()],
+        ),
+        NONE,
+        layout,
+      );
+  });
+});
+
+test("a unit without its own success proof or identity is unfinished", async () => {
+  await scratch(async (root) => {
+    const cases = (layout) => {
+      const complete = {
+        ...cargoScript(layout, "gates", "/w/build.rs"),
+        ...cargoMacro(layout, "pm", "pm", "/x0/src/lib.rs"),
+      };
+      const unit = layout === "unit";
+      const runFingerprint = unit
+        ? "build/gates/0123456789abcdef/fingerprint/run-build-script-build-script-build"
+        : ".fingerprint/gates-0123456789abcdef/run-build-script-build-script-build";
+      const compileDepInfo = unit
+        ? "build/gates/1123456789abcdef/out/build_script_build.d"
+        : "build/gates-1123456789abcdef/build_script_build-1123456789abcdef.d";
+      const macroFingerprint = unit
+        ? "build/pm/abcdef0123456789/fingerprint/lib-pm"
+        : ".fingerprint/pm-abcdef0123456789/lib-pm";
+      const macroLibrary = unit
+        ? "build/pm/abcdef0123456789/out/libpm-abcdef0123456789.so"
+        : "deps/libpm-abcdef0123456789.so";
+      const macroDepInfo = unit
+        ? "build/pm/abcdef0123456789/out/pm-abcdef0123456789.d"
+        : "deps/pm-abcdef0123456789.d";
+      const without = (...names) =>
+        Object.fromEntries(
+          Object.entries(complete).filter(([name]) => !names.includes(name)),
+        );
+      return [
+        // A failed rebuild: Cargo empties the success hash and leaves the
+        // previous stdout, JSON and library in place.
+        [
+          "failed script rebuild",
+          { ...complete, [runFingerprint]: "" },
+          SCRIPT,
+        ],
+        [
+          "failed macro rebuild",
+          { ...complete, [macroFingerprint]: "" },
+          MACRO,
+        ],
+        [
+          "script hash not hex",
+          { ...complete, [runFingerprint]: "not-a-cargo-hash" },
+          SCRIPT,
+        ],
+        ["script JSON missing", without(`${runFingerprint}.json`), SCRIPT],
+        [
+          "macro JSON unreadable",
+          { ...complete, [`${macroFingerprint}.json`]: "{" },
+          MACRO,
+        ],
+        // A run whose fingerprint names no proved compilation of this script.
+        [
+          "script run not linked",
+          {
+            ...complete,
+            [`${runFingerprint}.json`]: '{"rustc":1,"deps":[],"local":[]}',
+          },
+          SCRIPT,
+        ],
+        ["script dep-info missing", without(compileDepInfo), SCRIPT],
+        ["macro dep-info missing", without(macroDepInfo), MACRO],
+        // Another package's proc macro with the same crate name and source.
+        [
+          "macro in another package",
+          {
+            ...without(
+              macroFingerprint,
+              `${macroFingerprint}.json`,
+              macroLibrary,
+              macroDepInfo,
+            ),
+            ...cargoMacro(layout, "other", "pm", "/x0/src/lib.rs"),
+          },
+          MACRO,
+        ],
+        // The right package folder, but a unit built from another source.
+        [
+          "macro from another source",
+          { ...complete, [macroDepInfo]: "lib: /elsewhere/src/lib.rs\n" },
+          MACRO,
+        ],
+      ];
+    };
+    for (const layout of LAYOUTS)
+      for (const [label, files, expected] of cases(layout))
+        assert.deepEqual(
+          await proof(root, `${layout}-${label.replaceAll(" ", "-")}`, files, [
+            gatesScript,
+            pmMacro(),
+          ]),
+          expected,
+          `${layout} ${label}`,
+        );
+  });
+});
+
+test("units of one package name are told apart by version; copies of one version do not stand in for another", async () => {
+  await scratch(async (root) => {
+    const units = [
+      pmMacro("/x0/src/lib.rs"),
+      pmMacro("/x1/src/lib.rs"),
+      {
+        kind: "script",
+        package: "dup",
+        crate: "build_script_build",
+        src: "/d0/build.rs",
+      },
+      {
+        kind: "script",
+        package: "dup",
+        crate: "build_script_build",
+        src: "/d1/build.rs",
+      },
+    ];
+    for (const layout of LAYOUTS) {
+      const macro = (i, hash) =>
+        cargoMacro(layout, "pm", "pm", `/x${i}/src/lib.rs`, hash);
+      const dup = (i, run, compile, built) =>
+        cargoScript(layout, "dup", `/d${i}/build.rs`, { run, compile, built });
+      const firstScript = dup(
+        0,
+        "b000000000000000",
+        "c000000000000000",
+        "d000000000000000",
+      );
+      const cases = [
+        [
+          "both versions",
+          {
+            ...macro(0, "a000000000000000"),
+            ...macro(1, "a000000000000001"),
+            ...firstScript,
+            ...dup(
+              1,
+              "b000000000000001",
+              "c000000000000001",
+              "d000000000000001",
+            ),
+          },
+          NONE,
+        ],
+        [
+          "two copies of the first macro version",
+          {
+            ...macro(0, "a000000000000000"),
+            ...macro(0, "a000000000000002"),
+            ...firstScript,
+            ...dup(
+              1,
+              "b000000000000001",
+              "c000000000000001",
+              "d000000000000001",
+            ),
+          },
+          MACRO,
+        ],
+        [
+          "two runs of the first script version",
+          {
+            ...macro(0, "a000000000000000"),
+            ...macro(1, "a000000000000001"),
+            ...firstScript,
+            ...dup(
+              0,
+              "b000000000000002",
+              "c000000000000002",
+              "d000000000000002",
+            ),
+          },
+          { scripts: ["build script of dup did not finish"], macros: [] },
+        ],
+      ];
+      for (const [label, files, expected] of cases)
+        assert.deepEqual(
+          await proof(
+            root,
+            `${layout}-${label.replaceAll(" ", "-")}`,
+            files,
+            units,
+          ),
+          expected,
+          `${layout} ${label}`,
+        );
+    }
+  });
+});
+
+test("local dep-info paths resolve from the workspace root, and without one prove nothing", async () => {
+  await scratch(async (root) => {
+    for (const layout of LAYOUTS) {
+      const files = {
+        ...cargoScript(layout, "gates", "build.rs"),
+        ...cargoMacro(layout, "pm", "pm", "pm/src/lib.rs"),
+      };
+      const units = [gatesScript, pmMacro("/w/pm/src/lib.rs")];
+      assert.deepEqual(
+        await proof(root, `${layout}-rooted`, files, units, "/w"),
+        NONE,
+        layout,
+      );
+      assert.deepEqual(
+        await proof(root, `${layout}-unrooted`, files, units),
+        { ...SCRIPT, macros: ["pm"] },
+        layout,
+      );
+    }
+  });
+});
+
+const haveRealCargo = (process.env.PATH ?? "")
+  .split(delimiter)
+  .some((dir) => dir && existsSync(join(dir, "cargo")));
+
+test(
+  "real Cargo: completed units are proved, and a failed rebuild's leftovers are not",
+  haveRealCargo ? {} : { skip: "no cargo on PATH" },
+  async () => {
+    await scratch(async (root) => {
+      const ws = join(root, "ws");
+      const target = join(root, "target");
+      const files = {
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app", "pm", "other"]\nresolver = "2"\n',
+        "app/Cargo.toml":
+          '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\npm = { path = "../pm" }\n',
+        "app/build.rs":
+          'fn main() {\n  println!("cargo:rerun-if-env-changed=PYM_FAIL_SCRIPT");\n  if std::env::var_os("PYM_FAIL_SCRIPT").is_some() { panic!("planted failure"); }\n}\n',
+        "app/src/main.rs": "pm_macros::nothing!();\nfn main() {}\n",
+        // A proc macro whose crate name another package also uses.
+        "pm/Cargo.toml":
+          '[package]\nname = "pm"\nversion = "0.1.0"\nedition = "2021"\n[lib]\nproc-macro = true\nname = "pm_macros"\n',
+        "pm/src/lib.rs":
+          "use proc_macro::TokenStream;\n#[proc_macro]\npub fn nothing(_: TokenStream) -> TokenStream { TokenStream::new() }\n",
+        "other/Cargo.toml":
+          '[package]\nname = "other"\nversion = "0.1.0"\nedition = "2021"\n[lib]\nproc-macro = true\nname = "pm_macros"\n',
+        "other/src/lib.rs":
+          "use proc_macro::TokenStream;\n#[proc_macro]\npub fn other(_: TokenStream) -> TokenStream { TokenStream::new() }\n",
+      };
+      writeTree(ws, files);
+      const env = {
+        ...process.env,
+        CARGO_TARGET_DIR: target,
+        CARGO_NET_OFFLINE: "true",
+        CARGO_TERM_COLOR: "never",
+      };
+      delete env.PYM_FAIL_SCRIPT;
+      const cargo = (args, extra = {}) =>
+        spawnSync("cargo", args, {
+          cwd: ws,
+          env: { ...env, ...extra },
+          encoding: "utf8",
+        });
+      const meta = cargo(["metadata", "--format-version", "1", "--offline"]);
+      assert.equal(meta.status, 0, meta.stderr);
+      const units = expectedUnits(JSON.parse(meta.stdout));
+      assert.deepEqual(
+        units.units.map((u) => `${u.kind} ${u.package} ${u.crate}`).sort(),
+        [
+          "macro other pm_macros",
+          "macro pm pm_macros",
+          "script app build_script_build",
+        ],
+      );
+      // `other` is only checked as a member, so only pm's library is expected here.
+      units.units = units.units.filter((u) => u.package !== "other");
+      const check = (extra) =>
+        cargo(["check", "--workspace", "--keep-going", "--offline"], extra);
+      assert.equal(check().status, 0);
+      assert.deepEqual(await unfinished(target, units), {
+        scripts: [],
+        macros: [],
+      });
+      // The build script fails on a rebuild: its old stdout stays.
+      assert.notEqual(check({ PYM_FAIL_SCRIPT: "1" }).status, 0);
+      assert.deepEqual(await unfinished(target, units), {
+        scripts: ["build script of app did not finish"],
+        macros: [],
+      });
+      assert.equal(check().status, 0);
+      assert.deepEqual((await unfinished(target, units)).scripts, []);
+      // The proc macro fails on a rebuild: its old library stays.
+      writeFileSync(
+        join(ws, "pm/src/lib.rs"),
+        files["pm/src/lib.rs"] + 'compile_error!("planted");\n',
+      );
+      assert.notEqual(check().status, 0);
+      assert.deepEqual((await unfinished(target, units)).macros, ["pm_macros"]);
+      // Another package's proc macro with the same crate name is built as a
+      // library, and does not stand in for pm's.
+      writeFileSync(
+        join(ws, "app/Cargo.toml"),
+        files["app/Cargo.toml"] +
+          'other_pm = { package = "other", path = "../other" }\n',
+      );
+      writeFileSync(join(ws, "app/src/main.rs"), "fn main() {}\n");
+      check();
+      assert.deepEqual((await unfinished(target, units)).macros, ["pm_macros"]);
+      writeFileSync(join(ws, "pm/src/lib.rs"), files["pm/src/lib.rs"]);
+      assert.equal(check().status, 0);
+      assert.deepEqual(await unfinished(target, units), {
+        scripts: [],
+        macros: [],
+      });
+    });
+  },
+);
