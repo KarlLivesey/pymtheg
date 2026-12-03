@@ -5,14 +5,15 @@
 const reusableEntries = 16_384;
 const reusableVariants = 32;
 const traceLimit = 256;
+const noSuffixes: readonly (readonly [string, number])[] = [];
 export const lookupDepth = 128;
 export type ImportExpansion = { key: string; length: number };
 
 export class LookupTrace {
   readonly required = new Set<string>();
   readonly excluded = new Set<string>();
-  readonly suffixes = new Map<string, number>();
-  readonly shorterSuffixes = new Map<string, number>();
+  private suffixes?: Map<string, number>;
+  private shorterSuffixes?: Map<string, number>;
   depth = 0;
   valid = true;
 
@@ -21,22 +22,22 @@ export class LookupTrace {
       this.valid &&
       this.required.size +
         this.excluded.size +
-        this.suffixes.size +
-        this.shorterSuffixes.size <=
+        (this.suffixes?.size ?? 0) +
+        (this.shorterSuffixes?.size ?? 0) <=
         traceLimit
     );
   }
 
   requireSuffix(key: string, length: number) {
-    if (length > 0)
-      this.suffixes.set(key, Math.max(this.suffixes.get(key) ?? 0, length));
+    if (length > 0) {
+      const suffixes = (this.suffixes ??= new Map());
+      suffixes.set(key, Math.max(suffixes.get(key) ?? 0, length));
+    }
   }
 
   requireShorterSuffix(key: string, length: number) {
-    this.shorterSuffixes.set(
-      key,
-      Math.min(this.shorterSuffixes.get(key) ?? Infinity, length),
-    );
+    const suffixes = (this.shorterSuffixes ??= new Map());
+    suffixes.set(key, Math.min(suffixes.get(key) ?? Infinity, length));
   }
 
   absorb(child: LookupTrace, expansion?: ImportExpansion) {
@@ -48,8 +49,9 @@ export class LookupTrace {
     this.depth = Math.max(this.depth, child.depth + 1);
     for (const key of child.required) this.required.add(key);
     for (const key of child.excluded) this.excluded.add(key);
-    for (const [key, length] of child.suffixes) this.requireSuffix(key, length);
-    for (const [key, length] of child.shorterSuffixes)
+    for (const [key, length] of child.suffixes ?? noSuffixes)
+      this.requireSuffix(key, length);
+    for (const [key, length] of child.shorterSuffixes ?? noSuffixes)
       if (key !== expansion?.key || expansion.length >= length)
         this.requireShorterSuffix(key, length);
     this.valid = this.fits();
@@ -59,10 +61,10 @@ export class LookupTrace {
     if (seen.size + this.depth > lookupDepth) return false;
     for (const key of this.required) if (!seen.has(key)) return false;
     for (const key of seen) if (this.excluded.has(key)) return false;
-    for (const [key, length] of this.suffixes) {
+    for (const [key, length] of this.suffixes ?? noSuffixes) {
       if (expansions.get(key)?.some((active) => active < length)) return false;
     }
-    for (const [key, length] of this.shorterSuffixes) {
+    for (const [key, length] of this.shorterSuffixes ?? noSuffixes) {
       if (!expansions.get(key)?.some((active) => active < length)) return false;
     }
     return true;
