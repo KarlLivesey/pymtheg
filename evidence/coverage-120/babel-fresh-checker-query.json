@@ -109,5 +109,16 @@
       "outcome": "Worker terminated due to reaching memory limit: JS heap out of memory",
       "graphOutcomePublished": false
     }
+  },
+  "instantiationRecoveryControl": {
+    "graphBuildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "scratchCompilerSha256": "1d5bfb4691c29ceeabb2c70eee40779dbd4e13812aaebf67a507822fd4cad23b",
+    "configuration": "Read-only installed checkout with an isolated graph store and network namespace. The scratch compiler throws the existing stack-limit error at 250,000 instantiations in one query.",
+    "queryBound": 250000,
+    "observedBounds": 2,
+    "wallLimitSeconds": 480,
+    "exitCode": 124,
+    "outcome": "wall-limit",
+    "graphOutcomePublished": false
   }
 }

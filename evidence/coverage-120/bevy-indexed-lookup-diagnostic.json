@@ -438,5 +438,20 @@
       "nested": { "scope": "", "placeScope": "tests", "name": "reflect", "namespace": "type", "ancestors": 14 }
     },
     "setupRetry": "The first command stopped before analysis because its scratch build lacked the dependency link. The measured command used the same dependency tree as the previous replay."
+  },
+  "helperParentControl": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "resolverSha256": "f2ea0211085796ccd8c37a35356d1f8d4465dabd304cbb59845f24656aaa0e80",
+    "change": "Stop scanning a place's lexical scopes when its module boundary is reached. Continue with its parent place.",
+    "memoPolicy": { "indexed": true, "variants": 64, "keys": 16384 },
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "requestedLookupLimit": 72000000,
+    "wallSeconds": 1377.9,
+    "peakRssKiB": 4565268,
+    "exitCode": 134,
+    "status": "JavaScript heap out of memory",
+    "graphOutcomePublished": false,
+    "scope": "This instrumented build uses a larger memo variant limit than production. The process died before writing its counters."
   }
 }
