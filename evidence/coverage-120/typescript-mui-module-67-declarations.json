@@ -1,0 +1,43 @@
+{
+  "repository": "mui/material-ui",
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "build": {
+    "commit": "b3e84951",
+    "sha256": "5486972ba9e1b2cea1f516e269059142be01095ef4a7e04834a6ef5825caf211",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "baselineGraphSha256": "6d0cc97bd5191e115ec1fa66a16a74ab43c2b55c586deaa04d5ee65f283e9b7f",
+  "preparedGraphSha256": "348fd663c5c107ad300694acb7de4380722b58ce8281ee2bd2d094ac47f82754",
+  "sourceFiles": 28585,
+  "sites": 479964,
+  "priorNamedTargetsPreserved": 366199,
+  "priorNamedTargetsWithdrawnOrRetargeted": 0,
+  "newNamedTargets": 21639,
+  "newNames": [
+    [
+      "_interopRequireDefault",
+      21500
+    ],
+    [
+      "_interopRequireWildcard",
+      139
+    ]
+  ],
+  "lostOrRenamedPackageOnlyTargets": 0,
+  "beforeNamedTargets": 366199,
+  "afterNamedTargets": 387838,
+  "preparedCold": {
+    "analyzed": 28585,
+    "unchanged": 0,
+    "failedCount": 1,
+    "partialCount": 0
+  },
+  "preparedWarm": {
+    "analyzed": 0,
+    "unchanged": 28585,
+    "failedCount": 1,
+    "partialCount": 0
+  },
+  "scope": "The same installed build is replayed with two declarations emitted from the lockfile-verified package. The package and declaration bytes match the previous preparation. The standard installed attempt remains in the original cohort."
+}

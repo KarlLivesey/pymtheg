@@ -450,6 +450,12 @@ warm reports. The prepared run gains 51,738 Level 2 links with zero
 withdrawals or retargets. Both warm indexes reuse all 972 files.
 [Integrated replay](drizzle-verified-declaration-integrated-replay.json)
 
+On module 67, the same signed Drizzle preparation again adds 51,738 named
+targets. The Material UI preparation adds 21,639 named targets. Each pair
+keeps its site inventory and prior named targets. The prepared graphs are
+recorded alongside their standard installed attempts.
+[Drizzle replay](typescript-drizzle-module-67-declarations.json) · [Material UI replay](typescript-mui-module-67-declarations.json) · [Material UI reproduction](mui-verified-helper-declarations.sh)
+
 The initial Babel diagnostic could continue compiling after its property
 probe. A synchronous repeat with the stock compiler returned one property
 declaration after 19,864 type instantiations. A separate instrumented run
