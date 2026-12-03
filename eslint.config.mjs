@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 // ESLint flat configuration. Prettier owns formatting; this file only enables
-// correctness and maintainability rules from the established shared configs.
+// correctness and maintainability rules.
 import js from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
 import prettier from "eslint-config-prettier/flat";
@@ -62,6 +62,8 @@ export default defineConfig(
     files: ["web/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
+    // Use the same counted baseline and error gate for missing dependencies.
+    rules: { "react-hooks/exhaustive-deps": "error" },
   },
 
   // Turn off any rule that would compete with Prettier.
