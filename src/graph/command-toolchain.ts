@@ -10,10 +10,10 @@ import {
   installation as rustInstallation,
   manifestPlan as rustManifestPlan,
   prepareRun as rustPrepareRun,
-  resolvedKey as rustResolvedKey,
   routeKey as rustRouteKey,
   type RustProbe,
 } from "./languages/rust/toolchain.js";
+import { resolvedRustRouteKey } from "./languages/rust/toolchain-route.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
@@ -381,7 +381,7 @@ export async function rustToolchainKey(
       prepared,
       signal,
     );
-    return await rustResolvedKey(dir, key, {}, signal, expectedCacheIdentity);
+    return await resolvedRustRouteKey(dir, key, signal, expectedCacheIdentity);
   } catch (error) {
     signal?.throwIfAborted();
     void error;

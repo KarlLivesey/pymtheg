@@ -21,6 +21,7 @@ import {
   installation,
   manifestPlan,
   prepareRun,
+  resolvedKey,
   routeKey,
   runAnalyzer,
   sweepStaleRuns,
@@ -55,6 +56,22 @@ let controls: RunControls = {};
 export const setRunControls = (next: RunControls) => {
   controls = next;
 };
+
+/** Check the stored route key, observing payload reads that satisfy an index. */
+export function resolvedRustRouteKey(
+  directory: string,
+  key: string,
+  signal?: AbortSignal,
+  expectedCacheIdentity?: string,
+): Promise<string | null> {
+  return resolvedKey(
+    directory,
+    key,
+    expectedCacheIdentity === undefined ? {} : controls,
+    signal,
+    expectedCacheIdentity,
+  );
+}
 
 const stale = (request: ToolchainRequest, reason: string) =>
   request.note({ status: "stale", reason });
