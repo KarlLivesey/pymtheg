@@ -262,7 +262,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `69+typescript-${ts.version}`;
+const MODULE_VERSION = `70+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -314,10 +314,18 @@ interface Scope {
   broken: boolean;
 }
 
-// A file whose text re-encodes to its captured byte hash was readable; unreadable
-// sources are stored with empty text and the hash of their original bytes.
-const readable = (file: GraphFile) =>
-  contentHash(Buffer.from(file.text, "utf8")) === file.hash;
+// Unreadable files keep their byte hash but have no text. The decoder
+// preserves a UTF-16 byte-order mark, so either byte order can be verified
+// against the original hash without adding an encoding field to the store.
+function readable(file: GraphFile): boolean {
+  if (contentHash(Buffer.from(file.text, "utf8")) === file.hash) return true;
+  if (!file.text.startsWith("\uFEFF")) return false;
+  const bytes = Buffer.from(file.text, "utf16le");
+  return (
+    contentHash(bytes) === file.hash ||
+    contentHash(bytes.swap16()) === file.hash
+  );
+}
 
 /** A program and checker over one config's roots, rebuilt after overflows. */
 interface Session {
@@ -1255,6 +1263,7 @@ export function typescriptModule(
   const module: LanguageModule = {
     id: "typescript",
     version: MODULE_VERSION,
+    utf16Source: true,
     // `.d.ts`, `.d.mts` and `.d.cts` are covered by the `.ts`, `.mts` and `.cts` claims.
     extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
     contextFiles: CONTEXT_PATTERNS,

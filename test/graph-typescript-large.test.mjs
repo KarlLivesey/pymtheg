@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   mkdtemp,
@@ -18,6 +19,9 @@ import {
   LanguageRegistry,
   SqliteGraphStore,
 } from "../dist/graph/index.js";
+import { executeGraph } from "../dist/graph/commands.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import { storagePath } from "../dist/storage/local.js";
 import typescript, {
   statistics,
   typescriptModule,
@@ -516,6 +520,72 @@ test("a delimiter inside an open template cannot establish a compiler baseline s
   const result = await indexFiles({ "template.js": text });
   assert.deepEqual(result.report.failed, ["template.js"]);
   assert.equal(result.links.length, 0);
+});
+
+test("the ordinary graph command preserves UTF-16 byte hashes and source spans", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-ts-utf16-"));
+  try {
+    await initializeWorkspace(root);
+    const text = (name) =>
+      `\uFEFF// 🌳\nexport function ${name}() {}\n${name}();\n`;
+    const little = Buffer.from(text("little"), "utf16le");
+    const big = Buffer.from(text("big"), "utf16le").swap16();
+    await writeFile(join(root, "little.ts"), little);
+    await writeFile(join(root, "big.ts"), big);
+    const cold = await executeGraph({ command: "index", root });
+    assert.equal(cold.status, "ok");
+    const warm = await executeGraph({ command: "index", root });
+    assert.equal(warm.status, "ok");
+    assert.equal(warm.sync.report.unchanged, 2);
+    assert.equal(warm.sync.report.analyzed, 0);
+    const store = new SqliteGraphStore(storagePath(root, "graph"), undefined, {
+      readOnly: true,
+    });
+    try {
+      for (const [name, bytes] of [
+        ["little", little],
+        ["big", big],
+      ]) {
+        const file = store.files().find((file) => file.path === `${name}.ts`);
+        assert.equal(file.text, text(name));
+        assert.equal(
+          file.hash,
+          createHash("sha256").update(bytes).digest("hex"),
+        );
+        const call = store
+          .links()
+          .find((link) => link.file === file.path && link.kind === "calls");
+        assert.equal(call.resolution, "resolved");
+        assert.equal(call.range.start, file.text.lastIndexOf(name));
+        assert.equal(file.text.slice(call.range.start, call.range.end), name);
+      }
+    } finally {
+      store.close();
+    }
+    await writeFile(
+      join(root, "malformed.ts"),
+      Buffer.from([0xff, 0xfe, 0x41]),
+    );
+    await writeFile(
+      join(root, "unsupported.go"),
+      Buffer.from("\uFEFFpackage unsupported", "utf16le"),
+    );
+    const malformed = await executeGraph({ command: "index", root });
+    assert.deepEqual(malformed.sync.report.failed, [
+      "malformed.ts",
+      "unsupported.go",
+    ]);
+    assert.match(
+      malformed.sync.report.errors[0].message,
+      /UTF-16 with a byte-order mark/,
+    );
+    assert.equal(
+      malformed.sync.report.errors[1].message,
+      "Unsupported source encoding: expected valid UTF-8",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("a project within the budget is analysed whole", async () => {

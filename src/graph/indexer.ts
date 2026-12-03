@@ -4,6 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import { join, resolve } from "node:path";
 import { compare, contentHash, validateResult } from "./identity.js";
+import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { resolutionFacts } from "./analysis.js";
 import {
   checkDependencyInputs,
@@ -239,44 +240,41 @@ export async function indexProject(
       report.unclaimed.push(path);
   }
   const captures = new Map<string, ContextFile>();
-  for (const path of paths)
-    if (
-      claims.has(path) ||
-      registry.modules.some((module) => needsContext(module, path))
-    ) {
-      let hash = "";
-      let text = "";
-      let diagnostic: string | undefined;
+  const contexts: ContextFile[] = [];
+  for (const path of paths) {
+    const claim = claims.get(path);
+    const context = registry.modules.some((module) =>
+      needsContext(module, path),
+    );
+    if (!claim && !context) continue;
+    let hash = "";
+    let text = "";
+    let diagnostic: string | undefined;
+    const utf16 = !context && claim?.utf16Source === true;
+    try {
+      const bytes = await stage("index.read", () => readFile(join(root, path)));
+      count("index.filesRead");
+      count("index.bytesRead", bytes.length);
+      hash = await stage("index.hash", () => contentHash(bytes));
       try {
-        const bytes = await stage("index.read", () =>
-          readFile(join(root, path)),
-        );
-        count("index.filesRead");
-        count("index.bytesRead", bytes.length);
-        hash = await stage("index.hash", () => contentHash(bytes));
-        try {
-          text = new TextDecoder("utf-8", {
-            fatal: true,
-            ignoreBOM: true,
-          }).decode(bytes);
-        } catch {
-          throw Error("Unsupported source encoding: expected valid UTF-8");
-        }
-      } catch (error) {
-        diagnostic = message(error);
-        report.errors.push({ path, message: diagnostic });
+        text = graphSourceDecoder(bytes, utf16).decode(bytes);
+      } catch {
+        throw Error(sourceEncodingError(utf16));
       }
-      captures.set(path, {
-        path,
-        text,
-        hash,
-        status: diagnostic ? "failed" : "clean",
-        diagnostics: diagnostic ? [{ message: diagnostic }] : [],
-      });
+    } catch (error) {
+      diagnostic = message(error);
+      report.errors.push({ path, message: diagnostic });
     }
-  const contexts = [...captures.values()].filter((file) =>
-    registry.modules.some((module) => needsContext(module, file.path)),
-  );
+    const capture: ContextFile = {
+      path,
+      text,
+      hash,
+      status: diagnostic ? "failed" : "clean",
+      diagnostics: diagnostic ? [{ message: diagnostic }] : [],
+    };
+    captures.set(path, capture);
+    if (context) contexts.push(capture);
+  }
   const oldContextByPath = new Map(
     oldContexts
       .filter((file) => !file.dependency)
