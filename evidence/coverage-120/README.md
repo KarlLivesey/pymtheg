@@ -66,6 +66,12 @@ registry cache. It adds 1,098 Level 2 links over the source-only fallback
 and preserves every prior target. The selected Rust result is 2,837,484 of
 4,069,905 links (69.72%) across the same 36 pins. [Rustix preparation and score](rust-module-64-registry-preparation.json)
 
+The longer Nix retry on the same frozen build also completed cold and warm.
+It adds 7,988 Level 2 links over the source-only fallback, bringing the Rust
+result to 2,845,472 of 4,069,905 (69.91%). Thirty-five pins use the verified
+offline route and Embassy supplies the remaining scored fallback.
+[Nix retry and revised score](rust-nix-module-64-retry.json)
+
 On the installed Effect pin, the later returned-function candidate resolves
 1,011 existing calls and adds 303 containment links. Both runs reuse all
 2,395 source files on warm. The audit confirms that 631 references moved to
@@ -102,6 +108,11 @@ On the pinned Rustix candidate, an explicit warm index verified the Rust
 cache and reused all 461 files with zero analyses. It finished in 1.8 seconds
 with the same counts as cold and preserved all 28,704 definite target
 identities from the frozen comparison. [Rustix replay](rustix-verified-warm-replay.json)
+
+The Nix warm-index comparison also preserved all 28,690 stored link rows,
+including candidates and reasons. The warm index reused all 119 files with
+zero analyses and finished in 0.83 seconds.
+[Nix warm reuse](rust-nix-verified-warm-replay.json)
 
 The single-return factory candidate resolves nine existing Effect calls and
 adds 21 containment links. Two references now point to their new function
@@ -465,6 +476,11 @@ Exact-pin source-only and installed verification is running separately.
 The UTF-16 follow-up captures both BOM-marked source fixtures from the
 compiler pin. The invalid UTF-8 control retains its capture error.
 [Encoding replay](typescript-compiler-utf16-replay.json)
+
+Initial workspace snapshots in command baselines recover another 716 files
+in the stored-text replay, leaving 1,488 failed. The latest candidate
+recovers 10,382 clean and 586 partial results in that same cohort.
+[Workspace snapshot replay](typescript-compiler-workspace-recovery.json)
 
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
