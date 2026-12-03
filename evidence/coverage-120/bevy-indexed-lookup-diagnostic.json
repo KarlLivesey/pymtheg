@@ -259,5 +259,161 @@
     "identical": true,
     "baselineEntries": 15987049,
     "entriesAvoided": 3423951
-  }
+  },
+  "extended": [
+    {
+      "variants": 64,
+      "keys": 16384,
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 32000000,
+      "heapSizeLimitBytes": 4496293888,
+      "status": "find-limit",
+      "entries": 32000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 20726839,
+          "completed": 629136,
+          "maxDepth": 12
+        }
+      ],
+      "completedDigest": "5ee412d27e5acdb3e3663f3ab459440f8c5e54433aaf8e1ff07d35076e376246",
+      "first": {
+        "file": "examples/camera/pan_orbit_camera_custom_input_plugin.rs",
+        "scope": "",
+        "raw": "PrimaryWindow",
+        "ns": "type",
+        "ancestors": 0
+      },
+      "nested": {
+        "file": "crates/bevy_internal/src/prelude.rs",
+        "scope": "",
+        "raw": "crate::input::prelude",
+        "ns": "type",
+        "ancestors": 8
+      },
+      "memo": {
+        "gets": 12448610,
+        "stores": 2136654,
+        "variantsEvicted": 137728,
+        "batchesEvicted": 1888240,
+        "matchesTested": 23294329,
+        "hits": 8542794,
+        "clears": 130
+      }
+    },
+    {
+      "variants": 64,
+      "keys": 32768,
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 32000000,
+      "heapSizeLimitBytes": 4496293888,
+      "status": "find-limit",
+      "entries": 32000000,
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 20726839,
+          "completed": 629137,
+          "maxDepth": 12
+        }
+      ],
+      "completedDigest": "ca0a23b29e85bfc908bdf0a05a1f79c2545ba600da95da49c0c9e56512a373f3",
+      "first": {
+        "file": "examples/camera/pan_orbit_camera_custom_input_plugin.rs",
+        "scope": "",
+        "raw": "PrimaryWindow",
+        "ns": "type",
+        "ancestors": 0
+      },
+      "nested": {
+        "file": "crates/bevy_internal/src/prelude.rs",
+        "scope": "",
+        "raw": "crate::color::prelude",
+        "ns": "type",
+        "ancestors": 7
+      },
+      "memo": {
+        "gets": 12465410,
+        "stores": 2099110,
+        "variantsEvicted": 137728,
+        "batchesEvicted": 1802150,
+        "matchesTested": 23341860,
+        "hits": 8594932,
+        "clears": 130
+      }
+    }
+  ]
 }

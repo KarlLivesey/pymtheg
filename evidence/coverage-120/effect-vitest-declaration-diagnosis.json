@@ -1,0 +1,60 @@
+{
+  "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+  "releaseSha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+  "node": "v24.21.0",
+  "typescript": "5.9.3",
+  "deno": "2.9.8",
+  "denoBinarySha256": "368bca08999e02c6911b8f248167b582276b1f547db5712b6e736d7eda1dbda7",
+  "storedOpenGroup": {
+    "reason": "no-symbol",
+    "kind": "calls",
+    "namePrefix": "assert.",
+    "calls": 23883,
+    "files": 703,
+    "strictEqual": 10149,
+    "deepStrictEqual": 7337
+  },
+  "checkedSource": {
+    "file": "packages/ai/amazon-bedrock/test/AmazonBedrockClient.test.ts",
+    "config": "tsconfig.tests.json",
+    "sites": 64,
+    "directCompilerFirstTarget": "@types/chai/index.d.ts",
+    "capturedSingleRoot": { "roots": 1, "loadedFiles": 565, "sitesWithTargets": 0 },
+    "capturedConfig": { "roots": 1055, "loadedFiles": 2838, "sitesWithTargets": 0 },
+    "copiedHostWithDiagnosticVitestSelection": {
+      "roots": 1,
+      "loadedFiles": 574,
+      "sitesWithTargets": 64,
+      "provider": "vitest@5.1.0",
+      "declaration": "dist/index.d.ts"
+    }
+  },
+  "productCandidate": {
+    "head": "33361b9ac6cacc420cd81a94a7dec5ae77941f43",
+    "tree": "b78f2450c4b7be9c431665cb8c3ba60e6736490e",
+    "releaseSha256": "c2a3f6fe1691cffd675692c1ac8d0249a0233645cd928e452b5feb68af977cda",
+    "module": 63,
+    "exactSampleSitesWithTargets": 64,
+    "baseRegression": "failed at the expected unresolved declaration",
+    "coreBuild": "passed",
+    "formatting": "passed",
+    "focusedPassed": 6,
+    "installedDeclarationTestsPassed": 63,
+    "exactEffectPair": "running"
+  },
+  "denoRuntimeProbe": {
+    "command": "deno info --json --no-lock --no-remote",
+    "networkNamespace": true,
+    "exactSource": "packages/vitest/src/index.ts",
+    "exit": 0,
+    "package": "vitest@5.1.0",
+    "runtime": "dist/index.js",
+    "declaration": "dist/index.d.ts",
+    "controls": [
+      { "case": "declared", "runtime": "node_modules/vitest/dist/index.js", "declaration": "node_modules/vitest/dist/index.d.ts" },
+      { "case": "undeclared", "runtime": "node_modules/vitest/dist/index.js", "declaration": "node_modules/vitest/dist/index.d.ts" },
+      { "case": "import-map", "runtime": "replacement.ts", "declaration": null },
+      { "case": "deno-condition", "runtime": "node_modules/vitest/alternate.js", "declaration": null }
+    ]
+  }
+}

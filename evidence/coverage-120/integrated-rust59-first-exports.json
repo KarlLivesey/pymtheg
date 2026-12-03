@@ -340,5 +340,69 @@
       "indexStatus": "ok",
       "incompleteConfig": 0
     }
+  },
+  "preparedNativeRustRetries": {
+    "exportSha256": "f50d061202a98af3eb7884f7339fe298a5b98325f1abc39396d5068430a805ba",
+    "signedRpmCount": 87,
+    "signedRpmManifestSha256": "f6830a8794befe6d6e9de841c22c4c32a91f7eaf1a05134f35ffe18934a1b847",
+    "repos": [
+      {
+        "id": "DioxusLabs/dioxus",
+        "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+        "initialOffline": {
+          "cold": "partial",
+          "warm": "partial"
+        },
+        "coldExit": 0,
+        "warmExit": 0,
+        "route": "used",
+        "failedRustFiles": 0,
+        "inputs": "ff833c9ef16efcd3add4354576e9a3e7a6630533ff376c74e021db9bcc12e12d",
+        "score": {
+          "links": 150404,
+          "level2": 134138,
+          "assumed": 3668,
+          "seen": 55809
+        }
+      },
+      {
+        "id": "alacritty/alacritty",
+        "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+        "initialOffline": {
+          "cold": "partial",
+          "warm": "partial"
+        },
+        "coldExit": 0,
+        "warmExit": 0,
+        "route": "used",
+        "failedRustFiles": 0,
+        "inputs": "ff833c9ef16efcd3add4354576e9a3e7a6630533ff376c74e021db9bcc12e12d",
+        "score": {
+          "links": 31393,
+          "level2": 26021,
+          "assumed": 252,
+          "seen": 9666
+        }
+      },
+      {
+        "id": "tauri-apps/tauri",
+        "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+        "initialOffline": {
+          "cold": "partial",
+          "warm": "partial"
+        },
+        "coldExit": 2,
+        "warmExit": 2,
+        "route": "used",
+        "failedRustFiles": 8,
+        "inputs": "ff833c9ef16efcd3add4354576e9a3e7a6630533ff376c74e021db9bcc12e12d",
+        "score": {
+          "links": 88113,
+          "level2": 72923,
+          "assumed": 3401,
+          "seen": 28460
+        }
+      }
+    ]
   }
 }

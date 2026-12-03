@@ -1759,6 +1759,18 @@ The paired Directus stores each have 240,270 TypeScript links. Preparing
 its installed declarations removes all 199,959 `incomplete-config` reasons.
 [First exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
 
+The same 39-pin TypeScript partition in paired mode records 4,154,082
+of 4,867,512 links at Level 2 (85.34%). Babel's installed run exhausted
+the heap and Fresh lacks an install manifest. Both select their source-only
+graphs. The measured denominator leaves a gap of 226,679 targets to 90%.
+The exact Microsoft TypeScript pin remains separate. [Paired partition](../evidence/coverage-120/integrated-rust59-typescript-39.json)
+
+The native Rust retries use 87 signed Fedora packages and locked offline
+Cargo inputs. Dioxus, Alacritty and Tauri all report `used` in both passes.
+Their Level 2 counts are 134,138 of 150,404, 26,021 of 31,393 and 72,923 of
+88,113 respectively. Tauri records eight Rust parse failures on both passes.
+[Prepared native exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
+
 **TypeScript file-scope binding reuse.** On the exact compiler pin,
 a bounded model trace reached the 377,765-byte `manyConstExports`
 baseline and spent its remaining allowance in JavaScript scope analysis.
@@ -1788,4 +1800,27 @@ count reproduces the original completed-answer digest in 12,563,098
 entries, down from 15,987,049. The new stop is the `pickable` value lookup in
 `picking_backend.rs`, inside `bevy_math::prelude`. Both configurations
 reached the operation limit without publishing graph rows.
+At 32 million calls the 16,384- and 32,768-key variants complete 629,136
+and 629,137 post-export lookups respectively. Both stop in `PrimaryWindow`
+resolution in the camera example. The full-duration capture replay is open.
 [Lookup evidence](../evidence/coverage-120/bevy-indexed-lookup-diagnostic.json)
+
+**Effect's Vitest declarations in Deno manual mode.** The installed Effect
+store has 23,883 unresolved `assert.*` calls with reason `no-symbol`.
+The pinned compiler finds Chai declarations through Vitest when it reads the
+installed checkout directly. The captured user config reproduces the loss
+at `packages/vitest/src/index.ts`, where the snapshot host withholds the
+bare Vitest import. Pinned Deno 2.9.8 selects the installed Vitest runtime
+and the same declarations offline. Import-map and `deno` condition controls
+select different entries. Candidate `33361b9a` requires the captured default
+routes and selected declarations to agree. It recovers all 64 exact sample
+sites, passes six focused tests and all 63 installed-declaration tests, and
+fails the new regression on its base.
+The exact cold and warm Effect pair is running at the default heap.
+[Vitest declaration diagnosis](../evidence/coverage-120/effect-vitest-declaration-diagnosis.json)
+
+The installed Babel diagnostic injected failures at the two known checker
+hotspots on a copied checkout. The normal recovery path reached both fault
+sites and the worker still exhausted the default heap. This attempt returned
+exit 3 and supplies no graph. A source-only SWC retry on `88827cb7` is running
+with the original 60-minute limit.
