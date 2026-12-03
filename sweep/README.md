@@ -263,6 +263,16 @@ build directory needs built `dist/` files and its runtime dependencies. A
 local `.tgz` installs offline from the scratch cache. Candidate records are
 keyed by artifact digest and live separately from the release records.
 
+A directory build's digest covers `package.json`, the lockfile, `dist/`,
+`grammars/` and the two Go files read outside `dist/`: the toolchain helper
+`golinks.go` and the standard-library table `table.txt.gz`. The run stops
+before any repository if one of them, the CLI entry or a grammar is missing.
+Its provenance records `"digestScheme": "graph-runtime-v2"`. A directory
+digest without that field is the earlier one over `package.json`, the
+lockfile, `dist/` and `grammars/` only, and does not show that the Go files
+were present (C-117). A tarball digest is the hash of the file itself.
+Studio assets (`dist-web/`) are not graph inputs.
+
 ```sh
 pymtheg-dev --name sw3 -- bash -c '
   node scripts/sweep/run.mjs --manifest "$PYM_SCRATCH/affected.json" \

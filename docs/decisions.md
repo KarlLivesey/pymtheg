@@ -4272,3 +4272,18 @@ both pnpm 12 routes so they follow the same policy.
 Copies and separate stores use more disk and install time than
 shared hard links. The evidence records the measured costs.
 [C-113](../evidence/c-113/README.md)
+
+### C-117 A directory build's identity covers its graph runtime inputs
+
+The sweep's `--local-build DIRECTORY` digest names the build that produced
+a result. It hashed `package.json`, the lockfile, `dist/` and `grammars/`.
+Go analysis also reads two shipped files outside `dist/`, the toolchain
+helper and the standard-library table, so a directory without them passed
+the expected digest and the trusted Go run then failed on a missing file.
+The digest now carries the scheme `graph-runtime-v2` and hashes both Go
+files. A directory or an installed tarball that lacks the CLI entry, a
+grammar or a Go file fails by name before any repository runs. Directory
+provenance records the scheme. Earlier directory digests keep their
+narrower meaning and are not upgraded. Studio assets and docs are outside
+the graph boundary, and node_modules stays pinned by the lockfile only.
+[C-117](../evidence/c-117/README.md)

@@ -424,7 +424,7 @@ async function installRelease(scratch) {
  * same digest and fail later. Studio assets, docs and examples are not graph
  * inputs. Digests without `digestScheme` in their provenance covered only
  * package.json, the lockfile, dist and grammars; they do not show the Go
- * files were present.
+ * files were present (C-117).
  */
 export const graphBuildDigestScheme = "graph-runtime-v2";
 export const graphBuildInputs = ["package.json", "package-lock.json", "dist", "grammars",
