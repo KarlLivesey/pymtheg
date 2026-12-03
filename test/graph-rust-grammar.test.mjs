@@ -417,6 +417,32 @@ test("patch 0014: a turbofish struct pattern names the struct and binds its fiel
   ]);
 });
 
+test("patch 0016: primitive-named functions take a turbofish", async () => {
+  const { report, links } = await index("fixed", "turbofish_primitive_name.rs");
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "calls", "char"), ["function:char"]);
+  const others = await index("fixed", "turbofish_primitive_others.rs");
+  assert.deepEqual(others.report.failed, []);
+  assert.deepEqual(targets(others.links, "calls", "u8"), ["function:u8"]);
+  assert.deepEqual(targets(others.links, "calls", "str"), ["function:str"]);
+});
+
+test("patch 0016: impl and dyn bounds read a later higher-ranked bound", async () => {
+  const { report, links } = await index("fixed", "impl_plus_for_bound.rs");
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "types", "B"), ["trait:B", "trait:B"]);
+  const dyn = await index("fixed", "dyn_plus_for_bound.rs");
+  assert.deepEqual(dyn.report.failed, []);
+  assert.deepEqual(targets(dyn.links, "types", "B"), ["trait:B"]);
+});
+
+test("patch 0016: numbered fields bind the inner pattern", async () => {
+  const { report, links } = await index("fixed", "numbered_field_pattern.rs");
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "patterns", "Hex"), ["struct:Hex"]);
+  assert.deepEqual(targets(links, "values", "value"), ["function:f"]);
+});
+
 test("ordinary Rust keeps exactly the tree the grammar before C-21 gave", async () => {
   // Digests of every node (type, field, named, byte range) written with the
   // grammar before C-21 (sha256 66a1d357…) by evidence/c-21/tree-digests.mjs.

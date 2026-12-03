@@ -104,7 +104,13 @@ Then one from C-112 (`docs/changes/C-112.md`):
     only before the first element. The first element and ordinary tuples
     keep their trees; malformed shapes stay errors (corpus `:error` cases).
 
-All nine own patches carry their own `test/corpus` cases, which run with
+Patch 0016 reads a value-position turbofish on a primitive spelling
+(`char::<_, E>(…)`), a higher-ranked bound after a plus
+(`impl A + for<'a> B<'a>`), and a numbered field in a struct pattern
+(`S { 0: x }`). It keeps primitive type nodes in type positions and
+requires a colon and a pattern after a decimal field index.
+
+All ten own patches carry their own `test/corpus` cases, which run with
 upstream's in the build. v0.24.2 itself already reads `&raw` on a variable named `raw` and
 `unsafe extern` blocks. Not taken: PR #256 (it makes `safe` a reserved word,
 and 29 registry files that use `safe` as a parameter, field or macro name
