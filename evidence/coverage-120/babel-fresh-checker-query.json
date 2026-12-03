@@ -119,6 +119,22 @@
     "wallLimitSeconds": 480,
     "exitCode": 124,
     "outcome": "wall-limit",
-    "graphOutcomePublished": false
+    "graphOutcomePublished": false,
+    "longerColdAttempt": {
+      "wallLimitSeconds": 2400,
+      "wallSeconds": 1076.85,
+      "peakRssKiB": 4417764,
+      "observedBounds": 12,
+      "exitCode": 2,
+      "status": "incomplete",
+      "files": 19195,
+      "symbols": 71251,
+      "links": 250885,
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "matchesSourceOnlyFailedFileReport": true,
+      "graphOutcomePublished": true,
+      "scope": "Scratch compiler diagnostic. The standard installed and fallback scores use the unmodified compiler."
+    }
   }
 }
