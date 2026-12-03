@@ -79,7 +79,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-10";
+export const ROUTE_VERSION = "c43-11";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -771,12 +771,29 @@ function capturedBinaryInputs(
   }
 }
 
-/** The build scripts and proc macros the run must produce, counted per name. */
+/**
+ * One build script or proc macro the run must produce, with the Cargo
+ * identity its artifacts must show.
+ */
+export interface ExpectedUnit {
+  kind: "script" | "macro";
+  /** The package name: Cargo's per-unit folder, or its legacy `<name>-<hash>` prefix. */
+  package: string;
+  /** The target's crate name, in its library and fingerprint file names. */
+  crate: string;
+  /**
+   * The target's root source. The unit's dep-info must list it, which
+   * binds the unit to this package version and source, not another of
+   * the same name.
+   */
+  src: string;
+}
+
+/** The build scripts and proc macros the run must produce. */
 export interface ExpectedUnits {
-  /** Package name → packages of that name with a build script. */
-  buildScripts: Record<string, number>;
-  /** Proc-macro crate name → packages of that name with a proc-macro library. */
-  procMacros: Record<string, number>;
+  units: ExpectedUnit[];
+  /** Cargo's working folder for local packages, against which their dep-info is relative. */
+  root?: string | undefined;
 }
 
 /**
@@ -797,7 +814,7 @@ export function expectedUnits(
   built?: ReadonlySet<string>,
 ): ExpectedUnits | undefined {
   if (built) {
-    const units: ExpectedUnits = { buildScripts: {}, procMacros: {} };
+    const units: ExpectedUnits = { units: [], root: metadata.workspace_root };
     for (const pkg of metadata.packages)
       if (built.has(`${pkg.name} ${pkg.version}`)) countUnits(pkg, units);
     return units;
@@ -826,7 +843,7 @@ export function expectedUnits(
         stack.push(dep.pkg);
     }
   }
-  const units: ExpectedUnits = { buildScripts: {}, procMacros: {} };
+  const units: ExpectedUnits = { units: [], root: metadata.workspace_root };
   for (const pkg of metadata.packages)
     if (needed.has(pkg.id)) countUnits(pkg, units);
   return units;
@@ -834,12 +851,15 @@ export function expectedUnits(
 
 function countUnits(pkg: Metadata["packages"][number], units: ExpectedUnits) {
   for (const target of pkg.targets) {
+    const unit = {
+      package: pkg.name,
+      crate: target.name.replace(/-/g, "_"),
+      src: target.src_path,
+    };
     if (target.kind.includes("custom-build"))
-      units.buildScripts[pkg.name] = (units.buildScripts[pkg.name] ?? 0) + 1;
-    if (target.kind.includes("proc-macro")) {
-      const name = target.name.replace(/-/g, "_");
-      units.procMacros[name] = (units.procMacros[name] ?? 0) + 1;
-    }
+      units.units.push({ kind: "script", ...unit });
+    if (target.kind.includes("proc-macro"))
+      units.units.push({ kind: "macro", ...unit });
   }
 }
 
@@ -907,84 +927,269 @@ async function profileDirs(target: string): Promise<string[]> {
   return dirs;
 }
 
-/** Collect completed build scripts and proc-macro libraries in the run's Cargo profiles. */
-async function cargoArtifacts(target: string) {
-  const scripts: { name: string; output: string }[] = [];
-  const libraries: string[] = [];
-  const directories = async (path: string) =>
-    (await readdir(path, { withFileTypes: true }).catch(() => [])).filter(
-      (entry) => entry.isDirectory(),
+/** A Cargo hash: unit folders, file-name suffixes and success fingerprints. */
+const CARGO_HASH = /^[0-9a-f]{16}$/;
+
+/**
+ * The success fingerprint of a Cargo unit, or undefined when there is no
+ * proof that it last finished. Cargo writes the 16-digit hash and then its
+ * JSON after a unit succeeds, and empties the hash before rebuilding a stale
+ * unit, so a failed rebuild leaves an empty hash beside the old artifacts.
+ */
+function successFingerprint(path: string) {
+  try {
+    const hashStat = lstatSync(path, { throwIfNoEntry: false });
+    const jsonStat = lstatSync(`${path}.json`, { throwIfNoEntry: false });
+    if (!hashStat?.isFile() || hashStat.size !== 16 || !jsonStat?.isFile())
+      return undefined;
+    const hash = readFileSync(path, "utf8");
+    if (!CARGO_HASH.test(hash)) return undefined;
+    const json = readFileSync(`${path}.json`, "utf8");
+    const parsed: unknown = JSON.parse(json);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+      return undefined;
+    return { hash, json };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The compiled build scripts a build-script run fingerprint depends on, as
+ * their success hashes. Cargo records each dependency's fingerprint as a
+ * 64-bit integer whose little-endian bytes are the dependency's hash file.
+ */
+function scriptBuildHashes(json: string) {
+  const hashes = new Set<string>();
+  for (const [, value] of json.matchAll(
+    /\[\s*\d+\s*,\s*"build_script_build"\s*,\s*(?:true|false)\s*,\s*(\d+)\s*\]/g,
+  )) {
+    const number = BigInt(value!);
+    if (number >= 1n << 64n) continue;
+    const bytes = Buffer.alloc(8);
+    bytes.writeBigUInt64LE(number);
+    hashes.add(bytes.toString("hex"));
+  }
+  return hashes;
+}
+
+/** The sources a compiler dep-info file lists for its first output, or undefined without one. */
+function depInfoSources(path: string) {
+  try {
+    const info = lstatSync(path, { throwIfNoEntry: false });
+    if (!info?.isFile() || info.size > 64 * 1024 * 1024) return undefined;
+    const rule = readFileSync(path, "utf8").split("\n", 1)[0] ?? "";
+    const separator = rule.indexOf(": ");
+    if (separator < 0) return undefined;
+    return (rule.slice(separator + 2).match(/(?:\\.|[^ \\])+/g) ?? []).map(
+      (file) => file.replace(/\\(.)/g, "$1"),
     );
+  } catch {
+    return undefined;
+  }
+}
+
+/** A Cargo unit Cargo proved complete, with its package and the sources it read. */
+interface ProvenUnit {
+  package: string;
+  sources: string[];
+}
+
+/** The artifacts Cargo proved complete in the run's profiles, in either layout. */
+interface CargoArtifacts {
+  /** Every build-script stdout present, proved or not: their declared inputs. */
+  outputs: { name: string; output: string }[];
+  /** Build scripts that ran to success, with the compiled scripts they ran. */
+  runs: { package: string; builds: Set<string> }[];
+  /** Build scripts that compiled, by success hash. */
+  compiled: (ProvenUnit & { hash: string })[];
+  /** Proc-macro libraries that compiled. */
+  macros: (ProvenUnit & { crate: string })[];
+}
+
+/** A proc-macro library's file name for its crate and Cargo hash. */
+function macroLibrary(folder: string, crate: string, hash: string) {
+  for (const file of [
+    `lib${crate}-${hash}.so`,
+    `lib${crate}-${hash}.dylib`,
+    `${crate}-${hash}.dll`,
+  ])
+    if (lstatSync(join(folder, file), { throwIfNoEntry: false })?.isFile())
+      return true;
+  return false;
+}
+
+/**
+ * Collect the completed build scripts and proc-macro libraries in the run's
+ * Cargo profiles. Cargo's legacy layout keeps `build/<package>-<hash>`,
+ * `deps` and `.fingerprint/<package>-<hash>`; its per-unit layout keeps the
+ * fingerprint, the script's stdout and the compiler output together under
+ * `build/<package>/<hash>`. A unit counts only with its success fingerprint
+ * and its own artifacts.
+ */
+async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
+  const found: CargoArtifacts = {
+    outputs: [],
+    runs: [],
+    compiled: [],
+    macros: [],
+  };
+  const directories = async (path: string) =>
+    (await readdir(path, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  const files = (path: string) => {
+    try {
+      return readdirSync(path, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name);
+    } catch {
+      return [];
+    }
+  };
   const regularFile = (path: string) =>
     lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  /** One unit's fingerprints, given where its output, dep-info and libraries live. */
+  const unit = (
+    pkg: string,
+    hash: string,
+    fingerprints: string,
+    output: string,
+    scriptDepInfo: string[],
+    libraries: string,
+  ) => {
+    const run = successFingerprint(
+      join(fingerprints, "run-build-script-build-script-build"),
+    );
+    if (run && regularFile(output))
+      found.runs.push({ package: pkg, builds: scriptBuildHashes(run.json) });
+    const build = successFingerprint(
+      join(fingerprints, "build-script-build-script-build"),
+    );
+    const buildSources = scriptDepInfo
+      .map(depInfoSources)
+      .find((sources) => sources !== undefined);
+    if (build && buildSources)
+      found.compiled.push({
+        package: pkg,
+        hash: build.hash,
+        sources: buildSources,
+      });
+    for (const file of files(fingerprints)) {
+      if (!file.startsWith("lib-") || file.endsWith(".json")) continue;
+      const crate = file.slice(4).replace(/-/g, "_");
+      if (!successFingerprint(join(fingerprints, file))) continue;
+      if (!macroLibrary(libraries, crate, hash)) continue;
+      const sources = depInfoSources(join(libraries, `${crate}-${hash}.d`));
+      if (sources) found.macros.push({ package: pkg, crate, sources });
+    }
+  };
   for (const profile of await profileDirs(target)) {
     const build = join(profile, "build");
-    for (const { name } of await directories(build)) {
+    for (const name of await directories(build)) {
       const folder = join(build, name);
       const legacyOutput = join(folder, "output");
       if (regularFile(legacyOutput))
-        scripts.push({
+        found.outputs.push({
           name: name.replace(/-[0-9a-f]{16}$/, ""),
           output: legacyOutput,
         });
-      // Cargo's per-unit build layout keeps the success fingerprint, the
-      // build script's stdout and the compiler artifacts beside each other.
-      for (const { name: hash } of await directories(folder)) {
-        if (!/^[0-9a-f]{16}$/.test(hash)) continue;
-        const unit = join(folder, hash);
-        const fingerprints = join(unit, "fingerprint");
-        const stdout = join(unit, "run", "stdout");
-        if (
-          regularFile(stdout) &&
-          regularFile(join(fingerprints, "run-build-script-build-script-build"))
-        )
-          scripts.push({ name, output: stdout });
-        const artifacts = await readdir(join(unit, "out"), {
-          withFileTypes: true,
-        }).catch(() => []);
-        for (const artifact of artifacts) {
-          if (!artifact.isFile()) continue;
-          const [, library, libraryHash, windows, windowsHash] =
-            /^(?:lib(.+)-([0-9a-f]{16})\.(?:so|dylib)|(.+)-([0-9a-f]{16})\.dll)$/.exec(
-              artifact.name,
-            ) ?? [];
-          if (
-            (libraryHash ?? windowsHash) === hash &&
-            regularFile(join(fingerprints, `lib-${library ?? windows}`))
-          )
-            libraries.push(artifact.name);
-        }
+      for (const hash of await directories(folder)) {
+        if (!CARGO_HASH.test(hash)) continue;
+        const dir = join(folder, hash);
+        const stdout = join(dir, "run", "stdout");
+        if (regularFile(stdout)) found.outputs.push({ name, output: stdout });
+        const out = join(dir, "out");
+        unit(
+          name,
+          hash,
+          join(dir, "fingerprint"),
+          stdout,
+          [
+            join(out, "build_script_build.d"),
+            join(out, `build_script_build-${hash}.d`),
+          ],
+          out,
+        );
       }
     }
-    libraries.push(...(await readdir(join(profile, "deps")).catch(() => [])));
+    const fingerprints = join(profile, ".fingerprint");
+    for (const dir of await directories(fingerprints)) {
+      const match = /^(.+)-([0-9a-f]{16})$/.exec(dir);
+      if (!match) continue;
+      const [, pkg, hash] = match as unknown as [string, string, string];
+      unit(
+        pkg,
+        hash,
+        join(fingerprints, dir),
+        join(build, dir, "output"),
+        [join(build, dir, `build_script_build-${hash}.d`)],
+        join(profile, "deps"),
+      );
+    }
   }
-  return { scripts, libraries };
+  return found;
 }
 
 /**
  * Expected build scripts that did not finish and expected proc macros that
- * were not built (rust-analyzer can return 0 when either fails). Counted per
- * name, so two versions of one package need two.
+ * were not built (rust-analyzer can return 0 when either fails). Each
+ * expected unit needs its own proof: a success fingerprint in a unit of its
+ * package, whose dep-info lists the target's root source (so another version,
+ * or another package with the same crate name, does not stand in for it).
+ * A build-script run counts when its fingerprint names a compiled script
+ * proved for that source. Missing or unreadable evidence leaves it unfinished.
  */
-async function unfinished(target: string, units: ExpectedUnits) {
-  const { scripts: completed, libraries } = await cargoArtifacts(target);
-  const finished = new Map<string, number>();
-  for (const { name } of completed)
-    finished.set(name, (finished.get(name) ?? 0) + 1);
-  const scripts: string[] = [];
-  const macros: string[] = [];
-  for (const [name, count] of Object.entries(units.buildScripts).sort())
-    if ((finished.get(name) ?? 0) < count)
-      scripts.push(`build script of ${name} did not finish`);
-  for (const [name, count] of Object.entries(units.procMacros).sort()) {
-    const built = libraries.filter(
-      (file) =>
-        (file.startsWith(`lib${name}-`) && /\.(so|dylib)$/.test(file)) ||
-        (file.startsWith(`${name}-`) && file.endsWith(".dll")),
-    ).length;
-    if (built < count) macros.push(name);
+export async function unfinished(target: string, units: ExpectedUnits) {
+  const found = await cargoArtifacts(target);
+  const expected = (src: string) => {
+    const want = resolve(src);
+    let real: string | undefined;
+    return (sources: string[]) =>
+      sources.some((file) => {
+        // Cargo gives rustc local sources relative to the workspace root.
+        const path = isAbsolute(file)
+          ? resolve(file)
+          : units.root !== undefined
+            ? resolve(units.root, file)
+            : undefined;
+        if (path === undefined) return false;
+        if (path === want) return true;
+        try {
+          real ??= realpathSync(want);
+          return realpathSync(path) === real;
+        } catch {
+          return false;
+        }
+      });
+  };
+  const scripts = new Set<string>();
+  const macros = new Set<string>();
+  for (const unit of units.units) {
+    const lists = expected(unit.src);
+    if (unit.kind === "script") {
+      const compiled = new Set(
+        found.compiled
+          .filter((c) => c.package === unit.package && lists(c.sources))
+          .map((c) => c.hash),
+      );
+      const ran = found.runs.some(
+        (run) =>
+          run.package === unit.package &&
+          [...run.builds].some((hash) => compiled.has(hash)),
+      );
+      if (!ran) scripts.add(`build script of ${unit.package} did not finish`);
+    } else if (
+      !found.macros.some(
+        (m) =>
+          m.package === unit.package &&
+          m.crate === unit.crate &&
+          lists(m.sources),
+      )
+    )
+      macros.add(unit.crate);
   }
-  return { scripts, macros };
+  return { scripts: [...scripts].sort(), macros: [...macros].sort() };
 }
 
 interface CargoUnit {
@@ -2689,7 +2894,7 @@ export async function runAnalyzer(
     // outside the checkout and the run (inside them the key sees it).
     const resolvedFiles = new Set<string>();
     const rootReal = await realpath(root).catch(() => root);
-    for (const { name, output } of (await cargoArtifacts(target)).scripts) {
+    for (const { name, output } of (await cargoArtifacts(target)).outputs) {
       let text: string;
       try {
         text = await readFile(output, "utf8");
