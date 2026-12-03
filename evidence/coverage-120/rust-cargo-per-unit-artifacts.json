@@ -63,6 +63,11 @@
   },
   "bevyEarlierAttempt": {
     "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "buildSha256": "994560263e66909501cb41f27dae2e86989b18d2a75b9cef52d107168fc764fd",
+    "limitSeconds": 10800,
+    "outcome": "wall-limit",
+    "coldExitCode": 0,
+    "coldWallSeconds": 5964.741,
     "coldLinksAllLanguages": 600592,
     "coldFailedFiles": 0,
     "coldToolchainState": "partial",
@@ -70,7 +75,13 @@
     "distinctScriptNamesObservedOnWarm": 67,
     "procMacroLibraryUnitsObservedOnWarm": 47,
     "distinctProcMacroNamesObservedOnWarm": 46,
-    "legacyCompletionMarkersObservedOnWarm": 0
+    "legacyCompletionMarkersObservedOnWarm": 0,
+    "warmFailure": {
+      "exitCode": 124,
+      "wallSeconds": 4830.526,
+      "peakRssKiB": 11324788,
+      "lastPhase": "Rust resolution"
+    }
   },
   "scope": "Real offline CLI fixtures and a read-only observation of a live Bevy run. The corrected exact Bevy replay is a separate attempt."
 }

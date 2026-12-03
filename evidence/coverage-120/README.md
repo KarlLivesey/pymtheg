@@ -102,8 +102,9 @@ candidate builds. [Bevy and Wasmer receipts](rust-bevy-completion-and-wasmer-std
 
 The Bevy offline attempt completed cold with no failed files. Its compiler
 route withheld upgrades because it looked for legacy Cargo build artifacts.
-The live warm run had 74 successful script units and 47 proc-macro libraries
-in Cargo's per-unit layout, with no corresponding legacy markers.
+The warm run had 74 successful script units and 47 proc-macro libraries in
+Cargo's per-unit layout, with no corresponding legacy markers. It reached the
+three-hour attempt limit during warm Rust resolution and supplies no score.
 The correction verified a real Cargo 1.100.1 fixture and reused all three
 files on warm. A failing script remained partial in both modes. The corrected
 Bevy run is a separate attempt.
