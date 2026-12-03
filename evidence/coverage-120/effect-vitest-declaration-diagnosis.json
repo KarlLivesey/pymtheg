@@ -19,8 +19,16 @@
     "config": "tsconfig.tests.json",
     "sites": 64,
     "directCompilerFirstTarget": "@types/chai/index.d.ts",
-    "capturedSingleRoot": { "roots": 1, "loadedFiles": 565, "sitesWithTargets": 0 },
-    "capturedConfig": { "roots": 1055, "loadedFiles": 2838, "sitesWithTargets": 0 },
+    "capturedSingleRoot": {
+      "roots": 1,
+      "loadedFiles": 565,
+      "sitesWithTargets": 0
+    },
+    "capturedConfig": {
+      "roots": 1055,
+      "loadedFiles": 2838,
+      "sitesWithTargets": 0
+    },
     "copiedHostWithDiagnosticVitestSelection": {
       "roots": 1,
       "loadedFiles": 574,
@@ -40,7 +48,7 @@
     "formatting": "passed",
     "focusedPassed": 6,
     "installedDeclarationTestsPassed": 63,
-    "exactEffectPair": "running"
+    "exactEffectPair": "finished"
   },
   "denoRuntimeProbe": {
     "command": "deno info --json --no-lock --no-remote",
@@ -51,10 +59,298 @@
     "runtime": "dist/index.js",
     "declaration": "dist/index.d.ts",
     "controls": [
-      { "case": "declared", "runtime": "node_modules/vitest/dist/index.js", "declaration": "node_modules/vitest/dist/index.d.ts" },
-      { "case": "undeclared", "runtime": "node_modules/vitest/dist/index.js", "declaration": "node_modules/vitest/dist/index.d.ts" },
-      { "case": "import-map", "runtime": "replacement.ts", "declaration": null },
-      { "case": "deno-condition", "runtime": "node_modules/vitest/alternate.js", "declaration": null }
+      {
+        "case": "declared",
+        "runtime": "node_modules/vitest/dist/index.js",
+        "declaration": "node_modules/vitest/dist/index.d.ts"
+      },
+      {
+        "case": "undeclared",
+        "runtime": "node_modules/vitest/dist/index.js",
+        "declaration": "node_modules/vitest/dist/index.d.ts"
+      },
+      {
+        "case": "import-map",
+        "runtime": "replacement.ts",
+        "declaration": null
+      },
+      {
+        "case": "deno-condition",
+        "runtime": "node_modules/vitest/alternate.js",
+        "declaration": null
+      }
     ]
+  },
+  "exactEffectPair": {
+    "source-only": {
+      "baseline": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+          "node": "v24.21.0"
+        },
+        "install": null,
+        "coldExit": 0,
+        "warmExit": 0,
+        "warmReuse": 2395,
+        "failedFiles": 0,
+        "links": 752240,
+        "level2": 646463
+      },
+      "candidate": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "c2a3f6fe1691cffd675692c1ac8d0249a0233645cd928e452b5feb68af977cda",
+          "node": "v24.21.0"
+        },
+        "install": null,
+        "coldExit": 0,
+        "warmExit": 0,
+        "warmReuse": 2395,
+        "failedFiles": 0,
+        "links": 752240,
+        "level2": 646463
+      },
+      "audit": {
+        "duplicatedSites": 0,
+        "examples": {},
+        "gainedTotal": 0,
+        "normalizedLinks": {
+          "baseline": "5d9db2729948545455e7f535ff3c97452e49264cca0c503506708c8ae28f8331",
+          "candidate": "5d9db2729948545455e7f535ff3c97452e49264cca0c503506708c8ae28f8331"
+        },
+        "outcomeTransitions": [],
+        "retargetedTotal": 0,
+        "storedFileHashes": {
+          "files": 2395,
+          "sha256": "dce6528c5a198140f7ceacd28326534921465b3c9c464343aecc514be40baa18"
+        },
+        "topGains": [],
+        "topRetargets": [],
+        "topWithdrawals": [],
+        "totals": {
+          "equalIncludingNotes": 752240,
+          "links": 752240
+        },
+        "withdrawnTotal": 0
+      }
+    },
+    "installed": {
+      "baseline": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+          "node": "v24.21.0"
+        },
+        "install": "installed",
+        "coldExit": 0,
+        "warmExit": 0,
+        "warmReuse": 2395,
+        "failedFiles": 0,
+        "links": 752240,
+        "level2": 682702
+      },
+      "candidate": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "c2a3f6fe1691cffd675692c1ac8d0249a0233645cd928e452b5feb68af977cda",
+          "node": "v24.21.0"
+        },
+        "install": "installed",
+        "coldExit": 0,
+        "warmExit": 0,
+        "warmReuse": 2395,
+        "failedFiles": 0,
+        "links": 752240,
+        "level2": 714438
+      },
+      "audit": {
+        "duplicatedSites": 0,
+        "examples": {},
+        "gainedTotal": 31736,
+        "normalizedLinks": {
+          "baseline": "77d17c83ccf303326f64ab0117ef1ee77afbe4bd19a7f664fb6836851c7bc9a6",
+          "candidate": "8b01d8bc9befeff287cf9c35cfe354275fd71129d99c41d2ce500e5a1e652830"
+        },
+        "outcomeTransitions": [
+          [
+            [
+              "unresolved",
+              "library"
+            ],
+            31559
+          ],
+          [
+            [
+              "unresolved",
+              "resolved"
+            ],
+            177
+          ],
+          [
+            [
+              "unresolved",
+              "ambiguous"
+            ],
+            1
+          ]
+        ],
+        "retargetedTotal": 0,
+        "storedFileHashes": {
+          "files": 2395,
+          "sha256": "dce6528c5a198140f7ceacd28326534921465b3c9c464343aecc514be40baa18"
+        },
+        "topGains": [
+          [
+            [
+              "calls",
+              "library",
+              "no-symbol",
+              "assert"
+            ],
+            23883
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "external",
+              "describe"
+            ],
+            2442
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "no-symbol",
+              "(expression)"
+            ],
+            891
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "external",
+              "expect"
+            ],
+            885
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "external",
+              "assert"
+            ],
+            785
+          ],
+          [
+            [
+              "imports",
+              "library",
+              "external",
+              "assert"
+            ],
+            710
+          ],
+          [
+            [
+              "imports",
+              "library",
+              "external",
+              "describe"
+            ],
+            677
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "deno-import-unverified",
+              "(expression)"
+            ],
+            569
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "deno-import-unverified",
+              "v"
+            ],
+            106
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "no-symbol",
+              "vi"
+            ],
+            79
+          ],
+          [
+            [
+              "calls",
+              "resolved",
+              "no-symbol",
+              "compaction"
+            ],
+            73
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "no-symbol",
+              "vitest"
+            ],
+            69
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "external",
+              "test"
+            ],
+            69
+          ],
+          [
+            [
+              "calls",
+              "library",
+              "deno-import-unverified",
+              "vi"
+            ],
+            49
+          ],
+          [
+            [
+              "calls",
+              "resolved",
+              "any-receiver",
+              "r"
+            ],
+            41
+          ]
+        ],
+        "topRetargets": [],
+        "topWithdrawals": [],
+        "totals": {
+          "changed": 31904,
+          "equalIncludingNotes": 720336,
+          "equalOutcomeAndTargetsChangedNotes": 167,
+          "links": 752240
+        },
+        "withdrawnTotal": 0
+      }
+    }
   }
 }

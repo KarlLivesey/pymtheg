@@ -1,0 +1,483 @@
+{
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "frozenBuild": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+  "node": "v24.21.0",
+  "typescript": "5.9.3",
+  "pnpm": "10.6.3",
+  "input": {
+    "config": "integration-tests/tsconfig.json",
+    "physicalLink": "node_modules/drizzle-orm",
+    "lockedTarget": "drizzle-orm/dist",
+    "lockedTargetPresent": false
+  },
+  "projectBuild": {
+    "entryGeneration": "drizzle-orm/scripts/build.ts",
+    "emitsDeclarationsWith": "drizzle-orm/tsconfig.dts.json",
+    "stripsInternalDeclarations": true,
+    "rewritesDeclarationImportsWith": "drizzle-orm/scripts/fix-imports.ts"
+  },
+  "registryControl": {
+    "package": "drizzle-orm@0.45.4",
+    "statement": "https://registry.npmjs.org/-/npm/v1/attestations/drizzle-orm@0.45.4",
+    "observedProvenanceCommit": "eab8bedbb65d5429c54e612ddbd88aa23091d398",
+    "matchesPin": false,
+    "signatureVerified": false
+  },
+  "receiptSha256": "ab6f0f3f23cb1a311146aa24e6d18fa331669e52cd6e423fd8a6e6217d920a2a",
+  "operation": "Direct TypeScript compiler diagnostic. When projected, map absent Drizzle names to their unique source entries as enumerated by the captured build. Count declarations of selected signatures only.",
+  "attempts": [
+    {
+      "projected": false,
+      "programFiles": 568,
+      "original": {
+        "drizzle-orm absent": 6,
+        "drizzle-orm/neon absent": 1,
+        "drizzle-orm/neon-http absent": 4,
+        "drizzle-orm/pg-core absent": 8,
+        "drizzle-orm/cache/core absent": 2,
+        "drizzle-orm/cache/core/types absent": 1,
+        "drizzle-orm/aws-data-api/pg absent": 2,
+        "drizzle-orm/aws-data-api/pg/migrator absent": 1,
+        "drizzle-orm/neon-http/migrator absent": 1
+      },
+      "replacements": {},
+      "totals": {
+        "sites": 2693,
+        "drizzle": 0,
+        "other": 1,
+        "none": 2692
+      },
+      "result": [
+        {
+          "file": "integration-tests/tests/pg/pg-common.ts",
+          "sites": {
+            "pgTable": {
+              "sites": 81,
+              "drizzle": 0,
+              "other": 0,
+              "none": 81
+            },
+            "text": {
+              "sites": 82,
+              "drizzle": 0,
+              "other": 0,
+              "none": 82
+            },
+            "notNull": {
+              "sites": 132,
+              "drizzle": 0,
+              "other": 0,
+              "none": 132
+            },
+            "sql": {
+              "sites": 375,
+              "drizzle": 0,
+              "other": 0,
+              "none": 375
+            },
+            "execute": {
+              "sites": 240,
+              "drizzle": 0,
+              "other": 0,
+              "none": 240
+            },
+            "values": {
+              "sites": 186,
+              "drizzle": 0,
+              "other": 1,
+              "none": 185
+            },
+            "insert": {
+              "sites": 187,
+              "drizzle": 0,
+              "other": 0,
+              "none": 187
+            },
+            "from": {
+              "sites": 302,
+              "drizzle": 0,
+              "other": 0,
+              "none": 302
+            },
+            "select": {
+              "sites": 291,
+              "drizzle": 0,
+              "other": 0,
+              "none": 291
+            },
+            "eq": {
+              "sites": 123,
+              "drizzle": 0,
+              "other": 0,
+              "none": 123
+            }
+          }
+        },
+        {
+          "file": "integration-tests/tests/pg/awsdatapi.test.ts",
+          "sites": {
+            "pgTable": {
+              "sites": 15,
+              "drizzle": 0,
+              "other": 0,
+              "none": 15
+            },
+            "notNull": {
+              "sites": 28,
+              "drizzle": 0,
+              "other": 0,
+              "none": 28
+            },
+            "text": {
+              "sites": 9,
+              "drizzle": 0,
+              "other": 0,
+              "none": 9
+            },
+            "sql": {
+              "sites": 91,
+              "drizzle": 0,
+              "other": 0,
+              "none": 91
+            },
+            "execute": {
+              "sites": 78,
+              "drizzle": 0,
+              "other": 0,
+              "none": 78
+            },
+            "values": {
+              "sites": 62,
+              "drizzle": 0,
+              "other": 0,
+              "none": 62
+            },
+            "insert": {
+              "sites": 62,
+              "drizzle": 0,
+              "other": 0,
+              "none": 62
+            },
+            "from": {
+              "sites": 42,
+              "drizzle": 0,
+              "other": 0,
+              "none": 42
+            },
+            "select": {
+              "sites": 39,
+              "drizzle": 0,
+              "other": 0,
+              "none": 39
+            },
+            "eq": {
+              "sites": 23,
+              "drizzle": 0,
+              "other": 0,
+              "none": 23
+            }
+          }
+        },
+        {
+          "file": "integration-tests/tests/pg/neon-http.test.ts",
+          "sites": {
+            "execute": {
+              "sites": 74,
+              "drizzle": 0,
+              "other": 0,
+              "none": 74
+            },
+            "sql": {
+              "sites": 67,
+              "drizzle": 0,
+              "other": 0,
+              "none": 67
+            },
+            "values": {
+              "sites": 15,
+              "drizzle": 0,
+              "other": 0,
+              "none": 15
+            },
+            "insert": {
+              "sites": 15,
+              "drizzle": 0,
+              "other": 0,
+              "none": 15
+            },
+            "from": {
+              "sites": 30,
+              "drizzle": 0,
+              "other": 0,
+              "none": 30
+            },
+            "select": {
+              "sites": 24,
+              "drizzle": 0,
+              "other": 0,
+              "none": 24
+            },
+            "pgTable": {
+              "sites": 7,
+              "drizzle": 0,
+              "other": 0,
+              "none": 7
+            },
+            "notNull": {
+              "sites": 7,
+              "drizzle": 0,
+              "other": 0,
+              "none": 7
+            },
+            "eq": {
+              "sites": 6,
+              "drizzle": 0,
+              "other": 0,
+              "none": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "projected": true,
+      "programFiles": 951,
+      "original": {
+        "drizzle-orm absent": 6,
+        "drizzle-orm/neon absent": 1,
+        "drizzle-orm/neon-http absent": 4,
+        "drizzle-orm/pg-core absent": 8,
+        "drizzle-orm/cache/core absent": 2,
+        "drizzle-orm/cache/core/types absent": 1,
+        "drizzle-orm/aws-data-api/pg absent": 2,
+        "drizzle-orm/aws-data-api/pg/migrator absent": 1,
+        "drizzle-orm/neon-http/migrator absent": 1
+      },
+      "replacements": {
+        "drizzle-orm": "drizzle-orm/src/index.ts",
+        "drizzle-orm/neon": "drizzle-orm/src/neon/index.ts",
+        "drizzle-orm/neon-http": "drizzle-orm/src/neon-http/index.ts",
+        "drizzle-orm/pg-core": "drizzle-orm/src/pg-core/index.ts",
+        "drizzle-orm/cache/core": "drizzle-orm/src/cache/core/index.ts",
+        "drizzle-orm/cache/core/types": "drizzle-orm/src/cache/core/types.ts",
+        "drizzle-orm/aws-data-api/pg": "drizzle-orm/src/aws-data-api/pg/index.ts",
+        "drizzle-orm/aws-data-api/pg/migrator": "drizzle-orm/src/aws-data-api/pg/migrator.ts",
+        "drizzle-orm/neon-http/migrator": "drizzle-orm/src/neon-http/migrator.ts"
+      },
+      "totals": {
+        "sites": 2693,
+        "drizzle": 1653,
+        "other": 1,
+        "none": 1039
+      },
+      "result": [
+        {
+          "file": "integration-tests/tests/pg/pg-common.ts",
+          "sites": {
+            "pgTable": {
+              "sites": 81,
+              "drizzle": 81,
+              "other": 0,
+              "none": 0
+            },
+            "text": {
+              "sites": 82,
+              "drizzle": 82,
+              "other": 0,
+              "none": 0
+            },
+            "notNull": {
+              "sites": 132,
+              "drizzle": 0,
+              "other": 0,
+              "none": 132
+            },
+            "sql": {
+              "sites": 375,
+              "drizzle": 375,
+              "other": 0,
+              "none": 0
+            },
+            "execute": {
+              "sites": 240,
+              "drizzle": 232,
+              "other": 0,
+              "none": 8
+            },
+            "values": {
+              "sites": 186,
+              "drizzle": 0,
+              "other": 1,
+              "none": 185
+            },
+            "insert": {
+              "sites": 187,
+              "drizzle": 184,
+              "other": 0,
+              "none": 3
+            },
+            "from": {
+              "sites": 302,
+              "drizzle": 0,
+              "other": 0,
+              "none": 302
+            },
+            "select": {
+              "sites": 291,
+              "drizzle": 283,
+              "other": 0,
+              "none": 8
+            },
+            "eq": {
+              "sites": 123,
+              "drizzle": 123,
+              "other": 0,
+              "none": 0
+            }
+          }
+        },
+        {
+          "file": "integration-tests/tests/pg/awsdatapi.test.ts",
+          "sites": {
+            "pgTable": {
+              "sites": 15,
+              "drizzle": 15,
+              "other": 0,
+              "none": 0
+            },
+            "notNull": {
+              "sites": 28,
+              "drizzle": 0,
+              "other": 0,
+              "none": 28
+            },
+            "text": {
+              "sites": 9,
+              "drizzle": 9,
+              "other": 0,
+              "none": 0
+            },
+            "sql": {
+              "sites": 91,
+              "drizzle": 91,
+              "other": 0,
+              "none": 0
+            },
+            "execute": {
+              "sites": 78,
+              "drizzle": 75,
+              "other": 0,
+              "none": 3
+            },
+            "values": {
+              "sites": 62,
+              "drizzle": 0,
+              "other": 0,
+              "none": 62
+            },
+            "insert": {
+              "sites": 62,
+              "drizzle": 0,
+              "other": 0,
+              "none": 62
+            },
+            "from": {
+              "sites": 42,
+              "drizzle": 0,
+              "other": 0,
+              "none": 42
+            },
+            "select": {
+              "sites": 39,
+              "drizzle": 0,
+              "other": 0,
+              "none": 39
+            },
+            "eq": {
+              "sites": 23,
+              "drizzle": 23,
+              "other": 0,
+              "none": 0
+            }
+          }
+        },
+        {
+          "file": "integration-tests/tests/pg/neon-http.test.ts",
+          "sites": {
+            "execute": {
+              "sites": 74,
+              "drizzle": 0,
+              "other": 0,
+              "none": 74
+            },
+            "sql": {
+              "sites": 67,
+              "drizzle": 67,
+              "other": 0,
+              "none": 0
+            },
+            "values": {
+              "sites": 15,
+              "drizzle": 0,
+              "other": 0,
+              "none": 15
+            },
+            "insert": {
+              "sites": 15,
+              "drizzle": 0,
+              "other": 0,
+              "none": 15
+            },
+            "from": {
+              "sites": 30,
+              "drizzle": 0,
+              "other": 0,
+              "none": 30
+            },
+            "select": {
+              "sites": 24,
+              "drizzle": 0,
+              "other": 0,
+              "none": 24
+            },
+            "pgTable": {
+              "sites": 7,
+              "drizzle": 7,
+              "other": 0,
+              "none": 0
+            },
+            "notNull": {
+              "sites": 7,
+              "drizzle": 0,
+              "other": 0,
+              "none": 7
+            },
+            "eq": {
+              "sites": 6,
+              "drizzle": 6,
+              "other": 0,
+              "none": 0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "exactDeclarationEmitProbe": {
+    "typescript": "5.6.3",
+    "exit": 2,
+    "emittedDeclarationFiles": 448,
+    "diagnosticCounts": {
+      "TS2305": 3,
+      "TS7006": 3
+    },
+    "files": [
+      "src/prisma/mysql/driver.ts",
+      "src/prisma/pg/driver.ts",
+      "src/prisma/sqlite/driver.ts"
+    ],
+    "cause": "Absent generated Prisma client types",
+    "generatedProjectInputs": false,
+    "outputUsedForCoverage": false
+  }
+}

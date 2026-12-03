@@ -1763,13 +1763,22 @@ The same 39-pin TypeScript partition in paired mode records 4,154,082
 of 4,867,512 links at Level 2 (85.34%). Babel's installed run exhausted
 the heap and Fresh lacks an install manifest. Both select their source-only
 graphs. The measured denominator leaves a gap of 226,679 targets to 90%.
-The exact Microsoft TypeScript pin remains separate. [Paired partition](../evidence/coverage-120/integrated-rust59-typescript-39.json)
+The separate Microsoft TypeScript attempts reached the 120-minute limit
+during the warm index in both modes. [Paired partition](../evidence/coverage-120/integrated-rust59-typescript-39.json) ·
+[Compiler attempts](../evidence/coverage-120/integrated-rust59-compiler-attempts.json)
 
 The native Rust retries use 87 signed Fedora packages and locked offline
 Cargo inputs. Dioxus, Alacritty and Tauri all report `used` in both passes.
 Their Level 2 counts are 134,138 of 150,404, 26,021 of 31,393 and 72,923 of
 88,113 respectively. Tauri records eight Rust parse failures on both passes.
 [Prepared native exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
+
+An interim Rust snapshot on the same build scores 1,498,069 of 3,999,523
+source-only links (37.46%). The paired view scores 1,862,224 (46.56%) on
+the same denominator, including 19 pins with verified offline results.
+Both percentages cover 35 scored pins. Polars, SWC and TiKV reached the
+cold wall limit, and Bevy and rustix were still running at capture.
+[Interim Rust snapshot](../evidence/coverage-120/integrated-rust59-rust-progress.json)
 
 **TypeScript file-scope binding reuse.** On the exact compiler pin,
 a bounded model trace reached the 377,765-byte `manyConstExports`
@@ -1815,9 +1824,29 @@ and the same declarations offline. Import-map and `deno` condition controls
 select different entries. Candidate `33361b9a` requires the captured default
 routes and selected declarations to agree. It recovers all 64 exact sample
 sites, passes six focused tests and all 63 installed-declaration tests, and
-fails the new regression on its base.
-The exact cold and warm Effect pair is running at the default heap.
+fails the new regression on its base. The exact Effect installed score rises
+from 682,702 to 714,438 of 752,240 links. The audit finds 31,736 new definite
+targets, zero withdrawals and zero retargets. The source-only results match
+across all 752,240 links. Both candidate warm passes reuse all 2,395 files.
 [Vitest declaration diagnosis](../evidence/coverage-120/effect-vitest-declaration-diagnosis.json)
+
+**Drizzle workspace build inputs.** Script-free pnpm installation leaves the
+locked `drizzle-orm` link pointing to an absent `dist` directory. A direct
+compiler probe that supplies nine source entries recovers checker signatures
+at 1,653 of 2,693 selected sites in three test files. The build strips
+internal declarations and rewrites declaration imports. Running just its
+pinned TypeScript emit writes 448 declaration files and exits 2 because the
+generated Prisma client is absent. The same-version registry attestation
+names a different Git commit. These diagnostics contribute no coverage score.
+[Drizzle diagnosis](../evidence/coverage-120/drizzle-workspace-diagnosis.json)
+
+**Rust cfg-incompatible glob imports.** Integrated candidate `49b32835`
+combines the TypeScript changes with Rust module 60, which skips a glob
+when the lookup and effective import conditions cannot hold together.
+The new cfg-selected module test fails on the parent and passes on the
+candidate. The build, formatting and 38 focused Rust tests pass.
+The full suite and the 39-pin TypeScript pair are running at the default heap
+on this candidate.
 
 The installed Babel diagnostic injected failures at the two known checker
 hotspots on a copied checkout. The normal recovery path reached both fault
