@@ -1,0 +1,33 @@
+{
+  "build": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "procedure": "Repeat the three cold wall-limit attempts on separate scratch disks with fresh checkouts and the original 60-minute allowance. Use the same build and standard refresh exporter. The trusted retry runs offline.",
+  "attempts": [
+    {
+      "mode": "source-only (default)",
+      "id": "golang/tools",
+      "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+      "primary": { "outcome": "wall-limit", "stage": "cold", "progress": "graph resolve go: 1986/1986", "cpuSeconds": 131.2, "wallSeconds": 3570.652 },
+      "retry": { "outcome": "finished", "wallSeconds": 106.613, "coldExit": 2, "warmExit": 2, "unchanged": 1986, "failedFiles": 17, "links": 250367, "level2": 234722, "moduleLinks": 7092 }
+    },
+    {
+      "mode": "source-only (default)",
+      "id": "protocolbuffers/protobuf-go",
+      "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+      "primary": { "outcome": "wall-limit", "stage": "cold", "progress": "graph resolve go: 487/487", "cpuSeconds": 120.41, "wallSeconds": 3600.759 },
+      "retry": { "outcome": "finished", "wallSeconds": 83.459, "coldExit": 0, "warmExit": 0, "unchanged": 487, "failedFiles": 0, "links": 217087, "level2": 192689, "moduleLinks": 1231 }
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "cli/cli",
+      "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+      "primary": { "outcome": "wall-limit", "stage": "cold", "progress": "graph resolve go: 1191/1191", "wallSeconds": 3577.297 },
+      "retry": { "outcome": "finished", "wallSeconds": 177.904, "coldExit": 0, "warmExit": 0, "unchanged": 1191, "failedFiles": 0, "warmToolchainState": "used", "links": 208993, "level2": 197633, "moduleLinks": 6626 }
+    }
+  ],
+  "scope": "Retry receipts only. Retain all primary attempts and select retries through the existing same-build replacement rules."
+}
