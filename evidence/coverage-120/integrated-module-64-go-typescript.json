@@ -1,0 +1,386 @@
+{
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "nodeOptions": null
+  },
+  "primaryExportSha256": {
+    "goSource": "19f34233e24c94f28612de2752be180d1141c9e7f5d6b9dcdadcb6b3b7bfa70d",
+    "goTrusted": "4c9e841e304d84a4fa991ed8653e3c491f3ce1a1b7db8d32aa80e074cbdc52e4",
+    "tsSource": "d60e4a98809836d02540627516f135024e14db3ede3f9281b5c654edb6243015",
+    "tsInstalled": "2cec0aadf5ba09f59614a9d0f981ea0ee64af7b21a4b46d008f548f8b3e18789",
+    "compilerSource": "f3aed1fe508152071adfbb395e30b28cc8e10bd750fb0877eb659a066142ed8c",
+    "compilerInstalled": "4f8e8c8efaacb8b92a127bc1b303d817afc41ce7e1f8a4d73c75b592df7137fb"
+  },
+  "primary": {
+    "go": {
+      "sourceOnly": {
+        "pins": 35,
+        "links": 2967544,
+        "level2": 2668538,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 62687,
+        "includingModules": 2731225,
+        "percent": 92.03654604615804
+      },
+      "paired": {
+        "pins": 38,
+        "links": 4298902,
+        "level2": 3926696,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 93103,
+        "includingModules": 4019799,
+        "percent": 93.50757472489487
+      },
+      "alternateUsed": 34,
+      "incompleteAttempts": [
+        {
+          "id": "cli/cli",
+          "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "distribution/distribution",
+          "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "golang/tools",
+          "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "finished",
+          "warmToolchainState": "used",
+          "selectedMode": "go-toolchain"
+        },
+        {
+          "id": "google/go-containerregistry",
+          "commit": "6d0f5a521645568a3f32c1711bc7a290673ac700",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "nats-io/nats-server",
+          "commit": "8c05b1dd91ee389f5889d5555e14fc31ea3b85f1",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "open-telemetry/opentelemetry-go",
+          "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "protocolbuffers/protobuf-go",
+          "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "finished",
+          "warmToolchainState": "used",
+          "selectedMode": "go-toolchain"
+        },
+        {
+          "id": "seaweedfs/seaweedfs",
+          "commit": "bf14326c3cba7d3bbd87e7cb55da38da10122955",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "finished",
+          "warmToolchainState": "used",
+          "selectedMode": "go-toolchain"
+        }
+      ]
+    },
+    "typescript": {
+      "sourceOnly": {
+        "pins": 37,
+        "links": 4096689,
+        "level2": 2699759,
+        "assumed": 172130,
+        "seen": 0,
+        "moduleLinks": 102901,
+        "includingModules": 2802660,
+        "percent": 68.41280848997813
+      },
+      "paired": {
+        "pins": 39,
+        "links": 4867553,
+        "level2": 3979661,
+        "assumed": 192656,
+        "seen": 0,
+        "moduleLinks": 108520,
+        "includingModules": 4088181,
+        "percent": 83.9884229303718
+      },
+      "alternateUsed": 34,
+      "incompleteAttempts": [
+        {
+          "id": "babel/babel",
+          "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "crashed",
+          "alternateStage": "cold",
+          "installed": "installed",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "denoland/fresh",
+          "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "install-unavailable",
+          "installed": "unsupported",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "effect-ts/effect",
+          "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "finished",
+          "installed": "installed",
+          "selectedMode": "installed"
+        },
+        {
+          "id": "mui/material-ui",
+          "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "installed": "installed",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "pnpm/pnpm",
+          "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "finished",
+          "installed": "installed",
+          "selectedMode": "installed"
+        },
+        {
+          "id": "storybookjs/storybook",
+          "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "installed": "installed",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "withastro/astro",
+          "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+          "sourceOutcome": "finished",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "installed": "installed",
+          "selectedMode": "source-only"
+        },
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "sourceOutcome": "wall-limit",
+          "sourceStage": "cold",
+          "alternateOutcome": "wall-limit",
+          "alternateStage": "cold",
+          "installed": "installed",
+          "selectedMode": "source-only"
+        }
+      ]
+    }
+  },
+  "selected": {
+    "go": {
+      "sourceOnly": {
+        "pins": 40,
+        "links": 5810060,
+        "level2": 5163616,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 107852,
+        "includingModules": 5271468,
+        "percent": 90.73000967287773
+      },
+      "paired": {
+        "pins": 40,
+        "links": 5809812,
+        "level2": 5221687,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 107852,
+        "includingModules": 5329539,
+        "percent": 91.73341581448763
+      },
+      "alternateUsed": 40,
+      "fallbacks": [],
+      "unscored": []
+    },
+    "typescript": {
+      "sourceOnly": {
+        "pins": 39,
+        "links": 4867553,
+        "level2": 3359332,
+        "assumed": 172130,
+        "seen": 0,
+        "moduleLinks": 105047,
+        "includingModules": 3464379,
+        "percent": 71.172907619085
+      },
+      "paired": {
+        "pins": 39,
+        "links": 4867553,
+        "level2": 4092267,
+        "assumed": 193307,
+        "seen": 0,
+        "moduleLinks": 108434,
+        "includingModules": 4200701,
+        "percent": 86.30005672254622
+      },
+      "alternateUsed": 37,
+      "fallbacks": [
+        "babel/babel",
+        "denoland/fresh"
+      ],
+      "unscored": [
+        "microsoft/TypeScript"
+      ]
+    }
+  },
+  "retryAttempts": [
+    {
+      "mode": "bare",
+      "id": "golang/tools",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "bare",
+      "id": "protocolbuffers/protobuf-go",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "bare",
+      "id": "google/go-containerregistry",
+      "outcome": "finished",
+      "selected": false
+    },
+    {
+      "mode": "bare",
+      "id": "open-telemetry/opentelemetry-go",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "bare",
+      "id": "distribution/distribution",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "bare",
+      "id": "seaweedfs/seaweedfs",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "cli/cli",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": true
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "google/go-containerregistry",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": true
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "nats-io/nats-server",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": true
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "distribution/distribution",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": true
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "seaweedfs/seaweedfs",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": false
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "grpc/grpc-go",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": true
+    },
+    {
+      "mode": "go-toolchain",
+      "id": "open-telemetry/opentelemetry-go",
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "selected": true
+    },
+    {
+      "mode": "bare",
+      "id": "effect-ts/effect",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "installed",
+      "id": "withastro/astro",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "installed",
+      "id": "storybookjs/storybook",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "installed",
+      "id": "mui/material-ui",
+      "outcome": "finished",
+      "selected": true
+    },
+    {
+      "mode": "bare",
+      "id": "pnpm/pnpm",
+      "outcome": "finished",
+      "selected": true
+    }
+  ],
+  "scope": "Same-build checkpoint for all 40 Go and 40 TypeScript/JavaScript pins, with Rust measured separately. A replacement is selected only for a primary attempt without a usable report. Microsoft TypeScript remained unscored in this checkpoint."
+}

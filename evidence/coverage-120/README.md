@@ -37,6 +37,23 @@ attempt has no scored denominator. Graph coverage measures the share of
 sites with identified targets. Source inspection is needed to assess the
 correctness and recoverability of individual sites.
 
+## Frozen module-64 checkpoint
+
+The build at `0f0bd38c` completed the Go and TypeScript/JavaScript partitions
+using the pinned Node runtime at its default heap. The selected view uses
+same-build retries for unusable primary attempts.
+
+| Language | Source-only Level 2 | Paired Level 2 | Scored pins |
+| --- | ---: | ---: | ---: |
+| Go | 5,271,468 / 5,810,060 (90.73%) | 5,329,539 / 5,809,812 (91.73%) | 40 |
+| TypeScript and JavaScript | 3,464,379 / 4,867,553 (71.17%) | 4,200,701 / 4,867,553 (86.30%) | 39 |
+
+All 40 Go pins used the verified offline route in the paired result. The
+TypeScript and JavaScript result uses 37 installed graphs and two source-only
+fallbacks, Babel and Fresh. The two original Microsoft TypeScript attempts
+reached the wall limit and supplied no score. Rust's frozen-build partitions
+are tracked separately. [Counts and attempt receipts](integrated-module-64-go-typescript.json)
+
 ## Go result
 
 All 40 Go pins were attempted in both modes. Thirty-nine finished and
@@ -388,8 +405,9 @@ retained their failed and partial file counts.
 
 The module-65 candidate follows the compiler's namespace lookup for
 qualified TypeScript types. Effect's matched source-only replay gained
-1,773 Level 2 links without withdrawals, retargeting or changed sites.
-Both candidate modes finished cold and warm with zero failed files.
+1,773 Level 2 links, and the matched installed replay gained 1,769. The
+replays kept every prior definite target and link site. Both candidate modes
+finished cold and warm with zero failed files.
 [Effect replay](typescript-qualified-names-effect.json)
 
 The separate Material UI preparation derives two CommonJS helper
