@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-// The Go toolchain route's decisions on their own (toolchain-decisions.ts):
+// The Go toolchain route's decisions on their own (toolchain-route.ts):
 // a go/types fact on a link against the source-only decision, the note for a
 // library target from a fact, and the toolchain's `implements` pairs. Built
 // from hand-made symbols and files; no `go` is needed. The end-to-end route
 // is covered by graph-go-toolchain*.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ToolchainDecisions } from "../dist/graph/languages/go/toolchain-decisions.js";
+import { ToolchainRoute } from "../dist/graph/languages/go/toolchain-route.js";
 import { DISPATCH_LIMIT } from "../dist/graph/languages/go/decision.js";
 
 const symbol = (id, file, kind, name, start, end, data) => ({
@@ -39,7 +39,7 @@ const link = (tc, extra = {}) => ({
   ...extra,
 });
 const route = (symbols, files = []) =>
-  new ToolchainDecisions(
+  new ToolchainRoute(
     new Map(symbols.map((item) => [item.id, item])),
     files,
     "go",
@@ -126,6 +126,14 @@ test("a position fact picks the narrowest symbol of that name around it", () => 
       toolchain: "definite",
       from: "candidates",
     },
+  );
+  // Whatever order the build lists them in.
+  assert.equal(
+    route([inner, M]).decide(link({ at: ["a.go", 27, "M"] }), {
+      ids: [],
+      definite: false,
+    })?.ids[0],
+    "s:inner",
   );
   assert.equal(
     r.decide(link({ at: ["a.go", 35, "M"] }), { ids: [], definite: false })
@@ -289,7 +297,7 @@ test("the library note records what the source-only route decided", () => {
 
 test("symbols indexed after construction are seen (the resolver indexes later)", () => {
   const symbols = new Map();
-  const r = new ToolchainDecisions(symbols, [], "go");
+  const r = new ToolchainRoute(symbols, [], "go");
   symbols.set(M.id, M);
   assert.equal(
     r.decide(link({ at: ["a.go", 35, "M"] }), { ids: [], definite: false })
@@ -372,4 +380,23 @@ test("implements: without a universe free of errors the source-only links stand"
   const other = [file("x.ts", { universe: true }, [], "typescript")];
   route(all, other).implementsLinks(added);
   assert.deepEqual(added, [implementsLink(T, I)]);
+});
+
+test("implements: a pair names the narrowest type around each offset", () => {
+  // A function-local type inside T's range, listed after it.
+  const L = symbol("s:L", "a.go", "struct", "L", 11, 14);
+  const files = [
+    file("a.go", { universe: true, implements: [[12, "b.go", 3, "value"]] }),
+  ];
+  for (const symbols of [
+    [...all, L],
+    [L, ...all],
+  ]) {
+    const added = [];
+    route(symbols, files).implementsLinks(added);
+    assert.deepEqual(
+      added.map((item) => [item.sourceId, item.targetId]),
+      [["s:L", "s:I"]],
+    );
+  }
 });

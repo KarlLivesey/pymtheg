@@ -2,7 +2,7 @@
 /**
  * What the Go resolver decides for one link, shared by its two routes: the
  * source-only resolution (resolve.ts) and the opt-in toolchain route that
- * may replace a decision with go/types' (toolchain-decisions.ts).
+ * may replace a decision with go/types' (toolchain-route.ts).
  */
 
 /** Above this many possible targets an unknown-receiver call stays unresolved. */

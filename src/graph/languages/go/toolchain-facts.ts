@@ -28,7 +28,7 @@ function converter(text: string): (byte: number) => number {
 
 /**
  * A toolchain fact on a link, written by `analyze` (below) and read by the
- * resolver (toolchain-decisions.ts; resolve.ts for library targets).
+ * resolver (toolchain-route.ts; resolve.ts for library targets).
  */
 export interface ToolchainFact {
   /** Call category (go/types), e.g. func, method, iface, typeparam, conversion. */

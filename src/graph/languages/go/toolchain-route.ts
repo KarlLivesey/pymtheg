@@ -32,7 +32,7 @@ export interface ToolchainNote {
 
 const unique = <T>(items: T[]) => [...new Set(items)];
 
-export class ToolchainDecisions {
+export class ToolchainRoute {
   constructor(
     /** The build's symbols by id; read once the resolver has indexed them. */
     private readonly symbolsById: ReadonlyMap<string, GraphSymbol>,
