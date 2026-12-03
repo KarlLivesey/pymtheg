@@ -527,7 +527,7 @@ TypeScript pin. Each graph has 1,487 failed files, 587 partial files and
 zero stale files or module-level errors. The remaining failures comprise
 1,451 syntax diagnostics, 32 compiler analysis failures, two compiler parser
 exceptions and two invalid encodings. The pin stays out of this build's
-coverage score until the warm attempts and export finish.
+coverage score. Both warm attempts ran out of heap.
 [Exact module-71 cold receipts](typescript-compiler-71-cold.json)
 
 Accepting line comments before the first filename directive recovers 54
@@ -535,6 +535,17 @@ more files in the stored-input replay, 44 clean and ten partial. All 10,968
 previous recoveries match exactly, and all recovered facts pass the graph's
 range, identity and serialization checks. The replay leaves 1,434 failures.
 [Comment preamble replay](typescript-compiler-comment-preambles.json)
+
+The module-72 candidate reported 1,433 failed and 597 partial files in
+both cold modes, with zero stale files or module-level errors. The warm
+attempts were still running at the receipt cutoff. The two module-71
+warm failures are recorded separately from those cold results.
+[Module-71 and module-72 attempts](typescript-compiler-71-72-attempts.json)
+
+The draft checkpoint's TypeScript runs share a directory build. Its two
+shipped Go runtime source assets match their Git blobs. This supplementary
+check covers inputs outside the scope of the legacy sweep build hash.
+[Runtime source asset receipt](integrated-draft-runtime-inputs.json)
 
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
