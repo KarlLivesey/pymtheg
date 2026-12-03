@@ -408,6 +408,12 @@ and warm reused its cached SCIP and 1,605 files. The two failed files are
 JavaScript Hugo templates. This is a single-pin checkpoint.
 [Vector replay](rust-vector-prepared-offline.json)
 
+The C-83 census found 89,606 open Vector rows with analyzer offers withheld
+for opaque expansion. Of these, 42,120 had a single written `#[test]` with
+the native test SCIP moniker. Another 32,996 had `tokio::test` as their
+attribute stack. These counts describe candidate sites for expansion proof.
+[Vector census](rust-vector-opaque-census.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
