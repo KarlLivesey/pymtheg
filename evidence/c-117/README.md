@@ -60,6 +60,10 @@ must be in the digest inputs or in a named non-graph group.
 - Record directories stay keyed by the digest, so a run never reuses records
   kept under an earlier digest. Earlier results keep their narrower meaning.
   The default-heap scoring rules are unchanged.
+- Other callers: `evidence/c-113/effect-overlap.mjs` keeps its own read-only
+  copy of the earlier digest to identify its retained C-99 build, so it is
+  unaffected. `evidence/c-20/reindex.mjs` calls `localBuild`, so a new replay
+  records the new scheme.
 
 ## Checks
 

@@ -427,11 +427,10 @@ async function installRelease(scratch) {
  * files were present (C-117).
  */
 export const graphBuildDigestScheme = "graph-runtime-v2";
-export const graphBuildInputs = ["package.json", "package-lock.json", "dist", "grammars",
-  "src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+const goRuntimeFiles = ["src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+export const graphBuildInputs = ["package.json", "package-lock.json", "dist", "grammars", ...goRuntimeFiles];
 export const requiredGraphBuildFiles = ["package.json", "dist/cli/main.js",
-  "grammars/go/tree-sitter-go.wasm", "grammars/rust/tree-sitter-rust.wasm",
-  "src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+  "grammars/go/tree-sitter-go.wasm", "grammars/rust/tree-sitter-rust.wasm", ...goRuntimeFiles];
 
 async function requireGraphInputs(root, kind) {
   const missing = [];
