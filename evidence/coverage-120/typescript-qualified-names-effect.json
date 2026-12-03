@@ -1,0 +1,45 @@
+{
+  "id": "effect-ts/effect",
+  "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "baseline": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "module": "64+typescript-5.9.3"
+  },
+  "candidate": {
+    "commit": "79eaeb6ca1f476d19d703937475baceb452f7389",
+    "sha256": "d09bd6f6fcd712bc0b2bc50cd4f79dda524cf2ca26b403e313dc18c286596ad9",
+    "module": "65+typescript-5.9.3"
+  },
+  "checks": {
+    "coreBuild": true,
+    "format": true,
+    "baselineRegressionReproduced": true,
+    "focusedPass": 326,
+    "focusedFail": 0,
+    "ordinarySearch": ["updated", "unchanged"]
+  },
+  "graphs": {
+    "allReported": { "links": 752240, "coldExit": 0, "warmExit": 0, "warmReuse": 2395, "failedFiles": 0 },
+    "baselineSourceOnly": { "level2": 645188, "merged": 165, "moduleLinks": 1275, "includingModuleLinks": 646463 },
+    "candidateSourceOnly": { "level2": 646961, "merged": 205, "moduleLinks": 1275, "includingModuleLinks": 648236 },
+    "candidateInstalled": { "level2": 714948, "merged": 159, "moduleLinks": 1259, "includingModuleLinks": 716207 }
+  },
+  "sourceOnlyAudit": {
+    "baselineLinkSha256": "5d9db2729948545455e7f535ff3c97452e49264cca0c503506708c8ae28f8331",
+    "candidateLinkSha256": "8b6cd5bbe088a140590e3ed3896ba23bfad33b29b0a2905bdb00de302d1c3529",
+    "storedFileHashesSha256": "dce6528c5a198140f7ceacd28326534921465b3c9c464343aecc514be40baa18",
+    "unchangedLinksIncludingNotes": 750407,
+    "addedSites": 0,
+    "removedSites": 0,
+    "withdrawnTargets": 0,
+    "retargeted": 0,
+    "gainedNamedLibraryTypes": { "globalThis": 1693, "Intl": 40 },
+    "newAmbiguousTypeReferences": 100,
+    "newMergedGlobalLevel2": 40,
+    "level2Gain": 1773
+  },
+  "scope": "The module-64 source-only retry and module-65 candidate were compared by their stored source and link identities. The installed comparison awaits the module-64 graph."
+}

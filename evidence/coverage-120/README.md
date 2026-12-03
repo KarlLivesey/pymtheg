@@ -383,6 +383,12 @@ source-only score stayed at 385,581 of 479,866. The six graph attempts
 retained their failed and partial file counts.
 [Matched replays](typescript-detached-calls-replay.json)
 
+The module-65 candidate follows the compiler's namespace lookup for
+qualified TypeScript types. Effect's matched source-only replay gained
+1,773 Level 2 links without withdrawals, retargeting or changed sites.
+Both candidate modes finished cold and warm with zero failed files.
+[Effect replay](typescript-qualified-names-effect.json)
+
 The separate Material UI preparation derives two CommonJS helper
 declarations from the lockfile-pinned Babel runtime. On module 64 it
 raises installed coverage from 417,362 to 439,001 Level 2 links on the
