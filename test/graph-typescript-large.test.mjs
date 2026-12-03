@@ -1814,3 +1814,65 @@ test("an unchanged re-index reuses stored results when files have failed", async
     first.stored.get("clean.ts").result,
   );
 });
+
+// babel/babel at 3e887fb0: single lookups through NodePath's overloaded
+// `get` (packages/babel-traverse/src/path/family.ts, `id.get(key)`) took the
+// checker to millions of type instantiations and out of the default heap.
+// A checker call past its instantiation bound stops like a stack overflow:
+// that lookup is `compiler-limit`, never an answer, and the rest of the
+// project keeps its answers.
+const GROWING = {
+  "heavy.ts": [
+    "export class Box<T> { run(): T { return undefined as never; } }",
+    'type Grow<T, N extends unknown[] = []> = N["length"] extends 200 ? Box<T> : Grow<{ next: T; list: N }, [...N, 0]>;',
+    "export function grow<T>(value: T): Grow<T> { return value as never; }",
+    "export function plain() { return 1; }",
+    "export const grown = grow({ seed: 1 });",
+    "grown.run(); // heavy-member",
+    "plain(); // light",
+    "",
+  ].join("\n"),
+  "cheap.ts": 'import { plain } from "./heavy";\nplain(); // other\n',
+};
+
+test("a checker call past its instantiation bound leaves that lookup at the compiler limit", async () => {
+  const plain = await indexFiles(GROWING);
+  assert.deepEqual(plain.report.failed, []);
+  assert.equal(
+    linkOn(plain, "heavy.ts", "// heavy-member", "run").target,
+    "heavy.ts#Box.run",
+  );
+  const bounded = await indexFiles(GROWING, {
+    module: typescriptModule({ checkerInstantiations: 1_000 }),
+  });
+  assert.deepEqual(bounded.report.failed, []);
+  const heavy = bounded.stored.get("heavy.ts").result;
+  assert.equal(heavy.status, "partial");
+  assert.match(
+    heavy.diagnostics.map((d) => d.message).join("\n"),
+    /exhausted its stack/,
+  );
+  const member = linkOn(bounded, "heavy.ts", "// heavy-member", "run");
+  assert.equal(member.resolution, "unresolved");
+  assert.equal(member.reason, "compiler-limit");
+  assert.equal(member.target, null);
+  // Every other link keeps the answer it has without the bound.
+  const key = (l) => `${l.file}|${l.kind}|${l.text}|${l.line}`;
+  const before = new Map(plain.links.map((l) => [key(l), l]));
+  for (const link of bounded.links) {
+    if (link === member) continue;
+    const old = before.get(key(link));
+    assert.ok(old, key(link));
+    assert.deepEqual(
+      [link.resolution, link.reason, link.target],
+      [old.resolution, old.reason, old.target],
+      key(link),
+    );
+  }
+  assert.equal(bounded.links.length, plain.links.length);
+  assert.equal(
+    linkOn(bounded, "cheap.ts", "// other", "plain").target,
+    "heavy.ts#plain",
+  );
+  assert.equal(bounded.stored.get("cheap.ts").result.status, "clean");
+});
