@@ -1417,6 +1417,12 @@ ten minutes (past it the index is `partial`), `cargo tree` ten minutes
 metadata`’s resolved graph, which errs towards `partial`),
 `rust-analyzer scip` and `diagnostics` one hour each (past it `unavailable`
 and `partial`), 256 MiB of output each, and a 1 GiB index. The run is
+checked for completed build scripts and proc macros in both Cargo's legacy
+profile directories and its per-unit build directories. In the per-unit
+layout a script needs both its success fingerprint and stdout. A proc macro
+needs its library and the matching compilation fingerprint. The script's
+stdout supplies the same declared file dependencies used for cache freshness.
+The run is
 cancellable: in the CLI the index's signal kills the process groups; over MCP
 a cancel asks the job to abort and then terminates its worker, and the server
 kills every process group the job recorded, on cancel and when it exits. A

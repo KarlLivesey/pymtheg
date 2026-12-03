@@ -4394,6 +4394,15 @@ completion again. Missing cache evidence and stale or partial routes follow
 the ordinary explicit indexing path. A verified reuse returns the stored
 counts without analysing or resolving files.
 
+### Cargo per-unit build artifacts
+
+The trusted Rust route checks both Cargo artifact layouts. In a per-unit
+directory the completed script's fingerprint and stdout prove it ran. A
+proc-macro library must have its unit's filename hash and matching library
+fingerprint. Read `rerun-if-changed` declarations from the same completed
+scripts for cache freshness. A missing artifact still leaves the route
+partial.
+
 ### Rust slice methods on an explicit reference
 
 A receiver proved to be a reference to a written slice of a simple type

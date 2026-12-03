@@ -79,7 +79,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-9";
+export const ROUTE_VERSION = "c43-10";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -907,33 +907,70 @@ async function profileDirs(target: string): Promise<string[]> {
   return dirs;
 }
 
+/** Collect completed build scripts and proc-macro libraries in the run's Cargo profiles. */
+async function cargoArtifacts(target: string) {
+  const scripts: { name: string; output: string }[] = [];
+  const libraries: string[] = [];
+  const directories = async (path: string) =>
+    (await readdir(path, { withFileTypes: true }).catch(() => [])).filter(
+      (entry) => entry.isDirectory(),
+    );
+  const regularFile = (path: string) =>
+    lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  for (const profile of await profileDirs(target)) {
+    const build = join(profile, "build");
+    for (const { name } of await directories(build)) {
+      const folder = join(build, name);
+      const legacyOutput = join(folder, "output");
+      if (regularFile(legacyOutput))
+        scripts.push({
+          name: name.replace(/-[0-9a-f]{16}$/, ""),
+          output: legacyOutput,
+        });
+      // Cargo's per-unit build layout keeps the success fingerprint, the
+      // build script's stdout and the compiler artifacts beside each other.
+      for (const { name: hash } of await directories(folder)) {
+        if (!/^[0-9a-f]{16}$/.test(hash)) continue;
+        const unit = join(folder, hash);
+        const fingerprints = join(unit, "fingerprint");
+        const stdout = join(unit, "run", "stdout");
+        if (
+          regularFile(stdout) &&
+          regularFile(join(fingerprints, "run-build-script-build-script-build"))
+        )
+          scripts.push({ name, output: stdout });
+        const artifacts = await readdir(join(unit, "out"), {
+          withFileTypes: true,
+        }).catch(() => []);
+        for (const artifact of artifacts) {
+          if (!artifact.isFile()) continue;
+          const [, library, libraryHash, windows, windowsHash] =
+            /^(?:lib(.+)-([0-9a-f]{16})\.(?:so|dylib)|(.+)-([0-9a-f]{16})\.dll)$/.exec(
+              artifact.name,
+            ) ?? [];
+          if (
+            (libraryHash ?? windowsHash) === hash &&
+            regularFile(join(fingerprints, `lib-${library ?? windows}`))
+          )
+            libraries.push(artifact.name);
+        }
+      }
+    }
+    libraries.push(...(await readdir(join(profile, "deps")).catch(() => [])));
+  }
+  return { scripts, libraries };
+}
+
 /**
  * Expected build scripts that did not finish and expected proc macros that
- * were not built, read from the run's target directory (rust-analyzer exits
- * 0 and says nothing when either fails). A build script has finished when
- * one of its run directories holds `output`; a proc macro when its library
- * exists. Counted per name, so two versions of one package need two.
+ * were not built (rust-analyzer can return 0 when either fails). Counted per
+ * name, so two versions of one package need two.
  */
 async function unfinished(target: string, units: ExpectedUnits) {
+  const { scripts: completed, libraries } = await cargoArtifacts(target);
   const finished = new Map<string, number>();
-  const libraries: string[] = [];
-  for (const profile of await profileDirs(target)) {
-    try {
-      const build = join(profile, "build");
-      for (const dir of await readdir(build)) {
-        if (!existsSync(join(build, dir, "output"))) continue;
-        const name = dir.replace(/-[0-9a-f]{16}$/, "");
-        finished.set(name, (finished.get(name) ?? 0) + 1);
-      }
-    } catch {
-      /* no build directory */
-    }
-    try {
-      libraries.push(...(await readdir(join(profile, "deps"))));
-    } catch {
-      /* nothing built */
-    }
-  }
+  for (const { name } of completed)
+    finished.set(name, (finished.get(name) ?? 0) + 1);
   const scripts: string[] = [];
   const macros: string[] = [];
   for (const [name, count] of Object.entries(units.buildScripts).sort())
@@ -2652,39 +2689,27 @@ export async function runAnalyzer(
     // outside the checkout and the run (inside them the key sees it).
     const resolvedFiles = new Set<string>();
     const rootReal = await realpath(root).catch(() => root);
-    for (const profile of await profileDirs(target)) {
-      let dirs: string[] = [];
+    for (const { name, output } of (await cargoArtifacts(target)).scripts) {
+      let text: string;
       try {
-        dirs = await readdir(join(profile, "build"));
+        text = await readFile(output, "utf8");
       } catch {
         continue;
       }
-      for (const dir of dirs) {
-        let output: string;
-        try {
-          output = await readFile(
-            join(profile, "build", dir, "output"),
-            "utf8",
+      for (const declared of rerunIfChanged(text)) {
+        const bases = isAbsolute(declared)
+          ? [""]
+          : (packageDirs.get(name) ?? []);
+        for (const base of bases) {
+          const path = await realpath(resolve(base, declared)).catch(() =>
+            resolve(base, declared),
           );
-        } catch {
-          continue;
-        }
-        const name = dir.replace(/-[0-9a-f]{16}$/, "");
-        for (const declared of rerunIfChanged(output)) {
-          const bases = isAbsolute(declared)
-            ? [""]
-            : (packageDirs.get(name) ?? []);
-          for (const base of bases) {
-            const path = await realpath(resolve(base, declared)).catch(() =>
-              resolve(base, declared),
-            );
-            const inside = (b: string) => {
-              const r = relative(b, path);
-              return !r.startsWith("..") && !isAbsolute(r);
-            };
-            if (inside(run) || inside(runReal) || inside(rootReal)) continue;
-            resolvedFiles.add(path);
-          }
+          const inside = (b: string) => {
+            const r = relative(b, path);
+            return !r.startsWith("..") && !isAbsolute(r);
+          };
+          if (inside(run) || inside(runReal) || inside(rootReal)) continue;
+          resolvedFiles.add(path);
         }
       }
     }
