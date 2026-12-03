@@ -137,16 +137,14 @@ test("Rust contextual imports record the height of a complete child", async () =
   const { get, set, clear } = LookupMemo.prototype;
   const events = [];
   const generation = new WeakMap();
-  const isPivot = (key) => {
+  const isContextualTypeLookup = (key) => {
     if (!key.startsWith("[")) return false;
     const [guard] = JSON.parse(key);
     const lookup = JSON.parse(guard);
-    return (
-      lookup[6] === "Pivot" && lookup[7] === "importType" && lookup[1] === null
-    );
+    return lookup[7] === "importType" && lookup[1] === null;
   };
   LookupMemo.prototype.set = function (key, entry) {
-    if (isPivot(key))
+    if (isContextualTypeLookup(key))
       events.push({
         event: "store",
         memo: this,
@@ -158,7 +156,7 @@ test("Rust contextual imports record the height of a complete child", async () =
   };
   LookupMemo.prototype.get = function (key, seen, expansions) {
     const entry = get.call(this, key, seen, expansions);
-    if (isPivot(key))
+    if (isContextualTypeLookup(key))
       events.push({
         event: "lookup",
         memo: this,
@@ -199,7 +197,10 @@ test("Rust contextual imports record the height of a complete child", async () =
     assert.deepEqual(report.analysisErrors, []);
     assert.deepEqual(report.resolutionErrors, []);
     const stored = events.filter(
-      ({ event, entry }) => event === "store" && !entry.result.complete,
+      ({ event, entry }) =>
+        event === "store" &&
+        !entry.result.complete &&
+        entry.result.symbols.some(({ name }) => name === "Leaf"),
     );
     assert.ok(
       stored.length > 0,
@@ -213,7 +214,6 @@ test("Rust contextual imports record the height of a complete child", async () =
         stored.some((e) => e.entry === entry),
     );
     assert.ok(shallow, "a shallow lookup must reuse a real recorded entry");
-    assert.ok(shallow.entry.result.symbols.some(({ name }) => name === "Leaf"));
     assert.equal(shallow.entry.trace.depth, lookupDepth);
     assert.ok(
       events
