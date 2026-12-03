@@ -104,6 +104,48 @@ const clean = (report) => {
   assert.deepEqual(report.resolutionErrors, []);
 };
 
+test("qualified TypeScript types use the compiler's namespace declaration", async () => {
+  await project(
+    {
+      "global.ts": `export type A = ReadonlyArray<number>;
+export type B = globalThis.ReadonlyArray<number>;
+export type C = globalThis.UnknownType<number>;`,
+      "shadowed.ts": `export namespace globalThis {
+  export type ReadonlyArray<T> = T;
+}
+export type A = globalThis.ReadonlyArray<number>;`,
+      "runtime.ts": `declare const receiver: Math | Record<string, unknown>;
+receiver.max(1, 2);`,
+    },
+    async (graph, report) => {
+      clean(report);
+      const bare = graph.link("global.ts", "ReadonlyArray", "references");
+      const qualified = graph.link(
+        "global.ts",
+        "globalThis.ReadonlyArray",
+        "references",
+      );
+      assert.equal(libraryTarget(bare).symbol, "ReadonlyArray");
+      assert.deepEqual(libraryTarget(qualified), libraryTarget(bare));
+      assert.equal(
+        graph.link("global.ts", "globalThis.UnknownType", "references")
+          .resolution,
+        "unresolved",
+      );
+      assert.equal(
+        graph.target(
+          graph.link("shadowed.ts", "globalThis.ReadonlyArray", "references"),
+        ),
+        "shadowed.ts#globalThis.ReadonlyArray",
+      );
+      assert.equal(
+        graph.link("runtime.ts", "max", "calls").resolution,
+        "unresolved",
+      );
+    },
+  );
+});
+
 const libraryTarget = (link) => {
   assert.equal(
     link.resolution,

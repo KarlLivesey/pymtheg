@@ -1581,7 +1581,10 @@ export function extractFile(
       !installedType &&
       libraryFacts?.size &&
       receiver &&
-      found.name !== undefined
+      found.name !== undefined &&
+      // Qualified types use the compiler's namespace lookup. The value type
+      // of that namespace can be `any` even when the type reference is known.
+      !(meaning === "type" && ts.isQualifiedName(receiver.parent))
     ) {
       // A transient union symbol can omit an arm answered by an index
       // signature or by no declaration. Recheck each member before accepting
