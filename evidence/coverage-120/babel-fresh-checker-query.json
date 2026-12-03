@@ -47,6 +47,34 @@
       "types": 8529,
       "instantiations": 19864,
       "heapBytes": 1302337312
+    },
+    "enclosingCallSignature": {
+      "method": "getResolvedSignature",
+      "before": {"types": 85, "instantiations": 0, "heapBytes": 347632880},
+      "after": {
+        "declaration": "get",
+        "types": 8556,
+        "instantiations": 20408,
+        "heapBytes": 395282768
+      }
     }
+  },
+  "normalExtractionTrace": {
+    "scope": "Normal graph extraction with one scratch compiler counter. Stop after 600,000 total instantiations in the active checker.",
+    "currentQueryInstantiationsAtStop": 346173,
+    "heapBytesAtStop": 911107392,
+    "query": {
+      "method": "getTypeAtLocation",
+      "file": "packages/babel-traverse/src/path/family.ts",
+      "fileSha256": "dd3a4af2fad850eeaa44d314b99711ca75c8525b9bc038b805c91b022e48b787",
+      "range": [18631, 18636],
+      "line": 604,
+      "column": 15,
+      "text": "child",
+      "declaration": "const child = id.get(key);"
+    },
+    "stackIncludes": ["getConditionalTypeInstantiation", "getReturnTypeOfSignature", "checkCallExpression"],
+    "outcome": "diagnostic instantiation limit",
+    "graphOutcomePublished": false
   }
 }

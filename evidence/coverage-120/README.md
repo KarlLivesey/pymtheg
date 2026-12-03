@@ -373,6 +373,13 @@ source-only score stayed at 385,581 of 479,866. The six graph attempts
 retained their failed and partial file counts.
 [Matched replays](typescript-detached-calls-replay.json)
 
+The separate Material UI preparation derives two CommonJS helper
+declarations from the lockfile-pinned Babel runtime. On module 64 it
+raises installed coverage from 417,362 to 439,001 Level 2 links on the
+same 479,866 sites. It adds 21,639 named helper calls and supplies
+version evidence for 10,890 existing imports.
+[Prepared replay](typescript-mui-verified-helper-declarations.json)
+
 Arrow's exact `49b32835` replay scores 371,165 Level 2 Rust links in
 trusted offline mode and 173,660 source-only on the same 511,934 sites.
 The offline graph preserves all 173,693 prior resolved or library
