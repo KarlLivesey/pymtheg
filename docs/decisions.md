@@ -4367,3 +4367,10 @@ The literal's written body owns its links. Grouping and type annotations
 around the callee preserve its runtime identity. Calls through values
 returned by a call still require independent evidence of the selected
 function.
+
+### Rust 1.99.0 standard-library implementation evidence
+
+Rust 1.99.0 can supply the same three implementation-body identities as
+Rust 1.98.1. Each compiler and analyzer pair has its own declaring-source
+hashes. The join still requires the exact recorded descriptor and applies
+the existing expansion and target checks.

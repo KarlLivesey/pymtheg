@@ -1485,8 +1485,9 @@ trait-impl descriptors spell a concrete self type and a type parameter in
 the same form, so the descriptor alone cannot prove the owner.
 The trusted route recognises three standard-library implementations when the
 compiler commit, analyzer version and two installed `rust-src` file hashes
-match the verified inputs. Exact descriptors name the bodies of the blanket
-`Into` and `ToString` implementations and `String`'s `Clone` implementation.
+match either verified toolchain, Rust 1.98.1 or 1.99.0. Exact descriptors
+name the bodies of the blanket `Into` and `ToString` implementations and
+`String`'s `Clone` implementation.
 These offers pass the same expansion, candidate and source-only target checks.
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
