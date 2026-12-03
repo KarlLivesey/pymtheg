@@ -2789,15 +2789,15 @@ export function resolveRust(
           libraryLookup && !protectModuleImports,
           macroIdentityKey(),
           parentIdentity(loc),
-          loc.symbol?.id,
-          binding.id,
-          loc.crate.root,
-          loc.crate.manifest,
-          loc.crate.name,
+          lookupText(loc.symbol?.id),
+          lookupText(binding.id),
+          lookupText(loc.crate.root),
+          lookupText(loc.crate.manifest),
+          lookupText(loc.crate.name),
           loc.crate.kind,
-          loc.file,
-          loc.local,
-          loc.scope,
+          lookupText(loc.file),
+          lookupText(loc.local),
+          lookupText(loc.scope),
           headNs,
           !!loc.noImplicitPrelude,
           allowGlobs,
@@ -2928,10 +2928,10 @@ export function resolveRust(
       // exact-path guard (quote::quote -> quote::quote::quote -> ...). Only
       // stop expansion: repeated reexports with a shrinking suffix are valid.
       const expansionKey = JSON.stringify([
-        l.id,
+        lookupText(l.id),
         namespace,
-        loc.crate.root,
-        loc.file,
+        lookupText(loc.crate.root),
+        lookupText(loc.file),
         allowGlobs,
       ]);
       const suffixes = importExpansions.get(expansionKey) ?? [];
