@@ -47,13 +47,14 @@ passed, and the build digest matched after the suite.
 | Language | Source-only Level 2 | Paired Level 2 | Scored pins |
 | --- | ---: | ---: | ---: |
 | Go | 5,271,468 / 5,810,060 (90.73%) | 5,329,539 / 5,809,812 (91.73%) | 40 |
-| TypeScript and JavaScript | 3,464,379 / 4,867,553 (71.17%) | 4,200,701 / 4,867,553 (86.30%) | 39 |
+| TypeScript and JavaScript | 3,887,426 / 5,375,155 (72.32%) | 4,625,279 / 5,375,155 (86.05%) | 40 |
 
 All 40 Go pins used the verified offline route in the paired result. The
-TypeScript and JavaScript result uses 37 installed graphs and two source-only
-fallbacks, Babel and Fresh. The two original Microsoft TypeScript attempts
-reached the wall limit and supplied no score. Rust's frozen-build partitions
-are tracked separately. [Counts and attempt receipts](integrated-module-64-go-typescript.json)
+TypeScript and JavaScript result uses 38 installed graphs and two source-only
+fallbacks, Babel and Fresh. Both Microsoft TypeScript modes completed on
+separate-disk retries and reported 12,456 failed files. The earlier 39-pin
+checkpoint and the two original wall limits remain in the receipt. Rust's
+frozen-build partitions are tracked separately. [Counts and attempt receipts](integrated-module-64-go-typescript.json)
 
 The same build's interim Rust snapshot has 36 scored pins and four without
 scores. Its 29 verified offline graphs and seven source-only fallbacks score

@@ -390,5 +390,95 @@
       "selected": true
     }
   ],
-  "scope": "Same-build checkpoint for all 40 Go and 40 TypeScript/JavaScript pins, with Rust measured separately. A replacement is selected only for a primary attempt without a usable report. Microsoft TypeScript remained unscored in this checkpoint."
+  "scope": "Same-build checkpoint on the 40 Go and 40 TypeScript/JavaScript pins. The first selected view preserves its cutoff before the two Microsoft TypeScript retries. The later view adds their verified graphs. Rust is measured separately.",
+  "compilerRetries": {
+    "sourceOnly": {
+      "exportSha256": "b7ff10213af05b569e6bbcc0b5f6792446422a81f96ea3f11abf7933e6a9a9be",
+      "id": "microsoft/TypeScript",
+      "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+      "outcome": "finished",
+      "failedFiles": 12456,
+      "cold": {
+        "wallSeconds": 2677.124,
+        "cpuSeconds": 2939.4300000000003,
+        "peakRssKiB": 5012336,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 1686.157,
+        "cpuSeconds": 2024.6200000000001,
+        "peakRssKiB": 4900044,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 24056
+      },
+      "coverage": {
+        "links": 507602,
+        "level2": 422751,
+        "assumed": 215294,
+        "seen": 0,
+        "moduleLinks": 296
+      }
+    },
+    "installed": {
+      "exportSha256": "5c4075fec4e62beba1599ce9414346500a4cad729c6c6cd75d0b666a990b8f24",
+      "id": "microsoft/TypeScript",
+      "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+      "outcome": "finished",
+      "failedFiles": 12456,
+      "cold": {
+        "wallSeconds": 2630.3,
+        "cpuSeconds": 2965.54,
+        "peakRssKiB": 4835920,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 1762.98,
+        "cpuSeconds": 2138.24,
+        "peakRssKiB": 4911168,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 24056
+      },
+      "coverage": {
+        "links": 507602,
+        "level2": 424285,
+        "assumed": 215281,
+        "seen": 0,
+        "moduleLinks": 293
+      }
+    }
+  },
+  "selectedAfterCompilerRetries": {
+    "sourceOnly": {
+      "pins": 40,
+      "links": 5375155,
+      "level2": 3782083,
+      "assumed": 387424,
+      "seen": 0,
+      "moduleLinks": 105343,
+      "includingModules": 3887426,
+      "percent": 72.32211908307761,
+      "gapTo90": 950214
+    },
+    "paired": {
+      "pins": 40,
+      "links": 5375155,
+      "level2": 4516552,
+      "assumed": 408588,
+      "seen": 0,
+      "moduleLinks": 108727,
+      "includingModules": 4625279,
+      "percent": 86.04922090618783,
+      "gapTo90": 212361
+    },
+    "alternateUsed": 38,
+    "fallbacks": [
+      "babel/babel",
+      "denoland/fresh"
+    ],
+    "unscored": []
+  }
 }

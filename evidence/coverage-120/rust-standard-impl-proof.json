@@ -1,0 +1,68 @@
+{
+  "baselineCommit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+  "baselineBuildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "control": {
+    "rustcCommit": "48a229ceaefd4985c50990b14116b6d856af0985",
+    "rustAnalyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    "sourceHashes": {
+      "core/src/convert/mod.rs": "95242eb094be9ab087c2bd9673736ff2125abb3430835e6a687d4aecf21625eb",
+      "alloc/src/string.rs": "e3289c812f163ba94b10d43f7fa5ba3bf9133adeaaa7733c4d796380e9aeac1e"
+    },
+    "cargoTestLockedOffline": "passed",
+    "scipBodies": [
+      "core convert/impl#[T][`Into<U>`]into().",
+      "alloc string/impl#[T][ToString]to_string().",
+      "alloc string/impl#[String][Clone]clone()."
+    ],
+    "distinctMonikers": [
+      "local crate impl#[OwnInto][`Into<u16>`]into().",
+      "core iter/traits/iterator/Iterator#map().",
+      "core iter/traits/iterator/Iterator#collect()."
+    ]
+  },
+  "receiverRowsWithoutRecordedOffer": [
+    {
+      "repository": "nushell/nushell",
+      "scipSha256": "6d10f1522d1513dbac9caf8a4261bb820961890893191bdcf4e1829bf19abf56",
+      "unresolvedOrAmbiguousCallRows": 20323,
+      "traitDeclarationMonikers": 9110,
+      "exactBodyMonikers": { "Into": 3486, "ToString": 2703, "String::clone": 488 }
+    },
+    {
+      "repository": "meilisearch/meilisearch",
+      "scipSha256": "c094b05be960dcf155e01c2ca7b35aae0e0dd5b65493ff9d400d839a936505d5",
+      "unresolvedOrAmbiguousCallRows": 8503,
+      "traitDeclarationMonikers": 3404,
+      "exactBodyMonikers": { "Into": 752, "ToString": 930, "String::clone": 329 }
+    },
+    {
+      "repository": "wasmerio/wasmer",
+      "scipSha256": "7d5509c42187bf5ee37ba8e4261bb820961890893191bdcf4e1829bf19abf56",
+      "unresolvedOrAmbiguousCallRows": 11397,
+      "traitDeclarationMonikers": 4683,
+      "exactBodyMonikers": { "Into": 1204, "ToString": 1023, "String::clone": 316 },
+      "scope": "Occurrence census from the Rust 1.99.0 run. The declaring sources were verified on Rust 1.98.1."
+    }
+  ],
+  "scratchJoinOnVerifiedRust1981": [
+    {
+      "repository": "nushell/nushell",
+      "sourceFiles": 2015,
+      "libraryOffersBefore": 135849,
+      "libraryOffersAfter": 142580,
+      "addedOnOpenStoredSites": { "Into": 3514, "ToString": 2729, "String::clone": 488 }
+    },
+    {
+      "repository": "meilisearch/meilisearch",
+      "sourceFiles": 725,
+      "libraryOffersBefore": 79150,
+      "libraryOffersAfter": 81241,
+      "addedOnOpenStoredSites": { "Into": 822, "ToString": 940, "String::clone": 329 }
+    }
+  ],
+  "priorCheckoutLocalAndLibraryOffersPreserved": true,
+  "graphPublished": false,
+  "scope": "Exact-token census and a scratch join over verified cached SCIP and the captured store. An offer still has to pass the graph's source-only, candidate-set and expansion checks."
+}

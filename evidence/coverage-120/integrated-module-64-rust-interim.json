@@ -62,6 +62,12 @@
         "failedFiles": 0
       },
       {
+        "id": "bevyengine/bevy",
+        "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+        "outcome": "wall-limit",
+        "stage": "cold"
+      },
+      {
         "id": "bytecodealliance/rustix",
         "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
         "outcome": "finished",
@@ -392,9 +398,7 @@
     ]
   },
   "pending": {
-    "sourceOnly": [
-      "bevyengine/bevy"
-    ],
+    "sourceOnly": [],
     "trusted": [
       "pola-rs/polars",
       "tikv/tikv",
@@ -619,11 +623,26 @@
     "openLinksIn29VerifiedOfflineGraphs": 519220,
     "percentIfEveryRecordedFallbackLinkWereLevel2": 87.24245406219555,
     "verifiedOfflineGraphBlockers": [
-      { "reason": "receiver-type-unverified", "links": 197038 },
-      { "reason": "opaque-item-may-shadow-name", "links": 135644 },
-      { "reason": "path-type-unverified", "links": 42321 },
-      { "reason": "macro-arm-unverified", "links": 31889 },
-      { "reason": "crate-placement-unavailable", "links": 30242 }
+      {
+        "reason": "receiver-type-unverified",
+        "links": 197038
+      },
+      {
+        "reason": "opaque-item-may-shadow-name",
+        "links": 135644
+      },
+      {
+        "reason": "path-type-unverified",
+        "links": 42321
+      },
+      {
+        "reason": "macro-arm-unverified",
+        "links": 31889
+      },
+      {
+        "reason": "crate-placement-unavailable",
+        "links": 30242
+      }
     ]
   },
   "embassySourceOnlyFallback": {
@@ -637,7 +656,7 @@
   "frozenCommit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
   "nodeOptions": null,
   "primaryExportSha256": {
-    "sourceOnly": "50b3235cf7d5cc469fa77b06a7f15b7ed756d2a654776a2226a70bf220cae918",
+    "sourceOnly": "0c6ba577d67b57bc6d32782ac4d169c75fd0d7bd674fa5d279ed7f359d9ede32",
     "trusted": "7d03e4c657d2486cacd7cf5653b0976929924dc3748cbcdd2715d40fec04380c"
   }
 }
