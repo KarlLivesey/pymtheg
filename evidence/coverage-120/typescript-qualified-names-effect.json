@@ -25,6 +25,7 @@
     "allReported": { "links": 752240, "coldExit": 0, "warmExit": 0, "warmReuse": 2395, "failedFiles": 0 },
     "baselineSourceOnly": { "level2": 645188, "merged": 165, "moduleLinks": 1275, "includingModuleLinks": 646463 },
     "candidateSourceOnly": { "level2": 646961, "merged": 205, "moduleLinks": 1275, "includingModuleLinks": 648236 },
+    "baselineInstalled": { "level2": 713179, "merged": 121, "moduleLinks": 1259, "includingModuleLinks": 714438 },
     "candidateInstalled": { "level2": 714948, "merged": 159, "moduleLinks": 1259, "includingModuleLinks": 716207 }
   },
   "sourceOnlyAudit": {
@@ -41,5 +42,19 @@
     "newMergedGlobalLevel2": 40,
     "level2Gain": 1773
   },
-  "scope": "The module-64 source-only retry and module-65 candidate were compared by their stored source and link identities. The installed comparison awaits the module-64 graph."
+  "installedAudit": {
+    "baselineLinkSha256": "8b01d8bc9befeff287cf9c35cfe354275fd71129d99c41d2ce500e5a1e652830",
+    "candidateLinkSha256": "f4bee6bb2ddc81b4706f69f7e6a777fab8782f989694724059e4b3db4566b209",
+    "storedFileHashesSha256": "dce6528c5a198140f7ceacd28326534921465b3c9c464343aecc514be40baa18",
+    "unchangedLinksIncludingNotes": 750457,
+    "addedSites": 0,
+    "removedSites": 0,
+    "withdrawnTargets": 0,
+    "retargeted": 0,
+    "gainedNamedLibraryTypes": { "globalThis": 1691, "Intl": 40 },
+    "newAmbiguousTypeReferences": 52,
+    "newMergedGlobalLevel2": 38,
+    "level2Gain": 1769
+  },
+  "scope": "The module-64 and module-65 graphs were compared by their stored source and link identities in each mode. These are single-pin comparisons."
 }

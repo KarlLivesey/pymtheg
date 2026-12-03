@@ -77,5 +77,15 @@
       "internedStrings": 99961
     }
   },
+  "boundedKeyCandidate": {
+    "commit": "ec805042b8b6c52a38a1f59b7d6d0397b30de248",
+    "buildSha256": "4ac8b7e3ae52508509bf5af3225f1de36b86962179c3d0d1e4623443bad4b628",
+    "maxInternedStrings": 131072,
+    "coreBuild": true,
+    "format": true,
+    "focusedPass": 72,
+    "overflowToRawStringsControl": "All three memo tests passed with the limit lowered to one interned string.",
+    "memoTestCorrection": "The original control matched the literal text in the key. It now identifies the contextual entry by the namespace and the fixture's candidate, then checks that the deeper caller refuses the same entry. Removing the depth propagation still makes that test fail."
+  },
   "scope": "The fixture and pinned comparisons cover the combined candidate locally. The bounded Bevy result compares lookup behavior and resource use with the same input. Full CLI completion is a separate measurement."
 }
