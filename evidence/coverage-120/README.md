@@ -114,6 +114,13 @@ The later Polars and TiKV source-only attempts reached their 120-minute
 limits in cold Rust analysis and Rust resolution, respectively. Neither
 published a graph report. [Wall-limit receipts](rust-large-layout-wall-limits.json)
 
+Both retained SWC retries finished Rust analysis and reached their wall
+limits during TypeScript analysis. A bounded probe on the draft found 26
+rebuilds of the inferred TypeScript program before its first extraction,
+followed by repeated taint walks. The probe attributes only some of the
+rebuilds to individual files and supplies no coverage score.
+[Pinned SWC phase probe](../swc-completion/README.md)
+
 Explicit slice receivers recover 398 named Rust calls across Embassy,
 Rustix and rustls in matched source-only replays. The audit preserved every
 prior target and all link sites. [Slice receiver replay](rust-explicit-slice-pair.json)
