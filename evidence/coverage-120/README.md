@@ -500,6 +500,11 @@ replay records 342,545 link drafts, with one local target at 271,720 sites.
 Exact-pin source-only and installed verification is running separately.
 [Failure cohort replay](typescript-compiler-baseline-recovery.json)
 
+Both module-69 cold indexes on the exact compiler pin ended with 2,205
+failed files. Both warm attempts ran out of heap after the TypeScript
+resolver returned its decisions. These attempts supply no score.
+[Module-69 warm failure receipts](typescript-compiler-69-warm-failures.json)
+
 The UTF-16 follow-up captures both BOM-marked source fixtures from the
 compiler pin. The invalid UTF-8 control retains its capture error.
 [Encoding replay](typescript-compiler-utf16-replay.json)
