@@ -4439,7 +4439,8 @@ units. Invalid sequences remain capture errors. Context files use UTF-8.
 
 In edition 2018 and later, the first segment of a lexical `use` path is
 taken from the extern prelude, without reading module globs, when it names
-exactly one proven dependency crate. rustc rejects a glob that supplies a
+exactly one proven dependency crate, or a standard crate such as `std` that
+the library lookup proves available. rustc rejects a glob that supplies a
 different item for that segment during import resolution (E0659), and a
 glob reexport of the same crate resolves alike. Expression and type paths
 keep the glob lookup, because rustc lets a glob shadow the crate there.

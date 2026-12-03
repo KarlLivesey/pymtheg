@@ -1,0 +1,48 @@
+{
+ "repository": "vectordotdev/vector",
+ "pin": "515e87d9861b564f521a8992d224892cd8cae120",
+ "mode": "source-only",
+ "node": "v24.21.0",
+ "nodeOptions": null,
+ "base": {
+  "commit": "2a9df1c2",
+  "files": 1563,
+  "symbols": 35907,
+  "links": 403832,
+  "resolutions": {
+   "resolved": 92349,
+   "unresolved": 291043,
+   "library": 20340,
+   "ambiguous": 100
+  },
+  "linksSha256": "727b122d1c68e6d2edc6d48fd8bfb495af0e87ccb7aa26a281942875762e0216"
+ },
+ "opacityTraceReuse": {
+  "commit": "440204dd",
+  "linksSha256": "727b122d1c68e6d2edc6d48fd8bfb495af0e87ccb7aa26a281942875762e0216",
+  "identicalToBase": true
+ },
+ "useHeadDecision": {
+  "commit": "c29f2bf3",
+  "files": 1563,
+  "symbols": 35907,
+  "links": 403842,
+  "resolutions": {
+   "resolved": 92544,
+   "unresolved": 289829,
+   "library": 21369,
+   "ambiguous": 100
+  },
+  "linksSha256": "784fadd299e71a7846ea3b83d155d84951f24f94538e115c48f6e7b2880c2fd4"
+ },
+ "transitionsFromOpacityTraceReuse": {
+  "unresolvedToResolved": 195,
+  "unresolvedToLibrary": 1029,
+  "unresolvedReasonOnly": 280,
+  "libraryUncertaintyOnly": 37,
+  "addedUnresolvedMacroDerivedCalls": 10,
+  "lostOrChangedTargets": 0
+ },
+ "filesAndSymbolsIdentical": true,
+ "scope": "One pin, source-only, cold. Comparison keys are file, offset, kind and written name; targets are compared by file and identity. It does not cover warm reuse after an edit or the trusted toolchain route."
+}
