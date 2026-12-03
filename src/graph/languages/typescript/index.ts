@@ -16,6 +16,7 @@ import type {
   ParseResult,
   ScopedAnalysis,
 } from "../../types.js";
+import { recoverCompilerBaseline } from "./compiler-baseline.js";
 import {
   CheckerLimit,
   extractFile,
@@ -261,7 +262,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `68+typescript-${ts.version}`;
+const MODULE_VERSION = `69+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -1434,10 +1435,14 @@ export function typescriptModule(
        * depend on what was asked before).
        */
       function complete(result: ParseResult): boolean {
-        const data = (result.data ?? {}) as { analyzer?: unknown };
+        const data = (result.data ?? {}) as {
+          analyzer?: unknown;
+          compilerBaseline?: unknown;
+        };
         return (
           result.status !== "failed" &&
           data.analyzer === MODULE_VERSION &&
+          data.compilerBaseline === undefined &&
           !result.diagnostics.some((item) =>
             /exhausted its stack|overflowed/.test(item.message),
           ) &&
@@ -2708,6 +2713,22 @@ export function typescriptModule(
           )
             continue;
           const file = byPath.get(item.path)!;
+          // Recover the harness transcript after ordinary analysis. Other
+          // programs still cannot import it as a single TypeScript file or
+          // acquire its isolated declarations as globals.
+          if (!scope && model.syntaxFailures.has(item.path)) {
+            const baseline = recoverCompilerBaseline(file.path, file.text);
+            if (baseline) {
+              item.result = {
+                ...baseline,
+                data: {
+                  ...(item.result.data as Record<string, Json> | undefined),
+                  ...(baseline.data as Record<string, Json>),
+                },
+              };
+              continue;
+            }
+          }
           const local = syntaxFailure(file.path, file.text);
           if (
             local &&

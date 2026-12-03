@@ -4400,3 +4400,15 @@ A receiver proved to be a reference to a written slice of a simple type
 can name an inherent method in `core::slice`. Apply the existing first
 receiver probe and minimum Rust release checks. Arrays, repeated reference
 levels and methods requiring a different receiver form need separate proof.
+
+### TypeScript compiler-test baseline sections
+
+A compiler-test baseline can contain original inputs and emitted outputs in
+one physical file. When standalone syntax fails and harness delimiters or
+filename directives identify the source sections, recover each section with
+the compiler in its own program. Embedded configuration, other inputs and
+declarations are unavailable in that program. Names and ranges in recovered
+sections have separate symbol identities and refer to the original physical
+file. Preserve syntax diagnostics for sections that cannot be analysed.
+Ordinary analysis continues to treat the standalone transcript as invalid
+as a dependency, including when a section could be recovered for inspection.

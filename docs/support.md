@@ -827,6 +827,14 @@ the missing-settings marker. A manifest range that the compiler's semver
 parser throws on is an unknown range: it identifies the registry dependency
 and never yields a version pin.
 
+When a TypeScript compiler-test baseline has syntax errors as a standalone
+file and uses the harness delimiters or filename directives, the graph can
+recover its sections. Each section uses its written extension and own scope.
+The graph keeps spans in the physical baseline and reports invalid sections
+on a partial result. The recovery provides local targets within a section.
+Other sections and ordinary files cannot import its recovered declarations.
+Embedded JSON does not contribute declarations or compiler options.
+
 - **Definite:** module imports; import and export bindings to the original
   declaration through barrels, `export *`, renames and default exports; CommonJS
   `require` with a literal specifier; calls, `new`, JSX components, type

@@ -393,6 +393,131 @@ test("the program budget counts the checkout files a program imports, not only i
   assert.ok(own.assumes.includes("no-unseen-declarations"));
 });
 
+test("compiler baselines recover isolated TypeScript and emitted JavaScript sections", async () => {
+  const path = "transcript.js";
+  const text = [
+    "//// [tests/cases/compiler/transcript.ts] ////",
+    "",
+    "//// [transcript.ts]",
+    "function same(arg: number) { return arg; }",
+    "same(1); // input-call",
+    "function sourceOnly() {}",
+    "",
+    "//// [transcript.js]",
+    "function same(arg) { return arg; }",
+    "same(2); // emitted-call",
+    "sourceOnly(); // no-cross-section",
+  ].join("\r\n");
+  const result = await indexFiles({
+    [path]: text,
+    "other.ts": 'import "./transcript.js";\nsourceOnly(); // no-global\n',
+  });
+  const recovered = result.stored.get(path).result;
+  assert.equal(recovered.status, "clean");
+  assert.deepEqual(recovered.data.compilerBaseline, {
+    analysed: 2,
+    sections: 2,
+  });
+  assert.deepEqual(result.report.failed, []);
+  assert.match(
+    linkOn(result, path, "// input-call", "same").target,
+    /transcript\.ts/,
+  );
+  assert.match(
+    linkOn(result, path, "// emitted-call", "same").target,
+    /transcript\.js/,
+  );
+  const same = recovered.symbols.filter((symbol) => symbol.name === "same");
+  assert.equal(same.length, 2);
+  assert.notEqual(same[0].key, same[1].key);
+  assert.ok(
+    text.slice(same[0].range.start, same[0].range.end).includes("arg: number"),
+  );
+  assert.ok(
+    text.slice(same[1].range.start, same[1].range.end).includes("same(arg)"),
+  );
+  assert.equal(
+    linkOn(result, path, "// no-cross-section", "sourceOnly").resolution,
+    "unresolved",
+  );
+  assert.equal(
+    linkOn(result, "other.ts", "// no-global", "sourceOnly").resolution,
+    "unresolved",
+  );
+});
+
+test("bad baseline sections retain diagnostics and ordinary malformed JavaScript still fails", async () => {
+  const transcript = [
+    "//// [tests/cases/compiler/broken.ts] ////",
+    "",
+    "//// [broken.ts]",
+    "const broken: = 1;",
+    "",
+    "//// [broken.js]",
+    "function emitted() {}",
+    "emitted(); // emitted-call",
+  ].join("\n");
+  const result = await indexFiles({
+    "broken.js": transcript,
+    "ordinary.js": "const value: number = 1;",
+  });
+  const recovered = result.stored.get("broken.js").result;
+  assert.equal(recovered.status, "partial");
+  assert.equal(recovered.diagnostics.length, 1);
+  assert.match(recovered.diagnostics[0].message, /^broken\.ts: /);
+  assert.ok(
+    recovered.diagnostics[0].range.start >= transcript.indexOf("const broken"),
+  );
+  assert.equal(
+    linkOn(result, "broken.js", "// emitted-call", "emitted").resolution,
+    "resolved",
+  );
+  assert.deepEqual(result.report.failed, ["ordinary.js"]);
+});
+
+test("compiler test directives keep source language and isolate fixture configuration", async () => {
+  const text = [
+    "// @jsx: preserve",
+    "// @filename: fixture.tsx",
+    "function component() { return <div/>; }",
+    "component(); // jsx-call",
+    "// @filename: tsconfig.json",
+    '{ "compilerOptions": { "jsx": "preserve" } }',
+    "// @filename: main.ts",
+    "component(); // different-file",
+  ].join("\n");
+  const result = await indexFiles({ "fixture.ts": text });
+  assert.deepEqual(result.report.failed, []);
+  const recovered = result.stored.get("fixture.ts").result;
+  assert.equal(recovered.status, "clean");
+  assert.deepEqual(recovered.data.compilerBaseline, {
+    analysed: 2,
+    sections: 3,
+  });
+  assert.equal(
+    linkOn(result, "fixture.ts", "// jsx-call", "component").resolution,
+    "resolved",
+  );
+  assert.equal(
+    linkOn(result, "fixture.ts", "// different-file", "component").resolution,
+    "unresolved",
+  );
+});
+
+test("a delimiter inside an open template cannot establish a compiler baseline section", async () => {
+  const text = [
+    "//// [tests/cases/compiler/template.ts] ////",
+    "//// [template.ts]",
+    "let value: string = `",
+    "//// [template.js]",
+    "function imagined() {}",
+    "imagined();",
+  ].join("\n");
+  const result = await indexFiles({ "template.js": text });
+  assert.deepEqual(result.report.failed, ["template.js"]);
+  assert.equal(result.links.length, 0);
+});
+
 test("a project within the budget is analysed whole", async () => {
   const result = await indexFiles({
     "large.js": "function onlyInLarge() {}\n// " + "x".repeat(3_000) + "\n",

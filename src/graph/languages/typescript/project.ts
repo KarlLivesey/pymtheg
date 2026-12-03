@@ -367,7 +367,7 @@ export function declaredGlobalNames(path: string, text: string): string[] {
  * clause, `extends` after `implements` (at the clause), and `implements`
  * on an interface (at the clause).
  */
-function heritageErrors(
+export function heritageErrors(
   source: ts.SourceFile,
 ): { start: number; length: number; message: string }[] {
   const errors: { start: number; length: number; message: string }[] = [];
