@@ -505,6 +505,14 @@ failed files. Both warm attempts ran out of heap after the TypeScript
 resolver returned its decisions. These attempts supply no score.
 [Module-69 warm failure receipts](typescript-compiler-69-warm-failures.json)
 
+On a read-only copy of the interrupted module-69 store, the old SQLite
+reader exhausted the default heap while loading the links for validation.
+Decoding rows as SQLite yields them completed the same phase with all
+850,861 TypeScript links byte-identical to the saved rows. The pinned
+focused suite passed 131 tests. Fresh exact-pin and 39-pin cohort replays
+are running on the build with the streaming reader.
+[Memory replay](typescript-compiler-resolution-memory.json)
+
 The UTF-16 follow-up captures both BOM-marked source fixtures from the
 compiler pin. The invalid UTF-8 control retains its capture error.
 [Encoding replay](typescript-compiler-utf16-replay.json)
