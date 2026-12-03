@@ -61,6 +61,11 @@ Nix and rustix. Bevy, Polars, TiKV and SWC remain unscored. The verified
 offline retries for Arrow, Vector and Mountpoint added 373,058 Level 2
 links in the interim Rust snapshot. [All primary attempts and selected retries](integrated-module-64-frozen-120.json) · [Rust native input audits](integrated-module-64-rust-interim.json)
 
+An additional same-build retry recovers rustix with a prepared offline
+registry cache. It adds 1,098 Level 2 links over the source-only fallback
+and preserves every prior target. The selected Rust result is 2,837,484 of
+4,069,905 links (69.72%) across the same 36 pins. [Rustix preparation and score](rust-module-64-registry-preparation.json)
+
 ## Go result
 
 All 40 Go pins were attempted in both modes. Thirty-nine finished and
