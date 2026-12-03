@@ -22,6 +22,7 @@
  * cover makes them `undefined`: the caller then runs the full analysis.
  */
 import ts from "typescript";
+import { isDynamicImportCallee } from "./import-syntax.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
 
 const syntax = ts as typeof ts & {
@@ -160,7 +161,7 @@ export function syntacticSurface(
     else if (ts.isCallExpression(node)) {
       const callee = node.expression;
       if (
-        callee.kind === ts.SyntaxKind.ImportKeyword ||
+        isDynamicImportCallee(callee) ||
         (ts.isIdentifier(callee) && callee.text === "require")
       )
         add("call-module", tokens(node, source));

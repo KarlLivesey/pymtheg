@@ -1029,7 +1029,8 @@ and never yields a version pin.
   reached file or a file brought into the program by the route that declares
   globals or augments a module sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
-  (`external`, `external-package`); computed `require` or `import()` specifiers;
+  (`external`, `external-package`); computed `require`, `import()` or
+  `import.defer()` specifiers;
   bare test globals with an overlapping unmodelled type request
   (`competing-test-globals`);
   calls through parameters, import shadows, and reassigned local functions;

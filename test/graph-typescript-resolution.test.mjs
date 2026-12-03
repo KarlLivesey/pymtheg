@@ -9189,3 +9189,95 @@ test("a callee annotated typeof a function is judged as a direct call to it, and
     assert.deepEqual(fixed.targets, repaired, name);
   }
 });
+
+test("deferred dynamic imports resolve literal modules and keep ordinary calls", async () => {
+  const config = JSON.stringify({
+    compilerOptions: {
+      module: "preserve",
+      moduleResolution: "bundler",
+      target: "ES2022",
+      allowJs: true,
+      checkJs: true,
+    },
+  });
+  const source = (specifier) => `
+    import.defer("${specifier}").then(ns => ns.run());
+    const loader = { defer() {} };
+    loader.defer();
+  `;
+  await project(
+    {
+      "tsconfig.json": config,
+      "main.js": source("./dep.js"),
+      "dep.js": "export function run() {}",
+      "other.js": "export function run() {}",
+    },
+    async (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, []);
+      assert.equal(
+        graph
+          .target(graph.link("main.js", '"./dep.js"', "imports"))
+          ?.split("#")[0],
+        "dep.js",
+      );
+      assert.equal(
+        graph.target(graph.link("main.js", "run", "calls")),
+        "dep.js#run",
+      );
+      assert.equal(
+        graph.target(graph.link("main.js", "defer", "calls")),
+        "main.js#loader.defer",
+      );
+      await graph.write("main.js", source("./other.js"));
+      const warm = await graph.reindex();
+      clean(warm);
+      assert.deepEqual(warm.failed, []);
+      assert.equal(
+        graph.target(graph.link("main.js", "run", "calls")),
+        "other.js#run",
+      );
+    },
+  );
+});
+
+test("deferred dynamic imports withhold targets for missing and failed modules", async () => {
+  for (const [reason, dependency] of [
+    ["missing-module", {}],
+    ["invalid-code", { "dep.js": "export const = ;" }],
+  ]) {
+    await project(
+      {
+        ...dependency,
+        "main.js": 'import.defer("./dep.js").then(ns => ns.run());',
+      },
+      (graph, report) => {
+        clean(report);
+        assert.deepEqual(
+          report.failed,
+          reason === "invalid-code" ? ["dep.js"] : [],
+        );
+        const imported = graph.link("main.js", '"./dep.js"', "imports");
+        assert.equal(imported.resolution, "unresolved");
+        assert.equal(imported.data?.reason, reason);
+        assert.equal(graph.target(graph.link("main.js", "run", "calls")), null);
+      },
+    );
+  }
+});
+
+test("deferred dynamic imports use the captured Deno specifier map", async () => {
+  await project(
+    {
+      "deno.json": '{"imports":{"shim":"./dep.ts"}}',
+      "main.ts": 'import.defer("shim").then(ns => ns.run());',
+      "dep.ts": "export function run() {}",
+    },
+    (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, []);
+      const imported = graph.link("main.ts", '"shim"', "imports");
+      assert.equal(graph.target(imported)?.split("#")[0], "dep.ts");
+    },
+  );
+});

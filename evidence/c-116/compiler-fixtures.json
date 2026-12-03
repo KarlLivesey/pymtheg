@@ -1,0 +1,153 @@
+{
+  "compilerPin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "stock": "61+typescript-5.9.3",
+  "candidate": "62+typescript-5.9.3",
+  "measurements": [
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=commonjs).js",
+      "hash": "2f6378c8098b6735216dadfc7e4c6ee43454c00d65a6fe771241e4209fde0316",
+      "results": {
+        "before": {
+          "status": "failed",
+          "diagnostics": [
+            "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+          ],
+          "links": 0,
+          "symbols": 0
+        },
+        "after": {
+          "status": "clean",
+          "diagnostics": [],
+          "links": 12,
+          "symbols": 4
+        }
+      }
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=es2015).js",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "results": {
+        "before": {
+          "status": "failed",
+          "diagnostics": [
+            "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+          ],
+          "links": 0,
+          "symbols": 0
+        },
+        "after": {
+          "status": "clean",
+          "diagnostics": [],
+          "links": 10,
+          "symbols": 3
+        }
+      }
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=es2020).js",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "results": {
+        "before": {
+          "status": "failed",
+          "diagnostics": [
+            "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+          ],
+          "links": 0,
+          "symbols": 0
+        },
+        "after": {
+          "status": "clean",
+          "diagnostics": [],
+          "links": 10,
+          "symbols": 3
+        }
+      }
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=esnext).js",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "results": {
+        "before": {
+          "status": "failed",
+          "diagnostics": [
+            "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+          ],
+          "links": 0,
+          "symbols": 0
+        },
+        "after": {
+          "status": "clean",
+          "diagnostics": [],
+          "links": 10,
+          "symbols": 3
+        }
+      }
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=nodenext).js",
+      "hash": "e456790cf0a4a7b958af9e821dad95088732727cb7cb474bcfc06b6d78b2eb1e",
+      "results": {
+        "before": {
+          "status": "failed",
+          "diagnostics": [
+            "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+          ],
+          "links": 0,
+          "symbols": 0
+        },
+        "after": {
+          "status": "clean",
+          "diagnostics": [],
+          "links": 13,
+          "symbols": 4
+        }
+      }
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=preserve).js",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "results": {
+        "before": {
+          "status": "failed",
+          "diagnostics": [
+            "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+          ],
+          "links": 0,
+          "symbols": 0
+        },
+        "after": {
+          "status": "clean",
+          "diagnostics": [],
+          "links": 10,
+          "symbols": 3
+        }
+      }
+    }
+  ],
+  "warmRefresh": {
+    "before": 61,
+    "after": 62,
+    "oldFailed": [
+      "main.js"
+    ],
+    "query": "updated",
+    "repeat": "unchanged",
+    "target": {
+      "resolution": "resolved",
+      "file": "dep.js",
+      "identity": "run"
+    }
+  },
+  "checks": {
+    "deferredImportTests": {
+      "passed": 3,
+      "failed": 0
+    },
+    "dependencyAndDenoTests": {
+      "passed": 7,
+      "failed": 0
+    },
+    "coreBuild": "pass",
+    "formatting": "pass"
+  }
+}

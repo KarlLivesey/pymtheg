@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import {
+  isDeferredImportCallee,
+  isDynamicImportCallee,
+} from "./import-syntax.js";
 import { count } from "../../work.js";
 import {
   competingTestNames,
@@ -2049,7 +2053,13 @@ export function extractFile(
           ts.isSatisfiesExpression(node) ||
           ts.isAwaitExpression(node)
         ) {
-          if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+          if (
+            (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+            !(
+              ts.isCallExpression(node) &&
+              isDeferredImportCallee(node.expression)
+            )
+          ) {
             symbolCauses(
               checker.getSymbolAtLocation(node.expression),
               "callee",
@@ -3573,7 +3583,7 @@ export function extractFile(
     }
     if (ts.isCallExpression(node)) {
       const argument = node.arguments[0];
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      if (isDynamicImportCallee(node.expression)) {
         if (argument && ts.isStringLiteralLike(argument))
           moduleLink(owner, argument, { dynamic: true });
         else
@@ -3908,7 +3918,7 @@ export function extractFile(
               )
                 return true;
               if (
-                callee.kind === ts.SyntaxKind.ImportKeyword ||
+                isDynamicImportCallee(callee) ||
                 ((isCommonJsRequire(node) || requireForm(node, source)) &&
                   !insideWith(node))
               )

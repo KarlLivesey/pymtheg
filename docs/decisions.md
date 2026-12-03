@@ -4293,3 +4293,12 @@ both pnpm 12 routes so they follow the same policy.
 Copies and separate stores use more disk and install time than
 shared hard links. The evidence records the measured costs.
 [C-113](../evidence/c-113/README.md)
+
+### C-116 Deferred dynamic import bindings
+
+A written `import.defer(...)` uses the dynamic import route for module
+resolution, failed-file dependency tracking and the incremental source
+surface. The compiler provides the type of the full import expression.
+Generic callee and signature probes stop at the deferred import syntax,
+where the pinned compiler can throw. The receiver walk treats that call
+producer as unknown and retains existing conservative target rules.
