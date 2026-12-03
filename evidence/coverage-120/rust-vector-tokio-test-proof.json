@@ -46,5 +46,23 @@
     }
   ],
   "distinctWrittenSitesWithProof": 471,
+  "qualifiedFollowUp": {
+    "inputSha256": "b57dce225928483f4680b173d151fbe6a33868722c6c0dbbd40233dbd9b2b14b",
+    "shape": "The written prefix must resolve to a module and the last segment to the unique offered free function. The exact enclosing async test and its compiler expansion chain must match the captured attribute.",
+    "vector": {
+      "candidates": 1920,
+      "acceptedSites": 25,
+      "acceptedRegisteredTests": 24,
+      "acceptedTargets": 7,
+      "acceptedSitesInsideClosures": 25,
+      "acceptedCrossCrateSites": 1,
+      "decisionsSha256": "698729f11128e1968563b106a9300b782a61f760994c207fdfeb9cc2fbc430e4"
+    },
+    "vector_core": {
+      "candidates": 1920,
+      "acceptedSites": 0,
+      "decisionsSha256": "5fd2f28f9d16087868942f731a122b9140a03776633c298090aa8b1ba9d621e2"
+    }
+  },
   "scope": "Compiler evidence from the two retained test compilations. Each accepted call matches the source digests, the written token, the recorded compiler expansion lineage and one offered checkout function. Extra expansion frames, unaccounted marks and unproved cross-crate definitions withhold the receipt. This experiment leaves graph scores unchanged."
 }

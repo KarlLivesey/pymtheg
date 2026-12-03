@@ -66,6 +66,20 @@ registry cache. It adds 1,098 Level 2 links over the source-only fallback
 and preserves every prior target. The selected Rust result is 2,837,484 of
 4,069,905 links (69.72%) across the same 36 pins. [Rustix preparation and score](rust-module-64-registry-preparation.json)
 
+On the installed Effect pin, the later returned-function candidate resolves
+1,011 existing calls and adds 303 containment links. Both runs reuse all
+2,395 source files on warm. The audit confirms that 631 references moved to
+the new literal owner while keeping the same lexical binding. [Effect replay](typescript-returned-function-replay.json)
+
+On the source-only Babel pin, direct function literals recover 1,852 call
+targets and add 1,802 containment links and seven references. All prior
+definite targets were preserved. Both indexes reported 4,247 failed files
+and seven partial files. [Babel replay](typescript-babel-inline-function-replay.json)
+
+A Polars scratch replay reached 398,032 post-export lookup decisions before
+the 32-million entry limit, with 3,763 outer lookups explicitly incomplete
+under a per-lookup limit. It did not finish or publish a graph. [Polars diagnostic](rust-polars-root-work-diagnostic.json)
+
 ## Go result
 
 All 40 Go pins were attempted in both modes. Thirty-nine finished and
