@@ -284,6 +284,183 @@
         "tested": 12006092,
         "skipped": 8
       }
+    },
+    {
+      "role": "visibility",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "resolverSha256": "216c904334434dd94be4875b2295ebbd2d436e6f6172b80e457337cfb844af14",
+      "status": "find-limit",
+      "completedDigest": "1e653235e84f3c70fa07adb3b0157c49c321c099988e360c85797229c44cab2e",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10967575,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4693939,
+          "completed": 34406,
+          "maxDepth": 18
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "__macro_exports::auto_register",
+        "raw": "compile_error",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "remote",
+        "ns": "type",
+        "ancestors": 16
+      },
+      "pruning": null
+    },
+    {
+      "role": "visibility-guarded",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "resolverSha256": "a26ad8da00e49c6bf07ff4fd8034c7c07c77a219743811cf08ec60f2fb3e8a7c",
+      "status": "find-limit",
+      "completedDigest": "63694a08183ac10166eb3b4e724a4b522f94dd6514e7e8f67a2677711207341d",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4726839,
+          "completed": 135222,
+          "maxDepth": 12
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "impl Display for PointerDebug::fmt",
+        "raw": "Ordering::Equal",
+        "ns": "value",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "",
+        "raw": "bevy_picking::prelude",
+        "ns": "type",
+        "ancestors": 6
+      },
+      "pruning": {
+        "tested": 10146438,
+        "skipped": 23
+      }
+    }
+  ],
+  "visibilityControls": [
+    {
+      "name": "disjoint",
+      "links": 15
+    },
+    {
+      "name": "reachable",
+      "links": 16
+    },
+    {
+      "name": "foreignPrivate",
+      "links": 16
+    },
+    {
+      "name": "foreignCrateOnly",
+      "links": 16
+    },
+    {
+      "name": "localPrivate",
+      "links": 16
+    },
+    {
+      "name": "conditional",
+      "links": 16
+    },
+    {
+      "name": "shared",
+      "links": 20
+    },
+    {
+      "name": "unknownGraph",
+      "links": 15
+    },
+    {
+      "name": "nonAlias",
+      "links": 15
     }
   ]
 }

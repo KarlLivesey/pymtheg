@@ -1713,4 +1713,10 @@ Stock and cfg-only pruning stop in `reflect`. The scoped provider
 inventory advances to `type_name`, with or without cfg pruning. The
 cfg guard still avoids eight glob traversals and 32,900 standard-provenance
 lookups. All ten reduced graph cases and 21 compiler configurations pass.
+The follow-up applies the existing Rust visibility check to foreign
+aliases. All nine scope controls preserve their graph snapshots, including
+private foreign, crate-only and private local imports. The same Bevy
+request then gets past both helper lookups. The visibility variant reaches
+34,406 post-export completions. Adding the cfg guard reproduces 135,222
+and stops inside `bevy_picking::prelude`. Both hit the lookup limit.
 [Integrated Bevy diagnostic](../evidence/coverage-120/integrated-rust59-bevy.json)
