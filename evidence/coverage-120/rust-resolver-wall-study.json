@@ -624,5 +624,43 @@
       "previousDefinite": 16620,
       "withdrawnOrRetargeted": 0
     }
+  },
+  "laterSourceOnlyAttempts": {
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "wallLimitMinutes": 60,
+    "attempts": [
+      {
+        "id": "pola-rs/polars",
+        "pin": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+        "buildSha256": "e8da86eb5b35cf3363719d1b52ec2f950a13d415d42252f9c6d702c5bf1d96e9",
+        "outcome": "wall-limit",
+        "stage": "cold",
+        "exitCode": 124,
+        "lastProgress": "graph analyze rust: 0/2387",
+        "peakRssKiB": 2635288
+      },
+      {
+        "id": "tikv/tikv",
+        "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+        "buildSha256": "e8da86eb5b35cf3363719d1b52ec2f950a13d415d42252f9c6d702c5bf1d96e9",
+        "outcome": "wall-limit",
+        "stage": "cold",
+        "exitCode": 124,
+        "lastProgress": "graph analyze rust: 0/1324",
+        "peakRssKiB": 4414432
+      },
+      {
+        "id": "swc-project/swc",
+        "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+        "buildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+        "outcome": "wall-limit",
+        "stage": "cold",
+        "exitCode": 124,
+        "lastProgress": "graph analyze typescript: 0/50158",
+        "peakRssKiB": 5788784
+      }
+    ],
+    "scope": "Polars and TiKV used the compact keys and 32-variant candidate. SWC retried the frozen module-64 build on separate storage and completed its Rust analysis. The three attempts supplied no scored denominators."
   }
 }
