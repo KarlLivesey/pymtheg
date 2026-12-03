@@ -98,6 +98,16 @@ Explicit slice receivers recover 398 named Rust calls across Embassy,
 Rustix and rustls in matched source-only replays. The audit preserved every
 prior target and all link sites. [Slice receiver replay](rust-explicit-slice-pair.json)
 
+On the pinned Rustix candidate, an explicit warm index verified the Rust
+cache and reused all 461 files with zero analyses. It finished in 1.8 seconds
+with the same counts as cold and preserved all 28,704 definite target
+identities from the frozen comparison. [Rustix replay](rustix-verified-warm-replay.json)
+
+The single-return factory candidate resolves nine existing Effect calls and
+adds 21 containment links. Two references now point to their new function
+owners and retain their original lexical declarations. Rollup adds one
+containment link. [Installed replays](typescript-single-return-factory-replay.json)
+
 Bounded import-key interning used about 490 MiB less peak resident memory
 through the same 24 million Bevy lookups. Skipping repeated known-layout
 checks reduced observed Nix CPU time from 100.44 to 72.46 seconds at a
