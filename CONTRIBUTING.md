@@ -14,7 +14,8 @@ comment (after a shebang, if any). `node scripts/spdx-tags.mjs` adds it;
 type-aware TypeScript and React hooks (`eslint.config.mjs`). Prettier owns
 formatting (`npm run format:check`); the lint configuration turns off any rule
 that would compete with it. The lint command treats missing React Hook
-dependencies as errors.
+dependencies as errors. Local notes and generated analysis artifacts are
+excluded from lint and its baseline.
 
 Code written before ESLint was added has recorded findings in
 `eslint-suppressions.json`. ESLint ignores those, by file, rule and count, and
