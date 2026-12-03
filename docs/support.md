@@ -1418,10 +1418,17 @@ metadata`’s resolved graph, which errs towards `partial`),
 `rust-analyzer scip` and `diagnostics` one hour each (past it `unavailable`
 and `partial`), 256 MiB of output each, and a 1 GiB index. The run is
 checked for completed build scripts and proc macros in both Cargo's legacy
-profile directories and its per-unit build directories. In the per-unit
-layout a script needs both its success fingerprint and stdout. A proc macro
-needs its library and the matching compilation fingerprint. The script's
-stdout supplies the same declared file dependencies used for cache freshness.
+profile directories and its per-unit build directories. A success
+fingerprint counts only when it holds Cargo's 16-digit hash and readable
+JSON; a failed rebuild empties it and leaves the old stdout and library,
+so those are not proof. Each expected unit is matched by its package, crate
+and source: a proc macro needs its library, success fingerprint, and
+dep-info listing the package's crate root. A build script needs a successful
+run linked to that package's compiled script, whose dep-info lists its
+`build.rs`. Another package's macro with the same crate name, another
+version, or a copy of one version does not count, and missing evidence
+leaves the run `partial`. Every script stdout present supplies the declared
+file dependencies used for cache freshness.
 The run is
 cancellable: in the CLI the index's signal kills the process groups; over MCP
 a cancel asks the job to abort and then terminates its worker, and the server

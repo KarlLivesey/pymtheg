@@ -4403,6 +4403,33 @@ fingerprint. Read `rerun-if-changed` declarations from the same completed
 scripts for cache freshness. A missing artifact still leaves the route
 partial.
 
+### Cargo success fingerprints and unit identity
+
+A Cargo fingerprint file proves success only when it holds a 16-digit
+hexadecimal hash and its JSON can be read. Before rebuilding a stale unit,
+Cargo empties that hash but leaves the old stdout, `output` and library in
+place. So after a failed rebuild, the file exists but proves nothing. The
+legacy layout uses the same check, under `.fingerprint/<package>-<hash>`.
+
+Each expected build script and proc macro needs its own proof, matched by
+Cargo identity rather than by counting names. A proc-macro unit must sit
+under its own package (per-unit folder or legacy fingerprint folder) and
+hold the crate's library. Its success fingerprint must be valid, and its
+dep-info must list that package's crate root. A build-script run must have
+valid success evidence. Its fingerprint must name, as a little-endian
+64-bit dependency hash, a successfully compiled script of the same package
+whose dep-info lists that package's `build.rs`. So the following cannot
+stand in for the expected unit:
+
+- another package's macro with the same crate name;
+- another version of the same package;
+- extra copies of one version.
+
+Missing, unreadable or unlinked evidence leaves the route partial. The
+`rerun-if-changed` scan still reads every script stdout present, so cache
+freshness keeps at least the inputs it had. Route version `c43-11` stops
+reuse of caches proved by the weaker check.
+
 ### Rust slice methods on an explicit reference
 
 A receiver proved to be a reference to a written slice of a simple type
