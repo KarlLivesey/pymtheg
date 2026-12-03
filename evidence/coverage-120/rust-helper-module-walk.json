@@ -1,0 +1,22 @@
+{
+  "baseline": "79eaeb6ca1f476d19d703937475baceb452f7389",
+  "candidate": {
+    "commit": "af8cda8bcaab275530210b0ec72f6afaacba884a",
+    "sha256": "55c5a2ff94f6ff1ec8d076bcf102deb221c8979a9cc18aa0b0dad2566b2936c3",
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "rustModule": 64
+  },
+  "hypothesis": "The derive-helper scan visited the crate-root scope with a nested module's place before visiting the actual parent. Its search could look for modules in the nested namespace while following globs written at the crate root.",
+  "regression": {
+    "fixture": "test/graph-rust-finishing.test.mjs",
+    "site": "crate::nested::Item",
+    "baseline": { "resolution": "unresolved", "opaqueAttributes": ["helper"] },
+    "candidate": { "resolution": "resolved", "identity": "nested::Item" },
+    "compiler": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "fixtureCompiled": true
+  },
+  "checks": { "coreBuild": true, "format": true, "focusedPass": 10, "focusedFail": 0 },
+  "ordinarySearch": { "priorModule": 63, "currentModule": 64, "first": "updated", "second": "unchanged" },
+  "scope": "Fixture and existing Rust controls only. The Bevy lookup replay and full CLI run are separate measurements."
+}

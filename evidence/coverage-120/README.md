@@ -420,6 +420,13 @@ associated calls. The receipts match the written tokens and stored checkout
 offers. The graphs retain their original scores.
 [Vector compiler receipts](rust-vector-native-test-proof.json)
 
+The extended Bevy replay stopped inside a derive-helper scan that read
+crate-root globs with the nested `tests` namespace still active. The module
+walk candidate uses the parent placement when it reaches that boundary.
+A compiler-accepted fixture reproduced the false opacity and recovered
+`nested::Item`. Ordinary search refreshed the result under Rust module 64.
+[Fixture receipt](rust-helper-module-walk.json) · [Lookup replay](bevy-indexed-lookup-diagnostic.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
