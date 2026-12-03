@@ -1945,3 +1945,31 @@ both TypeScript modes. Bevy, Polars, Rustix, SWC and TiKV have no source-only
 score on this build. The later Rustix completion and other candidate runs
 have separate build digests.
 [Exact attempts and retry selections](../evidence/coverage-120/integrated-rust59-frozen-120.json)
+
+Five additional prepared Rust retries on the same frozen build finish
+cold and warm with `used`. The locked pin keeps its lock bytes. Each
+unlocked pin generates the same lock in two disposable checkouts from
+its prepared cache. The 30 usable offline routes raise the paired score
+to 2,311,277 of 3,999,523 links (57.79%). The score including only
+`none-seen` upgrades is 40.30%.
+[Additional retries](../evidence/coverage-120/integrated-rust59-rust-cache-follow-up.json)
+
+**Remaining Bevy and TiKV syntax.** Local candidate `37c9ad2d` reads
+type-position turbofish, negative integer const arguments, bounded
+associated type defaults, unit where predicates and trailing commas
+in closure parameters. The grammar reads all six previously failed
+files on Bevy and TiKV and one on Embassy. All 22,623 syntax trees that
+patch 0016 already read are identical across the 40 pins. The pinned
+compiler and grammar agree on the positive suite and four malformed
+controls. The pinned grammar rebuild matches byte for byte, all 51
+focused tests pass, and ordinary search refreshes a module-61 store
+before reusing it on the next query. Bevy and TiKV graph replays with
+the experimental grammar are running separately.
+
+**Current Rust opacity sample.** The resolver reproduces the stored
+opacity reason on 192 sampled links each from Vector, Nushell and
+Embassy. Derive and attribute witnesses often overlap at the same
+site. `defmt::Format` appeared at 118 of the Embassy sites. The
+focused control for cfg-incompatible derive imports already passes
+on the parent, so that trial makes no product change.
+[Sample counts](../evidence/coverage-120/rust-opacity-sample.json)

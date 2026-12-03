@@ -1,0 +1,199 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0"
+  },
+  "sourceOnly": {
+    "finished": 35,
+    "links": 3999523,
+    "level2": 1498069,
+    "assumed": 67681,
+    "seen": 0,
+    "moduleLinks": 0,
+    "gapTo90": 2101502
+  },
+  "paired": {
+    "finished": 35,
+    "links": 3999523,
+    "level2": 2311277,
+    "assumed": 67681,
+    "seen": 699506,
+    "moduleLinks": 0,
+    "gapTo90": 1288294
+  },
+  "usableOffline": 30,
+  "additionalRetries": [
+    {
+      "preparation": {
+        "id": "Peternator7/strum",
+        "pin": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+        "host": "x86_64-unknown-linux-gnu",
+        "lockBefore": null,
+        "lockAfter": "3ec8311c48d20f485861e190d9efb730520f09b0c25501f52752a5a4e50cb0dc",
+        "metadata": "verified offline"
+      },
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "cold": {
+        "wallSeconds": 101.88,
+        "cpuSeconds": 63.81,
+        "peakRssKiB": 926392,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 6.959,
+        "cpuSeconds": 6.01,
+        "peakRssKiB": 361664,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 49
+      },
+      "counts": {
+        "links": 4861,
+        "level2": 4319,
+        "assumed": 15,
+        "seen": 1967
+      },
+      "toolchainVersion": "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+    },
+    {
+      "preparation": {
+        "id": "fish-shell/fish-shell",
+        "pin": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+        "host": "x86_64-unknown-linux-gnu",
+        "lockBefore": "defecd03118051dfa3bec5c6066042caadab2a48dc8abc1f08a68f0a1d0a436c",
+        "lockAfter": "defecd03118051dfa3bec5c6066042caadab2a48dc8abc1f08a68f0a1d0a436c",
+        "metadata": "verified offline"
+      },
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "cold": {
+        "wallSeconds": 648.135,
+        "cpuSeconds": 491.2,
+        "peakRssKiB": 2174936,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 63.231,
+        "cpuSeconds": 87.8,
+        "peakRssKiB": 1891860,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 221
+      },
+      "counts": {
+        "links": 89074,
+        "level2": 76454,
+        "assumed": 381,
+        "seen": 39885
+      },
+      "toolchainVersion": "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+    },
+    {
+      "preparation": {
+        "id": "hyperium/hyper",
+        "pin": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+        "host": "x86_64-unknown-linux-gnu",
+        "lockBefore": null,
+        "lockAfter": "1ac1c18b8f05cc0c7805b2adc8b6fb5782fa05ca2d890a3b752761c6517a6329",
+        "metadata": "verified offline"
+      },
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "cold": {
+        "wallSeconds": 131.107,
+        "cpuSeconds": 103.62,
+        "peakRssKiB": 1254024,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 14.389,
+        "cpuSeconds": 20.74,
+        "peakRssKiB": 811008,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 99
+      },
+      "counts": {
+        "links": 28928,
+        "level2": 10965,
+        "assumed": 601,
+        "seen": 2699
+      },
+      "toolchainVersion": "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+    },
+    {
+      "preparation": {
+        "id": "rayon-rs/rayon",
+        "pin": "599425d4a4c64714632817f48496dbc53f656a90",
+        "host": "x86_64-unknown-linux-gnu",
+        "lockBefore": null,
+        "lockAfter": "1e75e37933fdc8add0b66f94e0e2b17455133ac98365402ea4d54443fe16d529",
+        "metadata": "verified offline"
+      },
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "cold": {
+        "wallSeconds": 204.335,
+        "cpuSeconds": 165.28,
+        "peakRssKiB": 1990444,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 17.088,
+        "cpuSeconds": 26.389999999999997,
+        "peakRssKiB": 883936,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 191
+      },
+      "counts": {
+        "links": 36133,
+        "level2": 32426,
+        "assumed": 155,
+        "seen": 5259
+      },
+      "toolchainVersion": "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+    },
+    {
+      "preparation": {
+        "id": "smol-rs/async-executor",
+        "pin": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+        "host": "x86_64-unknown-linux-gnu",
+        "lockBefore": null,
+        "lockAfter": "776de76936d3a6b50f1d7066d6f497595c44bff7e49b05088aaaf1d9ebff234c",
+        "metadata": "verified offline"
+      },
+      "outcome": "finished",
+      "warmToolchainState": "used",
+      "cold": {
+        "wallSeconds": 88.256,
+        "cpuSeconds": 63.730000000000004,
+        "peakRssKiB": 1114252,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 4.67,
+        "cpuSeconds": 3.73,
+        "peakRssKiB": 257712,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 11
+      },
+      "counts": {
+        "links": 1742,
+        "level2": 1564,
+        "assumed": 20,
+        "seen": 874
+      },
+      "toolchainVersion": "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+    }
+  ]
+}
