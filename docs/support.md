@@ -557,10 +557,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
 - **Core inherent methods** use a small catalog checked against the pinned
   Rust sources. A listed method is definite when the receiver is proved and
   its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option` and `Result` methods whose
-  impl applies to all type arguments. Each entry records the Rust version
-  that first supplied the declaration in `core`. The compiler floor is the
-  higher of the edition's minimum and the package's declared `rust-version`,
+  The catalog covers selected primitive, `Option`, `Result` and explicitly
+  referenced slice methods whose impl applies to all type arguments. Each
+  entry records the Rust version that first supplied the declaration in
+  `core`. The compiler floor is the higher of the edition's minimum and the
+  package's declared `rust-version`,
   including workspace inheritance. A floor below the entry's version leaves
   `core-method-owner-version-unverified`. Compiler verification for edition
   2015 reaches Rust 1.31.

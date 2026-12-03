@@ -260,6 +260,12 @@ test(
     assert.equal(slices.length, 5);
     for (const row of slices) {
       assert.deepEqual(warm.get(row.id), row);
+      if (row.targetName === "x.iter" || row.targetName === "x.len") {
+        assert.equal(row.libraries[0].evidence, "declaring-owner");
+        continue;
+      }
+      assert.equal(row.targetName, "x.get");
+      assert.equal(row.libraries[0].evidence, "toolchain-declaring-path");
       assert.equal(
         row.data.toolchainLibrary.routeOff.uncertainty,
         "receiver-type-unverified",

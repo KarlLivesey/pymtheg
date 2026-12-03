@@ -4382,3 +4382,10 @@ gives that literal a symbol. Calling the result can target the literal when
 the checker identifies that single factory through a direct binding or
 module namespace. A conditional return or a mutable factory binding leaves
 the result open.
+
+### Rust slice methods on an explicit reference
+
+A receiver proved to be a reference to a written slice of a simple type
+can name an inherent method in `core::slice`. Apply the existing first
+receiver probe and minimum Rust release checks. Arrays, repeated reference
+levels and methods requiring a different receiver form need separate proof.
