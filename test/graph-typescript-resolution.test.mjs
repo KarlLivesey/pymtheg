@@ -156,6 +156,45 @@ function run() {}
   );
 });
 
+test("calls to the result of a constant arrow can select its returned literal", async () => {
+  await project(
+    {
+      "api.ts": `export const make = <N extends number>(n: N) => (delta: number) => n + delta;
+export let mutable = () => () => 1;
+export const choice = (flag: boolean) => flag ? () => 1 : () => 2;
+export const promised = async () => () => 1;`,
+      "use.ts": `import * as api from "./api";
+import { make } from "./api";
+api.make(1)(2);
+make(3)(4);
+api.mutable()();
+api.choice(true)();
+api.promised()();`,
+    },
+    async (graph, report) => {
+      clean(report);
+      const target = "api.ts#make.[function literal].(anonymous function)";
+      assert.equal(
+        graph.target(graph.link("use.ts", "api.make(1)", "calls")),
+        target,
+      );
+      assert.equal(
+        graph.target(graph.link("use.ts", "make(3)", "calls")),
+        target,
+      );
+      for (const call of [
+        "api.mutable()",
+        "api.choice(true)",
+        "api.promised()",
+      ])
+        assert.equal(
+          graph.link("use.ts", call, "calls").resolution,
+          "unresolved",
+        );
+    },
+  );
+});
+
 test("qualified TypeScript types use the compiler's namespace declaration", async () => {
   await project(
     {

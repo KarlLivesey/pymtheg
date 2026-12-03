@@ -4374,3 +4374,11 @@ Rust 1.99.0 can supply the same three implementation-body identities as
 Rust 1.98.1. Each compiler and analyzer pair has its own declaring-source
 hashes. The join still requires the exact recorded descriptor and applies
 the existing expansion and target checks.
+
+### Calls of functions returned by a constant arrow
+
+A constant, synchronous arrow that directly returns one function literal
+gives that literal a symbol. Calling the result can target the literal when
+the checker identifies that single factory through a direct binding or
+module namespace. A conditional return or a mutable factory binding leaves
+the result open.

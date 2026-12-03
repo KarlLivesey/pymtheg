@@ -173,6 +173,29 @@ function directlyInvoked(
   );
 }
 
+/** An immutable arrow factory with one written function literal as its result. */
+export function returnedFunction(declaration: ts.Node) {
+  if (
+    !ts.isVariableDeclaration(declaration) ||
+    !(declaration.parent.flags & ts.NodeFlags.Const) ||
+    !declaration.initializer
+  )
+    return undefined;
+  const factory = unwrap(declaration.initializer);
+  if (
+    !ts.isArrowFunction(factory) ||
+    ts.isBlock(factory.body) ||
+    factory.modifiers?.some(
+      (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+    )
+  )
+    return undefined;
+  const result = unwrap(factory.body);
+  return ts.isArrowFunction(result) || ts.isFunctionExpression(result)
+    ? result
+    : undefined;
+}
+
 /** The anchored declaration that holds an expression (variable, default export, CommonJS export). */
 function holderOf(expression: ts.Node): ts.Node | undefined {
   const current = outerExpression(expression);
@@ -305,8 +328,20 @@ export function anchorOf(node: ts.Node): ts.Node | undefined {
       : undefined;
   if (ts.isBinaryExpression(node))
     return commonJsAssignment(node) ? node : undefined;
-  if (ts.isFunctionExpression(node) || ts.isArrowFunction(node))
-    return directlyInvoked(node) ? node : holderOf(node);
+  if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+    if (directlyInvoked(node)) return node;
+    const factory = outerExpression(node).parent;
+    if (ts.isArrowFunction(factory)) {
+      const binding = holderOf(factory);
+      if (
+        binding &&
+        ts.isVariableDeclaration(binding) &&
+        returnedFunction(binding) === node
+      )
+        return node;
+    }
+    return holderOf(node);
+  }
   if (ts.isClassExpression(node) || ts.isObjectLiteralExpression(node))
     return holderOf(node);
   if (ts.isEnumMember(node))
