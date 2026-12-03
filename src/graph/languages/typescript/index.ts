@@ -197,6 +197,8 @@ export interface TypeScriptModuleOptions {
   programCharacters?: number;
   /** Called before every checker call the module makes; may throw. */
   checkerFault?: (method: string, node: ts.Node | undefined) => void;
+  /** Type instantiations per checker call (QUERY_INSTANTIATIONS otherwise). */
+  checkerInstantiations?: number;
   /** Called before each file's syntax-phase check; may throw. */
   syntaxFault?: (path: string) => void;
   /**
@@ -209,16 +211,64 @@ export interface TypeScriptModuleOptions {
 /** The node the module last passed to a checker method (see `attributed`). */
 let lastAsked: ts.Node | undefined;
 /**
+ * The type instantiations one checker call may perform. A call past it stops
+ * as a checker stack limit does: the lookup is `compiler-limit` and the
+ * program is rebuilt. Babel's NodePath overloads took single lookups to
+ * millions of instantiations and the checker out of the default heap.
+ */
+export const QUERY_INSTANTIATIONS = 250_000;
+/** The message of the stop; it reads as a stack limit (isStackLimit). */
+const INSTANTIATION_STOP =
+  "The TypeScript checker reached its type instantiation bound for one call; handled as a call stack limit";
+/** The checker call in progress: its raw checker and last allowed count. */
+let activeCall:
+  | { checker: { getInstantiationCount(): number }; until: number }
+  | undefined;
+/**
+ * Types are created through the compiler's object allocator, which a
+ * checker reads when it is created. This constructor stops a checker
+ * inside a bounded call once its instantiations pass the bound; the
+ * compiler itself is unchanged.
+ */
+{
+  const allocator = ts as unknown as {
+    objectAllocator: { getTypeConstructor(): new (...args: never[]) => object };
+    setObjectAllocator(alloc: { getTypeConstructor(): unknown }): void;
+  };
+  const Base = allocator.objectAllocator.getTypeConstructor() as new (
+    checker: unknown,
+    flags: number,
+  ) => object;
+  class BoundedType extends Base {
+    constructor(checker: unknown, flags: number) {
+      const call = activeCall;
+      if (
+        call !== undefined &&
+        call.checker === checker &&
+        call.checker.getInstantiationCount() > call.until
+      ) {
+        statistics.instantiationStops++;
+        throw new RangeError(INSTANTIATION_STOP);
+      }
+      super(checker, flags);
+    }
+  }
+  allocator.setObjectAllocator({ getTypeConstructor: () => BoundedType });
+}
+/**
  * The checker, with every method recording the node it is asked about. A
  * compiler exception is then attributed to the file of the last node asked
  * about: a whole-program walk (taint.ts reads every file's declarations at a
  * file's first lookup) throws while reading another file's declaration, and
  * that file, not the one being extracted, is what the compiler cannot read.
+ * Each outermost call may perform `instantiations` type instantiations.
  */
 function attributed(
   checker: ts.TypeChecker,
-  fault?: TypeScriptModuleOptions["checkerFault"],
+  fault: TypeScriptModuleOptions["checkerFault"],
+  instantiations: number,
 ): ts.TypeChecker {
+  const counted = checker as unknown as { getInstantiationCount(): number };
   const wrapped: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(checker))
     wrapped[key] =
@@ -231,10 +281,24 @@ function attributed(
                 : undefined;
             if (node) lastAsked = node;
             fault?.(key, node);
-            return (value as (...inner: unknown[]) => unknown).apply(
-              checker,
-              args,
-            );
+            if (activeCall !== undefined)
+              return (value as (...inner: unknown[]) => unknown).apply(
+                checker,
+                args,
+              );
+            const start = counted.getInstantiationCount();
+            activeCall = { checker: counted, until: start + instantiations };
+            try {
+              return (value as (...inner: unknown[]) => unknown).apply(
+                checker,
+                args,
+              );
+            } finally {
+              activeCall = undefined;
+              const spent = counted.getInstantiationCount() - start;
+              if (spent > statistics.largestCallInstantiations)
+                statistics.largestCallInstantiations = spent;
+            }
           }
         : value;
   return wrapped as unknown as ts.TypeChecker;
@@ -262,7 +326,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `72+typescript-${ts.version}`;
+const MODULE_VERSION = `73+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -281,6 +345,10 @@ export const statistics = {
   surfacePrograms: 0,
   /** Why a scoped analysis was not used, by reason (C-38). */
   declined: {} as Record<string, number>,
+  /** Checker calls stopped at QUERY_INSTANTIATIONS. */
+  instantiationStops: 0,
+  /** The most type instantiations one checker call performed (observation). */
+  largestCallInstantiations: 0,
 };
 
 /** Both operations spend budgets shared across the files in a program. */
@@ -433,7 +501,11 @@ function openSession(
       ...(projectReferences?.length ? { projectReferences } : {}),
     });
     try {
-      const checker = attributed(program.getTypeChecker(), hooks.checkerFault);
+      const checker = attributed(
+        program.getTypeChecker(),
+        hooks.checkerFault,
+        hooks.checkerInstantiations ?? QUERY_INSTANTIATIONS,
+      );
       if (hooks.taintSteps !== undefined)
         setTaintBudget(checker, hooks.taintSteps);
       if (hooks.judgeSteps !== undefined)
