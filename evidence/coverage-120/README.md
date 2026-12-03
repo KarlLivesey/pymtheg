@@ -80,6 +80,18 @@ A Polars scratch replay reached 398,032 post-export lookup decisions before
 the 32-million entry limit, with 3,763 outer lookups explicitly incomplete
 under a per-lookup limit. It did not finish or publish a graph. [Polars diagnostic](rust-polars-root-work-diagnostic.json)
 
+The prepared Nix attempt finished its cold trusted offline index. The
+60-minute attempt ended in warm resolution, so the source-only fallback
+still supplies the frozen score. Embassy has 175 tracked Cargo manifests
+and no root manifest. The nearest written Cargo target settings span nine
+embedded targets. [Nix attempt and Embassy manifest census](rust-multiroot-and-warm-diagnostics.json)
+
+The longer Bevy source-only replay finished with 193,005 of 600,546 Rust
+links at Level 2. The Rust 1.99 Wasmer candidate replay used the verified
+all-platform Cargo cache and added 2,423 named standard-library targets.
+It preserved all 252,454 prior definite targets. These replays used different
+candidate builds. [Bevy and Wasmer receipts](rust-bevy-completion-and-wasmer-stdlib.json)
+
 ## Go result
 
 All 40 Go pins were attempted in both modes. Thirty-nine finished and
