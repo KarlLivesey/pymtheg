@@ -16,9 +16,16 @@ export const cargoSuccess = (
   [`${file}.json`]: json,
 });
 /**
+ * A rustc dep-info file: the root first, then the other files it read
+ * (modules, `include_str!` inputs), as rustc writes them.
+ */
+const depInfo = (output, files) =>
+  `${output}: ${files.join(" ")}\n\n${files.map((file) => `${file}:\n`).join("")}`;
+/**
  * A build script Cargo compiled and ran to success, as profile-relative
  * files, in the per-unit (`unit`) or legacy layout. `src` is the script's
- * root source in the compiler's dep-info.
+ * root source in the compiler's dep-info; `options.inputs` are other files
+ * the compilation read.
  */
 export function cargoScript(layout, pkg, src, options = {}) {
   const run = options.run ?? "0123456789abcdef";
@@ -36,8 +43,10 @@ export function cargoScript(layout, pkg, src, options = {}) {
     ...cargoSuccess(`${compileDir}/build-script-build-script-build`, built),
     [unit
       ? `build/${pkg}/${compile}/out/build_script_build.d`
-      : `build/${pkg}-${compile}/build_script_build-${compile}.d`]:
-      `script: ${src}\n\n${src}:\n`,
+      : `build/${pkg}-${compile}/build_script_build-${compile}.d`]: depInfo(
+      "script",
+      [src, ...(options.inputs ?? [])],
+    ),
     ...cargoSuccess(
       `${runDir}/run-build-script-build-script-build`,
       "0123012301230123",
@@ -47,8 +56,18 @@ export function cargoScript(layout, pkg, src, options = {}) {
       options.stdout ?? "",
   };
 }
-/** A proc-macro library Cargo compiled to success, as profile-relative files. */
-export function cargoMacro(layout, pkg, crate, src, hash = "abcdef0123456789") {
+/**
+ * A proc-macro library Cargo compiled to success, as profile-relative files;
+ * `inputs` are other files the compilation read.
+ */
+export function cargoMacro(
+  layout,
+  pkg,
+  crate,
+  src,
+  hash = "abcdef0123456789",
+  inputs = [],
+) {
   const unit = layout === "unit";
   const fingerprints = unit
     ? `build/${pkg}/${hash}/fingerprint`
@@ -57,6 +76,6 @@ export function cargoMacro(layout, pkg, crate, src, hash = "abcdef0123456789") {
   return {
     ...cargoSuccess(`${fingerprints}/lib-${crate}`, "4567456745674567"),
     [`${out}/lib${crate}-${hash}.so`]: "",
-    [`${out}/${crate}-${hash}.d`]: `lib: ${src}\n\n${src}:\n`,
+    [`${out}/${crate}-${hash}.d`]: depInfo("lib", [src, ...inputs]),
   };
 }

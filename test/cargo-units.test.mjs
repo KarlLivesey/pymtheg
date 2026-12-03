@@ -268,6 +268,68 @@ test("units of one package name are told apart by version; copies of one version
   });
 });
 
+test("only the root rustc compiled proves a unit; a root it merely read does not", async () => {
+  await scratch(async (root) => {
+    // Two versions of pm, each with a build script. v1 compiles and reads
+    // v2's roots with include_str!, as Cargo writes it (unnormalised); v2
+    // fails, so it has no unit of its own.
+    const v1 = (layout) => ({
+      ...cargoMacro(layout, "pm", "pm", "/x0/src/lib.rs", "a000000000000000", [
+        "/x0/src/extra.rs",
+        "/x0/src/../../x1/src/lib.rs",
+      ]),
+      ...cargoScript(layout, "pm", "/x0/build.rs", {
+        inputs: ["/x0/../x1/build.rs"],
+      }),
+    });
+    const units = [0, 1].flatMap((i) => [
+      pmMacro(`/x${i}/src/lib.rs`),
+      {
+        kind: "script",
+        package: "pm",
+        crate: "build_script_build",
+        src: `/x${i}/build.rs`,
+      },
+    ]);
+    for (const layout of LAYOUTS) {
+      assert.deepEqual(
+        await proof(root, `${layout}-include`, v1(layout), units),
+        { scripts: ["build script of pm did not finish"], macros: ["pm"] },
+        layout,
+      );
+      // v1 alone is proved, with its modules and includes after its root.
+      assert.deepEqual(
+        await proof(root, `${layout}-v1`, v1(layout), [units[0], units[1]]),
+        NONE,
+        layout,
+      );
+      // An expected root listed after another file was not the one compiled.
+      assert.deepEqual(
+        await proof(
+          root,
+          `${layout}-later`,
+          {
+            ...cargoMacro(
+              layout,
+              "pm",
+              "pm",
+              "/x0/src/lib.rs",
+              "a000000000000000",
+              ["/x1/src/lib.rs"],
+            ),
+            ...cargoScript(layout, "pm", "/x0/build.rs", {
+              inputs: ["/x1/build.rs"],
+            }),
+          },
+          [units[2], units[3]],
+        ),
+        { scripts: ["build script of pm did not finish"], macros: ["pm"] },
+        layout,
+      );
+    }
+  });
+});
+
 test("local dep-info paths resolve from the workspace root, and without one prove nothing", async () => {
   await scratch(async (root) => {
     for (const layout of LAYOUTS) {
@@ -383,6 +445,89 @@ test(
       assert.deepEqual(await unfinished(target, units), {
         scripts: [],
         macros: [],
+      });
+    });
+  },
+);
+
+test(
+  "real Cargo: a version that only reads another version's roots does not prove it",
+  haveRealCargo ? {} : { skip: "no cargo on PATH" },
+  async () => {
+    await scratch(async (root) => {
+      // Two versions of pm with build scripts, path dependencies inside the
+      // workspace folder but not members, so rustc gets relative roots.
+      const pm = (version, lib, build) => ({
+        [`pm${version}/Cargo.toml`]: `[package]\nname = "pm"\nversion = "0.${version}.0"\nedition = "2021"\nbuild = "build.rs"\n[lib]\nproc-macro = true\n`,
+        [`pm${version}/src/lib.rs`]: lib,
+        [`pm${version}/build.rs`]: build,
+      });
+      const macro =
+        "#[proc_macro]\npub fn m(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }\n";
+      const workspace = (v2Lib, v2Build) => ({
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app"]\nexclude = ["pm1", "pm2"]\nresolver = "2"\n',
+        "app/Cargo.toml":
+          '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\npm_one = { package = "pm", path = "../pm1" }\npm_two = { package = "pm", path = "../pm2" }\n',
+        "app/src/main.rs": "fn main() {}\n",
+        ...pm(
+          1,
+          `mod extra;\nconst _V2: &str = include_str!("../../pm2/src/lib.rs");\n${macro}`,
+          'const _V2: &str = include_str!("../pm2/build.rs");\nfn main() {}\n',
+        ),
+        "pm1/src/extra.rs": "pub fn e() {}\n",
+        ...pm(2, v2Lib, v2Build),
+      });
+      const run = (name, files) => {
+        const ws = join(root, name);
+        writeTree(ws, files);
+        const env = {
+          ...process.env,
+          CARGO_TARGET_DIR: join(root, `${name}-target`),
+          CARGO_NET_OFFLINE: "true",
+          CARGO_TERM_COLOR: "never",
+        };
+        const cargo = (args) =>
+          spawnSync("cargo", args, { cwd: ws, env, encoding: "utf8" });
+        const meta = cargo(["metadata", "--format-version", "1", "--offline"]);
+        assert.equal(meta.status, 0, meta.stderr);
+        const units = expectedUnits(JSON.parse(meta.stdout));
+        const check = cargo([
+          "check",
+          "--workspace",
+          "--keep-going",
+          "--offline",
+        ]);
+        return { units, status: check.status, target: env.CARGO_TARGET_DIR };
+      };
+      const good = run("good", workspace(macro, "fn main() {}\n"));
+      assert.deepEqual(
+        good.units.units
+          .map((u) => `${u.kind} ${u.package} ${u.src.slice(root.length)}`)
+          .sort(),
+        [
+          "macro pm /good/pm1/src/lib.rs",
+          "macro pm /good/pm2/src/lib.rs",
+          "script pm /good/pm1/build.rs",
+          "script pm /good/pm2/build.rs",
+        ],
+      );
+      assert.equal(good.status, 0);
+      assert.deepEqual(await unfinished(good.target, good.units), {
+        scripts: [],
+        macros: [],
+      });
+      const bad = run(
+        "bad",
+        workspace(
+          'compile_error!("planted v2 failure");\n',
+          'compile_error!("planted v2 build script failure");\nfn main() {}\n',
+        ),
+      );
+      assert.notEqual(bad.status, 0);
+      assert.deepEqual(await unfinished(bad.target, bad.units), {
+        scripts: ["build script of pm did not finish"],
+        macros: ["pm"],
       });
     });
   },
