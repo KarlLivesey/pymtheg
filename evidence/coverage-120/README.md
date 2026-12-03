@@ -357,6 +357,14 @@ first query issued to a fresh checker. This separates the failure from
 accumulated checker queries during extraction.
 [Isolated query receipt](babel-fresh-checker-query.json)
 
+TypeScript module 64 uses the compiler's property lookup for emitted
+detached calls such as `(0, runtime.jsx)(...)`. A matched installed
+replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The
+replays kept every prior target and every link site. Material UI's
+source-only score stayed at 385,581 of 479,866. The six graph attempts
+retained their failed and partial file counts.
+[Matched replays](typescript-detached-calls-replay.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.

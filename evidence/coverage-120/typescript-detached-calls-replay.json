@@ -1,0 +1,86 @@
+{
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "baseline": {
+    "commit": "882d560367bc73380fdf11fd29812cf75594f212",
+    "sha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+    "typescriptModule": 63
+  },
+  "candidate": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "typescriptModule": 64
+  },
+  "checks": {
+    "coreBuild": "passed",
+    "formatting": "passed",
+    "focusedPassed": 288,
+    "baseRegression": "the detached member call is unresolved with no-symbol",
+    "candidateRegression": "the original callee span resolves to the installed declaration",
+    "ordinarySearchRefresh": ["updated", "unchanged"]
+  },
+  "pins": [
+    {
+      "id": "mui/material-ui",
+      "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "mode": "installed",
+      "typescriptLinks": 479866,
+      "baselineLevel2IncludingModules": 402501,
+      "candidateLevel2IncludingModules": 417362,
+      "level2Gain": 14861,
+      "comparison": {
+        "sources": 28585,
+        "sourceHashesSha256": "cfd84ced314eb101b09e291f0124922900df524a79b444ec5bb4083538fc9e88",
+        "baselineLinkSha256": "1db91915c1784b6b3273329be8f19c4c83eb882e8411c8a93809d8ca751f2cc6",
+        "candidateLinkSha256": "4d65a489c75c9d0d6bd694e5684b65a83ad4df2c53385aec7f3401d97db38824",
+        "addedSites": 0,
+        "removedSites": 0,
+        "unresolvedToLibrary": 14861,
+        "withdrawn": 0,
+        "retargeted": 0
+      },
+      "bothBuilds": {"coldExit": 2, "warmExit": 2, "warmReused": 28585, "failed": 1, "partial": 0}
+    },
+    {
+      "id": "mui/material-ui",
+      "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "mode": "source-only",
+      "typescriptLinks": 479866,
+      "baselineLevel2IncludingModules": 385581,
+      "candidateLevel2IncludingModules": 385581,
+      "comparison": {
+        "sources": 28585,
+        "sourceHashesSha256": "cfd84ced314eb101b09e291f0124922900df524a79b444ec5bb4083538fc9e88",
+        "baselineLinkSha256": "07e96954b6586743a1eccef46debd17de84e820845c31a2054760325f84a48fa",
+        "candidateLinkSha256": "29061e31adf05e58b06d1f63e6ebd6a9b39babb2357c7fcfc0288ceee7838384",
+        "addedSites": 0,
+        "removedSites": 0,
+        "unchangedTargetsWithChangedNotes": 14861,
+        "withdrawn": 0,
+        "retargeted": 0
+      },
+      "bothBuilds": {"coldExit": 2, "warmExit": 2, "warmReused": 28585, "failed": 1, "partial": 0}
+    },
+    {
+      "id": "rollup/rollup",
+      "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+      "mode": "installed",
+      "typescriptLinks": 132567,
+      "baselineLevel2IncludingModules": 75097,
+      "candidateLevel2IncludingModules": 75109,
+      "level2Gain": 12,
+      "comparison": {
+        "allLanguageLinks": 137185,
+        "sources": 13423,
+        "sourceHashesSha256": "26d7d9a94623dd607ecf13cec7a1a59a81bd8540d43d0052dedcd532f5ecc694",
+        "addedSites": 0,
+        "removedSites": 0,
+        "unresolvedToResolved": 12,
+        "unchangedTargetsWithChangedNotes": 143,
+        "withdrawn": 0,
+        "retargeted": 0
+      },
+      "bothBuilds": {"coldExit": 2, "warmExit": 2, "failed": 7, "partial": 10}
+    }
+  ]
+}
