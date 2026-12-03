@@ -547,6 +547,27 @@ export async function indexProject(
     const ownContexts = contexts.filter((file) =>
       needsContext(module, file.path),
     );
+    let previousResultHashes: Map<string, string> | undefined;
+    const releaseStoredResults = () => {
+      if (previousResultHashes) return;
+      const hashes = new Map<string, string>();
+      for (const [index, file] of files.entries()) {
+        hashes.set(file.path, contentHash(JSON.stringify(file.result)));
+        // The store or an edited-file snapshot can still hold this record.
+        const source = {
+          ...file,
+          result: {
+            status: file.result.status,
+            diagnostics: [],
+            symbols: [],
+            links: [],
+          },
+        };
+        files[index] = source;
+        filesByPath.set(file.path, source);
+      }
+      previousResultHashes = hashes;
+    };
     let results: readonly AnalyzedFile[];
     const inputs = module.dependencyInputs
       ? new DependencyInputs(root, module.id)
@@ -607,6 +628,11 @@ export async function indexProject(
             ...checkedInputs.changed,
           ],
           firstIndex: !indexedBefore,
+          ...(!module.parse &&
+            !module.keepsInput &&
+            oldFiles.some((file) => file.module === module.id) && {
+              releaseStoredResults,
+            }),
           // A module with no files in this index has no path to report.
           ...(module.reportsAnalysisPath &&
             files.length > 0 && {
@@ -715,8 +741,11 @@ export async function indexProject(
         for (const item of results) {
           const file = filesByPath.get(item.path)!;
           const held = pendingPaths.has(file.path);
+          const next = JSON.stringify(item.result);
           const differs =
-            JSON.stringify(file.result) !== JSON.stringify(item.result);
+            previousResultHashes === undefined
+              ? JSON.stringify(file.result) !== next
+              : previousResultHashes.get(item.path) !== contentHash(next);
           if (held || differs) {
             if ((scope && held) || differs)
               count(`analyze.${module.id}.filesChanged`);

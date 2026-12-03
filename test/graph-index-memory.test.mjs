@@ -66,6 +66,55 @@ async function observe(counts, run) {
 }
 const live = () => queryObjects(DecodedFile, { format: "count" });
 
+test("a full TypeScript re-index releases stored results before opening the compiler program", async () => {
+  class PreviousResult {}
+  let reopening = false;
+  let liveDuringAnalysis;
+  class ObservedStore extends SqliteGraphStore {
+    filesAt(paths) {
+      const files = super.filesAt(paths);
+      if (reopening)
+        for (const file of files)
+          Object.setPrototypeOf(file.result, PreviousResult.prototype);
+      return files;
+    }
+  }
+  const registry = new LanguageRegistry([
+    typescriptModuleFactory({
+      syntaxFault() {
+        if (reopening && liveDuringAnalysis === undefined)
+          liveDuringAnalysis = queryObjects(PreviousResult, {
+            format: "count",
+          });
+      },
+    }),
+  ]);
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-ts-results-"));
+  const store = new ObservedStore(":memory:", "stored-results");
+  try {
+    const config = join(root, "tsconfig.json");
+    await writeFile(config, '{"compilerOptions":{"strict":false}}');
+    await writeFile(join(root, "a.ts"), "export function f() { return 1; }");
+    await writeFile(join(root, "b.ts"), 'import { f } from "./a";\nf();');
+    const before = await indexProject(root, registry, store);
+    assert.deepEqual(before.analysisErrors, []);
+    const links = store.links();
+    await writeFile(config, '{"compilerOptions":{"strict":true}}');
+    reopening = true;
+    const after = await indexProject(root, registry, store);
+    assert.deepEqual(after.analysisErrors, []);
+    assert.deepEqual(
+      after.analysisPaths?.map(({ path }) => path),
+      ["full"],
+    );
+    assert.equal(liveDuringAnalysis, 0);
+    assert.deepEqual(store.links(), links);
+  } finally {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("indexing keeps no decoded file alive and deep-copies no file record, at any project size", async () => {
   for (const count of [20, 80]) {
     const scratch = await mkdtemp(join(tmpdir(), "pymtheg-index-memory-"));
