@@ -1896,3 +1896,32 @@ intersections. The diagnostic returned exit 3 and supplies no graph.
 [Babel checker receipt](../evidence/coverage-120/babel-third-checker-failure.json)
 A source-only SWC retry on `88827cb7` also
 reaches the original 60-minute wall limit during cold TypeScript analysis.
+
+**TypeScript full-analysis memory.** The installed Microsoft TypeScript warm
+retry published 993,182 links in a scratch store after releasing decoded
+prior results before opening the compiler programs. The checkout and installs
+were read-only. The prior attempt exhausted the heap during warm analysis.
+The diagnostic still reports 12,456 failed files, all under `tsc/testdata`,
+and two partial files. The production change passes 165 focused checks.
+The exact installed cold and warm sweep on `15e84320` is running.
+[Diagnostic receipt](../evidence/coverage-120/typescript-release-stored-results-probe.json)
+
+**Ionic independent installed roots.** Ten additional tracked npm roots
+installed with no scripts and no missing declared packages. With the pin and
+build fixed, the diagnostic adds 7,380 Level 2 links including library modules
+across the same 118,874 sites. Warm reuses all 1,850 files. Both passes report
+one partial file. The changed declaration set introduces 211 resolved links
+that become ambiguous and changes 7,629 library targets, including 5,231
+that change only version or version provenance. This is a separate attempt
+pending a closer audit of the changed targets.
+[Preparation and comparison](../evidence/coverage-120/typescript-ionic-additional-roots.json)
+
+**Rust parse recovery.** Local candidate `f7d892e3` reads primitive-named
+turbofish calls, higher-ranked bounds after a plus, and numbered tuple fields
+in struct patterns. On the exact 40 Rust pins, nine files become readable
+and all 22,614 previously clean trees match. Vector and Nushell each recover
+two files, and SWC recovers five. The 17 remaining failures persist.
+The new grammar was rebuilt byte for byte on the pinned server and 52 focused
+tests pass. Matched two-worker Vector and Nushell graph replays are running
+for both parent and candidate. The full TiKV replay with early Rust lookup
+reuse still reaches the cold wall limit.
