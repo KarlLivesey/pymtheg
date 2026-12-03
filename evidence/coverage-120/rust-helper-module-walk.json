@@ -132,7 +132,19 @@
     "buildSha256": "e8da86eb5b35cf3363719d1b52ec2f950a13d415d42252f9c6d702c5bf1d96e9",
     "coreBuild": true,
     "format": true,
-    "focusedTestsPassed": 42
+    "focusedTestsPassed": 42,
+    "pinnedBevySourceOnly": {
+      "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+      "wallLimitMinutes": 60,
+      "outcome": "wall-limit",
+      "stage": "cold",
+      "exitCode": 124,
+      "wallSeconds": 3595.732,
+      "cpuSeconds": 4028.74,
+      "peakRssKiB": 5292548,
+      "lastProgress": "graph resolve rust: 0/2043",
+      "graphOutcomePublished": false
+    }
   },
   "scratchSharedEmptyLookupArrays": {
     "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
@@ -143,6 +155,27 @@
     "sameStageAndMemoCountsAsScratch32VariantControl": true,
     "wallSeconds": 1078.76,
     "peakRssKiB": 3611164,
+    "status": "find-limit",
+    "graphOutcomePublished": false
+  },
+  "scratchNativeSetDisjointness": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "lookupEntries": 24000000,
+    "postExportCompleted": 560060,
+    "completedDigest": "feb99a0f5f82d74fc8dc19622504ffaad6d356e46fd5242ab67c9a021853b34e",
+    "sameStageAndMemoCounts": true,
+    "control": {
+      "memoSha256": "e89ab2193a42363cfed34f79134618c27171016a23adf249204333cd71b2329a",
+      "wallSeconds": 329.88,
+      "cpuSeconds": 373.67,
+      "peakRssKiB": 3204936
+    },
+    "nativeIsDisjointFrom": {
+      "memoSha256": "8642e11b762b9723a42d33719266d0b6ff4f0d038a1113e25d48996547b11616",
+      "wallSeconds": 356.52,
+      "cpuSeconds": 403.86,
+      "peakRssKiB": 2737708
+    },
     "status": "find-limit",
     "graphOutcomePublished": false
   },

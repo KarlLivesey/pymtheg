@@ -71,6 +71,14 @@
     "coreBuild": true,
     "format": true,
     "focusedTestsPassed": 34,
+    "unitSuite": {
+      "tests": 4028,
+      "passed": 4028,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "buildDigestVerifiedAfterSuite": true
+    },
     "sourceMutation": "Changing the copied core source disables its Into proof. Changing the compiler identity disables all three proofs.",
     "routeKeyControl": "An unchanged proof reuses the key. Changing the copied declaring file changes the route key and removes that file's proof.",
     "cliFixture": {
