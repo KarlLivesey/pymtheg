@@ -39,6 +39,8 @@ export interface ToolchainModuleState {
   version?: string;
   rustc?: string;
   rustProbe?: RustProbe;
+  /** The exact Rust cache metadata and SCIP bytes used by this completion. */
+  cacheIdentity?: string;
   configuration?: string;
   cached?: boolean;
   packages?: { total: number; clean: number };
@@ -170,6 +172,9 @@ function rustState(
     version: String(available.version),
     rustc: String(available.rustc),
     ...(available.probe ? { rustProbe: available.probe as RustProbe } : {}),
+    ...(typeof available.cacheIdentity === "string"
+      ? { cacheIdentity: available.cacheIdentity }
+      : {}),
     configuration: String(available.configuration),
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
@@ -300,6 +305,7 @@ export async function rustToolchainKey(
   recordedProbe?: RustProbe,
   rustManifest?: string,
   rustInputs?: RustInputs,
+  expectedCacheIdentity?: string,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -375,7 +381,7 @@ export async function rustToolchainKey(
       prepared,
       signal,
     );
-    return await rustResolvedKey(dir, key, {}, signal);
+    return await rustResolvedKey(dir, key, {}, signal, expectedCacheIdentity);
   } catch (error) {
     signal?.throwIfAborted();
     void error;

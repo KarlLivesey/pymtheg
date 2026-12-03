@@ -268,6 +268,7 @@ async function route(
     configuration,
     target: run.target,
     cached: run.cached,
+    ...(run.cacheIdentity ? { cacheIdentity: run.cacheIdentity } : {}),
     key: run.key,
     ...(prepared.inputs ? { inputs: inputsReport(prepared.inputs) } : {}),
     // An observation only; nothing depends on it.

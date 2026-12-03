@@ -1687,6 +1687,10 @@ record nor the store has symbols or links for it.
 one content inventory with its completed checkpoint and checks the checkpoint
 again in the response's SQLite read snapshot. A verified explicit source-only
 index can return the stored counts without an index run or a journal switch.
+An explicit index with only the Rust toolchain enabled can also reuse a
+completed trusted graph. It verifies the current toolchain inputs, the exact
+cache metadata and SCIP bytes recorded for that graph, and the completion
+record again before returning.
 The edited path still captures source under index ownership and rechecks it
 before publishing completion. The indexer compares file headers first. Go's
 scoped resolve reads file facts and embedding links from a projection of

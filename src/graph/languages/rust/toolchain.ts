@@ -1210,6 +1210,8 @@ export interface AnalyzerRun {
   facts: CargoFacts;
   /** Read from the rebuildable folder, not run (inputs unchanged). */
   cached: boolean;
+  /** Digest of the exact metadata and SCIP bytes used by a cached result. */
+  cacheIdentity?: string;
   key: string;
   /** An observation only. */
   elapsedMs: number;
@@ -1926,7 +1928,10 @@ async function readAnalyzerCache(
   retain: boolean,
   signal?: AbortSignal,
   controls: RunControls = {},
-): Promise<{ record: CacheRecord; scip: Buffer | undefined } | undefined> {
+): Promise<
+  | { record: CacheRecord; scip: Buffer | undefined; identity: string }
+  | undefined
+> {
   try {
     // Preserve all metadata sizes the writer supports. The opened size still
     // bounds this read, and cancellation is checked between chunks.
@@ -1948,7 +1953,11 @@ async function readAnalyzerCache(
     );
     signal?.throwIfAborted();
     if (scip.hash !== record.scipHash) return undefined;
-    return { record, scip: scip.bytes };
+    return {
+      record,
+      scip: scip.bytes,
+      identity: sha(metadata.hash, scip.hash),
+    };
   } catch {
     signal?.throwIfAborted();
     return undefined;
@@ -1964,7 +1973,8 @@ export async function resolvedKey(
   key: string,
   controls: RunControls = {},
   signal?: AbortSignal,
-): Promise<string> {
+  expectedCacheIdentity?: string,
+): Promise<string | null> {
   try {
     const entry = await readAnalyzerCache(
       join(
@@ -1975,13 +1985,18 @@ export async function resolvedKey(
       signal,
       controls,
     );
+    if (
+      expectedCacheIdentity !== undefined &&
+      entry?.identity !== expectedCacheIdentity
+    )
+      return null;
     if (!entry) return key;
     return entry.record.inputs
       ? sha(key, inputsFingerprint(entry.record.inputs))
       : key;
   } catch {
     signal?.throwIfAborted();
-    return key;
+    return expectedCacheIdentity === undefined ? key : null;
   }
 }
 
@@ -2085,6 +2100,7 @@ export async function runAnalyzer(
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
           cached: true,
+          cacheIdentity: entry.identity,
           key: current,
           elapsedMs: 0,
         };
@@ -2700,24 +2716,25 @@ export async function runAnalyzer(
           "the declared native inputs changed during the Rust toolchain run",
       };
     const fingerprint = inputsFingerprint(inputs);
+    let cacheIdentity: string | undefined;
     if (!partial.length && !failures.files.size) {
       const tmp = randomUUID();
+      const metadata = JSON.stringify({
+        partial,
+        facts,
+        withheld,
+        target: buildFor,
+        cfgFlags,
+        inputs,
+        inputsFingerprint: fingerprint,
+        scipHash: captured.hash,
+      });
       await writeFile(`${stem}.${tmp}.partial`, scip);
       await rename(`${stem}.${tmp}.partial`, `${stem}.scip`);
-      await writeFile(
-        `${stem}.json.${tmp}.partial`,
-        JSON.stringify({
-          partial,
-          facts,
-          withheld,
-          target: buildFor,
-          cfgFlags,
-          inputs,
-          inputsFingerprint: fingerprint,
-          scipHash: captured.hash,
-        }),
-      );
+      await writeFile(`${stem}.json.${tmp}.partial`, metadata);
       await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);
+      const metadataHash = createHash("sha256").update(metadata).digest("hex");
+      cacheIdentity = sha(metadataHash, captured.hash);
       await prune(workDir, stem);
     }
     return {
@@ -2729,6 +2746,7 @@ export async function runAnalyzer(
       cfgFlags,
       facts,
       cached: false,
+      ...(cacheIdentity ? { cacheIdentity } : {}),
       key: sha(key, fingerprint),
       elapsedMs,
     };

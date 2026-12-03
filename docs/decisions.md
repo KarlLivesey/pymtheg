@@ -4384,6 +4384,16 @@ the literal when the checker identifies that single factory through a direct
 binding or module namespace. Conditional returns and mutable factory
 bindings leave the result open.
 
+### Explicit reuse of a completed trusted Rust index
+
+An unchanged explicit index can reuse a completed `used` Rust graph when
+Rust is the only enabled toolchain. The completion records a digest of the
+compiler cache metadata and SCIP bytes it used. The command verifies that
+pair and recomputes the route key against current inputs, then reads the
+completion again. Missing cache evidence and stale or partial routes follow
+the ordinary explicit indexing path. A verified reuse returns the stored
+counts without analysing or resolving files.
+
 ### Rust slice methods on an explicit reference
 
 A receiver proved to be a reference to a written slice of a simple type
