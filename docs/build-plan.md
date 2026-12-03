@@ -1922,6 +1922,26 @@ in struct patterns. On the exact 40 Rust pins, nine files become readable
 and all 22,614 previously clean trees match. Vector and Nushell each recover
 two files, and SWC recovers five. The 17 remaining failures persist.
 The new grammar was rebuilt byte for byte on the pinned server and 52 focused
-tests pass. Matched two-worker Vector and Nushell graph replays are running
-for both parent and candidate. The full TiKV replay with early Rust lookup
-reuse still reaches the cold wall limit.
+tests pass. Matched source-only graph replays gain 648 Level 2 links on Vector
+and 80 on Nushell. The recovered files add 1,535 and 183 Rust links
+respectively. No previous resolved or library target changes. The full TiKV
+replay with early Rust lookup reuse still reaches the cold wall limit.
+[Matched replays](../evidence/coverage-120/rust-grammar-0016-graph-comparison.json)
+
+**Frozen 120-pin sweep.** On `e33459ae` at Node's default heap, the original
+partitions and the prepared retries give these link-weighted results on
+each language's own 40 pins.
+
+| Language | Source-only pins scored | Source-only | Paired primary | Paired with verified retries |
+| --- | ---: | ---: | ---: | ---: |
+| Go | 40 | 90.73% | 91.47% | 91.73% |
+| Rust | 35 | 37.46% | 40.08% | 56.26% |
+| TypeScript and JavaScript | 39 | 71.17% | 85.34% | 85.34% |
+
+The two Go retries bring the verified offline routes to 40. The 17 selected
+Rust retries bring the usable offline routes to 25. The Rust score with
+`seen` upgrades excluded is 40.04%. Microsoft TypeScript stops on warm in
+both TypeScript modes. Bevy, Polars, Rustix, SWC and TiKV have no source-only
+score on this build. The later Rustix completion and other candidate runs
+have separate build digests.
+[Exact attempts and retry selections](../evidence/coverage-120/integrated-rust59-frozen-120.json)
