@@ -105,3 +105,116 @@ test("C-109: --rust-inputs binds one selected Rust pin exactly to an absolute de
   assert.deepEqual(rustToolchainRecord({ state: "used", cached: true, inputs: { gitlinks: [] } }, String).inputs, { gitlinks: [] });
   assert.equal(rustToolchainRecord({ state: "used" }, String).inputs, undefined);
 });
+
+test("a directory build's identity covers the graph runtime inputs outside dist", async () => {
+  const { buildDigest, graphBuildDigestScheme, graphBuildInputs, localBuild, requiredGraphBuildFiles } = await import("./run.mjs");
+  const { createHash } = await import("node:crypto");
+  const { mkdir, readdir, rm, stat } = await import("node:fs/promises");
+  const dirname = (path) => path.slice(0, path.lastIndexOf("/"));
+  const make = async () => {
+    const root = await mkdtemp(join(tmpdir(), "pym-build-"));
+    const files = { "package.json": JSON.stringify({ name: "pymtheg", version: "0.1.0" }), "package-lock.json": "{}",
+      "dist/cli/main.js": "", "grammars/go/tree-sitter-go.wasm": "go", "grammars/rust/tree-sitter-rust.wasm": "rust",
+      "src/graph/languages/go/toolchain/golinks.go": "package main", "src/graph/languages/go/stdlib/table.txt.gz": "table" };
+    for (const [path, text] of Object.entries(files)) {
+      if (path.includes("/")) await mkdir(join(root, dirname(path)), { recursive: true });
+      await writeFile(join(root, path), text);
+    }
+    return root;
+  };
+  // The earlier digest, as recorded before the scheme marker existed.
+  const legacy = async (root) => {
+    const hash = createHash("sha256");
+    const capture = async (name) => {
+      if ((await stat(join(root, name))).isDirectory()) {
+        for (const child of (await readdir(join(root, name))).sort()) await capture(join(name, child));
+      } else {
+        const bytes = await readFile(join(root, name));
+        hash.update(JSON.stringify([name, bytes.length])).update(bytes);
+      }
+    };
+    for (const name of ["package.json", "package-lock.json", "dist", "grammars"]) await capture(name);
+    return hash.digest("hex");
+  };
+  const root = await make();
+  const scratch = await mkdtemp(join(tmpdir(), "pym-scratch-"));
+  const complete = await localBuild(scratch, root);
+  assert.equal(complete.sha256, await buildDigest(root));
+  assert.deepEqual(complete.provenance, { package: "pymtheg@0.1.0", source: "local build", sha256: complete.sha256,
+    digestScheme: graphBuildDigestScheme, node: process.version });
+  // No old directory digest can name a new build: the scheme and the Go files are hashed.
+  const before = await legacy(root);
+  assert.notEqual(complete.sha256, before);
+  for (const input of ["src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"]) {
+    await writeFile(join(root, input), "changed");
+    assert.notEqual(await buildDigest(root), complete.sha256, `${input} bytes are part of the identity`);
+  }
+  // The reproduced gap: without the Go inputs the old digest is unchanged, the new check fails by name.
+  await rm(join(root, "src"), { recursive: true });
+  assert.equal(await legacy(root), before);
+  await assert.rejects(localBuild(scratch, root),
+    /Build directory lacks graph runtime inputs: src\/graph\/languages\/go\/toolchain\/golinks\.go, src\/graph\/languages\/go\/stdlib\/table\.txt\.gz\./);
+  // A required input that is a directory, or under a file, is still missing.
+  const odd = await make();
+  await rm(join(odd, "grammars/rust/tree-sitter-rust.wasm"));
+  await mkdir(join(odd, "grammars/rust/tree-sitter-rust.wasm"));
+  await rm(join(odd, "src/graph/languages/go/stdlib"), { recursive: true });
+  await writeFile(join(odd, "src/graph/languages/go/stdlib"), "");
+  await assert.rejects(buildDigest(odd), /lacks graph runtime inputs: grammars\/rust\/tree-sitter-rust\.wasm, src\/graph\/languages\/go\/stdlib\/table\.txt\.gz\./);
+  // The lockfile stays optional (an installed package has none); Studio assets are never needed.
+  const installed = await make();
+  await rm(join(installed, "package-lock.json"));
+  assert.match(await buildDigest(installed), /^[0-9a-f]{64}$/);
+
+  // A tarball's digest is its bytes; its installed root must still hold the inputs.
+  const tarball = join(scratch, "candidate.tgz");
+  await writeFile(tarball, "tarball bytes");
+  const sha256 = createHash("sha256").update("tarball bytes").digest("hex");
+  const prefix = join(scratch, "builds", sha256);
+  const unpacked = join(prefix, "node_modules/pymtheg");
+  await mkdir(join(prefix, "node_modules"), { recursive: true });
+  await writeFile(join(prefix, "package-lock.json"), "{}");
+  const { cp } = await import("node:fs/promises");
+  await cp(await make(), unpacked, { recursive: true });
+  const packed = await localBuild(scratch, tarball);
+  assert.deepEqual(packed.provenance, { package: "pymtheg@0.1.0", source: "local tarball", sha256, node: process.version });
+  await rm(join(unpacked, "src/graph/languages/go/stdlib/table.txt.gz"));
+  await assert.rejects(localBuild(scratch, tarball), /Installed tarball lacks graph runtime inputs: src\/graph\/languages\/go\/stdlib\/table\.txt\.gz\./);
+
+  // Every required input is shipped by the package's `files` list.
+  const checkout = new URL("../../", import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("package.json", checkout), "utf8"));
+  const shipped = manifest.files.map((entry) => new RegExp(`^${entry.replace(/[.+]/g, "\\$&").replace(/\*/g, "[^/]+")}${entry.endsWith("/") ? "" : "$"}`));
+  for (const path of requiredGraphBuildFiles.filter((path) => path !== "package.json")) {
+    assert.ok(shipped.some((pattern) => pattern.test(path)), `${path} is shipped`);
+  }
+  assert.ok(!graphBuildInputs.some((path) => path.startsWith("dist-web")), "Studio assets are not graph inputs");
+
+  // Every package file the compiled code locates from its own URL lies in
+  // dist/, in the digest inputs, or in a named non-graph part (MCP docs, Studio).
+  const notGraph = [/^docs\/[\w.-]+\.(?:md|json)$/, /^dist-web\//];
+  const covered = (path) => graphBuildInputs.some((input) => path === input || path.startsWith(`${input}/`));
+  const sources = (await readdir(new URL("src/", checkout), { recursive: true }))
+    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith(".d.ts"));
+  const references = [];
+  for (const path of sources) {
+    const text = await readFile(new URL(`src/${path}`, checkout), "utf8");
+    for (const [, literal] of text.matchAll(/new URL\(\s*"((?:\.\.\/)+[^"]+)",\s*import\.meta\.url/g)) {
+      const packagePath = new URL(literal, `file:///package/dist/${path}`).pathname.slice("/package/".length);
+      if (packagePath.startsWith("dist/")) continue;
+      references.push(packagePath);
+      assert.ok(covered(packagePath) || (!packagePath.startsWith("src/graph/") && notGraph.some((pattern) => pattern.test(packagePath))),
+        `src/${path} reads ${packagePath}, which the build digest does not cover`);
+    }
+  }
+  for (const path of requiredGraphBuildFiles.filter((path) => path.startsWith("src/") || path.startsWith("grammars/"))) {
+    assert.ok(references.includes(path), `${path} is read by the graph runtime`);
+  }
+
+  // The checkout after build:core remains a valid directory build.
+  if (await stat(new URL("dist/cli/main.js", checkout)).then(() => true, () => false)) {
+    const self = await localBuild(scratch, new URL(".", checkout).pathname);
+    assert.equal(self.provenance.source, "local build");
+    assert.equal(self.provenance.digestScheme, graphBuildDigestScheme);
+  }
+});

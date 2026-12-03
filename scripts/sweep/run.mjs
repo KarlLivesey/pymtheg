@@ -3,7 +3,7 @@ import "../isolated-home.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -416,8 +416,38 @@ async function installRelease(scratch) {
   return { entry, provenance: { package: `pymtheg@${version}`, resolved, integrity, node: process.version } };
 }
 
-async function buildDigest(path) {
-  const hash = createHash("sha256");
+/**
+ * What a directory build's digest covers: the package files a graph run reads
+ * (`package.json` `files`), plus the lockfile that pins the dependencies in
+ * node_modules. The Go helper and standard-library table sit outside dist/
+ * and are read on first Go use, so a build without them used to pass the
+ * same digest and fail later. Studio assets, docs and examples are not graph
+ * inputs. Digests without `digestScheme` in their provenance covered only
+ * package.json, the lockfile, dist and grammars; they do not show the Go
+ * files were present.
+ */
+export const graphBuildDigestScheme = "graph-runtime-v2";
+export const graphBuildInputs = ["package.json", "package-lock.json", "dist", "grammars",
+  "src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+export const requiredGraphBuildFiles = ["package.json", "dist/cli/main.js",
+  "grammars/go/tree-sitter-go.wasm", "grammars/rust/tree-sitter-rust.wasm",
+  "src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+
+async function requireGraphInputs(root, kind) {
+  const missing = [];
+  for (const name of requiredGraphBuildFiles) {
+    const found = await stat(join(root, name)).catch((error) => { if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error; });
+    if (!found?.isFile()) missing.push(name);
+  }
+  if (missing.length) {
+    throw Error(`${kind} lacks graph runtime inputs: ${missing.join(", ")}. ` +
+      "Use a checkout after npm run build:core, an installed package or a packed .tgz");
+  }
+}
+
+export async function buildDigest(path) {
+  await requireGraphInputs(path, "Build directory");
+  const hash = createHash("sha256").update(`${graphBuildDigestScheme}\0`);
   async function capture(name) {
     const file = join(path, name);
     if ((await lstat(file)).isDirectory()) {
@@ -427,7 +457,7 @@ async function buildDigest(path) {
       hash.update(JSON.stringify([name, bytes.length])).update(bytes);
     }
   }
-  for (const name of ["package.json", "package-lock.json", "dist", "grammars"]) {
+  for (const name of graphBuildInputs) {
     if (await exists(join(path, name))) await capture(name);
   }
   return hash.digest("hex");
@@ -453,10 +483,12 @@ export async function localBuild(scratch, path) {
       if (result.code !== 0) throw Error("Offline candidate install failed. Use the release cache or an installed build directory.");
     }
   }
+  if (!directory) await requireGraphInputs(root, "Installed tarball");
   const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const entry = join(root, "dist/cli/main.js");
   if (manifest.name !== "pymtheg" || !await exists(entry)) throw Error("Candidate must contain a built Pymtheg CLI");
-  return { entry, sha256, provenance: { package: `pymtheg@${manifest.version}`, source: directory ? "local build" : "local tarball", sha256, node: process.version } };
+  return { entry, sha256, provenance: { package: `pymtheg@${manifest.version}`, source: directory ? "local build" : "local tarball", sha256,
+    ...(directory ? { digestScheme: graphBuildDigestScheme } : {}), node: process.version } };
 }
 
 async function corpusSize(root, listing) {
