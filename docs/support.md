@@ -950,6 +950,12 @@ and never yields a version pin.
   symbols and link sources. Standard in-checkout pnpm, npm and Yarn
   `node_modules` layouts are supported. The compiler follows the package the
   install exposes to that importer, including overrides and workspace links.
+  In Deno manual mode, a bare ESM package name can use an installed
+  declaration when the captured Deno configurations leave it unmapped and
+  the compiler selects the same declaration as the provider's default
+  import export. The graph checks the provider and both entry paths in the
+  checkout. Competing import-map entries and package conditions retain
+  their existing resolution rules.
   A module augmentation owns the members it declares. The original package
   owns its default export and named namespace bindings proven by its entry.
   A symbol merged with an augmentation from its own installed package
