@@ -44,8 +44,8 @@ import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js"
 import {
   expectedUnits,
   tomlString,
-  unfinished,
 } from "../dist/graph/languages/rust/toolchain.js";
+import { unfinished } from "../dist/graph/languages/rust/cargo-units.js";
 import { storagePath } from "../dist/storage/local.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 import { decideLink } from "../dist/graph/analysis.js";
