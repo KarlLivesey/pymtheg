@@ -834,6 +834,7 @@ The graph keeps spans in the physical baseline and reports invalid sections
 on a partial result. The recovery provides local targets within a section.
 Other sections and ordinary files cannot import its recovered declarations.
 Embedded JSON does not contribute declarations or compiler options.
+Filename directives can follow a preamble of line comments and blank lines.
 For command-line baselines the recovery reads source entries in the initial
 workspace snapshot. Command output, virtual symlinks and subsequent file
 changes remain transcript text.
