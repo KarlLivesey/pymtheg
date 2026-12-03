@@ -1903,8 +1903,13 @@ prior results before opening the compiler programs. The checkout and installs
 were read-only. The prior attempt exhausted the heap during warm analysis.
 The diagnostic still reports 12,456 failed files, all under `tsc/testdata`,
 and two partial files. The production change passes 165 focused checks.
-The exact installed cold and warm sweep on `15e84320` is running.
-[Diagnostic receipt](../evidence/coverage-120/typescript-release-stored-results-probe.json)
+The exact installed sweep on `15e84320` finishes with 424,523 Level 2
+TypeScript links including library modules out of 507,602 (83.63%).
+Both indexes report 12,456 failed fixture files. The cold pass takes
+2,061.539 observed seconds and warm takes 1,868.887, both at the default
+heap. The matching source-only sweep is running.
+[Diagnostic receipt](../evidence/coverage-120/typescript-release-stored-results-probe.json) ·
+[Installed sweep](../evidence/coverage-120/typescript-release-stored-results-installed.json)
 
 **Ionic independent installed roots.** Ten additional tracked npm roots
 installed with no scripts and no missing declared packages. With the pin and
@@ -1973,3 +1978,14 @@ site. `defmt::Format` appeared at 118 of the Embassy sites. The
 focused control for cfg-incompatible derive imports already passes
 on the parent, so that trial makes no product change.
 [Sample counts](../evidence/coverage-120/rust-opacity-sample.json)
+
+**Attribute guards and the `defmt` derive.** Local candidate `882d5603`
+keeps application predicates in the interned source context for
+`cfg_attr` links. It records the verified registry `defmt::Format` type
+and derive facets under the existing provenance rules. The compiler
+checks pass on defmt 1.0.1, 1.1.1 and 1.2.0. A local implementation
+override can generate a sibling `Option` alias, and the graph continues
+to withhold that route. All 64 focused tests pass. Ordinary search
+refreshes the store to Rust module 63, recovers the named library target
+under the existing scope assumption, and then reuses it. Matched
+Embassy sweeps are running.
