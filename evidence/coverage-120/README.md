@@ -39,28 +39,27 @@ correctness and recoverability of individual sites.
 
 ## Frozen module-64 checkpoint
 
-The build at `0f0bd38c` completed the Go and TypeScript/JavaScript partitions
-using the pinned Node runtime at its default heap. The selected view uses
-same-build retries for unusable primary attempts. All 4,025 unit tests
-passed, and the build digest matched after the suite.
+The build at `0f0bd38c` recorded all 240 primary attempts on the pinned
+Node runtime at its default heap. The selected view uses same-build retries
+for unusable primary attempts. All 4,025 unit tests passed, and the build
+digest matched after the suite.
 
 | Language | Source-only Level 2 | Paired Level 2 | Scored pins |
 | --- | ---: | ---: | ---: |
 | Go | 5,271,468 / 5,810,060 (90.73%) | 5,329,539 / 5,809,812 (91.73%) | 40 |
 | TypeScript and JavaScript | 3,887,426 / 5,375,155 (72.32%) | 4,625,279 / 5,375,155 (86.05%) | 40 |
+| Rust | 1,532,423 / 4,069,905 (37.65%) | 2,836,386 / 4,069,905 (69.69%) | 36 |
 
 All 40 Go pins used the verified offline route in the paired result. The
 TypeScript and JavaScript result uses 38 installed graphs and two source-only
 fallbacks, Babel and Fresh. Both Microsoft TypeScript modes completed on
 separate-disk retries and reported 12,456 failed files. The earlier 39-pin
-checkpoint and the two original wall limits remain in the receipt. Rust's
-frozen-build partitions are tracked separately. [Counts and attempt receipts](integrated-module-64-go-typescript.json)
+checkpoint and the two original wall limits remain in the receipt. [Go and TypeScript attempt receipts](integrated-module-64-go-typescript.json)
 
-The same build's interim Rust snapshot has 36 scored pins. Its 32 verified
-offline graphs and four source-only fallbacks score 2,835,871 of 4,069,905
-links (69.68%). The source-only companion scores 1,532,423 (37.65%). The
-verified offline retries for Arrow, Vector and Mountpoint add 373,058 Level
-2 links. Bevy, Polars, TiKV and SWC remain unscored. [Rust counts and attempt receipts](integrated-module-64-rust-interim.json)
+Rust uses 33 verified offline graphs and source-only fallbacks for Embassy,
+Nix and rustix. Bevy, Polars, TiKV and SWC remain unscored. The verified
+offline retries for Arrow, Vector and Mountpoint added 373,058 Level 2
+links in the interim Rust snapshot. [All primary attempts and selected retries](integrated-module-64-frozen-120.json) · [Rust native input audits](integrated-module-64-rust-interim.json)
 
 ## Go result
 
