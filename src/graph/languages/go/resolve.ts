@@ -56,10 +56,7 @@ import {
   type OpenReason,
 } from "./decision.js";
 import type { ToolchainFact } from "./toolchain-facts.js";
-import {
-  ToolchainDecisions,
-  type ToolchainNote,
-} from "./toolchain-decisions.js";
+import { ToolchainRoute, type ToolchainNote } from "./toolchain-route.js";
 
 const MAX_DEPTH = 12;
 /**
@@ -680,7 +677,7 @@ class GoResolver {
 
   private readonly context: ResolutionContext;
   /** The opt-in toolchain route's decisions over this build's symbols (W3-L). */
-  private readonly toolchainRoute: ToolchainDecisions;
+  private readonly toolchainRoute: ToolchainRoute;
   constructor(
     private readonly moduleId: string,
     context: ResolutionContext,
@@ -694,7 +691,7 @@ class GoResolver {
     // answers no longer depend on the order; this keeps the output's.)
     this.context = ordered(context);
     this.layout = readLayout(context.contextFiles);
-    this.toolchainRoute = new ToolchainDecisions(
+    this.toolchainRoute = new ToolchainRoute(
       this.symbolsById,
       this.context.files,
       moduleId,
