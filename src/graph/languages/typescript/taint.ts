@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual, toVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
 
@@ -719,7 +720,7 @@ function computeTaint(
         ts.isCallExpression(value) &&
         ((ts.isIdentifier(value.expression) &&
           value.expression.text === "require") ||
-          value.expression.kind === ts.SyntaxKind.ImportKeyword) &&
+          isDynamicImportCallee(value.expression)) &&
         value.arguments.length >= 1
       )
         return moduleCauses(value.arguments[0], false);
@@ -817,7 +818,7 @@ function computeTaint(
           ts.isCallExpression(node) &&
           ((ts.isIdentifier(node.expression) &&
             node.expression.text === "require") ||
-            node.expression.kind === ts.SyntaxKind.ImportKeyword) &&
+            isDynamicImportCallee(node.expression)) &&
           node.arguments.length >= 1
         ) {
           const causes = moduleCauses(node.arguments[0], false);

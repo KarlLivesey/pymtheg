@@ -2,6 +2,7 @@
 import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 import ts from "typescript";
+import { isDynamicImportCallee } from "./import-syntax.js";
 import type { ContextFile } from "../../types.js";
 
 const denoConfigNames = ["deno.json", "deno.jsonc"] as const;
@@ -44,8 +45,7 @@ export function denoImportSyntax(literal: ts.StringLiteralLike): boolean {
     ts.isImportDeclaration(parent) ||
     ts.isExportDeclaration(parent) ||
     (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) ||
-    (ts.isCallExpression(parent) &&
-      parent.expression.kind === ts.SyntaxKind.ImportKeyword)
+    (ts.isCallExpression(parent) && isDynamicImportCallee(parent.expression))
   );
 }
 

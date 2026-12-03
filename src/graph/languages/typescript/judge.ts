@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { isDynamicImportCallee } from "./import-syntax.js";
 import {
   aliasChain,
   causesOfSymbol,
@@ -900,7 +901,7 @@ export function createJudge(input: JudgeInput): Judge {
         graphStep();
         const specifier =
           ts.isCallExpression(child) &&
-          (child.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (isDynamicImportCallee(child.expression) ||
             (ts.isIdentifier(child.expression) &&
               child.expression.text === "require"))
             ? child.arguments[0]
@@ -2391,7 +2392,7 @@ export function createJudge(input: JudgeInput): Judge {
   }
   const prepared = new Map<ts.Node, Prepared | Judged>();
   function callExpression(node: ts.CallExpression): Judged {
-    if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    if (isDynamicImportCallee(node.expression)) {
       const specifier = node.arguments[0];
       if (specifier && input.failedModule(specifier))
         return failed("a dynamic import of the failed file");
