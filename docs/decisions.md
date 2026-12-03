@@ -2649,6 +2649,12 @@ calls, higher-ranked bounds after a plus, and numbered fields in struct
 patterns. The Rust module advances to 61 so existing stores refresh their
 file results with the rebuilt grammar.
 
+**Extension (coverage sweep):** patch 0017 reads type-position turbofish,
+negative integer const arguments, bounded associated type defaults, unit
+where predicates and trailing commas in closure parameters. The 40 Rust
+pins retain all 22,623 previously clean syntax trees and recover seven
+files. Rust module version 62 refreshes existing stores.
+
 ### Code links store identity, never a resolved target
 
 **Decided (R1-D, 15 November 2026, under D19; revised after review round 1):**
