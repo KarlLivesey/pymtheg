@@ -1,0 +1,17 @@
+evidence/m-1/mutants.sh on head 93159408 (dev server, Node 24.21.0):
+narrowest: killed
+test-package: killed
+root-dir: killed
+keep-elsewhere: killed
+iface-member: killed
+method-value: killed
+external-only-project: killed
+from-invalid: killed
+library-sourceonly: killed
+type-narrowest: killed
+universe: killed
+module-only: killed
+generic-kept: killed
+outside-mark: killed
+dedupe: killed
+pointer: killed
