@@ -365,6 +365,13 @@ source-only score stayed at 385,581 of 479,866. The six graph attempts
 retained their failed and partial file counts.
 [Matched replays](typescript-detached-calls-replay.json)
 
+Arrow's exact `49b32835` replay scores 371,165 Level 2 Rust links in
+trusted offline mode and 173,660 source-only on the same 511,934 sites.
+The offline graph preserves all 173,693 prior resolved or library
+targets. The separate replay with Arrow's declared Rust 1.100.0
+toolchain remained partial.
+[Matched replays](rust-arrow-pinned-offline-pair.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
