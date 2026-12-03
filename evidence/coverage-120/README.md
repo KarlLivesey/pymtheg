@@ -414,6 +414,12 @@ and warm reused its cached SCIP and 1,605 files. The two failed files are
 JavaScript Hugo templates. This is a single-pin checkpoint.
 [Vector replay](rust-vector-prepared-offline.json)
 
+Wasmer's prepared replay on `0f0bd38c` rose from 111,583 source-only to
+252,414 trusted offline Level 2 links on the same 308,561 Rust sites.
+The immutable-store audit matched all prior resolved and library targets.
+The warm index reported `used` and reused the cached SCIP under Rust 1.99.0.
+[Wasmer replay](rust-wasmer-pinned-offline-pair.json)
+
 The C-83 census found 89,606 open Vector rows with analyzer offers withheld
 for opaque expansion. Of these, 42,120 had a single written `#[test]` with
 the native test SCIP moniker. Another 32,996 had `tokio::test` as their
