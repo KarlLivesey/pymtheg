@@ -1,0 +1,71 @@
+{
+ "baseCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+ "candidateCommit": "633b3573",
+ "baseBuildSha256": "a25588c4078b6257b03c5a45da897b16d1d1cb305d6f09d358948f78a6a29486",
+ "candidateBuildSha256": "8c3be2139584e470cc97c936ac4f312febf9b7a7d9cc018493f518f4f31b8568",
+ "method": "Replay the stored inputs of the TypeScript compiler transcript cohort through both builds' recoverCompilerBaseline with replay.mjs. The input digest covers [path, hash] lines; the outcome digest covers [path, candidate result] lines. A definite answer is a link with exactly one target and no reason.",
+ "node": "v24.21.0",
+ "heapLimitBytes": 4496293888,
+ "nodeOptions": null,
+ "inputSha256": "af3e34736c6e7023e421c130dec5ffc1b1f0cf13f5dea376e99bfcfabff0dce5",
+ "outcomeSha256": "9ce610aebedc5a7d63e4c26bf977befdfa4a97d94cb06e4cec34b22d0a3d9153",
+ "counts": {
+  "input": 12456,
+  "base": {
+   "recovered": 11022,
+   "clean": 10426,
+   "partial": 596,
+   "symbols": 223711,
+   "sites": 349416,
+   "definite": 276107,
+   "definiteNonContains": 101331
+  },
+  "candidate": {
+   "recovered": 11013,
+   "clean": 10410,
+   "partial": 603,
+   "symbols": 223621,
+   "sites": 349304,
+   "definite": 275244,
+   "definiteNonContains": 100537
+  }
+ },
+ "declined": {
+  "header": 1,
+  "command": 8
+ },
+ "examples": {
+  "header": [
+   "tsc/testdata/baselines/reference/conformance/jsxInvalidEsprimaTestSuite.js"
+  ],
+  "command": [
+   "tsc/testdata/baselines/reference/tsbuild/contentMapperIdentity/content-mapper-identity-change-forces-rebuild.js",
+   "tsc/testdata/baselines/reference/tsc/contentMapperEmit/content-mapped-files-are-not-emitted.js",
+   "tsc/testdata/baselines/reference/tsc/contentMapperFailures/initialization-failure-reports-one-project-error.js",
+   "tsc/testdata/baselines/reference/tsc/contentMapperFailures/mapper-is-disabled-after-repeated-failures.js",
+   "tsc/testdata/baselines/reference/tsc/contentMapperFailures/transform-failure-reports-a-per-file-error.js"
+  ]
+ },
+ "gained": 0,
+ "gainedExamples": [],
+ "identical": 10923,
+ "changed": 90,
+ "reasons": {
+  "compiler-baseline-shared-scope": 788,
+  "compiler-baseline-section-boundary": 949
+ },
+ "changedFiles": {
+  "sharedScopeWithheld": {
+   "files": 65,
+   "links": 788,
+   "largest": [
+    "compiler/complexRecursiveCollections.js",
+    589
+   ]
+  },
+  "renamedCommonJs": {
+   "files": 20,
+   "newlyPartial": 8
+  }
+ }
+}

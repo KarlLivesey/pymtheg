@@ -4427,6 +4427,31 @@ Command-line baselines have a different format. Recover source entries in
 the initial workspace snapshot before the command, exit status and output
 markers. A virtual symlink or later output cannot supply a declaration.
 
+A delimiter line is a section boundary only when the entry before it ends
+outside every comment, string and template of its own format. Source
+sections are checked with the compiler's parser, JSON entries with its JSON
+parser and CSS entries with a comment and string lexer. A symlink entry must
+be empty. An entry in any other format followed by another entry prevents
+the recovery, because nothing proves where that entry ends.
+
+Recovered JavaScript sections rename locally bound `require`, `module` and
+`exports` as ordinary analysis does, so the compiler does not read them as
+CommonJS. An escaped spelling fails its section.
+
+The input files of one test are a single program. Scripts, global
+augmentations and ambient modules merge same-named declarations across
+those files, but each section is analysed alone. Therefore a section
+withholds an answer about a declaration whose name, or the name of an
+enclosing declaration, another section of the program declares in such a
+scope (`compiler-baseline-shared-scope`). Declarations in a function body,
+block, case clause or callback keep their answers. Emitted JavaScript and
+emitted declarations are not part of the input program. Each forms a
+separate group, beginning at the first section that was emitted from an
+earlier one.
+
+A recovered transcript still fails for every program. Scoped re-indexing
+treats it as the invalid file it was recovered from.
+
 ### UTF-16 TypeScript and JavaScript sources
 
 The TypeScript module accepts either UTF-16 byte order when the captured
