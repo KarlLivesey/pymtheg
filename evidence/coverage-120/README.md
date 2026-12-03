@@ -357,6 +357,13 @@ first query issued to a fresh checker. This separates the failure from
 accumulated checker queries during extraction.
 [Isolated query receipt](babel-fresh-checker-query.json)
 
+Both Microsoft TypeScript modes finished on the default-heap build
+`15e84320`. Source-only reached 422,992 Level 2 links and installed
+declarations reached 424,523, each out of 507,602. The cold and warm
+indexes report incomplete with 12,456 failed files in each mode.
+[Source-only](typescript-release-stored-results-source.json) ·
+[Installed](typescript-release-stored-results-installed.json)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The

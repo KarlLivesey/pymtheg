@@ -41,5 +41,14 @@
     "warmState": "partial",
     "partialCauses": 20,
     "selectedForScoring": false
+  },
+  "sourceConstructorExperiment": {
+    "scope": "Scratch catalogue addition for the standard Arc constructor on the exact Arrow pin.",
+    "baselineSha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+    "candidateSha256": "42deecf71585c58bd97a8094d2145999c8ece5b1cc36267b1dc0568958cbf9c3",
+    "mode": "source-only (default)",
+    "bothBuilds": {"coldExit": 0, "warmExit": 0, "warmReuse": 761, "links": 511934, "level2": 174302},
+    "auditedArcNewCalls": 9000,
+    "changedArcNewCallsOrReasons": 0
   }
 }
