@@ -216,6 +216,11 @@ if (a[0] === "scip") {
     fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(d, file), "");
   }
+  for (const [name, content] of Object.entries(b.targetProfileFiles ?? {})) {
+    const file = path.join(process.env.CARGO_TARGET_DIR, b.triple ?? "", "debug", name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  }
   fs.copyFileSync(b.scip, a[a.indexOf("--output") + 1]);
   process.exit(0);
 }
@@ -1439,6 +1444,79 @@ test("not partial: packages cargo metadata lists but the run never builds, a fin
       environment: environment(tools),
     });
     assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+  });
+});
+
+test("Cargo per-unit artifacts prove completed builds and retain script inputs", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, GATES);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const input = join(root, "external-input");
+    writeFileSync(input, "before");
+    const script = "build/gates/0123456789abcdef";
+    const macro = "build/pm/abcdef0123456789";
+    const scriptFingerprint = `${script}/fingerprint/run-build-script-build-script-build`;
+    const macroFingerprint = `${macro}/fingerprint/lib-pm`;
+    const files = {
+      [`${script}/run/stdout`]: `cargo:rerun-if-changed=${input}\n`,
+      [scriptFingerprint]: "0123456789abcdef",
+      [`${macro}/out/libpm-abcdef0123456789.so`]: "",
+      [macroFingerprint]: "0123456789abcdef",
+    };
+    for (const [label, missing, reason] of [
+      ["complete", null, null],
+      [
+        "unfinished-script",
+        scriptFingerprint,
+        "build script of gates did not finish",
+      ],
+      ["unbuilt-macro", macroFingerprint, "proc macro pm was not built"],
+    ]) {
+      const targetProfileFiles = { ...files };
+      if (missing) delete targetProfileFiles[missing];
+      const tools = fakeToolchain(join(root, label), {
+        scip,
+        targetProfileFiles,
+        metadata: metadata({
+          targets: [
+            {
+              kind: ["custom-build"],
+              name: "build-script-build",
+              src_path: "@ROOT@/build.rs",
+            },
+          ],
+          packages: [
+            {
+              id: "pm 0.1.0",
+              name: "pm",
+              targets: [
+                { kind: ["proc-macro"], name: "pm", src_path: "/x/src/lib.rs" },
+              ],
+            },
+          ],
+          nodes: [{ id: "pm 0.1.0" }],
+          deps: [{ pkg: "pm 0.1.0", dep_kinds: [{ kind: null }] }],
+        }),
+      });
+      const opts = {
+        environment: environment(tools),
+        toolchainDirectory: label,
+      };
+      const first = await index(project, root, opts);
+      if (reason) {
+        assert.equal(first.state.state, "partial");
+        assert.equal(first.state.reason, reason);
+        assert.equal(first.state.upgradedLinks, 0);
+      } else {
+        assert.equal(first.state.state, "used", JSON.stringify(first.state));
+        assert.equal((await index(project, root, opts)).state.cached, true);
+        writeFileSync(input, "after with different bytes and size");
+        assert.equal((await index(project, root, opts)).state.cached, false);
+        assert.equal(runs(tools), 2);
+      }
+    }
   });
 });
 
