@@ -78,7 +78,9 @@ and seven partial files. [Babel replay](typescript-babel-inline-function-replay.
 
 A Polars scratch replay reached 398,032 post-export lookup decisions before
 the 32-million entry limit, with 3,763 outer lookups explicitly incomplete
-under a per-lookup limit. It did not finish or publish a graph. [Polars diagnostic](rust-polars-root-work-diagnostic.json)
+under a per-lookup limit. A replay with a smaller per-lookup limit completed
+analysis after 82,087,189 entries and withheld 108,668 outer lookups. Neither
+replay published a graph. [Polars diagnostic](rust-polars-root-work-diagnostic.json)
 
 The prepared Nix attempt finished its cold trusted offline index. The
 60-minute attempt ended in warm resolution, so the source-only fallback
@@ -91,6 +93,16 @@ links at Level 2. The Rust 1.99 Wasmer candidate replay used the verified
 all-platform Cargo cache and added 2,423 named standard-library targets.
 It preserved all 252,454 prior definite targets. These replays used different
 candidate builds. [Bevy and Wasmer receipts](rust-bevy-completion-and-wasmer-stdlib.json)
+
+Explicit slice receivers recover 398 named Rust calls across Embassy,
+Rustix and rustls in matched source-only replays. The audit preserved every
+prior target and all link sites. [Slice receiver replay](rust-explicit-slice-pair.json)
+
+Bounded import-key interning used about 490 MiB less peak resident memory
+through the same 24 million Bevy lookups. Skipping repeated known-layout
+checks reduced observed Nix CPU time from 100.44 to 72.46 seconds at a
+matched lookup limit. A separate three-pin experiment compares work in
+Rust analysis and final resolution. [Lookup and phase diagnostics](rust-lookup-and-phase-cost.json)
 
 ## Go result
 

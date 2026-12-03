@@ -1,0 +1,61 @@
+{
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "bevyImportKeys": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "lookupLimit": 24000000,
+    "completedLookupDigest": "d5dc6ddc246af3ba72883992e8be4f0df1e37c8aed1573e3252972585fc60bd2",
+    "sameStageCountsAndMemoEvents": true,
+    "postExportLookupsCompleted": 513064,
+    "baseline": {
+      "resolverSha256": "441d79cfe96dfbf35cba8d1981862df308ae9f7f0c7b438c304c46c6b6fcc793",
+      "peakRssKiB": 3116892,
+      "userCpuSeconds": 399.34
+    },
+    "boundedInterning": {
+      "resolverSha256": "a4689d7e7ed3fa485d54b8d3a90cc7c42fd296ef70187891915d2133daa15de0",
+      "peakRssKiB": 2615376,
+      "userCpuSeconds": 395.65
+    },
+    "scope": "The scratch candidate interns strings in the import expansion and namespace-proof keys. The paired runs reached the same lookup limit and published no graph. The product candidate reuses the existing resolver string table, whereas the scratch comparison used a separate bounded table."
+  },
+  "nixPlacementConditions": {
+    "inputSha256": "f5215f9cea968341b160ca43aae23fe40e74e3d0578d598007cd189d84c2371a",
+    "files": 119,
+    "layoutPlaces": 108,
+    "unverifiedDirectoryPlaces": 0,
+    "lookupLimit": 35000,
+    "completedLookupDigest": "e7277451aa7d733ebeb7c19c60a874329d0e23576b7e3e625819fdad633cb972",
+    "sameStageCountsAndMemoEvents": true,
+    "baselineUserCpuSeconds": 100.44,
+    "candidateUserCpuSeconds": 72.46,
+    "scope": "Scratch source-only capture. The faster variant skips per-item layout checks when no placement has an unverified directory and copies zero- or one-element condition arrays directly. The CPU durations are observations at the same work limit. No graph was published."
+  },
+  "rustixAnalyzeResolveComparison": {
+    "repository": "bytecodealliance/rustix",
+    "pin": "4a563ad698b2c20ff848515821023d2265a788d0",
+    "baselineProductCommit": "b3e84951",
+    "mode": "source-only (default)",
+    "ordinaryFinalDecisions": 28355,
+    "ordinaryMacroDerivedLinks": 5968,
+    "firstControlWithoutAllLibraryDecisions": {
+      "missingFinalDecisions": 4463,
+      "missingDecisionKind": "library",
+      "unexpectedDecisions": 0
+    },
+    "analysisWithLibraryAndDerivedDecisionsEnabled": {
+      "decisionsMatchFinalPhase": 28355,
+      "derivedLinksMatchWithoutNormalization": 5951,
+      "derivedLinksDifferOnlyByConditionOrder": 17,
+      "derivedLinksMatchAfterSortingConditions": 5968,
+      "sourceHashesMatchProduct": 461,
+      "graphSitesMatchProduct": 68675,
+      "definiteTargetsMatchProduct": 27606
+    },
+    "additionalSourceOnlyComparisons": [
+      {"repository": "hyperium/hyper", "matchingResolutions": 7948, "matchingDerivedLinks": 604},
+      {"repository": "rustls/rustls", "matchingResolutions": 23751, "matchingDerivedLinks": 35}
+    ],
+    "scope": "Scratch analyzer instrumentation still ran the ordinary resolve phase for publication. Matching decisions on this pin do not establish reuse after an edit, with cached compiler offers, or on other captures."
+  }
+}
