@@ -654,6 +654,8 @@ export function projectModel(
         const found = dependencies.installedProvider(directory, name);
         return found.state === "present" ? found.path : undefined;
       },
+      installedManifest: (directory: string) =>
+        dependencies.read(posix.join(directory, "package.json")),
     }),
   });
   const denoSelfExport = (literal: ts.StringLiteralLike, from: string) =>
@@ -1566,16 +1568,45 @@ export function projectModel(
           if (selected === undefined) {
             const target =
               from === undefined ? undefined : denoSelfExport(literal, from);
-            return {
-              resolvedModule:
-                target === undefined
-                  ? undefined
-                  : {
-                      resolvedFileName: toVirtual(target),
-                      isExternalLibraryImport: false,
-                      extension: posix.extname(target),
-                    },
-            };
+            if (target !== undefined)
+              return {
+                resolvedModule: {
+                  resolvedFileName: toVirtual(target),
+                  isExternalLibraryImport: false,
+                  extension: posix.extname(target),
+                },
+              };
+            if (
+              from === undefined ||
+              !dependencies ||
+              !denoImportSyntax(literal) ||
+              options.customConditions?.length ||
+              redirected?.commandLine.options.customConditions?.length ||
+              ts.getModeForUsageLocation(source, literal, options) !==
+                ts.ModuleKind.ESNext
+            )
+              return { resolvedModule: undefined };
+            const installed = deno.installedTypeExport(literal.text, from);
+            if (
+              !installed ||
+              !dependencies.fileExists(installed.runtime) ||
+              dependencies.realpath(installed.runtime) !== installed.runtime
+            )
+              return { resolvedModule: undefined };
+            const result = ts.resolveModuleName(
+              literal.text,
+              containingFile,
+              options,
+              created,
+              undefined,
+              redirected,
+              ts.ModuleKind.ESNext,
+            );
+            const declaration = result.resolvedModule?.resolvedFileName;
+            return declaration &&
+              real(declaration) === toVirtual(installed.types)
+              ? result
+              : { resolvedModule: undefined };
           }
           const importingOptions = redirected?.commandLine.options ?? options;
           const mode = ts.getModeForUsageLocation(

@@ -4302,3 +4302,17 @@ surface. The compiler provides the type of the full import expression.
 Generic callee and signature probes stop at the deferred import syntax,
 where the pinned compiler can throw. The receiver walk treats that call
 producer as unknown and retains existing conservative target rules.
+
+### Manual Deno installed declarations
+
+An unmapped bare ESM package name may use installed declarations under a
+captured root Deno configuration with `nodeModulesDir: "manual"`. Apply
+the existing checks on all captured configuration choices, import maps,
+workspace package names and local links. Require a verified installed
+provider with the same package name. Its default ESM import export must
+identify explicit declaration and runtime files. Verify the runtime path
+inside the provider and require the TypeScript compiler to select the
+same declaration. Record those installed probes and reads for freshness.
+Alternate conditions and unresolved configuration choices leave the
+fallback unavailable. Installed declarations supply library targets under
+the existing ownership and scoring rules.
