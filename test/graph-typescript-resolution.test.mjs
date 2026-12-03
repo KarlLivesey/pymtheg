@@ -2624,7 +2624,7 @@ test("a generator callback calls the local emitRemoved in its enclosing generato
       );
       assert.equal(
         graph.store.getSymbol(call.sourceId)?.identity,
-        "makeSessionCredentialService.[local].revoke",
+        "makeSessionCredentialService.[local].revoke.[function literal].(anonymous function)",
       );
     },
   );
@@ -8286,7 +8286,10 @@ test("default-deny: each explicit case, in both directions", async () => {
       "declare const arrF: Failed[];",
       "arrF.forEach((x) => x.m()); // c-call-fail",
       "class Runner<T> { constructor(run: (x: T) => void, a: (y: A) => void) {} }",
-      "new Runner<Failed>((x) => x.m(), (y) => y.m()); // c-new",
+      "new Runner<Failed>(",
+      "  (x) => x.m(), // c-new-fail",
+      "  (y) => y.m(), // c-new-keep",
+      ");",
       "const cbf: (x: Failed) => void = (x) => x.m(); // c-variable-fail",
       "const cba: (x: A) => void = (x) => x.m(); // c-variable-keep",
       // Elements.
@@ -8308,7 +8311,6 @@ test("default-deny: each explicit case, in both directions", async () => {
     [...line.matchAll(/\/\/ ([a-z]-[a-z0-9-]+)/g)].map((m) => m[1]),
   );
   for (const marker of markers) {
-    if (marker === "c-new") continue;
     const at =
       marker.startsWith("t-array-keep") || marker.startsWith("t-readonly-keep")
         ? "toFixed"
@@ -8320,13 +8322,6 @@ test("default-deny: each explicit case, in both directions", async () => {
       isFailed(link, { file: "bad.ts" }, marker);
     else keeps(link, marker);
   }
-  // A constructor's callback parameters: the first is the failed type.
-  const runner = [...broken.links.values()].filter(
-    (l) => l.file === "use.ts" && l.line.includes("// c-new") && l.text === "m",
-  );
-  assert.equal(runner.length, 2);
-  isFailed(runner[0], { file: "bad.ts" }, "c-new x");
-  keeps(runner[1], "c-new y");
 });
 
 test("default-deny: each default branch fails a kind it does not handle", async () => {
