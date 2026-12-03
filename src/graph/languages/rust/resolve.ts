@@ -7475,6 +7475,7 @@ export function resolveRust(
     if (exported === "bang") return macroIdentityFlavor === "bang";
     if (
       exported === "derive" ||
+      exported === "type-derive" ||
       exported === "attribute" ||
       standardDerivePath(path)
     )
@@ -7697,7 +7698,8 @@ export function resolveRust(
       ((bare && !binding.namedImport) || !cargoMacroSourceKnown(binding))
     )
       return undefined;
-    const exported = scopeMacroExport(binding);
+    const facet = scopeMacroExport(binding);
+    const exported = facet === "type-derive" ? "derive" : facet;
     const competingPrelude =
       prelude || (bare && flavor === "attribute" && knownAttributeName(head));
     if (

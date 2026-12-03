@@ -767,6 +767,11 @@ crate tracing;` therefore gets no proven standard names, so its argument
   checks on `use` imports and globs; `#[macro_use] mod m;` cannot change it.
   Known limit: a nightly crate enabling `macro_rules!` derives is not
   modelled.
+- A macro link from `cfg_attr` carries the application predicate together
+  with the item's conditions. A verified registry `defmt::Format` export
+  has both a type and a derive facet. The existing external effect
+  assumption still requires provenance for the re-export and its macro
+  implementation.
 - Cargo features and target platforms are not evaluated; `cfg` conditions are
   compared structurally.
 - **Assumption E4:** unseen code (a bare `#[macro_use] extern crate`, opaque macro

@@ -444,6 +444,7 @@ async function createHelper(): Promise<Helper> {
         targetName: string,
         extra: Record<string, Json> = {},
         range?: { start: number; end: number },
+        attributeGuards?: readonly string[],
       ) => {
         if (
           targetName.includes("<") &&
@@ -492,7 +493,7 @@ async function createHelper(): Promise<Helper> {
             data: {
               scope,
               conditions: activeConditions,
-              ...attributeContext(n),
+              ...attributeContext(n, attributeGuards),
               ...(presenceAttributes(n).length
                 ? { opaqueItemAttributes: presenceAttributes(n) }
                 : {}),
@@ -1075,9 +1076,11 @@ async function createHelper(): Promise<Helper> {
         }[];
       }[] = [];
       const contextIds = new Map<string, number>();
-      function attributeContext(n: Node) {
+      function attributeContext(n: Node, guards: readonly string[] = []) {
         const context = {
-          sourceConditions: conditionsOn(n),
+          sourceConditions: guards.length
+            ? [...conditionsOn(n), ...guards]
+            : conditionsOn(n),
           shadowable: shadowableOn(n),
           implicit: implicitConditionsOn(n),
         };
@@ -3285,6 +3288,7 @@ async function createHelper(): Promise<Helper> {
                     start: target.start,
                     end: target.start + target.name.length,
                   },
+                  app.guards,
                 );
               }
             }
