@@ -66,7 +66,10 @@ limit after logging the end of Go resolution. The server showed writers
 waiting on the shared scratch disk's journal. The same-build retries on
 separate disks finished in 83 to 178 seconds under the same time limit.
 The `golang/tools` graph retained 17 failed files. The `cli/cli` warm index
-used the trusted offline route. [Retry receipts](integrated-module-64-go-storage-retries.json)
+used the trusted offline route. Source-only retries also recovered
+OpenTelemetry Go, Distribution and SeaweedFS. The selected source-only graphs
+match the earlier C-73 score across all 40 pins, at 5,271,468 of 5,810,060
+links (90.73%). [Retry receipts](integrated-module-64-go-storage-retries.json)
 
 ## Rust source-only result
 

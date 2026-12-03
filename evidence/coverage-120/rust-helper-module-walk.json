@@ -34,5 +34,48 @@
       "failedFiles": 0
     }
   ],
-  "scope": "The fixture and pinned comparisons cover the combined candidate locally. The Bevy lookup replay and full CLI run are separate measurements."
+  "boundedBevyComparison": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "heapSizeLimitBytes": 4496293888,
+    "lookupEntries": 72000000,
+    "memoVariantsPerKey": 16,
+    "status": "find-limit",
+    "graphOutcomePublished": false,
+    "postExportEntries": 60726839,
+    "postExportCompleted": 629371,
+    "completedDigest": "0bb49314c245b9b283e7a232165935df1ce4642758957f5e8f9211047e5160ce",
+    "memoCounts": {
+      "gets": 27746784,
+      "stores": 5133897,
+      "variantsEvicted": 3135761,
+      "batchesEvicted": 1891889,
+      "matchesTested": 113164278,
+      "hits": 20667031,
+      "clears": 130
+    },
+    "outer": {
+      "file": "examples/camera/pan_orbit_camera_custom_input_plugin.rs",
+      "scope": "impl PanOrbitCameraInputMessage",
+      "name": "PointerLocation",
+      "namespace": "type"
+    },
+    "nested": {
+      "file": "crates/bevy_internal/src/prelude.rs",
+      "name": "crate::asset::prelude",
+      "namespace": "type",
+      "ancestors": 7
+    },
+    "stockKeys": {
+      "resolverSha256": "604a83cceb524d7a3e0426f73d17b09b991d4c823636ca408ef1204d09e6e314",
+      "wallSeconds": 1226.96,
+      "peakRssKiB": 3638244
+    },
+    "scratchInternedKeys": {
+      "resolverSha256": "0e79466aceeff60b5ef79d639a9fb88498b79bb3df6954c11cad3f35964b50e8",
+      "wallSeconds": 1250.83,
+      "peakRssKiB": 3439448,
+      "internedStrings": 99961
+    }
+  },
+  "scope": "The fixture and pinned comparisons cover the combined candidate locally. The bounded Bevy result compares lookup behavior and resource use with the same input. Full CLI completion is a separate measurement."
 }

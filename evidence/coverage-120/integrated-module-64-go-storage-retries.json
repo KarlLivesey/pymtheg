@@ -29,5 +29,22 @@
       "retry": { "outcome": "finished", "wallSeconds": 177.904, "coldExit": 0, "warmExit": 0, "unchanged": 1191, "failedFiles": 0, "warmToolchainState": "used", "links": 208993, "level2": 197633, "moduleLinks": 6626 }
     }
   ],
-  "scope": "Retry receipts only. Retain all primary attempts and select retries through the existing same-build replacement rules."
+  "sourceOnlyCheckpoint": {
+    "primaryAttempts": 40,
+    "primaryFinished": 35,
+    "selectedRetryPins": [
+      "golang/tools",
+      "protocolbuffers/protobuf-go",
+      "open-telemetry/opentelemetry-go",
+      "distribution/distribution",
+      "seaweedfs/seaweedfs"
+    ],
+    "scoredPins": 40,
+    "links": 5810060,
+    "level2": 5163616,
+    "moduleLinks": 107852,
+    "level2IncludingModules": 5271468,
+    "fractionIncludingModules": 0.9073000967287773
+  },
+  "scope": "The source-only checkpoint keeps the five primary wall limits and replaces them only in the selected view. The trusted paired checkpoint is separate."
 }
