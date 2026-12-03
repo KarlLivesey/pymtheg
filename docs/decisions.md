@@ -4375,13 +4375,14 @@ Rust 1.98.1. Each compiler and analyzer pair has its own declaring-source
 hashes. The join still requires the exact recorded descriptor and applies
 the existing expansion and target checks.
 
-### Calls of functions returned by a constant arrow
+### Calls of functions returned by a constant factory
 
-A constant, synchronous arrow that directly returns one function literal
-gives that literal a symbol. Calling the result can target the literal when
-the checker identifies that single factory through a direct binding or
-module namespace. A conditional return or a mutable factory binding leaves
-the result open.
+A constant synchronous arrow or non-generator function expression can give
+its returned literal a symbol. Its body is either the literal itself or a
+block containing one return of that literal. Calling the result can target
+the literal when the checker identifies that single factory through a direct
+binding or module namespace. Conditional returns and mutable factory
+bindings leave the result open.
 
 ### Rust slice methods on an explicit reference
 
