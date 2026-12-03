@@ -496,6 +496,20 @@ in the stored-text replay, leaving 1,488 failed. The latest candidate
 recovers 10,382 clean and 586 partial results in that same cohort.
 [Workspace snapshot replay](typescript-compiler-workspace-recovery.json)
 
+On module 71, both modes completed the cold index on the exact Microsoft
+TypeScript pin. Each graph has 1,487 failed files, 587 partial files and
+zero stale files or module-level errors. The remaining failures comprise
+1,451 syntax diagnostics, 32 compiler analysis failures, two compiler parser
+exceptions and two invalid encodings. The pin stays out of this build's
+coverage score until the warm attempts and export finish.
+[Exact module-71 cold receipts](typescript-compiler-71-cold.json)
+
+Accepting line comments before the first filename directive recovers 54
+more files in the stored-input replay, 44 clean and ten partial. All 10,968
+previous recoveries match exactly, and all recovered facts pass the graph's
+range, identity and serialization checks. The replay leaves 1,434 failures.
+[Comment preamble replay](typescript-compiler-comment-preambles.json)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The
