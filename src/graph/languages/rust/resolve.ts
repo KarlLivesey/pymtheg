@@ -1075,6 +1075,7 @@ export function resolveRust(
     });
   }
   let attributeContextReady = false;
+  let anyUnverifiedDirectory = false;
   let helperReady = false;
   const helperBusy = new Set<string>();
   const helperCache = new Map<string, boolean>();
@@ -1190,6 +1191,7 @@ export function resolveRust(
       conditions = conditions.filter((c) => c !== "?module-layout");
     if (
       attributeContextReady &&
+      anyUnverifiedDirectory &&
       !conditions.includes("?module-layout") &&
       layoutPlaces(ownerPlace(s.file, str(data(s).scope)), root).some(
         (loc) => loc.directoryUnverified,
@@ -1197,7 +1199,8 @@ export function resolveRust(
     )
       conditions = [...conditions, "?module-layout"];
     // Always return a fresh canonical array, including module-file gates.
-    const canonical = [...new Set(conditions)];
+    const canonical =
+      conditions.length < 2 ? conditions.slice() : [...new Set(conditions)];
     return contextOf(s)?.implicit.length ? canonical.sort() : canonical;
   };
   // Captured paths are lexical hints, never evidence about symlinks or
@@ -1630,6 +1633,9 @@ export function resolveRust(
     );
     return live.length ? live : all;
   };
+  // All owner placements come from this finished walk. If their directories
+  // are verified, no individual owner lookup can add a layout condition.
+  anyUnverifiedDirectory = places.some((place) => place.directoryUnverified);
   attributeContextReady = true;
   // C-57 (Sol review of eb77db7b, item 4): each file's placement guard, from
   // its places: a file a `cfg_attr(path)` route makes the module, or a file
