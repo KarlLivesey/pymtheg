@@ -547,6 +547,12 @@ shipped Go runtime source assets match their Git blobs. This supplementary
 check covers inputs outside the scope of the legacy sweep build hash.
 [Runtime source asset receipt](integrated-draft-runtime-inputs.json)
 
+The draft's full unit run disconnected before printing a suite summary.
+A focused replay reproduced its logged scaling failure. The ambiguous
+query returned 400 rows, but the test counted zero because it only observed
+eager SQLite reads. Streaming reads need the same accounting in the scaling
+check. [Interrupted suite and focused replay](integrated-draft-unit-attempt.json)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The
