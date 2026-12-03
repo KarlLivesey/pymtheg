@@ -269,8 +269,10 @@ the standard-library table `table.txt.gz`. In a checkout it also covers
 `package-lock.json`, which pins the checkout's node_modules. An unpacked
 package directory has no lockfile and does not need one. The run stops before
 any repository if the CLI entry, a grammar or a Go file is missing, or if a
-link in the build leads outside the build directory. Links that stay inside
-it, including a link to the build directory itself, are followed. Its
+link in the build leads outside the build directory. The build root may be
+opened through an alias, and data links may stay within the build. The run
+rejects links at or below `dist/` so Node loads compiled modules from the
+same locations used for the digest and package-relative reads. Its
 provenance records `"digestScheme": "graph-runtime-v2"`. A directory digest
 without that field is the earlier one over `package.json`, the lockfile,
 `dist/` and `grammars/` only, and does not show that the Go files were

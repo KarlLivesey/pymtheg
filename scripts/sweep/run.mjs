@@ -450,6 +450,19 @@ async function confinedPath(root, name) {
   return real;
 }
 
+async function requireStableDistPaths(root) {
+  // Node uses a compiled module's real location for import.meta.url and
+  // relative imports. Keep that location anchored to the hashed layout.
+  const dist = join(root, "dist");
+  if ((await lstat(dist)).isSymbolicLink()) throw Error("Compiled build path dist must not be a symbolic link");
+  for (const entry of await readdir(dist, { recursive: true, withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      const name = relative(root, join(entry.parentPath, entry.name));
+      throw Error(`Compiled build path ${name} must not be a symbolic link`);
+    }
+  }
+}
+
 async function requireGraphInputs(root, kind) {
   const missing = [];
   for (const name of requiredGraphBuildFiles) {
@@ -460,6 +473,7 @@ async function requireGraphInputs(root, kind) {
     throw Error(`${kind} lacks graph runtime inputs: ${missing.join(", ")}. ` +
       "Use a checkout after npm run build:core, an installed package or a packed .tgz");
   }
+  await requireStableDistPaths(root);
 }
 
 export async function buildDigest(path) {
