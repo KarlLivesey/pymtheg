@@ -15,6 +15,7 @@ import {
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { recoverCompilerBaseline } from "../dist/graph/languages/typescript/compiler-baseline.js";
+import { cssEndsOpen } from "../dist/graph/languages/typescript/compiler-baseline-css.js";
 
 const lines = (...rows) => rows.join("\n");
 const heading = (...rows) =>
@@ -182,6 +183,55 @@ test("a workspace delimiter inside a continued CSS string establishes no section
   );
 });
 
+test("an escaped quote outside a CSS string leaves the next comment open", async () => {
+  // `\"` outside a string is an escaped quote, so `/*` opens a comment
+  // that hides the next delimiter.
+  const hidden = hiddenInCss('.a\\"/*');
+  const links = await indexLinks({ "command.js": hidden });
+  assert.deepEqual(
+    links.filter((link) => link.text === "imagined"),
+    [],
+  );
+  // Control: the same selector with its comment closed is recovered.
+  const closed = await indexLinks({
+    "command.js": hiddenInCss('.a\\"/* closed */'),
+  });
+  assert.deepEqual(
+    closed
+      .filter((link) => link.kind === "calls")
+      .map((link) => [link.text, link.resolution])
+      .sort(),
+    [
+      ["imagined", "resolved"],
+      ["main", "resolved"],
+    ],
+  );
+});
+
+test("CSS entries end open only inside a comment, string or url", () => {
+  for (const [css, open] of [
+    ["a { color: red; }\n", false],
+    ["/* note */ a {}\n", false],
+    ["a {} /* open\n", true],
+    ['a::after { content: "text" }\n', false],
+    ['a::after { content: "unterminated\n', false],
+    ['a::after { content: "continued \\\n', true],
+    ['a::after { content: "continued \\\r\n', true],
+    ['.a\\"/* escaped quote\n', true],
+    ['.a\\"/* escaped quote */\n', false],
+    ["\\/* escaped slash\n", false],
+    ["a { b: url(x.png) }\n", false],
+    ["a { b: url(/*not-a-comment) }\n", false],
+    ['a { b: url( "x.png" ) }\n', false],
+    ["a { b: url(x\n", true],
+    ['a { b: url(x"y /* \n', true],
+    ['a { b: URL(x"y) }\n', false],
+    ["a { b: \\75 rl(x\n", true],
+    ["a { b: my-url(x\n", false],
+  ])
+    assert.equal(cssEndsOpen(css), open, JSON.stringify(css));
+});
+
 test("an entry of an unread format proves no following workspace boundary", () => {
   const entries = (vue) =>
     vue === "first"
@@ -338,6 +388,21 @@ test("a global augmentation in a module section withholds a script's answer", ()
   ]);
 });
 
+test("a name renamed for the compiler still merges under its own spelling", () => {
+  // Only the JavaScript section reaches the compiler with `exports` renamed.
+  const text = heading(
+    "//// [a.ts]",
+    "function exports() {}",
+    "//// [b.js]",
+    "function exports() {}",
+    "exports(); // renamed-call",
+  );
+  const recovered = recoverCompilerBaseline("case.js", text);
+  assert.deepEqual(linksOn(recovered, text, "// renamed-call"), [
+    ["calls", "exports", "compiler-baseline-shared-scope"],
+  ]);
+});
+
 test("module sections and emitted output keep their own answers", () => {
   const text = heading(
     "//// [a.ts]",
@@ -368,3 +433,56 @@ test("module sections and emitted output keep their own answers", () => {
       marker,
     );
 });
+
+// A `var` belongs to its function or script scope, wherever it is written;
+// `let`, `const` and `class` belong to their block. Ordinary analysis of the
+// same two scripts is the oracle: recovery may withhold an answer it gives,
+// never give one it withholds.
+for (const [name, declaration, definite] of [
+  ["a var in a block", "if (true) { var shared = () => 2; }", false],
+  [
+    "a var loop counter",
+    "for (var shared = 0; shared < 1; shared++) {}",
+    false,
+  ],
+  ["a var loop key", "for (var shared in {}) {}", false],
+  [
+    "a destructured var in a block",
+    "{ var { shared } = { shared: () => 2 }; }",
+    false,
+  ],
+  ["a let in a block", "if (true) { let shared = () => 2; }", true],
+  [
+    "a var in a nested function",
+    "function outer() { var shared = () => 2; }",
+    true,
+  ],
+])
+  test(`a call beside ${name} in another script section`, async () => {
+    const other = lines("var shared = () => 1;", "shared(); // shared-call");
+    const transcript = heading(
+      "//// [a.ts]",
+      declaration,
+      "//// [b.ts]",
+      other,
+      "//// [c.ts]",
+      "export {};",
+      "let typed = <number>1;",
+    );
+    const call = (links, file) =>
+      links.filter(
+        (link) =>
+          link.file === file && link.kind === "calls" && link.text === "shared",
+      );
+    const recovered = call(
+      await indexLinks({ "case.js": transcript }),
+      "case.js",
+    );
+    const ordinary = call(
+      await indexLinks({ "a.ts": declaration, "b.ts": other }),
+      "b.ts",
+    );
+    assert.equal(recovered.length, 1);
+    assert.equal(recovered[0].resolution === "resolved", definite);
+    if (definite) assert.equal(ordinary[0].resolution, "resolved");
+  });

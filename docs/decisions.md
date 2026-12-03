@@ -4429,9 +4429,11 @@ markers. A virtual symlink or later output cannot supply a declaration.
 
 A delimiter line is a section boundary only when the entry before it ends
 outside every comment, string and template of its own format. Source
-sections are checked with the compiler's parser, JSON entries with its JSON
-parser and CSS entries with a comment and string lexer. A symlink entry must
-be empty. An entry in any other format followed by another entry prevents
+sections are checked with the compiler's parser and JSON entries with its
+JSON parser. CSS entries are read with the CSS Syntax rules that decide
+where a multi-line token starts: newlines, escapes (an escaped quote opens
+no string), comments, strings and unquoted `url(` tokens, whose bad-url
+remnants run to the next `)`. A symlink entry must be empty. An entry in any other format followed by another entry prevents
 the recovery, because nothing proves where that entry ends.
 
 Recovered JavaScript sections rename locally bound `require`, `module` and
@@ -4443,8 +4445,13 @@ augmentations and ambient modules merge same-named declarations across
 those files, but each section is analysed alone. Therefore a section
 withholds an answer about a declaration whose name, or the name of an
 enclosing declaration, another section of the program declares in such a
-scope (`compiler-baseline-shared-scope`). Declarations in a function body,
-block, case clause or callback keep their answers. Emitted JavaScript and
+scope (`compiler-baseline-shared-scope`). Where a declaration lives is read
+from the syntax: `var` and function declarations belong to the enclosing
+function or file even inside a block or loop header (block-level functions
+as sloppy JavaScript reads them), while `let`, `const`, classes and catch
+bindings belong to their block. Declarations in a function, or block-scoped
+in a block, keep their answers. Names the compiler saw renamed are compared
+under their source spelling. Emitted JavaScript and
 emitted declarations are not part of the input program. Each forms a
 separate group, beginning at the first section that was emitted from an
 earlier one.

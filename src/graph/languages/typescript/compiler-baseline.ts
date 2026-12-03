@@ -3,8 +3,10 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
 import type { Diagnostic, Json, ParseResult } from "../../types.js";
+import { cssEndsOpen } from "./compiler-baseline-css.js";
 import {
-  mayMerge,
+  type Mergeable,
+  mergeableDeclarations,
   programOf,
   sectionScope,
   type SectionScope,
@@ -13,7 +15,13 @@ import { extractFile, type TargetFact } from "./extract.js";
 import { nonReturningFlow } from "./flow.js";
 import { libraryReader } from "./library.js";
 import { heritageErrors } from "./project.js";
-import { freshNames, renameShadowed, uncertainMessage } from "./rename.js";
+import {
+  freshNames,
+  renameShadowed,
+  restoreNames,
+  uncertainMessage,
+} from "./rename.js";
+import { keysOf } from "./symbols.js";
 
 // The compiler test harness writes the test path and each constituent file
 // on its own delimiter line. Its baseline is a transcript, not one program.
@@ -53,34 +61,13 @@ interface Analysed {
   result: ParseResult;
   /** Undefined when the compiler could not read the section's scope. */
   scope: SectionScope | undefined;
-  /** Identity (symbols.ts identityOf) of each symbol, by its key. */
-  identities: ReadonlyMap<string, string>;
+  /** Each symbol another section can merge with, by its key. */
+  mergeable: ReadonlyMap<string, Mergeable>;
 }
 
 /** Whether an unterminated string, block comment or template runs to `end`. */
 const openAt = (diagnostics: readonly ts.Diagnostic[], end: number) =>
   diagnostics.some((item) => unterminated.has(item.code) && item.start === end);
-
-/** Whether CSS ends inside a comment or a string continued over a line. */
-function cssOpenAtEnd(css: string): boolean {
-  // CSS Syntax 3.3: CR LF, CR and FF are newlines.
-  const text = css.replace(/\r\n?|\f/g, "\n");
-  for (let at = 0; at < text.length; at++) {
-    const char = text[at];
-    if (char === "/" && text[at + 1] === "*") {
-      const close = text.indexOf("*/", at + 2);
-      if (close < 0) return true;
-      at = close + 1;
-    } else if (char === '"' || char === "'") {
-      // An escaped newline continues a string; any other ends it (4.3.5).
-      for (at++; at < text.length && text[at] !== char; at++)
-        if (text[at] === "\\") at++;
-        else if (text[at] === "\n") break;
-      if (at >= text.length) return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Whether a non-source entry's own format ends it outside any comment or
@@ -99,7 +86,7 @@ function closedEntry(section: Section, text: string): boolean {
     };
     return !openAt(json.parseDiagnostics, content.length);
   }
-  if (/\.css$/i.test(section.name)) return !cssOpenAtEnd(content);
+  if (/\.css$/i.test(section.name)) return !cssEndsOpen(content);
   return false;
 }
 
@@ -234,7 +221,8 @@ function sectionResult(
     throw new UnprovedSectionBoundary();
   // Binding (by the checker) marks CommonJS files as modules.
   const checker = program.getTypeChecker();
-  const scope = sectionScope(source);
+  const restore = (name: string) => restoreNames(name, fresh);
+  const scope = sectionScope(source, restore);
   const syntax = [
     ...diagnostics.map((item) => ({
       start: item.start ?? start,
@@ -261,7 +249,7 @@ function sectionResult(
         ),
       },
       scope,
-      identities: new Map(),
+      mergeable: new Map(),
     };
   if (nonReturningFlow(source, new WeakMap()))
     throw Error(
@@ -345,8 +333,11 @@ function sectionResult(
   return {
     result: { ...result, symbols, links },
     scope,
-    identities: new Map(
-      result.symbols.map((symbol) => [key(symbol.key), symbol.identity]),
+    // After extraction: keys spell the source's names (setKeyNames).
+    mergeable: new Map(
+      [...mergeableDeclarations(source, keysOf(source), restore)].map(
+        ([symbol, declaration]) => [key(symbol), declaration],
+      ),
     ),
   };
 }
@@ -360,23 +351,27 @@ function withholdMergedAnswers(sections: readonly Analysed[]): void {
     const others = sections.filter(
       (other) => other !== section && other.program === section.program,
     );
-    if (
-      !section.scope?.exposed &&
-      !others.some((other) => !other.scope || other.scope.augments)
-    )
-      continue;
-    const names = others.some((other) => !other.scope)
-      ? "any"
-      : new Set(others.flatMap((other) => [...other.scope!.names]));
+    // A section that failed before its scope was read may declare anything.
+    const unknown = others.some((other) => !other.scope);
+    const augmented = unknown || others.some((other) => other.scope!.augments);
+    const names = new Set(
+      others.flatMap((other) => [...(other.scope?.names ?? [])]),
+    );
+    const merges = (key: string) => {
+      const declaration = section.mergeable.get(key);
+      return (
+        !!declaration &&
+        (!declaration.moduleLevel || augmented) &&
+        (unknown || declaration.names.some((name) => names.has(name)))
+      );
+    };
     for (const link of section.result.links) {
       const data = link.data as
         | { targets?: TargetFact[]; reason?: Json }
         | undefined;
       if (
         link.kind === "contains" ||
-        !data?.targets?.some((target) =>
-          mayMerge(section.identities.get(target.key) ?? "", names),
-        )
+        !data?.targets?.some((target) => merges(target.key))
       )
         continue;
       delete data.targets;
@@ -436,7 +431,7 @@ export function recoverCompilerBaseline(
           ],
         },
         scope: undefined,
-        identities: new Map(),
+        mergeable: new Map(),
       };
     }
     analysed.push({ program: programs[index]!, ...section });

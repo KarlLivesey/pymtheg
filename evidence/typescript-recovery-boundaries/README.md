@@ -71,3 +71,38 @@ The differences include:
   diagnostic for occurrences that cannot be decided statically.
 
 The candidate recovers no file that the base build did not.
+
+## Follow-up: CSS escapes and hoisted declarations
+
+A second review reproduced two more cases on `71e47285`:
+
+- **CSS escape.** A CSS entry line `.a\"/*` comes before a delimiter. The
+  backslash escapes the quote, so `/*` opens a comment, but the old check
+  read the quote as the start of a string. The CSS check is now its own
+  module (`compiler-baseline-css.ts`). It follows CSS Syntax for newlines,
+  escapes, comments, strings and unquoted `url(` tokens.
+- **Hoisted `var`.** A `var` declared inside a block of one script section
+  is still global, but it was missed. Shared-scope names and mergeable
+  targets now come from one syntax walk. That walk puts `var` and function
+  declarations in their function or file scope, and `let`, `const`,
+  classes and catch bindings in their block.
+
+New checks in `test/graph-typescript-compiler-baseline.test.mjs` run through
+`indexProject`:
+
+- the escaped-quote CSS entry, and a matched control with the comment closed
+- a `var` in a block, a `var` loop counter and loop key, and a destructured
+  `var` in a block, all withheld
+- controls: a `let` in a block and a `var` in a nested function, both kept
+
+Each case is checked against ordinary analysis of the same two scripts. A
+lexer table and a test for a name renamed for the compiler cover the rest.
+On `71e47285`, the five reproductions and the lexer table fail, and the two
+controls pass. The corrected tree passes all 23 tests in that file. Across
+the compiler baseline, large, reindex, scope oracle, main and keys test
+files, 155 of 155 pass.
+
+Replaying the same 12,456 stored inputs gives identical results for all
+11,013 recovered files on `71e47285` and on the correction: no file changes
+and none is declined. The counts against the base stay as in the table
+above.
