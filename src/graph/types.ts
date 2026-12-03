@@ -252,6 +252,12 @@ export interface ProjectAnalysisContext {
   changedFiles: readonly string[];
   /** Prior facts for every edited file. Present only when a scoped result can be used. */
   previousFiles?: ReadonlyMap<string, GraphFile>;
+  /**
+   * Before full analysis, release stored results from the input array after
+   * giving up scoped reuse. A caller drops any references to the old file
+   * records and reads the same source snapshot back from `files`.
+   */
+  releaseStoredResults?: () => void;
   /** Includes deleted context paths. Analysis runs even when this list is empty. */
   changedContextFiles: readonly string[];
   /** C-45: kept state, as for ResolutionContext.kept. */

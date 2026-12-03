@@ -1275,7 +1275,7 @@ export function typescriptModule(
           ...(declines.length && { declined: [...declines] }),
           ...(firstIndex && { note: "no previous index" }),
         });
-      const files = context.files.filter(readable);
+      let files = context.files.filter(readable);
       // Unchanged snapshot: stored facts came from a complete analysis of these
       // exact sources and contexts by this module version, so they are reused
       // without building a program. The core retries a failed file whose content
@@ -1420,6 +1420,13 @@ export function typescriptModule(
       // The full analysis reads the installed declarations afresh.
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");
+      if (context.releaseStoredResults) {
+        storedResults = undefined;
+        kept.length = 0;
+        files.length = 0;
+        context.releaseStoredResults();
+        files = context.files.filter(readable);
+      }
       return run(buildModel());
       /**
        * A stored result a scoped analysis can stand on: analysed by this
