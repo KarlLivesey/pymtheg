@@ -292,6 +292,8 @@ export interface ScopedAnalysis {
   resolutionFiles: readonly string[];
 }
 export interface LanguageModule {
+  /** Also accept source files marked as UTF-16, in either byte order. */
+  utf16Source?: true;
   id: string;
   version: string;
   /** Production discovery skips marked fixture modules without knowing their names. */

@@ -4412,3 +4412,11 @@ sections have separate symbol identities and refer to the original physical
 file. Preserve syntax diagnostics for sections that cannot be analysed.
 Ordinary analysis continues to treat the standalone transcript as invalid
 as a dependency, including when a section could be recovered for inspection.
+
+### UTF-16 TypeScript and JavaScript sources
+
+The TypeScript module accepts either UTF-16 byte order when the captured
+source starts with its byte-order mark. The command inventory and indexer
+validate the same encoding without changing the original-byte hash. Keep
+the mark in the stored text so graph spans use the original UTF-16 code
+units. Invalid sequences remain capture errors. Context files use UTF-8.

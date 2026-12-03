@@ -835,6 +835,10 @@ on a partial result. The recovery provides local targets within a section.
 Other sections and ordinary files cannot import its recovered declarations.
 Embedded JSON does not contribute declarations or compiler options.
 
+TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
+a byte-order mark. The graph keeps original-byte hashes and UTF-16 source
+positions. Project configuration files continue to use UTF-8.
+
 - **Definite:** module imports; import and export bindings to the original
   declaration through barrels, `export *`, renames and default exports; CommonJS
   `require` with a literal specifier; calls, `new`, JSX components, type
