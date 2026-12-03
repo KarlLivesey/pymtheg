@@ -1811,7 +1811,9 @@ entries, down from 15,987,049. The new stop is the `pickable` value lookup in
 reached the operation limit without publishing graph rows.
 At 32 million calls the 16,384- and 32,768-key variants complete 629,136
 and 629,137 post-export lookups respectively. Both stop in `PrimaryWindow`
-resolution in the camera example. The full-duration capture replay is open.
+resolution in the camera example. A separate full-duration diagnostic
+reached the wall limit with no graph. Its last sample had 165 million
+resolver entries and 956,000 completed post-export lookups.
 [Lookup evidence](../evidence/coverage-120/bevy-indexed-lookup-diagnostic.json)
 
 **Effect's Vitest declarations in Deno manual mode.** The installed Effect
@@ -1847,6 +1849,22 @@ The new cfg-selected module test fails on the parent and passes on the
 candidate. The build, formatting and 38 focused Rust tests pass.
 The full suite and the 39-pin TypeScript pair are running at the default heap
 on this candidate.
+
+**Rustix, TiKV and Polars completion.** With the cfg check, the exact
+Rustix analysis returns in 713,481 resolver entries. The frozen build
+was still resolving `Dev` at the four-million-entry diagnostic limit and
+reached the cold wall limit in the production sweep. On the integrated
+candidate, both source-only passes finish in 194.643 observed seconds and
+score 27,589 of 68,659 Rust links. The warm pass reuses all 461 files.
+
+Reusing contextual traces during the first provenance pass takes the
+TiKV diagnostic past `test_func_init` and into post-export decisions.
+It matches all 7,723 baseline queries in order. Polars stays inside
+`polars_bail` with or without early reuse. The separate absolute-import
+controls also stay there. Candidate `a5a02dfc` passes nine focused tests,
+including 200 seeded edits, and reproduces all 39,819 stored ripgrep
+links and their evidence. Its exact TiKV attempt is in progress.
+[Resolver study](../evidence/coverage-120/rust-resolver-wall-study.json)
 
 The installed Babel diagnostic injected failures at the two known checker
 hotspots on a copied checkout. The normal recovery path reached both fault
