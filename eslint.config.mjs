@@ -16,6 +16,10 @@ export default defineConfig(
     "dist-web/",
     "web/dist/",
     "web/src/generated/",
+    // Local notes and analysis artifacts outside the source tree.
+    "private/",
+    ".pymtheg-architecture/",
+    ".codegraph/",
     // Historical implementation evidence and research are preserved as recorded.
     "evidence/",
     "research/",
