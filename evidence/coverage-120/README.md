@@ -320,6 +320,32 @@ The paired report checks the pin identities, release provenance, stored
 counts and warm route state for all 40 attempts in each mode. It records
 which result each pin contributes and lists the remaining blockers.
 
+## Later integration checkpoints
+
+On `49b32835`, 39 pinned TypeScript repositories completed source-only and
+37 completed with installed declarations. The paired checkpoint scores
+4,185,827 of 4,867,553 links (85.99%), with 3,464,366 source-only (71.17%).
+Babel fell back after exhausting the heap in cold installed analysis, and
+Fresh fell back after the installer reported a missing manifest. The
+separate Microsoft TypeScript attempts retain their own build provenance.
+Compared with the same 39 pins on `e33459ae`, Effect gained 31,736 Level 2
+links and Babel's source-only graph gained nine across 41 new sites.
+[Per-pin checkpoint](typescript-49b32835-39.json)
+
+The Ionic diagnostic used the same 12 installs with the inferred compiler
+roots divided by install directory. It preserved all link sites and gained
+432 Level 2 links including library modules. The 211 Angular sites that lost
+their checkout target after the additional installs all selected library
+targets in the split. The run uses scratch runtime changes and has one
+partial file in each phase.
+[Matched diagnostic](typescript-ionic-inferred-isolation.json)
+
+The Embassy source-only pair measures Rust branch-condition preservation
+and the audited `defmt::Format` derive. On the same 516,430 sites, Level 2
+rose from 193,279 to 196,173. The comparison preserved every prior
+resolved or library target. Both warm indexes reused all 2,514 files.
+[Matched replay](embassy-defmt-format-replay.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.

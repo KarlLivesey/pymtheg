@@ -1,0 +1,46 @@
+{
+  "id": "embassy-rs/embassy",
+  "pin": "41d7b34f69fa530d30439516dced774eedebcd02",
+  "mode": "source-only (default)",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "baseline": {
+    "commit": "37c9ad2de529c54e821c300447c2345e99a6cef1",
+    "releaseSha256": "c5f5fb356fb7a2f3d810500fb877d67362903c19a88c4fd5889b7290daac5b42",
+    "normalizedLinkSha256": "bafb546e2a78fd21a52620b356c2b3e879af2e150657aa9bdf1913bd825bab83",
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmReuse": 2514,
+    "failedFiles": 0,
+    "links": 516430,
+    "level2": 193279,
+    "assumed": 499
+  },
+  "candidate": {
+    "commit": "882d560367bc73380fdf11fd29812cf75594f212",
+    "releaseSha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+    "normalizedLinkSha256": "b70097ef936d2781dda1fb4acf20d223a784ade99a56fad708a043507686db83",
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmReuse": 2514,
+    "failedFiles": 0,
+    "links": 516430,
+    "level2": 196173,
+    "assumed": 3279
+  },
+  "storedSourceHashes": {
+    "files": 2514,
+    "sha256": "85b8faf5396e6e1a315c263c9ff05a6dac4552b2d2a147e455a1b57b239b7cf6"
+  },
+  "changes": {
+    "addedSites": 0,
+    "removedSites": 0,
+    "identicalWithNotes": 417586,
+    "sameOutcomeAndTargetsChangedNotes": 95864,
+    "unresolvedToLibrary": 1823,
+    "unresolvedToResolved": 1071,
+    "withdrawn": 0,
+    "retargeted": 0,
+    "level2Gain": 2894
+  }
+}
