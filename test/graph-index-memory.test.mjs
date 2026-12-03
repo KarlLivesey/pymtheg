@@ -66,6 +66,42 @@ async function observe(counts, run) {
 }
 const live = () => queryObjects(DecodedFile, { format: "count" });
 
+test("graph resolution reads decode SQLite rows as they are fetched", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-graph-row-read-"));
+  const store = new SqliteGraphStore(":memory:", "row-read");
+  try {
+    await writeFile(join(root, "sample.syn"), "sample");
+    const report = await indexProject(
+      root,
+      new LanguageRegistry([synthetic]),
+      store,
+    );
+    assert.deepEqual(report.resolutionErrors, []);
+    const methods = [
+      () => store.findSymbols(),
+      () => store.moduleInputLinks(synthetic.id),
+      () => store.analysisLinks(synthetic.id),
+    ];
+    const before = methods.map((read) => read());
+    assert.ok(before.every((rows) => rows.length));
+    const prepare = store.db.prepare.bind(store.db);
+    store.db.prepare = (sql) => {
+      const statement = prepare(sql);
+      if (/^\s*SELECT (?:l\.body|body FROM graph_symbols)\b/.test(sql))
+        statement.all = () =>
+          assert.fail("graph rows must be read incrementally");
+      return statement;
+    };
+    assert.deepEqual(
+      methods.map((read) => read()),
+      before,
+    );
+  } finally {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a full TypeScript re-index releases stored results before opening the compiler program", async () => {
   class PreviousResult {}
   let reopening = false;

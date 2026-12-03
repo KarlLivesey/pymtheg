@@ -1139,12 +1139,14 @@ export class SqliteGraphStore implements GraphStorage {
         conditions.push(`${key}=?`);
         values.push(query[key]);
       }
-    return this.db
-      .prepare(
-        `SELECT body FROM graph_symbols ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY id`,
-      )
-      .all(...values)
-      .map((row) => JSON.parse(row.body as string) as GraphSymbol);
+    return Array.from(
+      this.db
+        .prepare(
+          `SELECT body FROM graph_symbols ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY id`,
+        )
+        .iterate(...values),
+      (row) => JSON.parse(row.body as string) as GraphSymbol,
+    );
   }
   symbolReferences(ids: ReadonlySet<string>): SymbolReference[] {
     if (!ids.size) return [];
@@ -1169,9 +1171,10 @@ export class SqliteGraphStore implements GraphStorage {
   ): GraphLink[] {
     // The capability check and the read describe one database state.
     return this.snapshot(() =>
-      this.db
-        .prepare(
-          `SELECT l.body,l.target,f.status AS sourceStatus,tf.status AS targetStatus,
+      Array.from(
+        this.db
+          .prepare(
+            `SELECT l.body,l.target,f.status AS sourceStatus,tf.status AS targetStatus,
       (SELECT json_group_array(json_object('id',id,'status',status)) FROM
         (SELECT c.symbol AS id,cf.status AS status FROM graph_candidates c
          JOIN graph_symbols cs ON cs.id=c.symbol JOIN graph_files cf${this.fileStatusIndex} ON cf.path=cs.file
@@ -1186,9 +1189,9 @@ export class SqliteGraphStore implements GraphStorage {
       FROM graph_links l JOIN graph_files f${this.fileStatusIndex} ON f.path=l.file
       LEFT JOIN graph_symbols ts ON ts.id=l.target LEFT JOIN graph_files tf${this.fileStatusIndex} ON tf.path=ts.file
       ${where ? `WHERE ${where}` : ""} ORDER BY l.id${limit === undefined ? "" : ` LIMIT ${limit}`}`,
-        )
-        .all(...values)
-        .map((row) => {
+          )
+          .iterate(...values),
+        (row) => {
           const link = JSON.parse(row.body as string) as GraphLink;
           const candidates = JSON.parse(
             row.candidates as string,
@@ -1230,7 +1233,8 @@ export class SqliteGraphStore implements GraphStorage {
           delete result.libraries;
           if (libraries.length) result.libraries = libraries;
           return result;
-        }),
+        },
+      ),
     );
   }
   links(): GraphLink[] {
@@ -1455,13 +1459,14 @@ export class SqliteGraphStore implements GraphStorage {
     ]);
   }
   private selectModuleInputLinks(where: string, values: string[]): GraphLink[] {
-    return this.db
-      .prepare(
-        `SELECT l.body,f.status AS sourceStatus FROM graph_links l JOIN graph_files f${this.fileStatusIndex} ON f.path=l.file
+    return Array.from(
+      this.db
+        .prepare(
+          `SELECT l.body,f.status AS sourceStatus FROM graph_links l JOIN graph_files f${this.fileStatusIndex} ON f.path=l.file
         WHERE ${where} AND l.origin='parse' ORDER BY l.id`,
-      )
-      .all(...values)
-      .map((row) => {
+        )
+        .iterate(...values),
+      (row) => {
         const { libraries: _previous, ...link } = JSON.parse(
           row.body as string,
         ) as GraphLink;
@@ -1474,7 +1479,8 @@ export class SqliteGraphStore implements GraphStorage {
           candidates: [],
           resolution: "unresolved" as const,
         };
-      });
+      },
+    );
   }
   /** Writes only the rows of `desired` that differ from `current`. */
   private writeAnalysis(
