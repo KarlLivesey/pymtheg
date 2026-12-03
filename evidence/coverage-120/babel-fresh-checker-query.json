@@ -134,6 +134,15 @@
       "partialFiles": 7,
       "matchesSourceOnlyFailedFileReport": true,
       "graphOutcomePublished": true,
+      "sourceOnlyComparison": {
+        "storedFileHashesSha256": "9dc88a3192c46395dd766d1da7e5aedb6591c9a96e620c117f88d80c4a257958",
+        "baselineLinkSha256": "8d6bc45314f4bc7c40f2b01fe5f1d41f93ff0cb304b02032290be33974e2d8d1",
+        "installedLinkSha256": "c1381758018f30c2fd9b2ccbf6a9299f4891c5074542e1bdc88529fdbe7b9c92",
+        "addedOrRemovedSites": 0,
+        "gainedResolvedOrLibraryOutcomes": 1855,
+        "lostResolvedOrLibraryOutcomes": 161,
+        "changedDefiniteTargetRecordsIncludingLibraryEvidence": 3187
+      },
       "scope": "Scratch compiler diagnostic. The standard installed and fallback scores use the unmodified compiler."
     }
   }
