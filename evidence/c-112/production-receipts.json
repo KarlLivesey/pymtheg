@@ -1,0 +1,1180 @@
+{
+  "cli": "tree-sitter 0.27.2",
+  "steps": {
+    "base-verify": 0,
+    "candidate-write": 0,
+    "candidate-verify": 0,
+    "base-install": 0,
+    "base-build": 0,
+    "candidate-install": 0,
+    "candidate-build": 0,
+    "regression-base": 1,
+    "regression-candidate": 0,
+    "corpus-base": 0,
+    "tuple-base": 0,
+    "corpus-cand": 0,
+    "tuple-cand": 0,
+    "corpus-compare": 0,
+    "graph-controls": 0,
+    "rustc-controls": 0,
+    "build": 0,
+    "format-check": 0,
+    "focused": 0,
+    "full-test": 0
+  },
+  "patches": {
+    "0001-pr319-struct-pattern-field-attributes.patch": "bfc3295d7bfcfb3d004d71a9768dd113a758a59b7c7d871b5600d52a4be4f45e",
+    "0002-pr271-unit-struct-where.patch": "8b25602dcc5062edb0e3374240a0b397f759682d5b08da942b579191d9206033",
+    "0003-pr317-tilde-in-token-trees.patch": "8ef463751ed57808ecc72648375425fcddce1447537ba8a1f0e964ef104a052c",
+    "0004-pr312-le-after-cast.patch": "9f1c895b97659157210f5eeab8e048cf8d7d10c81c2c08f09dde4005632912c3",
+    "0005-pr283-unicode-escape-underscore.patch": "19f4bd4657c756724687728f0728b75e409992d735080a79fb68c8ea225b0e23",
+    "0006-pr281-extern-types.patch": "56fe2a364ec9f2280f9dc989657a31eb785b70b8abf890b690a77b358546da20",
+    "0007-own-raw-contextual-identifier.patch": "883827f16151fa5cd84acab67cd125fd1ea8f9221318714d446b85f1cc2877a2",
+    "0008-own-safe-qualifier.patch": "babcfa6d9cd7e7c75d77044019a717783f531defea672bc1ab7f11e5400864f8",
+    "0009-own-primitive-named-macros.patch": "db36fe2afab85075ff738197b126c39a86d2d8e8e1e2db92ade59141638091a4",
+    "0010-own-dyn-lifetime-first.patch": "4a875bc196f042bd3f553dfea2c68f291e7e72d3a37fd49f7bd9e414ac7a3d31",
+    "0011-own-parameter-attributes.patch": "8d9550eeb627507c4b1a2c728cdf41611059eb23a8b27fe3790283e391db5629",
+    "0012-own-box-patterns.patch": "5137b9c41257721d80f1fc6c6c082af92090c09ea78082f62dcfe066b5c87557",
+    "0013-own-where-dyn.patch": "26b89c668a6bdc6a8aedc1efc122d1bb98b10cd3e069fcfe97215e23e3644f2b",
+    "0014-own-struct-pattern-turbofish.patch": "a10efe421f7b150fa9dfee7317efafa1c080420f2bf8ba65b621cb32c86caece",
+    "0015-own-tuple-element-attributes.patch": "87df0304237f1523e4ac4885f9f941a33608352fac052b058fefafb1a97d4893"
+  },
+  "wasm": {
+    "base": "421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+    "candidate": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb"
+  },
+  "grammarBuilds": {
+    "baseVerify": [
+      "tree-sitter-cli 0.27.2",
+      "upstream https://github.com/tree-sitter/tree-sitter-rust v0.24.2 77a3747266f4d621d0757825e6b11edcbf991ca5",
+      "applied patches/0001-pr319-struct-pattern-field-attributes.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/319 @ 70157d40a8e1)",
+      "applied patches/0002-pr271-unit-struct-where.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/271 @ 1660fa6c950e)",
+      "applied patches/0003-pr317-tilde-in-token-trees.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/317 @ 1bf4964e4afa)",
+      "applied patches/0004-pr312-le-after-cast.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/312 @ 1d3d5d6df51d)",
+      "applied patches/0005-pr283-unicode-escape-underscore.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/283 @ bb723fa5db73)",
+      "applied patches/0006-pr281-extern-types.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/281 @ 7d6fe656932a)",
+      "applied patches/0007-own-raw-contextual-identifier.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0008-own-safe-qualifier.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0009-own-primitive-named-macros.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0010-own-dyn-lifetime-first.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0011-own-parameter-attributes.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0012-own-box-patterns.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0013-own-where-dyn.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0014-own-struct-pattern-turbofish.patch (Pymtheg's own patch, not upstream)",
+      "tree-sitter test: all upstream corpus cases pass",
+      "wasi-sdk 34.0",
+      "binaryen version_132",
+      "built tree-sitter-rust.wasm sha256 421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+      "committed .wasm and manifest match the build"
+    ],
+    "candidateWrite": [
+      "tree-sitter-cli 0.27.2",
+      "upstream https://github.com/tree-sitter/tree-sitter-rust v0.24.2 77a3747266f4d621d0757825e6b11edcbf991ca5",
+      "applied patches/0001-pr319-struct-pattern-field-attributes.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/319 @ 70157d40a8e1)",
+      "applied patches/0002-pr271-unit-struct-where.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/271 @ 1660fa6c950e)",
+      "applied patches/0003-pr317-tilde-in-token-trees.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/317 @ 1bf4964e4afa)",
+      "applied patches/0004-pr312-le-after-cast.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/312 @ 1d3d5d6df51d)",
+      "applied patches/0005-pr283-unicode-escape-underscore.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/283 @ bb723fa5db73)",
+      "applied patches/0006-pr281-extern-types.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/281 @ 7d6fe656932a)",
+      "applied patches/0007-own-raw-contextual-identifier.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0008-own-safe-qualifier.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0009-own-primitive-named-macros.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0010-own-dyn-lifetime-first.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0011-own-parameter-attributes.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0012-own-box-patterns.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0013-own-where-dyn.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0014-own-struct-pattern-turbofish.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0015-own-tuple-element-attributes.patch (Pymtheg's own patch, not upstream)",
+      "tree-sitter test: all upstream corpus cases pass",
+      "wasi-sdk 34.0",
+      "binaryen version_132",
+      "built tree-sitter-rust.wasm sha256 2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb",
+      "wrote rust/tree-sitter-rust.wasm and manifest sha256"
+    ],
+    "candidateVerify": [
+      "tree-sitter-cli 0.27.2",
+      "upstream https://github.com/tree-sitter/tree-sitter-rust v0.24.2 77a3747266f4d621d0757825e6b11edcbf991ca5",
+      "applied patches/0001-pr319-struct-pattern-field-attributes.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/319 @ 70157d40a8e1)",
+      "applied patches/0002-pr271-unit-struct-where.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/271 @ 1660fa6c950e)",
+      "applied patches/0003-pr317-tilde-in-token-trees.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/317 @ 1bf4964e4afa)",
+      "applied patches/0004-pr312-le-after-cast.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/312 @ 1d3d5d6df51d)",
+      "applied patches/0005-pr283-unicode-escape-underscore.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/283 @ bb723fa5db73)",
+      "applied patches/0006-pr281-extern-types.patch (https://github.com/tree-sitter/tree-sitter-rust/pull/281 @ 7d6fe656932a)",
+      "applied patches/0007-own-raw-contextual-identifier.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0008-own-safe-qualifier.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0009-own-primitive-named-macros.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0010-own-dyn-lifetime-first.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0011-own-parameter-attributes.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0012-own-box-patterns.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0013-own-where-dyn.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0014-own-struct-pattern-turbofish.patch (Pymtheg's own patch, not upstream)",
+      "applied patches/0015-own-tuple-element-attributes.patch (Pymtheg's own patch, not upstream)",
+      "tree-sitter test: all upstream corpus cases pass",
+      "wasi-sdk 34.0",
+      "binaryen version_132",
+      "built tree-sitter-rust.wasm sha256 2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb",
+      "committed .wasm and manifest match the build"
+    ]
+  },
+  "regression": {
+    "base": {
+      "summary": [
+        "ℹ tests 3",
+        "ℹ pass 2",
+        "ℹ fail 1",
+        "ℹ cancelled 0",
+        "ℹ skipped 0"
+      ],
+      "failures": [
+        "✖ patch 0015: a cfg on a later tuple element belongs to that element's link (444.395512ms)",
+        "✖ failing tests:",
+        "✖ patch 0015: a cfg on a later tuple element belongs to that element's link (444.395512ms)"
+      ]
+    },
+    "candidate": {
+      "summary": [
+        "ℹ tests 3",
+        "ℹ pass 3",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 0"
+      ],
+      "failures": []
+    }
+  },
+  "bevy": {
+    "head": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "modifiedEntries": 0,
+    "renderRootSha256": "ad9e33869fff376e4f138e68b49f33367b012b0a486342eaafae21da5cece183"
+  },
+  "corpus": {
+    "files": 2039,
+    "stock": {
+      "clean": 2012,
+      "partial": 0,
+      "failed": 27
+    },
+    "candidate": {
+      "clean": 2036,
+      "partial": 0,
+      "failed": 3
+    },
+    "changed": [
+      {
+        "path": "crates/bevy_anti_alias/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 32, column 13: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 9,
+          "links": 29,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_gizmos_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 207, column 13: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 45,
+          "links": 503,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_gizmos_render/src/retained.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 81, column 13: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 2,
+          "links": 57,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_input_focus/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 372, column 17: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 68,
+          "links": 789,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_light/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 206, column 21: unexpected `#`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 53,
+          "links": 659,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_pbr/src/render/mesh_view_bindings.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 296, column 17: unexpected `#`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 27,
+          "links": 799,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 421, column 13: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 90,
+          "links": 556,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_sprite_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 92, column 25: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 10,
+          "links": 112,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "crates/bevy_ui_render/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 291, column 21: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 121,
+          "links": 2260,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/2d/2d_shapes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 52, column 9: unexpected `#[cfg(not(target_arch`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 17,
+          "links": 220,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/3d_shapes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 32, column 13: unexpected `#[cfg(not(target_arch`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 20,
+          "links": 303,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/atmosphere.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 49, column 13: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 15,
+          "links": 303,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/blend_modes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 156, column 9: unexpected `#[cfg(target_arch`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 10,
+          "links": 265,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/motion_blur.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 31, column 9: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 23,
+          "links": 434,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/pcss.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 120, column 13: unexpected `#[cfg(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 32,
+          "links": 300,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/skybox.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 76, column 9: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 9,
+          "links": 134,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/3d/transmission.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 314, column 9: unexpected `#[cfg(any(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 11,
+          "links": 486,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/mobile/src/lib.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 144, column 9: unexpected `#[cfg(target_os`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 7,
+          "links": 199,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/shader_advanced/mesh_shader_intro.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 75, column 13: unexpected `#`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 9,
+          "links": 230,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/stress_tests/many_cubes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 230, column 21: unexpected `#[cfg(all(`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 28,
+          "links": 605,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/stress_tests/many_foxes.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 233, column 13: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 17,
+          "links": 296,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/stress_tests/many_morph_targets.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 241, column 13: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 42,
+          "links": 388,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "examples/tools/scene_viewer/main.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 268, column 17: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 11,
+          "links": 234,
+          "diagnostic": null
+        }
+      },
+      {
+        "path": "tests/3d/test_invalid_skinned_mesh.rs",
+        "stock": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "diagnostic": "line 67, column 9: unexpected `#[cfg(all(feature`"
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 11,
+          "links": 196,
+          "diagnostic": null
+        }
+      }
+    ]
+  },
+  "tupleControls": {
+    "grammar": {
+      "base": "421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+      "candidate": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb"
+    },
+    "cases": [
+      {
+        "name": "bevyRenderRoot",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 90,
+          "links": 556,
+          "calls": [],
+          "element": [
+            {
+              "line": 420,
+              "targetName": "MaterialBindGroupPlugin",
+              "kind": "values",
+              "conditions": []
+            },
+            {
+              "line": 422,
+              "targetName": "diagnostic::RenderDiagnosticsPlugin",
+              "kind": "values",
+              "conditions": [
+                "feature=\"tracing-tracy\""
+              ]
+            }
+          ],
+          "tupleAttributes": [
+            {
+              "line": 421,
+              "attribute": "#[cfg(feature = \"tracing-tracy\")]",
+              "element": "scoped_identifier: diagnostic::RenderDiagnosticsPlugin"
+            }
+          ]
+        }
+      },
+      {
+        "name": "enabledShape",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 3,
+          "links": 3,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": [
+                "feature=\"control\""
+              ]
+            }
+          ],
+          "tupleAttributes": [
+            {
+              "line": 3,
+              "attribute": "#[cfg(feature = \"control\")]",
+              "element": "call_expression: on()"
+            }
+          ]
+        }
+      },
+      {
+        "name": "disabledShape",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 4,
+          "links": 5,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "calls",
+              "conditions": [
+                "not(feature=\"control\")"
+              ]
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": []
+            }
+          ],
+          "tupleAttributes": [
+            {
+              "line": 4,
+              "attribute": "#[cfg(not(feature = \"control\"))]",
+              "element": "call_expression: off()"
+            }
+          ]
+        }
+      },
+      {
+        "name": "multipleAttributes",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 3,
+          "links": 3,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": [
+                "feature=\"control\"",
+                "feature=\"second\""
+              ]
+            }
+          ],
+          "tupleAttributes": [
+            {
+              "line": 3,
+              "attribute": "#[cfg(feature = \"control\")]",
+              "element": "call_expression: on()"
+            },
+            {
+              "line": 3,
+              "attribute": "#[cfg(feature = \"second\")]",
+              "element": "call_expression: on()"
+            }
+          ]
+        }
+      },
+      {
+        "name": "firstElement",
+        "identicalResult": true,
+        "base": {
+          "status": "clean",
+          "symbols": 3,
+          "links": 3
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 3,
+          "links": 3,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": [
+                "feature=\"control\""
+              ]
+            }
+          ],
+          "tupleAttributes": [
+            {
+              "line": 3,
+              "attribute": "#[cfg(feature = \"control\")]",
+              "element": "call_expression: on()"
+            }
+          ]
+        }
+      },
+      {
+        "name": "ordinaryTuple",
+        "identicalResult": true,
+        "base": {
+          "status": "clean",
+          "symbols": 4,
+          "links": 5
+        },
+        "candidate": {
+          "status": "clean",
+          "symbols": 4,
+          "links": 5,
+          "calls": [
+            {
+              "targetName": "on",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "contains",
+              "conditions": []
+            },
+            {
+              "targetName": "on",
+              "kind": "calls",
+              "conditions": []
+            },
+            {
+              "targetName": "off",
+              "kind": "calls",
+              "conditions": []
+            }
+          ],
+          "tupleAttributes": []
+        }
+      },
+      {
+        "name": "malformedAttributeOnly",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "calls": [],
+          "tupleAttributes": [
+            {
+              "line": 2,
+              "attribute": "#[cfg(feature = \"control\")]",
+              "element": null
+            }
+          ]
+        }
+      },
+      {
+        "name": "malformedAttributeComma",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "calls": [],
+          "tupleAttributes": [
+            {
+              "line": 2,
+              "attribute": "#[cfg(feature = \"control\")]",
+              "element": "ERROR: ,"
+            }
+          ]
+        }
+      },
+      {
+        "name": "malformedNoComma",
+        "identicalResult": true,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "calls": [],
+          "tupleAttributes": []
+        }
+      },
+      {
+        "name": "malformedInnerAttribute",
+        "identicalResult": false,
+        "base": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0
+        },
+        "candidate": {
+          "status": "failed",
+          "symbols": 0,
+          "links": 0,
+          "calls": [],
+          "tupleAttributes": [
+            {
+              "line": 3,
+              "attribute": "#![cfg(feature = \"control\")]",
+              "element": "call_expression: on()"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "graphControls": [
+    {
+      "name": "enabled",
+      "identicalSnapshot": false,
+      "base": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbols": 3,
+        "links": 2
+      },
+      "candidate": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbols": 7,
+        "links": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": [
+              "feature=\"control\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "disabled",
+      "identicalSnapshot": false,
+      "base": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbols": 3,
+        "links": 2
+      },
+      "candidate": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbols": 7,
+        "links": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": [
+              "feature=\"control\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "multipleAttributes",
+      "identicalSnapshot": false,
+      "base": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbols": 3,
+        "links": 2
+      },
+      "candidate": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbols": 7,
+        "links": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": [
+              "feature=\"control\"",
+              "feature=\"second\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ordinaryTuple",
+      "identicalSnapshot": true,
+      "base": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbols": 7,
+        "links": 8
+      },
+      "candidate": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "clean"
+          }
+        ],
+        "symbols": 7,
+        "links": 8,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "values",
+            "targetName": "diagnostic::RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "malformed",
+      "identicalSnapshot": false,
+      "base": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbols": 3,
+        "links": 2
+      },
+      "candidate": {
+        "files": [
+          {
+            "path": "src/diagnostic/mod.rs",
+            "status": "clean"
+          },
+          {
+            "path": "src/lib.rs",
+            "status": "failed"
+          }
+        ],
+        "symbols": 3,
+        "links": 2,
+        "plugin": [
+          {
+            "file": "src/diagnostic/mod.rs",
+            "kind": "contains",
+            "targetName": "RenderDiagnosticsPlugin",
+            "resolution": "resolved",
+            "target": "src/diagnostic/mod.rs:RenderDiagnosticsPlugin",
+            "conditions": []
+          }
+        ]
+      }
+    }
+  ],
+  "rustc": [
+    {
+      "name": "enabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "disabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "complementEnabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "complementDisabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "multipleBoth",
+      "compiledAndRan": true
+    },
+    {
+      "name": "multipleOne",
+      "compiledAndRan": true
+    },
+    {
+      "name": "firstEnabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "firstDisabled",
+      "compiledAndRan": true
+    },
+    {
+      "name": "ordinary",
+      "compiledAndRan": true
+    },
+    {
+      "name": "malformed-attributeOnly",
+      "rejected": true,
+      "error": "error: expected expression, found `)`"
+    },
+    {
+      "name": "malformed-attributeComma",
+      "rejected": true,
+      "error": "error: expected expression, found `,`"
+    },
+    {
+      "name": "malformed-noComma",
+      "rejected": true,
+      "error": "error: expected one of `)`, `,`, `.`, `?`, or an operator, found `#`"
+    },
+    {
+      "name": "malformed-innerAttribute",
+      "rejected": true,
+      "error": "error: an inner attribute is not permitted in this context"
+    },
+    {
+      "compiler": "rustc 1.98.1"
+    }
+  ],
+  "checks": {
+    "focused": {
+      "summary": [
+        "ℹ tests 54",
+        "ℹ pass 54",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 0"
+      ],
+      "failures": []
+    },
+    "full-test": {
+      "summary": [
+        "ℹ tests 3990",
+        "ℹ pass 3990",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 0"
+      ],
+      "failures": []
+    }
+  }
+}
