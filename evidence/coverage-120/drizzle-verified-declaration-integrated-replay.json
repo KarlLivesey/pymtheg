@@ -1,0 +1,53 @@
+{
+  "id": "drizzle-team/drizzle-orm",
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "build": {
+    "commit": "882d560367bc73380fdf11fd29812cf75594f212",
+    "sha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "input": {
+    "package": "drizzle-orm",
+    "version": "0.45.4",
+    "publishedCommit": "eab8bedbb65d5429c54e612ddbd88aa23091d398",
+    "archiveSha512": "362335619a49d94c72784ebb0e90c367e4ecc3860b5f7b6b4a590d4fb4e6f5e2a850d6f52ef680690cd781842c5acf8043d4d49a6c0c9813825eeaaac5458a29",
+    "script": "drizzle-verified-declarations.sh"
+  },
+  "baseline": {
+    "coldExit": 0,
+    "warmExit": 0,
+    "coldAnalyzed": 972,
+    "warmReuse": 972,
+    "links": 188916,
+    "level2": 128221,
+    "moduleLinks": 977,
+    "level2IncludingModules": 129198
+  },
+  "prepared": {
+    "coldExit": 0,
+    "warmExit": 0,
+    "coldAnalyzed": 972,
+    "warmReuse": 972,
+    "links": 188916,
+    "level2": 179252,
+    "moduleLinks": 1684,
+    "level2IncludingModules": 180936
+  },
+  "audit": {
+    "sourceFileHashes": {
+      "files": 972,
+      "sha256": "1f5c14f82c470e154c65c6441c9f4ef8c7aa881f989a21aac2d74cf97d3360b5"
+    },
+    "normalizedLinkSha256": {
+      "baseline": "636befa5ca49825e68c0feb537b0376f9387c4e730600c2788d10407a261241c",
+      "prepared": "7352a291ea2dd689ec3117d66b5011a1bbf022213a1ed602bcb17d2b0fc2dfd9"
+    },
+    "addedSites": 0,
+    "removedSites": 0,
+    "unresolvedToLibrary": 51738,
+    "withdrawn": 0,
+    "retargeted": 0,
+    "changedNotesOnly": 363
+  }
+}

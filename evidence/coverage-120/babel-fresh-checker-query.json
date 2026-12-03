@@ -1,0 +1,31 @@
+{
+  "id": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "installedAttemptBasis": "49b32835",
+  "compilerHostBasis": "e33459ae",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "typescript": "5.9.3",
+  "configuration": "Use the captured product compiler host with the retained Yarn 4.17.0 installation mounted read-only. Intercept the first fresh checker whose roots include the retained site. Make the recorded query before declaration warm-up or graph extraction.",
+  "query": {
+    "method": "getSymbolAtLocation",
+    "file": "packages/babel-helper-create-class-features-plugin/src/decorators.ts",
+    "fileSha256": "68bca0845e0c447e9d2377ef461e8b39168e55609c557985e9e9964efd7ceb09",
+    "range": [8101, 8104],
+    "text": "get",
+    "kind": "Identifier"
+  },
+  "before": {
+    "rootFiles": 6,
+    "programFiles": 522,
+    "types": 85,
+    "instantiations": 0,
+    "heapBytes": 735827872
+  },
+  "result": {
+    "exitCode": 3,
+    "status": "error",
+    "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
+    "queryReturned": false
+  }
+}

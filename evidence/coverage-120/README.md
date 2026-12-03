@@ -346,6 +346,17 @@ rose from 193,279 to 196,173. The comparison preserved every prior
 resolved or library target. Both warm indexes reused all 2,514 files.
 [Matched replay](embassy-defmt-format-replay.json)
 
+The signed Drizzle declaration preparation also reproduces on
+`882d5603`. Both installed graphs have 188,916 sites and clean cold and
+warm reports. The prepared run gains 51,738 Level 2 links with zero
+withdrawals or retargets. Both warm indexes reuse all 972 files.
+[Integrated replay](drizzle-verified-declaration-integrated-replay.json)
+
+The Babel heap limit also occurs when the retained property lookup is the
+first query issued to a fresh checker. This separates the failure from
+accumulated checker queries during extraction.
+[Isolated query receipt](babel-fresh-checker-query.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
