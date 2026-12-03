@@ -4904,8 +4904,9 @@ export function resolveRust(
     standardImportProviders = providers;
   }
   const ecosystemSafe = new Set<string>();
-  // These scope facts stay fixed for this pass. The normal trace checks
-  // still apply before an answer can be reused.
+  // These scope facts stay fixed for this pass, and the opacity pass below
+  // keeps them fixed per lookup. The normal trace checks still apply before
+  // an answer can be reused.
   earlyLookupEpoch = !scopeAudit && !libraryAudit;
   for (const f of ctx.files)
     for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -4933,10 +4934,7 @@ export function resolveRust(
         })
       )
         ecosystemSafe.add(`${f.path}|${entry.start}`);
-  if (earlyLookupEpoch) {
-    earlyLookupEpoch = false;
-    clearIncompleteLookups();
-  }
+  if (earlyLookupEpoch) clearIncompleteLookups();
   memo.clear();
   unprovedImports.clear();
   const unsafeStandardScopes = new Set<string>();
@@ -5079,6 +5077,13 @@ export function resolveRust(
   function macroEffectNames(effect: MacroScopeEffect, name: string): boolean {
     return effect.names.has(name) || derivesMacroName(effect, name);
   }
+  // The loop below adds opacity facts between its lookups, never during one.
+  // Traced answers are dropped before each lookup, so one is reused only
+  // while the facts it read are unchanged.
+  function withFixedOpacity<T>(lookup: () => T): T {
+    if (earlyLookupEpoch) clearIncompleteLookups();
+    return lookup();
+  }
   for (const f of ctx.files)
     for (const loc of ownerPlace(f.path, "")) {
       for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -5091,7 +5096,7 @@ export function resolveRust(
         if (
           !standardMacroName(entry.name)
             ? !ecosystemSafe.has(`${f.path}|${entry.start}`)
-            : standardUnsafe(entry, f.path, loc) &&
+            : withFixedOpacity(() => standardUnsafe(entry, f.path, loc)) &&
               !ecosystemSafe.has(`${f.path}|${entry.start}`)
         ) {
           const q = `${loc.crate.root}|${qualified(loc, entry.scope)}`;
@@ -5129,7 +5134,11 @@ export function resolveRust(
         if (e.start !== undefined && e.start === toolRegistrations.get(f.path))
           continue;
         else if (e.helper) deferredHelpers.push({ ...e, file: f.path });
-        else if (opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? [])) {
+        else if (
+          withFixedOpacity(() =>
+            opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? []),
+          )
+        ) {
           const q = qualified(loc, e.scope);
           const k = `${loc.crate.root}|${q}`;
           opaqueScopes.add(k);
@@ -5172,6 +5181,10 @@ export function resolveRust(
           }
         }
     }
+  if (earlyLookupEpoch) {
+    earlyLookupEpoch = false;
+    clearIncompleteLookups();
+  }
   const capturedImportProviders = standardImportProviders;
   standardImportProviders = undefined;
   memo.clear();
