@@ -4344,3 +4344,12 @@ already include the relevant module placement and are part of the lookup
 cache key. Feasible and unknown combinations continue through the ordinary
 glob lookup. Rust module 60 refreshes existing graphs for this decision.
 [Compiler and graph controls](../evidence/c-114/general-glob-method.md)
+
+### Detached calls to TypeScript and JavaScript members
+
+For a call written as `(0, receiver.member)(...)`, the compiler's
+right-hand member lookup supplies the candidate declarations. Apply
+the ordinary member-resolution gates. Use the actual call expression
+for overload selection and keep the full callee span in the graph.
+The zero literal introduces no receiver effects. Other comma callee
+forms continue through the generic expression lookup.
