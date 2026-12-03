@@ -472,6 +472,14 @@ indexes report incomplete with 12,456 failed files in each mode.
 [Source-only](typescript-release-stored-results-source.json) ·
 [Installed](typescript-release-stored-results-installed.json)
 
+The module-67 build completed the fixed 40 TypeScript/JavaScript pins with
+4,636,761 Level 2 links out of 5,380,709 paired (86.17%). The source-only
+companion has 3,900,409 Level 2 links (72.49%) on the same denominator.
+Microsoft TypeScript reached the installed warm limit, Babel crashed and
+Fresh could not install. Those three pins use their source-only scores.
+All 4,030 unit tests passed on the pinned server at the default heap.
+[Module-67 attempts and scores](integrated-module-67-typescript.json)
+
 The compiler-baseline recovery candidate replays all 12,456 failed files
 from the later source-only compiler graph. Section-aware analysis recovers
 9,685 clean and 567 partial results, leaving 2,204 failed. The reduced
