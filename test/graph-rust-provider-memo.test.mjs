@@ -17,7 +17,8 @@ import {
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
 
-test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
+test("Rust memo keeps 32 trace-checked variants and evicts the oldest", () => {
+  const capacity = 32;
   const memo = new LookupMemo();
   const expansions = new Map([
     ["import", [2]],
@@ -35,8 +36,8 @@ test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
     trace.depth = 2;
     memo.set("glob", { trace, result: i, cut: true });
   }
-  for (let i = 0; i < 16; i++) store(i);
-  for (let i = 0; i < 16; i++) assert.equal(lookup(i), i);
+  for (let i = 0; i < capacity; i++) store(i);
+  for (let i = 0; i < capacity; i++) assert.equal(lookup(i), i);
   assert.equal(lookup(15, seen(0)), 0);
   assert.equal(lookup(15, new Set(["ancestor-15", "conflict"])), undefined);
   assert.equal(lookup(15, seen(15), new Map([["cut", [3]]])), undefined);
@@ -47,12 +48,12 @@ test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
   const depth = seen(15);
   for (let i = 0; i < lookupDepth - 1; i++) depth.add(`other-${i}`);
   assert.equal(lookup(15, depth), undefined);
-  store(16);
+  store(capacity);
   assert.equal(lookup(0), undefined);
   assert.equal(lookup(1), 1);
-  assert.equal(lookup(16), 16);
+  assert.equal(lookup(capacity), capacity);
   memo.clear();
-  assert.equal(lookup(16), undefined);
+  assert.equal(lookup(capacity), undefined);
 });
 
 const registry = new LanguageRegistry([rust]);
