@@ -522,6 +522,51 @@ test("a delimiter inside an open template cannot establish a compiler baseline s
   assert.equal(result.links.length, 0);
 });
 
+test("command baselines recover only source files in the initial workspace snapshot", async () => {
+  const text = [
+    "currentDirectory::/fixture",
+    "useCaseSensitiveFileNames::true",
+    "Input::",
+    "//// [/fixture/main.ts] *new* ",
+    "function main(value: number) { return value; }",
+    "main(1); // input-call",
+    "",
+    "//// [/fixture/alias.ts] -> /fixture/main.ts *new*",
+    "",
+    "//// [/fixture/main.css] *new* ",
+    "body { color: red; }",
+    "",
+    "tsc --build",
+    "ExitStatus:: Success",
+    "Output::",
+    "//// [/fixture/dist/main.js] *new* ",
+    "function later() {}",
+    "later();",
+  ].join("\n");
+  const result = await indexFiles({ "command.js": text });
+  assert.deepEqual(result.report.failed, []);
+  const recovered = result.stored.get("command.js").result;
+  assert.deepEqual(recovered.data.compilerBaseline, {
+    analysed: 1,
+    sections: 3,
+    initialWorkspace: true,
+  });
+  assert.equal(
+    linkOn(result, "command.js", "// input-call", "main").resolution,
+    "resolved",
+  );
+  assert.ok(
+    recovered.symbols.every(
+      (symbol) => symbol.range.end <= text.indexOf("tsc --build"),
+    ),
+  );
+  assert.ok(
+    recovered.links.every(
+      (link) => link.range.end <= text.indexOf("tsc --build"),
+    ),
+  );
+});
+
 test("the ordinary graph command preserves UTF-16 byte hashes and source spans", async () => {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-ts-utf16-"));
   try {

@@ -834,6 +834,9 @@ The graph keeps spans in the physical baseline and reports invalid sections
 on a partial result. The recovery provides local targets within a section.
 Other sections and ordinary files cannot import its recovered declarations.
 Embedded JSON does not contribute declarations or compiler options.
+For command-line baselines the recovery reads source entries in the initial
+workspace snapshot. Command output, virtual symlinks and subsequent file
+changes remain transcript text.
 
 TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
 a byte-order mark. The graph keeps original-byte hashes and UTF-16 source
