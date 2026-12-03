@@ -7,6 +7,14 @@
     "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
     "nodeOptions": null
   },
+  "unitSuite": {
+    "tests": 4025,
+    "passed": 4025,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "buildDigestVerifiedAfterSuite": true
+  },
   "primaryExportSha256": {
     "goSource": "19f34233e24c94f28612de2752be180d1141c9e7f5d6b9dcdadcb6b3b7bfa70d",
     "goTrusted": "4c9e841e304d84a4fa991ed8653e3c491f3ce1a1b7db8d32aa80e074cbdc52e4",

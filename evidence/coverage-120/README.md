@@ -41,7 +41,8 @@ correctness and recoverability of individual sites.
 
 The build at `0f0bd38c` completed the Go and TypeScript/JavaScript partitions
 using the pinned Node runtime at its default heap. The selected view uses
-same-build retries for unusable primary attempts.
+same-build retries for unusable primary attempts. All 4,025 unit tests
+passed, and the build digest matched after the suite.
 
 | Language | Source-only Level 2 | Paired Level 2 | Scored pins |
 | --- | ---: | ---: | ---: |
