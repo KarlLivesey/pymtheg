@@ -414,6 +414,12 @@ the native test SCIP moniker. Another 32,996 had `tokio::test` as their
 attribute stack. These counts describe candidate sites for expansion proof.
 [Vector census](rust-vector-opaque-census.json)
 
+A locked offline check of the `vector-core` tests supplied C-101 compiler
+receipts for 214 unqualified free-function calls and 95 concrete inherent
+associated calls. The receipts match the written tokens and stored checkout
+offers. The graphs retain their original scores.
+[Vector compiler receipts](rust-vector-native-test-proof.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.
