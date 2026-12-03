@@ -6,7 +6,7 @@
   "node": "v24.21.0",
   "nodeOptions": null,
   "typescript": "5.9.3",
-  "configuration": "Use the captured product compiler host with the retained Yarn 4.17.0 installation mounted read-only. Intercept the first fresh checker whose roots include the retained site. Make the recorded query before declaration warm-up or graph extraction.",
+  "configuration": "Use the captured product compiler host with the retained Yarn 4.17.0 installation mounted read-only. Attempt the recorded query before declaration warm-up or graph extraction.",
   "query": {
     "method": "getSymbolAtLocation",
     "file": "packages/babel-helper-create-class-features-plugin/src/decorators.ts",
@@ -26,6 +26,27 @@
     "exitCode": 3,
     "status": "error",
     "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
-    "queryReturned": false
+    "isolatesQuery": false,
+    "limitation": "The diagnostic scheduled process exit in a stderr callback and then threw. The production compiler session caught the exception and could continue before the callback ran. Exit 3 therefore does not establish that the named property lookup exhausted the heap."
+  },
+  "instrumentedFollowUp": {
+    "propertySymbol": "get",
+    "declarations": 1,
+    "typesAfterPropertyQuery": 8529,
+    "instantiationsAfterPropertyQuery": 19864,
+    "laterDiagnosticBound": 200000,
+    "laterStackIncludes": ["getSignatureApplicabilityError", "chooseOverload", "resolveCall"]
+  },
+  "synchronousControl": {
+    "stockCompilerSha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+    "stop": "Write the query result synchronously and exit the worker immediately.",
+    "before": {"types": 85, "instantiations": 0, "heapBytes": 1237533400},
+    "after": {
+      "symbol": "get",
+      "declarations": 1,
+      "types": 8529,
+      "instantiations": 19864,
+      "heapBytes": 1302337312
+    }
   }
 }

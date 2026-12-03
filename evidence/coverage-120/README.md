@@ -352,10 +352,11 @@ warm reports. The prepared run gains 51,738 Level 2 links with zero
 withdrawals or retargets. Both warm indexes reuse all 972 files.
 [Integrated replay](drizzle-verified-declaration-integrated-replay.json)
 
-The Babel heap limit also occurs when the retained property lookup is the
-first query issued to a fresh checker. This separates the failure from
-accumulated checker queries during extraction.
-[Isolated query receipt](babel-fresh-checker-query.json)
+The initial Babel diagnostic could continue compiling after its property
+probe. A synchronous repeat with the stock compiler returned one property
+declaration after 19,864 type instantiations. A separate instrumented run
+reached its instantiation bound during overload resolution.
+[Diagnostic and correction](babel-fresh-checker-query.json)
 
 Both Microsoft TypeScript modes finished on the default-heap build
 `15e84320`. Source-only reached 422,992 Level 2 links and installed
