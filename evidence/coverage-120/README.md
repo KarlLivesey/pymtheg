@@ -455,6 +455,13 @@ indexes report incomplete with 12,456 failed files in each mode.
 [Source-only](typescript-release-stored-results-source.json) ·
 [Installed](typescript-release-stored-results-installed.json)
 
+The compiler-baseline recovery candidate replays all 12,456 failed files
+from the later source-only compiler graph. Section-aware analysis recovers
+9,685 clean and 567 partial results, leaving 2,204 failed. The reduced
+replay records 342,545 link drafts, with one local target at 271,720 sites.
+Exact-pin source-only and installed verification is running separately.
+[Failure cohort replay](typescript-compiler-baseline-recovery.json)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The
