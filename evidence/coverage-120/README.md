@@ -561,6 +561,15 @@ creating attempt records. Their receipts carry `graph-runtime-v2`.
 Earlier draft sweeps retain the legacy digest and their supplementary asset
 checks. [Merged provenance change](https://github.com/KarlLivesey/pymtheg/pull/112)
 
+The Go recheck on draft `2a9df1c2` finished all 40 pins in each mode. The
+legacy build digest is `c074ff3d…743f`, with the shipped Go assets verified
+separately. The 38 shared-cache pins and the prepared gRPC and OpenTelemetry
+pins all report `used` on warm. The fixed pin list, build digest and stored
+miss counts were reconciled across the exports. With library modules
+credited, source-only scores 5,271,468 of 5,810,060 links (90.73%). Trusted
+offline scores 5,329,539 of 5,809,812 (91.73%). These reproduce the frozen
+Go totals on the draft.
+
 The draft's full unit run disconnected before printing a suite summary.
 A focused replay reproduced its logged scaling failure. The ambiguous
 query returned 400 rows, but the test counted zero because it only observed
