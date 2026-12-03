@@ -30,5 +30,16 @@
       "withheld": 297
     }
   },
-  "scope": "Compiler evidence for the C-101 proof on one crate test target. The accepted unqualified and inherent cohorts concern distinct sites. The standard-macro stack tier uses C-101's stated lineage rule. No stored target or coverage score changed."
+  "rootCrateTestTarget": {
+    "command": ["cargo", "check", "--locked", "--offline", "-p", "vector", "--tests", "--target", "x86_64-unknown-linux-gnu", "--jobs", "8"],
+    "exitCode": 0,
+    "compilerFactsSha256": "a8d73cea6fbc2fde15e051b92ba9046aa0b00193b4036251555766d667e98e1c",
+    "compilerFactsBytes": 702954980,
+    "receiptReader": "The first reader hit Node's single-string limit. The retry parsed the exact top-level arrays individually by byte range, preserving their bytes and order. The same reader reproduced the original vector-core unqualified and inherent receipts byte for byte.",
+    "unqualifiedFreeFunctions": { "candidates": 1511, "plain": 590, "standardMacroStack": 673, "withheld": 248 },
+    "qualifiedFreeFunctions": { "candidates": 2030, "accepted": 10, "withheld": 2020 },
+    "typeRelativeCalls": { "candidates": 1653, "concreteInherent": 891, "traitSelection": 762, "acceptedWrittenInherentCalls": 141, "withheld": 1512 }
+  },
+  "distinctSitesWithCompilerReceiptsAcrossBothTestTargets": 1723,
+  "scope": "Compiler evidence for the C-101 proof on two crate test targets. The standard-macro stack tier uses C-101's stated lineage rule. These receipts leave the stored graph and coverage score unchanged."
 }

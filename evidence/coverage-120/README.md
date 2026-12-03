@@ -422,8 +422,9 @@ attribute stack. These counts describe candidate sites for expansion proof.
 
 A locked offline check of the `vector-core` tests supplied C-101 compiler
 receipts for 214 unqualified free-function calls and 95 concrete inherent
-associated calls. The receipts match the written tokens and stored checkout
-offers. The graphs retain their original scores.
+associated calls. The root Vector test target supplied 1,414 additional
+receipts. The audit matched 1,723 distinct written sites to the stored
+checkout offers across both targets. The graphs retain their original scores.
 [Vector compiler receipts](rust-vector-native-test-proof.json)
 
 The extended Bevy replay stopped inside a derive-helper scan that read
