@@ -1,0 +1,37 @@
+{
+  "id": "vectordotdev/vector",
+  "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+  "build": {
+    "commit": "882d5603",
+    "sha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "trustedOffline": {
+    "outcome": "finished",
+    "analyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+    "declaredInputSha256": "d4840a87c55425be0679f52cc27b4c61faffff9ad26ce5cfaf6778452e49c191",
+    "routeKey": "fef255a82741fdfff0224769ac0579f33d3bc2c5ffcd08488764c3cbac215808",
+    "coldState": "used",
+    "warmState": "used",
+    "warmScipCacheHit": true,
+    "partialCauses": 0,
+    "coldIndex": { "exitCode": 2, "status": "incomplete" },
+    "warmIndex": { "exitCode": 2, "status": "incomplete", "unchanged": 1605 },
+    "failedRustFiles": 0,
+    "failedJavaScriptFiles": [
+      "website/assets/js/app.js",
+      "website/assets/js/dd-browser-logs-rum.js"
+    ],
+    "links": 421902,
+    "level2": 270758,
+    "assumed": 5279,
+    "seen": 143267,
+    "toolchainUpgrades": 60654,
+    "toolchainUpgradesSeen": 58067,
+    "toolchainUpgradesNoneSeen": 2587,
+    "sourceOnlyDisagreementsWithheld": 3
+  },
+  "scope": "Prepared trusted replay only. No same-build source-only comparison or integrated score is claimed. The two JavaScript files are Hugo templates with template directives on their first lines."
+}

@@ -389,9 +389,14 @@ toolchain remained partial.
 
 Vector's locked offline workspace check succeeds with signed Perl modules
 for its vendored OpenSSL build. Wasmer's C API check succeeds with the
-unfiltered locked Cargo archive set and three verified Git links. These
-compiler checks have no graph scores.
+unfiltered locked Cargo archive set and three verified Git links.
 [Input preparation](rust-offline-build-preparation.json)
+
+The prepared Vector replay on `882d5603` scored 270,758 of 421,902 Rust
+links. Both indexes used the trusted analyzer route under the same key,
+and warm reused its cached SCIP and 1,605 files. The two failed files are
+JavaScript Hugo templates. This is a single-pin checkpoint.
+[Vector replay](rust-vector-prepared-offline.json)
 
 ## Reproduce
 
