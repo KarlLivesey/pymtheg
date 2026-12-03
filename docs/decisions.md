@@ -4316,3 +4316,13 @@ same declaration. Record those installed probes and reads for freshness.
 Alternate conditions and unresolved configuration choices leave the
 fallback unavailable. Installed declarations supply library targets under
 the existing ownership and scoring rules.
+
+### Rust glob imports under incompatible cfg conditions
+
+The Rust resolver skips a glob before resolving its module path when the
+existing cfg solver proves that the lookup's conditions and the glob's
+effective import conditions cannot hold together. The lookup conditions
+already include the relevant module placement and are part of the lookup
+cache key. Feasible and unknown combinations continue through the ordinary
+glob lookup. Rust module 60 refreshes existing graphs for this decision.
+[Compiler and graph controls](../evidence/c-114/general-glob-method.md)

@@ -3078,6 +3078,15 @@ export function resolveRust(
           }
         : loc;
       const perGlob = globs.map((l) => {
+        // An incompatible import cannot supply this name or make it uncertain.
+        // Use the same lookup and import conditions that resolveUse combines.
+        if (
+          !possible([
+            ...(loc.conditions ?? []),
+            ...conditionsFor(l, loc.crate.root),
+          ])
+        )
+          return empty();
         const imported = throughGlob(
           resolveUse(
             { ...l, targetName: l.targetName.replace(/::\*$/, "") },
