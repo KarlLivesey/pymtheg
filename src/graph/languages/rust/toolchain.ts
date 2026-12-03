@@ -89,13 +89,31 @@ const SCIP_LIMIT = 1024 * 1024 * 1024;
 /** Cached indexes kept in the rebuildable folder. */
 const KEEP = 2;
 
+const standardImplToolchains = [
+  {
+    compiler: "48a229ceaefd4985c50990b14116b6d856af0985",
+    analyzer: "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    hashes: {
+      core: "95242eb094be9ab087c2bd9673736ff2125abb3430835e6a687d4aecf21625eb",
+      alloc: "e3289c812f163ba94b10d43f7fa5ba3bf9133adeaaa7733c4d796380e9aeac1e",
+    },
+  },
+  {
+    compiler: "b940084d7eb6a299eb4bfeb8e34901bc051e7ac4",
+    analyzer: "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+    hashes: {
+      core: "e3e2314f58cede71077d46befcab3a381f2082130e0672b1bf01f79b5199347c",
+      alloc: "3e9e19850a540af6378741210bdf62ef06946b1d0ba6ab34b1bb68330505bb72",
+    },
+  },
+] as const;
+
 // These SCIP descriptors name impl bodies in the verified sysroot sources.
 // Other bare trait-impl owners still have no proof: a nominal owner and a
 // blanket parameter can have the same spelling in a SCIP descriptor.
 const standardImplSources = [
   {
     file: "core/src/convert/mod.rs",
-    hash: "95242eb094be9ab087c2bd9673736ff2125abb3430835e6a687d4aecf21625eb",
     crate: "core",
     methods: [
       ["convert/impl#[T][`Into<U>`]into().", "convert::<T as Into<U>>::into"],
@@ -103,7 +121,6 @@ const standardImplSources = [
   },
   {
     file: "alloc/src/string.rs",
-    hash: "e3289c812f163ba94b10d43f7fa5ba3bf9133adeaaa7733c4d796380e9aeac1e",
     crate: "alloc",
     methods: [
       [
@@ -148,13 +165,12 @@ export async function verifiedStandardImpls(
 ) {
   const methods = new Map<string, string>();
   const stamps: string[] = [];
-  if (
-    !/^commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985$/m.test(
-      install.identity,
-    ) ||
-    install.analyzerVersion !== "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
-  )
-    return { methods, stamp: "" };
+  const commit = /^commit-hash: ([a-f0-9]{40})$/m.exec(install.identity)?.[1];
+  const toolchain = standardImplToolchains.find(
+    ({ compiler, analyzer }) =>
+      compiler === commit && analyzer === install.analyzerVersion,
+  );
+  if (!toolchain) return { methods, stamp: "" };
   // Watch the verified inputs across the analyzer run as well as the read.
   const fileStamp = async (path: string) => {
     const { dev, ino, mtimeNs, ctimeNs } = await stat(path, { bigint: true });
@@ -169,7 +185,11 @@ export async function verifiedStandardImpls(
     try {
       const before = await fileStamp(path);
       const { hash } = await readCacheFile(path, 1024 * 1024, false, signal);
-      if (hash !== source.hash || before !== (await fileStamp(path))) continue;
+      if (
+        hash !== toolchain.hashes[source.crate] ||
+        before !== (await fileStamp(path))
+      )
+        continue;
       stamps.push(`${source.file}:${before}`);
     } catch {
       signal?.throwIfAborted();
