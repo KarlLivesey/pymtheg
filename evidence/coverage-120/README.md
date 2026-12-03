@@ -105,10 +105,14 @@ route withheld upgrades because it looked for legacy Cargo build artifacts.
 The warm run had 74 successful script units and 47 proc-macro libraries in
 Cargo's per-unit layout, with no corresponding legacy markers. It reached the
 three-hour attempt limit during warm Rust resolution and supplies no score.
-The correction verified a real Cargo 1.100.1 fixture and reused all three
-files on warm. A failing script remained partial in both modes. The corrected
-Bevy run is a separate attempt.
-[Cargo artifact evidence](rust-cargo-per-unit-artifacts.json)
+The first per-unit proof verified a real Cargo 1.100.1 fixture and reused all
+three files on warm. A failing script remained partial in both modes. On
+draft `16671256`, the exact Bevy pin finished cold and warm with zero failed
+files. Warm reused all 2,043 files and cached SCIP under the same key. The
+export has 521,014 of 600,546 Rust links at Level 2 (86.76%). This single-pin
+result uses the first Cargo proof. The later identity correction is under
+review. [Cargo artifact evidence](rust-cargo-per-unit-artifacts.json) ·
+[Cargo identity correction](https://github.com/KarlLivesey/pymtheg/pull/113)
 
 The later Polars and TiKV source-only attempts reached their 120-minute
 limits in cold Rust analysis and Rust resolution, respectively. Neither

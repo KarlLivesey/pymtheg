@@ -83,5 +83,44 @@
       "lastPhase": "Rust resolution"
     }
   },
-  "scope": "Real offline CLI fixtures and a read-only observation of a live Bevy run. The corrected exact Bevy replay is a separate attempt."
+  "bevyPerUnitReplay": {
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "limitSeconds": 10800,
+    "outcome": "finished",
+    "runSha256": "2704fe02359088d98bb07061424dabfe3cdb58a4fad9c4ea0820bb398079897c",
+    "exportSha256": "7f4721793637f5dcaff9231886ce8171d4c327dc1b1b67a45d720f1751649c70",
+    "rustInputDeclarationSha256": "bfc7e551e3b00b3cd4f654d1fb47a8f508b37b5b7b7abf484409c8a095a7a2e7",
+    "cold": {
+      "status": "ok",
+      "exitCode": 0,
+      "wallSeconds": 7994.327,
+      "peakRssKiB": 11292480,
+      "toolchainState": "used"
+    },
+    "warm": {
+      "status": "ok",
+      "exitCode": 0,
+      "wallSeconds": 4.285,
+      "unchangedFiles": 2043,
+      "failedFiles": 0,
+      "partialFiles": 0,
+      "toolchainState": "used",
+      "sameToolchainKey": true,
+      "cachedToolchain": true
+    },
+    "rustLinks": {
+      "links": 600546,
+      "level2": 521014,
+      "libraryModuleLinks": 0,
+      "level2Seen": 305975,
+      "misses": 79532,
+      "percent": 86.7567
+    },
+    "upgradedLinks": 217187,
+    "upgradedSeen": 203172,
+    "upgradedNoneSeen": 14015,
+    "disagreements": 18,
+    "scope": "Single-pin result on the first per-unit proof. The later Cargo identity correction is under review in PR 113."
+  },
+  "scope": "Real offline CLI fixtures and two exact-pin Bevy attempts. Per-unit replay results belong to the candidate and build named at the top of this receipt."
 }
