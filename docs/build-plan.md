@@ -1743,12 +1743,20 @@ all 40 Go source-only pins finished. Including complete library modules,
 results start at 5,314,227 of 5,809,820 (91.47%) with two source-only
 fallbacks. An isolated cache preparation lets gRPC use the offline route
 on cold and warm. It retains all 241,436 link sites and all prior definite
-targets and increases Level 2 from 214,620 to 229,862. With that retry the
-paired result is 5,329,469 of 5,809,820 (91.73%) with OpenTelemetry as the
-remaining source-only fallback. Mountpoint uses the verified inputs for
+targets and increases Level 2 from 214,620 to 229,862. The OpenTelemetry
+retry also reports `used` on cold and warm. With both retries the paired
+result is 5,329,539 of 5,809,812 (91.73%) with all 40 warm offline routes
+used. Mountpoint uses the verified inputs for
 all 12 Git links on cold and warm and records 60,568 of 94,030 Rust links
 at Level 2. Prepared offline retries for Actix, Helix and Ratatui also
-report `used` on both indexes. The original partial attempts are retained.
+report `used` on both indexes. Six more locked-cache retries report
+`used` on both indexes. The mdBook retry preserves two Rust parse
+failures and exit 2 in both passes. The original attempts are retained.
+The 39-pin TypeScript source-only partition also finished, including pnpm.
+It records 3,464,357 of 4,867,512 links at Level 2 (71.17%). The separately
+scheduled Microsoft TypeScript pin remains outside that figure.
+The paired Directus stores each have 240,270 TypeScript links. Preparing
+its installed declarations removes all 199,959 `incomplete-config` reasons.
 [First exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
 
 **TypeScript file-scope binding reuse.** On the exact compiler pin,
@@ -1759,9 +1767,25 @@ Each use of `exports` repeated the file-level search. Local candidate
 by name within one parsed file. It classifies all 10,001 occurrences in
 the exact fixture after one file-level search. The isolated full model
 finishes in 5.9 observed seconds, with 27,190 readable source files and
-17 groups. The stock 240-second fixture and model probes timed out.
+17 groups. The stock 240-second fixture and model probes timed out. A
+longer fixture replay returned all 10,001 classifications byte for byte
+with the same digest as the candidate and 10,001 file-level searches.
 All 21 scope boundary comparisons preserve classifications, and the
 100-, 200- and 400-write controls each drop to one file-level search.
-Core build and formatting passed. The exact compiler pair is running
-on the new integrated candidate at the default heap.
+Core build, formatting and all 195 focused tests passed. The exact
+compiler pair is running on the new integrated candidate at the default heap.
 [Scope diagnostic](../evidence/coverage-120/typescript-file-scope-lookup.json)
+
+**Bevy contextual lookup memo.** A scratch index buckets each trace by
+one required ancestor and still returns the oldest matching variant.
+The 16-variant control matches the previous completed-answer digest and
+blocked lookup on the unchanged capture. Trace tests fell from
+10,302,606 to 6,900,698 over the same 16 million resolver calls. Two
+seeded comparisons with FIFO memo selection reproduce all 59,666 reads.
+With 64 variants the unchanged Bevy capture completed 511,825 post-export
+lookups, up from 135,222. A replay stopped at the original completion
+count reproduces the original completed-answer digest in 12,563,098
+entries, down from 15,987,049. The new stop is the `pickable` value lookup in
+`picking_backend.rs`, inside `bevy_math::prelude`. Both configurations
+reached the operation limit without publishing graph rows.
+[Lookup evidence](../evidence/coverage-120/bevy-indexed-lookup-diagnostic.json)

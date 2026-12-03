@@ -10,6 +10,15 @@ All 120 source-only attempts and 120 alternate-mode attempts are recorded.
 added and all-pin cohorts, with source-language totals across all pins.
 [Per-pin outcomes and coverage counts](results.json)
 
+For a partitioned rerun, assemble the refresh exports with
+`node evidence/coverage-120/assemble-partitions.mjs SCRATCH OUTPUT BUILD_SHA256`.
+Supply `--retry EXPORT` once per same-build retry export to also write a
+prepared view under `OUTPUT/prepared`. A retry can replace an unusable
+attempt only when it supplies a usable report under that mode's existing
+scoring rules. Retry exports are read in argument order. The original view
+retains every primary attempt. The raw retry exports remain separate.
+Run `node evidence/coverage-120/summarize.mjs` with either output directory.
+
 The sweep uses the graph implementation on main `f3f8c17c` and the default
 Node heap. It measures source-only graphs, installed TypeScript declarations,
 and the opt-in offline Go and Rust routes. A usable alternate-mode graph

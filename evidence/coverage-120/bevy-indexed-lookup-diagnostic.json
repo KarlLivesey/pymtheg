@@ -1,0 +1,263 @@
+{
+  "basis": "integrated-rust59-bevy.json",
+  "test": "Use one required ancestor to index each contextual trace and still select the oldest matching variant.",
+  "synthetic": [
+    {
+      "variants": 16,
+      "writes": 30167,
+      "reads": 29833,
+      "returnedTheSameEntry": 29833,
+      "hits": 18184
+    },
+    {
+      "variants": 64,
+      "writes": 30167,
+      "reads": 29833,
+      "returnedTheSameEntry": 29833,
+      "hits": 28226
+    }
+  ],
+  "variants": [
+    {
+      "policy": "stock-16",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "status": "find-limit",
+      "scopedProviderMode": "filter",
+      "prunedGlobs": 23,
+      "completedDigest": "63694a08183ac10166eb3b4e724a4b522f94dd6514e7e8f67a2677711207341d",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4726839,
+          "completed": 135222,
+          "maxDepth": 12
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "impl Display for PointerDebug::fmt",
+        "raw": "Ordering::Equal",
+        "ns": "value",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "",
+        "raw": "bevy_picking::prelude",
+        "ns": "type",
+        "ancestors": 6
+      },
+      "memo": {
+        "gets": 1875860,
+        "stores": 532992,
+        "variantsEvicted": 325639,
+        "batchesEvicted": 152796,
+        "matchesTested": 10302606,
+        "hits": 1137745,
+        "clears": 87
+      }
+    },
+    {
+      "policy": "indexed-16",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "status": "find-limit",
+      "scopedProviderMode": "filter",
+      "prunedGlobs": 23,
+      "completedDigest": "63694a08183ac10166eb3b4e724a4b522f94dd6514e7e8f67a2677711207341d",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4726839,
+          "completed": 135222,
+          "maxDepth": 12
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "impl Display for PointerDebug::fmt",
+        "raw": "Ordering::Equal",
+        "ns": "value",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "",
+        "raw": "bevy_picking::prelude",
+        "ns": "type",
+        "ancestors": 6
+      },
+      "memo": {
+        "gets": 1875860,
+        "stores": 532992,
+        "variantsEvicted": 325639,
+        "batchesEvicted": 152796,
+        "matchesTested": 6900698,
+        "hits": 1137745,
+        "clears": 87
+      }
+    },
+    {
+      "policy": "indexed-64",
+      "input": {
+        "sha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+        "bytes": 214652695,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "limit": 16000000,
+      "heapSizeLimitBytes": 4496293888,
+      "status": "find-limit",
+      "scopedProviderMode": "filter",
+      "prunedGlobs": 72,
+      "completedDigest": "3b743b759362bef00b1d704fd462318f617cd92d034da51e54aa07385cc95511",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4726839,
+          "completed": 511825,
+          "maxDepth": 12
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_sprite/src/picking_backend.rs",
+        "scope": "",
+        "raw": "pickable",
+        "ns": "value",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_sprite/src/picking_backend.rs",
+        "scope": "",
+        "raw": "bevy_math::prelude",
+        "ns": "type",
+        "ancestors": 5
+      },
+      "memo": {
+        "gets": 2490800,
+        "stores": 941457,
+        "variantsEvicted": 78107,
+        "batchesEvicted": 754701,
+        "matchesTested": 7957090,
+        "hits": 893965,
+        "clears": 130
+      }
+    }
+  ],
+  "matchedPrefix": {
+    "baseline": "stock-16 stopped at the same post-export completion count",
+    "candidate": "indexed-64 stopped at the same post-export completion count",
+    "postExportCompletions": 135222,
+    "candidateEntries": 12563098,
+    "completedDigest": "63694a08183ac10166eb3b4e724a4b522f94dd6514e7e8f67a2677711207341d",
+    "identical": true,
+    "baselineEntries": 15987049,
+    "entriesAvoided": 3423951
+  }
+}
