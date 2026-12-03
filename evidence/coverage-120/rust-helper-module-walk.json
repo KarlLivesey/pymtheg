@@ -115,6 +115,13 @@
     },
     "nested": { "name": "core::fmt::Display", "namespace": "type", "ancestors": 1 }
   },
+  "boundedKeyCandidateWith32Variants": {
+    "commit": "925f9963500640b3207ce50c038a912e1e269764",
+    "buildSha256": "e8da86eb5b35cf3363719d1b52ec2f950a13d415d42252f9c6d702c5bf1d96e9",
+    "coreBuild": true,
+    "format": true,
+    "focusedTestsPassed": 42
+  },
   "combinedCandidateBevySourceOnly": {
     "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
     "wallLimitMinutes": 60,

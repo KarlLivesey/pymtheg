@@ -63,6 +63,23 @@
     }
   ],
   "priorCheckoutLocalAndLibraryOffersPreserved": true,
-  "graphPublished": false,
-  "scope": "Exact-token census and a scratch join over verified cached SCIP and the captured store. An offer still has to pass the graph's source-only, candidate-set and expansion checks."
+  "scratchGraphPublished": false,
+  "candidate": {
+    "commit": "72d76cb5ac71bddeeb8be30e161af23b93334ed0",
+    "buildSha256": "35a484c554ef7bf39defb1daffc4f88aaf551843688eb36e074c7dde90059f4e",
+    "rustModule": 65,
+    "coreBuild": true,
+    "format": true,
+    "focusedTestsPassed": 34,
+    "sourceMutation": "Changing the copied core source disables its Into proof. Changing the compiler identity disables all three proofs.",
+    "cliFixture": {
+      "linksInEachGraph": 38,
+      "failedFiles": 0,
+      "coldAndWarmState": "used",
+      "warmCacheHit": true,
+      "callsGained": ["ViaFrom.into", "blanket.to_string", "text.clone"],
+      "confirmedControls": ["local OwnInto implementation", "Iterator trait declarations", "Vec::len"]
+    }
+  },
+  "scope": "The cached SCIP comparison measures offers. The CLI fixture verifies product application with the existing source-only, candidate-set and expansion checks. The combined candidate's corpus score is pending."
 }
