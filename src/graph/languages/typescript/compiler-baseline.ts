@@ -17,8 +17,6 @@ const transpileDelimiter =
   /^\uFEFF?\/\/\/\/ \[([^\]\r\n]+)\] \/\/\/\/[ \t]*(?:\r\n|\n|$)/gm;
 const filenameDirective =
   /^[ \t]*\/\/[ \t]*@filename:[ \t]*([^\r\n]+?)[ \t]*(?:\r\n|\n|$)/gim;
-const testOptions =
-  /^\uFEFF?(?:\s|\/\/[ \t]*@[a-z][a-z0-9]*:[^\r\n]*(?:\r\n|\n))*$/i;
 const commandWorkspace =
   /^\uFEFF?currentDirectory::[^\r\n]+\r?\nuseCaseSensitiveFileNames::(?:true|false)\r?\nInput::\r?\n/;
 const firstCommand =
@@ -214,7 +212,16 @@ export function recoverCompilerBaseline(
     if (markers.length < 2) return undefined;
   } else {
     markers = [...text.matchAll(filenameDirective)];
-    if (!markers.length || !testOptions.test(text.slice(0, markers[0]!.index)))
+    if (!markers.length) return undefined;
+    const preamble = text
+      .slice(0, markers[0]!.index)
+      .split(/[\r\n\u2028\u2029]/);
+    if (
+      preamble.some((line) => {
+        const content = line.trimStart();
+        return content && !content.startsWith("//");
+      })
+    )
       return undefined;
     if (
       markers.length === 1 &&

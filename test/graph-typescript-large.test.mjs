@@ -482,6 +482,8 @@ test("bad baseline sections retain diagnostics and ordinary malformed JavaScript
 test("compiler test directives keep source language and isolate fixture configuration", async () => {
   const text = [
     "// @jsx: preserve",
+    "// The first virtual file uses JSX.",
+    "",
     "// @filename: fixture.tsx",
     "function component() { return <div/>; }",
     "component(); // jsx-call",
@@ -490,8 +492,11 @@ test("compiler test directives keep source language and isolate fixture configur
     "// @filename: main.ts",
     "component(); // different-file",
   ].join("\n");
-  const result = await indexFiles({ "fixture.ts": text });
-  assert.deepEqual(result.report.failed, []);
+  const result = await indexFiles({
+    "fixture.ts": text,
+    "with-source.ts": `const before = 1;\n${text}`,
+  });
+  assert.deepEqual(result.report.failed, ["with-source.ts"]);
   const recovered = result.stored.get("fixture.ts").result;
   assert.equal(recovered.status, "clean");
   assert.deepEqual(recovered.data.compilerBaseline, {
