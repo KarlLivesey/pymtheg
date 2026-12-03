@@ -3232,10 +3232,20 @@ export function extractFile(
       : ts.isPropertyAccessExpression(expression)
         ? `(expression).${expression.name.text}`
         : "(expression)";
-    let found = targetsOf(
-      { ...symbol, at, construct: extra.construct === true },
-      "call",
-    );
+    // The literal itself is the callable. The checker's contextual type
+    // or a type assertion on the expression cannot replace its identity.
+    const literal =
+      !limited &&
+      call &&
+      ts.isCallExpression(call) &&
+      (ts.isArrowFunction(expression) || ts.isFunctionExpression(expression)) &&
+      anchorOf(expression) === expression;
+    let found: Targets = literal
+      ? { targets: [{ file: path, key: keyOf(expression) }] }
+      : targetsOf(
+          { ...symbol, at, construct: extra.construct === true },
+          "call",
+        );
     // The callee decides a call; its arguments only pick between distinct
     // overload targets. With two or more, a tainted argument fails the link.
     if (

@@ -4359,3 +4359,11 @@ the ordinary member-resolution gates. Use the actual call expression
 for overload selection and keep the full callee span in the graph.
 The zero literal introduces no receiver effects. Other comma callee
 forms continue through the generic expression lookup.
+
+### Direct calls of TypeScript and JavaScript function literals
+
+A function or arrow literal used directly as a callee has a function symbol.
+The literal's written body owns its links. Grouping and type annotations
+around the callee preserve its runtime identity. Calls through values
+returned by a call still require independent evidence of the selected
+function.
