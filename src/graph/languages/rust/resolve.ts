@@ -2225,6 +2225,19 @@ export function resolveRust(
   }
   let memo = new Map<string, Found>();
   const retryMemo = new Map<string, Found>();
+  // Lookup keys repeat paths and names across memo entries and cycle traces.
+  // Keep IDs stable for this resolution. After the table fills, new strings
+  // stay strings, which JSON distinguishes from assigned numeric IDs.
+  const lookupTexts = new Map<string, number>();
+  function lookupText(value: string | undefined): string | number | undefined {
+    if (value === undefined) return undefined;
+    const previous = lookupTexts.get(value);
+    if (previous !== undefined) return previous;
+    if (lookupTexts.size === 131_072) return value;
+    const id = lookupTexts.size + 1;
+    lookupTexts.set(value, id);
+    return id;
+  }
   // C-36: how much deeper than its entry each memoised lookup went. A hit
   // that a fresh lookup could not have finished within the depth limit is not
   // used, so whether a lookup reaches the limit never depends on what other
@@ -3463,17 +3476,19 @@ export function resolveRust(
             activeMacroImports.at(-1)?.id,
           ]
         : null,
-      loc.crate.root,
-      loc.file,
-      loc.scope,
-      scope,
-      name,
+      lookupText(loc.crate.root),
+      lookupText(loc.file),
+      lookupText(loc.scope),
+      lookupText(scope),
+      lookupText(name),
       ns,
       !!loc.noImplicitPrelude,
       allowGlobs,
-      accessFrom?.crate.root,
-      accessFrom?.scope,
-      accessFrom?.viaGlobs?.map((via) => `${via.crate.root}|${via.scope}`),
+      lookupText(accessFrom?.crate.root),
+      lookupText(accessFrom?.scope),
+      accessFrom?.viaGlobs?.map((via) =>
+        lookupText(`${via.crate.root}|${via.scope}`),
+      ),
       loc.conditions,
       // C-57: a module's files are filtered by their placement guards
       // against the access's own conditions, so they are part of the key
@@ -3516,12 +3531,12 @@ export function resolveRust(
           guard,
           ns === "macro" ? activeMacroImports.at(-1)?.id : undefined,
           parentIdentity(loc),
-          loc.local,
-          loc.symbol?.id,
-          loc.crate.manifest,
+          lookupText(loc.local),
+          lookupText(loc.symbol?.id),
+          lookupText(loc.crate.manifest),
           loc.crate.edition,
           loc.crate.kind,
-          loc.crate.name,
+          lookupText(loc.crate.name),
           !!loc.uncertain,
           !!loc.directoryUnverified,
           accessFrom.conditions?.length
