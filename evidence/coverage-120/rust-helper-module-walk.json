@@ -134,6 +134,18 @@
     "format": true,
     "focusedTestsPassed": 42
   },
+  "scratchSharedEmptyLookupArrays": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "resolverSha256": "441d79cfe96dfbf35cba8d1981862df308ae9f7f0c7b438c304c46c6b6fcc793",
+    "lookupEntries": 72000000,
+    "postExportCompleted": 778667,
+    "completedDigest": "f98132730324137be5eb4da429c580be077e2f079d954e8cb1c84f762a199325",
+    "sameStageAndMemoCountsAsScratch32VariantControl": true,
+    "wallSeconds": 1078.76,
+    "peakRssKiB": 3611164,
+    "status": "find-limit",
+    "graphOutcomePublished": false
+  },
   "combinedCandidateBevySourceOnly": {
     "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
     "wallLimitMinutes": 60,

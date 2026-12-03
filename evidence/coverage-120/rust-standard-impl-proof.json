@@ -82,5 +82,58 @@
       "confirmedControls": ["local OwnInto implementation", "Iterator trait declarations", "Vec::len"]
     }
   },
-  "scope": "The cached SCIP comparison measures offers. The CLI fixture verifies product application with the existing source-only, candidate-set and expansion checks. The combined candidate's corpus score is pending."
+  "pinnedProductReplay": {
+    "baselineExportSha256": "7de91458079b3192b54f4b641f72e429075feca210cd5d4f723975a407c28d03",
+    "candidateExportSha256": "66f05dcaf29bb285f8403112c1299bec3ca3375c454b719e855e912d036da9b5",
+    "coldAndWarmStateInBothBuilds": "used",
+    "coldAndWarmExitInBothBuilds": 0,
+    "failedFilesInBothBuilds": 0,
+    "newLevel2Links": 7676,
+    "gainedIdentities": ["Into", "ToString", "String::clone"],
+    "repositories": [
+      {
+        "id": "meilisearch/meilisearch",
+        "pin": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+        "rustLinks": 243760,
+        "baselineLevel2": 170915,
+        "candidateLevel2": 172631,
+        "baselineSeen": 64139,
+        "candidateSeen": 65727,
+        "level2Gain": 1716,
+        "gainedCallLinks": 1639,
+        "gainedValueLinks": 77,
+        "unchangedFileHashes": 725,
+        "warmReusedFiles": 725,
+        "allGraphSites": 243760,
+        "allGraphSiteDigest": "927908c76ea81a25e36ddfd800b3f230c54339736a87c5081783f0a86e96a210",
+        "priorDefiniteTargetsPreserved": 170929,
+        "baselineDefiniteTargetDigest": "b3ee7c40c7323217bfa24024fe97b2dd4cff0ad04f3f8a66a677c2c747af422d",
+        "candidateDefiniteTargetDigest": "d11f4ba65d52a875748883c5d1b0aac5722aa44a414e2d5445a785d451c5cc04",
+        "addedOrRemovedSites": 0,
+        "withdrawnOrRetargeted": 0
+      },
+      {
+        "id": "nushell/nushell",
+        "pin": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+        "rustLinks": 453386,
+        "baselineLevel2": 345368,
+        "candidateLevel2": 351328,
+        "baselineSeen": 164820,
+        "candidateSeen": 169283,
+        "level2Gain": 5960,
+        "gainedCallLinks": 5913,
+        "gainedValueLinks": 47,
+        "unchangedFileHashes": 2016,
+        "warmReusedFiles": 2016,
+        "allGraphSites": 453435,
+        "allGraphSiteDigest": "afe477db61eea6a361056f818a3337f15ed681fdcb0a31aef32368e7059cbafa",
+        "priorDefiniteTargetsPreserved": 345404,
+        "baselineDefiniteTargetDigest": "b6f07799c3ef29a4b314b22ed31bc3a598efd981c8cb71329d4d5d1657eaf0f4",
+        "candidateDefiniteTargetDigest": "71fb7fd3883549f9b0bdf51718a9409a813bcc38656a580b3efd80373b2a8204",
+        "addedOrRemovedSites": 0,
+        "withdrawnOrRetargeted": 0
+      }
+    ]
+  },
+  "scope": "The cached SCIP comparison measures offers. The CLI fixture and two completed trusted offline replays verify product application. They do not establish a cohort score for the candidate."
 }
