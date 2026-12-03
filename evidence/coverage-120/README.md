@@ -568,7 +568,7 @@ pins all report `used` on warm. The fixed pin list, build digest and stored
 miss counts were reconciled across the exports. With library modules
 credited, source-only scores 5,271,468 of 5,810,060 links (90.73%). Trusted
 offline scores 5,329,539 of 5,809,812 (91.73%). These reproduce the frozen
-Go totals on the draft.
+Go totals on the draft. [Per-pin receipt and excluded attempts](integrated-draft-go.json)
 
 The draft's full unit run disconnected before printing a suite summary.
 A focused replay reproduced its logged scaling failure. The ambiguous
