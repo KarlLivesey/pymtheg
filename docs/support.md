@@ -1422,12 +1422,17 @@ profile directories and its per-unit build directories. A success
 fingerprint counts only when it holds Cargo's 16-digit hash and readable
 JSON; a failed rebuild empties it and leaves the old stdout and library,
 so those are not proof. Each expected unit is matched by its package, crate
-and source: a proc macro needs its library, success fingerprint, and
-dep-info listing the package's crate root. A build script needs a successful
-run linked to that package's compiled script, whose dep-info lists its
-`build.rs`. Another package's macro with the same crate name, another
-version, or a copy of one version does not count, and missing evidence
-leaves the run `partial`. Every script stdout present supplies the declared
+and source. A proc macro needs its library, a success fingerprint, and the
+package's crate root as the first file of its dep-info (the root rustc
+compiled). A build script needs a successful run linked to that package's
+compiled script, whose compiled root is its `build.rs`. None of these
+count:
+
+- another package's macro with the same crate name;
+- another version, or a copy of one version;
+- a unit that only reads the root (`include_str!`).
+
+Missing evidence leaves the run `partial`. Every script stdout present supplies the declared
 file dependencies used for cache freshness.
 The run is
 cancellable: in the CLI the index's signal kills the process groups; over MCP

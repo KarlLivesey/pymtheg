@@ -103,26 +103,32 @@ function scriptBuildHashes(json: string) {
   return hashes;
 }
 
-/** The sources a compiler dep-info file lists for its first output, or undefined without one. */
-function depInfoSources(path: string) {
+/**
+ * The crate root rustc compiled, from its dep-info, or undefined without one.
+ * rustc lists the source files in the order it loaded them, so the root
+ * comes first; modules, `#[path]` files, `include_str!` inputs (another
+ * package's root among them) and generated files follow. Cargo 1.98.1 and
+ * 1.100.1 write it so in both layouts, for workspace-relative, path and
+ * registry roots and for build scripts.
+ */
+function depInfoRoot(path: string) {
   try {
     const info = lstatSync(path, { throwIfNoEntry: false });
     if (!info?.isFile() || info.size > 64 * 1024 * 1024) return undefined;
     const rule = readFileSync(path, "utf8").split("\n", 1)[0] ?? "";
     const separator = rule.indexOf(": ");
     if (separator < 0) return undefined;
-    return (rule.slice(separator + 2).match(/(?:\\.|[^ \\])+/g) ?? []).map(
-      (file) => file.replace(/\\(.)/g, "$1"),
-    );
+    const root = /^(?:\\.|[^ \\])+/.exec(rule.slice(separator + 2))?.[0];
+    return root?.replace(/\\(.)/g, "$1");
   } catch {
     return undefined;
   }
 }
 
-/** A Cargo unit Cargo proved complete, with its package and the sources it read. */
+/** A unit Cargo proved complete, with its package and the root rustc compiled. */
 interface ProvenUnit {
   package: string;
-  sources: string[];
+  root: string;
 }
 
 /** The artifacts Cargo proved complete in the run's profiles, in either layout. */
@@ -196,24 +202,18 @@ export async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
     const build = successFingerprint(
       join(fingerprints, "build-script-build-script-build"),
     );
-    const buildSources =
+    const buildRoot =
       build &&
-      scriptDepInfo
-        .map(depInfoSources)
-        .find((sources) => sources !== undefined);
-    if (build && buildSources)
-      found.compiled.push({
-        package: pkg,
-        hash: build.hash,
-        sources: buildSources,
-      });
+      scriptDepInfo.map(depInfoRoot).find((root) => root !== undefined);
+    if (build && buildRoot)
+      found.compiled.push({ package: pkg, hash: build.hash, root: buildRoot });
     for (const file of files(fingerprints)) {
       if (!file.startsWith("lib-") || file.endsWith(".json")) continue;
       const crate = file.slice(4).replace(/-/g, "_");
       if (!macroLibrary(libraries, crate, hash)) continue;
       if (!successFingerprint(join(fingerprints, file))) continue;
-      const sources = depInfoSources(join(libraries, `${crate}-${hash}.d`));
-      if (sources) found.macros.push({ package: pkg, crate, sources });
+      const root = depInfoRoot(join(libraries, `${crate}-${hash}.d`));
+      if (root) found.macros.push({ package: pkg, crate, root });
     }
   };
   for (const profile of await profileDirs(target)) {
@@ -267,42 +267,42 @@ export async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
  * Expected build scripts that did not finish and expected proc macros that
  * were not built (rust-analyzer can return 0 when either fails). Each
  * expected unit needs its own proof: a success fingerprint in a unit of its
- * package, whose dep-info lists the target's root source (so another version,
- * or another package with the same crate name, does not stand in for it).
- * A build-script run counts when its fingerprint names a compiled script
- * proved for that source. Missing or unreadable evidence leaves it unfinished.
+ * package that compiled the target's root source. Another version, another
+ * package with the same crate name, or a unit that only reads the root
+ * (`include_str!`) does not stand in for it. A build-script run counts when
+ * its fingerprint names a compiled script proved for that root. Missing or
+ * unreadable evidence leaves it unfinished.
  */
 export async function unfinished(target: string, units: ExpectedUnits) {
   const found = await cargoArtifacts(target);
   const expected = (src: string) => {
     const want = resolve(src);
     let real: string | undefined;
-    return (sources: string[]) =>
-      sources.some((file) => {
-        // Cargo gives rustc local sources relative to the workspace root.
-        const path = isAbsolute(file)
-          ? resolve(file)
-          : units.root !== undefined
-            ? resolve(units.root, file)
-            : undefined;
-        if (path === undefined) return false;
-        if (path === want) return true;
-        try {
-          real ??= realpathSync(want);
-          return realpathSync(path) === real;
-        } catch {
-          return false;
-        }
-      });
+    return (root: string) => {
+      // Cargo gives rustc local roots relative to the workspace root.
+      const path = isAbsolute(root)
+        ? resolve(root)
+        : units.root !== undefined
+          ? resolve(units.root, root)
+          : undefined;
+      if (path === undefined) return false;
+      if (path === want) return true;
+      try {
+        real ??= realpathSync(want);
+        return realpathSync(path) === real;
+      } catch {
+        return false;
+      }
+    };
   };
   const scripts = new Set<string>();
   const macros = new Set<string>();
   for (const unit of units.units) {
-    const lists = expected(unit.src);
+    const compiledRoot = expected(unit.src);
     if (unit.kind === "script") {
       const compiled = new Set(
         found.compiled
-          .filter((c) => c.package === unit.package && lists(c.sources))
+          .filter((c) => c.package === unit.package && compiledRoot(c.root))
           .map((c) => c.hash),
       );
       const ran = found.runs.some(
@@ -316,7 +316,7 @@ export async function unfinished(target: string, units: ExpectedUnits) {
         (m) =>
           m.package === unit.package &&
           m.crate === unit.crate &&
-          lists(m.sources),
+          compiledRoot(m.root),
       )
     )
       macros.add(unit.crate);

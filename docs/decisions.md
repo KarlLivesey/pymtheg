@@ -4414,21 +4414,35 @@ legacy layout uses the same check, under `.fingerprint/<package>-<hash>`.
 Each expected build script and proc macro needs its own proof, matched by
 Cargo identity rather than by counting names. A proc-macro unit must sit
 under its own package (per-unit folder or legacy fingerprint folder) and
-hold the crate's library. Its success fingerprint must be valid, and its
-dep-info must list that package's crate root. A build-script run must have
-valid success evidence. Its fingerprint must name, as a little-endian
-64-bit dependency hash, a successfully compiled script of the same package
-whose dep-info lists that package's `build.rs`. So the following cannot
-stand in for the expected unit:
+hold the crate's library. Its success fingerprint must be valid, and the
+root rustc compiled must be that package's crate root. A build-script run
+must have valid success evidence. Its fingerprint must name, as a
+little-endian 64-bit dependency hash, a successfully compiled script of the
+same package whose compiled root is that package's `build.rs`. So the
+following cannot stand in for the expected unit:
 
 - another package's macro with the same crate name;
 - another version of the same package;
-- extra copies of one version.
+- extra copies of one version;
+- a unit that only reads the root, for example with `include_str!`.
+
+The compiled root is the first file in rustc's dep-info: rustc lists files
+in the order it loads them, starting with the root. Other dep-info entries
+are only inputs. They include modules, `#[path]` files, `include_str!`
+files and generated files, and they prove nothing. In real Cargo 1.98.1
+(legacy) and 1.100.1 (per-unit) output, the root comes first for:
+
+- workspace-relative members and excluded path packages;
+- external path packages and registry crates;
+- build scripts.
+
+An `include_str!` of another version's root appears later, unnormalised.
 
 Missing, unreadable or unlinked evidence leaves the route partial. The
 `rerun-if-changed` scan still reads every script stdout present, so cache
-freshness keeps at least the inputs it had. Route version `c43-11` stops
-reuse of caches proved by the weaker check.
+freshness keeps at least the inputs it had. Route versions `c43-11` (unit
+identity) and `c43-12` (compiled roots) each stop reuse of caches proved by
+the weaker check before them.
 
 ### Rust slice methods on an explicit reference
 
