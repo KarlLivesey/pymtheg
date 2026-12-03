@@ -405,39 +405,80 @@ export async function executeGraph(
     // each incremental module that owns a stored file, as an index run
     // records it (C-27).
     let verified: ReturnType<typeof checkpointFrom> = null;
+    const rustSetting = toolchains.rust;
     if (
       verifyFirst &&
       store &&
-      !toolchainOn &&
+      (!toolchainOn ||
+        (rustSetting !== undefined && toolchains.go === undefined)) &&
       complete &&
       !retryable &&
       !restamped &&
       stale.length === 0
     ) {
       const reader = store;
-      const snapshot = stageSync("command.checkpointRead", () =>
-        reader.verifiedCommandState(),
-      );
-      const state =
-        snapshot && checkpointFrom(snapshot.state, reader.projectId);
-      const expected = new Map(
-        registry.modules
-          .filter(
-            (module) =>
-              module.incrementalAnalysis &&
-              state?.files.some((file) => file.module === module.id),
+      const verifyCompletion = () => {
+        const snapshot = stageSync("command.checkpointRead", () =>
+          reader.verifiedCommandState(),
+        );
+        if (!snapshot) return null;
+        const state = checkpointFrom(snapshot.state, reader.projectId);
+        if (!state || state.fingerprint !== currentFingerprint()) return null;
+        const expected = new Map(
+          registry.modules
+            .filter(
+              (module) =>
+                module.incrementalAnalysis &&
+                state.files.some((file) => file.module === module.id),
+            )
+            .map((module) => [module.id, module.version]),
+        );
+        const needsAnalysisRecord = expected.size > 0;
+        return snapshot.analysisRecorded === needsAnalysisRecord &&
+          snapshot.analysis.size === expected.size &&
+          [...expected].every(
+            ([id, version]) => snapshot.analysis.get(id) === version,
           )
-          .map((module) => [module.id, module.version]),
-      );
-      if (
-        state?.fingerprint === currentFingerprint() &&
-        snapshot!.analysisRecorded === expected.size > 0 &&
-        snapshot!.analysis.size === expected.size &&
-        [...expected].every(
-          ([id, version]) => snapshot!.analysis.get(id) === version,
-        )
-      )
-        verified = state;
+          ? state
+          : null;
+      };
+      const state = verifyCompletion();
+      const rust = state?.toolchain?.rust;
+      if (rustSetting === undefined) verified = state;
+      else if (
+        rust?.state === "used" &&
+        rust.key &&
+        rust.rustProbe &&
+        rust.cacheIdentity
+      ) {
+        const current = await toolchainCall(() =>
+          rustToolchainKey(
+            root,
+            rustSetting,
+            inventory,
+            registry.modules.find((module) => module.id === "rust")
+              ?.contextFiles ?? [],
+            toolchainDirectory,
+            signal,
+            rust.rustProbe,
+            rustManifest,
+            rustInputs,
+            rust.cacheIdentity,
+          ),
+        );
+        // Another command may have replaced the completion while the Rust
+        // inputs and cache were being checked.
+        if (current === rust.key) {
+          const after = verifyCompletion();
+          const afterRust = after?.toolchain?.rust;
+          if (
+            afterRust?.state === "used" &&
+            afterRust.key === current &&
+            afterRust.cacheIdentity === rust.cacheIdentity
+          )
+            verified = after;
+        }
+      }
     }
     const verifiedNoEdit = verified !== null;
     const wouldIndex =
@@ -494,6 +535,7 @@ export async function executeGraph(
       return current;
     };
     const toolchainCurrent =
+      verifiedNoEdit ||
       wouldIndex ||
       !toolchainOn ||
       request.command === "status" ||
@@ -919,6 +961,7 @@ export async function executeGraph(
               store?.hasRustToolchainLinks() === true)));
       if (toolchainOn) {
         const state = finalToolchain ?? reportedToolchain;
+        const rust = state?.rust;
         response.toolchain = {
           setting: toolchains,
           ...(toolchains.go === undefined
@@ -926,7 +969,12 @@ export async function executeGraph(
             : { go: state?.go ?? { state: "not-indexed" } }),
           ...(toolchains.rust === undefined
             ? {}
-            : { rust: state?.rust ?? { state: "not-indexed" } }),
+            : {
+                rust:
+                  verifiedNoEdit && rust?.state === "used"
+                    ? { ...rust, cached: true }
+                    : (rust ?? { state: "not-indexed" }),
+              }),
         };
       }
       if (withholdRust) {
