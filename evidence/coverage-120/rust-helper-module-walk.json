@@ -179,6 +179,38 @@
     "status": "find-limit",
     "graphOutcomePublished": false
   },
+  "scratchReusedAncestorSet": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "resolverSha256": "e0b750fbc5823e9a9648f9d7b459c2328f808ed26264ffab388b0f8f4d744b18",
+    "lookupEntries": 24000000,
+    "postExportCompleted": 560060,
+    "completedDigest": "feb99a0f5f82d74fc8dc19622504ffaad6d356e46fd5242ab67c9a021853b34e",
+    "sameStageAndMemoCountsAs24MillionEntryControl": true,
+    "setCopiesAvoided": 3754163,
+    "entriesAvoidedInCopiedSets": 16583001,
+    "wallSeconds": 325.85,
+    "cpuSeconds": 369.39,
+    "peakRssKiB": 3236064,
+    "status": "find-limit",
+    "graphOutcomePublished": false
+  },
+  "scratchLazySuffixMaps": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "memoSha256": "45377dc4fb953d810654ca5af8ee19fab3cdf29442a37f506a5b2e92c1f1fff2",
+    "lookupEntries": 24000000,
+    "postExportCompleted": 560060,
+    "completedDigest": "feb99a0f5f82d74fc8dc19622504ffaad6d356e46fd5242ab67c9a021853b34e",
+    "sameStageAndMemoCountsAs24MillionEntryControl": true,
+    "traces": 2459928,
+    "suffixMapsAllocated": 44547,
+    "shorterSuffixMapsAllocated": 678,
+    "emptyMapAllocationsAvoided": 4874631,
+    "wallSeconds": 345.62,
+    "cpuSeconds": 386.94,
+    "peakRssKiB": 2696332,
+    "status": "find-limit",
+    "graphOutcomePublished": false
+  },
   "combinedCandidateBevySourceOnly": {
     "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
     "wallLimitMinutes": 60,
