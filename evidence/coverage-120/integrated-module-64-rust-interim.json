@@ -658,5 +658,102 @@
   "primaryExportSha256": {
     "sourceOnly": "0c6ba577d67b57bc6d32782ac4d169c75fd0d7bd674fa5d279ed7f359d9ede32",
     "trusted": "7d03e4c657d2486cacd7cf5653b0976929924dc3748cbcdd2715d40fec04380c"
+  },
+  "selectedAfterPreparedRetries": {
+    "paired": {
+      "pins": 36,
+      "links": 4069905,
+      "level2": 2835871,
+      "assumed": 73697,
+      "seen": 1133578,
+      "moduleLinks": 0,
+      "percent": 69.6790465625119,
+      "gapTo90": 827044
+    },
+    "usedOfflinePins": 32,
+    "replacements": [
+      {
+        "id": "apache/arrow-rs",
+        "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+        "exportSha256": "d74fa1e45116e057ce6eae5590922c955e3b4c07be61d5b82d14a5199d53e3a0",
+        "sourceOnly": {
+          "links": 511934,
+          "level2": 174302,
+          "assumed": 5039,
+          "seen": 0
+        },
+        "verifiedOffline": {
+          "links": 511934,
+          "level2": 371174,
+          "assumed": 5039,
+          "seen": 163689
+        },
+        "gain": 196872,
+        "warmReusedFiles": 761,
+        "failedFiles": 0,
+        "immutableTargetAudit": {
+          "allGraphSites": 512155,
+          "baseRustDigest": "2d60568625da2a14278669977107be0cfe827c1ce6fa0499649a1dfeb4c69024",
+          "fileHashDigest": "78a482f59c2ccfc0d93d734c062b478de4f3081f19f10c1d4c429ea1539119fd",
+          "matchedFileHashes": 761,
+          "priorDefiniteTargetsMissing": 0,
+          "priorDefiniteTargetsPreserved": 174335,
+          "rustSites": 511934,
+          "trustedRustDigest": "f95ad52dbb252d8a8fef4dbea447d999655b83a1a0b53b2da2d2829b7b305939",
+          "withdrawalSamples": []
+        }
+      },
+      {
+        "id": "awslabs/mountpoint-s3",
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "exportSha256": "10b91f976d9b52c9730391400d08eb2ffe862cba33becc8ee80b992180199e2e",
+        "sourceOnly": {
+          "links": 94030,
+          "level2": 38622,
+          "assumed": 3267,
+          "seen": 0
+        },
+        "verifiedOffline": {
+          "links": 94030,
+          "level2": 60568,
+          "assumed": 3267,
+          "seen": 19966
+        },
+        "gain": 21946,
+        "warmReusedFiles": 361,
+        "failedFiles": 0
+      },
+      {
+        "id": "vectordotdev/vector",
+        "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+        "exportSha256": "0da1ceff2cc4ac6dcd9962bf4a9153628b152f22ec3dca9c0aebdfb4c6ab3f3f",
+        "sourceOnly": {
+          "links": 421902,
+          "level2": 116518,
+          "assumed": 5279,
+          "seen": 0
+        },
+        "verifiedOffline": {
+          "links": 421902,
+          "level2": 270758,
+          "assumed": 5279,
+          "seen": 143267
+        },
+        "gain": 154240,
+        "warmReusedFiles": 1605,
+        "failedFiles": 2,
+        "immutableTargetAudit": {
+          "allGraphSites": 423726,
+          "baseRustDigest": "f409e96332bd74f878d9d9714a271046f9e1ab69fbb79b4f3991656f25263d74",
+          "fileHashDigest": "3fb408d5d8887a41e811185e95fee411bb5f10b2cfa3513b7b19d633945b612d",
+          "matchedFileHashes": 1605,
+          "priorDefiniteTargetsMissing": 0,
+          "priorDefiniteTargetsPreserved": 116550,
+          "rustSites": 421902,
+          "trustedRustDigest": "c39f6596dd0e1965c495ef13f633a825898725c9a2f62fe477b6558e33f6be6c",
+          "withdrawalSamples": []
+        }
+      }
+    ]
   }
 }

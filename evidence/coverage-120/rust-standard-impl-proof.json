@@ -39,7 +39,7 @@
     },
     {
       "repository": "wasmerio/wasmer",
-      "scipSha256": "7d5509c42187bf5ee37ba8e4261bb820961890893191bdcf4e1829bf19abf56",
+      "scipSha256": "7d5509c42187bf5ee37ba8e194b97d1e5553d4dc964680b0a496bc87de6d3ef8",
       "unresolvedOrAmbiguousCallRows": 11397,
       "traitDeclarationMonikers": 4683,
       "exactBodyMonikers": { "Into": 1204, "ToString": 1023, "String::clone": 316 },
@@ -72,6 +72,7 @@
     "format": true,
     "focusedTestsPassed": 34,
     "sourceMutation": "Changing the copied core source disables its Into proof. Changing the compiler identity disables all three proofs.",
+    "routeKeyControl": "An unchanged proof reuses the key. Changing the copied declaring file changes the route key and removes that file's proof.",
     "cliFixture": {
       "linksInEachGraph": 38,
       "failedFiles": 0,

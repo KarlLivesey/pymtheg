@@ -56,12 +56,11 @@ separate-disk retries and reported 12,456 failed files. The earlier 39-pin
 checkpoint and the two original wall limits remain in the receipt. Rust's
 frozen-build partitions are tracked separately. [Counts and attempt receipts](integrated-module-64-go-typescript.json)
 
-The same build's interim Rust snapshot has 36 scored pins and four without
-scores. Its 29 verified offline graphs and seven source-only fallbacks score
-2,462,813 of 4,069,905 links (60.51%). The source-only companion scores
-1,532,423 (37.65%). The 29 offline graphs have 519,220 open links. At this
-denominator, even resolving every link in the seven fallback graphs would
-reach 87.24%. [Rust counts and pending attempts](integrated-module-64-rust-interim.json)
+The same build's interim Rust snapshot has 36 scored pins. Its 32 verified
+offline graphs and four source-only fallbacks score 2,835,871 of 4,069,905
+links (69.68%). The source-only companion scores 1,532,423 (37.65%). The
+verified offline retries for Arrow, Vector and Mountpoint add 373,058 Level
+2 links. Bevy, Polars, TiKV and SWC remain unscored. [Rust counts and attempt receipts](integrated-module-64-rust-interim.json)
 
 ## Go result
 
