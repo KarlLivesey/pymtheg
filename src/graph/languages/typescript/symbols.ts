@@ -173,7 +173,7 @@ function directlyInvoked(
   );
 }
 
-/** An immutable arrow factory with one written function literal as its result. */
+/** An immutable factory with one written function literal as its result. */
 export function returnedFunction(declaration: ts.Node) {
   if (
     !ts.isVariableDeclaration(declaration) ||
@@ -183,14 +183,25 @@ export function returnedFunction(declaration: ts.Node) {
     return undefined;
   const factory = unwrap(declaration.initializer);
   if (
-    !ts.isArrowFunction(factory) ||
-    ts.isBlock(factory.body) ||
+    (!ts.isArrowFunction(factory) && !ts.isFunctionExpression(factory)) ||
+    (ts.isFunctionExpression(factory) && factory.asteriskToken) ||
     factory.modifiers?.some(
       (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
     )
   )
     return undefined;
-  const result = unwrap(factory.body);
+  let expression: ts.Expression | undefined;
+  if (ts.isBlock(factory.body)) {
+    const [statement] = factory.body.statements;
+    if (
+      statement &&
+      factory.body.statements.length === 1 &&
+      ts.isReturnStatement(statement)
+    )
+      expression = statement.expression;
+  } else expression = factory.body;
+  if (!expression) return undefined;
+  const result = unwrap(expression);
   return ts.isArrowFunction(result) || ts.isFunctionExpression(result)
     ? result
     : undefined;
@@ -330,8 +341,12 @@ export function anchorOf(node: ts.Node): ts.Node | undefined {
     return commonJsAssignment(node) ? node : undefined;
   if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
     if (directlyInvoked(node)) return node;
-    const factory = outerExpression(node).parent;
-    if (ts.isArrowFunction(factory)) {
+    const enclosing = outerExpression(node).parent;
+    const factory =
+      ts.isReturnStatement(enclosing) && ts.isBlock(enclosing.parent)
+        ? enclosing.parent.parent
+        : enclosing;
+    if (ts.isArrowFunction(factory) || ts.isFunctionExpression(factory)) {
       const binding = holderOf(factory);
       if (
         binding &&

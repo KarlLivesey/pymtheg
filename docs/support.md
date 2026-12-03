@@ -833,7 +833,7 @@ and never yields a version pin.
   references and heritage when the checker gives one graph symbol (overloads are
   one symbol); direct calls of an arrow or function literal at the call site;
   calls of the written function literal returned by a verified, immutable,
-  synchronous expression-bodied arrow;
+  synchronous arrow or non-generator function expression with a single return;
   `contains`.
 - **Lexical declarations:** nested functions, function-valued `const` and
   `let` declarations, and local classes and enums have scoped symbols.

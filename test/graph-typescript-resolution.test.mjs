@@ -156,20 +156,28 @@ function run() {}
   );
 });
 
-test("calls to the result of a constant arrow can select its returned literal", async () => {
+test("calls to a constant factory can select its single returned literal", async () => {
   await project(
     {
       "api.ts": `export const make = <N extends number>(n: N) => (delta: number) => n + delta;
+export const block = (n: number) => { return (delta: number) => n + delta; };
+export const wrapped = function(n: number) { return function(delta: number) { return n + delta; }; };
 export let mutable = () => () => 1;
 export const choice = (flag: boolean) => flag ? () => 1 : () => 2;
-export const promised = async () => () => 1;`,
+export const promised = async () => () => 1;
+export const generator = function*() { return () => 1; };
+export const branches = (flag: boolean) => { if (flag) return () => 1; return () => 2; };`,
       "use.ts": `import * as api from "./api";
-import { make } from "./api";
+import { make, wrapped } from "./api";
 api.make(1)(2);
 make(3)(4);
+api.block(5)(6);
+wrapped(7)(8);
 api.mutable()();
 api.choice(true)();
-api.promised()();`,
+api.promised()();
+api.generator()();
+api.branches(true)();`,
     },
     async (graph, report) => {
       clean(report);
@@ -182,10 +190,20 @@ api.promised()();`,
         graph.target(graph.link("use.ts", "make(3)", "calls")),
         target,
       );
+      for (const [call, factory] of [
+        ["api.block(5)", "block"],
+        ["wrapped(7)", "wrapped"],
+      ])
+        assert.equal(
+          graph.target(graph.link("use.ts", call, "calls")),
+          `api.ts#${factory}.[function literal].(anonymous function)`,
+        );
       for (const call of [
         "api.mutable()",
         "api.choice(true)",
         "api.promised()",
+        "api.generator()",
+        "api.branches(true)",
       ])
         assert.equal(
           graph.link("use.ts", call, "calls").resolution,
