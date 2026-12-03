@@ -462,6 +462,10 @@ replay records 342,545 link drafts, with one local target at 271,720 sites.
 Exact-pin source-only and installed verification is running separately.
 [Failure cohort replay](typescript-compiler-baseline-recovery.json)
 
+The UTF-16 follow-up captures both BOM-marked source fixtures from the
+compiler pin. The invalid UTF-8 control retains its capture error.
+[Encoding replay](typescript-compiler-utf16-replay.json)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The
