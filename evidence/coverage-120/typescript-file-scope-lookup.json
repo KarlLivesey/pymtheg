@@ -1,0 +1,44 @@
+{
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "stock": "e33459aeaf6e935b7fc7cf465a618eb47a320151",
+  "candidate": "88827cb77d39d63bbe0054d6969557650dfdb44b",
+  "candidateParent": "a6ea54bb37ed2fb46b2c95fabe1da4dc76b87685",
+  "candidateReleaseSha256": "073a84887623af359d467ce71574e9f65f95f5b8d169db3192ecf5f7022d84bf",
+  "node": "v24.21.0",
+  "typescript": "5.9.3",
+  "heap": "default",
+  "fixture": {
+    "path": "tsc/testdata/baselines/reference/compiler/manyConstExports(target=es2015).js",
+    "sha256": "e0fc8cc88b4c512726c9d927197c7ac9b138b9d70fc58665c07cf18ed0145175",
+    "bytes": 377765,
+    "stock": { "exit": 124, "limitSeconds": 240 },
+    "candidate": {
+      "occurrences": 10001,
+      "fileScopeSearches": 1,
+      "classificationSha256": "754f56155ea4314c46ebf531088529a75ce71f976d5655790dcba7963a0c92ee",
+      "observedSeconds": 0.454290106
+    }
+  },
+  "controls": {
+    "identicalClassifications": true,
+    "boundaryCases": 21,
+    "fileScopeSearches": [
+      { "generatedWrites": 100, "stock": 100, "candidate": 1 },
+      { "generatedWrites": 200, "stock": 200, "candidate": 1 },
+      { "generatedWrites": 400, "stock": 400, "candidate": 1 }
+    ]
+  },
+  "sourceModelDiagnostic": {
+    "readableSources": 27190,
+    "unsupportedEncoding": 4,
+    "contexts": 23,
+    "stock": { "exit": 124, "limitSeconds": 240 },
+    "directoryListingOnly": { "exit": 124, "limitSeconds": 240 },
+    "candidate": {
+      "groups": 17,
+      "owners": 27190,
+      "observedMilliseconds": 5906,
+      "fingerprint": "47218797aa97708cae84f292001316b8bdbc93eef4d44e820651c48e39c3e691"
+    }
+  }
+}

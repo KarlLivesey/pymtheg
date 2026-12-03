@@ -1736,3 +1736,32 @@ dependency or Deno controls, build and formatting pass. An ordinary query
 refreshes the module 61 fixture to 62, resolves the callback's call and
 leaves the repeat query unchanged. This candidate is separate from the
 running module 61 benchmark build.
+
+**Integrated Rust 59 first exports.** On the frozen `e33459ae` build,
+all 40 Go source-only pins finished. Including complete library modules,
+5,271,468 of 5,810,060 Go links are at Level 2 (90.73%). The 40 paired
+results start at 5,314,227 of 5,809,820 (91.47%) with two source-only
+fallbacks. An isolated cache preparation lets gRPC use the offline route
+on cold and warm. It retains all 241,436 link sites and all prior definite
+targets and increases Level 2 from 214,620 to 229,862. With that retry the
+paired result is 5,329,469 of 5,809,820 (91.73%) with OpenTelemetry as the
+remaining source-only fallback. Mountpoint uses the verified inputs for
+all 12 Git links on cold and warm and records 60,568 of 94,030 Rust links
+at Level 2. Prepared offline retries for Actix, Helix and Ratatui also
+report `used` on both indexes. The original partial attempts are retained.
+[First exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
+
+**TypeScript file-scope binding reuse.** On the exact compiler pin,
+a bounded model trace reached the 377,765-byte `manyConstExports`
+baseline and spent its remaining allowance in JavaScript scope analysis.
+Each use of `exports` repeated the file-level search. Local candidate
+`88827cb7`, built on the deferred-import correction, reuses that search
+by name within one parsed file. It classifies all 10,001 occurrences in
+the exact fixture after one file-level search. The isolated full model
+finishes in 5.9 observed seconds, with 27,190 readable source files and
+17 groups. The stock 240-second fixture and model probes timed out.
+All 21 scope boundary comparisons preserve classifications, and the
+100-, 200- and 400-write controls each drop to one file-level search.
+Core build and formatting passed. The exact compiler pair is running
+on the new integrated candidate at the default heap.
+[Scope diagnostic](../evidence/coverage-120/typescript-file-scope-lookup.json)

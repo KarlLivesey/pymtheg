@@ -1,0 +1,169 @@
+{
+  "build": {
+    "commit": "e33459aeaf6e935b7fc7cf465a618eb47a320151",
+    "tree": "2877a431f7d5e41e31601e05140fc9f868f7699c",
+    "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0",
+    "heap": "default"
+  },
+  "goSourceOnly": {
+    "exportSha256": "13e292a5dc05839d6f303e7b4bee6f5a1e79b404f9dd924f5be31bff86b97da9",
+    "attempts": 40,
+    "finished": 40,
+    "score": {
+      "links": 5810060,
+      "level2": 5163616,
+      "assumed": 0,
+      "seen": 0,
+      "moduleLinks": 107852,
+      "includingModules": 5271468
+    }
+  },
+  "grpcGoCacheRetry": {
+    "id": "grpc/grpc-go",
+    "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+    "exportSha256": "1cac478f81ac7bd2d28317fdff9aa33357069ad915d8e8c854d0b5bc44e18bc4",
+    "initialOffline": {
+      "outcome": "finished",
+      "cold": "unavailable",
+      "warm": "unavailable"
+    },
+    "retryOffline": {
+      "outcome": "finished",
+      "cold": "used",
+      "warm": "used",
+      "score": {
+        "links": 241436,
+        "level2": 224065,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 5797,
+        "includingModules": 229862
+      }
+    },
+    "sourceOnly": {
+      "links": 241436,
+      "level2": 208823,
+      "assumed": 0,
+      "seen": 0,
+      "moduleLinks": 5797,
+      "includingModules": 214620
+    },
+    "siteAudit": {
+      "sourceSites": 241436,
+      "offlineSites": 241436,
+      "sitesRemoved": 0,
+      "sitesAdded": 0,
+      "sourceCheckoutTargets": 154470,
+      "priorCheckoutTargetsAbsent": 0,
+      "sourceLibraryTargets": 60150,
+      "priorLibraryTargetsAbsent": 0
+    }
+  },
+  "mountpointTrusted": {
+    "id": "awslabs/mountpoint-s3",
+    "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+    "exportSha256": "9715b3c6b846982bb8a7aa5ed71ea0cdae2095872187eaa001a262c3c6433e81",
+    "cold": "used",
+    "warm": "used",
+    "inputFingerprint": "a1bde6cdf4fda257b352ad186fb644e75fc9f0481e399ca86551fec532a2fa9d",
+    "verifiedGitlinks": 12,
+    "score": {
+      "links": 94030,
+      "level2": 60568,
+      "assumed": 3267,
+      "seen": 19966,
+      "moduleLinks": 0,
+      "includingModules": 60568
+    }
+  },
+  "preparedRustRetries": {
+    "exportSha256": "56761c1e9a84c555a4e3cf1ee981cbe828d6d050ed02b0e80720ac2034c80c8c",
+    "repos": [
+      {
+        "id": "actix/actix-web",
+        "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "score": {
+          "links": 86640,
+          "level2": 56054,
+          "assumed": 3111,
+          "seen": 17352
+        }
+      },
+      {
+        "id": "helix-editor/helix",
+        "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "score": {
+          "links": 90583,
+          "level2": 78780,
+          "assumed": 2481,
+          "seen": 33728
+        }
+      },
+      {
+        "id": "ratatui/ratatui",
+        "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "score": {
+          "links": 60424,
+          "level2": 48523,
+          "assumed": 1793,
+          "seen": 19766
+        }
+      }
+    ]
+  },
+  "goOffline": {
+    "exportSha256": "8a9da365337df9607561e4c0486d4948021aa7954adec52eec1f8b036e3348f7",
+    "initialScore": {
+      "pins": 40,
+      "links": 5809820,
+      "level2": 5206375,
+      "moduleLinks": 107852,
+      "includingModules": 5314227,
+      "percentage": 91.46973572330984
+    },
+    "initialFallbacks": [
+      {
+        "id": "grpc/grpc-go",
+        "outcome": "finished",
+        "warm": "unavailable"
+      },
+      {
+        "id": "open-telemetry/opentelemetry-go",
+        "outcome": "finished",
+        "warm": "unavailable"
+      }
+    ],
+    "scoreAfterPreparedRetries": {
+      "pins": 40,
+      "links": 5809820,
+      "level2": 5221617,
+      "moduleLinks": 107852,
+      "includingModules": 5329469,
+      "percentage": 91.73208464289772
+    },
+    "usedAfterPreparedRetries": 39,
+    "remainingFallbacks": [
+      {
+        "id": "open-telemetry/opentelemetry-go",
+        "outcome": "finished",
+        "warm": "unavailable"
+      }
+    ]
+  }
+}
