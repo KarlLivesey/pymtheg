@@ -4282,8 +4282,12 @@ helper and the standard-library table, so a directory without them passed
 the expected digest and the trusted Go run then failed on a missing file.
 The digest now carries the scheme `graph-runtime-v2` and hashes both Go
 files. A directory or an installed tarball that lacks the CLI entry, a
-grammar or a Go file fails by name before any repository runs. Directory
-provenance records the scheme. Earlier directory digests keep their
-narrower meaning and are not upgraded. Studio assets and docs are outside
-the graph boundary, and node_modules stays pinned by the lockfile only.
+grammar or a Go file fails by name before any repository runs. Every
+digested or required path must resolve inside the real build directory, so
+a link to another checkout cannot supply the Go files. Directory provenance
+records the scheme. Earlier directory digests keep their narrower meaning
+and are not upgraded. Studio assets and docs are outside the graph
+boundary. A checkout's node_modules is pinned by its lockfile when one is
+present. An unpacked package directory has no lockfile and does not need
+one.
 [C-117](../evidence/c-117/README.md)

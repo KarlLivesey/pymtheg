@@ -42,11 +42,15 @@ checked:
 
 TypeScript and the `web-tree-sitter` WASM are resolved from node_modules.
 
-`package-lock.json` stays hashed when present and optional, because an
-installed package directory has none. node_modules is pinned only by that
-lockfile, as before. The test scans `src/` and fails if a new package-relative
-read under `src/graph/` falls outside the digest inputs. A read from elsewhere
-must be in the digest inputs or in a named non-graph group.
+`package-lock.json` is hashed when present. In a checkout it pins
+node_modules. An unpacked package directory has none and is not required to.
+The test scans `src/` for package-relative reads. Each read must be a digest
+input or one of the listed non-graph reads, which are keyed by exact caller
+and path: `mcp/server.ts` reads three docs, `studio/server.ts` and
+`studio/recovery.ts` read `docs/report.schema.json`, and `studio/server.ts`
+and `project/doctor.ts` read `dist-web/`. A graph module, or any new caller,
+reading one of those files fails the test. The test also fails if a listed
+exemption is no longer read.
 
 ## Change
 
@@ -55,6 +59,11 @@ must be in the digest inputs or in a named non-graph group.
 - A directory, or the installed root of a local `.tgz`, missing the CLI entry,
   a grammar or a Go file fails by name before the run creates any record
   directory.
+- The build root and every digested or required path are resolved to real
+  paths and must stay inside the real build directory. A link to another
+  checkout cannot supply the Go files. Links inside the build, and a link to
+  the build directory itself, are followed and give the same digest. A
+  directory that links back to one containing it fails rather than looping.
 - Directory provenance records `"digestScheme": "graph-runtime-v2"`. Tarball
   provenance is unchanged, because its digest is the hash of the file.
 - Record directories stay keyed by the digest, so a run never reuses records
