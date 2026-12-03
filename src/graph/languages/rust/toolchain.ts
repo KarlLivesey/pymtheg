@@ -1066,9 +1066,11 @@ async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
     const build = successFingerprint(
       join(fingerprints, "build-script-build-script-build"),
     );
-    const buildSources = scriptDepInfo
-      .map(depInfoSources)
-      .find((sources) => sources !== undefined);
+    const buildSources =
+      build &&
+      scriptDepInfo
+        .map(depInfoSources)
+        .find((sources) => sources !== undefined);
     if (build && buildSources)
       found.compiled.push({
         package: pkg,
@@ -1078,8 +1080,8 @@ async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
     for (const file of files(fingerprints)) {
       if (!file.startsWith("lib-") || file.endsWith(".json")) continue;
       const crate = file.slice(4).replace(/-/g, "_");
-      if (!successFingerprint(join(fingerprints, file))) continue;
       if (!macroLibrary(libraries, crate, hash)) continue;
+      if (!successFingerprint(join(fingerprints, file))) continue;
       const sources = depInfoSources(join(libraries, `${crate}-${hash}.d`));
       if (sources) found.macros.push({ package: pkg, crate, sources });
     }
