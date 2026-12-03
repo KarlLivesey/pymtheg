@@ -780,7 +780,7 @@ crate tracing;` therefore gets no proven standard names, so its argument
 
 Grammar: the module loads `grammars/rust/tree-sitter-rust.wasm`, built by
 Pymtheg from upstream `tree-sitter-rust` v0.24.2 plus six upstream pull requests
-and ten patches of its own (`grammars/README.md`). It reads `&raw` borrows and a
+and eleven patches of its own (`grammars/README.md`). It reads `&raw` borrows and a
 variable named `raw`, `unsafe extern "C" { … }` with `safe fn`, `#[cfg]` on
 a struct-pattern field, macros named like primitives (`str![[r#"…"#]]`), a
 lifetime first in `dyn` bounds (`dyn 'a + Display`), any number of attributes
@@ -790,8 +790,11 @@ a turbofish in a struct pattern, and outer attributes on any tuple element
 link). It also reads a turbofish on a function named like a primitive
 (`char::<_, E>(…)`), a higher-ranked bound after a plus
 (`impl A + for<'a> B<'a>`), and numbered fields in a struct pattern
-(`S { 0: x }`). A `()` type in a where clause and the other shapes in
-`test/fixtures/rust-grammar/remaining/` still fail the whole file. Sources:
+(`S { 0: x }`). Type-position turbofish, negative integer const
+arguments, bounded nightly associated type defaults, a `()` type in a
+where predicate and a trailing comma in closure parameters are also
+supported. The shapes in `test/fixtures/rust-grammar/remaining/` still
+fail the whole file. Sources:
 [W2-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-C.md), [W2-P](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-P.md), [W2-V](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-V.md), [C-21](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-21.md), [C-112](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-112.md).
 
 #### TypeScript and JavaScript

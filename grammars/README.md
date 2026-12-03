@@ -110,7 +110,12 @@ Patch 0016 reads a value-position turbofish on a primitive spelling
 (`S { 0: x }`). It keeps primitive type nodes in type positions and
 requires a colon and a pattern after a decimal field index.
 
-All ten own patches carry their own `test/corpus` cases, which run with
+Patch 0017 reads a turbofish in type position, a negative integer as a
+const argument, a bounded associated type default, a unit type in a where
+predicate and a trailing comma in closure parameters. The existing
+type and pattern tree shapes are retained for forms already parsed.
+
+All eleven own patches carry their own `test/corpus` cases, which run with
 upstream's in the build. v0.24.2 itself already reads `&raw` on a variable named `raw` and
 `unsafe extern` blocks. Not taken: PR #256 (it makes `safe` a reserved word,
 and 29 registry files that use `safe` as a parameter, field or macro name
