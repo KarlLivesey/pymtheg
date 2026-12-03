@@ -1720,3 +1720,19 @@ request then gets past both helper lookups. The visibility variant reaches
 34,406 post-export completions. Adding the cfg guard reproduces 135,222
 and stops inside `bevy_picking::prelude`. Both hit the lookup limit.
 [Integrated Bevy diagnostic](../evidence/coverage-120/integrated-rust59-bevy.json)
+
+A separate sensitivity control adds `::` to four glob paths in the captured
+`picking_debug.rs` facts. At the same 16-million limit it completes 511,734
+post-export lookups and stops at another prelude lookup in `bevy_sprite`.
+Pinned rustc confirms that a direct local module can shadow a crate name,
+a competing glob yields E0659, and an explicitly rooted path selects the
+external crate despite the glob. The modified facts supply no corpus score.
+
+**C-116, deferred TypeScript imports.** Local candidate `a6ea54bb`
+uses the dynamic import route for literal deferred imports and avoids the
+compiler assertion in generic callee queries. All six reduced fixtures
+with exact pinned bytes recover. Three deferred import controls, seven
+dependency or Deno controls, build and formatting pass. An ordinary query
+refreshes the module 61 fixture to 62, resolves the callback's call and
+leaves the repeat query unchanged. This candidate is separate from the
+running module 61 benchmark build.

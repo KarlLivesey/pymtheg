@@ -462,5 +462,176 @@
       "name": "nonAlias",
       "links": 15
     }
-  ]
+  ],
+  "alteredPreludeControl": {
+    "compiler": {
+      "extern-only": {
+        "expectedOrigin": 1,
+        "exit": 0,
+        "errors": []
+      },
+      "unrelated-glob": {
+        "expectedOrigin": 1,
+        "exit": 0,
+        "errors": []
+      },
+      "explicit-local": {
+        "expectedOrigin": 2,
+        "exit": 0,
+        "errors": []
+      },
+      "glob-local": {
+        "expectedOrigin": 2,
+        "exit": 1,
+        "errors": [
+          {
+            "code": "E0659",
+            "message": "`bevy_picking` is ambiguous"
+          },
+          {
+            "code": "E0308",
+            "message": "mismatched types"
+          }
+        ]
+      },
+      "absolute-despite-glob": {
+        "expectedOrigin": 1,
+        "exit": 0,
+        "errors": []
+      }
+    },
+    "ambiguity": [
+      {
+        "code": "E0659",
+        "message": "`bevy_picking` is ambiguous"
+      }
+    ],
+    "capturedProviderInventory": {
+      "symbols": [
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "name": "core",
+          "kind": "module"
+        },
+        {
+          "file": "crates/bevy_reflect2/src/impls/mod.rs",
+          "name": "core",
+          "kind": "module"
+        }
+      ],
+      "aliases": [
+        {
+          "file": "crates/bevy_app/src/lib.rs",
+          "alias": "bevy_app",
+          "target": "self",
+          "visibility": "private"
+        },
+        {
+          "file": "crates/bevy_ecs/src/lib.rs",
+          "alias": "bevy_ecs",
+          "target": "self",
+          "visibility": "private"
+        },
+        {
+          "file": "crates/bevy_mesh/src/lib.rs",
+          "alias": "core",
+          "target": "core",
+          "visibility": "private"
+        },
+        {
+          "file": "crates/bevy_render/src/lib.rs",
+          "alias": "core",
+          "target": "core",
+          "visibility": "private"
+        }
+      ],
+      "failed": [
+        "crates/bevy_pbr/src/render/mesh.rs",
+        "examples/time/virtual_time.rs",
+        "examples/ui/scroll_and_overflow/drag_to_scroll.rs"
+      ]
+    },
+    "inputs": {
+      "original": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+      "altered": "f40f21f0a10e0c3050a9c16c1e73571855e8f5e83d31dd9779e8e7a1ee3009fe",
+      "changes": [
+        {
+          "path": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "before": "bevy_app::prelude::*",
+          "after": "::bevy_app::prelude::*"
+        },
+        {
+          "path": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "before": "bevy_ecs::prelude::*",
+          "after": "::bevy_ecs::prelude::*"
+        },
+        {
+          "path": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "before": "bevy_picking::prelude::*",
+          "after": "::bevy_picking::prelude::*"
+        },
+        {
+          "path": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "before": "bevy_ui::prelude::*",
+          "after": "::bevy_ui::prelude::*"
+        }
+      ]
+    },
+    "replay": {
+      "status": "find-limit",
+      "input": {
+        "sha256": "f40f21f0a10e0c3050a9c16c1e73571855e8f5e83d31dd9779e8e7a1ee3009fe",
+        "bytes": 214652703,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 9760313,
+          "completed": 11389
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 5901201,
+          "completed": 511734
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_sprite/src/picking_backend.rs",
+        "scope": "",
+        "raw": "bevy_camera::visibility::ViewVisibility",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_sprite/src/picking_backend.rs",
+        "scope": "",
+        "raw": "bevy_asset::prelude",
+        "ns": "type",
+        "ancestors": 7
+      }
+    }
+  }
 }
