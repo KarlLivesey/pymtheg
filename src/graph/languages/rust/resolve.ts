@@ -2304,6 +2304,7 @@ export function resolveRust(
   let observedImportProofs = new Set<string>();
   let lookupRevision = 0;
   let lookupFactsFinal = false;
+  let earlyLookupEpoch = false;
   function clearIncompleteLookups() {
     incompleteLookups.clear();
     observedIncompleteGuards.clear();
@@ -3496,8 +3497,9 @@ export function resolveRust(
     }
     const outer = activeLookup;
     if (outer && outer.seen !== seen) outer.trace.valid = false;
+    const traceLookup = lookupFactsFinal || earlyLookupEpoch;
     if (seen.has(guard)) {
-      if (lookupFactsFinal) observedIncompleteGuards.add(cacheKey);
+      if (traceLookup) observedIncompleteGuards.add(cacheKey);
       outer?.trace.required.add(guard);
       cycleCuts++;
       return empty(!accessFrom ? false : true);
@@ -3508,7 +3510,7 @@ export function resolveRust(
       cycleCuts++;
       return { ...empty(false), reason: "import-lookup-depth-unverified" };
     }
-    const state = lookupFactsFinal
+    const state = traceLookup
       ? JSON.stringify([
           guard,
           ns === "macro" ? activeMacroImports.at(-1)?.id : undefined,
@@ -3588,7 +3590,10 @@ export function resolveRust(
     // only under the same ancestor tests, like an incomplete one.
     const stackFree =
       cycleCuts === cutsBefore ||
-      (!!trace && trace.valid && [...trace.required].every((g) => g === guard));
+      (lookupFactsFinal &&
+        !!trace &&
+        trace.valid &&
+        [...trace.required].every((g) => g === guard));
     if (result.complete && !stackFree) {
       if (trace && stateKey !== undefined) {
         observedIncompleteGuards.add(cacheKey);
@@ -4869,6 +4874,9 @@ export function resolveRust(
     standardImportProviders = providers;
   }
   const ecosystemSafe = new Set<string>();
+  // These scope facts stay fixed for this pass. The normal trace checks
+  // still apply before an answer can be reused.
+  earlyLookupEpoch = !scopeAudit && !libraryAudit;
   for (const f of ctx.files)
     for (const entry of (data(f.result).standardMacroScopes ?? []) as {
       name: string;
@@ -4895,6 +4903,10 @@ export function resolveRust(
         })
       )
         ecosystemSafe.add(`${f.path}|${entry.start}`);
+  if (earlyLookupEpoch) {
+    earlyLookupEpoch = false;
+    clearIncompleteLookups();
+  }
   memo.clear();
   unprovedImports.clear();
   const unsafeStandardScopes = new Set<string>();
