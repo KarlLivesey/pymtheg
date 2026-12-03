@@ -548,6 +548,12 @@ shipped Go runtime source assets match their Git blobs. This supplementary
 check covers inputs outside the scope of the legacy sweep build hash.
 [Runtime source asset receipt](integrated-draft-runtime-inputs.json)
 
+Main `272650f8` includes C-117. New directory sweeps require and hash both
+Go runtime source assets and verify the compiled module paths before
+creating attempt records. Their receipts carry `graph-runtime-v2`.
+Earlier draft sweeps retain the legacy digest and their supplementary asset
+checks. [Merged provenance change](https://github.com/KarlLivesey/pymtheg/pull/112)
+
 The draft's full unit run disconnected before printing a suite summary.
 A focused replay reproduced its logged scaling failure. The ambiguous
 query returned 400 rows, but the test counted zero because it only observed
