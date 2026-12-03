@@ -495,7 +495,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
   glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
-  condition cannot hold together with the lookup's conditions.
+  condition cannot hold together with the lookup's conditions. In edition
+  2018 and later, the first segment of a `use` path that names a proven
+  dependency crate comes from the extern prelude without consulting globs:
+  rustc rejects a glob that supplies a different item there (E0659).
+  Expression and type paths still let a glob shadow the crate.
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
   every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
   the `graph` and `link` commands then exit 130 (see "CLI cancellation"

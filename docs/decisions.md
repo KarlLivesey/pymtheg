@@ -4434,3 +4434,17 @@ source starts with its byte-order mark. The command inventory and indexer
 validate the same encoding without changing the original-byte hash. Keep
 the mark in the stored text so graph spans use the original UTF-16 code
 units. Invalid sequences remain capture errors. Context files use UTF-8.
+
+### Rust `use` heads that name a dependency crate
+
+In edition 2018 and later, the first segment of a lexical `use` path is
+taken from the extern prelude, without reading module globs, when it names
+exactly one proven dependency crate. rustc rejects a glob that supplies a
+different item for that segment during import resolution (E0659), and a
+glob reexport of the same crate resolves alike. Expression and type paths
+keep the glob lookup, because rustc lets a glob shadow the crate there.
+Edition 2015, `#![no_implicit_prelude]`, a dependency edge not proven
+under the lookup's conditions and other namespaces keep the previous
+lookup. Rust module
+68 refreshes existing graphs for this decision.
+[Compiler controls](../evidence/rust-use-head-extern-prelude/README.md)
