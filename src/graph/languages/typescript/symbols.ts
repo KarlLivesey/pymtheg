@@ -162,6 +162,17 @@ function outerExpression(expression: ts.Node): ts.Node {
   return current;
 }
 
+/** A function literal used as the callee of its own call. */
+function directlyInvoked(
+  node: ts.ArrowFunction | ts.FunctionExpression,
+): boolean {
+  const expression = outerExpression(node);
+  return (
+    ts.isCallExpression(expression.parent) &&
+    expression.parent.expression === expression
+  );
+}
+
 /** The anchored declaration that holds an expression (variable, default export, CommonJS export). */
 function holderOf(expression: ts.Node): ts.Node | undefined {
   const current = outerExpression(expression);
@@ -294,12 +305,9 @@ export function anchorOf(node: ts.Node): ts.Node | undefined {
       : undefined;
   if (ts.isBinaryExpression(node))
     return commonJsAssignment(node) ? node : undefined;
-  if (
-    ts.isClassExpression(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isArrowFunction(node) ||
-    ts.isObjectLiteralExpression(node)
-  )
+  if (ts.isFunctionExpression(node) || ts.isArrowFunction(node))
+    return directlyInvoked(node) ? node : holderOf(node);
+  if (ts.isClassExpression(node) || ts.isObjectLiteralExpression(node))
     return holderOf(node);
   if (ts.isEnumMember(node))
     return isStatementContainer(parent.parent) && anchorOf(parent) === parent
@@ -349,7 +357,12 @@ export function anchorOf(node: ts.Node): ts.Node | undefined {
 
 export function kindOf(anchor: ts.Node): string {
   if (ts.isSourceFile(anchor)) return "module";
-  if (ts.isFunctionDeclaration(anchor)) return "function";
+  if (
+    ts.isFunctionDeclaration(anchor) ||
+    ts.isFunctionExpression(anchor) ||
+    ts.isArrowFunction(anchor)
+  )
+    return "function";
   if (ts.isClassDeclaration(anchor)) return "class";
   if (ts.isInterfaceDeclaration(anchor)) return "interface";
   if (ts.isTypeAliasDeclaration(anchor)) return "type";
@@ -413,6 +426,8 @@ export function nameOf(anchor: ts.Node): string {
         ? JSON.stringify(anchor.name.text)
         : anchor.name.text;
   const name = (anchor as ts.NamedDeclaration).name;
+  if (!name && (ts.isArrowFunction(anchor) || ts.isFunctionExpression(anchor)))
+    return "(anonymous function)";
   if (!name) return "default";
   if (ts.isIdentifier(name)) return name.text;
   return memberName(name as ts.PropertyName);
@@ -566,10 +581,17 @@ function computeIdentity(anchor: ts.Node): string {
   const container = containerOf(anchor);
   const prefix =
     !container || ts.isSourceFile(container) ? "" : identityOf(container) + ".";
-  const scope = isScopedDeclaration(anchor)
-    ? scopeOf(anchor, container) || "[local]."
-    : "";
-  return prefix + scope + (isStatic(anchor) ? "static " : "") + nameOf(anchor);
+  const literal = ts.isArrowFunction(anchor) || ts.isFunctionExpression(anchor);
+  const scope =
+    literal || isScopedDeclaration(anchor)
+      ? scopeOf(anchor, container) || (literal ? "" : "[local].")
+      : "";
+  const kind = literal
+    ? "[function literal]."
+    : isStatic(anchor)
+      ? "static "
+      : "";
+  return prefix + scope + kind + nameOf(anchor);
 }
 export function rangeOf(anchor: ts.Node): SourceRange {
   const file = anchor.getSourceFile();

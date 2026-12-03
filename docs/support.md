@@ -830,7 +830,8 @@ and never yields a version pin.
   declaration through barrels, `export *`, renames and default exports; CommonJS
   `require` with a literal specifier; calls, `new`, JSX components, type
   references and heritage when the checker gives one graph symbol (overloads are
-  one symbol); `contains`.
+  one symbol); direct calls of an arrow or function literal at the call site;
+  `contains`.
 - **Lexical declarations:** nested functions, function-valued `const` and
   `let` declarations, and local classes and enums have scoped symbols.
   References record the first expression use per enclosing symbol and target.

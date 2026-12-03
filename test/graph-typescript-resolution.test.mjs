@@ -104,6 +104,58 @@ const clean = (report) => {
   assert.deepEqual(report.resolutionErrors, []);
 };
 
+test("a directly invoked function literal owns its body and receives the call", async () => {
+  const source = `function local() {}
+function run() {}
+(function run() { local(); })();
+((() => 1) as () => number)();
+(() => () => 2)()();`;
+  await project(
+    { "direct.ts": source, "direct.cjs": "(() => 3)();" },
+    async (graph, report) => {
+      clean(report);
+      const call = graph.link(
+        "direct.ts",
+        "(function run() { local(); })",
+        "calls",
+      );
+      const literal = graph.symbol(
+        "direct.ts",
+        "[function literal].run",
+        "function",
+      );
+      assert.equal(call.targetId, literal.id);
+      assert.equal(
+        graph.link("direct.ts", "local", "calls").sourceId,
+        literal.id,
+      );
+      assert.notEqual(
+        literal.id,
+        graph.symbol("direct.ts", "run", "function").id,
+      );
+      for (const [file, expression] of [
+        ["direct.ts", "((() => 1) as () => number)"],
+        ["direct.ts", "(() => () => 2)"],
+        ["direct.cjs", "(() => 3)"],
+      ]) {
+        const direct = graph.link(file, expression, "calls");
+        assert.equal(direct.resolution, "resolved");
+        assert.match(graph.target(direct), /\[function literal\]/);
+      }
+      assert.equal(
+        graph.link("direct.ts", "(() => () => 2)()", "calls").resolution,
+        "unresolved",
+      );
+      await graph.write("direct.ts", "// added line\n" + source);
+      clean(await graph.reindex());
+      assert.equal(
+        graph.symbol("direct.ts", "[function literal].run", "function").id,
+        literal.id,
+      );
+    },
+  );
+});
+
 test("qualified TypeScript types use the compiler's namespace declaration", async () => {
   await project(
     {
