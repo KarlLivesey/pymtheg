@@ -30,7 +30,8 @@
 - Independent GPT and Opus reviewers check the exact product revision proposed
   for merge. Each reviewer stays within the assigned pull request and leaves its
   branch to the builder. The manager merges passing pull requests into main and
-  tidies fully merged branches after confirming they have no open PR dependents.
+  deletes only obsolete topic branches after confirming they are fully merged
+  and have no active worktrees or open pull request dependents.
   Builders and reviewers do not start further agents.
 - Heavy work runs on the dev server, not on the workstation (Karl, 15 November
   2026): dependency installs, builds, the test suite, compiler checks
