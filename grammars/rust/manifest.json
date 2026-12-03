@@ -191,6 +191,16 @@
         "grammar.js",
         "test/corpus/pymtheg_tuple_attributes.txt"
       ]
+    },
+    {
+      "file": "patches/0016-own-generic-calls-and-patterns.patch",
+      "origin": "pymtheg",
+      "author": "Pymtheg coverage work (not upstream)",
+      "what": "Value-position turbofish calls with primitive spellings, higher-ranked bounds after a plus, and numbered fields in struct patterns",
+      "paths": [
+        "grammar.js",
+        "test/corpus/pymtheg_generic_calls_and_patterns.txt"
+      ]
     }
   ],
   "tools": {
@@ -199,5 +209,5 @@
     "binaryen": "version_132"
   },
   "abi": 15,
-  "sha256": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb"
+  "sha256": "bc5bc51a99aafd9619bde241ae9534df7fc238b6c8fc46307a4b2b3074edaecc"
 }

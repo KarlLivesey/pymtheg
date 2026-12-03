@@ -2644,6 +2644,11 @@ from failed to clean, and the other 2,015 Rust files give identical results.
 The Rust module version stays with C-96; the refreshed grammar is bound to a
 module version when the candidate is integrated.
 
+**Extension (coverage sweep):** patch 0016 reads primitive-named generic
+calls, higher-ranked bounds after a plus, and numbered fields in struct
+patterns. The Rust module advances to 61 so existing stores refresh their
+file results with the rebuilt grammar.
+
 ### Code links store identity, never a resolved target
 
 **Decided (R1-D, 15 November 2026, under D19; revised after review round 1):**
