@@ -61,9 +61,10 @@ exemption is no longer read.
   directory.
 - The build root and every digested or required path are resolved to real
   paths and must stay inside the real build directory. A link to another
-  checkout cannot supply the Go files. Links inside the build, and a link to
-  the build directory itself, are followed and give the same digest. A
-  directory that links back to one containing it fails rather than looping.
+  checkout cannot supply the Go files. Confined data links and aliases of the
+  build directory give the same digest. A directory that links back to an
+  ancestor fails. Links at or below `dist/` also fail. Otherwise Node can
+  relocate a compiled module and read different package-relative inputs.
 - Directory provenance records `"digestScheme": "graph-runtime-v2"`. Tarball
   provenance is unchanged, because its digest is the hash of the file.
 - Record directories stay keyed by the digest, so a run never reuses records
@@ -138,4 +139,14 @@ The links test also covers these cases:
 - Rejected: `src`, `src/graph` or the table file linked to another checkout,
   a `grammars/` link outside the build, a `dist/` directory that links back to
   an ancestor, and a tarball's installed root whose `src` links outside it.
+
+## Compiled module locations
+
+The relocation fixture loads a compiled module through a symlink in
+`dist/cli/`. Node resolves the module's relative read against its physical
+location and returns an alternate table outside the declared digest inputs.
+The new test fails against `82100d0a`, which accepts that build. The corrected
+directory and cached-tarball checks reject links at or below `dist/`. The
+existing controls still accept a build-root alias and a confined data link.
+All five C-117 tests passed on Node 24.21.0 at its default heap.
 

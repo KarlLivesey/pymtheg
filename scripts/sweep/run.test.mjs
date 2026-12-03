@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, sta
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { checkoutStore, installation } from "./install.mjs";
 import {
   buildDigest, graphBuildDigestScheme, graphBuildInputs, lineForOffset, linkShares, localBuild, modeLanguage, processFailure,
@@ -214,8 +215,8 @@ test("C-117: links in a directory build stay inside the build", async () => {
   await symlink(join(other, "grammars"), join(grammars, "grammars"));
   await assert.rejects(buildDigest(grammars), /Build path grammars\/go\/tree-sitter-go\.wasm links outside the build directory/);
   const loop = await graphBuild();
-  await symlink(join(loop, "dist"), join(loop, "dist/cli/again"));
-  await assert.rejects(buildDigest(loop), /Build path dist\/cli\/again links back to a directory that contains it/);
+  await symlink(join(loop, "grammars"), join(loop, "grammars/go/again"));
+  await assert.rejects(buildDigest(loop), /Build path grammars\/go\/again links back to a directory that contains it/);
 
   // A tarball's installed root is held to the same rule.
   const tarball = join(scratch, "linked.tgz");
@@ -228,6 +229,32 @@ test("C-117: links in a directory build stay inside the build", async () => {
   await rm(join(unpacked, "src"), { recursive: true });
   await symlink(join(other, "src"), join(unpacked, "src"));
   await assert.rejects(localBuild(scratch, tarball), /Build path src\/graph\/languages\/go\/toolchain\/golinks\.go links outside/);
+});
+
+test("C-117: directory and tarball builds reject relocated compiled modules", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pym-scratch-"));
+  const build = await graphBuild();
+  const alias = join(build, "dist", "cli", "probe.mjs");
+  const alternate = join(build, "alternate");
+  await mkdir(join(alternate, "cli"), { recursive: true });
+  await writeFile(join(alternate, "table.txt"), "alternate");
+  await writeFile(join(alternate, "cli", "probe.mjs"),
+    'import { readFileSync } from "node:fs"; export default readFileSync(new URL("../table.txt", import.meta.url), "utf8");');
+  await symlink(join(alternate, "cli", "probe.mjs"), alias);
+  assert.equal((await import(pathToFileURL(alias))).default, "alternate");
+  await assert.rejects(localBuild(scratch, build), /Compiled build path dist\/cli\/probe\.mjs must not be a symbolic link/);
+
+  const tarball = join(scratch, "relocated.tgz");
+  await writeFile(tarball, "relocated tarball bytes");
+  const hash = createHash("sha256").update("relocated tarball bytes").digest("hex");
+  const prefix = join(scratch, "builds", hash);
+  await mkdir(join(prefix, "node_modules"), { recursive: true });
+  await writeFile(join(prefix, "package-lock.json"), "{}");
+  const installed = join(prefix, "node_modules", "pymtheg");
+  await cp(await graphBuild(), installed, { recursive: true });
+  await rename(join(installed, "dist"), join(installed, "relocated"));
+  await symlink("relocated", join(installed, "dist"));
+  await assert.rejects(localBuild(scratch, tarball), /Compiled build path dist must not be a symbolic link/);
 });
 
 test("C-117: a local tarball keeps its file digest and its installed root needs the same inputs", async () => {

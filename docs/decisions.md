@@ -4284,7 +4284,9 @@ The digest now carries the scheme `graph-runtime-v2` and hashes both Go
 files. A directory or an installed tarball that lacks the CLI entry, a
 grammar or a Go file fails by name before any repository runs. Every
 digested or required path must resolve inside the real build directory, so
-a link to another checkout cannot supply the Go files. Directory provenance
+a link to another checkout cannot supply the Go files. Both build forms
+reject links at or below `dist/` because Node resolves imports and
+`import.meta.url` from the module's real location. Directory provenance
 records the scheme. Earlier directory digests keep their narrower meaning
 and are not upgraded. Studio assets and docs are outside the graph
 boundary. A checkout's node_modules is pinned by its lockfile when one is
