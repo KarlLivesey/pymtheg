@@ -102,3 +102,40 @@ WASM files and dist/cli/main.js; --local-build with the .tgz (offline install
 from a warmed scratch cache)
 ACCEPTED {"package":"pymtheg@0.1.0","source":"local tarball","sha256":"d774e03e…93ce"}
 ```
+
+## Review fixes
+
+An independent review of `bcfe7560` found two gaps. These checks ran on the
+pinned dev server (Node v24.21.0) on an owned mirror of `b60ea7d5` after
+`npm run build:core`. The controls use `bcfe7560`'s `run.mjs` and
+`run.test.mjs` in a scratch copy, and each mutation runs in its own copy.
+
+```text
+scripts/sweep/*.test.mjs test/sweep*.test.mjs: ℹ tests 87  ℹ pass 87  ℹ fail 0
+checkout after build:core: ACCEPTED, sha256 7ff5d7f2…9421 (unchanged; no links in dist/ or grammars/)
+
+build whose src links to another complete checkout
+  bcfe7560  ACCEPTED graph-runtime-v2
+  b60ea7d5  REJECTED Build path src/graph/languages/go/toolchain/golinks.go links outside the build directory
+
+src/graph/report-probe.ts reading ../../docs/report.schema.json
+  bcfe7560  guard passes (the docs exemption applied to any caller outside src/graph/)
+  b60ea7d5  guard fails: [ 'graph/report-probe.ts -> docs/report.schema.json' ]
+
+table.txt.gz dropped from the digest inputs, required-file check kept
+  bcfe7560  caught only by the source scan in the same test; the cumulative
+            change loop had already changed golinks.go, so it could not tell
+  b60ea7d5  the digest test alone fails: "…table.txt.gz bytes are part of the identity"
+
+confinement check disabled
+  b60ea7d5  the links test fails: "Missing expected rejection."
+```
+
+The links test also covers these cases:
+
+- Accepted: a build reached through a link to its directory, and a `src`
+  link to a directory inside the build. Both give the plain digest.
+- Rejected: `src`, `src/graph` or the table file linked to another checkout,
+  a `grammars/` link outside the build, a `dist/` directory that links back to
+  an ancestor, and a tarball's installed root whose `src` links outside it.
+
