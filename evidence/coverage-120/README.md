@@ -372,6 +372,12 @@ targets. The separate replay with Arrow's declared Rust 1.100.0
 toolchain remained partial.
 [Matched replays](rust-arrow-pinned-offline-pair.json)
 
+Vector's locked offline workspace check succeeds with signed Perl modules
+for its vendored OpenSSL build. Wasmer's C API check succeeds with the
+unfiltered locked Cargo archive set and three verified Git links. These
+compiler checks have no graph scores.
+[Input preparation](rust-offline-build-preparation.json)
+
 ## Reproduce
 
 Build `f3f8c17c` with the pinned dev-server toolchains in a separate directory.

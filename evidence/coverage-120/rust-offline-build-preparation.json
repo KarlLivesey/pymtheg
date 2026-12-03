@@ -1,0 +1,51 @@
+{
+  "vector": {
+    "id": "vectordotdev/vector",
+    "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+    "rustc": "1.98.1",
+    "lockSha256": "a8d783185be8da3ad374e100ac1b0c2e477c494a29bba0d8c728addb7a7c4316",
+    "command": ["cargo", "check", "--locked", "--offline", "--workspace", "--all-targets", "--target", "x86_64-unknown-linux-gnu", "--keep-going", "--jobs", "12"],
+    "networkNamespace": "unshared during the compiler check",
+    "attempts": [
+      {
+        "exit": 101,
+        "failure": "The vendored OpenSSL build for openssl-sys 0.9.118 could not load FindBin.pm."
+      },
+      {
+        "exit": 101,
+        "preparation": "Verified 168 signed Fedora RPMs and used the extracted Perl 5.42.3 modules from scratch.",
+        "failure": "OpenSSL recorded the system Perl after Configure. The generated make recipe then failed to load File::Compare."
+      },
+      {
+        "exit": 0,
+        "preparation": "The OpenSSL make invocation also uses the scratch Perl and the same signed modules. Cargo.lock bytes are unchanged."
+      }
+    ]
+  },
+  "wasmer": {
+    "id": "wasmerio/wasmer",
+    "pin": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+    "rustc": "1.99.0",
+    "lockSha256": "905c4e50fb485c866dcecb7ec4759008bdd0073ad7f8c43ba7b36d383a4c46e7",
+    "verifiedGitLinks": [
+      ["lib/napi", "2dc61a15c253395f38862342d0688b71ac101d15"],
+      ["tests/wast/spec", "67c8b9dc32c47d61c05a1681df349d01c85fa8ff"],
+      ["wasmer-test-files", "971a7c43b49f9aac53628f833e4b6db0c8d006c4"]
+    ],
+    "command": ["cargo", "check", "--locked", "--offline", "-p", "wasmer-c-api", "--all-targets", "--target", "x86_64-unknown-linux-gnu", "--jobs", "12"],
+    "networkNamespace": "unshared during the compiler check",
+    "attempts": [
+      {
+        "exit": 101,
+        "failure": "The C API's cbindgen step invokes an unfiltered Cargo metadata query. The prepared host closure lacked android_system_properties 0.1.6."
+      },
+      {
+        "exit": 0,
+        "preparation": "Run cargo fetch --locked without a target filter before re-entering offline mode. Cargo.lock bytes are unchanged.",
+        "verifiedNewArchives": 65,
+        "archiveIndexSha256": "ef8137fedc3c6b0d6c5010d0a6596db86ed9465d2fb4aa16b2e99dea525badd9",
+        "offlineMetadataPackages": 803
+      }
+    ]
+  }
+}
