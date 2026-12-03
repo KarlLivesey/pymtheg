@@ -601,6 +601,52 @@ for (const [name, broken, g, scoped] of [
     );
   });
 
+// A compiler test transcript recovered from its syntax failure still fails
+// for every program, so it permits scoped re-indexing as that failure did.
+for (const where of ["tests/transcript.js", "src/transcript.js"])
+  test(`TypeScript re-index equals cold: a recovered compiler transcript in ${where}`, async () => {
+    const transcript = [
+      "//// [tests/cases/compiler/transcript.ts] ////",
+      "",
+      "//// [transcript.ts]",
+      "export {};",
+      // A parse error for the whole file; valid in its TypeScript section.
+      "let value = <number>1;",
+      "//// [transcript.js]",
+      "export {};",
+      "let value = 1;",
+      "",
+    ].join("\n");
+    const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
+    await equalAfterEdits(
+      {
+        "tsconfig.json": tsconfig(),
+        [where]: transcript,
+        "src/f.ts": f,
+        "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
+      },
+      [
+        {
+          name: "a comment in an unrelated file",
+          edit: { "src/f.ts": "// moved\n" + f },
+          scoped: true,
+          check: (store) =>
+            assert.equal(
+              store.files().find((file) => file.path === where).result.data
+                .compilerBaseline.analysed,
+              2,
+            ),
+        },
+        {
+          name: "an edit inside the transcript",
+          edit: { [where]: transcript.replace("= 1;", "= 2;") },
+          scoped: false,
+        },
+      ],
+      typescriptModule(),
+    );
+  });
+
 test("C-52 taint exhaustion in an untouched file prevents scoped re-indexing", async () => {
   const f = "export function f() {}\n";
   const limited = typescriptModule({ taintSteps: 1 });

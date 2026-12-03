@@ -1225,6 +1225,10 @@ export function renameShadowed(
   return { text: output, renamed: [...renamed], uncertain, reasons, assumed };
 }
 
+/** The diagnostic for a file whose renamed occurrences include uncertain ones. */
+export const uncertainMessage = (renamed: Renamed): string =>
+  `${renamed.uncertain.length} occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved`;
+
 /** Restorers made by `nameRestorer` (for tests: what is stored per file). */
 const restorers = new WeakSet<(text: string) => string>();
 /**
