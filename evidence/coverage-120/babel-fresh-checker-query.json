@@ -76,5 +76,38 @@
     "stackIncludes": ["getConditionalTypeInstantiation", "getReturnTypeOfSignature", "checkCallExpression"],
     "outcome": "diagnostic instantiation limit",
     "graphOutcomePublished": false
+  },
+  "warmUpControls": {
+    "deferSingleDeclaration": {
+      "deferred": "packages/babel-traverse/src/path/family.ts:604 child",
+      "moduleSha256": "c53f14209d500f345c5494f9c4132da60ee1b5bdda1ba956e57588ce712bfcd7",
+      "compilerSha256": "40fbf5542e1d79fe8ebe4d15d5c78eaae6e2aa262fba0b079c20dc308140a0e6",
+      "instantiationsAtDiagnosticStop": 600000,
+      "currentQueryInstantiationsAtStop": 134303,
+      "nextBoundedQuery": {
+        "method": "getContextualType",
+        "file": "packages/babel-helper-create-class-features-plugin/src/fields.ts",
+        "range": [13404, 16435]
+      },
+      "outcome": "diagnostic instantiation limit",
+      "graphOutcomePublished": false
+    },
+    "restartAfterWarmUpQuery": {
+      "moduleSha256": "99fc43c3f6f805bc7b381a81cabeb722a74eadc53975e8fa69dbcfefaa3b4123",
+      "compilerSha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+      "restartThreshold": 450000,
+      "observedRestarts": 1,
+      "firstRestart": {
+        "file": "packages/babel-traverse/src/path/family.ts",
+        "position": 18631,
+        "warmUpQueryOrdinal": 65,
+        "instantiations": 740588,
+        "types": 159124,
+        "heapBytes": 704741424
+      },
+      "exitCode": 3,
+      "outcome": "Worker terminated due to reaching memory limit: JS heap out of memory",
+      "graphOutcomePublished": false
+    }
   }
 }

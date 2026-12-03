@@ -355,7 +355,10 @@ withdrawals or retargets. Both warm indexes reuse all 972 files.
 The initial Babel diagnostic could continue compiling after its property
 probe. A synchronous repeat with the stock compiler returned one property
 declaration after 19,864 type instantiations. A separate instrumented run
-reached its instantiation bound during overload resolution.
+reached its instantiation bound during overload resolution. Deferring the
+first expensive warm-up moved the diagnostic stop to `fields.ts`. A checker
+restart after that first warm-up still ran out of memory. Neither control
+published a graph.
 [Diagnostic and correction](babel-fresh-checker-query.json)
 
 Both Microsoft TypeScript modes finished on the default-heap build
