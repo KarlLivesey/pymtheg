@@ -89,6 +89,35 @@ const SCIP_LIMIT = 1024 * 1024 * 1024;
 /** Cached indexes kept in the rebuildable folder. */
 const KEEP = 2;
 
+// These SCIP descriptors name impl bodies in the verified sysroot sources.
+// Other bare trait-impl owners still have no proof: a nominal owner and a
+// blanket parameter can have the same spelling in a SCIP descriptor.
+const standardImplSources = [
+  {
+    file: "core/src/convert/mod.rs",
+    hash: "95242eb094be9ab087c2bd9673736ff2125abb3430835e6a687d4aecf21625eb",
+    crate: "core",
+    methods: [
+      ["convert/impl#[T][`Into<U>`]into().", "convert::<T as Into<U>>::into"],
+    ],
+  },
+  {
+    file: "alloc/src/string.rs",
+    hash: "e3289c812f163ba94b10d43f7fa5ba3bf9133adeaaa7733c4d796380e9aeac1e",
+    crate: "alloc",
+    methods: [
+      [
+        "string/impl#[T][ToString]to_string().",
+        "string::<T as ToString>::to_string",
+      ],
+      [
+        "string/impl#[String][Clone]clone().",
+        "<string::String as Clone>::clone",
+      ],
+    ],
+  },
+] as const;
+
 export type Unavailable = { unavailable: string };
 
 export interface RustProbe {
@@ -111,6 +140,48 @@ export interface RustInstallation extends RustProbe {
   cargoHome: string;
   /** Environment shared by every process (PATH, HOME, rustup's own). */
   base: Record<string, string>;
+}
+
+export async function verifiedStandardImpls(
+  install: Pick<RustProbe, "sysroot" | "identity" | "analyzerVersion">,
+  signal?: AbortSignal,
+) {
+  const methods = new Map<string, string>();
+  const stamps: string[] = [];
+  if (
+    !/^commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985$/m.test(
+      install.identity,
+    ) ||
+    install.analyzerVersion !== "rust-analyzer 1.98.1 (48a229c 2026-09-01)"
+  )
+    return { methods, stamp: "" };
+  // Watch the verified inputs across the analyzer run as well as the read.
+  const fileStamp = async (path: string) => {
+    const { dev, ino, mtimeNs, ctimeNs } = await stat(path, { bigint: true });
+    return [dev, ino, mtimeNs, ctimeNs].join(":");
+  };
+  for (const source of standardImplSources) {
+    const path = join(
+      install.sysroot,
+      "lib/rustlib/src/rust/library",
+      source.file,
+    );
+    try {
+      const before = await fileStamp(path);
+      const { hash } = await readCacheFile(path, 1024 * 1024, false, signal);
+      if (hash !== source.hash || before !== (await fileStamp(path))) continue;
+      stamps.push(`${source.file}:${before}`);
+    } catch {
+      signal?.throwIfAborted();
+      continue;
+    }
+    for (const [descriptor, target] of source.methods)
+      methods.set(
+        `rust-analyzer cargo ${source.crate} https://github.com/rust-lang/rust/library/${source.crate} ${descriptor}`,
+        target,
+      );
+  }
+  return { methods, stamp: stamps.join("\n") };
 }
 
 /** The rust-analyzer settings of the one configuration. */
@@ -1509,12 +1580,20 @@ export async function routeKey(
   const manifest = prepared.manifest;
   const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
+  const standardImpls = await verifiedStandardImpls(install, signal);
   const key = sha(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
     ...(prepared.macroConfigs ? ["c80", prepared.macroConfigs] : []),
     // C-109: absent without declared inputs, so such a key is unchanged.
     ...(prepared.inputs ? ["c109", prepared.inputs.fingerprint] : []),
+    ...(standardImpls.methods.size
+      ? [
+          "standard-impls",
+          standardImpls.stamp,
+          JSON.stringify([...standardImpls.methods]),
+        ]
+      : []),
     install.analyzer,
     install.analyzerVersion,
     install.stamp,
@@ -1537,7 +1616,7 @@ export async function routeKey(
     await treeListing(root, captured, signal),
     crateCache,
   );
-  return { key, crateCache, ...prepared };
+  return { key, crateCache, ...prepared, standardImpls };
 }
 
 const lockPath = (manifest?: string) =>

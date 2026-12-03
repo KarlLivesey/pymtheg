@@ -12,6 +12,7 @@ import {
   libraryPath,
   joinScip,
 } from "../dist/graph/languages/rust/toolchain-join.js";
+import { verifiedStandardImpls } from "../dist/graph/languages/rust/toolchain.js";
 const symbol = (crate, tail) =>
   `rust-analyzer cargo ${crate} ${["core", "alloc"].includes(crate) ? "https://github.com/rust-lang/rust/library/" + crate : "version"} ${tail}`;
 
@@ -213,13 +214,38 @@ test(
       "external_dyn",
       "nominal_bare",
       "blanket_bare",
-      "blanket_std",
       "array_concrete",
       "array_generic",
       "any_inherent",
     ])
       for (const row of result.runs[1].rows.filter((r) => r.owner === owner))
         assert.equal(row.resolution, "unresolved", owner);
+    const probe = (tool, ...args) =>
+      execFileSync(tool, args, { encoding: "utf8" }).trim();
+    const verified = await verifiedStandardImpls({
+      sysroot: probe("rustc", "--print", "sysroot"),
+      identity: probe("rustc", "-vV"),
+      analyzerVersion: probe("rust-analyzer", "--version"),
+    });
+    const blanket = result.runs[1].rows.find((r) => r.owner === "blanket_std");
+    assert.ok(blanket);
+    const toString = "string::<T as ToString>::to_string";
+    if (
+      verified.methods.has(
+        symbol("alloc", "string/impl#[T][ToString]to_string()."),
+      )
+    ) {
+      assert.equal(blanket.resolution, "library");
+      assert.deepEqual(blanket.library, [
+        {
+          unit: "alloc",
+          symbol: toString,
+          evidence: "toolchain-declaring-path",
+        },
+      ]);
+    } else {
+      assert.equal(blanket.resolution, "unresolved");
+    }
     const cold = JSON.parse(
         await readFile(join(work, "cold-rows.json"), "utf8"),
       ),
