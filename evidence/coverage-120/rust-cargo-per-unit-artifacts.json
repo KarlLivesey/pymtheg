@@ -1,0 +1,76 @@
+{
+  "buildSha256": "f6212134eb0f1697605f0d5ad661757c6028627508aa6d10ab24ff806d972c48",
+  "pass": {
+    "cold": {
+      "status": "ok",
+      "analyzed": 3,
+      "reused": 0,
+      "rust": {
+        "state": "used",
+        "cached": false,
+        "reason": null,
+        "version": "rust-analyzer 1.100.1 (20ddd01 2026-11-25)",
+        "rustc": "rustc 1.100.1"
+      }
+    },
+    "warm": {
+      "status": "ok",
+      "analyzed": 0,
+      "reused": 3,
+      "rust": {
+        "state": "used",
+        "cached": true,
+        "reason": null,
+        "version": "rust-analyzer 1.100.1 (20ddd01 2026-11-25)",
+        "rustc": "rustc 1.100.1"
+      }
+    }
+  },
+  "fail": {
+    "cold": {
+      "status": "ok",
+      "analyzed": 3,
+      "reused": 0,
+      "rust": {
+        "state": "partial",
+        "cached": false,
+        "reason": "build script of worker did not finish",
+        "version": "rust-analyzer 1.100.1 (20ddd01 2026-11-25)",
+        "rustc": "rustc 1.100.1"
+      }
+    },
+    "warm": {
+      "status": "ok",
+      "analyzed": 3,
+      "reused": 3,
+      "rust": {
+        "state": "partial",
+        "cached": false,
+        "reason": "build script of worker did not finish",
+        "version": "rust-analyzer 1.100.1 (20ddd01 2026-11-25)",
+        "rustc": "rustc 1.100.1"
+      }
+    }
+  },
+  "candidateCommit": "166712568c210d69e530a63ddeda9b66f99ecabb",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "cargo": "1.100.1",
+  "routeVersion": "c43-10",
+  "focusedChecks": {
+    "passed": 5,
+    "failed": 0
+  },
+  "bevyEarlierAttempt": {
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "coldLinksAllLanguages": 600592,
+    "coldFailedFiles": 0,
+    "coldToolchainState": "partial",
+    "completedScriptUnitsObservedOnWarm": 74,
+    "distinctScriptNamesObservedOnWarm": 67,
+    "procMacroLibraryUnitsObservedOnWarm": 47,
+    "distinctProcMacroNamesObservedOnWarm": 46,
+    "legacyCompletionMarkersObservedOnWarm": 0
+  },
+  "scope": "Real offline CLI fixtures and a read-only observation of a live Bevy run. The corrected exact Bevy replay is a separate attempt."
+}

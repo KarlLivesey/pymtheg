@@ -100,6 +100,19 @@ all-platform Cargo cache and added 2,423 named standard-library targets.
 It preserved all 252,454 prior definite targets. These replays used different
 candidate builds. [Bevy and Wasmer receipts](rust-bevy-completion-and-wasmer-stdlib.json)
 
+The Bevy offline attempt completed cold with no failed files. Its compiler
+route withheld upgrades because it looked for legacy Cargo build artifacts.
+The live warm run had 74 successful script units and 47 proc-macro libraries
+in Cargo's per-unit layout, with no corresponding legacy markers.
+The correction verified a real Cargo 1.100.1 fixture and reused all three
+files on warm. A failing script remained partial in both modes. The corrected
+Bevy run is a separate attempt.
+[Cargo artifact evidence](rust-cargo-per-unit-artifacts.json)
+
+The later Polars and TiKV source-only attempts reached their 120-minute
+limits in cold Rust analysis and Rust resolution, respectively. Neither
+published a graph report. [Wall-limit receipts](rust-large-layout-wall-limits.json)
+
 Explicit slice receivers recover 398 named Rust calls across Embassy,
 Rustix and rustls in matched source-only replays. The audit preserved every
 prior target and all link sites. [Slice receiver replay](rust-explicit-slice-pair.json)
