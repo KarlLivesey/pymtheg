@@ -2565,6 +2565,12 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+The trusted route also accepts exact monikers for three standard-library
+implementation bodies with verified sources. The selected rustc commit,
+rust-analyzer version and hashes of the two declaring `rust-src` files
+establish which bodies the descriptors name. The proof is part of the
+route key and must still match after indexing.
+
 ### D25: declared compiler inputs belong to the machine's trust answer
 
 **Decided (manager, C-109 assignment, 1 December 2026):** prepared contents

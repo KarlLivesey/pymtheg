@@ -132,6 +132,8 @@ export interface JoinFacts {
   /** `name version` keys more than one package has (see CargoFacts). */
   ambiguousCrates?: readonly string[];
   selected?: SelectedTarget;
+  /** Exact impl monikers verified against the trusted compiler's sources. */
+  standardImpls?: ReadonlyMap<string, string>;
 }
 
 export interface SelectedTarget {
@@ -749,7 +751,8 @@ export function joinScip(
             /\.\s*(r#)?[A-Za-z_][A-Za-z0-9_]*\s*$/.test(link.targetName)
           )
             return "none:library-field";
-          const symbol = libraryPath(p);
+          const symbol =
+            facts.standardImpls?.get(best.symbol) ?? libraryPath(p);
           if (!symbol) return "unapplied:library-blanket";
           let group = libraryAnswers.get(f.path);
           if (!group) libraryAnswers.set(f.path, (group = new Map()));

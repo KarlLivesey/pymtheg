@@ -1479,9 +1479,14 @@ target is kept (an identical key counts as agreement, another as unverified).
 An external item cannot replace a complete list of checkout targets under
 a conditional name. Applied library answers report `decidedBy: "toolchain"`
 and keep the open-link facts in the saved route-off data. Fields, crate
-roots and impls with unproved self types take no library answer. The
-impl limit includes blanket impls and bare trait-impl owners, whose SCIP
-descriptors cannot distinguish a concrete type from a type parameter.
+roots and impls with unproved self types take no library answer. Bare
+trait-impl descriptors spell a concrete self type and a type parameter in
+the same form, so the descriptor alone cannot prove the owner.
+The trusted route recognises three standard-library implementations when the
+compiler commit, analyzer version and two installed `rust-src` file hashes
+match the verified inputs. Exact descriptors name the bodies of the blanket
+`Into` and `ToString` implementations and `String`'s `Clone` implementation.
+These offers pass the same expansion, candidate and source-only target checks.
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
 withheld by gate, library answers), `partial` with the causes (offline

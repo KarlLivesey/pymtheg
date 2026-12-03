@@ -24,6 +24,7 @@ import {
   routeKey,
   runAnalyzer,
   sweepStaleRuns,
+  verifiedStandardImpls,
   type RunControls,
 } from "./toolchain.js";
 
@@ -199,6 +200,9 @@ async function route(
   );
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
+  const standardImpls = await verifiedStandardImpls(install, request.signal);
+  if (standardImpls.stamp !== base.standardImpls.stamp)
+    return unavailable("standard-library implementation evidence changed");
   // Decoded by the run, before it was cached (sixth review D).
   const documents = run.documents;
   // A library root rust-analyzer did not index: its files have no answers.
@@ -241,7 +245,7 @@ async function route(
         result: file.result,
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
-    run.facts,
+    { ...run.facts, standardImpls: standardImpls.methods },
   );
   request.note({
     status: "available",
