@@ -88,6 +88,33 @@
     "overflowToRawStringsControl": "All three memo tests passed with the limit lowered to one interned string.",
     "memoTestCorrection": "The original control matched the literal text in the key. It now identifies the contextual entry by the namespace and the fixture's candidate, then checks that the deeper caller refuses the same entry. Removing the depth propagation still makes that test fail."
   },
+  "scratchKeyReplayWith32Variants": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "heapSizeLimitBytes": 4496293888,
+    "lookupEntries": 72000000,
+    "postExportEntries": 60726839,
+    "postExportCompleted": 778667,
+    "completedDigest": "f98132730324137be5eb4da429c580be077e2f079d954e8cb1c84f762a199325",
+    "memoCounts": {
+      "gets": 35529485,
+      "stores": 4636626,
+      "variantsEvicted": 929730,
+      "batchesEvicted": 3597085,
+      "matchesTested": 101919194,
+      "hits": 27226032,
+      "clears": 130
+    },
+    "wallSeconds": 1109.81,
+    "peakRssKiB": 3728400,
+    "status": "find-limit",
+    "graphOutcomePublished": false,
+    "outer": {
+      "file": "crates/bevy_sprite_render/src/tilemap_chunk/tile_orientation.rs",
+      "name": "Display",
+      "namespace": "type"
+    },
+    "nested": { "name": "core::fmt::Display", "namespace": "type", "ancestors": 1 }
+  },
   "combinedCandidateBevySourceOnly": {
     "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
     "wallLimitMinutes": 60,

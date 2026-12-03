@@ -55,6 +55,13 @@ fallbacks, Babel and Fresh. The two original Microsoft TypeScript attempts
 reached the wall limit and supplied no score. Rust's frozen-build partitions
 are tracked separately. [Counts and attempt receipts](integrated-module-64-go-typescript.json)
 
+The same build's interim Rust snapshot has 36 scored pins and four without
+scores. Its 29 verified offline graphs and seven source-only fallbacks score
+2,462,813 of 4,069,905 links (60.51%). The source-only companion scores
+1,532,423 (37.65%). The 29 offline graphs have 519,220 open links. At this
+denominator, even resolving every link in the seven fallback graphs would
+reach 87.24%. [Rust counts and pending attempts](integrated-module-64-rust-interim.json)
+
 ## Go result
 
 All 40 Go pins were attempted in both modes. Thirty-nine finished and
