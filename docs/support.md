@@ -1446,10 +1446,28 @@ metadata`’s resolved graph, which errs towards `partial`),
 `rust-analyzer scip` and `diagnostics` one hour each (past it `unavailable`
 and `partial`), 256 MiB of output each, and a 1 GiB index. The run is
 checked for completed build scripts and proc macros in both Cargo's legacy
-profile directories and its per-unit build directories. In the per-unit
-layout a script needs both its success fingerprint and stdout. A proc macro
-needs its library and the matching compilation fingerprint. The script's
-stdout supplies the same declared file dependencies used for cache freshness.
+profile directories and its per-unit build directories. A success
+fingerprint counts only when it holds Cargo's 16-digit hash and readable
+JSON; a failed rebuild empties it and leaves the old stdout and library,
+so those are not proof. Each expected unit is matched by its package, crate
+and source. A proc macro needs its library, a success fingerprint, and the
+package's crate root as the first file of its dep-info (the root rustc
+compiled). A build script needs a successful run linked to that package's
+compiled script. The script target name and compiled root must match
+Cargo metadata, including custom paths such as `build/main.rs`. None of these
+count:
+
+- another package's macro with the same crate name;
+- another version, or a copy of one version;
+- a unit that only reads the root (`include_str!`).
+
+One unit proves only one version. When two versions have the same target
+name and share a root file, directly or through symlinks, the run stays
+`partial`. The compiled root is the first file of rustc's dep-info, read as
+Cargo parses it. This order was
+verified on Rust 1.98.1 and 1.100.1. Missing evidence leaves the run
+`partial`. Every script stdout present supplies the declared
+file dependencies used for cache freshness.
 The run is
 cancellable: in the CLI the index's signal kills the process groups; over MCP
 a cancel asks the job to abort and then terminates its worker, and the server

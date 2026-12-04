@@ -4442,6 +4442,77 @@ fingerprint. Read `rerun-if-changed` declarations from the same completed
 scripts for cache freshness. A missing artifact still leaves the route
 partial.
 
+### Cargo success fingerprints and unit identity
+
+A Cargo fingerprint file proves success only when it holds a 16-digit
+hexadecimal hash and its JSON can be read. Before rebuilding a stale unit,
+Cargo empties that hash but leaves the old stdout, `output` and library in
+place. So after a failed rebuild, the file exists but proves nothing. The
+legacy layout uses the same check, under `.fingerprint/<package>-<hash>`.
+
+Each expected build script and proc macro needs its own proof, matched by
+Cargo identity rather than by counting names. A proc-macro unit must sit
+under its own package (per-unit folder or legacy fingerprint folder) and
+hold the crate's library. Its success fingerprint must be valid, and the
+root rustc compiled must be that package's crate root. A build-script run
+must have valid success evidence. Its fingerprint must name, as a
+little-endian 64-bit dependency hash, a successfully compiled script of the
+same package and target name whose compiled root is that package's
+build script. So the
+following cannot stand in for the expected unit:
+
+- another package's macro with the same crate name;
+- another version of the same package;
+- extra copies of one version;
+- a unit that only reads the root, for example with `include_str!`.
+
+One unit proves at most one expected identity. Two versions of a package
+can name the same root file, or roots that are symlinks to one file. Then
+a unit matching both proves neither, even when both versions built,
+because nothing in the target directory tells their units apart. The
+route stays partial: no upgrades and no cache.
+
+The build script's artifact names follow the Cargo target name. For
+example, `build/main.rs` produces a `build-script-main` target and a
+`build_script_main` dependency in the run fingerprint. Match that dependency
+to the compiled script's success hash, and prove its target name and source
+root against Cargo metadata. Real Cargo coverage exercises the custom name
+through a successful build, a failed rebuild with old output and recovery.
+
+The compiled root is the first file in rustc's dep-info. The evidence:
+
+- rustc 1.98.1's `write_out_deps` writes the source map's real, local
+  files in load order. The crate root loads first.
+- Real Cargo 1.98.1 (legacy) and 1.100.1 (per-unit) output puts the root
+  first for:
+  - workspace-relative members and excluded path packages;
+  - external path packages and registry crates;
+  - build scripts.
+
+Modules, `#[path]` files, `include_str!` files (another version's root
+appears unnormalised) and generated files come later. They are only
+inputs and prove nothing.
+
+The dep-info is read as Cargo's own `parse_rustc_dep_info` reads it:
+
+- the first rule line, skipping `# env-dep:` comments;
+- split on whitespace;
+- a token ending in a backslash joins the next one with a space.
+
+rustc escapes only spaces, so `a\b/lib.rs` keeps its backslash on Linux.
+
+Root-first ordering is verified for those two toolchains. The route runs
+whichever toolchain the user's `rustc` names, and relies on that toolchain
+keeping rustc's order. If a toolchain wrote another file first, units would
+fail to prove and the route would report partial. The one exception: that
+first file being another expected root of the same package.
+
+Missing, unreadable or unlinked evidence leaves the route partial. The
+`rerun-if-changed` scan still reads every script stdout present, so cache
+freshness keeps at least the inputs it had. Route versions `c43-11` (unit
+identity), `c43-12` (compiled roots) and `c43-13` (one identity per unit)
+each stop reuse of caches proved by the weaker check before them.
+
 ### Rust slice methods on an explicit reference
 
 A receiver proved to be a reference to a written slice of a simple type
