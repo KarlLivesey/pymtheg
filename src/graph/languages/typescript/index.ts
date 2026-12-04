@@ -42,6 +42,7 @@ import {
   receiverSurface,
   wholeFileSurface,
 } from "./scoped.js";
+import { diagnosticSet, reproducesJavaScriptFailure } from "./syntax-retry.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
 import { rememberTaintStop, setTaintRetrySites } from "./taint-retry.js";
 import {
@@ -1683,24 +1684,22 @@ export function typescriptModule(
       function retriedOnly(
         retried: readonly GraphFile[],
       ): ScopedAnalysis | undefined {
-        // This path can only reproduce the single diagnostic from a failed
-        // config. Richer failures still take the full analysis.
-        if (
-          retried.some(({ result }) => {
-            const message = result.diagnostics[0]?.message;
-            return (
-              message === undefined ||
-              JSON.stringify(result) !== JSON.stringify(failed(message))
-            );
-          })
-        )
-          return declined("a retried failure");
-        const model = buildModel();
+        let model: ReturnType<typeof buildModel> | undefined;
         const again: AnalyzedFile[] = [];
         for (const old of retried) {
-          const message = model.failures.get(old.path);
-          const result = message === undefined ? undefined : failed(message);
-          if (!result || JSON.stringify(result) !== JSON.stringify(old.result))
+          const { result } = old;
+          if (failedAsInvalid(result) && reproducesJavaScriptFailure(old)) {
+            again.push({ path: old.path, result });
+            continue;
+          }
+          const message = result.diagnostics[0]?.message;
+          if (
+            message === undefined ||
+            JSON.stringify(result) !== JSON.stringify(failed(message))
+          )
+            return declined("a retried failure");
+          model ??= buildModel();
+          if (model.failures.get(old.path) !== message)
             return declined("a retried failure");
           again.push({ path: old.path, result });
         }
@@ -2745,10 +2744,6 @@ export function typescriptModule(
         // exceptions and diagnostics added by a Program remain retryable. Compare
         // the whole diagnostic set: a local syntax error must not hide another,
         // context-dependent failure. Tied configs may order diagnostics differently.
-        const diagnosticSet = (diagnostics: readonly Diagnostic[]) =>
-          JSON.stringify(
-            diagnostics.map((item) => JSON.stringify(item)).sort(),
-          );
         for (const item of results) {
           if (
             item.result.status !== "failed" ||

@@ -3712,6 +3712,13 @@ The index report (`sync.report.analysisPaths`, and one line of the text
 output) names the path each module took, `reused`, `scoped` or `full`,
 and in order why a scoped analysis was not used.
 
+An unchanged snapshot can reuse the stored analysis when only failed
+JavaScript files are retried and each complete syntax diagnostic set is
+reproduced by a single-file compiler program. The check tries both
+decorator settings and retains the stored results and their retryability.
+It requires the current analyzer version, an unchanged file hash, and
+unchanged source, config and installed declaration inputs elsewhere.
+
 Every place where the module, producing one file's result, reads other
 files other than through the checker is marked in the code and registered
 (`PROGRAM_READERS` in `scoped.ts`) with the surface parts that hold what it
