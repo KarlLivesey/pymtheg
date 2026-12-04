@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT
+// Unbuilt workspace entries (C-25, C-46): the files that can see an assumed
+// entry, and the links whose answers rest on one.
+import { posix } from "node:path";
+import ts from "typescript";
+import type {
+  Json,
+  LibraryTarget,
+  LinkDraft,
+  ParseResult,
+} from "../../types.js";
+import { unbuiltEntryAssumption } from "./entry-build.js";
+import { type Convention, conventionAssumptions } from "./entry-convention.js";
+import type { TargetFact } from "./extract.js";
+import { fromVirtual } from "./project.js";
+import { assume, outcomeOf, siteOf } from "./analysis-results.js";
+
+/** Every assumption an unbuilt workspace entry can rest on (C-25, C-46). */
+export const unbuiltAssumptions = new Set([
+  unbuiltEntryAssumption,
+  ...Object.values(conventionAssumptions),
+]);
+/** The assumption a projected entry rests on: its convention, or C-25's. */
+const entryAssumption = (entry: { proof?: string } | undefined) =>
+  conventionAssumptions[entry?.proof as Convention] ?? unbuiltEntryAssumption;
+
+/**
+ * The checkout files that can see an assumed workspace entry (C-25, C-46):
+ * the entries' sources and every file that imports one of them, directly
+ * or through other files (an import or a `/// <reference path>`), by the
+ * program's module resolution. Undefined (every file) when one of them
+ * declares globals or augments a module, which reaches files that do not
+ * import it. Files the route brings into the program by any other way are
+ * caught by comparing the program without the route (`declaringFiles`).
+ */
+export function assumedDependents(
+  program: ts.Program,
+  entries: ReadonlyMap<ts.ResolvedModuleFull, { assumed?: true }>,
+): Set<string> | undefined {
+  const seeds = new Set<string>();
+  for (const [resolved, entry] of entries)
+    if (entry.assumed) seeds.add(resolved.resolvedFileName);
+  const checker = program.getTypeChecker();
+  const importers = new Map<string, Set<string>>();
+  const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {
+    if (!to || to === from) return;
+    const list = importers.get(to.fileName) ?? new Set();
+    list.add(from.fileName);
+    importers.set(to.fileName, list);
+  };
+  const moduleSource = (name: ts.StringLiteralLike) =>
+    checker.getSymbolAtLocation(name)?.declarations?.find(ts.isSourceFile);
+  // program-reader: assumed-workspace-entry (scoped.ts PROGRAM_READERS)
+  for (const file of program.getSourceFiles()) {
+    const imports =
+      (file as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
+        .imports ?? [];
+    for (const specifier of imports) edge(file, moduleSource(specifier));
+    if (ts.isExternalModule(file))
+      for (const statement of file.statements)
+        if (
+          ts.isModuleDeclaration(statement) &&
+          ts.isStringLiteral(statement.name)
+        )
+          edge(file, moduleSource(statement.name));
+    for (const reference of file.referencedFiles)
+      edge(
+        file,
+        program.getSourceFile(
+          posix.resolve(posix.dirname(file.fileName), reference.fileName),
+        ),
+      );
+  }
+  const reached = new Set(seeds);
+  const queue = [...seeds];
+  while (queue.length) {
+    const file = queue.pop()!;
+    const source = program.getSourceFile(file);
+    if (source && declaresBeyondItself(source)) return undefined;
+    for (const importer of importers.get(file) ?? [])
+      if (!reached.has(importer)) {
+        reached.add(importer);
+        queue.push(importer);
+      }
+  }
+  return new Set(
+    [...reached]
+      .map((file) => fromVirtual(file))
+      .filter((path): path is string => path !== undefined),
+  );
+}
+
+/** A script, or a module that augments another or declares globals. */
+function declaresBeyondItself(source: ts.SourceFile): boolean {
+  return (
+    !ts.isExternalModule(source) ||
+    source.statements.some(
+      (statement) =>
+        ts.isModuleDeclaration(statement) &&
+        (ts.isStringLiteral(statement.name) ||
+          !!(statement.flags & ts.NodeFlags.GlobalAugmentation)),
+    )
+  );
+}
+
+/** The files of `program` that declare beyond themselves (by name). */
+export function declaringFiles(program: ts.Program): Set<string> {
+  return new Set(
+    // program-reader: assumed-workspace-entry (scoped.ts PROGRAM_READERS)
+    program
+      .getSourceFiles()
+      .filter(declaresBeyondItself)
+      .map((source) => source.fileName),
+  );
+}
+
+/** A projected source can change even unrelated compiler answers, through
+ * ambient declarations or receiver types. Keep existing answers and mark
+ * new answers, including ones whose target lies beyond the entry package. */
+export function withWorkspaceAssumptions(
+  projected: ParseResult,
+  plain: ParseResult,
+): ParseResult {
+  if (plain.status === "failed" || projected.status === "failed") return plain;
+  const key = (link: LinkDraft) =>
+    JSON.stringify([link.sourceKey, siteOf(link), link.targetName]);
+  const existing = new Map(plain.links.map((link) => [key(link), link]));
+  return {
+    ...projected,
+    links: projected.links.map((link) => {
+      if (link.kind === "contains") return link;
+      const previous = existing.get(key(link));
+      const data = { ...((link.data ?? {}) as { [key: string]: Json }) };
+      const entry = data.unbuiltEntry as
+        | { assumed?: true; proof?: string }
+        | undefined;
+      const changed = !previous || outcomeOf(previous) !== outcomeOf(link);
+      const before = previous?.data as
+        | {
+            reason?: string;
+            targets?: TargetFact[];
+            libraryFacts?: LibraryTarget[];
+          }
+        | undefined;
+      if (previous && before?.reason === "invalid-code") return previous;
+      if (
+        previous &&
+        before &&
+        !before.reason &&
+        (before.targets?.length || before.libraryFacts?.length) &&
+        (changed || entry?.assumed)
+      )
+        return previous;
+      // The same outcome with library facts that differ elsewhere (Puppeteer's
+      // `mime`: the same version at another install location, reached from
+      // the routed source): the facts without the route stand (C-46 review 6).
+      if (
+        previous &&
+        !changed &&
+        !entry?.assumed &&
+        JSON.stringify(before?.libraryFacts ?? null) !==
+          JSON.stringify(data.libraryFacts ?? null)
+      )
+        return previous;
+      if (changed || entry?.assumed) {
+        if (!entry?.assumed) {
+          if (previous) return previous;
+          delete data.targets;
+          delete data.libraryFacts;
+          delete data.mergedGlobal;
+          data.reason = "workspace-build-output-missing";
+          return { ...link, data };
+        }
+        assume(data, entryAssumption(entry));
+        return { ...link, data };
+      }
+      return link;
+    }),
+  };
+}
