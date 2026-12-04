@@ -43,9 +43,9 @@ function bodiesWithin(node: ts.Node): ts.Block[] {
       ts.isFunctionLike(child) &&
       "body" in child &&
       child.body &&
-      ts.isBlock(child.body as ts.Node)
+      ts.isBlock(child.body)
     ) {
-      found.push(child.body as ts.Block);
+      found.push(child.body);
       return;
     }
     ts.forEachChild(child, visit);
@@ -603,14 +603,11 @@ export function checkerSurface(
   const visit = (node: ts.Node): void => {
     if (--left < 0) throw new SurfaceLimit();
     if (ts.isFunctionLike(node)) {
-      const signature = checker.getSignatureFromDeclaration(
-        node as ts.SignatureDeclaration,
-      );
+      const signature = checker.getSignatureFromDeclaration(node);
       if (signature && !annotated(node))
         out.push(`${ts.SyntaxKind[node.kind]} ${signatureFacts(signature)}`);
       // Its parameters and type parameters, not its body.
-      for (const parameter of (node as ts.SignatureDeclaration).parameters)
-        visit(parameter);
+      for (const parameter of node.parameters) visit(parameter);
       return;
     }
     if (
@@ -803,7 +800,7 @@ export function moveTargets(
   const visit = (value: Json): Json => {
     if (Array.isArray(value)) return value.map(visit);
     if (value === null || typeof value !== "object") return value;
-    const record = value as { [key: string]: Json };
+    const record = value;
     if (record.file === file && typeof record.key === "string") {
       const key = keys.get(record.key);
       if (key === undefined) {

@@ -13,11 +13,7 @@ import { checkDependencyInputs } from "./dependency-inputs.js";
 import { contentHash } from "./identity.js";
 import { performance } from "node:perf_hooks";
 import { findProjectRoot, storagePath } from "../storage/local.js";
-import {
-  discoverLanguages,
-  LanguageRegistry,
-  matchesPattern,
-} from "./registry.js";
+import { discoverLanguages, LanguageRegistry } from "./registry.js";
 import { SqliteGraphStore } from "./store.js";
 import { indexProject, type IndexReport } from "./indexer.js";
 import type { IndexSession, SessionRun } from "./session.js";
@@ -53,7 +49,10 @@ import {
 } from "../project/local-trust.js";
 import { readWorkspace } from "../project/workspace.js";
 import { trustAnswerHow } from "../project/trust.js";
-import { dirname, join } from "node:path";
+
+/** A property read through a store proxy that can be called as a method. */
+const isMethod = (value: unknown): value is (...args: unknown[]) => unknown =>
+  typeof value === "function";
 
 export type GraphCommand = "index" | "status" | QueryCommand;
 export interface GraphProgress {
@@ -628,6 +627,7 @@ export async function executeGraph(
                     // edit eligible for scoped analysis must clear every
                     // Rust toolchain record.
                     const { previousFiles: _previous, ...full } = context;
+                    void _previous;
                     return module.analyze!(full);
                   });
                   options.progress?.({
@@ -667,8 +667,8 @@ export async function executeGraph(
       );
       const adapter = new Proxy(currentStore, {
         get(target, key) {
-          const value = Reflect.get(target, key);
-          if (typeof value !== "function") return value;
+          const value: unknown = Reflect.get(target, key);
+          if (!isMethod(value)) return value;
           return (...args: unknown[]) => {
             signal.throwIfAborted();
             if (key === "verifyIndexCapture" && rustSettingsHash !== null) {
@@ -766,7 +766,7 @@ export async function executeGraph(
       inventory = await stage("command.inventory", () =>
         captureInventory(root, registry, signal),
       );
-      metadata = await stage("command.metadata", () => readMetadata(store!));
+      metadata = await stage("command.metadata", () => readMetadata(store));
       stale = staleFiles();
       const pending = metadata.files.some(
         (f) => f.status === "failed" && !f.cacheable,
@@ -1090,8 +1090,8 @@ export async function executeGraph(
         const reading = store;
         const checkpointed = new Proxy(reading, {
           get(target, key) {
-            const value = Reflect.get(target, key);
-            if (typeof value !== "function") return value;
+            const value: unknown = Reflect.get(target, key);
+            if (!isMethod(value)) return value;
             return (...args: unknown[]) => {
               signal.throwIfAborted();
               return value.apply(target, args);
@@ -1131,16 +1131,15 @@ export async function executeGraph(
       const data = response.data;
       const length = (value: unknown) =>
         Array.isArray(value) ? value.length : 0;
+      const inputs: unknown[] = Array.isArray(data?.inputs) ? data.inputs : [];
       response.resultCounts = {
         matches:
           length(data?.matches) +
-          (Array.isArray(data?.inputs)
-            ? data.inputs.reduce(
-                (sum: number, item: { matches?: unknown }) =>
-                  sum + length(item.matches),
-                0,
-              )
-            : 0),
+          inputs.reduce<number>(
+            (sum, item) =>
+              sum + length((item as { matches?: unknown }).matches),
+            0,
+          ),
         symbols: length(data?.symbols) + (data?.symbol ? 1 : 0),
         links: length(data?.links),
         callers: length(data?.callers),

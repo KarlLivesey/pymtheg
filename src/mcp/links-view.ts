@@ -1,4 +1,24 @@
 // SPDX-License-Identifier: MIT
+import type {
+  CheckCodeLinksResult,
+  CodeLinkHistoryEntry,
+  CodeLinkHistoryResult,
+  CodeLinkState,
+  CreateCodeLinkResult,
+  CreateRequirementResult,
+  GraphSummary,
+  ListCodeLinksResult,
+  NotFollowedCaller,
+  RefreshCodeLinkResult,
+  RemoveCodeLinkResult,
+  RequirementTouch,
+  RequirementsForResult,
+  ResolvedCodeLink,
+  StoredCodeLink,
+  SymbolSummary,
+  UnlinkedResult,
+} from "../architecture/code-links.js";
+
 /** Bounded presentation only: all resolution and mutation stays in code-links. */
 export const linkSections = [
   "items",
@@ -8,19 +28,105 @@ export const linkSections = [
   "symbols",
 ] as const;
 export type LinkSection = (typeof linkSections)[number];
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
+export interface LinkSummary {
+  action: string;
+  status: string;
+  counts: Record<CodeLinkState, number> | null;
+  passed: boolean | null | undefined;
+  libraryPassed: boolean | null;
+  allowMoved: boolean;
+  failingCount: number;
+  orphanedCount: number;
+  verificationComplete: boolean;
+  graph: {
+    complete: boolean;
+    syncMode: string;
+    failedFileCount: number;
+    staleFiles: string[];
+    staleFileCount: number;
+    warnings: string[];
+  } | null;
+  impactIncomplete: boolean;
+  impactNotes: string[];
+  notFollowedCount: number;
+  sourceTruncated: boolean;
+  message: string;
+  publicRule: string | null;
+  textClipped: boolean;
+  totals: Record<string, number>;
+}
 export interface LinkView {
-  summary: Row;
+  summary: LinkSummary;
   tables: Record<LinkSection, Row[]>;
 }
+
+/** The result of any code-links function the links worker runs. */
+export type CodeLinksResult =
+  | CreateRequirementResult
+  | CreateCodeLinkResult
+  | RemoveCodeLinkResult
+  | RefreshCodeLinkResult
+  | ListCodeLinksResult
+  | CheckCodeLinksResult
+  | RequirementsForResult
+  | UnlinkedResult
+  | CodeLinkHistoryResult;
+/** Every field the view reads from a code-links result; each is optional
+ * because each action returns only some of them. */
+interface LinkResult {
+  status?: string;
+  counts?: Record<CodeLinkState, number>;
+  passed?: boolean;
+  allowMoved?: boolean;
+  failing?: string[];
+  orphaned?: string[];
+  graph?: GraphSummary | null;
+  impactIncomplete?: boolean;
+  impactNotes?: string[];
+  notFollowed?: NotFollowedCaller[];
+  notFollowedCount?: number;
+  symbols?: SymbolSummary[] | null;
+  symbolsTruncated?: boolean;
+  message?: string;
+  publicRule?: string;
+  links?: ResolvedCodeLink[];
+  touched?: RequirementTouch[];
+  entries?: CodeLinkHistoryEntry[];
+  requirements?: RecordRef[];
+  record?: CreateRequirementResult["record"];
+  checkpoint?: string;
+  link?: StoredCodeLink | null;
+  before?: ResolvedCodeLink;
+  matches?: SymbolSummary[];
+  records?: (string | RecordRef)[];
+}
+interface RecordRef {
+  id: string;
+  title: string;
+}
+/** A symbol as the code-links results describe it: a graph match, a stored
+ * reference or a caller that was not followed. */
+interface SymbolSource {
+  graphId?: string | undefined;
+  language?: string;
+  path: string;
+  kind?: string;
+  identity: string;
+  name?: string;
+  line?: number | null | undefined;
+  reason?: string;
+}
+
 export function makeLinkView(
   action: string,
-  result: Row,
+  libraryResult: CodeLinksResult,
   input: Row = {},
 ): LinkView {
+  const result: LinkResult = libraryResult;
   let clippedText = false;
-  const preview = (value: unknown, max = 1200) => {
-    const s = String(value ?? "");
+  const preview = (value: string | null | undefined, max = 1200) => {
+    const s = value ?? "";
     if (s.length > max) {
       clippedText = true;
       let end = max - 16;
@@ -33,34 +139,31 @@ export function makeLinkView(
     }
     return s;
   };
-  const symbol = (s: Row | null | undefined) =>
-    s
-      ? {
-          ref: s.graphId ?? null,
-          language: s.language,
-          path: s.path,
-          kind: s.kind,
-          identity: preview(s.identity),
-          name: preview(s.name),
-          line: s.line ?? null,
-          ...(s.reason ? { reason: preview(s.reason) } : {}),
-        }
-      : null;
-  const stored = (s: Row) => ({
+  const symbol = (s: SymbolSource) => ({
+    ref: s.graphId ?? null,
+    language: s.language,
+    path: s.path,
+    kind: s.kind,
+    identity: preview(s.identity),
+    name: preview(s.name),
+    line: s.line ?? null,
+    ...(s.reason ? { reason: preview(s.reason) } : {}),
+  });
+  const stored = (s: StoredCodeLink) => ({
     id: s.id,
     record: s.record,
     symbol: symbol({
       ...s.symbol,
-      graphId: s.hint?.graphId,
-      line: s.hint?.line,
+      graphId: s.hint.graphId,
+      line: s.hint.line,
     }),
     removed: s.removed,
   });
-  const resolved = (r: Row) => ({
+  const resolved = (r: ResolvedCodeLink) => ({
     ...stored(r.link),
     state: r.state,
     recordPresent: r.recordPresent,
-    current: symbol(r.current),
+    current: r.current ? symbol(r.current) : null,
     differs: r.differs,
     suggestions: r.suggestions.map(symbol),
     suggestionsBound: 20,
@@ -90,7 +193,7 @@ export function makeLinkView(
       !graph.failedFiles.length &&
       !graph.staleFiles.length &&
       !graph.warnings.length);
-  const summary: Row = {
+  const summary = {
     action,
     status:
       result.status ??
@@ -113,13 +216,11 @@ export function makeLinkView(
           failedFileCount: graph.failedFiles.length,
           staleFiles: graph.staleFiles.slice(0, 20),
           staleFileCount: graph.staleFiles.length,
-          warnings: graph.warnings.map((w: string) => preview(w)).slice(0, 20),
+          warnings: graph.warnings.map((w) => preview(w)).slice(0, 20),
         }
       : null,
     impactIncomplete: result.impactIncomplete ?? false,
-    impactNotes: (result.impactNotes ?? [])
-      .map((s: string) => preview(s))
-      .slice(0, 20),
+    impactNotes: (result.impactNotes ?? []).map((s) => preview(s)).slice(0, 20),
     notFollowedCount: result.notFollowedCount ?? 0,
     sourceTruncated: result.symbolsTruncated ?? false,
     message: preview(
@@ -130,10 +231,6 @@ export function makeLinkView(
     ),
     publicRule: result.publicRule ?? null,
   };
-  tables.failed_files = (graph?.failedFiles ?? []).map((f: Row) => ({
-    ...f,
-    reason: preview(f.reason),
-  }));
   const selectedInputs = [input.file, input.selector, input.symbol].filter(
     (v): v is string => typeof v === "string",
   );
@@ -144,30 +241,30 @@ export function makeLinkView(
         (value.startsWith(path + ":") &&
           /^\d+(?::\d+)?$/.test(value.slice(path.length + 1))),
     );
-  tables.failed_files.sort(
-    (a, b) => Number(isSelected(b.path)) - Number(isSelected(a.path)),
-  );
+  tables.failed_files = (graph?.failedFiles ?? [])
+    .map((f) => ({ ...f, reason: preview(f.reason) }))
+    .sort((a, b) => Number(isSelected(b.path)) - Number(isSelected(a.path)));
   if (result.links)
     tables.items = [...result.links]
       .sort(
-        (a: Row, b: Row) =>
+        (a, b) =>
           Number(b.state !== "ok" || !b.recordPresent) -
           Number(a.state !== "ok" || !a.recordPresent),
       )
       .map(resolved);
   else if (result.touched)
-    tables.items = result.touched.map((t: Row) => ({
+    tables.items = result.touched.map((t) => ({
       ...t,
       title: preview(t.title),
       symbol: symbol(t.symbol),
     }));
   else if (result.entries)
-    tables.items = result.entries.map((e: Row) => ({
+    tables.items = result.entries.map((e) => ({
       ...e,
       symbol: symbol(e.symbol),
     }));
   else if (result.requirements)
-    tables.items = result.requirements.map((r: Row) => ({
+    tables.items = result.requirements.map((r) => ({
       ...r,
       title: preview(r.title),
       type: "requirement",
@@ -181,17 +278,14 @@ export function makeLinkView(
         ...(result.before ? { before: resolved(result.before) } : {}),
       },
     ];
-  tables.matches = (
-    result.matches?.length
-      ? result.matches
-      : Array.isArray(result.records) && typeof result.records[0] === "object"
-        ? result.records
-        : []
-  ).map((s: Row) =>
-    s.graphId ? symbol(s)! : { ...s, title: preview(s.title) },
-  );
-  tables.symbols = (result.symbols ?? []).map((s: Row) => symbol(s)!);
-  tables.not_followed = (result.notFollowed ?? []).map((s: Row) => ({
+  // Graph matches carry a graph ID; record matches are planning records.
+  tables.matches = result.matches?.length
+    ? result.matches.map(symbol)
+    : (result.records ?? [])
+        .filter((r): r is RecordRef => typeof r === "object")
+        .map((r) => ({ ...r, title: preview(r.title) }));
+  tables.symbols = (result.symbols ?? []).map(symbol);
+  tables.not_followed = (result.notFollowed ?? []).map((s) => ({
     ...symbol(s),
     certainty: s.certainty,
   }));
@@ -206,14 +300,13 @@ export function makeLinkView(
       ...tables.symbols.map((row) => ({ ...row, type: "public-symbol" })),
     );
   }
-  summary.textClipped = clippedText;
   summary.sourceTruncated ||=
     (result.notFollowedCount ?? 0) > tables.not_followed.length ||
     (result.links ?? []).some(
-      (r: Row) => r.suggestions.length >= 20 || r.mayBeHiddenBy.length > 20,
+      (r) => r.suggestions.length >= 20 || r.mayBeHiddenBy.length > 20,
     );
-  summary.totals = Object.fromEntries(
+  const totals = Object.fromEntries(
     Object.entries(tables).map(([k, v]) => [k, v.length]),
   );
-  return { summary, tables };
+  return { summary: { ...summary, textClipped: clippedText, totals }, tables };
 }

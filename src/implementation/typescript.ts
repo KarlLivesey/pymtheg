@@ -211,7 +211,8 @@ export function observeTypescript(
     fileBudget = 0;
   const visitBudget =
     options.visitBudget ?? Math.min(16_000_000, Math.max(2_000_000, bytes * 2));
-  const budgetExceeded = Symbol("observation budget");
+  // One shared sentinel; every catch below recognises it by identity.
+  const budgetExceeded = Error("observation budget");
   const declarationFailures = new Set<string>(),
     relationshipFailures = new Set<string>();
   const beginFile = (file: ts.SourceFile) => {
@@ -613,7 +614,7 @@ export function observeTypescript(
       else if (
         body.statements.length === 1 &&
         ts.isThrowStatement(body.statements[0]!) &&
-        /["'`]Not implemented["'`]/i.test(print(body.statements[0]!, file))
+        /["'`]Not implemented["'`]/i.test(print(body.statements[0], file))
       )
         bodyKind = "fail-fast";
     }
@@ -1586,7 +1587,7 @@ export function observeTypescript(
       ts.isStringLiteralLike(node.arguments[0]!)
     ) {
       const resolved = ts.resolveModuleName(
-        node.arguments[0]!.text,
+        node.arguments[0].text,
         node.getSourceFile().fileName,
         program.getCompilerOptions(),
         host,
@@ -1736,7 +1737,7 @@ export function observeTypescript(
       ts.isStringLiteral(expression.arguments[0]!)
     ) {
       const resolved = ts.resolveModuleName(
-        expression.arguments[0]!.text,
+        expression.arguments[0].text,
         expression.getSourceFile().fileName,
         program.getCompilerOptions(),
         host,
@@ -2564,7 +2565,7 @@ export function observeTypescript(
       if (seenNames.has(name) || depth > 8 || ancestors.has(exported)) return;
       seenNames.add(name);
       ancestors.add(exported);
-      let symbol =
+      const symbol =
         exported.flags & ts.SymbolFlags.Alias
           ? checker.getAliasedSymbol(exported)
           : exported;

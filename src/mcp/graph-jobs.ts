@@ -254,10 +254,7 @@ export class GraphJobs {
     );
     // The worker's own registry; a server that exits kills it (C-54).
     const childGroups = jobChildGroups();
-    const worker = this.launch(
-      control.buffer as SharedArrayBuffer,
-      childGroups,
-    );
+    const worker = this.launch(control.buffer, childGroups);
     this.childGroups = childGroups;
     this.generation++;
     this.worker = worker;
@@ -282,7 +279,10 @@ export class GraphJobs {
             : "error";
       if (m.abortedAt !== undefined) job.abortedAt = m.abortedAt;
       if (m.kind === "result") {
-        job.view = Object.assign(Object.create(GraphView.prototype), m.view);
+        job.view = Object.assign(
+          Object.create(GraphView.prototype) as GraphView,
+          m.view,
+        );
         if (job.state === "running") job.state = "complete";
       } else if (m.kind === "cancelled") job.state = "cancelled";
       else {
@@ -300,7 +300,7 @@ export class GraphJobs {
       }
       this.finish(job);
     });
-    worker.on("error", (e) => {
+    worker.on("error", (e: Error) => {
       const job = this.current;
       if (job && job.worker === worker && job.state === "running") {
         job.error = e.message;
