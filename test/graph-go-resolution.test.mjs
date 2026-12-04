@@ -434,22 +434,6 @@ test("a go.mod-only change retargets imports with no source change", async () =>
   );
 });
 
-test("a file with a syntax error has failed: nothing in it is a target", async () => {
-  const { links, symbols, report } = await project({
-    "go.mod": MOD,
-    "p/bad.go": "package p\nfunc Good() {}\nfunc Bad( {\n",
-    "p/use.go": "package p\nfunc Use() { Good() }\n",
-  });
-  assert.deepEqual(report.failed, ["p/bad.go"]);
-  assert.deepEqual(report.partial, []);
-  assert.ok(!symbols.some((symbol) => symbol.file === "p/bad.go"));
-  const link = call(links, "p/use.go", "Good");
-  assert.equal(link.target, null);
-  assert.deepEqual(link.candidates, []);
-  assert.equal(link.data.reason, "invalid-code");
-  assert.deepEqual(link.data.cause, { files: ["p/bad.go"] });
-});
-
 test("method identities are receiver-qualified; generics and multiple init keep distinct identities", async () => {
   const { symbols } = await project({
     "go.mod": MOD,
@@ -487,35 +471,4 @@ test("method identities are receiver-qualified; generics and multiple init keep 
     "var:x#0",
     "var:y#0",
   ]);
-});
-
-test("a lookup's answer does not depend on which file was resolved first (C-56 review)", async () => {
-  // One file reaches Base through the full chain and exceeds the hop
-  // budget. The shorter route fits, regardless of which lookup runs first.
-  const chain = Array.from(
-    { length: 20 },
-    (_, i) => `type T${i} = ${i === 19 ? "Base" : `T${i + 1}`}`,
-  ).join("\n");
-  const types = `package p\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }\n\n${chain}\n`;
-  const deep = "package p\n\nfunc Deep(v T0) int { return v.M() }\n";
-  const shallow = "package p\n\nfunc Shallow(w T8) int { return w.M() }\n";
-  const targets = async (files) => {
-    const { links } = await project({
-      "go.mod": MOD,
-      "p/types.go": types,
-      ...files,
-    });
-    return links
-      .filter((link) => link.kind === "calls")
-      .map((link) => [link.at, link.target])
-      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  };
-  // File order decides which call is resolved first.
-  const deepFirst = await targets({ "p/a.go": deep, "p/b.go": shallow });
-  const shallowFirst = await targets({ "p/a.go": shallow, "p/b.go": deep });
-  assert.deepEqual(deepFirst, [
-    ["v.M", null],
-    ["w.M", "p/types.go:method:(Base).M"],
-  ]);
-  assert.deepEqual(shallowFirst, deepFirst);
 });

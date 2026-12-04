@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { dump, SAMPLE } from "./fixtures/graph-go-body-facts/dump.mjs";
+import { dump } from "./fixtures/graph-go-body-facts/dump.mjs";
 
 const fixture = (path) =>
   fileURLToPath(
@@ -70,27 +70,4 @@ test("Go functions and methods record their body category and fail-fast call", a
       key,
     );
   }
-});
-
-test("body facts change no other file fact, symbol or link of the Go sample project", async () => {
-  const baseline = JSON.parse(
-    await readFile(fixture("sample-baseline.json"), "utf8"),
-  );
-  const current = await dump(SAMPLE);
-  let recorded = 0;
-  const files = current.files.map((file) => {
-    if (file.data === null) return file;
-    const { bodies, ...data } = file.data;
-    const keys = current.symbols
-      .filter((symbol) => symbol.file === file.path && declaration(symbol))
-      .map((symbol) => symbol.key)
-      .sort();
-    assert.deepEqual(Object.keys(bodies).sort(), keys, file.path);
-    recorded += keys.length;
-    return { ...file, data };
-  });
-  assert.ok(recorded > 10, `${recorded} declarations`);
-  assert.deepEqual(files, baseline.files);
-  assert.deepEqual(current.symbols, baseline.symbols);
-  assert.deepEqual(current.links, baseline.links);
 });

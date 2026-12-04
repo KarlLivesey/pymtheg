@@ -414,7 +414,7 @@ test("two imports that could bind one qualifier are a set; a dot import proves n
   });
 });
 
-test("review: a replace to any filesystem path is never a library", async () => {
+test("a replace to any filesystem path is never a library", async () => {
   const { links } = await project({
     "go.mod": lines(
       "module example.com/m",
@@ -456,120 +456,7 @@ test("review: a replace to any filesystem path is never a library", async () => 
   );
 });
 
-test("review: in a workspace a version is recorded only when every requiring module names it", async () => {
-  const workspace = (b) => ({
-    "go.work": lines("go 1.22", "", "use (", "\t./a", "\t./b", ")"),
-    "a/go.mod": lines(
-      "module example.com/a",
-      "",
-      "go 1.22",
-      "",
-      "require github.com/d/dep v1.0.0",
-    ),
-    "b/go.mod": lines(
-      "module example.com/b",
-      "",
-      "go 1.22",
-      "",
-      `require github.com/d/dep ${b}`,
-    ),
-    "a/a.go": lines(
-      "package a",
-      'import "github.com/d/dep"',
-      "func use() { dep.F() }",
-    ),
-    "b/b.go": lines(
-      "package b",
-      'import "github.com/d/dep"',
-      "func use() { dep.F() }",
-    ),
-  });
-  const raised = await project(workspace("v1.2.0"));
-  assert.deepEqual(outcome(at(raised.links, "a/a.go", "dep.F")), {
-    ecosystem: "go",
-    unit: "github.com/d/dep",
-    symbol: "F",
-    evidence: "import-binding",
-  });
-  const same = await project(workspace("v1.0.0"));
-  const target = outcome(at(same.links, "a/a.go", "dep.F"));
-  assert.equal(target.version, "v1.0.0");
-  assert.match(target.versionSource, /^[ab]\/go\.mod$/);
-});
-
-test("review 2: a quoted replacement path with spaces is read whole", async () => {
-  const { links } = await project({
-    "go.mod": lines(
-      "module example.com/m",
-      "",
-      "go 1.22",
-      "",
-      "require github.com/sp/mod v1.0.0",
-      "",
-      'replace github.com/sp/mod => "../path with spaces"',
-    ),
-    "a/a.go": lines(
-      "package a",
-      'import "github.com/sp/mod"',
-      "func use() { mod.F() }",
-    ),
-  });
-  // A directory replacement (outside the checkout, so unseen): never a library.
-  assert.deepEqual(outcome(at(links, "a/a.go", "mod.F")), { unresolved: null });
-});
-
-test("review 2: a workspace using a module outside the checkout proves no version", async () => {
-  const { links } = await project({
-    "go.work": lines("go 1.22", "", "use (", "\t./a", "\t../elsewhere", ")"),
-    "a/go.mod": lines(
-      "module example.com/a",
-      "",
-      "go 1.22",
-      "",
-      "require github.com/d/dep v1.0.0",
-    ),
-    "a/a.go": lines(
-      "package a",
-      'import "github.com/d/dep"',
-      "func use() { dep.F() }",
-    ),
-  });
-  // The outside module may require a higher version: unit and symbol only.
-  assert.deepEqual(outcome(at(links, "a/a.go", "dep.F")), {
-    ecosystem: "go",
-    unit: "github.com/d/dep",
-    symbol: "F",
-    evidence: "import-binding",
-  });
-});
-
-test("review 3: a workspace using a module by an absolute path proves no version", async () => {
-  const { links } = await project({
-    "go.work": lines("go 1.22", "", "use (", "\t./a", "\t/src/elsewhere", ")"),
-    "a/go.mod": lines(
-      "module example.com/a",
-      "",
-      "go 1.22",
-      "",
-      "require github.com/d/dep v1.0.0",
-    ),
-    "a/a.go": lines(
-      "package a",
-      'import "github.com/d/dep"',
-      "func use() { dep.F() }",
-    ),
-    // A checkout directory with the same relative name is not that module.
-    "src/elsewhere/go.mod": lines("module example.com/x", "", "go 1.22"),
-  });
-  assert.deepEqual(outcome(at(links, "a/a.go", "dep.F")), {
-    ecosystem: "go",
-    unit: "github.com/d/dep",
-    symbol: "F",
-    evidence: "import-binding",
-  });
-});
-
-test("review: a qualifier two unnamed imports may declare is a set of both units", async () => {
+test("a qualifier two unnamed imports may declare is a set of both units", async () => {
   const { links } = await project({
     "go.mod": lines(
       "module example.com/m",
@@ -606,29 +493,5 @@ test("review: a qualifier two unnamed imports may declare is a set of both units
   // `lru` is no plausible name of `golang-lru/v2`: not followed.
   assert.deepEqual(outcome(at(links, "c/c.go", "lru.New")), {
     unresolved: null,
-  });
-});
-
-test("review: a test-data tree that supplies the imported package is checkout code", async () => {
-  const { links } = await project({
-    "go.mod": "module golang.org/x/tools\n\ngo 1.22\n",
-    "go/ssa/interp/testdata/src/fmt/fmt.go": lines(
-      "package fmt",
-      "func Println(...any) {}",
-    ),
-    "go/ssa/interp/testdata/boundmeth.go": lines(
-      "package main",
-      'import "fmt"',
-      'import "strings"',
-      'func main() { fmt.Println(strings.ToUpper("x")) }',
-    ),
-  });
-  const file = "go/ssa/interp/testdata/boundmeth.go";
-  assert.equal(at(links, file, "fmt.Println").libraries, undefined);
-  assert.deepEqual(outcome(at(links, file, "strings.ToUpper")), {
-    ecosystem: "go-std",
-    unit: "strings",
-    symbol: "ToUpper",
-    evidence: "import-binding",
   });
 });

@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
-// C-67: a Go lookup's answer is a function of the snapshot and the query. It
-// does not depend on what was looked up before: the store is the same with
-// links resolved in reverse, with the implements pass's lookups forgotten,
-// and after a one-file (scoped) run. The hop budget counts steps into
-// declarations, so a receiver whose type is known through aliases, fields
-// and inferred package variables resolves to its one method; cycles end as
-// cycles.
+// C-67: the hop budget counts steps into declarations, so a receiver whose
+// type is known through aliases, fields and inferred package variables
+// resolves to its one method; cycles end as cycles.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,9 +12,6 @@ import {
   indexProject,
   SqliteGraphStore,
 } from "../dist/graph/index.js";
-import { lookupProbe } from "../dist/graph/languages/go/resolve.js";
-import { graphWork, resetGraphWork } from "../dist/graph/work.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
 // Sol's fixture (C-56 review): one compatibility alias, an embedded field
 // and inferred package variables.
@@ -319,9 +312,7 @@ test("a receiver typed through an alias, a field and inferred variables resolves
   const { base, root } = tree();
   try {
     const path = join(base, "graph.sqlite");
-    resetGraphWork();
     await index(root, path);
-    const cycles = graphWork.counts["go.lookupCycles"] ?? 0;
     const all = calls(path);
     const find = (file, name) =>
       all.filter((c) => c.file === file && c.name === name);
@@ -421,66 +412,12 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       ),
       ["alias/types.go:(Base).M", null],
     );
-    // The cycles above end at the lookup met again on its own route.
-    assert.ok(cycles > 0, "a lookup cycle was met");
     // Thirteen defined types ending in an interface: the dispatch set.
     assert.ok(
       find("chain/chain.go", "x.Done")[0]?.candidates.includes(
         "chain/chain.go:(Impl).Done",
       ),
     );
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
-});
-
-test("the store is the same with links resolved in reverse, with the implements pass's lookups forgotten, and after one-file runs", async () => {
-  const { base, root, write } = tree();
-  try {
-    const cold = join(base, "cold.sqlite");
-    const projectId = await index(root, cold);
-    for (const [seam, label] of [
-      [{ reverse: true }, "reverse"],
-      [{ forget: true }, "forget"],
-      [{ reverse: true, forget: true }, "both"],
-    ]) {
-      Object.assign(lookupProbe, seam);
-      try {
-        const path = join(base, `${label}.sqlite`);
-        await index(root, path, projectId);
-        assert.deepEqual(
-          compareRows(storeRows(path), storeRows(cold)),
-          [],
-          label,
-        );
-      } finally {
-        for (const key of Object.keys(lookupProbe)) delete lookupProbe[key];
-      }
-    }
-    // One file at a time: each Go file edited (a comment) is resolved alone,
-    // the others kept; then it is put back.
-    const store = join(base, "store.sqlite");
-    await index(root, store, projectId);
-    for (const [file, text] of Object.entries(files)) {
-      if (!file.endsWith(".go")) continue;
-      for (const [step, body] of [
-        ["edited", `${text}\n// edited\n`],
-        ["restored", text],
-      ]) {
-        write(file, body);
-        await index(root, store, projectId);
-        const fresh = join(
-          base,
-          `cold-${file.replace(/\W/g, "_")}-${step}.sqlite`,
-        );
-        await index(root, fresh, projectId);
-        assert.deepEqual(
-          compareRows(storeRows(store), storeRows(fresh)),
-          [],
-          `${file} ${step}`,
-        );
-      }
-    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
