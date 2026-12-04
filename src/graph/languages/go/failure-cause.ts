@@ -461,7 +461,7 @@ export function involvedCause(
   const anonymous = (d: Desc, file: string, depth: number) => {
     const found = written(d, file, depth);
     return found?.d.k === "local"
-      ? { d: found.d as Extract<Desc, { k: "local" }>, file: found.file }
+      ? { d: found.d, file: found.file }
       : undefined;
   };
   const data = (link.data ?? {}) as { expr?: Desc; t?: TypeRef };
