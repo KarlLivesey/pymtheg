@@ -494,8 +494,15 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   candidate set or stays unresolved, never that alternative as one definite
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
-  glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
-  condition cannot hold together with the lookup's conditions.
+  glob ([C-24](changes/C-24.md)). A written private module that is present
+  still shadows a same-named glob binding in its own scope. A different
+  glob can supply the name from its own scope. A lexical `use` head naming a
+  proven extern-prelude crate skips competing globs. Ordinary expression
+  and type paths keep their glob lookup. The lookup skips a glob whose effective
+  condition cannot hold together with the lookup's conditions. During the
+  early standard macro check, a private import in another crate cannot supply
+  the name through a glob. A declaration or a written path that could supply
+  that name still gets ordinary lookup.
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
   every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
   the `graph` and `link` commands then exit 130 (see "CLI cancellation"
@@ -847,9 +854,12 @@ Recovered JavaScript handles shadowed `require`, `module` and `exports` as
 ordinary JavaScript does. Where input sections share a global scope, an
 answer gets no definite target when another section could merge with its
 target or reopen a namespace or enum that the lookup passes through. The
-harness uses the same delimiters for inputs and emitted output, so every
-source section participates in that check. A repeated declaration in
-emitted output can also cause recovery to withhold a target.
+harness uses the same delimiters for inputs and emitted output. A
+single-file TypeScript case can establish separate scopes when its
+captured authored test matches the full input and the compiler reproduces
+the full JavaScript output. With a written declaration option, the
+compiler must also reproduce the full declaration output under the same
+options. Otherwise every source section participates in the shared-scope check.
 
 TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
 a byte-order mark. The graph keeps original-byte hashes and UTF-16 source
@@ -1495,11 +1505,12 @@ a candidate set), no answer under a `name version` that two packages share
 (a checkout package and a vendored one: SCIP names both alike;
 `none:ambiguous-package`), and no answer inside an item under an attribute
 macro the route cannot see through (its expansion may not keep the written
-code; `withheld:opaque-expansion`). A plain call in a test body can bypass
-only its own test attribute when SCIP names the builtin at the exact written
-attribute and supplies a unique definition at the exact function name. The
+code; `withheld:opaque-expansion`). A written call, type, value, pattern or
+macro reference in a test body can bypass its own test attribute when SCIP
+names the builtin at the exact written attribute and supplies a unique
+definition at the exact function name. The
 function must have one direct `#[test]` and no stacked or nested attribute.
-Calls in macro arguments and calls under another opaque item keep the guard.
+References in macro arguments and under another opaque item keep the guard.
 A site with contradictory written cfg conditions stays outside the trusted
 join (`withheld:impossible-cfg`).
 **Links are per configuration** (D17 as clarified, decided

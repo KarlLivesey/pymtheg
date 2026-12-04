@@ -4918,11 +4918,50 @@ test("Sol review item 2: a site inside an item under an attribute macro the rout
   assert.equal(decided["withheld:opaque-expansion"], 1);
 });
 
-test("only direct builtin tests with exact definitions lift their own call guard", async () => {
+test("only direct builtin tests with exact definitions lift their own reference guard", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
-    const body =
-      "let things: Vec<a::Thing> = Vec::new(); things.iter().for_each(|t| t.go());";
+    const body = [
+      "let things: Vec<a::Thing> = Vec::new(); things.iter().for_each(|t| t.go());",
+      "let _: a::Alias = a::VALUE;",
+      "let a::Shape(_) = a::Shape(1);",
+      "test_marker!();",
+    ].join(" ");
+    const references = [
+      {
+        kind: "calls",
+        written: "t.go",
+        name: "go",
+        context: "t.go()",
+        target: GO,
+      },
+      {
+        kind: "types",
+        written: "a::Alias",
+        name: "Alias",
+        target: sym("a/Alias#"),
+      },
+      {
+        kind: "values",
+        written: "a::VALUE",
+        name: "VALUE",
+        target: sym("a/VALUE."),
+      },
+      {
+        kind: "patterns",
+        written: "a::Shape",
+        name: "Shape",
+        context: "a::Shape(_)",
+        target: sym("a/Shape#"),
+      },
+      {
+        kind: "macros",
+        written: "test_marker",
+        name: "test_marker",
+        context: "test_marker!()",
+        target: sym("test_marker!"),
+      },
+    ];
     const testAttr =
       "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core macros/builtin/test:";
     const fixtures = [
@@ -4966,15 +5005,19 @@ test("only direct builtin tests with exact definitions lift their own call guard
     const text = [
       "pub mod a;",
       "use a::test;",
+      "macro_rules! test_marker { () => { () }; }",
       ...fixtures.map(
         ({ name, prefix, method, suffix }) =>
           `${prefix}\nfn ${name}() { ${method} }${suffix ?? ""}`,
       ),
     ].join("\n");
+    const declarations =
+      GATES["src/a.rs"] +
+      "\npub mod test {}\npub type Alias = u8;\npub const VALUE: u8 = 1;\npub struct Shape(pub u8);\n";
     writeProject(project, {
       ...GATES,
       "src/lib.rs": text,
-      "src/a.rs": GATES["src/a.rs"] + "\npub mod test {}\n",
+      "src/a.rs": declarations,
     });
     const scip = join(root, "answer.scip");
     const lib = fixtures.flatMap(({ name, noDefinition, nameOfAttr }, i) => [
@@ -4982,13 +5025,39 @@ test("only direct builtin tests with exact definitions lift their own call guard
       ...(noDefinition
         ? []
         : [[...at(text, `fn ${name}()`, name), sym(`${name}().`), true]]),
-      [...at(text, "t.go()", "go", i), GO, false],
+      ...references.map(({ written, name, context, target }) => [
+        ...at(text, context ?? written, name, i),
+        target,
+        false,
+      ]),
     ]);
     writeFileSync(
       scip,
       encodeScip({
-        "src/lib.rs": lib,
-        "src/a.rs": [[...at(GATES["src/a.rs"], "pub fn go", "go"), GO, true]],
+        "src/lib.rs": [
+          ...lib,
+          [
+            ...at(text, "macro_rules! test_marker", "test_marker"),
+            sym("test_marker!"),
+            true,
+          ],
+        ],
+        "src/a.rs": references
+          .filter(({ kind }) => kind !== "macros")
+          .map(({ name, target }) => [
+            ...at(
+              declarations,
+              {
+                go: "pub fn go",
+                Alias: "pub type Alias",
+                VALUE: "pub const VALUE",
+                Shape: "pub struct Shape",
+              }[name],
+              name,
+            ),
+            target,
+            true,
+          ]),
       }),
     );
     const tools = fakeToolchain(join(root, "tools"), {
@@ -4999,34 +5068,41 @@ test("only direct builtin tests with exact definitions lift their own call guard
       environment: environment(tools),
     });
     assert.equal(dump.state.state, "used");
-    const links = dump.links
-      .filter(
-        (l) =>
-          l.file === "src/lib.rs" &&
-          l.kind === "calls" &&
-          l.targetName === "t.go",
-      )
-      .sort((a, b) => a.range.start - b.range.start);
-    assert.equal(links.length, fixtures.length);
-    assert.equal(links[0].targetSymbol?.name, "go", JSON.stringify(links[0]));
-    assert.ok(links[0].data.toolchain, JSON.stringify(links[0]));
-    for (const [i, site] of links.entries()) {
-      if (i === 0) continue;
-      const name = fixtures[i].name;
-      assert.equal(
-        site.data.toolchain,
-        undefined,
-        JSON.stringify({ name, site }),
-      );
-      const expected =
-        name === "inactive" || name === "nested_cfg"
-          ? "withheld:impossible-cfg"
-          : "withheld:opaque-expansion";
-      assert.equal(
-        site.data.toolchainOutcome,
-        expected,
-        JSON.stringify({ name, site }),
-      );
+    for (const { kind, written, name } of references) {
+      const links = dump.links
+        .filter(
+          (l) =>
+            l.file === "src/lib.rs" &&
+            l.kind === kind &&
+            l.targetName === written,
+        )
+        .sort((a, b) => a.range.start - b.range.start);
+      assert.equal(links.length, fixtures.length, written);
+      for (const [i, site] of links.entries()) {
+        const owner = fixtures[i].name;
+        if (
+          owner === "direct" ||
+          (owner === "inside_macro" && kind !== "calls")
+        ) {
+          assert.equal(site.targetSymbol?.name, name, JSON.stringify(site));
+          assert.ok(site.data.toolchain, JSON.stringify(site));
+          continue;
+        }
+        const expected =
+          owner === "inactive" || (owner === "nested_cfg" && kind === "calls")
+            ? "withheld:impossible-cfg"
+            : "withheld:opaque-expansion";
+        assert.equal(
+          site.data.toolchain,
+          undefined,
+          JSON.stringify({ owner, site }),
+        );
+        assert.equal(
+          site.data.toolchainOutcome,
+          expected,
+          JSON.stringify({ owner, site }),
+        );
+      }
     }
   });
 });

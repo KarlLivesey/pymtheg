@@ -2442,18 +2442,20 @@ configuration it states. **Rules out:** presenting a route answer as holding
 in a configuration other than the one it records; dropping the route-off
 data of a decided link. See [C-43](changes/C-43.md).
 
-**Builtin test bodies.** The trusted route may use its ordinary call join
-inside a function whose only opacity comes from its own direct `#[test]`.
+**Builtin test bodies.** The trusted route may use its ordinary join for
+written calls, types, values, patterns and macro heads inside a function
+whose only opacity comes from its own direct `#[test]`.
 The source parser captures the attribute, name and body boundaries. The
 SCIP document must uniquely identify the standard builtin on the attribute
 and the function definition at its written name. Stacked or nested
-attributes, unresolved module placement, and calls inside macro arguments
+attributes, unresolved module placement, and references inside macro arguments
 keep the guard. Other enclosing opaque items still withhold an answer and
 the normal target checks still apply. The compiler controls show why a
-definition match alone cannot certify a call inside a test. The route also
+definition match alone cannot certify a reference inside a test. The route also
 rejects sites whose written cfg predicates are unsatisfiable. SCIP may
 report references at those sites even though compilation removes them.
 [Native controls](../evidence/coverage-120/rust-scip-test-attribute.md)
+[Reference controls](../evidence/coverage-120/rust-builtin-test-references.md)
 
 **C-75 scope.** A rootless trusted checkout can select one captured nested
 manifest for a standalone, dependency-free host binary with default features.
@@ -3154,7 +3156,23 @@ ancestor tests, never memoised as context-free. The Rust phases take their
 inputs in an order the snapshot fixes, not the store's id order (which
 follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
-through the glob. A module chosen only by `cfg_attr(…, path = …)`, with no
+through the glob. A private module that is present also prevents a glob
+in its scope from substituting a public binding of the same name. The rule
+uses the declaration's own file and conditions and leaves unrelated
+glob providers eligible. [Native controls and Polars trace](../evidence/coverage-120/polars-private-module-binding.md)
+
+A proven extern-prelude crate takes precedence over a competing glob at
+the lexical head of a `use` path. A glob that supplies a different name
+binding conflicts with the crate (E0659). Expressions and types can use
+the alternative glob binding, so their lookup is unchanged. The Rust
+module version refreshes stored graphs after this resolution change.
+[Compiler controls](https://github.com/KarlLivesey/pymtheg/tree/c29f2bf31703b0cc3e2cd37ca656ca8b789bc7a3/evidence/rust-use-head-extern-prelude)
+
+The early check for a rebound standard macro can rule out a
+name when its only captured providers are private named imports outside the
+caller's crates. It keeps the ordinary lookup if a declaration, a re-export
+path, a glob's target path or a type alias could introduce the name. A module
+chosen only by `cfg_attr(…, path = …)`, with no
 plain module file in the checkout, is exactly its captured alternatives: a
 build enabling none of them does not compile (E0583). The first active
 `path` attribute is the module, as in Rust (C-57): each alternative is the
@@ -4576,12 +4594,22 @@ The harness writes input and output sections with the same delimiters and
 can shorten both paths to basenames. An authored `a.js` or `a.d.ts` can
 follow `a.ts` in the inputs. The lookup proof therefore treats every
 source section in the transcript as a possible contributor to the shared
-scope. This can withhold a target when an actual output repeats an input
-declaration. Lexical and unaugmented module targets keep their ordinary
-proof.
+scope unless it can prove the output boundary. For a baseline that
+identifies a captured single-file TypeScript test in the corresponding
+harness layout, compare its whole input and independently reproduce its
+whole JavaScript output. A test with `declaration: true` must also have a
+declaration section with the matching filename. The isolated declaration
+transpiler must reproduce it under the same options used to verify the
+JavaScript. Any error diagnostic or mismatching output leaves the
+shared-scope check in effect. The comparison allows the harness's line
+endings and separator lines, and only recognized scalar compiler metadata
+is removed from the authored case. Each section has its own graph
+identities and positions. Lexical and unaugmented module targets keep their
+ordinary proof.
 
 A recovered transcript still fails for every program. Scoped re-indexing
-treats it as the invalid file it was recovered from.
+treats it as the invalid file it was recovered from and declines when the
+candidate authored test changes, appears or disappears.
 
 ### UTF-16 TypeScript and JavaScript sources
 
