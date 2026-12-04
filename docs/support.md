@@ -325,8 +325,9 @@ toolchain route below. Claims `*.go`; context `go.mod` and
 `go.work`. One `package` symbol per directory and package clause, hosted in one
 file (its ID can change when files are added or removed).
 
-The extractor walks flat chains of string concatenations iteratively, including
-generated protobuf descriptors. Genuinely nested operands still use the
+The extractor walks flat `+` chains iteratively when each step adds a raw or
+interpreted string literal on the right, including generated protobuf
+descriptors. Genuinely nested operands still use the
 500-level extraction limit. Go module 36 refreshes earlier parse records.
 [C-70](changes/C-70.md)
 
