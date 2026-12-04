@@ -16,7 +16,7 @@ function send(value: unknown) {
 function killParser() {
   if (isProcessId(parser?.pid)) {
     try {
-      process.kill(-parser!.pid!, "SIGKILL");
+      process.kill(-parser.pid, "SIGKILL");
     } catch {
       /* already exited */
     }
