@@ -871,8 +871,12 @@ Python-runtime build scripts then tried to write in the read-only
 diagnostic checkout. The locked offline check passed in a disposable
 writable copy at the same pin. The Cargo lockfile still has SHA-256
 `badcf82998ea6784669e0379e448d697ec7f41055c969ecf9a44f2d2674a0970`.
-The matching trusted offline sweep uses that nightly and a copy of the
-locked dependency cache. [Early trace fix](https://github.com/KarlLivesey/pymtheg/pull/124)
+The direct SCIP replay also succeeds in the writable copy. The scanner
+decoded 2,368 documents and 1,331,519 occurrences from the index with
+SHA-256 `7923d85b1ce02230b0349981c5c85e9ca433add7d845d416a33fd4fec44de0ad`.
+The direct replay supplies no graph score. The matching trusted offline
+sweep uses that nightly and a copy of the locked dependency cache.
+[Early trace fix](https://github.com/KarlLivesey/pymtheg/pull/124)
 
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache
@@ -894,6 +898,13 @@ produced a context-independent opaque result. A focused fixture reduces
 and the separate rule for writes to a known key. The unchanged 41-file
 control retains all 360 site outcomes. This subset excludes the two
 minified bundles. [Draft change and receipt](https://github.com/KarlLivesey/pymtheg/pull/121)
+
+A separate SWC draft uses the symbol in the compiler's warm-up assertion
+to identify the failed namespace declarations. The 41-file subset
+needed two programs, down from 25, and recovered 24 consumers. All 38
+affected links in those consumers stayed unresolved. The full source-only
+replay includes both bundles and is tracked independently of the subset.
+[Merged namespace draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/125)
 
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed

@@ -68,5 +68,15 @@
     "sourceOnlyGraphMatches": true,
     "installedGraphMatches": false,
     "additionalResolvedToUnresolvedTransitionsAgainstSourceOnly": 442
+  },
+  "priorIncompleteInstalledAttempt": {
+    "commit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+    "releaseSha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "runSha256": "16f9d34295019b884621bd6fea4f8bf98d46764bf91a65ffc3441c3f42edea06",
+    "outcome": "wall-limit",
+    "failedStage": "warm",
+    "coldWallSeconds": 10660.169,
+    "warmWallSeconds": 101.567,
+    "scored": false
   }
 }
