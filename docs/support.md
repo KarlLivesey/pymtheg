@@ -1108,7 +1108,11 @@ positions. Project configuration files continue to use UTF-8.
   a common script member declared by both a JavaScript property assignment
   and a TypeScript namespace in different files, the captured namespace
   files fail together. Links into the failed files use the same failed-file
-  rules. Rebuilds within the session use
+  rules. A class, function, enum or variable at the top level of a readable
+  script whose name a failed script also declares has partly unseen
+  members: a member reached through it, or through a value taken from it,
+  is unresolved (`invalid-code`) naming the failed file, even when a
+  readable file declares that member. Rebuilds within the session use
   fresh hosts and parsed project files to avoid accumulating merged script
   declarations. After 100 such files a program's remaining files fail with
   that reason. A project (a config's files, or the

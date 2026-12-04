@@ -3528,7 +3528,11 @@ root script and a namespace in a separate root script, fail its captured
 namespace declarers together and rebuild. The original exception handling
 applies if the symbol or the declaration relationship cannot be established.
 The failed namespace files count toward the same cap and their references
-go through the failed-file dependence rules. **Trade:** a project over the budget loses its
+go through the failed-file dependence rules. A top-level script class,
+function, enum or variable whose name a failed script also declares is
+tainted: the failed declaration merges into it or duplicates it, so it can
+add or co-declare any member. Members reached through it, or through a
+value taken from it, fail, including members a readable file declares. **Trade:** a project over the budget loses its
 largest files' links, explicitly; a file that trips a compiler assertion
 loses its own. **Rules out:** raising the heap inside the tool, splitting
 the no-config program by import components (it would narrow candidate sets

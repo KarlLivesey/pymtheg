@@ -82,6 +82,53 @@ test("one merged namespace assertion fails its declarer and keeps the consumers"
   assert.equal(result.symbols.get(control.targetId).file, "f-control.ts");
 });
 
+/** Unresolved because of the failed namespace file, with no target named. */
+function failedByNamespace(link, what) {
+  assert.ok(link, what);
+  assert.equal(link.resolution, "unresolved", what);
+  assert.equal(link.targetId ?? null, null, what);
+  assert.deepEqual(link.candidates ?? [], [], what);
+  assert.equal(link.data.reason, "invalid-code", what);
+  assert.equal(link.data.cause.file, "b-namespace.ts", what);
+}
+
+const backing =
+  "class Outer {}\nclass Backing { static make() { return 1; } }\nOuter.Inner = Backing;";
+
+test("a member the failed namespace also declares is not given the surviving target", async () => {
+  const result = await index({
+    "a-expando.js": backing,
+    "b-namespace.ts": namespace,
+    "c-new.ts": "const instance = new Outer.Inner();",
+    "d-make.ts": "const result = Outer.Inner.make();",
+    "e-alias.js": "var I = Outer.Inner;",
+    "f-alias-make.js": "var aliased = I.make();",
+  });
+  assert.equal(result.programs, 2);
+  assert.equal(result.files.get("b-namespace.ts").status, "failed");
+  for (const path of ["d-make.ts", "f-alias-make.js"])
+    failedByNamespace(
+      result.links.find((link) => link.file === path && link.kind === "calls"),
+      path,
+    );
+});
+
+test("a script class no failed file declares keeps its member target", async () => {
+  const result = await index({
+    "a-expando.js": backing,
+    "b-namespace.ts": namespace,
+    "c-new.ts": "const instance = new Outer.Inner();",
+    "d-make.ts": "const result = Backing.make();",
+  });
+  assert.equal(result.files.get("b-namespace.ts").status, "failed");
+  const make = result.links.find(
+    (link) => link.file === "d-make.ts" && link.kind === "calls",
+  );
+  assert.equal(make.resolution, "resolved");
+  const { file, name } = result.symbols.get(make.targetId);
+  assert.deepEqual({ file, name }, { file: "a-expando.js", name: "make" });
+});
+
 test("the same member name in a different merge does not identify the warm-up failure", async () => {
   const result = await index({
     "a-expando.js": assignment,
