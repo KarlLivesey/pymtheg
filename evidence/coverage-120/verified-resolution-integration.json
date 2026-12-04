@@ -39,5 +39,21 @@
       "mode": "source-only (default)",
       "state": "started"
     }
-  ]
+  ],
+  "polarsIntegrationSourceReplay": {
+    "productCommit": "9648ea0349600314a0add2d61a82cc90bd5dfafb",
+    "heapSizeLimitBytes": 4496293888,
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "3eaf086ce573069107f5cccf78c746b6c37df29df3da4ef460d21736c33667a5",
+      "digestScheme": "graph-runtime-v2",
+      "node": "v24.21.0"
+    },
+    "pins": 40,
+    "mode": "source-only (default)",
+    "state": "started",
+    "focusedRustChecks": 182,
+    "manifest": "sweep/repos-120.json"
+  }
 }
