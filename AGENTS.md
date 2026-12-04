@@ -19,6 +19,11 @@
   the decision ledger only when what a user can rely on changes, in a few lines.
   Do not spend time polishing notes, descriptions or evidence write-ups; they
   go stale quickly. Wording is never a review blocker.
+- No hard coding (Karl, 4 December 2026, the number-one rule): resolution and
+  analysis use generic language rules only. Never add special cases for a
+  named library, crate, package, macro, framework or project; facts about a
+  library come from its own source or toolchain output. When no generic rule
+  applies, withhold the link.
 - Tests (Karl, 4 December 2026): a test exists because it confirms a contract
   a user relies on, and is limited to what is needed. Do not add a test per
   review finding or a new test file per fix; show a fix with its reproducer's
