@@ -16,7 +16,6 @@ import {
 import {
   lookupRisks,
   moduleLevel,
-  programOf,
   type Risk,
   sectionScope,
   type SectionScope,
@@ -38,7 +37,6 @@ class UnprovedSectionBoundary extends Error {}
 
 /** A source section's facts, with what other sections can merge with. */
 interface Analysed {
-  program: string;
   result: ParseResult;
   /** Undefined when the compiler could not read the section's scope. */
   scope: SectionScope | undefined;
@@ -56,7 +54,7 @@ function sectionResult(
   text: string,
   start: number,
   end: number,
-): Omit<Analysed, "program"> {
+): Analysed {
   const file = posix.basename(name.replaceAll("\\", "/"));
   const filename = `/${file}`;
   // Keep source positions on the original transcript, including positions
@@ -260,14 +258,13 @@ function nodeAt(source: ts.SourceFile, range: SourceRange): ts.Node {
 }
 
 /**
- * Withholds each answer that rests on a declaration another section of the
- * same program can merge with or shadow (compiler-baseline-scope.ts).
+ * Withholds answers that another section could merge with or shadow.
+ * Harness input and emit use the same delimiters, so any section could
+ * share the program (compiler-baseline-scope.ts).
  */
 function withholdMergedAnswers(sections: readonly Analysed[]): void {
   for (const section of sections) {
-    const others = sections.filter(
-      (other) => other !== section && other.program === section.program,
-    );
+    const others = sections.filter((other) => other !== section);
     // A section that failed before its scope was read may declare anything.
     const unknown = others.some((other) => !other.scope);
     const augmented = unknown || others.some((other) => other.scope!.augments);
@@ -304,10 +301,6 @@ export function recoverCompilerBaseline(
     )
   )
     return undefined;
-  const programs = programOf(
-    sections.map((section) => section.name),
-    transcript.harness && !transcript.workspace,
-  );
   const occurrences = new Map<string, number>();
   const result: ParseResult = {
     status: "clean",
@@ -316,11 +309,11 @@ export function recoverCompilerBaseline(
     links: [],
   };
   const analysed: Analysed[] = [];
-  for (const [index, { name, start, end, source }] of sections.entries()) {
+  for (const { name, start, end, source } of sections) {
     if (!source) continue;
     const occurrence = (occurrences.get(name) ?? 0) + 1;
     occurrences.set(name, occurrence);
-    let section: Omit<Analysed, "program">;
+    let section: Analysed;
     try {
       section = sectionResult(path, name, occurrence, text, start, end);
     } catch (error) {
@@ -341,7 +334,7 @@ export function recoverCompilerBaseline(
         risks: [],
       };
     }
-    analysed.push({ program: programs[index]!, ...section });
+    analysed.push(section);
   }
   withholdMergedAnswers(analysed);
   for (const { result: section } of analysed) {

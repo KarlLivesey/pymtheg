@@ -159,6 +159,18 @@ for (const [name, [[file, text], [other, otherText]], reference, definite] of [
     false,
   ],
   [
+    "a reopened script namespace named module",
+    [
+      [
+        "a.ts",
+        "function g() {}\nnamespace module { export type R = typeof g; } // ref",
+      ],
+      ["b.ts", "declare namespace module { function g(): void; }"],
+    ],
+    "g",
+    false,
+  ],
+  [
     "a function's own declaration in a reopened namespace",
     [
       [
@@ -224,7 +236,7 @@ for (const [name, [[file, text], [other, otherText]], reference, definite] of [
     assert.ok(ordinary.target.startsWith(`${file}#`), ordinary.target);
   });
 
-test("module sections and emitted output keep their own answers", () => {
+test("module-local answers survive and repeated script globals are withheld", () => {
   const text = heading(
     "//// [a.ts]",
     "export function g() {}",
@@ -245,12 +257,53 @@ test("module sections and emitted output keep their own answers", () => {
   for (const [marker, name] of [
     ["// module-a", "g"],
     ["// module-b", "g"],
-    ["// script-input", "h"],
-    ["// emitted-output", "h"],
   ])
     assert.deepEqual(
       linksOn(recovered, text, marker),
       [["calls", name, "definite"]],
       marker,
     );
+  for (const marker of ["// script-input", "// emitted-output"])
+    assert.deepEqual(
+      linksOn(recovered, text, marker),
+      [["calls", "h", "compiler-baseline-shared-scope"]],
+      marker,
+    );
+});
+
+test("a JavaScript input with the same basename may share a TypeScript global", async () => {
+  const javascript = "var shared = () => 2;";
+  const forcedTypeScript = "export {};\nlet typed = <number>1;";
+  const ordinary = await indexLinks({
+    "src/a.ts": sharedVar,
+    "other/a.js": javascript,
+    "force.ts": forcedTypeScript,
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { allowJs: true, noEmit: true },
+      files: ["src/a.ts", "other/a.js", "force.ts"],
+    }),
+  });
+  const transcript = heading(
+    "//// [a.ts]",
+    sharedVar,
+    "//// [a.js]",
+    javascript,
+    "//// [force.ts]",
+    forcedTypeScript,
+    "",
+    "//// [force.js]",
+    "let typed = 1;",
+    "export {};",
+  );
+  const site = (links) => {
+    const calls = links.filter(
+      (link) => link.kind === "calls" && link.line.includes("// ref"),
+    );
+    assert.equal(calls.length, 1);
+    return calls[0];
+  };
+  assert.equal(site(ordinary).resolution, "ambiguous");
+  const recovered = site(await indexLinks({ "case.js": transcript }));
+  assert.equal(recovered.resolution, "unresolved");
+  assert.equal(recovered.data.reason, "compiler-baseline-shared-scope");
 });

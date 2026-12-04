@@ -4463,12 +4463,13 @@ bindings belong to their block. Function and block scopes never merge, so
 answers found there stand. Names the compiler saw renamed are compared
 under their source spelling.
 
-Emitted output is not part of the input program, but only affirmative
-evidence starts it: JavaScript emitted from an earlier TypeScript source
-of the same stem (`a.js` after `a.ts`). Emitted JavaScript and emitted
-declarations after that point form separate groups. A declaration file
-alone could be an input (`a.d.ts` beside `a.ts`), so it stays with the
-inputs.
+The harness writes input and output sections with the same delimiters and
+can shorten both paths to basenames. An authored `a.js` or `a.d.ts` can
+follow `a.ts` in the inputs. The lookup proof therefore treats every
+source section in the transcript as a possible contributor to the shared
+scope. This can withhold a target when an actual output repeats an input
+declaration. Lexical and unaugmented module targets keep their ordinary
+proof.
 
 A recovered transcript still fails for every program. Scoped re-indexing
 treats it as the invalid file it was recovered from.

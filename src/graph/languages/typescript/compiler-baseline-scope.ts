@@ -4,7 +4,7 @@ import ts from "typescript";
 /**
  * Lookup ownership across the sections of one compiler test program.
  *
- * A transcript's input files form one program. Declarations in a script's
+ * A transcript can list several inputs of one program. Declarations in a script's
  * global scope, a global augmentation, an ambient module, a namespace or an
  * enum merge with same-named declarations of other files: two
  * `interface I` become one, and `namespace N` in another file adds members
@@ -33,7 +33,8 @@ export interface Risk {
   names: readonly string[];
 }
 
-const MODULE = "module";
+// A script can declare a namespace named "module". Keep its key distinct.
+const MODULE = "<module>";
 /** Whether the scope with this key is reached only by an augmentation. */
 export const moduleLevel = (scope: string): boolean =>
   scope === MODULE || scope.startsWith(`${MODULE}.`);
@@ -237,42 +238,4 @@ function declaredName(node: ts.Node): string | undefined {
   )
     return node.name.text;
   return undefined;
-}
-
-const typeScriptSource = /(?<!\.d)\.[cm]?tsx?$/i;
-const javaScript = /\.[cm]?jsx?$/i;
-const stem = (name: string) => name.replace(/(?:\.d)?\.[cm]?[jt]sx?$/i, "");
-
-/**
- * The program each section belongs to. A harness baseline lists its input
- * files, then the JavaScript and declarations emitted from them, which are
- * not compiled with the inputs. Output starts only where there is
- * affirmative evidence: JavaScript emitted from an earlier TypeScript
- * source (`a.js` after `a.ts`). A declaration file alone could be an input
- * (`a.d.ts` beside `a.ts`), so it never starts the output. Other formats
- * hold inputs only.
- */
-export function programOf(
-  names: readonly string[],
-  withOutput: boolean,
-): string[] {
-  const output = withOutput
-    ? names.findIndex(
-        (name, index) =>
-          javaScript.test(name) &&
-          names
-            .slice(0, index)
-            .some(
-              (earlier) =>
-                typeScriptSource.test(earlier) && stem(earlier) === stem(name),
-            ),
-      )
-    : -1;
-  return names.map((name, index) =>
-    output < 0 || index < output
-      ? "input"
-      : /\.d\.[cm]?ts$/i.test(name)
-        ? "declarations"
-        : "javascript",
-  );
 }

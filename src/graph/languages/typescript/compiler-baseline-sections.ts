@@ -108,7 +108,7 @@ export function closedEntry(section: Section, text: string): boolean {
 export function transcriptSections(
   path: string,
   text: string,
-): { sections: Section[]; harness: boolean; workspace: boolean } | undefined {
+): { sections: Section[]; workspace: boolean } | undefined {
   const heading = header.exec(text);
   const workspace = commandWorkspace.exec(text);
   let markers: RegExpExecArray[];
@@ -169,5 +169,5 @@ export function transcriptSections(
       maxProjectedCharacters
   )
     return undefined;
-  return { sections, harness: !!heading, workspace: !!workspace };
+  return { sections, workspace: !!workspace };
 }
