@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { project, clean, registry } from "./graph-typescript-fixture.mjs";
+import { project, clean } from "./graph-typescript-fixture.mjs";
 
 const libraryTarget = (link) => {
   assert.equal(
@@ -10,7 +10,8 @@ const libraryTarget = (link) => {
     `${link.targetName} ${JSON.stringify(link.data)}`,
   );
   assert.equal(link.libraries.length, 1);
-  const { id, ...target } = link.libraries[0];
+  const target = { ...link.libraries[0] };
+  delete target.id;
   return target;
 };
 

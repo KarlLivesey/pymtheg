@@ -1076,11 +1076,6 @@
       "count": 1
     }
   },
-  "test/graph-rust-toolchain.test.mjs": {
-    "no-unused-vars": {
-      "count": 5
-    }
-  },
   "test/graph-rust.test.mjs": {
     "no-unused-vars": {
       "count": 1
@@ -1098,14 +1093,6 @@
   },
   "test/graph-typescript-installed.test.mjs": {
     "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/implementation-process.test.mjs": {
-    "no-empty": {
-      "count": 4
-    },
-    "no-unsafe-finally": {
       "count": 1
     }
   },
@@ -1131,7 +1118,7 @@
   },
   "test/project-trust.test.mjs": {
     "no-unused-vars": {
-      "count": 6
+      "count": 1
     }
   },
   "test/recovery.test.mjs": {

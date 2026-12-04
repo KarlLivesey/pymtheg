@@ -13,7 +13,6 @@ import { LanguageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import go from "../dist/graph/languages/go/index.js";
-import typescript from "../dist/graph/languages/typescript/index.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
 const lines = (...items) => [...items, ""].join("\n");
