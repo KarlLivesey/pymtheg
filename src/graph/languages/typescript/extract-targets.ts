@@ -31,6 +31,7 @@ export const programTestSetups = new WeakMap<
   { units: ReadonlySet<string>; competitors: ReadonlySet<string> }
 >();
 
+/** Checker answers to link targets: local mutation, taint gates and environment globals. */
 export function targetResolution(state: ExtractionState) {
   const ex = state as Extraction;
   const {

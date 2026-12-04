@@ -21,6 +21,7 @@ import {
 /** O2 for call links: overloads whose parameter types depend on a failed file (mutation switch). */
 export const FAILED_PARAMETER_OVERLOADS = true;
 
+/** Call and binding links, with the overload a call selects. */
 export function callLinks(state: ExtractionState) {
   const ex = state as Extraction;
   const {

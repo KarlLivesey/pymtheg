@@ -22,6 +22,7 @@ export const clip = (text: string) => {
   return flat.length > 120 ? flat.slice(0, 117) + "..." : flat;
 };
 
+/** Links for module specifiers and how each specifier resolves. */
 export function moduleLinks(state: ExtractionState) {
   const ex = state as Extraction;
   const {
