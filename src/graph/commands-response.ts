@@ -1,0 +1,435 @@
+// SPDX-License-Identifier: MIT
+// The graph command's answer, read in one store snapshot: counts, failed
+// files, the toolchain state, warnings and the query's result.
+import {
+  readCheckpoint,
+  readMetadata,
+  type CommandCheckpoint,
+  type CommandMetadata,
+} from "./command-checkpoint.js";
+import { queryGraph } from "./command-queries.js";
+import type {
+  CapturedPath,
+  InventoryListing,
+  StaleFile,
+} from "./command-snapshot.js";
+import type { ToolchainState } from "./command-toolchain.js";
+import type { GraphRequest, GraphResponse } from "./commands.js";
+import type { CommandSettings } from "./commands-settings.js";
+import { checkpointedStore } from "./commands-tracking.js";
+import type { IndexReport } from "./indexer.js";
+import type { LanguageRegistry } from "./registry.js";
+import type { SqliteGraphStore } from "./store.js";
+import { trustAnswerHow } from "../project/trust.js";
+import { stageSync } from "./work.js";
+
+export interface ResponseInput {
+  request: GraphRequest;
+  signal: AbortSignal;
+  root: string;
+  registry: LanguageRegistry;
+  store: SqliteGraphStore | null;
+  exists: boolean;
+  shouldIndex: boolean;
+  /** The completion an explicit index verified, if it needed no run. */
+  verified: CommandCheckpoint | null;
+  listing: InventoryListing;
+  inventory: CapturedPath[];
+  stale: StaleFile[];
+  depth: number;
+  limit: number;
+  report: IndexReport | null;
+  durationMs: number | null;
+  reportedToolchain: ToolchainState | undefined;
+  invalidatedRustKey: string | undefined;
+  settings: CommandSettings;
+  rustSettingsCurrent: () => boolean;
+  fingerprintOf: (
+    projectId: string | undefined,
+    inventory: CapturedPath[],
+    metadata: CommandMetadata,
+  ) => string;
+}
+
+/** The command's response from the store as it is now. */
+export function commandResponse(input: ResponseInput): GraphResponse {
+  const { request, registry, store, inventory, stale, settings } = input;
+  const { toolchains } = settings;
+  const toolchainOn = Object.keys(toolchains).length > 0;
+  const verifiedNoEdit = input.verified !== null;
+  let { report, durationMs } = input;
+  const finalState = verifiedNoEdit
+    ? input.verified
+    : stageSync("command.checkpointRead", () => readCheckpoint(store));
+  const metadata = finalState ?? readMetadata(store);
+  const trusted =
+    finalState?.fingerprint ===
+      input.fingerprintOf(store?.projectId, inventory, metadata) &&
+    input.rustSettingsCurrent();
+  const files = metadata.files;
+  if (verifiedNoEdit && trusted) {
+    report = reusedReport(input.listing, metadata, inventory, registry);
+    durationMs = 0;
+  }
+  const failed = failedFiles(metadata, inventory, report);
+  const response: GraphResponse = {
+    schema: "pymtheg.graph/v1",
+    command: request.command,
+    root: input.root,
+    indexExists: input.exists,
+    status: "ok",
+    exitCode: 0,
+    sync: {
+      mode:
+        request.command === "index"
+          ? "index"
+          : request.command === "status"
+            ? "status"
+            : request.noSync
+              ? "disabled"
+              : input.shouldIndex
+                ? "updated"
+                : "unchanged",
+      durationMs,
+      report,
+      complete: trusted,
+    },
+    modules: registry.modules.map((m) => ({
+      id: m.id,
+      version: m.version,
+      indexedVersions: [
+        ...new Set(
+          files.filter((f) => f.module === m.id).map((f) => f.version),
+        ),
+      ].sort(),
+      files: files.filter((f) => f.module === m.id).length,
+    })),
+    counts: metadata.counts,
+    failedFiles: [...failed.values()].sort((a, b) =>
+      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+    ),
+    staleFiles: stale,
+    warnings: [],
+    truncated: false,
+    limit: input.limit,
+    resultCounts: {
+      matches: 0,
+      symbols: 0,
+      links: 0,
+      callers: 0,
+      observedLinks: 0,
+    },
+    data: null,
+  };
+  if (settings.trust) {
+    response.trust = settings.trust;
+    if (settings.trust === "unanswered") response.trustAnswer = trustAnswerHow;
+  }
+  const finalToolchain = finalState?.toolchain;
+  const lastRust = finalState
+    ? finalToolchain?.rust?.state
+    : store?.lastRustToolchainState();
+  // A no-sync query cannot rebuild known stale rows. An interrupted or
+  // overtaken run can also leave rows with no matching completion.
+  const withholdRust =
+    (input.invalidatedRustKey !== undefined &&
+      finalToolchain?.rust?.key === input.invalidatedRustKey) ||
+    (finalToolchain?.rust?.state === "used" &&
+      !finalToolchain.rust.rustProbe) ||
+    ((!trusted || toolchains.rust === undefined) &&
+      (lastRust === "used" ||
+        (!finalState && input.reportedToolchain?.rust?.state === "used") ||
+        (!finalState &&
+          files.some((file) => file.module === "rust") &&
+          store?.hasRustToolchainLinks() === true)));
+  if (toolchainOn) {
+    const state = finalToolchain ?? input.reportedToolchain;
+    const rust = state?.rust;
+    response.toolchain = {
+      setting: toolchains,
+      ...(toolchains.go === undefined
+        ? {}
+        : { go: state?.go ?? { state: "not-indexed" } }),
+      ...(toolchains.rust === undefined
+        ? {}
+        : {
+            rust:
+              verifiedNoEdit && rust?.state === "used"
+                ? { ...rust, cached: true }
+                : (rust ?? { state: "not-indexed" }),
+          }),
+    };
+  }
+  if (withholdRust) {
+    response.sync.complete = false;
+    if (response.toolchain && toolchains.rust !== undefined)
+      response.toolchain = {
+        ...response.toolchain,
+        rust: {
+          state: "stale",
+          reason: "the Rust toolchain rows have no current completion",
+        },
+      };
+    response.warnings.push({
+      code: "rust-toolchain-rows-stale",
+      message:
+        "Stored Rust toolchain links are stale. Sync the graph to get current source-only answers.",
+      files: [],
+    });
+  }
+  // status and --no-sync never run the toolchain: whatever its inputs did
+  // since the last sync (Go version, go.sum, a local replace target, Go
+  // files the index does not capture) is not seen. Say so.
+  if (toolchainOn && (request.command === "status" || request.noSync))
+    response.warnings.push({
+      code: "toolchain-inputs-not-rechecked",
+      message:
+        "Toolchain-backed facts are as recorded at the last sync; external toolchain inputs were not re-checked. Sync (a query without --no-sync, or graph index) to re-check them.",
+      files: [],
+    });
+  pushSettingsWarnings(response, settings);
+  if (failed.size)
+    response.warnings.push({
+      code: "failed-files",
+      message:
+        "Failed files can hide declarations or affect resolution. Answers are incomplete; inspect every named file.",
+      files: response.failedFiles.map((f) => f.path),
+    });
+  const partial = files
+    .filter((file) => file.status === "partial")
+    .map((file) => file.path);
+  if (partial.length)
+    response.warnings.push({
+      code: "partial-files",
+      message: "Partial files may have missing declarations.",
+      files: partial,
+    });
+  if (stale.length)
+    response.warnings.push({
+      code: "stale-files",
+      message:
+        "Captured facts differ from current content or module versions; answers may be affected. Line/column values use the stored snapshot and may not match the current file.",
+      files: stale.map((f) => f.path),
+    });
+  if (report?.analysisErrors.length || report?.resolutionErrors.length)
+    response.warnings.push({
+      code: "module-errors",
+      message:
+        "Some module phases failed; inspect sync.report. Unresolved links are not proof of absence.",
+      files: [],
+    });
+  if (store && !trusted)
+    response.warnings.push({
+      code: "index-incomplete",
+      message:
+        "No matching completed command index is recorded for current inputs; sync is required before trusting stored answers.",
+      files: [],
+    });
+  if (!store)
+    response.warnings.push({
+      code: "index-missing",
+      message: "No graph index exists. Run graph index or enable sync.",
+      files: [],
+    });
+  if (request.command === "status")
+    response.data = {
+      retryableFiles: files
+        .filter((f) => f.status === "failed" && !f.cacheable)
+        .map((f) => f.path),
+    };
+  else if (request.command !== "index" && store && !withholdRust) {
+    const query = queryGraph(
+      checkpointedStore(store, input.signal),
+      request.command,
+      request.args ?? [],
+      input.depth,
+      input.limit,
+      request.caseSensitive ?? false,
+      request.includePossible ?? false,
+    );
+    response.data = query.data;
+    response.truncated = query.truncated;
+    response.status = query.status;
+  }
+  if (
+    ["callers", "impact", "path", "uses"].includes(request.command) &&
+    response.counts.unresolved > 0
+  )
+    response.warnings.push({
+      code: "unresolved-coverage",
+      message:
+        "Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
+      files: [],
+    });
+  if (response.truncated)
+    response.warnings.push({
+      code: "query-bound",
+      message:
+        "Result reached a reported depth or result/node bound; omitted facts may exist.",
+      files: [],
+    });
+  response.resultCounts = resultCounts(response.data);
+  const executionFailure =
+    failed.size > 0 ||
+    partial.length > 0 ||
+    !!report?.errors.length ||
+    !!report?.analysisErrors.length ||
+    !!report?.resolutionErrors.length ||
+    (withholdRust && request.command !== "status") ||
+    (request.command === "index" && !trusted) ||
+    (request.command !== "status" && (!store || !finalState));
+  if (executionFailure) {
+    if (response.status === "ok") response.status = "incomplete";
+    response.exitCode = 2;
+  }
+  return response;
+}
+
+/** The report of an explicit index that verified the stored graph unchanged. */
+function reusedReport(
+  listing: InventoryListing,
+  metadata: CommandMetadata,
+  inventory: readonly CapturedPath[],
+  registry: LanguageRegistry,
+): IndexReport {
+  const files = metadata.files;
+  const { symbols, links, unresolved, ambiguous, library } = metadata.counts;
+  const failed = files
+    .filter((file) => file.status === "failed")
+    .map((file) => file.path);
+  const partial = files
+    .filter((file) => file.status === "partial")
+    .map((file) => file.path);
+  const reportedPaths = registry.modules
+    .filter(
+      (module) =>
+        module.reportsAnalysisPath &&
+        files.some((file) => file.module === module.id),
+    )
+    .map((module) => ({ module: module.id, path: "reused" as const }));
+  return {
+    ...listing,
+    unclaimed: listing.unclaimed.sort(),
+    ignoredSymlinks: listing.ignoredSymlinks.sort(),
+    claimed: files.length,
+    indexed: 0,
+    unchanged: files.length,
+    removed: 0,
+    analyzed: 0,
+    symbols,
+    links,
+    unresolved,
+    ambiguous,
+    library,
+    contextFiles: inventory.filter((file) => file.context).length,
+    unclaimedCount: listing.unclaimed.length,
+    failedCount: failed.length,
+    partialCount: partial.length,
+    failed,
+    partial,
+    errors: [],
+    analysisErrors: [],
+    resolutionErrors: [],
+    // C-38A: nothing analysed, so each reporting module with files
+    // took its stored results whole.
+    ...(reportedPaths.length && { analysisPaths: reportedPaths }),
+  };
+}
+
+/** Each failed source, context capture and inventory read, by path. */
+function failedFiles(
+  metadata: CommandMetadata,
+  inventory: readonly CapturedPath[],
+  report: IndexReport | null,
+): Map<string, GraphResponse["failedFiles"][number]> {
+  const failed = new Map<string, GraphResponse["failedFiles"][number]>();
+  for (const file of metadata.files)
+    if (file.status === "failed")
+      failed.set(file.path, {
+        path: file.path,
+        language: file.module,
+        reason: file.diagnostic?.message ?? "Failed source",
+        ...(file.diagnostic?.range ? { range: file.diagnostic.range } : {}),
+      });
+  for (const file of metadata.contexts)
+    if (file.status === "failed")
+      failed.set(file.path, {
+        path: file.path,
+        language: null,
+        reason: file.diagnostic?.message ?? "Failed context capture",
+      });
+  for (const file of inventory)
+    if (file.reason)
+      failed.set(file.path, {
+        path: file.path,
+        language: file.module,
+        reason: file.reason,
+      });
+  for (const error of report?.errors ?? [])
+    if (report?.failed.includes(error.path))
+      failed.set(error.path, {
+        path: error.path,
+        language: failed.get(error.path)?.language ?? null,
+        reason: error.message,
+      });
+  return failed;
+}
+
+/** Warnings about tool paths, the cache folder and the settings file. */
+function pushSettingsWarnings(
+  response: GraphResponse,
+  settings: CommandSettings,
+): void {
+  const { hardLinked, insidePaths, ignoredPaths, settingsError } = settings;
+  if (settings.cacheInside)
+    response.warnings.push({
+      code: "cache-home-inside-checkout",
+      message:
+        "The Pymtheg cache folder lies inside this checkout, so no toolchain route runs. Set PYMTHEG_CACHE_HOME to a folder outside it.",
+      files: [],
+    });
+  if (hardLinked.length)
+    response.warnings.push({
+      code: "tool-file-hard-linked",
+      message: `The tool file for ${hardLinked.join(", ")} in your trust answer has more than one hard link; another name for it could be inside a repository. Check it is the tool you mean.`,
+      files: [],
+    });
+  if (insidePaths.length)
+    response.warnings.push({
+      code: "tool-path-inside-checkout",
+      message: `The tool path for ${insidePaths.join(", ")} in your trust answer resolves inside this checkout, so it is never run and that route stays off. Name a tool outside the repository.`,
+      files: [],
+    });
+  if (ignoredPaths.length)
+    response.warnings.push({
+      code: "committed-tool-path-ignored",
+      message: `.pymtheg/settings.json names a tool path for ${ignoredPaths.join(", ")}; a committed path is never run (it could point into the repository). Tool paths go in your own trust answer file (pymtheg trust).`,
+      files: [],
+    });
+  if (settingsError)
+    response.warnings.push({
+      code: "settings-unreadable",
+      message: `.pymtheg/settings.json could not be read, so toolchain-backed links are off: ${settingsError}`,
+      files: [],
+    });
+}
+
+/** How many of each kind of result a query's data holds. */
+function resultCounts(
+  data: GraphResponse["data"],
+): GraphResponse["resultCounts"] {
+  const length = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+  const inputs: unknown[] = Array.isArray(data?.inputs) ? data.inputs : [];
+  return {
+    matches:
+      length(data?.matches) +
+      inputs.reduce<number>(
+        (sum, item) => sum + length((item as { matches?: unknown }).matches),
+        0,
+      ),
+    symbols: length(data?.symbols) + (data?.symbol ? 1 : 0),
+    links: length(data?.links),
+    callers: length(data?.callers),
+    observedLinks: length(data?.observedLinks),
+  };
+}

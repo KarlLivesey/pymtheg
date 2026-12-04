@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: MIT
+// The run's capture of the tree: claims, read sources and context files, and
+// the C-62 check that the capture is still the tree on disk.
+import { readdirSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { compare, contentHash } from "./identity.js";
+import type { IndexReport } from "./indexer.js";
+import { message, needsContext } from "./indexer-common.js";
+import type { LanguageRegistry } from "./registry.js";
+import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
+import type {
+  ContextFile,
+  GraphFile,
+  GraphStorage,
+  LanguageModule,
+} from "./types.js";
+import { count, stage } from "./work.js";
+
+/** Each walked path's claiming module; unclaimed and failed claims are reported. */
+export function claimPaths(
+  paths: readonly string[],
+  registry: LanguageRegistry,
+  report: IndexReport,
+): Map<string, LanguageModule> {
+  const claims = new Map<string, LanguageModule>();
+  for (const path of paths) {
+    report.discovered++;
+    let module;
+    try {
+      module = registry.claim(path);
+    } catch (error) {
+      report.failed.push(path);
+      report.errors.push({ path, message: message(error) });
+      continue;
+    }
+    if (module) {
+      claims.set(path, module);
+      report.claimed++;
+    } else if (!registry.modules.some((module) => needsContext(module, path)))
+      report.unclaimed.push(path);
+  }
+  return claims;
+}
+
+export interface SourceCapture {
+  captures: Map<string, ContextFile>;
+  /**
+   * C-85: captures whose complete bytes were read and hashed but could not be
+   * decoded, with the failure each was given. Decoding is deterministic, so
+   * the same bytes always fail the same way. A read error (no bytes, no hash)
+   * is never one of these.
+   */
+  undecodable: Map<string, string>;
+  contexts: ContextFile[];
+}
+
+/** Reads, hashes and decodes every claimed source and context file. */
+export async function captureSources(
+  root: string,
+  paths: readonly string[],
+  registry: LanguageRegistry,
+  claims: ReadonlyMap<string, LanguageModule>,
+  report: IndexReport,
+): Promise<SourceCapture> {
+  const captures = new Map<string, ContextFile>();
+  const undecodable = new Map<string, string>();
+  const contexts: ContextFile[] = [];
+  for (const path of paths) {
+    const claim = claims.get(path);
+    const context = registry.modules.some((module) =>
+      needsContext(module, path),
+    );
+    if (!claim && !context) continue;
+    let hash = "";
+    let text = "";
+    let diagnostic: string | undefined;
+    const utf16 = !context && claim?.utf16Source === true;
+    try {
+      const bytes = await stage("index.read", () => readFile(join(root, path)));
+      count("index.filesRead");
+      count("index.bytesRead", bytes.length);
+      hash = await stage("index.hash", () => contentHash(bytes));
+      try {
+        text = graphSourceDecoder(bytes, utf16).decode(bytes);
+      } catch {
+        const failed = sourceEncodingError(utf16);
+        undecodable.set(path, failed);
+        throw Error(failed);
+      }
+    } catch (error) {
+      diagnostic = message(error);
+      report.errors.push({ path, message: diagnostic });
+    }
+    const capture: ContextFile = {
+      path,
+      text,
+      hash,
+      status: diagnostic ? "failed" : "clean",
+      diagnostics: diagnostic ? [{ message: diagnostic }] : [],
+    };
+    captures.set(path, capture);
+    if (context) contexts.push(capture);
+  }
+  return { captures, undecodable, contexts };
+}
+
+/** The context paths whose capture differs from the stored one, sorted. */
+export function changedContextPaths(
+  oldContexts: readonly ContextFile[],
+  contexts: readonly ContextFile[],
+  unfinished: boolean,
+): string[] {
+  const oldContextByPath = new Map(
+    oldContexts
+      .filter((file) => !file.dependency)
+      .map((file) => [file.path, file]),
+  );
+  const contextByPath = new Map(contexts.map((file) => [file.path, file]));
+  return [
+    ...new Set([
+      ...oldContextByPath.keys(),
+      ...contexts.map((file) => file.path),
+    ]),
+  ]
+    .filter(
+      (path) =>
+        unfinished ||
+        JSON.stringify(oldContextByPath.get(path)) !==
+          JSON.stringify(contextByPath.get(path)),
+    )
+    .sort(compare);
+}
+
+/** How the run walked the tree, for the C-62 walk check. */
+export interface WalkScope {
+  root: string;
+  excluded: ReadonlySet<string>;
+  excludeFiles: readonly string[] | undefined;
+  paths: readonly string[];
+}
+
+/**
+ * C-62: before its first write publishes anything, under that write's
+ * lock, the run checks that its capture is still the tree on disk: the
+ * same walk, and the same text for every file it writes and every context
+ * file. Another run, even one that wrote nothing because it found the tree
+ * current, may have seen a newer tree than this run captured; then this
+ * run writes nothing. A run that writes nothing never checks.
+ */
+export function verifyCapture(
+  store: GraphStorage,
+  registry: LanguageRegistry,
+  walked: WalkScope,
+  updates: readonly GraphFile[],
+  captures: ReadonlyMap<string, ContextFile>,
+  contexts: readonly ContextFile[],
+): void {
+  const { root } = walked;
+  // Only paths a module claims or reads as context can change what the
+  // run writes: a file of no module (a store kept in the tree, its
+  // journal) may come and go.
+  const relevant = (path: string): boolean => {
+    try {
+      if (registry.claim(path)) return true;
+    } catch {
+      return true;
+    }
+    return registry.modules.some((module) => needsContext(module, path));
+  };
+  const expected = new Map<string, string>();
+  for (const file of updates)
+    expected.set(file.path, captures.get(file.path)?.hash ?? "");
+  for (const file of contexts) expected.set(file.path, file.hash);
+  store.verifyIndexCapture?.(
+    () =>
+      sameWalk(
+        root,
+        walked.excluded,
+        walked.excludeFiles,
+        walked.paths,
+        relevant,
+      ) &&
+      [...expected].every(([path, hash]) => {
+        let now = "";
+        try {
+          const bytes = readFileSync(join(root, path));
+          count("index.verifiedFiles");
+          count("index.verifiedBytes", bytes.length);
+          now = contentHash(bytes);
+        } catch {
+          // Unreadable now, as a failed capture is: its hash is "".
+        }
+        return now === hash;
+      }),
+  );
+}
+
+/**
+ * C-62: whether the tree's relevant files are still the ones the run walked,
+ * walked as the run walked it (synchronously: this runs under a write lock).
+ */
+function sameWalk(
+  root: string,
+  excluded: ReadonlySet<string>,
+  excludeFiles: readonly string[] | undefined,
+  walked: readonly string[],
+  relevant: (path: string) => boolean,
+): boolean {
+  const paths = walked.filter(relevant);
+  const found: string[] = [];
+  const walk = (directory: string): void => {
+    // C-62 (Opus review): the walk again, under the write lock, counted.
+    count("index.verifiedDirectories");
+    const entries = readdirSync(join(root, directory), { withFileTypes: true });
+    for (const entry of entries) {
+      count("index.verifiedEntries");
+      const path = directory ? `${directory}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        if (!excluded.has(entry.name)) walk(path);
+      } else if (entry.isFile() && !excludeFiles?.includes(path))
+        found.push(path);
+    }
+  };
+  try {
+    walk("");
+  } catch {
+    return false;
+  }
+  const kept = found.filter(relevant).sort(compare);
+  return (
+    kept.length === paths.length &&
+    kept.every((path, index) => path === paths[index])
+  );
+}
