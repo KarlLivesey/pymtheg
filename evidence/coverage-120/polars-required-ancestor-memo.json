@@ -1,0 +1,43 @@
+{
+  "pin": {
+    "id": "pola-rs/polars",
+    "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28"
+  },
+  "baseline": {
+    "commit": "a022d240",
+    "releaseSha256": "6faa7a9628569d64318d5e1a8a5d6f73823c15ef91b2fa0b22183aee7f330c2e"
+  },
+  "candidate": {
+    "commit": "7ef00bf6",
+    "releaseSha256": "0fc711c001f6bd0dbcd783865977acf94edab4a6c8ca06a6524421fc837e8ef1",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "boundedDiagnostic": {
+    "input": "Disposable copies of the tracked Polars pin. The diagnostic instruments the compiled Rust resolver and memo. The grouping prototype uses the same representative-ancestor test and first-match ordering as the candidate.",
+    "root": "crates/polars/tests/it/io/parquet/read/mod.rs panic",
+    "phase": "early macro lookup",
+    "rootOrdinal": 2023,
+    "evaluationsAtRootStart": 697469,
+    "comparedEvaluations": 500000,
+    "baselineVariantChecks": 58342491,
+    "prototypeVariantChecks": 26578786,
+    "bothRuns": {
+      "memoGets": 1969526,
+      "hits": 1469527,
+      "missesWithVariants": 293121,
+      "missesWithoutVariants": 206878,
+      "insertions": 465392,
+      "keyEvictions": 155907
+    },
+    "prototypeIndexedGets": 583898,
+    "scored": false
+  },
+  "verification": {
+    "memoAndMacroTestsPassed": 35,
+    "vectorExactGraphComparison": "started",
+    "polarsSourceOnlySweep": "started",
+    "polarsSweepWallLimitMinutes": 180
+  }
+}
