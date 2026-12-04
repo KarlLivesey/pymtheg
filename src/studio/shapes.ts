@@ -35,7 +35,8 @@ export const guidedShapeLimits = {
 export interface ShapeBudget {
   remaining: number;
 }
-const tooLarge = Symbol("guided shape limit");
+/** Unwinds a shape walk that exceeds its budget; caught in valueShape. */
+class ShapeTooLarge extends Error {}
 export function valueShape(
   ir: ProjectIR,
   type: Type | undefined,
@@ -48,7 +49,7 @@ export function valueShape(
   try {
     return visitShape(ir, type, new Set(), 0, local);
   } catch (error) {
-    if (error !== tooLarge) throw error;
+    if (!(error instanceof ShapeTooLarge)) throw error;
     return {
       kind: "unsupported",
       label: "Guided input size limit reached; use the source editor",
@@ -65,7 +66,7 @@ function visitShape(
   depth: number,
   budget: ShapeBudget,
 ): ValueShape {
-  if (budget.remaining <= 0) throw tooLarge;
+  if (budget.remaining <= 0) throw new ShapeTooLarge("guided shape limit");
   budget.remaining--;
   if (!type || type.kind === "error")
     return { kind: "unsupported", label: "Unresolved type" };
@@ -112,7 +113,7 @@ function visitShape(
       if (
         (declaration.fields ?? declaration.variants).length > budget.remaining
       )
-        throw tooLarge;
+        throw new ShapeTooLarge("guided shape limit");
       const next = new Set(ancestors).add(type.id);
       const field = (t: import("../language/ast.js").TypeRef) =>
         visitShape(ir, ir.types.get(nodeKey(t.span)), next, depth + 1, budget);
@@ -192,7 +193,8 @@ export function isCallableShape(v: unknown): v is CallableShape {
         (p.typeKey === undefined || typeof p.typeKey === "string") &&
         isValueShape(p.shape) &&
         (p.mode === undefined ||
-          ["value", "take", "borrow"].includes(String(p.mode))) &&
+          (typeof p.mode === "string" &&
+            ["value", "take", "borrow"].includes(p.mode))) &&
         (p.bound === undefined ||
           (typeof p.bound === "string" && /^\d+$/.test(p.bound))),
     ) &&
