@@ -84,7 +84,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-13";
+export const ROUTE_VERSION = "c43-14";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
