@@ -1111,12 +1111,23 @@
       "count": 1
     }
   },
+<<<<<<< HEAD
+  "test/graph-library-targets.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-reindex-equality.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+=======
   "test/graph-rust-round11.test.mjs": {
     "no-unused-vars": {
       "count": 1
     },
     "no-useless-escape": {
       "count": 2
+>>>>>>> origin/main
     }
   },
   "test/graph-rust-round14.test.mjs": {
@@ -1124,24 +1135,9 @@
       "count": 2
     }
   },
-  "test/graph-rust-round15.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-rust-round16.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/graph-rust-round17.test.mjs": {
     "no-unused-vars": {
       "count": 2
-    }
-  },
-  "test/graph-rust-toolchain-integrity.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "test/graph-rust-toolchain.test.mjs": {

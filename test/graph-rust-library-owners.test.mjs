@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Library targets named from rust-analyzer: a method is credited to a library
+// owner only when the impl's structure proves it, never from a name's spelling.
 import "./isolated-config.mjs";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -13,31 +15,122 @@ import {
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
 import { parseSymbol } from "../dist/graph/languages/rust/scip.js";
-import { libraryPath } from "../dist/graph/languages/rust/toolchain-join.js";
+import {
+  joinScip,
+  libraryPath,
+} from "../dist/graph/languages/rust/toolchain-join.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 
-const path = (descriptor) =>
-  libraryPath(parseSymbol(`rust-analyzer cargo dep 0.1.0 ${descriptor}`));
+const symbol = (crate, tail) =>
+  `rust-analyzer cargo ${crate} ${["core", "alloc"].includes(crate) ? "https://github.com/rust-lang/rust/library/" + crate : "0.1.0"} ${tail}`;
+const path = (crate, tail) => libraryPath(parseSymbol(symbol(crate, tail)));
 
-test("D24 owner proof uses impl structure, never identifier spelling", () => {
-  for (const name of ["T", "X", "Value", "Thing", "u32"]) {
-    assert.equal(path(`impl#[${name}][Go]go().`), undefined, name);
-    assert.equal(path(`impl#[${name}]named().`), `${name}::named`, name);
-  }
-  assert.equal(
-    path("inner/impl#[`Item<Value>`][Go]go()."),
-    "<inner::Item as Go>::go",
-  );
-  // An associated type can still depend on a generic parameter.
-  assert.equal(path("impl#[`Value::Item`][Go]go()."), undefined);
-  assert.equal(path("impl#[`&Value`][Go]go()."), undefined);
+test("library owner paths follow impl structure; anything unprovable is unnamed", () => {
+  for (const [crate, tail, expected] of [
+    ["dep", "impl#[X]named().", "X::named"],
+    ["dep", "impl#[Value]named().", "Value::named"],
+    ["dep", "inner/impl#[`Item<Value>`][Go]go().", "<inner::Item as Go>::go"],
+    ["core", "slice/impl#[`[T]`]iter().", "slice::[T]::iter"],
+    ["alloc", "slice/impl#[`[T]`]to_vec().", "slice::[T]::to_vec"],
+    ["alloc", "vec/impl#[`Vec<T, A>`]capacity().", "vec::Vec::capacity"],
+    ["dep", "impl#[`Bag<T>`][Probe]run().", "<Bag as Probe>::run"],
+    // A trait impl for a bare parameter is a blanket, whatever its name.
+    ["dep", "impl#[T][Go]go().", undefined],
+    ["dep", "impl#[Value][Go]go().", undefined],
+    ["dep", "impl#[u32][Go]go().", undefined],
+    // An associated type or reference can still depend on a parameter.
+    ["dep", "impl#[`Value::Item`][Go]go().", undefined],
+    ["dep", "impl#[`&Value`][Go]go().", undefined],
+    // Slice-like forms that are not the exact `[T]` inherent impl.
+    ["core", "slice/impl#[`[u8]`]iter().", undefined],
+    ["core", "slice/impl#[`[T; N]`]map().", undefined],
+    ["core", "slice/impl#[`&[T]`]iter().", undefined],
+    ["core", "other/impl#[`[T]`]iter().", undefined],
+    ["core", "slice/impl#[`[T]`][Clone]clone().", undefined],
+    ["core", "slice/impl#[`[T]`]Item#", undefined],
+    ["std", "slice/impl#[`[T]`]iter().", undefined],
+    // Malformed descriptors.
+    ["core", "slice/impl#[`[T]`]iter(", undefined],
+    ["core", "slice/impl#[`[T]`]iter().[", undefined],
+  ])
+    assert.equal(path(crate, tail), expected, `${crate} ${tail}`);
 });
 
+test("verified standard impl bodies answer exact call tokens; blankets and trait declarations do not", () => {
+  const into = symbol("core", "convert/impl#[T][`Into<U>`]into().");
+  const toString = symbol("alloc", "string/impl#[T][ToString]to_string().");
+  const clone = symbol("alloc", "string/impl#[String][Clone]clone().");
+  const trait = symbol("core", "iter/traits/iterator/Iterator#map().");
+  const dependency =
+    "rust-analyzer cargo foreign 1.0.0 convert/impl#[T][`Into<U>`]into().";
+  const calls = [
+    ["into", into],
+    ["to_string", toString],
+    ["clone", clone],
+    ["map", trait],
+    ["into", dependency],
+  ];
+  const text = calls.map(([name]) => `x.${name}()`).join("\n");
+  const documents = [
+    {
+      path: "src/lib.rs",
+      occurrences: calls.map(([name, symbol], line) => ({
+        range: [line, 2, line, 2 + name.length],
+        symbol,
+        roles: 0,
+      })),
+    },
+  ];
+  let start = 0;
+  const links = calls.map(([name]) => {
+    const end = start + 2 + name.length;
+    const link = {
+      kind: "calls",
+      targetName: `x.${name}`,
+      range: { start, end },
+    };
+    start = end + 3;
+    return link;
+  });
+  const files = [
+    { path: "src/lib.rs", text, symbolIds: [], result: { symbols: [], links } },
+  ];
+  assert.equal(
+    joinScip(documents, files, { procMacroPackages: [] }).libraryAnswers.size,
+    0,
+  );
+  const joined = joinScip(
+    documents,
+    files,
+    {
+      procMacroPackages: [],
+      standardImpls: new Map([
+        [into, "convert::<T as Into<U>>::into"],
+        [toString, "string::<T as ToString>::to_string"],
+        [clone, "<string::String as Clone>::clone"],
+        [trait, "unused"],
+      ]),
+    },
+    true,
+  );
+  assert.deepEqual(
+    [...joined.libraryAnswers.get("src/lib.rs")].map(([index, answer]) => [
+      index,
+      answer.unit,
+      answer.symbol,
+    ]),
+    [
+      [0, "core", "convert::<T as Into<U>>::into"],
+      [1, "alloc", "string::<T as ToString>::to_string"],
+      [2, "alloc", "<string::String as Clone>::clone"],
+    ],
+  );
+});
 const haveAnalyzer = (process.env.PATH ?? "")
   .split(delimiter)
   .some((dir) => existsSync(join(dir, "rust-analyzer")));
 test(
-  "real rust-analyzer D24: external blanket Value is withheld and concrete X is offered",
+  "with rust-analyzer: a blanket impl is withheld and a concrete owner is offered",
   { skip: haveAnalyzer ? false : "rust-analyzer unavailable" },
   async () => {
     const root = await mkdtemp(join(tmpdir(), "pym-owner-"));
