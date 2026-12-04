@@ -186,7 +186,17 @@ export function location(snapshot: Snapshot, s: Span): string {
 function derivation(r: AnalysisResult): string {
   const w = r.witnessOrDerivation;
   if (typeof w !== "object" || w === null) return "";
-  const v = w as Record<string, unknown>;
+  // The fields the cost analysis and the behaviour backend record.
+  const v = w as {
+    classification?: string;
+    expression?: string;
+    metric?: string;
+    maximum?: string | null;
+    contributors?: unknown;
+    events?: unknown;
+    engine?: string;
+    distinctStates?: number | null;
+  };
   if (r.analysisKind === "cost")
     return `${v.classification}: ${v.expression} ${v.metric}${v.maximum === null ? "" : `; upper value ${v.maximum}`}${Array.isArray(v.contributors) ? "\n  contributors: " + v.contributors.join(", ") : ""}`;
   if (r.analysisKind === "behaviour") {
@@ -202,7 +212,7 @@ function derivation(r: AnalysisResult): string {
           .join(" -> ")
       );
     return (
-      String(v.engine ?? "") +
+      (v.engine ?? "") +
       (v.distinctStates ? `; ${v.distinctStates} distinct states` : "")
     );
   }

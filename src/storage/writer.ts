@@ -75,7 +75,7 @@ export function localHistoryWriter(
     const staged = join(directory, randomUUID() + ".tmp");
     writeFileSync(staged, text(), { flag: "wx", mode: 0o600 });
     try {
-      linkSync(staged, join(directory, name!));
+      linkSync(staged, join(directory, name));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     } finally {

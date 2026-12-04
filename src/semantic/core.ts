@@ -11,9 +11,9 @@ import type {
   Arg,
   Resource,
 } from "../language/ast.js";
-import { nodeKey, exprChildren, blocks } from "../language/ast.js";
+import { nodeKey, blocks } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
-import { finding, type Finding, type Span, json } from "../shared/identity.js";
+import { finding, type Finding, type Span } from "../shared/identity.js";
 export type Type =
   | { kind: "primitive"; name: "Int" | "Nat" | "Bool" | "String" | "Unit" }
   | { kind: "nominal"; id: string }

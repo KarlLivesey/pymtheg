@@ -129,7 +129,7 @@ export function witnessInputs(
         if (!divisor) divisor = 1n;
         const normalized = (sign: bigint) =>
           JSON.stringify([
-            [...difference!.terms]
+            [...difference.terms]
               .map(([n, v]) => [
                 n === name ? "self" : (types.get(n) ?? "local"),
                 String((sign * v) / divisor),
@@ -137,7 +137,7 @@ export function witnessInputs(
               .sort((a, b) =>
                 JSON.stringify(a).localeCompare(JSON.stringify(b)),
               ),
-            String((sign * difference!.constant) / divisor),
+            String((sign * difference.constant) / divisor),
           ]);
         shape = [
           "comparison",
@@ -254,7 +254,7 @@ export function witnessInputs(
             new Map(
               d.params.map((p, i) => [
                 p.name,
-                expr.args[i] ? fact(expr.args[i]!.expr, scope) : empty(),
+                expr.args[i] ? fact(expr.args[i].expr, scope) : empty(),
               ]),
             ),
             depth + 1,
