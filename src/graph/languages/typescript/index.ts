@@ -276,7 +276,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `83+typescript-${ts.version}`;
+const MODULE_VERSION = `86+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -1334,8 +1334,15 @@ export function typescriptModule(
         (file.result.data ?? {}) as {
           analyzer?: unknown;
           failedFilesDigest?: string;
+          compilerBaseline?: { witness?: string };
           invalid?: boolean;
         };
+      const changedBaselineWitness =
+        changed.size > 0 &&
+        kept.some((file) => {
+          const witness = dataOf(file).compilerBaseline?.witness;
+          return witness !== undefined && changed.has(witness);
+        });
       const recorded = kept[0] && dataOf(kept[0]).failedFilesDigest;
       // The recorded failed files, if only their markers changed: the kept
       // files that failed as invalid code and every changed file, each with
@@ -1350,6 +1357,7 @@ export function typescriptModule(
       ]);
       if (
         !context.changedContextFiles.length &&
+        !changedBaselineWitness &&
         kept.every(
           (file) =>
             dataOf(file).analyzer === MODULE_VERSION &&
@@ -1570,6 +1578,8 @@ export function typescriptModule(
         }
         if (!previousFiles || context.changedContextFiles.length)
           return declined("no previous facts");
+        if (changedBaselineWitness)
+          return declined("a compiler baseline witness changed");
         // The core retries every failed file whose failure is not certified
         // as its content (a broken config, for one) on every index: such a
         // file with the same content as before is not an edit.
@@ -2782,7 +2792,11 @@ export function typescriptModule(
           // programs still cannot import it as a single TypeScript file or
           // acquire its isolated declarations as globals.
           if (!scope && model.syntaxFailures.has(item.path)) {
-            const baseline = recoverCompilerBaseline(file.path, file.text);
+            const baseline = recoverCompilerBaseline(
+              file.path,
+              file.text,
+              (path) => byPath.get(path)?.text,
+            );
             if (baseline) {
               item.result = {
                 ...baseline,

@@ -8,6 +8,7 @@ import type {
   ParseResult,
   SourceRange,
 } from "../../types.js";
+import { compilerBaselineEmit } from "./compiler-baseline-emit.js";
 import {
   closedEntry,
   sourceEndsOpen,
@@ -287,6 +288,7 @@ function withholdMergedAnswers(sections: readonly Analysed[]): void {
 export function recoverCompilerBaseline(
   path: string,
   text: string,
+  capturedText: (path: string) => string | undefined = outside,
 ): ParseResult | undefined {
   const transcript = transcriptSections(path, text);
   if (!transcript) return undefined;
@@ -336,7 +338,8 @@ export function recoverCompilerBaseline(
     }
     analysed.push(section);
   }
-  withholdMergedAnswers(analysed);
+  const emit = compilerBaselineEmit(path, text, sections, capturedText);
+  if (!emit?.separated) withholdMergedAnswers(analysed);
   for (const { result: section } of analysed) {
     if (section.status !== "clean") result.status = "partial";
     result.symbols.push(...section.symbols);
@@ -353,6 +356,7 @@ export function recoverCompilerBaseline(
       compilerBaseline: {
         analysed: recovered,
         sections: sections.length,
+        ...(emit && { witness: emit.witness }),
         ...(transcript.workspace ? { initialWorkspace: true } : {}),
       },
     },
