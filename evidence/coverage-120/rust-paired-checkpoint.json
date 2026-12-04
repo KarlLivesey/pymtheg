@@ -13,7 +13,7 @@
       "rust-ordinary-trusted": "f04ee546ef89662236052bc4f3e0fe8095cc072b0d62e8fd3e53108f5cee191c",
       "rust-ordinary-prepared": "3625ab25cd9461f16be79c20408864d22fdff8fc9251129617fa3b293f117b95",
       "tauri-native-inputs": "8c01276ace811d029436c18df4c1d647d98f0c4e7936f98226db0242533573e3",
-      "rust-desktop-native": "1d9bd5b86e722112cd7bb4d95171cb8351cc290a3cef025de2be9e3cee14faf1",
+      "rust-desktop-native": "db9b5c2218368b423eec2cee5cee44807cf05674b9b19e2e47dbb59bc00d94f6",
       "mountpoint-fuse-native": "4c509651b02c1c2e23d05617cb0bad7e23fb0dc4a00bef25966b10ab85db71e7",
       "tikv-native-paired": "4a0b690d339615cdb2f951fd978bf78cdff59617f2b513351bcc809ab3d297fe",
       "bevy-native-trusted": "cf1620fcc332d9be7630535c78b36d22d7a221827037c4742647d7873e25c824"
@@ -30,9 +30,10 @@
     }
   ],
   "finishedSourcePins": 38,
-  "selectedTrustedPins": 25,
+  "selectedTrustedPins": 26,
   "trustedPins": [
     "BurntSushi/ripgrep",
+    "DioxusLabs/dioxus",
     "EmbarkStudios/cargo-deny",
     "RustCrypto/hashes",
     "actix/actix-web",
@@ -59,31 +60,31 @@
     "tree-sitter/tree-sitter"
   ],
   "trustedCohortSource": {
-    "links": 2753174,
-    "level2": 973340,
-    "assumed": 33782,
+    "links": 2903578,
+    "level2": 1047084,
+    "assumed": 37794,
     "seen": 0,
     "libraryModuleCredit": 0,
-    "credited": 973340,
-    "missingTo90": 1504517
+    "credited": 1047084,
+    "missingTo90": 1566137
   },
   "trustedCohortOffline": {
-    "links": 2753174,
-    "level2": 2085389,
-    "assumed": 33782,
-    "seen": 982831,
+    "links": 2903578,
+    "level2": 2221551,
+    "assumed": 37794,
+    "seen": 1039986,
     "libraryModuleCredit": 0,
-    "credited": 2085389,
-    "missingTo90": 392468
+    "credited": 2221551,
+    "missingTo90": 391670
   },
   "pairedFinishedPins": {
     "links": 5304958,
-    "level2": 3002718,
+    "level2": 3065136,
     "assumed": 81469,
-    "seen": 982831,
+    "seen": 1039986,
     "libraryModuleCredit": 0,
-    "credited": 3002718,
-    "missingTo90": 1771745
+    "credited": 3065136,
+    "missingTo90": 1709327
   },
   "largestTrustedDeficits": [
     {
@@ -127,6 +128,11 @@
       "level2": 52956
     },
     {
+      "id": "DioxusLabs/dioxus",
+      "links": 150404,
+      "level2": 136162
+    },
+    {
       "id": "tauri-apps/tauri",
       "links": 88113,
       "level2": 74248
@@ -140,79 +146,74 @@
       "id": "ratatui/ratatui",
       "links": 60424,
       "level2": 48753
-    },
-    {
-      "id": "helix-editor/helix",
-      "links": 90583,
-      "level2": 79446
     }
   ],
   "topTrustedMisses": [
     {
       "reason": "receiver-type-unverified",
-      "count": 257444
+      "count": 263282
     },
     {
       "reason": "opaque-item-may-shadow-name",
-      "count": 200301
+      "count": 203902
     },
     {
       "reason": "path-type-unverified",
-      "count": 75435
+      "count": 76340
     },
     {
       "reason": "lexical-binding-unverified",
-      "count": 25606
+      "count": 27152
     },
     {
       "reason": "item-under-opaque-attribute",
-      "count": 21730
+      "count": 22006
     },
     {
       "reason": "crate-placement-unavailable",
-      "count": 15979
+      "count": 16066
     },
     {
       "reason": "conditional-name-may-be-absent",
-      "count": 15302
+      "count": 15780
     },
     {
       "reason": "macro-arm-unverified",
-      "count": 6614
-    },
-    {
-      "reason": "namespace/import/alias structure is unknown",
-      "count": 6369
+      "count": 6698
     },
     {
       "reason": "glob-import-has-no-single-symbol",
-      "count": 5770
+      "count": 6580
     },
     {
-      "reason": "inherent-applicability-unverified",
-      "count": 4871
+      "reason": "namespace/import/alias structure is unknown",
+      "count": 6385
     },
     {
       "reason": "trait-dispatch",
-      "count": 4808
+      "count": 4957
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "count": 4877
     }
   ],
   "topPairedMisses": [
     {
       "reason": "opaque-item-may-shadow-name",
-      "count": 871460
+      "count": 844057
     },
     {
       "reason": "receiver-type-unverified",
-      "count": 775353
+      "count": 752367
     },
     {
       "reason": "path-type-unverified",
-      "count": 194830
+      "count": 189971
     },
     {
       "reason": "lexical-binding-unverified",
-      "count": 77205
+      "count": 76688
     },
     {
       "reason": "crate-placement-unavailable",
@@ -224,7 +225,7 @@
     },
     {
       "reason": "item-under-opaque-attribute",
-      "count": 45680
+      "count": 45555
     },
     {
       "reason": "macro-arm-unverified",
@@ -232,19 +233,19 @@
     },
     {
       "reason": "conditional-name-may-be-absent",
-      "count": 29879
+      "count": 28962
     },
     {
       "reason": "namespace-binding-unverified",
-      "count": 25117
+      "count": 24122
     },
     {
       "reason": "inherent-applicability-unverified",
-      "count": 20967
+      "count": 20462
     },
     {
       "reason": "namespace/import/alias structure is unknown",
-      "count": 17810
+      "count": 17329
     }
   ]
 }
