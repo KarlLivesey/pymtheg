@@ -554,6 +554,9 @@
     },
     "@typescript-eslint/unbound-method": {
       "count": 2
+    },
+    "no-useless-assignment": {
+      "count": 1
     }
   },
   "src/graph/languages/typescript/judge.ts": {
