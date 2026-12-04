@@ -51,5 +51,35 @@
   },
   "buildCommit": "afce8585792595794c48f3d6569be1342ad47d05",
   "heapSizeLimitBytes": 4496293888,
-  "scope": "Ordinary cold and warm source-only sweep on the exact Polars pin. The trusted offline attempt uses the same measured product and has a separate outcome."
+  "scope": "Ordinary cold and warm source-only sweep on the exact Polars pin. The trusted offline attempt uses the same measured product and has a separate outcome.",
+  "cfgCacheDiagnostic": {
+    "inputSha256": "6c17579732bb48124bc499c197f4ca01c34c4a7fedc7d87af308ee32916ca28c",
+    "method": "Replay the same captured Rust analysis request twice on the combined resolver. In the diagnostic copy, cap each cfg result cache at 16,384 entries with oldest-key eviction. Stop both runs at three million uncached evaluations.",
+    "scored": false,
+    "observations": {
+      "baseline": {
+        "roots": 172556,
+        "uncachedEvaluations": 3000000,
+        "cfgPossibilities": 47916,
+        "cfgImplications": 25093,
+        "completeLookupEntries": 1385669,
+        "incompleteLookupEntries": 16389,
+        "peakRssKiB": 3090104,
+        "wallSeconds": 176.07,
+        "cpuSeconds": 224.19
+      },
+      "bounded": {
+        "roots": 172556,
+        "uncachedEvaluations": 3000000,
+        "cfgPossibilities": 16384,
+        "cfgImplications": 16384,
+        "completeLookupEntries": 1385669,
+        "incompleteLookupEntries": 16389,
+        "peakRssKiB": 3031592,
+        "wallSeconds": 179.91,
+        "cpuSeconds": 220.37
+      }
+    },
+    "assessment": "Both runs matched through the sampled prefix. The lower cfg cache limit reduced peak RSS by about two percent and took longer in this observation. Complete lookup entries outnumber either cfg cache. The capped diagnostic supplies no finished graph."
+  }
 }
