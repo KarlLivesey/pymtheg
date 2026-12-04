@@ -259,7 +259,7 @@ const cpu = process.cpuUsage();
 const wall = performance.now();
 let report;
 let lateIndexMs = 0;
-let closeMs = 0;
+let closeMs;
 try {
   report = await indexProject(root, registry, store, {
     excludeDirectories: [".pymtheg"],

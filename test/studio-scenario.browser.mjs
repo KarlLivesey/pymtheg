@@ -4,7 +4,7 @@ import { browserEvidence } from "./browser-evidence.mjs";
 import AxeBuilder from "@axe-core/playwright";
 // Run only inside pc-tools headless.
 import { spawn } from "node:child_process";
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";

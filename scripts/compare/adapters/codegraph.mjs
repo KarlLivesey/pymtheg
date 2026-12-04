@@ -56,7 +56,7 @@ export function containerOf(row) {
 }
 
 export function certaintyOf(row) {
-  let meta = {};
+  let meta;
   try {
     meta = row.metadata ? JSON.parse(row.metadata) : {};
   } catch {

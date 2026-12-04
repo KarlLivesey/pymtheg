@@ -4,7 +4,7 @@ import {
   type CompletionSite,
 } from "../../src/studio/completion-position";
 import { search, searchKeymap } from "@codemirror/search";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import {
   EditorState,
   Compartment,
@@ -89,7 +89,9 @@ const language = StreamLanguage.define({
     return null;
   },
 });
-const historyCache = new Map<string, ReturnType<EditorState["toJSON"]>>();
+// Serialized editor state with its history, keyed by document.
+type SavedEditor = { doc: string } & Record<string, unknown>;
+const historyCache = new Map<string, SavedEditor>();
 export function Editor(props: {
   documentId: string;
   initialCursor?: number;
@@ -114,9 +116,14 @@ export function Editor(props: {
     editable = useRef(new Compartment()),
     applying = useRef(false),
     positions = useRef(new CompletionPositions());
-  latest.current = props;
+  // CodeMirror callbacks read the latest props after each commit.
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
   useEffect(() => {
     if (!parent.current) return;
+    // The editor is created once; later documents and text arrive as updates.
+    const { documentId, value } = latest.current;
     const config = {
       doc: latest.current.value,
       selection: {
@@ -282,9 +289,9 @@ export function Editor(props: {
         }),
       ],
     };
-    const saved = historyCache.get(props.documentId);
+    const saved = historyCache.get(documentId);
     const state =
-      saved && saved.doc === props.value
+      saved && saved.doc === value
         ? EditorState.fromJSON(saved, config, { history: historyField })
         : EditorState.create(config);
     const editor = new EditorView({ parent: parent.current, state });
@@ -305,10 +312,10 @@ export function Editor(props: {
     });
     return () => {
       latest.current.onActions?.(null);
-      historyCache.delete(props.documentId);
+      historyCache.delete(documentId);
       historyCache.set(
-        props.documentId,
-        editor.state.toJSON({ history: historyField }),
+        documentId,
+        editor.state.toJSON({ history: historyField }) as SavedEditor,
       );
       while (historyCache.size > 20)
         historyCache.delete(historyCache.keys().next().value!);
@@ -341,17 +348,20 @@ export function Editor(props: {
       ]),
     });
   }, [props.readonly]);
+  const insertionHandled = useEffectEvent((serial: number) =>
+    props.onInsertionHandled?.(serial),
+  );
   useEffect(() => {
     const editor = view.current;
     if (editor && props.insertion) {
       if (props.readonly || props.insertion.documentId !== props.documentId) {
-        props.onInsertionHandled?.(props.insertion.serial);
+        insertionHandled(props.insertion.serial);
         return;
       }
       const { from, to } = editor.state.selection.main;
       snippet(props.insertion.template)(editor, null, from, to);
       editor.focus();
-      props.onInsertionHandled?.(props.insertion.serial);
+      insertionHandled(props.insertion.serial);
     }
   }, [props.insertion, props.readonly, props.documentId]);
   useEffect(() => {

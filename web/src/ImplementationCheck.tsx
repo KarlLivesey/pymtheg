@@ -28,21 +28,26 @@ export function ImplementationCheck({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const previousRun = useRef(runId);
-  useEffect(() => () => request.current?.abort(), []);
-  useEffect(() => {
-    const changed = previousRun.current !== runId;
-    previousRun.current = runId;
-    request.current?.abort();
-    request.current = null;
+  // A design change discards the previous answer but keeps the settings.
+  const [checkedRun, setCheckedRun] = useState(runId);
+  if (checkedRun !== runId) {
+    setCheckedRun(runId);
     setResult(null);
     setError(
-      changed && (busy || result)
+      busy || result
         ? "The checked design changed. Your settings are kept; preview the implementation check again."
         : "",
     );
     setBusy(false);
-  }, [runId]);
+  }
+  // Abort the request for the previous design, or on unmount.
+  useEffect(
+    () => () => {
+      request.current?.abort();
+      request.current = null;
+    },
+    [runId],
+  );
   const invalidate = () => {
     request.current?.abort();
     request.current = null;
