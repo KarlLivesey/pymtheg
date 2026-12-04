@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: MIT
+// Studio's HTTP architecture API: results and actionable errors.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startStudio } from "../dist/studio/server.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+
+async function withStudio(run, prepare = async () => {}) {
+  const root = await mkdtemp(join(tmpdir(), "pym-arch-api-"));
+  let app;
+  try {
+    await prepare(root);
+    app = await startStudio({ path: root });
+    const call = async (path, data) => {
+      const response = await fetch(new URL("/api/" + path, app.url), {
+        method: data === undefined ? "GET" : "POST",
+        headers: {
+          Authorization: "Bearer " + app.token,
+          ...(data === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+    const ok = async (path, data) => {
+      const r = await call(path, data);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body;
+    };
+    await run({ app, call, ok, root });
+  } finally {
+    await app?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+const visible = (bundle) =>
+  bundle.documents.filter((d) => !d.path.startsWith(".pymtheg"));
+
+test("imported records, documents, versions, search and plans round-trip through the API", () =>
+  withStudio(async ({ call, ok }) => {
+    const doc = {
+      path: "catalogue.json",
+      text: JSON.stringify({
+        types: { Payload: { number: 1, owner: "contract" } },
+        functions: [
+          {
+            id: "service.save",
+            symbol: "F1",
+            name: "save",
+            owner: "service",
+            status: "specified_not_implemented",
+            args: { payload: "Payload" },
+            returns: "Unit",
+            unknownFutureField: { keep: true },
+          },
+        ],
+      }),
+    };
+    const first = await ok("architecture/import", {
+      label: "first",
+      documents: [doc],
+    });
+    const record = await ok(
+      `architecture/record?revision=${first.id}&id=function%3AF1`,
+    );
+    assert.equal(record.data.unknownFutureField.keep, true);
+    assert.equal(record.entity.status, "specified_not_implemented");
+    const next = await ok("architecture/document", {
+      revision: first.id,
+      path: "decisions.md",
+      text: "# A decision\nStill proposed.",
+      label: "Decision added",
+    });
+    const old = await ok("architecture/export?revision=" + first.id);
+    assert.deepEqual(visible(old), [
+      { ...visible(old)[0], path: doc.path, text: doc.text },
+    ]);
+    const full = await ok("architecture/export?revision=" + next.id);
+    assert.equal(visible(full).length, 2);
+    assert.equal(full.revision.label, "Decision added");
+    assert.equal((await ok("architecture")).revisions.length, 2);
+    const search = await ok(
+      `architecture/search?revision=${next.id}&q=${encodeURIComponent("Still proposed")}`,
+    );
+    assert.equal(search[0].path, "decisions.md");
+    assert.match(search[0].snippet, /Still proposed/);
+
+    const planned = await ok("architecture/plan", {
+      revision: next.id,
+      label: "Record durability requirement",
+      item: {
+        ...newPlanItem("durability"),
+        title: "Retain the accepted write",
+        owner: "service",
+        links: [{ kind: "depends-on", target: "function:F1" }],
+      },
+    });
+    assert.ok(planned.entities.some((e) => e.id === "plan:durability"));
+    assert.ok(
+      (
+        await ok(`architecture/record?revision=${planned.id}&id=function%3AF1`)
+      ).dependents.includes("plan:durability"),
+    );
+    const restored = await ok("architecture/import", {
+      label: "Reimport older bundle",
+      bundle: { ...full, index: { ...full.index, indexVersion: 2 } },
+    });
+    assert.ok(
+      restored.entities.some((e) => e.id === "plan:durability"),
+      "an older bundle keeps newer plans",
+    );
+    const forged = structuredClone(full);
+    forged.documents[0].text += " ";
+    const refused = await call("architecture/import", {
+      label: "Forged",
+      bundle: forged,
+    });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /identity/);
+  }));
+
+test("invalid requests, missing content and busy stores return actionable errors", () =>
+  withStudio(async ({ app, call, ok }) => {
+    const plain = (r) =>
+      assert.ok(
+        !JSON.stringify(r.body).includes('\\"code\\"'),
+        JSON.stringify(r.body),
+      );
+    const empty = async () =>
+      assert.equal((await app.service.architectureOverview()).index, null);
+    for (const [path, data, status, error] of [
+      [
+        "implementation/observe",
+        { files: ["a.ts"], label: "x" },
+        400,
+        /Invalid request:.*expectedRevision/,
+      ],
+      [
+        "architecture/history-preview",
+        { schema: "not-an-archive" },
+        400,
+        /Nothing was imported/,
+      ],
+      [
+        "implementation/observe",
+        { files: ["absent.ts"], label: "x", expectedRevision: null },
+        400,
+        /not found/,
+      ],
+      [
+        "implementation/observe",
+        { files: ["."], label: "x", expectedRevision: null },
+        400,
+        /Choose source files/,
+      ],
+      [
+        "implementation/observe",
+        { files: ["../outside.ts"], label: "x", expectedRevision: null },
+        400,
+        /outside the project root/,
+      ],
+      ["implementation/versions?limit=-5", undefined, 400, /./],
+    ]) {
+      const r = await call(path, data);
+      assert.equal(r.status, status, path + JSON.stringify(r.body));
+      assert.match(r.body.error, error);
+      plain(r);
+      await empty();
+    }
+
+    const saved = await ok("architecture/import", {
+      label: "Docs",
+      documents: [{ path: "readme.md", text: "# Hello" }],
+    });
+    const read = (path, params) =>
+      call(
+        `architecture/${path}?${new URLSearchParams({ revision: saved.id, q: "Hello", ...params })}`,
+      );
+    for (const path of ["document", "export", "search-page", "record"])
+      assert.equal(
+        (
+          await read(path, {
+            revision: "unknown",
+            path: "readme.md",
+            id: "missing",
+          })
+        ).status,
+        404,
+        path,
+      );
+    assert.equal((await read("document", { path: "missing.md" })).status, 404);
+    for (const params of [
+      { offset: -1 },
+      { offset: "NaN" },
+      { offset: 0.5 },
+      { limit: 0 },
+      { limit: 101 },
+    ])
+      assert.equal(
+        (await read("search-page", params)).status,
+        400,
+        JSON.stringify(params),
+      );
+    assert.equal((await read("search-page", {})).status, 200);
+    for (const query of [
+      { planRevision: "missing" },
+      { planRevision: saved.id, codeRevision: "missing" },
+    ])
+      assert.equal(
+        (await call("implementation", query)).status,
+        404,
+        JSON.stringify(query),
+      );
+
+    app.service.exportArchitectureHistory = async () => {
+      throw Error(
+        "Portable history exceeds the 64 MiB archive limit. Existing history was not changed.",
+      );
+    };
+    const quota = await call("architecture/history");
+    assert.equal(quota.status, 413);
+    assert.match(quota.body.error, /individual revision/);
+    app.service.observeImplementation = async () => {
+      throw Error("database is locked");
+    };
+    const busy = await call("implementation/observe", {});
+    assert.equal(busy.status, 503);
+    assert.match(busy.body.error, /another writer.*Retry/);
+  }));
+
+test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
+  withStudio(
+    async ({ app, call, ok, root }) => {
+      const viewed = await ok("architecture/source-contracts");
+      const target = JSON.stringify(viewed).match(/source:[^"]+#decide/)[0];
+      await writeFile(
+        join(root, "source.pym"),
+        "flow decide() -> Bool {\n  return true;\n}",
+      );
+      const item = {
+        ...newPlanItem("R1"),
+        title: "Reviewed source",
+        sourceSelectionSnapshot: viewed.snapshotId,
+        links: [{ kind: "depends-on", target }],
+      };
+      const save = (data) =>
+        call("architecture/plan", {
+          revision: "",
+          label: "Reviewed source",
+          item,
+          ...data,
+        });
+      const stale = await save();
+      assert.equal(stale.status, 409);
+      assert.equal(stale.body.conflictKind, "request");
+      assert.match(stale.body.error, /Source changed since review/);
+      item.sourceSelectionSnapshot = (
+        await ok("architecture/source-contracts")
+      ).snapshotId;
+      const saved = await save();
+      assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+      const record = await app.service.architectureRecord(
+        saved.body.id,
+        "plan:R1",
+      );
+      const edit = { document: record.entity.document, originalId: "R1" };
+      const forged = await call("architecture/plan", {
+        revision: saved.body.id,
+        label: "Forged",
+        target: edit,
+        item: { ...record.data, sourceReviewSnapshot: "never-shown" },
+      });
+      assert.equal(forged.status, 409);
+      assert.match(forged.body.error, /source choices expired/);
+      await app.service.savePlanItem(
+        saved.body.id,
+        { ...record.data, title: "Concurrent edit" },
+        "Other editor",
+        new AbortController().signal,
+        edit,
+      );
+      const conflict = await call("architecture/plan", {
+        revision: saved.body.id,
+        label: "My edit",
+        target: edit,
+        item: { ...record.data, title: "My different edit" },
+      });
+      assert.equal(conflict.status, 409);
+      assert.equal(conflict.body.conflictKind, "architecture");
+    },
+    (root) =>
+      writeFile(
+        join(root, "source.pym"),
+        "flow decide() -> Bool { return true; }",
+      ),
+  ));
