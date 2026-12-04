@@ -1,7 +1,8 @@
 # M-1 evidence
 
-See `docs/changes/M-1.md`. Base `fcac426b`, head `93159408`; dev server
-(Node 24.21.0 at its default heap, Go 1.27.4).
+See `docs/changes/M-1.md`. Pairs: base `fcac426b`, head `93159408`.
+Mutants and suite: `f21ae4ae`. Dev server, Node 24.21.0 at its default
+heap, Go 1.27.4.
 
 - `index-one.mjs`: one cold index of a checkout, with the Go toolchain route
   off (`source`) or on (`toolchain`), in its own process.

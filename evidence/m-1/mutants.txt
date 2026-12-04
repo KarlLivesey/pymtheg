@@ -1,4 +1,4 @@
-evidence/m-1/mutants.sh on head 93159408 (dev server, Node 24.21.0):
+evidence/m-1/mutants.sh on f21ae4ae (dev server, Node 24.21.0); 16 of 16 killed:
 narrowest: killed
 test-package: killed
 root-dir: killed
