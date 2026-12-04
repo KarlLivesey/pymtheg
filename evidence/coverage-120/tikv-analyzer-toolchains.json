@@ -103,8 +103,37 @@
       "libsslSha256": "2b764a87801a0c2abb7359733fecf7164ec1e5ac063ae6fa62c0f1227d22787b",
       "libcryptoSha256": "2c8af0b625d4872a56e0d861eacc8bcd382bf33d5316a2c5c3d834f8c3bca1e2",
       "result": "A standalone CMake build selected the headers and static libraries from TiKV's lockfile-pinned openssl-src build. The linked binary called ENGINE_by_id and initialized SSL successfully."
+    },
+    "declaredNightlyWithVendoredOpenSsl": {
+      "toolchain": "nightly-2026-01-30",
+      "cargoCheck": {
+        "mode": "workspace, all targets, locked and offline",
+        "exit": 0,
+        "observedWallSeconds": 172.25,
+        "lockUnchanged": true
+      },
+      "scip": {
+        "exit": 101,
+        "observedWallSeconds": 161.28,
+        "failure": "The declared analyzer still panicked with an unexpected autoderef error while resolving await to poll, after the full Cargo check succeeded."
+      },
+      "artifactAudit": {
+        "expectedUnits": 149,
+        "unprovedBuildScripts": [
+          "openssl-sys",
+          "typenum"
+        ],
+        "unprovedProcMacros": [],
+        "finding": "Both metadata targets are named build-script-main and have success fingerprints. The prior route's artifact matcher only recognized the build-script-build target.",
+        "customTargetFix": {
+          "commit": "6b36fbc3",
+          "unprovedBuildScripts": [],
+          "unprovedProcMacros": [],
+          "verification": "Both matchers read the same target after the declared analyzer exited. The corrected matcher proves all 149 expected units. The custom-script regression fails with the previous matcher and passes on Cargo 1.98.1 in the legacy layout and Cargo 1.100.1 in the per-unit layout with rustc 1.98.1."
+        }
+      }
     }
   },
   "scored": false,
-  "followUp": "The finished SCIP files allow a production-route replay. The missing Cargo artifacts still have to be proved before any trusted result can replace the source-only fallback."
+  "followUp": "The stable analyzer replay uses the completed locked dependency cache. Its production graph needs an accepted trusted route before it can replace the source-only fallback. The declared nightly's Cargo success does not resolve its analyzer panic."
 }

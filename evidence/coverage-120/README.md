@@ -725,8 +725,12 @@ vendored header reproduced the missing `uint8_t` declaration. Including
 `cstdint` moved the full Cargo retries past that header. Both retries
 then failed on the system's missing `openssl/engine.h`. A CMake control
 compiled and linked against the lockfile's vendored OpenSSL 3.5.2 with
-that header. These diagnostics supply no coverage score.
-[Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json)
+that header. With those inputs, the declared nightly passed the locked,
+offline workspace check. Its analyzer still panicked while resolving
+`await`. A correction to the artifact matcher recognizes
+`build-script-main` for `openssl-sys` and `typenum` and proves all 149
+expected units from that exact Cargo target. Both results are diagnostics.
+[Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json) · [Cargo proof correction](https://github.com/KarlLivesey/pymtheg/pull/113)
 
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
 warm with zero failed files. Its 163,558 credited Rust links across
