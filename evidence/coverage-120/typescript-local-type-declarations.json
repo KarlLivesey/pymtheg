@@ -1,0 +1,166 @@
+{
+  "productCommit": "7bdd215f",
+  "verification": {
+    "node": "v24.21.0",
+    "defaultHeapLimitBytes": 4496293888,
+    "focusedTestsPassed": 91,
+    "focusedTestsFailingOnBase": 2,
+    "formatter": "passed",
+    "changedFileLint": "passed"
+  },
+  "comparison": "Exact source-only and installed cold and warm replays. Match sites by physical file, kind, name and span. Compare normalized checkout targets and named library identities. An owner refinement retains the same local-binding name and range and uses the newly represented declaration that encloses the binding.",
+  "measurements": [
+    {
+      "id": "colinhacks/zod",
+      "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+      "mode": "source-only",
+      "baselineRelease": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "candidateRelease": "02449247fe8a3f03feee7d70e0d3fa83e61d2f7b9c09a47b77f5c924e753c0c9",
+      "before": {
+        "links": 80919,
+        "level2": 67871,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 483,
+        "credited": 68354
+      },
+      "after": {
+        "links": 81375,
+        "level2": 68928,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 483,
+        "credited": 69411
+      },
+      "baselineStoredLinks": 80919,
+      "candidateStoredLinks": 81375,
+      "warmReused": {
+        "before": 525,
+        "after": 525
+      },
+      "delta": {
+        "recoveredLocalTypeReferences": 601,
+        "addedContainmentSites": 456,
+        "addedOtherSites": 0,
+        "removedSites": 0,
+        "localBindingOwnerRefinements": 37,
+        "withdrawnDefinite": 0,
+        "retargetedDefinite": 0
+      }
+    },
+    {
+      "id": "react-hook-form/react-hook-form",
+      "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+      "mode": "source-only",
+      "baselineRelease": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "candidateRelease": "02449247fe8a3f03feee7d70e0d3fa83e61d2f7b9c09a47b77f5c924e753c0c9",
+      "before": {
+        "links": 48870,
+        "level2": 22601,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 388,
+        "credited": 22989
+      },
+      "after": {
+        "links": 49482,
+        "level2": 23909,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 388,
+        "credited": 24297
+      },
+      "baselineStoredLinks": 48870,
+      "candidateStoredLinks": 49482,
+      "warmReused": {
+        "before": 436,
+        "after": 436
+      },
+      "delta": {
+        "recoveredLocalTypeReferences": 696,
+        "addedContainmentSites": 612,
+        "addedOtherSites": 0,
+        "removedSites": 0,
+        "localBindingOwnerRefinements": 6,
+        "withdrawnDefinite": 0,
+        "retargetedDefinite": 0
+      }
+    },
+    {
+      "id": "colinhacks/zod",
+      "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+      "mode": "installed",
+      "baselineRelease": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "candidateRelease": "02449247fe8a3f03feee7d70e0d3fa83e61d2f7b9c09a47b77f5c924e753c0c9",
+      "before": {
+        "links": 80919,
+        "level2": 77033,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 423,
+        "credited": 77456
+      },
+      "after": {
+        "links": 81375,
+        "level2": 78090,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 423,
+        "credited": 78513
+      },
+      "baselineStoredLinks": 80919,
+      "candidateStoredLinks": 81375,
+      "warmReused": {
+        "before": 525,
+        "after": 525
+      },
+      "delta": {
+        "recoveredLocalTypeReferences": 601,
+        "addedContainmentSites": 456,
+        "addedOtherSites": 0,
+        "removedSites": 0,
+        "localBindingOwnerRefinements": 37,
+        "withdrawnDefinite": 0,
+        "retargetedDefinite": 0
+      }
+    },
+    {
+      "id": "react-hook-form/react-hook-form",
+      "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+      "mode": "installed",
+      "baselineRelease": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "candidateRelease": "02449247fe8a3f03feee7d70e0d3fa83e61d2f7b9c09a47b77f5c924e753c0c9",
+      "before": {
+        "links": 48870,
+        "level2": 38484,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 388,
+        "credited": 38872
+      },
+      "after": {
+        "links": 49482,
+        "level2": 39792,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 388,
+        "credited": 40180
+      },
+      "baselineStoredLinks": 48870,
+      "candidateStoredLinks": 49482,
+      "warmReused": {
+        "before": 436,
+        "after": 436
+      },
+      "delta": {
+        "recoveredLocalTypeReferences": 696,
+        "addedContainmentSites": 612,
+        "addedOtherSites": 0,
+        "removedSites": 0,
+        "localBindingOwnerRefinements": 6,
+        "withdrawnDefinite": 0,
+        "retargetedDefinite": 0
+      }
+    }
+  ]
+}
