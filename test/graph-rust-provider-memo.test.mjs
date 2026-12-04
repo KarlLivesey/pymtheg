@@ -63,6 +63,45 @@ test("Rust memo keeps a key's trace-checked variants and evicts the oldest", () 
   assert.equal(lookup(capacity), undefined);
 });
 
+test("ancestor groups skip impossible variants and preserve memo order and refreshes", () => {
+  const memo = new LookupMemo({ keys: 2, variants: 64, keyVariants: 32 });
+  const expansions = new Map();
+  const checked = [];
+  function store(result, ancestor, excluded) {
+    class ObservedTrace extends LookupTrace {
+      matches(...args) {
+        checked.push(result);
+        return super.matches(...args);
+      }
+    }
+    const trace = new ObservedTrace();
+    if (ancestor) trace.required.add(ancestor);
+    if (excluded) trace.excluded.add(excluded);
+    memo.set("glob", { result, trace, cut: true });
+  }
+  store(0, "a", "excluded");
+  store(1, "b");
+  store(2, "a");
+  for (let i = 3; i < 32; i++) store(i, `missing-${i}`);
+  const seen = new Set(["a", "b", "excluded"]);
+  const read = (ancestors) => memo.get("glob", ancestors, expansions)?.result;
+  assert.equal(read(seen), 1, "the oldest matching variant wins across groups");
+  checked.length = 0;
+  assert.equal(read(new Set(["missing-31"])), 31);
+  assert.deepEqual(checked, [31]);
+  store(32, undefined);
+  assert.equal(read(new Set(["a"])), 2, "the evicted variant is unavailable");
+  assert.equal(read(new Set()), 32, "an empty requirement can always match");
+
+  memo.invalidate("unrelated");
+  assert.equal(read(new Set()), 32, "the scan refreshes earlier misses");
+  for (let i = 0; i < lookupInvalidationWindow; i++)
+    memo.invalidate(`other-${i}`);
+  assert.equal(read(seen), 1);
+  memo.invalidate("b");
+  assert.equal(read(seen), undefined, "the remaining histories have expired");
+});
+
 test("Rust memo variants share one budget and evict the oldest other key", () => {
   const memo = new LookupMemo({ keys: 8, variants: 6, keyVariants: 4 });
   const seen = new Set();
