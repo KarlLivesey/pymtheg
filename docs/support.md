@@ -867,7 +867,11 @@ positions. Project configuration files continue to use UTF-8.
   Existing `typeof` references to plain local bindings identify the enclosing
   symbol and record the binding name and declaration span in `data.localBinding`.
   Plain locals add zero symbol rows and zero new reference sites. Name lookup
-  lists top-level and exported declarations ahead of scoped ones.
+  lists top-level and exported declarations ahead of scoped ones. For a
+  mutable local callable, direct `eval` in the enclosing function or one of
+  its descendants leaves the call unresolved. A direct `eval` in a disjoint
+  function does not affect the binding. A written reassignment or a possible
+  same-named parameter alias still withholds the call.
 - **Generic references:** a recorded type reference to a type parameter links
   to its enclosing graph symbol. `data.localBinding` gives the parameter's name
   and declaration span, including when an inner signature shadows an outer

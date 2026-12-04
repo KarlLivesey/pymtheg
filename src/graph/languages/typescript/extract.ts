@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { localCallableGuard } from "./local-call-writes.js";
 import {
   isDeferredImportCallee,
   isDynamicImportCallee,
@@ -518,60 +519,12 @@ export function extractFile(
   // node in `skip`, whose links are then `compiler-limit` without asking.
   let limitHit = false;
   let limited = false;
-  let mutations: { writes: Set<ts.Symbol>; eval: boolean } | undefined;
-  function localMutations() {
-    if (mutations) return mutations;
-    const result = { writes: new Set<ts.Symbol>(), eval: false };
-    const visitWrite = (node: ts.Node) => {
-      if (ts.isIdentifier(node)) {
-        if (node.text === "eval") {
-          let outer: ts.Node = node;
-          while (ts.isParenthesizedExpression(outer.parent))
-            outer = outer.parent;
-          if (
-            ts.isCallExpression(outer.parent) &&
-            outer.parent.expression === outer
-          )
-            result.eval = true;
-        }
-        if (
-          scopedNames.has(node.text) &&
-          syntax.getAssignmentTargetKind(node)
-        ) {
-          const symbol = ts.isShorthandPropertyAssignment(node.parent)
-            ? checker.getShorthandAssignmentValueSymbol(node.parent)
-            : checker.getSymbolAtLocation(node);
-          if (symbol) result.writes.add(symbol);
-        }
-      }
-      ts.forEachChild(node, visitWrite);
-    };
-    visitWrite(file);
-    mutations = result;
-    return result;
-  }
-
-  function provenLocalCall(
-    declaration: ts.Declaration,
-    symbol: ts.Symbol,
-  ): boolean {
-    if (declaration.getSourceFile() !== file) return false;
-    const name = symbol.getName();
-    const outer = checker.resolveName(
-      name,
-      file,
-      ts.SymbolFlags.Alias | ts.SymbolFlags.Value,
-      true,
-    );
-    if (outer && outer !== symbol && bindingSpecifier(outer)) return false;
-    if (
-      ts.isVariableDeclaration(declaration) &&
-      declaration.parent.flags & ts.NodeFlags.Const
-    )
-      return true;
-    const { writes, eval: mayEval } = localMutations();
-    return !writes.has(symbol) && !mayEval;
-  }
+  const provenLocalCall = localCallableGuard(
+    file,
+    checker,
+    scopedNames,
+    syntax.getAssignmentTargetKind,
+  );
   function targetsOf(
     query: Lookup | ts.Symbol | undefined,
     meaning: Meaning,
