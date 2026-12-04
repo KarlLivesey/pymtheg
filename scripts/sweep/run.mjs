@@ -6,7 +6,7 @@ import { closeSync, openSync } from "node:fs";
 import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 import { installation, installerCommand, missingPackages } from "./install.mjs";
 
 const version = "0.1.0";
@@ -82,12 +82,12 @@ export async function measured({ command, args, cwd, log, seconds, env = environ
 }
 
 function clean(raw, root, scratch) {
-  const relative = String(raw).replaceAll(`${root}/`, "").replaceAll(root, ".")
+  const relative = stripVTControlCharacters(String(raw).replaceAll(`${root}/`, "").replaceAll(root, ".")
     .replaceAll(scratch, "$PYM_SCRATCH")
-    .replaceAll(process.execPath, "node")
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replaceAll(process.execPath, "node"))
     .replace(/0x[\da-f]{6,}/gi, "[address]")
-    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+    // C0 controls other than tab and line feed, and DEL.
+    .replace(/[\p{Cc}--[\t\n\x80-\x9f]]/gv, "");
   return process.env.HOME ? relative.replaceAll(process.env.HOME, "~") : relative;
 }
 
