@@ -114,7 +114,8 @@ draft pull request ready. Reviewers verify the exact head on the pinned dev serv
 
 | Check | Command | When |
 |---|---|---|
-| Unit tests | `npm test` | Always |
+| Unit tests, fast tier | `npm test` | Stack-branch PRs (skips `test/heavy-tests.txt`) |
+| Unit tests, full | `npm run test:full` | PRs into main |
 | Formatting | `npm run format:check` | Always |
 | Integration tests | `npm run test:backend` | When checking, flows or contracts are touched |
 | The chunk's own new tests | named in the brief | Always |
