@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: MIT
+/** Whether a trait method may compete with an inherent one. */
+import type { GraphSymbol } from "../../types.js";
+import { lookupMode } from "./resolve-attributes.js";
+import {
+  blanketRefMethods,
+  blanketValueMethods,
+  compact,
+  data,
+  inertItemAttributes,
+  lastSegment,
+  preludeTraitMethods,
+  standardTraitMethods,
+  str,
+} from "./resolve-common.js";
+import { find } from "./resolve-find.js";
+import { qualified } from "./resolve-layout.js";
+import { lazyCompute, lazyHit } from "./resolve-lazy.js";
+import { findUsePath } from "./resolve-lookup-path.js";
+import { scopedMembers, unknownMethods } from "./resolve-members.js";
+import { parentScope, standardPath } from "./resolve-methods.js";
+import { relevantFailures } from "./resolve-scope-effects.js";
+import type { RustResolver } from "./resolve-state.js";
+import type { Found, Place, TraitRisk } from "./resolve-types.js";
+
+/**
+ * Traits a `use` could bring into scope from `scope` up to its module:
+ * standard traits by name, any checkout-resolved name (whose traits are
+ * known), and anything else as an unknown trait source.
+ */
+export function traitRisk(
+  st: RustResolver,
+  scope: string,
+  place: Place,
+): TraitRisk {
+  const mode = lookupMode(st);
+  const key = `${place.file}|${place.crate.root}|${place.local}|${scope}|${mode}`;
+  const cached = lazyHit(st, st.riskCache, "risk", key);
+  if (cached) return cached;
+  return lazyCompute(st, st.riskCache, "risk", key, () => {
+    // C-36: the risk is the union over every scope the glob imports reach.
+    // A union does not depend on where the walk entered a glob chain or
+    // cycle, so the cached answer is the same whichever caller asks first.
+    // An earlier walk stopped at three nested globs and counted a provisional
+    // answer for a scope already being walked, which depended on the caller.
+    const risk: TraitRisk = {
+      other: false,
+      standard: new Set(),
+      standardGlob: false,
+      glob: false,
+    };
+    const visited = new Set<string>();
+    const visit = (scope: string, place: Place) => {
+      const at = `${place.file}|${place.crate.root}|${place.local}|${scope}|${mode}`;
+      if (visited.has(at)) return;
+      visited.add(at);
+      const known = lazyHit(st, st.riskCache, "risk", at);
+      if (known) {
+        risk.other ||= known.other;
+        risk.standardGlob ||= known.standardGlob;
+        risk.glob ||= known.glob;
+        for (const n of known.standard) risk.standard.add(n);
+        return;
+      }
+      let s = scope;
+      while (true) {
+        if (
+          st.opaqueScopes.has(`${place.crate.root}|${qualified(st, place, s)}`)
+        )
+          risk.other = true;
+        for (const l of st.importsInScope.get(`${place.file}|${s}`) ?? []) {
+          const d = data(l);
+          if (d.externCrate) continue;
+          const raw = compact(l.targetName).replace(/::\*$/, "");
+          if (d.glob) risk.glob = true;
+          if (standardPath(st, raw, place, s)) {
+            if (d.glob) risk.standardGlob = true;
+            else risk.standard.add(lastSegment(raw));
+            continue;
+          }
+          if (d.glob) {
+            const target = find(st, raw, place, s, "type");
+            if (
+              !target.complete ||
+              !target.symbols.length ||
+              target.failedFiles?.length
+            ) {
+              risk.other = true;
+              continue;
+            }
+            for (const m of target.symbols) {
+              if (m.kind === "enum") continue;
+              const bodies =
+                m.kind !== "module"
+                  ? []
+                  : data(m).unit
+                    ? [st.roots.get(m.file)!].filter(Boolean)
+                    : (st.modulePlaces.get(m.id) ?? []);
+              if (!bodies.length) risk.other = true;
+              for (const body of bodies) visit(body.local, body);
+            }
+            continue;
+          }
+          const name = compact(l.targetName);
+          st.activeMacroImports.push(l);
+          let r: Found;
+          try {
+            r = findUsePath(
+              st,
+              name,
+              place,
+              s,
+              "import",
+              new Set(),
+              true,
+              false,
+              !name.includes("::") && d.alias === name,
+            );
+          } finally {
+            st.activeMacroImports.pop();
+          }
+          if (
+            !r.complete ||
+            !r.symbols.length ||
+            r.failedFiles?.length ||
+            r.possibleImportNames?.length
+          )
+            risk.other = true;
+        }
+        if (!s || s === place.local || !s.startsWith(place.local)) break;
+        s = parentScope(st, s);
+      }
+    };
+    visit(scope, place);
+    return risk;
+  });
+}
+
+export function implementedOutside(
+  st: RustResolver,
+  t: GraphSymbol,
+): {
+  names: Set<string>;
+  unknown: boolean;
+} {
+  const outsideKey = `${t.id}|${lookupMode(st)}`;
+  const cached = lazyHit(st, st.outsideCache, "outside", outsideKey);
+  if (cached) return cached;
+  return lazyCompute(st, st.outsideCache, "outside", outsideKey, () =>
+    implementedOutsideUncached(st, t),
+  );
+}
+
+export function implementedOutsideUncached(
+  st: RustResolver,
+  t: GraphSymbol,
+): {
+  names: Set<string>;
+  unknown: boolean;
+} {
+  const names = new Set([
+    ...(st.foreignTraits.get(t.id) ?? []),
+    ...st.unknownForeignTraits,
+  ]);
+  let unknown = false;
+  for (const a of (data(t).attributes ?? []) as string[]) {
+    const head = /^#!?\[\s*([\w]+)/.exec(a)?.[1] ?? "";
+    if (head === "cfg_attr") {
+      const inner = a.replace(/^#!?\[\s*cfg_attr\s*\(/, "");
+      const parts = inner.slice(inner.indexOf(",") + 1);
+      if (
+        /\b(?!derive\b|serde\b|doc\b|allow\b)[A-Za-z_]\w*\s*[([\]]/.test(
+          parts.replace(/derive\s*\([^()]*\)/g, ""),
+        ) ||
+        !/\(/.test(parts)
+      )
+        unknown = true;
+    } else if (!inertItemAttributes.has(head)) unknown = true;
+    for (const m of a.matchAll(/\bderive\s*\(([^()]*)\)/g))
+      for (const x of m[1]!.split(","))
+        if (x.trim()) {
+          names.add(lastSegment(x));
+          if (!st.standardDerives.has(lastSegment(x))) unknown = true;
+        }
+  }
+  return { names, unknown };
+}
+
+/** C-10: no by-value (or, for `&mut self`, `&self`) trait candidate. */
+export function autorefClear(
+  st: RustResolver,
+  name: string,
+  form: string,
+  types: readonly GraphSymbol[],
+  loc: Place,
+  site: { file: string; scope: string },
+): boolean {
+  if (blanketValueMethods.has(name)) return false;
+  if (form === "mutable" && blanketRefMethods.has(name)) return false;
+  st.checkoutTraitMethodNames ??= new Set(
+    st.symbols
+      .filter((s) => s.kind === "trait")
+      .flatMap((s) => scopedMembers(st, s))
+      .map((m) => m.name),
+  );
+  if (st.checkoutTraitMethodNames.has(name)) return false;
+  if (unknownMethods(st, loc.crate.root, name).length) return false;
+  // Unreadable code in reach could declare or import a candidate.
+  if (relevantFailures(st, loc.crate.root).length) return false;
+  if (loc.file !== site.file) return false;
+  const risk = traitRisk(st, site.scope, loc);
+  if (risk.other) return false;
+  for (const t of types) {
+    // A written impl of a trait whose methods are not known (it resolves
+    // neither to the checkout nor to a known standard trait) is unproved.
+    for (const trait of [
+      ...(st.foreignTraits.get(t.id) ?? []),
+      ...st.unknownForeignTraits,
+    ])
+      if (!preludeTraitMethods[trait] && !standardTraitMethods[trait])
+        return false;
+    const { names, unknown } = implementedOutside(st, t);
+    if (unknown && (risk.standardGlob || risk.standard.size)) return false;
+    // Code generated next to the type can declare a trait in its module.
+    if (unknown && (t.file === site.file || risk.glob)) return false;
+    const value = new Set<string>(),
+      ref = new Set<string>();
+    const add = (table: { value: string; ref: string }) => {
+      for (const x of table.value.split(" ")) if (x) value.add(x);
+      for (const x of table.ref.split(" ")) if (x) ref.add(x);
+    };
+    if (unknown)
+      for (const k in preludeTraitMethods) add(preludeTraitMethods[k]!);
+    for (const trait of names) {
+      const prelude = preludeTraitMethods[trait];
+      if (prelude) {
+        add(prelude);
+        continue;
+      }
+      if (!risk.standardGlob && !risk.standard.has(trait)) continue;
+      const standard = standardTraitMethods[trait];
+      if (!standard) return false;
+      add(standard);
+    }
+    if (value.has(name)) return false;
+    if (form === "mutable" && ref.has(name)) return false;
+  }
+  return true;
+}
+
+/** A bare standard prelude type name not rebound at this scope. */
+export function preludeType(
+  st: RustResolver,
+  name: string,
+  loc: Place,
+  scope: string,
+): boolean {
+  if (loc.noImplicitPrelude) return false;
+  const f = find(st, name, loc, scope, "type");
+  if (
+    !f.complete ||
+    f.symbols.length ||
+    f.failedFiles?.length ||
+    f.possibleImportNames?.length
+  )
+    return false;
+  let s = scope;
+  while (true) {
+    for (const l of st.importsInScope.get(`${loc.file}|${s}`) ?? [])
+      if (
+        data(l).glob ||
+        compact(str(data(l).alias)) === name ||
+        lastSegment(l.targetName) === name
+      )
+        return false;
+    if (!s || s === loc.local || !s.startsWith(loc.local)) break;
+    s = parentScope(st, s);
+  }
+  return true;
+}
