@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: MIT
+import type { GraphSymbol } from "../../types.js";
+import { moduleOf } from "./gomod.js";
+import {
+  fileConstraint,
+  type Formula,
+  impliesAnyTags,
+  satisfiableAnyTags,
+  satisfiableOrdinary,
+} from "./constraints.js";
+import { pkgOf } from "./resolve-scope.js";
+import type { GoResolver } from "./resolve.js";
+
+/**
+ * The declarations a call of a name declared in several build variants can
+ * reach from `from`: each one that is the only declaration of the name in
+ * some build of `from` (two in one build do not compile), every name a free
+ * tag (`-tags=freebsd` on Linux), so false is proof. Undefined unless some
+ * declaration is built in every ordinary build of `from` (a real port,
+ * real cgo on or off, any custom tags: one without would not have this
+ * call) and every constraint is readable.
+ * The caller's answer is definite only when the results then agree.
+ */
+export function calledVariants(
+  r: GoResolver,
+
+  syms: GraphSymbol[],
+  from: string,
+): GraphSymbol[] | undefined {
+  // Several declarations of one name in one package are build variants;
+  // anything else (the values a reassigned func local may hold) is not.
+  const pkg = pkgOf(r, syms[0]!)?.key;
+  if (
+    syms.length < 2 ||
+    !syms.every(
+      (symbol) =>
+        symbol.name === syms[0]!.name && pkgOf(r, symbol)?.key === pkg,
+    )
+  )
+    return syms;
+  const key = `${syms
+    .map((symbol) => symbol.id)
+    .join(",")}\u0000${JSON.stringify(constraintOf(r, from) ?? null)}`;
+  if (r.variantMemo.has(key)) return r.variantMemo.get(key);
+  const answer = computeCalledVariants(r, syms, from);
+  r.variantMemo.set(key, answer);
+  return answer;
+}
+
+export function computeCalledVariants(
+  r: GoResolver,
+
+  syms: GraphSymbol[],
+  from: string,
+): GraphSymbol[] | undefined {
+  const caller = constraintOf(r, from);
+  const declared = syms.map((symbol) => constraintOf(r, symbol.file));
+  if (!caller || declared.some((item) => !item)) return undefined;
+  const not = (formula: Formula): Formula => ({ k: "not", x: formula });
+  // Coverage counts ordinary builds of the caller only: a build that
+  // exists only because a reserved name (a GOOS or GOARCH name, `cgo`) is
+  // set by hand, and has no declaration, does not compile there, so no
+  // build has another answer (pebble's `manual.New` with `-tags=cgo` and
+  // cgo disabled). Which declarations are reached counts every build.
+  const covered =
+    satisfiableOrdinary([caller, ...declared.map((item) => not(item!))]) ===
+    false;
+  if (!covered) return undefined;
+  const reached = syms.filter(
+    (_, index) =>
+      satisfiableAnyTags([
+        caller,
+        declared[index]!,
+        ...declared
+          .filter((_, other) => other !== index)
+          .map((item) => not(item!)),
+      ]) !== false,
+  );
+  return reached.length ? reached : undefined;
+}
+
+/** A file's build constraint (TRUE: none); undefined when not readable. */
+export function constraintOf(r: GoResolver, path: string): Formula | undefined {
+  if (!r.constraints.has(path)) {
+    const info = r.files.get(path);
+    const formula = info ? fileConstraint(info.fact) : undefined;
+    r.constraints.set(
+      path,
+      formula && info ? releaseFloor(r, formula, info.directory) : formula,
+    );
+  }
+  return r.constraints.get(path);
+}
+
+/**
+ * Since Go 1.21 a toolchain builds a module only when it is at least the
+ * module's `go` version, so every build of its files has the release tags
+ * up to that version (a release tag set by hand with `-tags` adds to them,
+ * it never removes one). Added for the release tags the constraint names.
+ */
+export function releaseFloor(
+  r: GoResolver,
+  formula: Formula,
+  directory: string,
+): Formula {
+  const version = /^1\.(\d+)/.exec(moduleOf(r.layout, directory)?.go ?? "");
+  const minor = version ? Number(version[1]) : 0;
+  if (minor < 21) return formula;
+  const named = new Set<string>();
+  const walk = (item: Formula): void => {
+    if (item.k === "v") named.add(item.n);
+    else if (item.k === "not") walk(item.x);
+    else if (item.k === "and" || item.k === "or") {
+      walk(item.a);
+      walk(item.b);
+    }
+  };
+  walk(formula);
+  let out = formula;
+  for (const name of [...named].sort()) {
+    const release = /^go1\.(\d+)$/.exec(name);
+    if (release && Number(release[1]) <= minor)
+      out = { k: "and", a: out, b: { k: "v", n: name } };
+  }
+  return out;
+}
+
+/**
+ * Is a method declared in `path` part of the type declared in `type`'s
+ * file (in the builds of `from`, when given)? Yes when that constraint
+ * implies the method file's (the same file, an unconstrained one, the same
+ * constraint); no when the files are never built together; otherwise not
+ * known.
+ */
+export function buildsWith(
+  r: GoResolver,
+
+  path: string,
+  type: string,
+  from?: string,
+  others: string[] = [],
+): boolean | undefined {
+  if (path === type) return true;
+  const method = constraintOf(r, path);
+  if (method?.k === "t") return true;
+  let declared = constraintOf(r, type);
+  // In the builds of the referencing file only.
+  if (declared && from !== undefined) {
+    const context = constraintOf(r, from);
+    declared = context ? { k: "and", a: declared, b: context } : undefined;
+  }
+  // Without the files of the type's other declarations.
+  for (const other of others) {
+    if (!declared || other === type) continue;
+    const excluded = constraintOf(r, other);
+    declared = excluded
+      ? { k: "and", a: declared, b: { k: "not", x: excluded } }
+      : undefined;
+  }
+  if (!method || !declared) return undefined;
+  if (impliesAnyTags(declared, method) === true) return true;
+  return satisfiableAnyTags([declared, method]) === false ? false : undefined;
+}
+
+/** Is `path` in every build that includes `from`? */
+export function includedWith(
+  r: GoResolver,
+  from: string,
+  path: string,
+): boolean {
+  if (from === path) return true;
+  const x = constraintOf(r, from);
+  const y = constraintOf(r, path);
+  return !!x && !!y && impliesAnyTags(x, y) === true;
+}
+
+/** Can these two files be in one build (false only when proved not)? */
+export function buildTogether(
+  r: GoResolver,
+  a: string,
+  b: string,
+): boolean | undefined {
+  const x = constraintOf(r, a);
+  const y = constraintOf(r, b);
+  return x && y ? satisfiableAnyTags([x, y]) : undefined;
+}
