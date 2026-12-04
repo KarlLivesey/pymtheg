@@ -1294,7 +1294,8 @@ A broken config elsewhere,
 retried on every index, does not block it. On an unchanged checkout, the
 module can recheck a retried JavaScript file's complete set of syntax
 diagnostics in isolation and reuse the stored project analysis. A config
-or dependency change still triggers the full analysis. The same file tree
+or dependency change, or a stored compiler limit, still triggers the full
+analysis. The same file tree
 produces the same graph after a fresh or incremental index. The index
 report names the path taken and why a scoped analysis was declined. Seeded edits scoped
 49–65% on the original C-38 branch. The zustand replay scoped 2 of 30
