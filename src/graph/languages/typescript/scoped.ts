@@ -413,6 +413,13 @@ export const PROGRAM_READERS: Record<
     feeds: "the neutral program for the bundler assumption",
     declines: "the edited file is renamed for the compiler",
   },
+  "fresh-exports": {
+    where: "detached-namespace.ts freshExports",
+    reads:
+      "whether a resolved checkout JavaScript provider rebinds module.exports",
+    feeds: "which detached namespace calls keep an installed target (C-88)",
+    surface: ["all"],
+  },
   "fresh-names": {
     where: "extract.ts namedPrograms and setKeyNames",
     reads: "the fresh compiler names registered on each source file",
