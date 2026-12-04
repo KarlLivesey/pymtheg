@@ -672,6 +672,9 @@ different declaration. The product change shares the stopped type and
 initializer queries and keeps the per-property lookup distinct. A
 regression uses a fresh checker and verifies that all affected siblings
 have unknown dependence while an unrelated declaration stays clear.
+Both controls fail when their handled stop is absent. All 127 focused
+checks pass on `b40bd0b7`. The read-only installed comparison runs with
+those changes in the integrated diagnostic.
 [Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
 
 An installed Rollup replay on `bbca1870` finishes cold and warm and
@@ -842,8 +845,11 @@ graph-runtime-v2 digest
 `6faa7a9628569d64318d5e1a8a5d6f73823c15ef91b2fa0b22183aee7f330c2e`.
 The declared Polars nightly completed the locked dependency fetch. Three
 Python-runtime build scripts then tried to write in the read-only
-diagnostic checkout. A retry uses a disposable writable copy at the same
-pin. [Early trace fix](https://github.com/KarlLivesey/pymtheg/pull/124)
+diagnostic checkout. The locked offline check passed in a disposable
+writable copy at the same pin. The Cargo lockfile still has SHA-256
+`badcf82998ea6784669e0379e448d697ec7f41055c969ecf9a44f2d2674a0970`.
+The matching trusted offline sweep uses that nightly and a copy of the
+locked dependency cache. [Early trace fix](https://github.com/KarlLivesey/pymtheg/pull/124)
 
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache
