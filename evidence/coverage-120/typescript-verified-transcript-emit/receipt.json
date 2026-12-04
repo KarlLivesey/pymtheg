@@ -25,6 +25,10 @@
       "passed": 38,
       "failed": 0
     },
+    "scopeOracleAndResolutionTests": {
+      "passed": 192,
+      "failed": 0
+    },
     "fullPinColdWarm": "started in source-only and installed modes"
   },
   "sectionReplay": {
