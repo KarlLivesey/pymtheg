@@ -926,14 +926,21 @@ positions. Project configuration files continue to use UTF-8.
   A walk stops after 100,000 computed expressions or 200 nested steps
   (unresolved)
   ([C-41](changes/C-41.md), [C-66](changes/C-66.md)).
+- **Local type declarations:** named aliases and interfaces in function
+  and block scopes have scoped graph symbols. Type references use the
+  compiler's lexical binding. A merged interface keeps its candidate
+  declarations. A type reference to a name declared incompatibly twice in one
+  block, or as a type parameter and in the function body, is unresolved
+  (`duplicate-local-type`).
 - **Type-literal members:** members of a written type literal are
   symbols, including nested union, intersection, array, tuple and
   type-argument positions, a named parameter's written type, and inside a
   function body a local variable's written type and a local function's
   parameters; overloads are one symbol, listed after a file's other
   symbols. A call links to one when every step of its receiver is a
-  proven kind (above); a written union gives candidates. Local type aliases have no
-  member symbols. Index signatures and mapped types have no member to link
+  proven kind (above); a written union gives candidates. Member symbols
+  are unavailable inside a local type alias or interface. Index
+  signatures and mapped types have no member to link
   ([C-41](changes/C-41.md)).
   Factory fallthrough and bare returns can contribute `undefined`, including
   after `await`. Static object destructuring follows named properties,
