@@ -225,12 +225,19 @@ to verify the stored counts. See [the follow-up evidence](../c-68/cache-review.m
 
 ## Babel installed with a checker instantiation bound
 
-Babel's installed checkout completes its cold and warm TypeScript indexes at
-the default heap with the stock compiler. Warm-up queries and failed-file
-dependence-walk queries may each perform 400,000 type instantiations; the
-12 calls past that bound stop as stack limits do, and no extraction lookup
-is bounded. Against the same build's source-only graph, the installed graph
-gains 1,855 resolved or library outcomes and loses 161. The pins that
-stopped under broader or lower bounds (Material UI, Drizzle, t3code, Vitest
-and Babel source-only) match their no-stop graphs link for link.
+The figures in this section come from the runtime built from `237c614e`
+(analyzer module 73). That build stopped a call at the bound but did not
+yet rebuild the checker after a walk stop, and it read walk signatures and
+destructured properties outside the bound. They are not results of the
+current head.
+
+With that build, Babel's installed checkout completed its cold and warm
+TypeScript indexes at the default heap with the stock compiler. Warm-up
+queries and failed-file dependence-walk queries could each perform 400,000
+type instantiations; the 12 calls past that bound stopped as stack limits
+do, and no extraction lookup was bounded. Against the same build's
+source-only graph, the installed graph gained 1,855 resolved or library
+outcomes and lost 161. The pins that stopped under broader or lower bounds
+(Material UI, Drizzle, t3code, Vitest and Babel source-only) matched their
+no-stop graphs link for link.
 [Attempts, stop sites and comparisons](babel-checker-instantiation-bound.json)

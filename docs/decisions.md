@@ -4452,7 +4452,12 @@ again, the walk handles its dependence as unknown before asking the
 checker. Bindings in the same destructuring pattern share the query for
 the pattern's type and reuse that stop. They also share a stop while
 reading references in their common initializer. Each property lookup
-retains its own stop site. A repeated stop, a stop without a recorded
+retains its own stop site. The walk reads a type's call or construct
+signatures and a pattern's property through the checker
+(`getSignaturesOfType`, `getPropertyOfType`), never through the type
+object: a type's own methods call the compiler's checker directly, outside
+the bound, and resolving a large mapped type's members there took 1,728,071
+instantiations in one unbounded lookup. A repeated stop, a stop without a recorded
 node, or exhaustion of
 the compiler retry budget leaves the whole walk unknown on a fresh
 checker. Extraction lookups are unbounded. The count depends on the snapshot and

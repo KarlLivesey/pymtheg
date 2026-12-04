@@ -943,9 +943,14 @@ function computeTaint(
     const argumentsMatter = (call: ts.CallExpression | ts.NewExpression) => {
       try {
         const type = checker.getTypeAtLocation(call.expression);
-        const signatures = ts.isNewExpression(call)
-          ? type.getConstructSignatures()
-          : type.getCallSignatures();
+        // Through the checker, not the type object: a type's own lookup
+        // calls the compiler's checker directly, outside the call bound.
+        const signatures = checker.getSignaturesOfType(
+          type,
+          ts.isNewExpression(call)
+            ? ts.SignatureKind.Construct
+            : ts.SignatureKind.Call,
+        );
         return (
           signatures.length > 1 ||
           signatures.some((signature) => !!signature.typeParameters?.length)
@@ -1116,7 +1121,7 @@ function computeTaint(
         if (retry.enter("destructuring-type", node.parent)) throw STACK_LIMIT;
         const type = checker.getTypeAtLocation(node.parent);
         if (retry.enter("destructuring-property", node)) throw STACK_LIMIT;
-        const property = type.getProperty(key.text);
+        const property = checker.getPropertyOfType(type, key.text);
         if (property)
           depend(property, {
             target: symbol,
