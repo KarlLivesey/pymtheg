@@ -83,7 +83,11 @@ export interface RenameContext {
     | { path?: string; reason?: "directory-import-not-allowed-in-esm" }
     | undefined;
   hasDenoImports: boolean;
-  selectSpecifier: (specifier: string, from: string) => string | undefined;
+  selectSpecifier: (
+    specifier: string,
+    from: string,
+    literal?: ts.StringLiteralLike,
+  ) => string | undefined;
   workspaceReason: (
     specifier: string,
     from: string,
@@ -1346,11 +1350,14 @@ export function extractFile(
         meaning === "type" &&
         declarations.length > 1 &&
         declarations.every(ts.isInterfaceDeclaration) &&
-        declarations.some((declaration) => declaration.members.length > 0)
+        declarations.some((declaration) => declaration.members.length > 0) &&
+        declarations.some((declaration) =>
+          declaration.getSourceFile().fileName.startsWith(`${LIB_ROOT}/`),
+        )
       ) {
-        // Some packages declare empty compatibility interfaces for projects
-        // without DOM types. A stub whose bases are already declared by the
-        // native DOM interface adds no members or constraints to the merge.
+        // An empty interface can be an installed module's original export.
+        // Require an observed TypeScript standard-library declaration.
+        // A stub with the native interface's bases adds no constraints.
         const nativeBases = new Set<ts.Symbol>();
         for (const declaration of globals.hasInstalledTypes
           ? declarations
@@ -2690,6 +2697,7 @@ export function extractFile(
         context.selectSpecifier(
           specifier.text,
           fromVirtual(specifier.getSourceFile().fileName) ?? path,
+          specifier,
         ),
       );
     return selectedSpecifiers.get(specifier);

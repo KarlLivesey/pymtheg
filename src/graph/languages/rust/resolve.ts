@@ -805,6 +805,7 @@ export function resolveRust(
   // E5 (owner): unseen output/exports do not bind inferred derive-helper names.
   // Captured symbols and named imports still defeat the item-level inference.
   const assumeUnseenHelperBindings = true;
+  let helperImportProviders: ReadonlySet<string> | undefined;
   function helperShadowed(origin: AttributeOrigin): boolean {
     // Stable Rust does not apply procedural attribute macros to fields/variants.
     if (origin.nested) return false;
@@ -854,7 +855,24 @@ export function resolveRust(
               libraryLookup = false;
               let found: Found;
               try {
-                found = find(origin.name, loc, scope, "macro");
+                const name = origin.name;
+                // E5 only observes captured macro symbols and explicit alias
+                // markers here. Keep the ordinary walk and macro-use checks.
+                const absent =
+                  helperImportProviders &&
+                  assumeUnseenHelperBindings &&
+                  !mode &&
+                  !scopeAudit &&
+                  !libraryAudit &&
+                  !macroIdentityFlavor &&
+                  !macroIdentityProbe &&
+                  !activeLookup &&
+                  !activeMacroImports.length &&
+                  !importExpansions.size &&
+                  /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name) &&
+                  !["_", "self", "super", "crate"].includes(name) &&
+                  !helperImportProviders.has(name);
+                found = absent ? empty() : find(name, loc, scope, "macro");
               } finally {
                 libraryLookup = mode;
               }
@@ -1059,6 +1077,15 @@ export function resolveRust(
   const helperBusy = new Set<string>();
   const helperCache = new Map<string, boolean>();
   const deferredHelpers: AttributeOrigin[] = [];
+  const toolRegistrations = new Map<string, number>();
+  function writtenOpacity(item?: GraphSymbol | GraphLink): string[] {
+    const names = (data(item ?? {}).opaqueItemAttributes ?? []) as string[];
+    return item &&
+      toolRegistrations.has(item.file) &&
+      names.includes("register_tool")
+      ? names.filter((name) => name !== "register_tool")
+      : names;
+  }
   const itemPresenceCache = new Map<string, string[]>();
   function itemPresence(item: GraphSymbol | GraphLink): string[] {
     const presenceKey = `${item.id}|${lookupMode()}`;
@@ -1067,7 +1094,7 @@ export function resolveRust(
     return lazyCompute(itemPresenceCache, "presence", presenceKey, () =>
       [
         ...new Set([
-          ...((data(item).opaqueItemAttributes ?? []) as string[]),
+          ...writtenOpacity(item),
           ...("kind" in item && item.kind === "module" && !data(item).unit
             ? (moduleTargets.get(item.id) ?? []).flatMap((unit) =>
                 itemPresence(unit),
@@ -1122,6 +1149,7 @@ export function resolveRust(
     symbols.filter((s) => data(s).unit).map((s) => [s.file, s]),
   );
   const places: Place[] = [];
+  const recursivePlaces: Place[] = [];
   const moduleTargets = new Map<string, GraphSymbol[]>();
   const modulePlaces = new Map<string, Place[]>();
   const moduleIncomplete = new Set<string>();
@@ -1180,6 +1208,15 @@ export function resolveRust(
       value.split("/").every((part) => !!part && part !== "." && part !== "..")
     );
   }
+  // The capture walks regular directories and omits symlinks. Leading
+  // parents ascend from the captured source directory without crossing an
+  // unchecked component. The literal suffix must name a captured file.
+  function capturedParentModulePath(value: string, from: string): boolean {
+    const suffix = value.replace(/^(?:\.\.\/)+/, "");
+    if (suffix === value || !plainModulePath(suffix)) return false;
+    const target = p.normalize(p.join(p.dirname(from), value));
+    return target !== ".." && !target.startsWith("../") && files.has(target);
+  }
   function hintedFiles(names: string[]): string[] {
     const wanted = new Set(names);
     return [...files.keys()].filter(
@@ -1216,7 +1253,10 @@ export function resolveRust(
   }
   function walk(place: Place, ancestors: Set<string>) {
     const visitKey = `${place.crate.root}|${place.file}|${place.local}`;
-    if (ancestors.has(visitKey)) return;
+    if (ancestors.has(visitKey)) {
+      recursivePlaces.push(place);
+      return;
+    }
     places.push(place);
     const next = new Set([...ancestors, visitKey]);
     for (const s of moduleDeclarations.get(`${place.file}|${place.local}`) ??
@@ -1250,10 +1290,6 @@ export function resolveRust(
               ...(place.conditions ?? []),
               ...((data(s).conditions ?? []) as string[]),
             ],
-            opaqueAttributes: [
-              ...(place.opaqueAttributes ?? []),
-              ...((data(s).opaqueItemAttributes ?? []) as string[]),
-            ],
             shadowableAttributes: [
               ...(place.shadowableAttributes ?? []),
               ...origins(s),
@@ -1265,9 +1301,17 @@ export function resolveRust(
       } else {
         const path = str(data(s).path);
         const pathValues = (data(s).paths ?? []) as string[];
+        const parentPath =
+          !!data(s).pathExplicit &&
+          !place.local &&
+          !data(s).blockModuleLocation &&
+          capturedParentModulePath(path, place.file);
         const pathUnverified =
           !!data(s).pathOpaque ||
-          pathValues.some((value) => !plainModulePath(value));
+          pathValues.some(
+            (value) =>
+              !plainModulePath(value) && !(parentPath && value === path),
+          );
         const locationUnverified =
           !!place.directoryUnverified ||
           pathUnverified ||
@@ -1483,12 +1527,6 @@ export function resolveRust(
                       ],
                     }
                   : {}),
-                opaqueAttributes: [
-                  ...(place.opaqueAttributes ?? []),
-                  ...((data(s).opaqueItemAttributes ?? []) as string[]),
-                  ...((data(units.get(file) ?? {}).opaqueItemAttributes ??
-                    []) as string[]),
-                ],
                 shadowableAttributes: [
                   ...(place.shadowableAttributes ?? []),
                   ...origins(s),
@@ -1528,8 +1566,6 @@ export function resolveRust(
       symbol: units.get(crate.root)!,
       conditions: (data(units.get(crate.root) ?? {}).conditions ??
         []) as string[],
-      opaqueAttributes: (data(units.get(crate.root) ?? {})
-        .opaqueItemAttributes ?? []) as string[],
       shadowableAttributes: units.get(crate.root)
         ? origins(units.get(crate.root)!)
         : [],
@@ -2121,6 +2157,55 @@ export function resolveRust(
       }
       importsByScope.set(k, entry);
     }
+  // Only a verified edition-2024 crate root can use the paired registration
+  // rule. A file also reached as a module still has its ordinary opacity.
+  const registrationNames = ["cfg_attr", "feature", "register_tool"];
+  const recursiveFiles = new Set(recursivePlaces.map((place) => place.file));
+  for (const f of ctx.files) {
+    const metadata = data(f.result);
+    const index = metadata.pairedToolRegistration;
+    if (typeof index !== "number" || f.result.status !== "clean") continue;
+    const root = roots.get(f.path);
+    if (
+      !root?.symbol ||
+      root.crate.rootUnverified ||
+      recursiveFiles.has(f.path) ||
+      root.crate.edition !== "2024" ||
+      (root.crate.kind !== "lib" && root.crate.kind !== "bin") ||
+      placesByScope.get(f.path + "|")?.length !== 1
+    )
+      continue;
+    const bindings = attributeBindings.get(f.path + "|");
+    const explicit = importsByScope.get(f.path + "|")?.explicit;
+    if (
+      bindings?.macroUse ||
+      bindings?.macroUseImports?.some(
+        (request) =>
+          !request.names ||
+          registrationNames.some((name) => request.names!.includes(name)),
+      ) ||
+      registrationNames.some((name) => explicit?.has(name))
+    )
+      continue;
+    const origin = (
+      metadata.opaqueAttributes as { start: number; name: string }[] | undefined
+    )?.[index];
+    if (origin?.name === "register_tool")
+      toolRegistrations.set(f.path, origin.start);
+  }
+  // Walk records parents before children. Materialize inherited opacity only
+  // after admitting crate-root registrations. Recursive destinations still
+  // need their recorded place, even when walk did not enter them again.
+  for (const place of [...places, ...recursivePlaces]) {
+    const { parent, symbol, file } = place;
+    place.opaqueAttributes = [
+      ...(parent?.opaqueAttributes ?? []),
+      ...writtenOpacity(symbol),
+      ...(parent && !data(symbol ?? {}).inline
+        ? writtenOpacity(units.get(file))
+        : []),
+    ];
+  }
   const packagesByManifest = new Map<string, Crate[]>();
   for (const c of packages)
     if (c.kind === "lib") {
@@ -3483,6 +3568,9 @@ export function resolveRust(
     }
     const height = deepestLookup - seen.size;
     deepestLookup = Math.max(outerDeepest, deepestLookup);
+    // Complete children and complete memo hits contribute to height without
+    // adding a contextual trace. Carry that depth through contextual reuse.
+    if (trace) trace.depth = Math.max(trace.depth, height);
     // C-24: a cycle cut answers "nothing more here" for a lookup already on
     // the stack. A result that met such a cut at an ancestor is the answer
     // for this entry point only: memoised as context-free, whichever lookup
@@ -4134,11 +4222,24 @@ export function resolveRust(
         visiblePrefixes.add(str(data(l).alias));
   for (const c of packages)
     for (const name of c.deps.keys()) visiblePrefixes.add(name);
+  let standardImportProviders: ReadonlySet<string> | undefined;
   function importedStandardName(
     file: string,
     scope: string,
     name: string,
   ): boolean {
+    if (
+      standardImportProviders &&
+      !libraryLookup &&
+      !macroIdentityProbe &&
+      !macroIdentityFlavor &&
+      !activeLookup &&
+      !activeMacroImports.length &&
+      /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name) &&
+      !["_", "crate", "self", "super"].includes(name) &&
+      !standardImportProviders.has(name)
+    )
+      return false;
     return ownerPlace(file, scope).some((loc) => {
       let local = scope,
         resolved = false;
@@ -4732,6 +4833,32 @@ export function resolveRust(
 
   // Compute provenance before adding prospective macro-opacity scopes. An
   // exemption cannot use the opacity it is deciding as its own premise.
+  // A captured macro-capable crate unit could be returned under its
+  // dependency edge name. Keep the ordinary lookup in that case.
+  if (
+    !scopeAudit &&
+    !libraryAudit &&
+    ![...units.values()].some((symbol) => accepts(symbol, "macro"))
+  ) {
+    const providers = new Set<string>();
+    // Use terminal lookup keys, including conditional and semantic export
+    // spellings. Keep names from every crate, placement and configuration.
+    for (const [path, entries] of table) {
+      const name = /(?:\||::)([a-zA-Z_][a-zA-Z_0-9]*)$/.exec(path)?.[1];
+      if (name && entries.some((symbol) => accepts(symbol, "macro")))
+        providers.add(name);
+    }
+    for (const [name, entries] of associatedNames)
+      if (entries.some((symbol) => accepts(symbol, "macro")))
+        providers.add(name);
+    for (const { named } of textMacrosByFile.values())
+      for (const name of named.keys()) providers.add(name);
+    // Named imports can introduce an alias or a possibleImportNames marker
+    // even when the target is unknown. Globs only forward captured names.
+    for (const { explicit } of importsByScope.values())
+      for (const name of explicit.keys()) providers.add(name);
+    standardImportProviders = providers;
+  }
   const ecosystemSafe = new Set<string>();
   for (const f of ctx.files)
     for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -4948,7 +5075,9 @@ export function resolveRust(
         helper?: true;
         nested?: boolean;
       }[])
-        if (e.helper) deferredHelpers.push({ ...e, file: f.path });
+        if (e.start !== undefined && e.start === toolRegistrations.get(f.path))
+          continue;
+        else if (e.helper) deferredHelpers.push({ ...e, file: f.path });
         else if (opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? [])) {
           const q = qualified(loc, e.scope);
           const k = `${loc.crate.root}|${q}`;
@@ -4992,6 +5121,8 @@ export function resolveRust(
           }
         }
     }
+  const capturedImportProviders = standardImportProviders;
+  standardImportProviders = undefined;
   memo.clear();
   unprovedImports.clear();
   // Only captured dependency edges prove reach. Unknown edges never accuse a
@@ -5018,6 +5149,7 @@ export function resolveRust(
   memo.clear();
   unprovedImports.clear();
   lookupFactsFinal = true;
+  helperImportProviders = capturedImportProviders;
   for (const origin of deferredHelpers)
     if (helperShadowed(origin))
       for (const loc of ownerPlace(origin.file, origin.scope)) {
@@ -5029,6 +5161,7 @@ export function resolveRust(
           clearIncompleteLookups();
         }
       }
+  helperImportProviders = undefined;
   itemPresenceCache.clear();
   helperCache.clear();
   memo.clear();
@@ -5076,6 +5209,7 @@ export function resolveRust(
           out.add("?module-twin");
     return [...out];
   };
+  helperImportProviders = capturedImportProviders;
   if (markPresence)
     for (const symbol of symbols) {
       const attributes = itemPresence(symbol);
@@ -5083,6 +5217,7 @@ export function resolveRust(
       if (decided(symbol.file))
         markPresence(symbol, attributes, gates, moduleGates(symbol));
     }
+  helperImportProviders = undefined;
   const scopedMembers = (s: GraphSymbol) => membersByOwner.get(s.id) ?? [];
   const unknownImpls = new Map<string, GraphSymbol[]>(),
     unknownInherent = new Map<string, Set<string>>();

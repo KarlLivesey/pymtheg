@@ -156,19 +156,29 @@ test("review 4: modules inside functions form module scope barriers", async () =
   g.one("crate::drop", "drop");
   g.one("super::drop", "drop");
 });
-test("review 5: parent-component path retains sibling child hints without proof", async () => {
+test("review 5: an explicit parent path places children beside the selected module", async () => {
   for (const wrong of [false, true]) {
     const g = await graph({
       "src/lib.rs": '#[path="../extra/p.rs"] mod p; fn run(){p::child::f();}',
       "extra/p.rs": "pub mod child;",
       "extra/child.rs": "pub fn f(){}",
-      ...(wrong ? { "extra/p/child.rs": "pub fn wrong(){}" } : {}),
+      ...(wrong ? { "extra/p/child.rs": "pub fn f(){}" } : {}),
     });
-    g.unverified("p::child::f", "f");
-    assert.ok(
-      g.would("p::child::f")[0].some((s) => s.file === "extra/child.rs"),
+    assert.deepEqual(
+      g.targets("p::child::f").map((targets) => targets.map((s) => s.file)),
+      [["extra/child.rs"]],
     );
   }
+});
+test("review 5: an unchecked suffix keeps sibling child hints unverified", async () => {
+  const g = await graph({
+    "src/lib.rs": '#[path="../extra/./p.rs"] mod p; fn run(){p::child::f();}',
+    "extra/p.rs": "pub mod child;",
+    "extra/child.rs": "pub fn f(){}",
+    "extra/p/child.rs": "pub fn f(){}",
+  });
+  g.unverified("p::child::f", "f");
+  assert.ok(g.would("p::child::f")[0].some((s) => s.file === "extra/child.rs"));
 });
 test("review 6: library target names and explicit Cargo renames", async () => {
   const src = {

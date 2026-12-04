@@ -40,6 +40,8 @@ import { loadConfig } from "../project/config.js";
 import {
   committedToolPaths,
   graphToolchains,
+  localRustInputs,
+  type RustInputs,
   trustState,
   type TrustState,
 } from "../shared/config.js";
@@ -275,6 +277,8 @@ export async function executeGraph(
     // unreadable one is off too, with a warning.
     let toolchains: Record<string, boolean | string> = {};
     let rustManifest: string | undefined;
+    // C-109: this machine's declared Rust compiler inputs, and their digest.
+    let rustInputs: RustInputs | undefined;
     let rustSettingsHash: string | null = null;
     let settingsError: string | null = null;
     // D22: the trust that applies on this machine, reported for an
@@ -290,6 +294,7 @@ export async function executeGraph(
       const local = await readLocalTrust(root);
       effectiveTrust = trustState(config, local);
       toolchains = graphToolchains(config, local);
+      rustInputs = localRustInputs(config, local);
       ignoredPaths = committedToolPaths(config);
       // Trust permits routes; only captured source activates them. Filter
       // before tool checks and checkpoint settings so absent languages do
@@ -345,6 +350,10 @@ export async function executeGraph(
       trust: effectiveTrust,
       toolchains: toolchainOn ? toolchains : "disabled",
       ...(rustManifest === undefined ? {} : { rustManifest }),
+      // C-109: only the declaration's digest; its proof is in the route key.
+      ...(rustInputs && toolchains.rust !== undefined
+        ? { rustInputs: contentHash(Buffer.from(JSON.stringify(rustInputs))) }
+        : {}),
     };
     const configuration = registry.modules.map((m) => ({
       id: m.id,
@@ -477,6 +486,7 @@ export async function executeGraph(
                 signal,
                 rust?.state === "used" ? rust.rustProbe : undefined,
                 rustManifest,
+                toolchains.rust !== undefined ? rustInputs : undefined,
               ),
         )) === key;
       if (!current && id === "rust" && recorded?.rust?.state === "used")
@@ -689,6 +699,9 @@ export async function executeGraph(
               toolchains,
               toolchainDirectory,
               ...(rustManifest === undefined ? {} : { rustManifest }),
+              ...(rustInputs && toolchains.rust !== undefined
+                ? { rustInputs }
+                : {}),
             }
           : {}),
       });
