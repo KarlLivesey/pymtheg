@@ -56,5 +56,32 @@
     "newFilesLint": "passed",
     "taintFileLint": "the same eight only-throw-error findings as the parent",
     "fullSwc": "running separately at the measured default heap"
+  },
+  "swcStoredSnapshotComparison": {
+    "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+    "baselineBuild": "30aa691bca8a41cb12be9dcc1ead27768718e323d87353f24fdf351fe5eba275",
+    "candidateBuild": "dd8b05c9fb788bfa9ca90ecc683805c18222566db831ec093967561d17ef9aa4",
+    "defaultHeapLimitBytes": 4496293888,
+    "coldStatus": "incomplete",
+    "files": 51681,
+    "symbols": 340015,
+    "links": 1398880,
+    "failedFiles": 3271,
+    "partialFiles": 30,
+    "unchangedTables": [
+      "graph_files",
+      "graph_symbols",
+      "graph_links",
+      "graph_candidates",
+      "graph_library_targets"
+    ],
+    "contextRecords": 3772,
+    "contextDifferences": "Two dependency stamp fields.",
+    "unmappedReferences": [
+      0,
+      0
+    ],
+    "comparisonSha256": "e4cb13594c030ec20f07d49f0e68028a2e28d9e8cb82dd0929e133001213517f",
+    "scope": "Read-only SQLite snapshots after both cold passes. Normalize checkout-local symbol and link IDs. This comparison supplies no finished sweep score."
   }
 }
