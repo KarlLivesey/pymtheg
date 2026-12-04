@@ -1,0 +1,148 @@
+{
+  "pin": {
+    "repository": "apache/arrow-rs",
+    "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+    "cargoLockSha256": "9d8f74edc21b70f356fc587c58b78dcbb8a7475bd8b553ffd568a3fc110eebaa"
+  },
+  "inputs": {
+    "graphSha256": "ba33e97725275ae756c092dc67b42fbbda279178437c722a567b3b9525b6cc6f",
+    "scipSha256": "b1d2d655f3ca78c8eff85d60d1609a368701ca045e38686ba3b37312018a1883",
+    "scipReceiptSha256": "8c17920a3ba7304032b8be998a85bf4ceed944573074904cd682d3ac21dc42bc"
+  },
+  "compiler": {
+    "version": "1.98.1 (48a229cea 2026-09-01)",
+    "verbose": [
+      "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+      "host: x86_64-unknown-linux-gnu",
+      "release: 1.98.1"
+    ],
+    "driverSourceSha256": "ed01e00b8b4098b0e03ba2b700f1d20fae3e73b1bb974d4e195da8f6c7401a75",
+    "arrowToolchainFileChannel": "1.100.0",
+    "selectedBy": "RUSTUP_TOOLCHAIN=1.98.1"
+  },
+  "selection": {
+    "command": "cargo test --locked --offline --no-run -p parquet --lib",
+    "package": "parquet",
+    "target": "lib unit tests (--test)",
+    "features": "default",
+    "profile": "test",
+    "crate": "parquet",
+    "compiledFiles": 315,
+    "hirCalls": 40203,
+    "expansions": 29101,
+    "rebuild": {
+      "identicalFacts": true,
+      "ownSourceFiles": 151,
+      "sourceMapFiles": [
+        989,
+        844
+      ]
+    },
+    "registrations": {
+      "listedTests": 1606,
+      "compilerRegistrations": 1606,
+      "listedNotRegistered": 0,
+      "registeredNotListed": 0
+    }
+  },
+  "census": {
+    "totals": {
+      "rust": 511934,
+      "level2": 371120,
+      "gateRows": 74713,
+      "distinctOpenRows": 65996,
+      "uniqueOpenSites": 65984,
+      "sharedCohortSites": 0
+    },
+    "openNativeTestCheckoutCalls": 22386,
+    "bodyCalls": {
+      "checkout:unqualified": 1367,
+      "library:other": 9316,
+      "library:unqualified": 4704,
+      "checkout:qualified": 9757,
+      "checkout:other": 11262,
+      "library:qualified": 2948
+    },
+    "unqualifiedCheckoutCallsByTarget": {
+      "parquet lib": 670,
+      "arrow-arith lib": 294,
+      "arrow-select lib": 186,
+      "arrow-cast lib": 47,
+      "arrow-json lib": 45,
+      "arrow-string lib": 29,
+      "parquet tests/arrow_writer": 26,
+      "arrow-data lib": 22,
+      "parquet-variant-compute lib": 18,
+      "parquet-variant lib": 11,
+      "arrow-array lib": 7,
+      "arrow-buffer lib": 6,
+      "arrow-ord lib": 5,
+      "parquet tests/variant_integration": 1
+    }
+  },
+  "selectedTargetRows": {
+    "candidates": 670,
+    "tiers": {
+      "plain": 467,
+      "withheld": 12,
+      "standard-macro-stack": 191
+    },
+    "firstFailure": {
+      "target-not-free-fn": 7,
+      "token-absent-from-hir": 5
+    },
+    "anyFailure": {
+      "target-not-free-fn": 7,
+      "offer-target-mismatch": 7,
+      "token-absent-from-hir": 5
+    },
+    "acceptedStacks": {
+      "(none)": 396,
+      "Desugaring(ForLoop)": 45,
+      "core::macros::builtin::assert": 75,
+      "Desugaring(ForLoop) > Desugaring(ForLoop) > Desugaring(ForLoop)": 3,
+      "Desugaring(ForLoop) > Desugaring(ForLoop)": 22,
+      "core::macros::assert_eq": 64,
+      "core::macros::assert_eq > Desugaring(ForLoop)": 10,
+      "core::macros::assert_eq > core::macros::builtin::format_args > Desugaring(ForLoop) > Desugaring(FormatLiteral { source: true })": 1,
+      "Desugaring(QuestionMark)": 1,
+      "core::macros::assert_eq > Desugaring(ForLoop) > Desugaring(ForLoop)": 9,
+      "alloc::macros::vec": 16,
+      "core::macros::assert_eq > core::macros::builtin::format_args > Desugaring(FormatLiteral { source: true })": 6,
+      "core::macros::builtin::assert > core::macros::matches": 2,
+      "core::macros::builtin::assert > Desugaring(ForLoop) > Desugaring(ForLoop)": 3,
+      "core::macros::builtin::assert > Desugaring(ForLoop)": 2,
+      "core::macros::assert_eq > alloc::macros::vec": 2,
+      "core::macros::assert_eq > core::macros::builtin::format_args > Desugaring(ForLoop) > Desugaring(ForLoop) > Desugaring(FormatLiteral { source: true })": 1
+    },
+    "acceptedShapes": {
+      "targetInTest": 106,
+      "desugaring": 103,
+      "nestedFn": 16,
+      "inClosure": 33
+    },
+    "acceptedDistinct": {
+      "registeredTests": 261,
+      "targets": 141
+    },
+    "compiledFiles": 315,
+    "hirCalls": 40203,
+    "expansions": 29101
+  },
+  "wholeCohortAgainstSelectedTarget": {
+    "candidates": 1367,
+    "tiers": {
+      "withheld": 709,
+      "plain": 467,
+      "standard-macro-stack": 191
+    },
+    "firstFailure": {
+      "token-absent-from-hir": 636,
+      "file-not-in-compilation": 66,
+      "target-not-free-fn": 7
+    }
+  },
+  "facts": {
+    "files": 315
+  }
+}

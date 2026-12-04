@@ -1,0 +1,156 @@
+{
+  "plain": {
+    "receipt": true,
+    "failures": [],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::left::chosen"
+  },
+  "imported": {
+    "receipt": true,
+    "failures": [],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::left::chosen"
+  },
+  "parent": {
+    "receipt": true,
+    "failures": [],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::parent::helper"
+  },
+  "generic": {
+    "receipt": true,
+    "failures": [],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::left::pick"
+  },
+  "alias": {
+    "receipt": true,
+    "failures": [],
+    "aliased": true,
+    "compilerTarget": "qualified_cases::left::chosen"
+  },
+  "alias_mismatch": {
+    "receipt": false,
+    "failures": [
+      "offer-target-mismatch"
+    ],
+    "aliased": true,
+    "compilerTarget": "qualified_cases::right::chosen"
+  },
+  "same_name": {
+    "receipt": false,
+    "failures": [
+      "offer-target-mismatch"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::right::chosen"
+  },
+  "same_name_matched": {
+    "receipt": true,
+    "failures": [],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::right::chosen"
+  },
+  "shadowed": {
+    "receipt": false,
+    "failures": [
+      "offer-target-mismatch"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::shadowed::left::chosen"
+  },
+  "conditional": {
+    "receipt": false,
+    "failures": [
+      "conditional-declaration"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::gated::chosen"
+  },
+  "generated": {
+    "receipt": false,
+    "failures": [
+      "target-generated"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::made::chosen"
+  },
+  "associated": {
+    "receipt": false,
+    "failures": [
+      "associated-call"
+    ],
+    "aliased": false,
+    "compilerTarget": null
+  },
+  "trait_call": {
+    "receipt": false,
+    "failures": [
+      "qualified-self",
+      "prefix-not-module",
+      "associated-call",
+      "offer-target-mismatch"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::Maker::make"
+  },
+  "method_path": {
+    "receipt": false,
+    "failures": [
+      "associated-call"
+    ],
+    "aliased": false,
+    "compilerTarget": null
+  },
+  "variant": {
+    "receipt": false,
+    "failures": [
+      "prefix-not-module",
+      "constructor",
+      "offer-count"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::Choice::One::{constructor#0}"
+  },
+  "library": {
+    "receipt": false,
+    "failures": [
+      "target-not-in-checkout",
+      "offer-count"
+    ],
+    "aliased": false,
+    "compilerTarget": "core::convert::identity"
+  },
+  "standard": {
+    "receipt": false,
+    "failures": [
+      "additional-macro"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::left::chosen"
+  },
+  "repeated": {
+    "receipt": false,
+    "failures": [
+      "path-not-unique",
+      "segment-not-unique",
+      "additional-macro"
+    ],
+    "aliased": false,
+    "compilerTarget": "qualified_cases::left::chosen"
+  },
+  "cross_crate": {
+    "receipt": true,
+    "failures": [],
+    "aliased": false,
+    "compilerTarget": "helpers::shared"
+  },
+  "cross_generated": {
+    "receipt": false,
+    "failures": [
+      "target-definition-unproven"
+    ],
+    "aliased": false,
+    "compilerTarget": "helpers::kept"
+  }
+}

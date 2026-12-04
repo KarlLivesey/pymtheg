@@ -1,0 +1,191 @@
+[
+  {
+    "build": "b2393716a9abd8970220fed8ef4a9cac1df4af72fa74ecb988694627debc1f50",
+    "mode": "source-only (default)",
+    "audits": [
+      {
+        "id": "denoland/fresh",
+        "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+        "exportedCredits": 264,
+        "shapes": {
+          "specifiers": 219,
+          "starBindings": 45,
+          "namedBindings": 0,
+          "directives": 0
+        },
+        "examples": []
+      },
+      {
+        "id": "effect-ts/effect",
+        "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+        "exportedCredits": 1275,
+        "shapes": {
+          "specifiers": 1010,
+          "starBindings": 262,
+          "namedBindings": 0,
+          "directives": 3
+        },
+        "examples": []
+      }
+    ]
+  },
+  {
+    "build": "b2393716a9abd8970220fed8ef4a9cac1df4af72fa74ecb988694627debc1f50",
+    "mode": "installed",
+    "audits": [
+      {
+        "id": "effect-ts/effect",
+        "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+        "exportedCredits": 1259,
+        "shapes": {
+          "specifiers": 978,
+          "starBindings": 255,
+          "namedBindings": 23,
+          "directives": 3
+        },
+        "examples": [
+          {
+            "file": "packages/atom/solid/src/Hooks.ts",
+            "name": "onCleanup",
+            "unit": "solid-js"
+          },
+          {
+            "file": "packages/atom/solid/src/Hooks.ts",
+            "name": "Accessor",
+            "unit": "solid-js"
+          },
+          {
+            "file": "packages/atom/solid/src/Hooks.ts",
+            "name": "untrack",
+            "unit": "solid-js"
+          },
+          {
+            "file": "packages/atom/solid/src/RegistryContext.ts",
+            "name": "onCleanup",
+            "unit": "solid-js"
+          },
+          {
+            "file": "packages/atom/vue/src/index.ts",
+            "name": "InjectionKey",
+            "unit": "vue"
+          },
+          {
+            "file": "packages/atom/vue/src/index.ts",
+            "name": "watchEffect",
+            "unit": "vue"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "build": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+    "mode": "installed",
+    "audits": [
+      {
+        "id": "TanStack/query",
+        "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+        "exportedCredits": 2882,
+        "shapes": {
+          "specifiers": 2811,
+          "starBindings": 68,
+          "namedBindings": 3,
+          "directives": 0
+        },
+        "examples": [
+          {
+            "file": "integrations/react/webpack-4/src/App.tsx",
+            "name": "default",
+            "unit": "react"
+          },
+          {
+            "file": "integrations/react/webpack-4/src/index.tsx",
+            "name": "default",
+            "unit": "react-dom"
+          },
+          {
+            "file": "integrations/react/webpack-4/src/index.tsx",
+            "name": "default",
+            "unit": "react"
+          }
+        ]
+      },
+      {
+        "id": "drizzle-team/drizzle-orm",
+        "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+        "exportedCredits": 977,
+        "shapes": {
+          "specifiers": 923,
+          "starBindings": 50,
+          "namedBindings": 4,
+          "directives": 0
+        },
+        "examples": [
+          {
+            "file": "drizzle-kit/imports-checker/grammar/grammar.ohm-bundle.js",
+            "name": "makeRecipe",
+            "unit": "ohm-js"
+          },
+          {
+            "file": "drizzle-orm/src/prisma/mysql/driver.ts",
+            "name": "Prisma",
+            "unit": "@prisma/client"
+          },
+          {
+            "file": "drizzle-orm/src/prisma/pg/driver.ts",
+            "name": "Prisma",
+            "unit": "@prisma/client"
+          },
+          {
+            "file": "drizzle-orm/src/prisma/sqlite/driver.ts",
+            "name": "Prisma",
+            "unit": "@prisma/client"
+          }
+        ]
+      },
+      {
+        "id": "mui/material-ui",
+        "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+        "exportedCredits": 50360,
+        "shapes": {
+          "specifiers": 37439,
+          "starBindings": 12875,
+          "namedBindings": 46,
+          "directives": 0
+        },
+        "examples": [
+          {
+            "file": "packages/mui-codemod/src/v1.0.0/import-path.test/actual.js",
+            "name": "DialogActions",
+            "unit": "@material-ui/core"
+          },
+          {
+            "file": "packages/mui-codemod/src/v1.0.0/import-path.test/actual.js",
+            "name": "CardContent",
+            "unit": "@material-ui/core"
+          },
+          {
+            "file": "packages/mui-codemod/src/v1.0.0/import-path.test/actual.js",
+            "name": "ExpansionPanelActions",
+            "unit": "@material-ui/core"
+          },
+          {
+            "file": "packages/mui-codemod/src/v1.0.0/import-path.test/actual.js",
+            "name": "TableCell",
+            "unit": "@material-ui/core"
+          },
+          {
+            "file": "packages/mui-codemod/src/v1.0.0/import-path.test/actual.js",
+            "name": "ListItemText",
+            "unit": "@material-ui/core"
+          },
+          {
+            "file": "packages/mui-codemod/src/v1.0.0/import-path.test/actual.js",
+            "name": "DialogContent",
+            "unit": "@material-ui/core"
+          }
+        ]
+      }
+    ]
+  }
+]

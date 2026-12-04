@@ -1,0 +1,33 @@
+{
+  "id": "vectordotdev/vector",
+  "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+  "buildSha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+  "scipSha256": "c843793bf9bd7e99f26329e3607ff28edfdb2ec7347e827bf28543306edf5880",
+  "method": "Run the C-83 census against copies of the prepared warm graph and its cached SCIP. Verify the SCIP hash against the cache receipt, use the grammar from the corresponding build, and check the Vector link totals. Match each stored opaque carrier against physical attribute ranges and the SCIP occurrence at the written attribute where available.",
+  "rustLinks": 421902,
+  "level2": 270758,
+  "gatedRows": 99724,
+  "openGatedRows": 89606,
+  "uniqueOpenGatedSites": 89362,
+  "openCheckoutOffers": 38408,
+  "openLibraryOffers": 51198,
+  "openPhysicalMatches": {
+    "singleAttribute": 82264,
+    "multipleAttributes": 6906,
+    "unmatched": 436
+  },
+  "largestOpenAttributeStacks": [
+    { "attributes": "test", "rows": 42120 },
+    { "attributes": "tokio::test", "rows": 32996 },
+    { "attributes": "async_trait::async_trait + typetag::serde", "rows": 3986 },
+    { "attributes": "async_trait::async_trait", "rows": 2482 },
+    { "attributes": "configurable_component", "rows": 1989 }
+  ],
+  "singleNativeTestAttributeWithScipMoniker": {
+    "allKinds": 42120,
+    "bodyCallRows": 24801,
+    "checkoutUnqualifiedBodyCallRows": 2296,
+    "libraryUnqualifiedBodyCallRows": 2348
+  },
+  "scope": "Candidate census only. A SCIP moniker for the written attribute and a stored target offer do not establish that the corresponding site survives expansion. No target was upgraded."
+}

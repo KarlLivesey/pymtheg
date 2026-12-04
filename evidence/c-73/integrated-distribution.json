@@ -1,0 +1,42 @@
+{
+  "implementation": "fc0bb4fb5b30f4e7b6875b7f4bcb26afb0eff0be",
+  "buildSha256": "f3df684c64eaca4eace20fc0360447fbb08789f2cecbbf5671454bd436c191dc",
+  "node": "v24.21.0",
+  "id": "distribution/distribution",
+  "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+  "wallLimitSeconds": 2100,
+  "modes": {
+    "bare": {
+      "outcome": "finished",
+      "cold": { "exitCode": 0, "wallSeconds": 747.783, "peakRssKiB": 3566168 },
+      "warm": { "exitCode": 0, "wallSeconds": 2.512, "peakRssKiB": 180368 },
+      "failedFiles": 0,
+      "links": 905747,
+      "level2": 718573,
+      "moduleLinks": 10962
+    },
+    "go-toolchain": {
+      "outcome": "finished",
+      "cold": { "exitCode": 0, "wallSeconds": 1357.044, "peakRssKiB": 3839500 },
+      "warm": { "exitCode": 0, "wallSeconds": 414.981, "peakRssKiB": 3946808 },
+      "failedFiles": 0,
+      "links": 905677,
+      "level2": 723241,
+      "moduleLinks": 10962,
+      "toolchain": {
+        "version": "go1.27.4",
+        "configuration": "linux/amd64, cgo off, GOAMD64=v1, no tags",
+        "cold": "used",
+        "warm": "used",
+        "cachedWarm": true,
+        "packages": { "total": 95, "clean": 95 },
+        "universeClean": true,
+        "errorCount": 0,
+        "upgradedLinks": 4244,
+        "confirmedLinks": 15247,
+        "verifiedSets": 307,
+        "disagreements": 0
+      }
+    }
+  }
+}

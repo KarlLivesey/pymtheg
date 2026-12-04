@@ -1,0 +1,76 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "node": "v24.21.0",
+  "heap": "default",
+  "variantsPerKey": 16,
+  "input": {
+    "files": 5172,
+    "contexts": 149,
+    "parsedLinks": 1323949,
+    "sha256": "9af46d7625150d630ac209ff56a8cd795a01943fe3b975d24eb93b3d84bfa033",
+    "bytes": 533453958
+  },
+  "referenceStatus": "find-limit",
+  "assessmentStatus": "find-limit",
+  "matchedOrderedPrefix": {
+    "implOwnerRoots": 234,
+    "sha256": "a2de66faf1f3a6f7ab27b56cb4d1a346a6a0f1f461eff4df96ad7eecc3d6d357"
+  },
+  "cutoff": 575000,
+  "stage": "post-export-decisions",
+  "activeRoot": {
+    "part": "impl-owner-map",
+    "ordinal": 235,
+    "raw": "ResolutionObserver",
+    "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+    "scope": "",
+    "namespace": "type",
+    "allowGlobs": true,
+    "entries": 372,
+    "globBases": 363,
+    "helperDepth": 0,
+    "expansions": 0
+  },
+  "outcomesInActiveRoot": {
+    "active-cycle": 336,
+    "computed-incomplete": 6,
+    "computed-complete": 4
+  },
+  "helperAbsence": {
+    "tried": 2124,
+    "skipped": 2098,
+    "serde": 1479,
+    "counterexamples": 0,
+    "presence": 707
+  },
+  "bindingProof": {
+    "probe": "c96-register-binding-proof",
+    "decision": "withhold",
+    "root": "pnpm/crates/package-manager/src/lib.rs",
+    "capturedCrateRoot": "pnpm/crates/package-manager/src/lib.rs",
+    "rootPlacements": [
+      {
+        "crate": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "uncertain": false
+      }
+    ],
+    "edition": "2024",
+    "registration": {
+      "raw": "#[register_tool(perfectionist)]",
+      "conditions": ["dylint_lib=\"perfectionist\""]
+    },
+    "sameNameExplicitAliases": 0,
+    "capturedMacroInventory": {},
+    "visibleRootGlobs": 22,
+    "blocker": {
+      "reexport": "add::*",
+      "file": "pnpm/crates/package-manager/src/add.rs",
+      "sourceStatus": "clean",
+      "attribute": "#[derive(Debug, Display, Error, Diagnostic)]",
+      "attributeScope": "add",
+      "conditional": [],
+      "originStillOpaque": true
+    }
+  }
+}

@@ -1,30 +1,32 @@
 # Pymtheg build plan
 
-Written 10 November 2026. This says **how** the work in
-the mega plan (kept privately) gets built. It is the manager's working reference.
-Building has not started and does not start until Karl says so.
+Written 10 November 2026. This is the manager's working reference for building
+and merging Pymtheg changes.
 
 ## 1. Roles
 
 | Role | Who | Does | Does not |
 |---|---|---|---|
-| Manager and coach | The lead session (Claude Fable 5.2) | Cuts chunks, writes briefs, assigns builders and reviewers, guards file ownership, keeps the ledger in section 9, merges passing pull requests, unblocks and coaches builders, reports to Karl | Write feature code |
-| Builder | Claude Opus 5.5 at medium effort, or Sol (GPT-6.1 Sol) at medium effort | Builds one chunk in its own worktree, proves it, opens a pull request | Touch files outside the chunk's owned paths; merge; start other agents |
-| Reviewers | Two per pull request: one Sol 6.1 (medium) and one Opus 5.5 at high effort, working independently | Each reviews the pull request against its brief and returns pass or changes needed; it is merged only when both pass | Change the branch; widen the scope; score or polish |
+| Manager and coach | The lead session | Cuts chunks, writes briefs, assigns builders and reviewers, guards file ownership, keeps the ledger in section 9, merges passing pull requests, unblocks and coaches builders, reports to Karl | Write feature code |
+| Builder | Claude Opus 5.5 on the Claude provider at high effort | Builds one chunk in its own worktree, verifies it, opens a pull request | Touch files outside the chunk's owned paths; merge; start other agents |
+| Reviewers | Two per pull request: GPT-6.2 Sol on Codex and Claude Opus 5.5 on the Claude provider, both at high effort | Independently review the exact head against its brief and return pass or changes needed | Change the branch; widen the scope; score or polish |
 | Owner | Karl | Decides scope, answers escalations, can stop anything | — |
 
-Confirmed available on this machine: `claude-opus-5-5` (effort `medium`) and
-`gpt-6.1-sol` (reasoning effort `medium`). The repository has a private GitHub
-remote (`KarlLivesey/pymtheg`) and `gh` is signed in, so pull requests work.
+Set `effort: "high"` for `claude-opus-5-5` and
+`reasoningEffort: "high"` for `gpt-6.2-sol`. Verify the returned provider,
+model, and effort when each assignment starts.
 
 ## 2. The loop for one chunk
 
-1. **Cut.** The manager writes the chunk brief (section 4) and records it in the ledger with its owned paths.
+1. **Cut.** The manager writes the chunk brief (section 4) and records it in the ledger with its owned paths. A PR taking more than an hour is too large. Split it into independently verifiable and mergeable pieces that can finish in minutes. Run independent pieces in parallel.
 2. **Assign.** A builder is started in a fresh worktree branched from the current `origin/main`.
-3. **Build.** The builder works in small loops under `AGENTS.md`, runs the checks in section 6, and opens a pull request when it is satisfied the "done when" is met.
-4. **Review.** The manager assigns two independent reviewers, one Sol 6.1 and one Opus 5.5 at high effort (Karl, 11 November 2026). Each builds and tests a disposable checkout of the branch and returns **pass** or **changes needed** with specific findings. Both must pass.
+3. **Build.** The builder works in small loops under `AGENTS.md`, opens a draft pull request at the first public-safe checkpoint, runs the checks in section 6, and marks it ready when it is satisfied the "done when" is met.
+4. **Review.** The manager assigns GPT-6.2 Sol and Claude Opus 5.5 at high effort as independent reviewers. Each builds and tests a disposable checkout of the exact head and returns **pass** or **changes needed** with specific findings. Both must pass.
 5. **Fix.** Blocking findings go back to the same builder. Each re-check is a new pair of review assignments, repeated until both pass.
-6. **Merge.** When both reviewers pass with checks green, the manager merges the pull request on GitHub with a normal merge, deletes the branch, updates the ledger, and tells builders with open chunks to rebase.
+6. **Merge.** When both reviewers pass and checks are green, the manager confirms the reviewed head is still current, merges into main, verifies the merge on GitHub, updates the ledger, and reconciles dependent branches.
+
+Keep at most one open work PR per active builder. When the backlog exceeds
+that limit, review and merge existing work before opening more PRs.
 
 Limits that prevent the old review loop returning:
 
@@ -96,20 +98,19 @@ Every brief is self-contained, because the builder knows nothing else.
 - **Standing rules:** follow `AGENTS.md`; correctness must not depend on machine speed; an incomplete or unsupported analysis is never a pass; no browser use; no further agents; unique scratch directories, never a shared `/tmp` path.
 - **Hand-back:** open a pull request against `main` and end with the pull request URL, head commit and check results.
 
-Size guide: one chunk has one "done when", is roughly half a day of work, and
-aims for under about 400 changed lines outside tests. Anything larger is cut again.
+Give each chunk one "done when". Cut work into independently verifiable
+pieces that finish in minutes. Split a PR that takes more than an hour.
 
 ## 5. Model assignment
 
-- Builders alternate between Opus 5.5 medium and Sol 6.1 medium so both are exercised.
-- Every pull request gets two reviews, one Sol 6.1 and one Opus 5.5 high, whichever model built it.
-- Chunks that continue the same area go to the same model where practical, since it already knows that code's shape.
-- At most **four** builders run at once. That is a ceiling, not a target: a wave uses only as many as it has genuinely disjoint chunks for.
+- Assign every implementation chunk to Claude Opus 5.5 on the Claude provider at high effort.
+- Assign GPT-6.2 Sol on Codex and Claude Opus 5.5 on the Claude provider to review each exact head independently at high effort.
+- Run independent reviews in parallel. Use the available builder slots for disjoint work and keep at most one open work PR per active builder.
 
 ## 6. Checks
 
-There is no CI in the repository, so checks run locally, by the builder before
-the pull request and again by the reviewer.
+The builder verifies the chunk on the pinned dev server before marking its
+draft pull request ready. Reviewers verify the exact head on the pinned dev server.
 
 | Check | Command | When |
 |---|---|---|
@@ -130,7 +131,7 @@ Settled with Karl on 10 November 2026:
 2. The planning documents (the mega plan, since kept privately; this file; and the TLC baseline under `evidence/builtin-checker/`) are committed to `main`, so every worktree starts with them.
 3. Pull requests are merged on GitHub with a normal merge, not a squash.
 
-4. At most four builders at once, as a ceiling and not a target.
+4. The original wave used a four-builder ceiling. Follow the current assignment rules in section 5.
 5. Trial models and scope files are copied to the git-ignored `evidence/project-fit/trial-models/` for use as regression inputs. They are local to this machine and are not committed.
 6. The manager decides almost everything itself and reports briefly (section 10).
 
@@ -606,11 +607,11 @@ R1-K merged (PR 51, head 789b2dfd) after five rounds; both models passed the sam
 
 Release readiness run on main 32222d25 (dev server, 16 November 2026, by the manager): `npm ci --ignore-scripts`, build, format check, `spdx-tags --check`, licence inventory `--check` all pass; `npm audit --omit=dev` 0 vulnerabilities; `npm test` 2,921 pass, 0 fail, 0 skipped; `npm pack` 835 files, 1,879,074 bytes; acceptance harness exit 0, verdict pass, 466 pass, 10 observed, 23 expected-fail, no known gaps (restic: 559 files, 7,356 symbols, 63,088 links, 0 failed, 75.5 s); self-test: every sabotage caught; no containers left. The manager's four readiness conditions are met (chunks merged with both reviews; gate clean; suite clean; MCP-only trials run on a real Go and a real Rust project and their blockers fixed in R1-J and R1-K). Per the owner's instruction, no further work is started: report to the owner. Open decisions for the owner: make the repository public (or publish from a fresh repository), publish to npm and change `"private": true`, the 19 provenance comments, the incremental-index stages. PR 39 stays open for after release.
 
-History clean-up for going public (16 November 2026, Karl's request). The GitHub repository was renamed `pymtheg-internal`; it stays private as the archive. A full backup bundle of every branch and a cleaned copy of main's history exist outside the repository; nothing has replaced any history. Karl decided the internal documents about his private trial projects must not be in the repository; chunk PUB-1 (PR 52, head c0a1bd21) deletes 14 such files, rewords the few lines in live documents, and makes the package test read private names from a git-ignored `private-names.local`. Review round 1 started with both models.
+History clean-up for going public (16 November 2026, Karl's request). The GitHub repository was renamed and stays private as the archive. A full backup bundle of every branch and a cleaned copy of main's history exist outside the repository; nothing has replaced any history. Karl decided the internal documents about his private trial projects must not be in the repository; chunk PUB-1 (PR 52, head c0a1bd21) deletes 14 such files, rewords the few lines in live documents, and makes the package test read private names from a git-ignored `private-names.local`. Review round 1 started with both models.
 
 PUB-1 merged (PR 52, head c0a1bd21) after one round; Opus and Sol both passed the same head. Logged for later, not blocking: `docs/changes/R1-H.md` line 109 still lists `docs/decisions.md` as naming the private projects (true when written); the `\/` escape in `private-names.local` misreads a pattern whose last slash is followed only by letters (fails loudly); the name rule is silent when the file is absent; `test/studio-type-field-edits.browser.mjs` reads a git-ignored evidence file, so it cannot run from a public clone.
 
-History clean-up completed (16 November 2026, on Karl's go-ahead). This repository, `pymtheg`, was created new and private from the cleaned history of main: 792 commits, about 5 MB, the same commits as before with unwanted files removed from every commit and private text replaced, so commit IDs differ from those quoted in earlier ledger paragraphs and pull requests. Checked before the push: every commit and message scanned for private text (none); install, build, format, licence checks and all 2,921 tests pass; 835 files in the package. The earlier repository is `pymtheg-internal`, private, and holds the old history, branches and pull requests 1 to 52; pull request 39 stays there. Commit authorship is unchanged by Karl's decision. Making this repository public and publishing to npm remain Karl's decisions.
+History clean-up completed (16 November 2026, on Karl's go-ahead). This repository, `pymtheg`, was created new and private from the cleaned history of main: 792 commits, about 5 MB, the same commits as before with unwanted files removed from every commit and private text replaced, so commit IDs differ from those quoted in earlier ledger paragraphs and pull requests. Checked before the push: every commit and message scanned for private text (none); install, build, format, licence checks and all 2,921 tests pass; 835 files in the package. The earlier repository is the private archive, which holds the old history, branches and pull requests 1 to 52; pull request 39 stays there. Commit authorship is unchanged by Karl's decision. Making this repository public and publishing to npm remain Karl's decisions.
 
 Repository made public and publishing started (17 November 2026, Karl: "make it public lets go through publishing also"; "start at 0.1 for the package"; "make the readme useful please ... what why who when where"). Two chunks: PUB-2 makes package.json publishable at version 0.1.0 and updates what depends on the private flag or the version; PUB-3 (PR 2, head b26ed5ae) rewrites README.md. PUB-3 review round 1 started with both models. Pull request numbers restart in this repository.
 
@@ -626,7 +627,7 @@ PUB-2 round 1 (PR 1, head eadfc263): Opus passed; Sol passed the metadata, versi
 
 PUB-2 merged (PR 1, head 74f4e6fb) on the manager's ruling, 17 November 2026, at Karl's push to stop the rounds. State at merge: round 1 Opus passed everything (including the acceptance gate and self-test); round 2 Sol passed the metadata, merge, publishing steps and all checks (2,923 tests, 835 files, publish dry run) and blocked on an exotic duplicate-key shape in the owner's-name test; round 2 Opus (received after the merge) passed the code and checks and blocked on one false sentence in the change note. Both models did not pass the same head; the two remaining points were statements in `docs/changes/PUB-2.md`, corrected by the manager in this commit. Logged for later: escaped or oddly indented duplicate `author` keys are not detected by the owner's-name test; in CONTRIBUTING.md move `npm publish` after the pack-list check and say that a 404 from `npm view` means no versions yet. Version 0.1.0 was built and packed from main 3653c6e on the dev server (835 files, sha256 8daf6a9e…98b3fe); the publish itself needs Karl's one-time npm sign-in.
 
-**Released: `pymtheg@0.1.0` is on npm (17 November 2026).** Karl published the tarball packed from main 3653c6e (835 files; registry shasum bcf7bccf…5bb6c7e matches the packed file). npm held it behind a placeholder version `0.0.0-stage` for about five minutes before releasing it. Verified from an empty folder against the registry: `npx pymtheg@0.1.0 --version` prints 0.1.0, `init` creates only `.pymtheg/`, `doctor` reports ready. The acceptance gate's `registry-npx` step can now be made a real check (after-release work). After-release work may start: incremental indexing (Karl: after release), the public-repository sweep, the tool comparison, PR 39 in `pymtheg-internal`, and the logged backlog.
+**Released: `pymtheg@0.1.0` is on npm (17 November 2026).** Karl published the tarball packed from main 3653c6e (835 files; registry shasum bcf7bccf…5bb6c7e matches the packed file). npm held it behind a placeholder version `0.0.0-stage` for about five minutes before releasing it. Verified from an empty folder against the registry: `npx pymtheg@0.1.0 --version` prints 0.1.0, `init` creates only `.pymtheg/`, `doctor` reports ready. The acceptance gate's `registry-npx` step can now be made a real check (after-release work). After-release work may start: incremental indexing (Karl: after release), the public-repository sweep, the tool comparison, PR 39 in the private archive, and the logged backlog.
 
 **After-release sweep started (17 November 2026).** Owner request: pull down 20 varied public projects per language (TypeScript, Go, Rust; 60 in all, down from the earlier 40 each), run Pymtheg and the other graph tools on them, and see what needs doing. Two chunks in parallel: SW-1 (branch `sw-1-corpus-sweep`, builder Sol 6.2) picks and pins the 60 repositories in `sweep/repos.json`, indexes each with the released `pymtheg@0.1.0` on the dev server and reports a table plus ranked failure classes in `evidence/sw-1/`; SW-2 (branch `sw-2-tool-comparison`, builder Opus 5.5) builds adapters that normalise CodeGraph, graphify and Pymtheg output to one shape, proves them on a six-repository pilot with hand-checked samples in `evidence/sw-2/`, and recommends which tools to run on all 60. Neither chunk fixes Pymtheg; findings become chunks. Once both merge, the full comparison runs over the 60. Model change by the owner the same day: Sol 6.2 at high effort (`codex` / `gpt-6.2-sol`) replaces Sol 6.1 for builders and reviewers; Opus 5.5 is unchanged.
 
@@ -801,3 +802,1191 @@ The complete clean-machine gate passed on main `8acd147e` with all nine scenario
 - **C-70, Go generated descriptor nesting.** Owns the Go extraction walk and Go module version, new extractor tests, and `docs/changes/C-70.md` and `evidence/c-70/`. Keep the existing controls on genuine nesting. Recover valid flat concatenations such as the generated protobuf descriptors on SeaweedFS. Check those files and their downstream links and preserve pre-existing definite targets.
 - **C-71, dependency preparation for the expanded TypeScript cohort.** Owns `scripts/sweep/install.mjs`, its new tests, and `docs/changes/C-71.md` and `evidence/c-71/`. Check the declared pins with installed-mode fallbacks. Start with Babel's Yarn catalogs and separate workspace-local package resolution from genuinely missing dependencies on Material UI, Drizzle and TanStack Query. Keep project lifecycle scripts and executable package-manager configuration disabled. Record install completeness before measuring the installed graphs.
 - **C-72, Rust checkouts with several Cargo roots.** Initial diagnosis owns `evidence/c-72/`. Embassy has no top-level Cargo manifest and the current toolchain route is unavailable. Establish which packages, feature sets, targets and inputs Cargo can verify on representative parts of this pin. Size a proof boundary for applying configuration-labelled answers from several independently verified roots before changing the resolver.
+- **C-73, Go cold indexing on the Distribution pin.** Owns `src/graph/languages/go/resolve.ts`, a new regression fixture if needed, and `docs/changes/C-73.md` and `evidence/c-73/`. Distribution reaches Go analysis on all 3,678 Go files and exhausts the default Node heap in the interface implementation pass. The live profile found more than four million entries in the selector memo. Reduce its retained work and verify the same link decisions, including vendor packages, under the default heap. Keep the pin and scoring rules fixed.
+- **C-74, independent TypeScript package installs in the sweep.** Owns the installed-mode wiring in `scripts/sweep/run.mjs`, the explicitly pinned install-root selection, a focused runner test, and `docs/changes/C-74.md` and `evidence/c-74/`. Ionic's root and its `core` package each have a tracked npm lock. Verify both with script-free installs and record their outcomes. Keep all corpus pins and link-scoring rules fixed.
+- **C-75, one selected nested Cargo package.** Owns the Rust toolchain command and route wiring, the setting and its checkpoint fingerprint, the focused tests, and `docs/changes/C-75.md` and `evidence/c-75/`. Start with one explicitly selected standalone host package in a rootless trusted checkout. Validate Cargo target ownership before joining SCIP to checkout coordinates. The scope and recorded configuration govern every accepted answer. Verify the two host controls in [C-72](../evidence/c-72/).
+- **C-76, Babel installed-mode checker memory.** Initial diagnosis owns `evidence/c-76/`. The fixed Babel pin installs successfully. Its unconfigured TypeScript group has 17,336 roots and the group alone exhausts the default heap during checker warm-up. Identify the operation and the proof needed for a bounded implementation. C-69 retains its TypeScript source ownership while it investigates Effect.
+- **C-77, verified Rust local references.** Owns the Rust compiler join and its application to already-captured local and generic bindings, focused tests, and `docs/changes/C-77.md` and `evidence/c-77/`. The audit found 80,660 open value or type references on five pins for which a unique same-document SCIP definition exactly matches a captured declaration and its existing graph owner. Require this proof before offering the C-10 owner under the existing configuration and source-only gates. Measure accepted answers and preserve distinct binding spans. Keep calls, inferred dispatch, generated declarations and trait method targets outside the chunk. [Anchor audit](../evidence/c-68/pinned-replay.md)
+- **C-78, TypeScript library declarations in incomplete programs.** Diagnosis owns `evidence/c-78/`. On Rollup the installed graph leaves 7,540 `console.log` calls unresolved with `external`, and seven files fail syntax validation. Verify whether the whole-program failed-file check accounts for those calls, then identify which failed-file effects can be ruled out at an individual library site using existing facts. Preserve the current guards in production. Do not credit generated fixtures whose base or runtime declaration is absent.
+- **C-79, Rustix source lookup completion.** Owns the Rust resolver and its lookup memo, focused regressions, and `docs/changes/C-79.md` and `evidence/c-79/`. On the fixed Rustix pin, a scratch count recorded nearly seven million active-cycle returns in eight million path lookup calls during source-only analysis. Reproduce the repeated work on a small fixture and reduce it while preserving exact resolver outcomes. Verify the fixed pin and completed Rust controls at the default heap. [Initial profile](../evidence/c-79/README.md)
+- **C-80, Rust proc-macro artifacts in the default build.** Owns the root Rust toolchain route's expected build evidence, focused regressions, and `docs/changes/C-80.md` and `evidence/c-80/`. The fixed Fish pin has two workspace extraction macros that emit metadata without dynamically loadable libraries under the default all-targets Cargo check. Determine whether the route can prove that neither macro has a selected consumer before allowing their metadata-only build. Keep all missing or failed artifacts for active consumers as partial. Verify the exact Fish pin and preserve existing definite targets. [Cargo diagnostic](../evidence/c-68/pinned-replay.md)
+- **C-81, Rust warm library identity.** Owns the Rust resolver's input restoration for library offers, focused lifecycle tests, `docs/changes/C-81.md` and `evidence/c-81/`. The pinned ripgrep replay finds 16 `None` references that change their library unit from `core` to `std` on an unchanged cached index. An unchanged analysis reuses stored rows whose publication cleared the `blocked` guard. Restore the proof inputs for resolution, preserve publication and source-only precedence, and verify the reproduction on real ripgrep and a minimal matching fixture. This predates C-77 and can be built on its head. [Replay](../evidence/c-68/pinned-replay.md)
+- **C-82, Deno workspace package fallback.** Diagnosis owns `evidence/c-82/`. Installed Effect still has 133,792 `deno-import-unverified` links inside `packages/effect` after C-69. Compare the exact workspace's bindings using Deno 2.9.8 and the captured manifest, lock and declaration inputs. Identify a narrow, verifiable fallback for eligible bare specifiers that preserves import-map precedence, package exports and configuration agreement. Measure the affected group and verify positive and negative fixtures before changing TypeScript source. [C-69 evidence](../evidence/c-69/)
+- **C-83, Rust evidence for references inside attribute macros.** Diagnosis owns `evidence/c-83/`. The verified Nushell preview records 51,356 checkout offers withheld by the opaque-expansion gate. Reconcile the stored offers with distinct open links and the attributes at those sites, and check whether a verified build can prove that a narrowly identified attribute preserves particular source occurrences and targets. Keep controls for removed and rewritten bodies and for competing macro bindings. Keep production joins and scoring unchanged during the diagnosis. [Nushell replay](../evidence/c-68/pinned-replay.md)
+- **C-84, Rust receiver evidence after a successful compiler route.** Diagnosis owns `evidence/c-84/`. On warm toolchain graphs, reconcile open calls whose first stored blocker is `receiver-type-unverified` with the actual SCIP join and published decision. Quantify missed concrete definitions separately from absent source spans and trait dispatch. Use verified cached artifacts on several pinned repositories, beginning with Nushell and ripgrep. Test any proposed proof on a focused positive control and on a genuinely generic receiver. Keep production joins, scoring and scope unchanged during the diagnosis. [Pinned replay](../evidence/c-68/pinned-replay.md)
+- **C-85, unchanged source encoding failures.** Owns the source-capture and previous-result handoff in `src/graph/indexer.ts`, focused regressions, `docs/changes/C-85.md` and `evidence/c-85/`. An unchanged deterministic UTF-8 decoding failure with known bytes rebuilds a whole TypeScript program. Preserve the named failure and reread the file while reusing its empty graph record when the captured bytes and certified result agree. Recheck real read failures, changed bytes, edits back to valid text, context and module changes, and interrupted runs. Verify the warm path on the fixed Microsoft TypeScript pin without dropping any fixture or changing the sweep rules. [Diagnosis](../evidence/c-85/README.md)
+- **C-86, verified Rust slice method owners.** Owns library identity normalization in `src/graph/languages/rust/toolchain-join.ts`, focused tests, `docs/changes/C-86.md` and `evidence/c-86/`. C-84 found concrete inherent slice owners on open calls in Nushell, ripgrep and jj that the nominal owner parser refuses. Admit only the compiler-proved standard-library slice descriptors, keep trait dispatch and unsupported owners withheld, and measure definite warm gains with exact target-preservation checks. The existing opaque-expansion and candidate gates apply.
+- **C-87, repeated Rust glob lookups before scope stabilization.** Diagnosis owns `evidence/c-87/`. The first analysis-worker profiles on the fixed Arrow, Bevy and Polars pins all contain recursive glob path lookups. Arrow spends much of that interval in standard macro shadow checks, which can run before the incomplete lookup memo is enabled. Measure repeated work and the stage that performs it, starting with Arrow. Prove which inputs an early lookup can reuse using a deterministic positive fixture and controls that change macro scope or cycle context. Keep the resolver unchanged while testing the hypothesis. [Initial profiles](../evidence/c-87/initial.md)
+- **C-88, TypeScript calls to members through a zero comma expression.** Owns the call handling in `src/graph/languages/typescript/extract.ts`, focused tests, `docs/changes/C-88.md` and `evidence/c-88/`. In an existing ordinary call, an exact `(0, receiver.member)` callee passes the value of its right operand. Derive the same member evidence with the existing resolver, preserve the written range, and keep effectful left operands and calls with unresolved member evidence open. A scratch replay recovered 14,861 named JSX runtime targets on installed Material UI. Verify the fixed pin cold and warm with matching IDs and show the unchanged targets and parse failure. [Initial replay](../evidence/c-88/initial.md)
+- **C-89, bounded lookup reuse in the first Rust macro pass.** Owns `src/graph/languages/rust/resolve.ts` and the existing lookup memo if needed, a focused regression, `docs/changes/C-89.md` and `evidence/c-89/`. Use C-87's demonstrated first-pass boundary. Reuse the existing incomplete trace only while scope inputs are stable, retain depth and complete-promotion semantics, and clear early entries before adding opacity and helper facts. Promote only with an exact completed Arrow run at the default heap, deterministic fixtures and a whole-store comparison on a completed control. [C-87 evidence](../evidence/c-87/)
+- **C-90, absence of standard macro bindings.** Diagnosis owns `evidence/c-90/`. C-89 reached the Arrow cold wall limit while checking one `assert_eq` binding through glob paths. Enumerate every positive source of the current imported-standard predicate, including exported macro aliases and ambiguous namespace facts. Check whether an absence proof can end a query before following those paths. Compare predicate outputs, cache effects and full stored decisions on adversarial fixtures before applying a candidate on the exact Arrow request. Keep production unchanged during diagnosis. [C-89 attempts](../evidence/c-89/)
+
+**Baseline and C-68 merged ([PR 87](https://github.com/KarlLivesey/pymtheg/pull/87), `ee62a4f0`).**
+The 120-pin manifest and 240 baseline attempts are recorded. The pinned
+server passed 3,933 package tests and 38 sweep tests on the reviewed tree.
+Seven exact-build Rust samples retained their compiler answers on the warm
+index. [Pinned cache replay](../evidence/c-68/pinned-replay.md)
+
+**C-70 merged ([PR 88](https://github.com/KarlLivesey/pymtheg/pull/88), `379ea73f`).**
+The merge tree passed 3,935 package tests and 38 sweep tests on the pinned
+server. SeaweedFS reached 95.30% source-only and 95.33% offline Go Level 2.
+The parser also reads both generated Unicode tables previously rejected on
+the Distribution pin. [SeaweedFS evidence](../evidence/c-70/)
+
+**C-70 and C-73 combined replay.** Distribution finished source-only and
+offline cold and warm runs at the default heap, with zero failed files.
+The paired calculation across all 40 Go pins is 90.73% source-only and
+91.73% with offline Go. It substitutes the two replays into the frozen
+baseline. [Integration evidence](../evidence/c-73/integration.md)
+
+**C-73 merged ([PR 91](https://github.com/KarlLivesey/pymtheg/pull/91), `296b9be4`).**
+Both reviewers cleared `f06456ab`. The resolver's bounded memo matched all
+956,405 stored links and the other canonical rows in a matching-ID
+comparison on Distribution. The combined run with C-70 and C-75 passed
+3,939 package tests and formatting on the same tree subsequently merged
+to main. The standalone Go merge tree also passed 3,936 package tests and
+38 sweep tests. The fresh 40-pin Go replay on the Go integration build
+scored 90.73% source-only and 91.73% with verified offline answers on all
+40 pins after two cache-preparation retries. The first offline attempt's
+two fallbacks are retained. [Resolver and cohort evidence](../evidence/c-73/integration.md)
+
+**C-75 merged ([PR 93](https://github.com/KarlLivesey/pymtheg/pull/93), `35c8a2b2`).**
+Both reviewers cleared `9684d2a7` and reproduced the selected Embassy
+firmware result. Level 2 grew from 24 to 41 of 47 firmware links, 13
+sibling rows were identical, the warm run reused its cache, and turning
+off the route restored all 60 rows in the control. The pinned server
+passed 3,939 package tests and formatting on the merged tree.
+[Selected-manifest evidence](../evidence/c-75/)
+
+**C-74 merged ([PR 90](https://github.com/KarlLivesey/pymtheg/pull/90), `3e4067df`).**
+Both reviewers cleared `0466f73d` and reproduced the Ionic `core` result.
+The exact integration tree passed 3,948 package tests and 49 focused
+sweep and toolchain-mode tests on the pinned server. Ionic rose from
+67,901 to 86,081 Level 2 links out of 118,874, including 775 merged
+environment globals. [Ionic audit](../evidence/c-74/)
+
+**C-77 merged ([PR 94](https://github.com/KarlLivesey/pymtheg/pull/94), `e9747455`).**
+Both reviewers cleared `7d471543`. The pinned server passed 3,942
+package tests on the reviewed product inputs, plus 51 sweep and Rust
+checks on the prospective merge tree. The ripgrep replay gained 433
+definite local references while preserving all 35,462 previous definite
+targets in the warm graph. The earlier cold-to-warm library identity
+changes are tracked in C-81. [Ripgrep replay](../evidence/c-77/)
+
+**C-71, C-80 and C-81 integration preview.** The prospective tree
+`0e335dfe23dfe4a8e530858b298840751a3a8fdd` combined C-80 `cfe57320`,
+C-81 `f75caca8`, and C-71 `86e346ed` on `e9747455`. The pinned
+server passed the core build, formatting, 75 focused tests including
+the C-74 runner tests, and two scoring delta tests. The C-71 audit
+reproduced 79.1518%. C-71's next round addresses the manifest-less
+index selection finding. C-69 is awaiting fixes for Deno map scopes,
+workspace map inheritance, and Unicode exclusion matching.
+
+**C-69 and C-80 full preview checks.** The tree
+`2d69e451c60c4643732cd99e9f26ea4c5e9c283f` combined C-80 `cfe57320`
+and C-69 `2f19ee3b`. The pinned server passed the core build,
+formatting, all 3,958 package tests and all 38 sweep tests.
+The installed Effect replay finished cold and warm and confirmed
+549,735 Level 2 targets plus 1,259 D20 module credits.
+
+**C-80 merged ([PR 95](https://github.com/KarlLivesey/pymtheg/pull/95), `78908952`).**
+Both reviewers cleared `cfe57320`. The exact-head Fish replay used the
+offline route cold and reused SCIP on warm. It reached 75,571 of 89,074
+Level 2 Rust links, including 12,426 C-77 local-reference upgrades,
+from 31,349 on the baseline. All 31,354 prior definite targets kept
+their identities. An analyzer exit 101 retains the partial result
+even if it printed the completion marker. The standalone tree passed
+3,952 package tests and 38 sweep tests. [Fish replay](../evidence/c-80/)
+
+**C-71 merged ([PR 89](https://github.com/KarlLivesey/pymtheg/pull/89), `04fd3912`).**
+Both reviewers cleared `388ea82e`. The pinned integration tree
+`4f30d9520b1cb647fa7afaf6b32ec3f47453b2ce` passed 76 focused tests
+and both scoring tests with C-80 and C-81, plus all 3,955 package tests.
+The final installer and
+receipt checks retained the three scored graph exports and reproduced
+79.1518% with 36 installed graphs. [Coverage audit](../evidence/c-71/review-7/)
+
+**C-81 merged ([PR 96](https://github.com/KarlLivesey/pymtheg/pull/96), `959bda94`).**
+Both reviewers cleared `f75caca8`. The pinned standalone tree passed
+3,954 package tests and 38 sweep tests. The reviewed lifecycle case
+reproduced the version-54 warm identity change on an existing graph
+and verified that version 55 refreshed the original answer. All 38,546
+candidate ripgrep cold and warm rows matched byte for byte. The
+verified prospective merge tree includes the C-80 toolchain changes.
+[Ripgrep replay](../evidence/c-81/)
+
+**C-89 remains unresolved.** The early memo preserved every stored
+row on the completed ripgrep control. Arrow reached its 60-minute
+cold limit at the default heap, and a separate operation-count probe
+remained inside the same `assert_eq` query from three million to
+twelve million resolver entries. The candidate stays on its local
+branch. [Reports and retained attempts](../evidence/c-89/)
+
+**C-86 merged ([PR 97](https://github.com/KarlLivesey/pymtheg/pull/97), `7b912a37`).**
+Both reviewers cleared `e426d6e5`. The exact merge tree passed the core
+build, formatting, 3,960 package tests and 57 sweep tests. The pinned
+ripgrep replay added 379 slice method targets and preserved all 35,895
+prior definite rows. All 38,546 cold and warm rows matched. Two opaque
+offers stayed withheld. The persisted Rust module 55-to-56 upgrade
+refreshed five fixture targets with the same cached SCIP bytes and route
+key. [Slice evidence](../evidence/c-86/)
+
+**C-90 isolated the next Arrow bottleneck.** The captured lookup tables
+contained no provider for the pending `assert_eq` spelling. A scratch
+pre-check returned false without a resolver lookup at that site and
+matched all recorded reference prefixes and 176 full fixture
+comparisons. The two-pass probe reached post-export resolution, which
+used 5,663,536 entries before the operation budget expired. Arrow
+completion remains open. [Diagnostic evidence](../evidence/c-90/)
+
+**C-91 traced the post-export work to an impl trait.** At both operation
+cutoffs the resolver remained on the `Default` trait lookup in Arrow's
+`parquet/src/compression.rs`. That query alone used 5,429,918 resolver
+entries at the higher cutoff. A captured test alias rules out the global
+spelling-absence check for this name. The diagnosis preserves the
+existing lookup and makes no coverage claim. [Profile](../evidence/c-91/)
+
+Retaining 16 context-checked memo entries per key let every impl-owner
+lookup finish. The 22 fixture snapshots kept identical row digests across
+the four- and sixteen-entry builds. The extended bounded run reached
+758,948 completed link-decision lookup roots before its operation cutoff.
+An ordinary cold and warm source-only replay then completed on the scratch
+build. It reused all 761 files on warm index and exported 173,319 Level 2
+links of 511,934. The trusted offline run on the same build completed
+within the 60-minute attempt, used the verified SCIP cache on warm,
+preserved all 173,319 prior targets and exported 371,120 of 511,934
+links at Level 2. [Memo receipts](../evidence/c-91/memo.json) ·
+[Source-only replay](../evidence/c-91/source-only.json) ·
+[Offline replay](../evidence/c-91/offline.json)
+
+**C-92 diagnosed Drizzle's generated workspace entry.** The pinned
+checker found targets for four previously unbound calls when supplied
+the checked-in build's unique source entries and the library's own
+private path mapping. Two calls needed that second step. A colliding
+export key was excluded. The integration census found 30,023 matched
+calls with new checkout compiler declarations. Graph gains remain
+unmeasured. [Drizzle receipt](../evidence/c-92/)
+
+**C-93, complete Arrow's Rust lookup with existing proofs.** Owns
+`src/graph/languages/rust/resolve.ts`,
+`src/graph/languages/rust/lookup-memo.ts`, focused Rust tests,
+`docs/changes/C-93.md` and `evidence/c-93/`. Apply the C-90 negative
+provider check to the two validated standard-macro passes and retain
+the measured contextual memo width. Keep the existing cycle, depth,
+context and complete-promotion rules. Prove unchanged decisions,
+candidates and provenance on adversarial fixtures and a completed pin.
+Reproduce the fixed Arrow source-only and trusted offline cold and warm
+commands under the default heap and benchmark limits. Preserve any
+failure and the production export's coverage rules.
+[Arrow scratch replay](../evidence/c-91/)
+
+The implementation at `3d39778e` reproduced the Arrow source-only and
+offline numerators and preserved all prior definite targets. The
+trusted offline attempt finished in 3,318 s with cached SCIP and all
+761 files unchanged on warm. All 44 fixture comparisons and the
+whole-store ripgrep audit matched main. Pinned build, formatting, 200
+seeded comparisons and 24 focused toolchain tests passed. The normal
+merge tree matches the draft head and independent review is underway.
+[PR 98](https://github.com/KarlLivesey/pymtheg/pull/98)
+
+The first C-93 review found that contextual traces can understate
+lookup depth after a complete child. Retaining more traces widens
+exposure to that existing recording gap. At `0b39c421` the resolver
+records depth before either memo storage branch. The production
+regression fails on `3d39778e` and verifies that a trace can replay at
+the depth limit and is declined one frame deeper. The corrected Arrow
+run reproduced both numerators, with 3,271 s for the trusted offline
+attempt and all prior definite targets preserved. The draft awaits
+independent re-review. [Depth evidence](https://github.com/KarlLivesey/pymtheg/tree/0b39c421b57ff3c99a1bd154d2a9070fa54f0e0a/evidence/c-93/review-depth)
+
+The separate pinned build of `0b39c421` passed formatting, all 3,963
+package tests and the 16 focused sweep tests. The six-pin follow-up uses
+the same package digest as the corrected Arrow attempt.
+
+**C-93 merged ([PR 98](https://github.com/KarlLivesey/pymtheg/pull/98),
+`26eecd09`).** Both independent reviewers cleared `0b39c421`, and its
+tree matches the merge commit. The second reviewer reproduced the depth
+failure with the fix removed, matched every stored row in 42
+near-boundary fixtures with and without contextual memoization, and
+found zero macro-provider mismatches in the Rust suite, Vector and 12
+adversarial fixtures. The replacement Arrow replay reproduced both
+Level 2 counts. The retained database audit preserved all 173,319
+source-only targets, and the stored SCIP bytes match the cache receipt.
+The six additional pins supplied no scored denominator in either mode.
+[Six-pin replay](../evidence/coverage-120/c93-critical-pins.json)
+[Replacement receipt](../evidence/coverage-120/arrow-c93-replacement.json)
+
+**C-94, verify the D20 module-import boundary.** The C-69 review found
+unit-only named imports credited by the existing TypeScript refresh
+inventory. The read-only audit reconciled every published D20 credit on
+the selected graphs and identified 76 named bindings missing a member
+target. Preserve D20's definition when tracing this through extraction
+and the export, and report directives and unproved star bindings
+separately. [Audit](../evidence/c-94/)
+
+**C-95 profiled pnpm's Rust timeout.** The fixed checkout reached cold
+Rust analysis on main and on the Arrow scratch build. The operation
+probe passed standard provenance and opacity accumulation, then spent
+5,425,757 entries in helper stabilization before its cutoff. A separate
+one-million-entry probe stopped in the same stage after 148 completed
+helper lookups and found `serde` active in `callbacks.rs`. Both probes
+returned incomplete, unscored graphs. [pnpm profile](../evidence/c-95/)
+
+**Paired Rust cohort on `04fd3912`.** Both exports record all 40 pin
+attempts with build digest `7656e3c7`. Thirty-three pins supplied
+source-only links, with 1,299,906 of 3,457,705 at Level 2. Hyper and TiKV
+have no source-only links after Rust worker heap failures. Hyper's
+offline report also has zero links. The paired export uses
+29 warm offline graphs and six source-only fallbacks, raising the
+numerator to 2,226,544 (64.39%). Five pins reached their cold limits
+in both modes. Embassy and Wasmer account for 536,690 open links in
+their source-only fallback graphs.
+[Paired receipt](../evidence/c-68/integrated-pair-04fd3912.json)
+
+**C-69 workspace-root exclusion review.** Deno 2.9.8 rejects discovery
+when a workspace root has an invalid exclusion, even when the member's
+list is valid. At `479367cb` the full graph still credited the member's
+TypeScript target. `8650d1b3` withholds it and matches cold on both root
+edits. A valid unrelated root exclusion restores the target. Pinned
+build, format and 64 Deno, memory and reindex tests passed. The pinned
+Effect and Fresh replays used the current sweep installer and completed
+with the prior Level 2 numerators. Effect reached 540,587 source-only and
+549,735 installed before D20, with all 2,395 files unchanged on each warm
+index. Fresh reached 10,824 source-only before D20. Its installation was
+unavailable.
+[PR 92](https://github.com/KarlLivesey/pymtheg/pull/92)
+
+**C-69 workspace discovery follow-up.** Deno started above a nested
+non-member discovers files that the nested config excludes. The fixes
+require proof from every enclosing config. A parent can use the child's
+exclusion only for a workspace member with a default Deno config.
+When both standard filenames are present, an explicitly selected
+`deno.jsonc` also has to agree. The `31e0f574` build passed formatting,
+67 focused tests and 16 Deno 2.9.8 discovery controls. The new selector
+matched the prior selector at all retained Effect and Fresh file paths
+under both ownership states. Independent re-review is running.
+[Review evidence](https://github.com/KarlLivesey/pymtheg/blob/31e0f574e1bdddcedc09077c05b68c979c1240cb/evidence/c-69/README.md)
+
+**C-82 implementation preview.** A worktree based on C-69 `8650d1b3`
+reads exact string self-exports from the nearest captured package
+manifest. Its selector agrees with Deno 2.9.8 at 1,837 Effect import
+sites and leaves 435 other matching sites on their existing TypeScript
+route. It withholds all 836 sites outside the proof. The new graph
+regressions fail on C-69 and pass on the preview. All 66 focused tests
+passed, and the broader TypeScript, memory and reindex suite passed all
+550 tests. The fixed Effect source-only run gained 104,601 Level 2 links
+before D20 on the same denominator. Its exact target audit found zero
+retargets and two withdrawn targets that did not identify the called
+declarations. Fresh matched. Installed Effect exhausted the default heap
+with dependency installation already verified and has no scored result.
+The installed trace found repeated eager dependency warm-up in small
+programs. The snapshot reports 133 declared workspace links and no
+synthetic links. A diagnostic checks the existing lazy dependency
+policy with that installed workspace layout.
+
+**C-69 merged ([PR 92](https://github.com/KarlLivesey/pymtheg/pull/92),
+`c71f0e28`).** Both independent reviewers cleared `34755d70`.
+Nested exclusions now require a default Deno config at the checkout root.
+Deno 2.9.8 reproduced both missing-root cases and the positive controls.
+The integrated product passed the pinned build, formatting and 552 focused
+checks. The full 3,976-test suite passed on the fix before the C-93 merge.
+Both exclusion audits found zero unsafe exclusions, and retained Effect
+and Fresh selectors matched on all files. Full sweep results remain tied
+to their recorded build digests.
+
+**C-100, Rollup `this` receiver diagnosis.** Owns `evidence/c-100/`.
+Classify the unresolved `this` member calls on the fixed Rollup pin using
+its retained installed graph, captured sources and the selected compiler
+programs. Keep generated and input fixtures distinct from Rollup's own
+code. Measure the largest cohort with an identifiable target, then use
+positive and negative controls to test its proof boundary. Report the
+stored reasons, target evidence and any remaining gates. Keep production
+extraction, scoring and the retained runs unchanged.
+
+**C-101, Rust native test call evidence.** Owns `evidence/c-101/`.
+Start from C-83's native `#[test]` control and the retained Arrow replay.
+Check whether a pinned compiler can prove the identity, retaining
+expansion stack, written token and single concrete checkout target for
+an unqualified direct call in a plain test body. Reproduce this on one
+selected Arrow target and test against renamed, removed and duplicated
+proc-macro calls. Keep corpus and production gates unchanged, and report
+the measured proof yield and its input and configuration requirements.
+[Arrow census](../evidence/coverage-120/arrow-opaque-census.json)
+
+**C-100 completed.** The selected programs supplied zero declarations at
+17,955 unresolved Rollup calls rooted in `this`. The largest cohort is
+the input and expected output of a parser regression fixture with an
+absent base class. The 24 controls passed. The result supports keeping
+the calls open. [Rollup evidence](../evidence/c-100/README.md)
+
+**C-102, Drizzle generated workspace declarations.** Owns
+`evidence/c-102/`. Classify which open calls reach the absent
+`drizzle-orm/dist` publish directory through a declared workspace link.
+An installed Drizzle graph has 24,727 `external-package` calls, including
+unrelated providers. Measure the exact Drizzle cohort and the package
+export map's proof boundary using captured build inputs and pinned
+TypeScript controls in scratch. Keep package scripts, production source
+and scoring unchanged. [Workspace preparation](changes/C-71.md)
+
+**C-96 paired crate attributes.** The pinned compiler skips the exact
+crate-inner `feature(register_tool)` and `register_tool` names when
+selecting a procedural invocation. Competing imports in the controls
+rejected the build without executing the proc attribute. The pnpm
+scratch worker finished at the default heap after applying this
+presence proof at 37 verified crate roots with the two C-95 checks.
+It preserved all 63 previously complete impl-owner decisions in the
+measured prefix. An ordinary cold and warm sweep is required to
+measure stored graphs. [Compiler and worker evidence](../evidence/c-96/register-tool/paired/README.md)
+
+**C-102 completed.** The retained Drizzle graph attributes 24,507 open
+calls to the absent ORM publish directory and 220 to the separate seed
+output. The captured export generator has a real key collision and the
+declaration build strips internal items. The diagnostic narrowed an
+assumed-entry convention and measured zero product gains.
+[Drizzle evidence](../evidence/c-102/README.md)
+
+**C-82 merged ([PR 100](https://github.com/KarlLivesey/pymtheg/pull/100),
+`77d94ca7`).** Both reviewers cleared `58af29c3`. The deprecated
+`patch` alias now withholds a competing npm self-export, including
+when the field is malformed. All 13 Deno 2.9.8 controls and 562 focused
+tests passed on the reviewed source. The merge tree matches that head.
+On the earlier production replay build `ea70f785`, the exact Effect pin
+had 645,188 source-only and 654,446 installed Level 2 links before
+D20. The later head's selector comparison reproduced all decisions in
+both retained Effect modes and Fresh. TypeScript module 58 is landed.
+[Matched TypeScript checkpoint](../evidence/coverage-120/typescript-c82-matched-38.json)
+
+**C-101 selected Arrow compiler proof.** A versioned evidence driver
+on pinned Rust proved 658 of 670 offered unqualified calls in the
+selected `parquet` library test target. It checked native test identity,
+test registration, retaining expansion, written token and concrete
+checkout declarations. The other 697 rows in the cohort are outside
+that target. The evidence did not publish graph answers.
+[Compiler receipts and controls](../evidence/c-101/README.md)
+
+**C-96 pnpm pipeline diagnosis.** The pinned scratch build finished
+both exact pnpm modes at the default heap. Warm reused all 5,469 files.
+The two modes agreed on every stored link and yielded 14,385 of 18,624
+TypeScript links at Level 2 before D20. The executable compiler proof
+used Rust 1.98.1; upstream source confirms the dispatch rule in the
+pin's declared 1.100.1. General source-only eligibility remains open.
+[Scratch pipeline evidence](../evidence/c-96/pipeline/README.md)
+
+**C-101 qualified-call follow-up.** Of 5,072 qualified calls in the
+selected `parquet` tests, the compiler resolved 26 to free functions
+and supplied 24 receipts. Most calls were associated functions or
+constructors. Defining-crate facts also validated 75 cross-crate
+targets from the earlier unqualified experiment. The 658 earlier
+receipts still hold. [Qualified and cross-crate proof](../evidence/c-101/README.md)
+
+**C-88 in independent review ([PR 101](https://github.com/KarlLivesey/pymtheg/pull/101)).**
+Pinned build, formatting, 125 tests and an ordinary module-58 to 59
+warm refresh passed on the draft. The exact Material UI installed
+replay gained 14,861 React JSX runtime targets and preserved 911 D23
+credits, prior targets and the existing syntax failure. Both modes
+matched their own cold graphs on warm.
+
+The next head, `23cc909d`, withheld the original parameter and aggregate
+escape cases and retained the exact Material UI results. Re-review found
+five wrong definite targets, with Node executing the replacement in each
+control. The missed paths were a second cached CommonJS loader binding,
+a write through a loader result, a method mutating its receiver through
+`this`, an assignment value escaping as a call argument, and mutation of
+a callable's own member after escape. The head is blocked. The follow-up
+must cover those sharing paths and recheck the exact corpus result.
+The second independent review found the reverse direction also fails.
+Mutating the original namespace left wrong targets through a holder,
+comma-value alias, destructuring, a function result, a class field and
+a typed parameter. A runtime namespace origin needs affirmative evidence
+before the detached call receives a target.
+
+The unpublished `0a538b1e` build exposed a separate direction error in
+its self-check. Rebinding an established alias to a typed factory value
+gave that factory value a positive namespace origin. Preserve its replay
+as a diagnostic and require a directed origin proof. A possible sharing
+edge can invalidate a target but cannot establish one.
+The same diagnostic build recovered zero installed Material UI targets.
+Its legacy resolver replay probed 11 extra Babel helper contexts without
+the checker's actual require mode. The follow-up reads the pinned program's
+selected module cache and uses a conditional-exports control.
+The compiler cache has no installed JavaScript provider for the Babel
+interop helper. All 14,861 prior Material UI gain sites use that helper.
+Paired runtime-only and declaration-observed controls pass, and the
+candidate is parked at `b0980325`. A separate provider
+proof would need the actual CommonJS selection and captured helper
+behavior. PR 101 remains a draft at the blocked head.
+
+**C-104, remaining TypeScript warm failures.** Owns `evidence/c-104/`.
+Read the exact Microsoft TypeScript cold capture and reproduce the
+first failure that declines same-snapshot warm reuse. Distinguish
+JavaScript syntax, compiler limits, transient failures and unreadable
+source. Test whether any repeated JavaScript diagnostics can be
+certified from the captured file without relaxing option or diagnostic
+equality. [Syntax probe](../evidence/c-85/README.md)
+The bounded diagnosis matched all 12,680 stored failure bodies across
+source-only and installed modes. The first actual retry loses diagnostic
+order and failure metadata in the minimum retry record. A file-local
+control matched diagnostic multisets at 8,326 syntax failures under both
+decorator settings. Those matches are observations. They do not certify
+the full ordered diagnostics or restore the digest used for warm reuse.
+The production module reproduced the stored `import.defer` diagnostic on
+one exact file and traced it to the receiver cause check. The first stored
+transient analyzed cleanly in the same isolated setup.
+[Failure census and controls](../evidence/c-104/README.md)
+
+**Mountpoint compiler-only input diagnostic.** Keeping prepared
+Git links available to Cargo while excluding them from graph capture
+preserved every source-only row. The same 94,030 Rust link sites
+scored 38,622 source-only and 60,568 offline, with all prior definite
+targets preserved. Both warm indexes preserved graph rows and the
+offline run reused SCIP. This core API run establishes the proof
+boundary for a later sweep path with verified compiler-only inputs.
+[Diagnostic](../evidence/c-68/mountpoint-hydrated.json)
+
+**C-98 in independent review ([PR 102](https://github.com/KarlLivesey/pymtheg/pull/102)).**
+The revised path tests passed the pinned 3,982-test suite before the
+C-82 merge. The C-82 integration build passed formatting and 118
+focused checks. Its exact Hyper replay produced 7,940 source-only and
+10,965 trusted offline Level 2 links out of 28,928, with zero failures,
+verified warm SCIP reuse and all prior definite targets preserved.
+
+**C-103, prepared Git links in the trusted Rust copy.** Owns
+`evidence/c-103/`. Test a scratch route that can supply the exact
+verified Git links to the compiler copy of the Mountpoint pin without
+adding those files to graph capture. Prove the parent and child
+identities, confinement and cache invalidation. Use ordinary trusted
+cold and warm indexing and compare with the unhydrated source-only
+graph. Keep the standard sweep and production source unchanged.
+[Core diagnostic](../evidence/c-68/mountpoint-hydrated.json)
+The scratch implementation reproduced both modes through the ordinary
+sweep CLI. It preserved all 38,622 source-only targets and exported
+60,568 of 94,030 Rust links at Level 2 with the trusted route. Both captures
+match the unhydrated baseline, and the warm route reused verified SCIP.
+The 12 Git links were commit-verified. The native FUSE input remains a
+separate part of the production cache proof.
+[CLI evidence and controls](../evidence/c-103/README.md)
+
+**C-95 and C-96 evidence.** The C-95 guards matched all 44 differential
+fixtures, every stored ripgrep row and 128 helper and macro-use
+comparisons. The C-96 history verified builtin dispatch exclusion
+at all 25 upstream Rust 2024 release tags through 1.100.1. It
+supports the exact guarded crate-root pair as an item-presence proof
+in that language domain. The production resolver remains queued
+behind C-98. [Provider and compiler history](../evidence/c-96/provider-history/README.md)
+
+**C-98 merged ([PR 102](https://github.com/KarlLivesey/pymtheg/pull/102),
+`0855aa70`).** Both reviewers cleared `ce1879ef` and reproduced Hyper's
+paired counts, verified warm SCIP and prior-target preservation.
+The merge tree matches the reviewed head. Rust module 57 is landed.
+
+**C-96 production from `0855aa70`.** Owns the Rust parser, resolver,
+module version, narrow Rust types, new focused tests, the change note
+and `evidence/c-96-product/`. Keep the two provider absence checks
+separate from the exact paired crate-root presence rule. Verify the
+Rust 2024 proof and replay both exact pnpm modes on the production
+candidate before review. Rust module 58 belongs to the presence change.
+The pushed head `ba2fb873` completed both pnpm modes with 629,989 of
+1,325,299 Rust links at Level 2. Each repeated index reused all 5,469
+files. The full pinned unit suite finished with 3,992 passes, zero
+failures and zero skips. All 14 build receipt paths match the retained
+server build. Draft [PR 104](https://github.com/KarlLivesey/pymtheg/pull/104)
+is in two independent reviews at `ba2fb873` against current main
+`9f229426`. Its tested merge base is `0855aa70`.
+The first reviewer reproduced a blocker. The malformed guard
+`lint_mode junk` loses its token boundary, passes the pairing check
+and turns an unresolved call into a definite target. Pinned rustc
+rejects the guard. A focused correction is underway.
+The token-aware fix at `3d7a8a3a` passed 42 compiler and graph
+controls. Its integration with current main is `e86caf76`. Fresh pnpm
+replays completed in both modes at the default heap with 629,989 of
+1,325,299 Rust links at Level 2 and 5,469 unchanged warm files. Both
+normalized stores match their previous completed stores on all
+1,343,923 links, including candidates and targets, and match one
+another. The corrected tree passed all 3,994 tests. Draft
+[PR 104](https://github.com/KarlLivesey/pymtheg/pull/104) now points at
+`f2cad696`, which adds the replay and test receipts. Both fresh independent
+reviews were assigned at that head. The first passed 381 focused tests and
+independently reproduced the guard regression and the complete corrected
+pnpm comparison. The second identified Rust keywords that tree-sitter
+classifies as identifiers inside attribute token trees.
+The clean merge preview `3c935324` on `361c87bb` passed the core build,
+formatting, all 59 sweep tests and all 117 focused tests at the default
+Node heap. The focused run covered registration, Rust toolchain inputs
+and cache freshness, and sweep mode and pnpm install behavior. It used
+tree `96bf56f674e7ab4ddf73ed473f29e8a125eec086`.
+The draft now points at `745dba81`, which rejects strict and reserved
+keywords in guard and tool names while recognizing weak-keyword tokens.
+The pinned 171-case matrix reproduced 59 false exemptions on `f2cad696`
+and found zero on the correction. All 15 weak-keyword cases pass. The
+pinned core build, formatting and all 1,276 Rust graph tests outside the
+toolchain suite pass. The 42 affected pnpm parse results per mode match
+byte for byte on the retained inputs. Fresh concurrent pnpm replays at
+`745dba81` both finished cold and warm with the default heap, scoring
+629,989 of 1,325,299 Rust links and reusing all 5,469 files. All 1,343,923
+stored links match across modes and reproduce the historical normalized
+digest. The new head still awaits review.
+[Keyword controls](https://github.com/KarlLivesey/pymtheg/blob/745dba81b55180269131163719abfacf2df3dcf6/evidence/c-96-product/keyword-review.json)
+[Exact-head pnpm replay](../evidence/coverage-120/pnpm-keyword-head-replay.json)
+The C-96 and landed C-106 installers both report zero missing packages
+on the same retained, completed pnpm installation. That check did not
+rerun the pnpm sweep.
+
+**C-106, parent-only installed workspace link.** Owns
+`scripts/sweep/install.mjs`, its focused tests and `evidence/c-106/`.
+Allow pnpm's ascending-only link text for the matching explicit
+`link:` declaration, keeping the existing nearest entry, realpath,
+confinement and manifest checks. Prove the exact Nitro install and
+classify the changed targets under installed declarations.
+[Nitro scratch evidence](../evidence/c-106/README.md)
+The independent audit verified the 3,278 Vitest alias changes and used
+the installed TypeScript checker to explain all 200 Vite withdrawals.
+Those sites comprise 126 whole-module imports and 74 genuinely merged
+named type sites. Keep these categories distinct in the production audit.
+The production draft reproduced 33,580 source-only and 40,063 installed
+Level 2 links across 46,888 sites. Both warm indexes reused all 1,128 files.
+Independent review is assigned at `e425a377`.
+[PR 103](https://github.com/KarlLivesey/pymtheg/pull/103)
+One independent review passed and verified the remaining declaration
+transitions. It found a pre-existing false definite target on Nitro's
+merged `h3/rules` re-export plus separate conservative losses. Track the
+indexer finding independently of the installer rule.
+[Declaration findings](../evidence/c-106/review-findings.md)
+Both reviewers cleared `e425a377`; the second replayed both pinned sweep
+modes and passed all 3,986 unit tests. Main merge `9f229426` matches the
+reviewed tree.
+
+**C-107, locate Bevy's cold Rust analysis limit.** Owns `evidence/c-107/`.
+Use the fixed Bevy pin and the C-96 build once its pnpm results are bound.
+Capture one source-only production analysis request. Replay its unchanged
+bytes at the default heap with a deterministic resolver-entry budget. Record
+the active stage and lookup, the last completed decisions and how many
+times the same structural lookup recurs under different ancestors. If the
+budget stops before the long-running lookup, report the observed stage and
+prefix. The earlier CPU profile saw recursive glob work but did not locate
+the cutoff. Keep production source and scored inputs unchanged.
+[Initial profile](../evidence/c-87/initial.md) ·
+[C-98 limits](../evidence/coverage-120/c98-bevy-tikv.json)
+
+Two replays of the same C-96 Bevy worker request stopped at three and
+ten million lookup entries. The larger replay finished standard macro
+provenance and opacity accumulation. Helper stabilization was still in
+a `reflect` macro lookup in `bevy_reflect`. One structural key ran
+229,800 times under different active ancestors. No Bevy score was recorded.
+Stock and recency-based variant retention both reached 25 million calls
+inside that same lookup. A larger memo hit the diagnostic wall. The live
+provider inventory has just one `reflect` alias, in `bevy_internal`,
+outside the active placement's captured dependency closure. This supports
+testing a scoped provider inventory with conservative guards for unknown
+dependencies and shared source placements.
+The prototype passed six scoped controls and 128 existing comparisons
+in each mode. It skipped 1,940 lookups on Bevy and stopped at 16 million
+inside a different helper lookup, `type_name`. Its reachable alias in
+`bevy_utils` still needs namespace and visibility evidence. Bevy remains
+unscored.
+[Bounded lookup evidence](../evidence/c-107/README.md)
+
+**C-108, next offline Wasmer build barrier.** Owns `evidence/c-108/`.
+The prepared `lib/napi` Git link restored lockfile metadata, and the
+previous build stopped because locked dependencies require Rust 1.99.
+The server also has Rust and Cargo 1.100.1, with compiler commit
+`20ddd01716a87c0fcf06ae4752d85a4abc15bcdf` and Cargo commit
+`3acc79c0c841844675bc53a605922dbfc441e750` for the x86-64 Linux host.
+The diagnostic verified the three parent Git links, Cargo lock, V8 and
+LLVM inputs, and staged the matching rust-analyzer and Rust sources.
+All-targets Cargo checks pass offline for the default root package and
+for the whole workspace with Cranelift and Singlepass selected. The
+default whole workspace still fails at the unconfigured equivalence
+fuzzer. Bind any future graph replay to explicit compiler, feature and
+native inputs and the C-103 compiler-copy boundary.
+Two offline rust-analyzer runs with the explicit feature pair produced
+byte-identical SCIP with all 32 required library roots. A control showed
+that `diagnostics` uses default Cargo settings while `scip` accepts the
+selected features. The analyzer artifact remains a diagnostic until the
+selected configuration can be checked end to end.
+The LSP client then checked all 1,097 SCIP documents with the selected
+features and detected a deliberate proc-macro panic in its control.
+Wasmer's scan found no proc-macro expansion failure. It did report an
+absent generated binding and feature-conflict errors despite successful
+Cargo checks. The per-crate compiler configuration and full diagnostic
+scope are open before this route can supply scores.
+[Earlier Wasmer replay](../evidence/c-68/pinned-replay.md) ·
+[Wasmer configuration probe](../evidence/c-108/README.md)
+
+**C-109, verified Git links in the production Rust compiler copy.** Owns
+the Rust toolchain route and its command-side key and reporting, local
+trust configuration and its command, the sweep runner's input binding,
+focused tests, `docs/changes/C-109.md` and `evidence/c-109/`.
+Accept explicitly prepared inputs through the machine's per-project
+trust configuration. Verify the parent and index Git links, child commit
+and bytes before keying and again in the compiler copy. Keep the declared
+FUSE inputs and helper used for the Mountpoint replay in the freshness
+proof. The checkout and graph capture stay identical to the unhydrated
+pin, and retrieval and dependency preparation happen before the offline
+run. Replay both modes through the normal sweep and verify the warm
+SCIP receipt, invalidation controls and preservation of prior targets.
+[C-103 prototype](../evidence/c-103/README.md)
+
+Draft [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) replayed
+Mountpoint at `5505f9d2`. Normal CLI scoring produced 38,622 source-only
+and 60,568 trusted offline Level 2 links out of 94,030 with unchanged
+capture and verified warm SCIP reuse. The pinned suite passed 3,993.
+Review reproduced the scored stores and identified a chain of symlinks
+that evaded lexical confinement. A separate control found that an
+earlier non-executable PATH entry interfered with identifying
+`pkg-config`. Both checks fail on the old head and all seven focused
+graph tests pass with the local correction. A fresh replay and full
+suite on main `650a14ec` are underway.
+Both corrected replays finished. The exact warm database kept all
+38,625 source-only resolved or library Rust targets and scored the same
+60,568 Level 2 links. The independent earlier C-109 source-only run
+matched the capture. The native control reported stale after a header
+edit and reused the original SCIP key after restoration. The corrected
+product tree passed all 3,995 tests. Draft
+[PR 106](https://github.com/KarlLivesey/pymtheg/pull/106) now points at
+`8a6141ae`, which adds the replay and test receipts. Both fresh
+independent reviews were assigned. The first passed both correction
+controls, all nine focused checks and 59 sweep tests, and verified the
+saved warm database, all 38,625 prior targets, 12 Git links and cache
+provenance. Its full run passed 3,994 tests and failed the license check
+on temporary review scripts. Both license checks passed after the
+scripts were removed. The clean product run remains the full-suite
+receipt. The merge against `1300302d` is clean and adds only C-111's
+five TypeScript and evidence files to the reviewed tree. The second
+independent review passed all 3,996 tests on that merged tree. Its audit
+matched the saved warm capture, all 38,625 previous targets and the
+native invalidation and restore receipts. [PR 106](https://github.com/KarlLivesey/pymtheg/pull/106)
+merged as `3e44ea34` with the tested tree. Dangling links, including links
+into an empty nested Git link, make the declaration unavailable.
+
+**C-110, empty installed interfaces in a merged re-export.** Owns the
+DOM compatibility-interface filter, its regression and refresh version.
+The exact Nitro compiler declared both an empty `h3` interface and the
+checkout augmentation. A reduced fixture reproduces the false definite
+checkout target on `0855aa70`. Restrict the compatibility filter to a
+symbol with a real TypeScript standard-library declaration, then verify
+the mixed candidate set and warm refresh on the same installed Nitro
+inputs. The local candidate `b885761b` is based on `9f229426` and has the
+same core sources as the verified pre-merge build. All 319 focused
+tests passed. Ordinary search refreshed the copied module-58 store and
+the next search was unchanged. The full audit matched all 46,888 IDs
+and found only the intended `RouteRules` transition to ambiguous.
+Draft [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) is in two
+independent reviews at `b885761b` against `9f229426`. The broader unit
+suite's first run finished with 3,986 passes and one failure at the Unix
+socket path limit. All nine cancellation tests passed in a shorter
+mirror, where the full suite is running again.
+Both independent reviews passed and reproduced the stored refresh and
+the single intended Nitro row change. The first passed 319 focused
+tests and the second passed 572 related tests. The second independently
+recounted 40,062 installed Level 2 sites after the definite `RouteRules`
+answer became ambiguous. The full rerun finished with all 3,987 tests
+passing. [PR 105](https://github.com/KarlLivesey/pymtheg/pull/105) merged
+as `650a14ec` with the exact reviewed tree.
+[Review finding](../evidence/c-106/review-findings.md)
+
+**C-111, unnamed TypeScript compiler parameters.** Owns
+`symbols.ts`, its regression and the refresh version to be bound at
+integration. All 219 stored compiler-pin transient diagnostics reproduced
+when analyzed together. Of those, 217 threw from `anchorOf` while
+handling an unnamed parameter in a JSDoc function type. The scratch
+name guard cleared all 217 and preserved the two parser failures.
+A two-file reproduction and a smaller control also distinguish the
+stock build from the name guard. The pinned product build at local
+`43dac888` reproduces the 217 recoveries and two unchanged parser failures.
+The new graph regression fails on stock and passes with the guard. The
+constructor-property control also passes. Module 59 is provisional.
+All 246 resolution and installed-declaration tests passed on the pinned
+server. Ordinary search refreshed the two-file fixture without failures
+and the next search was unchanged.
+The Microsoft TypeScript warm run remains unscored.
+[Cohort evidence](../evidence/c-104/README.md)
+The integrated local head `be6a8d3d` uses TypeScript module 60 on
+`650a14ec`. All 3,988 tests passed. The exact retry cohort again recovered
+217 files and preserved the two parser failures. The 59-to-60 warm
+control passed.
+[PR 107](https://github.com/KarlLivesey/pymtheg/pull/107) received two
+independent reviews at `be6a8d3d`. The first reviewer passed the exact
+head, independently reproducing all 219 base diagnostics, the 217
+recoveries, the two unchanged parser
+diagnostics and the 59-to-60 warm refresh. The second also passed all
+3,988 tests and reproduced the cohort with a separate driver. The 217
+recovered files contributed 2,774 symbols and 4,732 links. PR 107 merged
+as `1300302d` with the exact reviewed tree. The cohort receipt in the PR
+records the historical module 59 build; both module 60 reviews confirmed
+its hashes. The fixed compiler pin's module 60 attempts both saved an
+incomplete cold index with 12,463 failed files and two partial files.
+The read-only audit found exactly 217 former transient failures clean
+in both modes with unchanged source hashes and no new failures.
+Both warm attempts reached the 120-minute total limit in TypeScript
+analysis at the default Node heap. The pin remains unscored.
+[Attempt and audit receipt](../evidence/coverage-120/typescript-c111-compiler-attempts.json)
+
+**C-99 TypeScript checkpoint.** The frozen provisional build at
+`30fae70a` finished the 40-pin attempt list. On standard D20 scoring
+the 38 scored pins yield 71.13% source-only, 84.41% paired on initial
+attempts and 85.22% paired with the two measured retries. The successful
+Effect retry gains 27,003 targets and loses six explained global targets.
+The floating-ui retry reproduces the old stored links. Effect's initial
+installed index hit heap exhaustion on warm after shared-store metadata
+invalidated eight probe-only records on cold. Keep the initial attempts
+and retries separate. [Checkpoint](../evidence/coverage-120/typescript-c99-checkpoint.json)
+
+The same eight Effect declaration paths changed inode metadata when two
+fresh pnpm 11.20.0 installations shared a store. With copy imports, all
+eight kept their first installation's metadata and all hashes matched.
+Native pnpm 12.0.0 rejects the copy flag and hard-links under both tested
+copy settings. Separate stores isolated the native control. The exact
+Effect graph replay with an overlapping copy-mode install finished cold
+and warm. It reused all 2,395 files with no stale declaration context.
+[Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
+
+The local C-99 preview `b9bbb9c2` combines the frozen C-99 branch with
+the C-111 review head and binds TypeScript module 61. The only merge
+conflict was the module version. The pinned Deno, dependency-input and
+reindex-equality tests passed all 72 cases. The same tree at `b6ffadca`
+on main `1300302d` passed all 3,994 pinned tests with zero failures or
+skips. Its build digest matches the module 61 preview. The 40-pin score
+above belongs to the earlier frozen build. Both Effect modes completed on module 61,
+reused all 2,395 files on warm and matched their frozen counterparts
+on all 752,240 links and stored targets and candidates. With D20,
+Effect scored 646,463 source-only and 682,702 installed.
+[Module 61 replay](../evidence/coverage-120/effect-module-61-replay.json)
+
+The local production branch is based on landed C-111 `1300302d` and
+keeps module 61. A new filesystem control found that a pathname using
+`..` after a symlink to a regular file could prove a provider even
+though the filesystem returns `ENOTDIR`. The correction at `7a9190fb`
+requires a directory for intermediate components. The new regression
+fails on the previous preview and passes on the correction. Pinned build
+and formatting passed, along with all 72 focused tests. Both Effect
+replays completed on the corrected build and reused all 2,395 files on
+warm. Their normalized links, targets and candidates match the module 61
+preview, including the same 646,463 source-only and 682,702 installed
+Level 2 links. The corrected product commit `7a9190fb` passed all
+3,994 pinned tests with zero failures or skips. Its merge with
+`3e44ea34` is clean.
+Ordinary graph search refreshed a linked-workspace fixture from module
+60 to 61. Both linked calls resolved and the self-import answer stayed
+the same. The repeat search was unchanged, and all 12 normalized links
+matched a cold module 61 index. The local draft candidate was `b88d248a`.
+The local merge `2a14baff` includes main `361c87bb`. The decision ledger
+conflict was resolved by retaining both the C-99 and C-113 entries. The
+C-99 product and test files match `b88d248a`; the core build and all six
+linked-provider tests passed on the merged tree at the default heap.
+T3 failed to attach the thread to the product worktree. It failed again
+at the thread metadata update when retried using `2a14baff`. The PR tool
+remains bound to the evidence branch, and the draft is pending.
+
+**C-112, conditional Rust tuple elements on Bevy.** Owns diagnostic
+evidence under `evidence/c-112/`. The first Bevy visibility experiment
+still reaches the lookup limit. Two unknown aliases are downstream of
+`bevy_render/src/lib.rs`, which the parser rejects at a `cfg` on a tuple
+element. Pinned rustc accepts the reduced tuple under both settings.
+Verify a scratch grammar correction against the fixed source, verify
+that tuple-element conditions survive the graph parse, and replay the
+captured Bevy request at the same limit. Production parser and refresh
+ownership can be bound after C-96's review. No modified Bevy input is
+eligible for coverage scoring.
+[Bevy proof and limits](../evidence/c-107/README.md)
+
+The scratch grammar passed its corpus tests and made 24 pinned Bevy files
+parse cleanly. The other 2,015 parse results matched byte for byte. The
+exact render root captured 556 links and retained the tuple element's cfg
+condition. Replacing only that parse result in the captured request gave
+both diagnostic aliases a crate owner. With the private-foreign alias
+filter the replay completed helper stabilization and stopped at 33,100
+completed post-export lookups, inside the `compile_error` macro in
+`bevy_reflect`. A separate 64-million-entry diagnostic stopped in the same
+lookup. Bevy remains unscored.
+[Tuple grammar and replay evidence](../evidence/c-112/README.md)
+
+The production grammar candidate is `c81bcabb` on main `1300302d`.
+It reproduces WASM `2cd71c12` and recovers 24 exact Bevy parses.
+The builder passed all 3,990 unit tests and 54 focused tests. The local
+preview `3ab76dba` combines C-112 with corrected C-96 `745dba81` and main
+`361c87bb`, preserving C-96's version 58 and binding the new grammar to
+version 59. Build, formatting and all 61 focused tests passed. Ordinary
+graph search with the new bytes at version 58 retains the cached failure.
+At version 59 it reindexes both fixture files, clears the failure and
+resolves the decorated element with its cfg condition. The repeat search
+and fresh index produce identical stored rows using the same project ID.
+The preview remains local pending C-96 integration. Bevy is unscored.
+
+**C-113, isolate pnpm dependency metadata during installed sweeps.**
+Owns `scripts/sweep/install.mjs`, its installer tests and
+`evidence/c-113/`. Existing pnpm 8–11 installations can copy packages
+from a shared content store. Native pnpm 12.0.0 rejects that flag and
+ignores the tested settings. Keep its stores separate per checkout, with
+the same arrangement for the other pnpm 12 route. Preserve lockfile,
+script, workspace and install validation behavior. Verify the two-install
+metadata controls and the fixed Effect warm run with overlapping installs.
+Record failed or incomplete attempts separately. Score rules and product
+graph logic are outside this chunk.
+[Installer controls](../evidence/coverage-120/pnpm-install-isolation.md)
+
+Draft [PR 108](https://github.com/KarlLivesey/pymtheg/pull/108) opened at
+`a00b9c09`. The two-install controls pass on all five installer routes.
+The exact Effect overlap replay reused all 2,395 files with zero stale
+contexts. Build, formatting and focused tests passed; the first
+independent review passed on the exact head. It reproduced all five
+base failures and corrected results, with frozen lockfiles and disabled
+scripts and hooks. The independent Effect attempt was stopped during cold
+analysis after the overlapping install had completed. The retained
+completed warm receipt was audited. The second review reproduced the
+Effect replay end to end and confirmed the installer behavior. It found
+that the rationale covered native pnpm 12.0.0 but was worded as applying
+to Corepack 12.25.1 as well. The corrected draft is at `31944874`. With a
+shared store, Corepack 12.25.1 copies with the flag and hard-links by
+default. Both pnpm 12 routes keep separate stores in the sweep. The
+installer's executable lines match the earlier draft, all 12 focused
+tests passed. The first fresh review passed, independently confirming
+the shared-store controls and all 13 focused checks on the current-main
+preview. The second review found the same overstatement in a test
+comment and asked for a committed command to reproduce the Corepack
+receipt. Draft `3d4f20ab` fixes the comment and extends `--spellings`
+to generate both Corepack rows with arguments and exits. The command
+reproduced all ten controls, and all 12 focused tests passed. The
+two fresh reviews passed at `3d4f20ab`. Each regenerated both Corepack
+rows from the README command and passed 59 sweep and 86 focused tests
+on the merged tree `61cbebfd` against `3e44ea34`. The earlier preview
+`517e63bd` on main `1300302d` passed all 3,995 pinned tests. The updated
+preview `188d5f42` against `3e44ea34` passed all 4,003 pinned tests at the
+default heap. The final four-file delta consists of the opt-in evidence
+harness, its receipt and documentation, and one test comment. PR 108
+merged as `361c87bb`, whose tree matches the reviewed `61cbebfd`.
+
+**C-114, Bevy conditional glob diagnostic.** The `compile_error` lookup
+followed an import enabled only when a backend is active, while the call
+requires both backends to be inactive. That contradiction led to repeated
+type lookups through root globs. Skipping the one edge in the root-only
+scratch replay completed 492,317 post-export lookups at the fixed
+16-million limit, reaching a `bevy_image::TextureAccessError` import.
+With all 24 failed parses refreshed, the matched control moved from
+34,406 to 135,199 completed post-export lookups and reached a `writeln!`
+call in `bevy_dev_tools`. Both replays remain incomplete.
+[Trace and diagnostic limits](../evidence/c-114/README.md)
+
+The narrow next diagnostic owns new files under `evidence/c-114/` only.
+Test whether the resolver can use its existing cfg solver to omit an
+incompatible glob before resolving the target path. Keep uncertain
+guards and feasible alternatives. Confirm the effect on ordinary graph
+results with compiler-backed controls and on the all-recovered Bevy
+request at the fixed lookup limit. Crate-name lookup through prelude
+globs is a separate question.
+
+The general scratch guard passed ten whole-index controls and 21 pinned
+rustc configurations. It reads the current lookup conditions and the
+same import conditions the existing target resolution would add. At the
+fixed 16-million limit on the all-recovered request it increased completed
+post-export lookups from 34,406 to 135,222 and omitted 23 incompatible
+glob traversals. The next stop is `Ordering::Equal` in Bevy's
+`picking_debug.rs`, inside a type lookup for `bevy_picking::prelude`.
+Both runs reached the limit before publishing graph outcomes.
+[General diagnostic](../evidence/c-114/general-glob-method.md)
+
+**C-115, skip an impossible TypeScript retry shortcut.** A stored failure
+with ranges or analysis metadata cannot match the single-diagnostic result
+the broken-configuration retry shortcut constructs. The local candidate
+`35d1c589` declines before building the shortcut's model. Full analysis
+still retries the file. The pinned controls reduce warm model builds from
+two to one for a JS syntax failure in both source-only and installed
+fixtures, with identical stored rows and diagnostics. The broken-config
+and clean controls keep their previous model counts and decisions. The
+broken-config regression and all six analysis-path tests passed. The fixed
+Microsoft TypeScript pin has not been rerun with this candidate.
+
+The local integration preview `746c09eb` joins the C-96 correction,
+C-99 and C-115 with main `361c87bb`. The pinned core build, formatting,
+59 sweep tests and 19 focused graph tests passed. The exact preview tree
+is `e4ef59370ea022784980ce977ab371ec3c6c0988`. No corpus score follows from
+this test run.
+
+The next preview `e33459ae` adds C-112 and Rust module 59 to that tree.
+Core build, formatting and all 22 focused tests pass at the default Node
+heap. Mode runs on the same build cover all TypeScript pins, the Go pair
+and source-only Rust. The single Microsoft TypeScript pin keeps its
+120-minute limit. Other attempts keep their 60-minute limit.
+
+A fresh capture from that exact build contains 2,039 pinned Bevy Rust
+files, 104 context records and 594,571 parsed links. Four scratch resolver
+variants reached the 16-million lookup limit without returning analysis.
+Stock and cfg-only pruning stop in `reflect`. The scoped provider
+inventory advances to `type_name`, with or without cfg pruning. The
+cfg guard still avoids eight glob traversals and 32,900 standard-provenance
+lookups. All ten reduced graph cases and 21 compiler configurations pass.
+The follow-up applies the existing Rust visibility check to foreign
+aliases. All nine scope controls preserve their graph snapshots, including
+private foreign, crate-only and private local imports. The same Bevy
+request then gets past both helper lookups. The visibility variant reaches
+34,406 post-export completions. Adding the cfg guard reproduces 135,222
+and stops inside `bevy_picking::prelude`. Both hit the lookup limit.
+[Integrated Bevy diagnostic](../evidence/coverage-120/integrated-rust59-bevy.json)
+
+A separate sensitivity control adds `::` to four glob paths in the captured
+`picking_debug.rs` facts. At the same 16-million limit it completes 511,734
+post-export lookups and stops at another prelude lookup in `bevy_sprite`.
+Pinned rustc confirms that a direct local module can shadow a crate name,
+a competing glob yields E0659, and an explicitly rooted path selects the
+external crate despite the glob. The modified facts supply no corpus score.
+
+**C-116, deferred TypeScript imports.** Local candidate `a6ea54bb`
+uses the dynamic import route for literal deferred imports and avoids the
+compiler assertion in generic callee queries. All six reduced fixtures
+with exact pinned bytes recover. Three deferred import controls, seven
+dependency or Deno controls, build and formatting pass. An ordinary query
+refreshes the module 61 fixture to 62, resolves the callback's call and
+leaves the repeat query unchanged. This candidate is separate from the
+running module 61 benchmark build.
+
+**Integrated Rust 59 first exports.** On the frozen `e33459ae` build,
+all 40 Go source-only pins finished. Including complete library modules,
+5,271,468 of 5,810,060 Go links are at Level 2 (90.73%). The 40 paired
+results start at 5,314,227 of 5,809,820 (91.47%) with two source-only
+fallbacks. An isolated cache preparation lets gRPC use the offline route
+on cold and warm. It retains all 241,436 link sites and all prior definite
+targets and increases Level 2 from 214,620 to 229,862. The OpenTelemetry
+retry also reports `used` on cold and warm. With both retries the paired
+result is 5,329,539 of 5,809,812 (91.73%) with all 40 warm offline routes
+used. Mountpoint uses the verified inputs for
+all 12 Git links on cold and warm and records 60,568 of 94,030 Rust links
+at Level 2. Prepared offline retries for Actix, Helix and Ratatui also
+report `used` on both indexes. Six more locked-cache retries report
+`used` on both indexes. The mdBook retry preserves two Rust parse
+failures and exit 2 in both passes. The original attempts are retained.
+The 39-pin TypeScript source-only partition also finished, including pnpm.
+It records 3,464,357 of 4,867,512 links at Level 2 (71.17%). The separately
+scheduled Microsoft TypeScript pin remains outside that figure.
+The paired Directus stores each have 240,270 TypeScript links. Preparing
+its installed declarations removes all 199,959 `incomplete-config` reasons.
+[First exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
+
+The same 39-pin TypeScript partition in paired mode records 4,154,082
+of 4,867,512 links at Level 2 (85.34%). Babel's installed run exhausted
+the heap and Fresh lacks an install manifest. Both select their source-only
+graphs. The measured denominator leaves a gap of 226,679 targets to 90%.
+The separate Microsoft TypeScript attempts reached the 120-minute limit
+during the warm index in both modes. [Paired partition](../evidence/coverage-120/integrated-rust59-typescript-39.json) ·
+[Compiler attempts](../evidence/coverage-120/integrated-rust59-compiler-attempts.json)
+
+The native Rust retries use 87 signed Fedora packages and locked offline
+Cargo inputs. Dioxus, Alacritty and Tauri all report `used` in both passes.
+Their Level 2 counts are 134,138 of 150,404, 26,021 of 31,393 and 72,923 of
+88,113 respectively. Tauri records eight Rust parse failures on both passes.
+[Prepared native exports](../evidence/coverage-120/integrated-rust59-first-exports.json)
+
+An interim Rust snapshot on the same build scores 1,498,069 of 3,999,523
+source-only links (37.46%). The paired view scores 1,862,224 (46.56%) on
+the same denominator, including 19 pins with verified offline results.
+Both percentages cover 35 scored pins. Polars, SWC and TiKV reached the
+cold wall limit, and Bevy and rustix were still running at capture.
+[Interim Rust snapshot](../evidence/coverage-120/integrated-rust59-rust-progress.json)
+
+**TypeScript file-scope binding reuse.** On the exact compiler pin,
+a bounded model trace reached the 377,765-byte `manyConstExports`
+baseline and spent its remaining allowance in JavaScript scope analysis.
+Each use of `exports` repeated the file-level search. Local candidate
+`88827cb7`, built on the deferred-import correction, reuses that search
+by name within one parsed file. It classifies all 10,001 occurrences in
+the exact fixture after one file-level search. The isolated full model
+finishes in 5.9 observed seconds, with 27,190 readable source files and
+17 groups. The stock 240-second fixture and model probes timed out. A
+longer fixture replay returned all 10,001 classifications byte for byte
+with the same digest as the candidate and 10,001 file-level searches.
+All 21 scope boundary comparisons preserve classifications, and the
+100-, 200- and 400-write controls each drop to one file-level search.
+Core build, formatting and all 195 focused tests passed. On this
+candidate the source-only compiler sweep finishes with 422,992 of 507,602
+TypeScript links at Level 2. Cold and warm both report 12,456 failed files.
+The installed cold index takes 51.4 observed minutes, down from 109.1
+minutes on the frozen build. Its warm process exhausts the default heap.
+The retained installed store has 922,442,851 characters of serialized
+TypeScript file results. This identifies a warm-memory hypothesis for a
+separate replay.
+[Scope diagnostic](../evidence/coverage-120/typescript-file-scope-lookup.json)
+· [Exact corpus attempts](../evidence/coverage-120/typescript-scope-corpus-attempts.json)
+
+**Bevy contextual lookup memo.** A scratch index buckets each trace by
+one required ancestor and still returns the oldest matching variant.
+The 16-variant control matches the previous completed-answer digest and
+blocked lookup on the unchanged capture. Trace tests fell from
+10,302,606 to 6,900,698 over the same 16 million resolver calls. Two
+seeded comparisons with FIFO memo selection reproduce all 59,666 reads.
+With 64 variants the unchanged Bevy capture completed 511,825 post-export
+lookups, up from 135,222. A replay stopped at the original completion
+count reproduces the original completed-answer digest in 12,563,098
+entries, down from 15,987,049. The new stop is the `pickable` value lookup in
+`picking_backend.rs`, inside `bevy_math::prelude`. Both configurations
+reached the operation limit without publishing graph rows.
+At 32 million calls the 16,384- and 32,768-key variants complete 629,136
+and 629,137 post-export lookups respectively. Both stop in `PrimaryWindow`
+resolution in the camera example. A separate full-duration diagnostic
+reached the wall limit with no graph. Its last sample had 165 million
+resolver entries and 956,000 completed post-export lookups.
+[Lookup evidence](../evidence/coverage-120/bevy-indexed-lookup-diagnostic.json)
+
+**Effect's Vitest declarations in Deno manual mode.** The installed Effect
+store has 23,883 unresolved `assert.*` calls with reason `no-symbol`.
+The pinned compiler finds Chai declarations through Vitest when it reads the
+installed checkout directly. The captured user config reproduces the loss
+at `packages/vitest/src/index.ts`, where the snapshot host withholds the
+bare Vitest import. Pinned Deno 2.9.8 selects the installed Vitest runtime
+and the same declarations offline. Import-map and `deno` condition controls
+select different entries. Candidate `33361b9a` requires the captured default
+routes and selected declarations to agree. It recovers all 64 exact sample
+sites, passes six focused tests and all 63 installed-declaration tests, and
+fails the new regression on its base. The exact Effect installed score rises
+from 682,702 to 714,438 of 752,240 links. The audit finds 31,736 new definite
+targets, zero withdrawals and zero retargets. The source-only results match
+across all 752,240 links. Both candidate warm passes reuse all 2,395 files.
+[Vitest declaration diagnosis](../evidence/coverage-120/effect-vitest-declaration-diagnosis.json)
+
+**Drizzle workspace build inputs.** Script-free pnpm installation leaves the
+locked `drizzle-orm` link pointing to an absent `dist` directory. A direct
+compiler probe that supplies nine source entries recovers checker signatures
+at 1,653 of 2,693 selected sites in three test files. The build strips
+internal declarations and rewrites declaration imports. Running just its
+pinned TypeScript emit writes 448 declaration files and exits 2 because the
+generated Prisma client is absent. The registry package's signature and
+attestation verify. Its attested commit differs from the pin in three
+unrelated workflow files. The package source, build scripts, root
+TypeScript config, workspace definition and lockfile match. A replay
+mounts the original installs read-only and places the published artifact
+under an ignored dependency directory. It raises the pin's installed score
+from 129,198 to 180,936 of 188,916 links. The warm pass reuses all 972 files.
+Every previous definite target remains and both indexes exit 0. This
+prepared run is recorded separately from the primary cohort.
+[Drizzle diagnosis](../evidence/coverage-120/drizzle-workspace-diagnosis.json) ·
+[Replay script](../evidence/coverage-120/drizzle-verified-declarations.sh)
+
+**Rust cfg-incompatible glob imports.** Integrated candidate `49b32835`
+combines the TypeScript changes with Rust module 60, which skips a glob
+when the lookup and effective import conditions cannot hold together.
+The new cfg-selected module test fails on the parent and passes on the
+candidate. The build, formatting and 38 focused Rust tests pass.
+The full suite and the 39-pin TypeScript pair are running at the default heap
+on this candidate.
+
+**Rustix, TiKV and Polars completion.** With the cfg check, the exact
+Rustix analysis returns in 713,481 resolver entries. The frozen build
+was still resolving `Dev` at the four-million-entry diagnostic limit and
+reached the cold wall limit in the production sweep. On the integrated
+candidate, both source-only passes finish in 194.643 observed seconds and
+score 27,589 of 68,659 Rust links. The warm pass reuses all 461 files.
+The first offline attempt lacks cached dependencies. Independent scratch
+copies select the same generated lockfile from the unchanged, unlocked
+pin. With that cache, the offline route reports `used` in both passes and
+scores 28,687 of 68,659 links.
+Of the other four pins replayed on the cfg candidate, Arrow gains 226
+Level 2 links and Embassy gains two. Actix and Axum keep their counts.
+All four preserve every previous definite target.
+
+Reusing contextual traces during the first provenance pass takes the
+TiKV diagnostic past `test_func_init` and into post-export decisions.
+It matches all 7,723 baseline queries in order. Polars stays inside
+`polars_bail` with or without early reuse. The separate absolute-import
+controls also stay there. Candidate `a5a02dfc` passes nine focused tests,
+including 200 seeded edits, and reproduces all 39,819 stored ripgrep
+links and their evidence. Its exact TiKV attempt is in progress.
+[Resolver study](../evidence/coverage-120/rust-resolver-wall-study.json)
+
+The installed Babel diagnostic injected failures at two known checker
+hotspots. The normal recovery path reached both fault sites. The next heap
+exhaustion occurred in `getSymbolAtLocation` for `path.get("expressions")`
+in `decorators.ts`, after 1.5 million compiler types and 531,020 cached
+intersections. The diagnostic returned exit 3 and supplies no graph.
+[Babel checker receipt](../evidence/coverage-120/babel-third-checker-failure.json)
+A source-only SWC retry on `88827cb7` also
+reaches the original 60-minute wall limit during cold TypeScript analysis.
+
+**TypeScript full-analysis memory.** The installed Microsoft TypeScript warm
+retry published 993,182 links in a scratch store after releasing decoded
+prior results before opening the compiler programs. The checkout and installs
+were read-only. The prior attempt exhausted the heap during warm analysis.
+The diagnostic still reports 12,456 failed files, all under `tsc/testdata`,
+and two partial files. The production change passes 165 focused checks.
+The exact installed sweep on `15e84320` finishes with 424,523 Level 2
+TypeScript links including library modules out of 507,602 (83.63%).
+Both indexes report 12,456 failed fixture files. The cold pass takes
+2,061.539 observed seconds and warm takes 1,868.887, both at the default
+heap. The matching source-only sweep is running.
+[Diagnostic receipt](../evidence/coverage-120/typescript-release-stored-results-probe.json) ·
+[Installed sweep](../evidence/coverage-120/typescript-release-stored-results-installed.json)
+
+**Ionic independent installed roots.** Ten additional tracked npm roots
+installed with no scripts and no missing declared packages. With the pin and
+build fixed, the diagnostic adds 7,380 Level 2 links including library modules
+across the same 118,874 sites. Warm reuses all 1,850 files. Both passes report
+one partial file. The changed declaration set introduces 211 resolved links
+that become ambiguous and changes 7,629 library targets, including 5,231
+that change only version or version provenance. This is a separate attempt
+pending a closer audit of the changed targets.
+[Preparation and comparison](../evidence/coverage-120/typescript-ionic-additional-roots.json)
+
+**Rust parse recovery.** Local candidate `f7d892e3` reads primitive-named
+turbofish calls, higher-ranked bounds after a plus, and numbered tuple fields
+in struct patterns. On the exact 40 Rust pins, nine files become readable
+and all 22,614 previously clean trees match. Vector and Nushell each recover
+two files, and SWC recovers five. The 17 remaining failures persist.
+The new grammar was rebuilt byte for byte on the pinned server and 52 focused
+tests pass. Matched source-only graph replays gain 648 Level 2 links on Vector
+and 80 on Nushell. The recovered files add 1,535 and 183 Rust links
+respectively. No previous resolved or library target changes. The full TiKV
+replay with early Rust lookup reuse still reaches the cold wall limit.
+[Matched replays](../evidence/coverage-120/rust-grammar-0016-graph-comparison.json)
+
+**Frozen 120-pin sweep.** On `e33459ae` at Node's default heap, the original
+partitions and the prepared retries give these link-weighted results on
+each language's own 40 pins.
+
+| Language | Source-only pins scored | Source-only | Paired primary | Paired with verified retries |
+| --- | ---: | ---: | ---: | ---: |
+| Go | 40 | 90.73% | 91.47% | 91.73% |
+| Rust | 35 | 37.46% | 40.08% | 56.26% |
+| TypeScript and JavaScript | 39 | 71.17% | 85.34% | 85.34% |
+
+The two Go retries bring the verified offline routes to 40. The 17 selected
+Rust retries bring the usable offline routes to 25. The Rust score with
+`seen` upgrades excluded is 40.04%. Microsoft TypeScript stops on warm in
+both TypeScript modes. Bevy, Polars, Rustix, SWC and TiKV have no source-only
+score on this build. The later Rustix completion and other candidate runs
+have separate build digests.
+[Exact attempts and retry selections](../evidence/coverage-120/integrated-rust59-frozen-120.json)
+
+Five additional prepared Rust retries on the same frozen build finish
+cold and warm with `used`. The locked pin keeps its lock bytes. Each
+unlocked pin generates the same lock in two disposable checkouts from
+its prepared cache. The 30 usable offline routes raise the paired score
+to 2,311,277 of 3,999,523 links (57.79%). The score including only
+`none-seen` upgrades is 40.30%.
+[Additional retries](../evidence/coverage-120/integrated-rust59-rust-cache-follow-up.json)
+
+**Remaining Bevy and TiKV syntax.** Local candidate `37c9ad2d` reads
+type-position turbofish, negative integer const arguments, bounded
+associated type defaults, unit where predicates and trailing commas
+in closure parameters. The grammar reads all six previously failed
+files on Bevy and TiKV and one on Embassy. All 22,623 syntax trees that
+patch 0016 already read are identical across the 40 pins. The pinned
+compiler and grammar agree on the positive suite and four malformed
+controls. The pinned grammar rebuild matches byte for byte, all 51
+focused tests pass, and ordinary search refreshes a module-61 store
+before reusing it on the next query. Bevy and TiKV graph replays with
+the experimental grammar are running separately.
+
+**Current Rust opacity sample.** The resolver reproduces the stored
+opacity reason on 192 sampled links each from Vector, Nushell and
+Embassy. Derive and attribute witnesses often overlap at the same
+site. `defmt::Format` appeared at 118 of the Embassy sites. The
+focused control for cfg-incompatible derive imports already passes
+on the parent, so that trial makes no product change.
+[Sample counts](../evidence/coverage-120/rust-opacity-sample.json)
+
+**Attribute guards and the `defmt` derive.** Local candidate `882d5603`
+keeps application predicates in the interned source context for
+`cfg_attr` links. It records the verified registry `defmt::Format` type
+and derive facets under the existing provenance rules. The compiler
+checks pass on defmt 1.0.1, 1.1.1 and 1.2.0. A local implementation
+override can generate a sibling `Option` alias, and the graph continues
+to withhold that route. All 64 focused tests pass. Ordinary search
+refreshes the store to Rust module 63, recovers the named library target
+under the existing scope assumption, and then reuses it. Matched
+Embassy sweeps are running.

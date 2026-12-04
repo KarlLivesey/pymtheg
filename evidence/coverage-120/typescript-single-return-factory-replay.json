@@ -1,0 +1,145 @@
+{
+  "baseline": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "994560263e66909501cb41f27dae2e86989b18d2a75b9cef52d107168fc764fd",
+    "node": "v24.21.0",
+    "commit": "98a266dd"
+  },
+  "candidate": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "917ba57d7a4b8b6db140377b19a287c97ba284a594877a4f8ee0a6d6e876ce56",
+    "node": "v24.21.0",
+    "commit": "23c9707e"
+  },
+  "nodeOptions": null,
+  "focusedTests": {
+    "passed": 255
+  },
+  "mode": "installed",
+  "repositories": [
+    {
+      "id": "effect-ts/effect",
+      "audit": {
+        "addedSitesByKind": {
+          "contains": 21
+        },
+        "baselineSites": 752650,
+        "candidateSites": 752671,
+        "equalSourceHashes": true,
+        "existingSitesReattributedToLiteralOwners": 254,
+        "newLiteralContains": 21,
+        "newResolvedLiteralCalls": 9,
+        "otherExistingSitesWithChangedOwners": 0,
+        "priorDefiniteTargetsPreservedByDeclarationSpan": 717727,
+        "priorDefiniteTargetsWithdrawnOrRetargeted": 2,
+        "removedSites": 0,
+        "sourceFiles": 2395,
+        "withdrawalCountsByKind": {
+          "references": 2
+        },
+        "withdrawalSamples": [
+          [
+            [
+              "packages/effect/src/Schema.ts",
+              "typescript",
+              "references"
+            ],
+            [
+              "resolved",
+              "packages/effect/src/Schema.ts"
+            ],
+            1
+          ],
+          [
+            [
+              "packages/effect/src/Schema.ts",
+              "typescript",
+              "references"
+            ],
+            [
+              "resolved",
+              "packages/effect/src/Schema.ts"
+            ],
+            1
+          ]
+        ]
+      },
+      "localBindingOwnerChanges": [
+        {
+          "file": "packages/effect/src/Schema.ts",
+          "name": "struct",
+          "span": {
+            "start": 537655,
+            "end": 537661
+          },
+          "declaration": {
+            "start": 537337,
+            "end": 537343
+          },
+          "priorOwner": "TaggedClass",
+          "candidateOwner": "(anonymous function)"
+        },
+        {
+          "file": "packages/effect/src/Schema.ts",
+          "name": "struct",
+          "span": {
+            "start": 541652,
+            "end": 541658
+          },
+          "declaration": {
+            "start": 541334,
+            "end": 541340
+          },
+          "priorOwner": "TaggedError",
+          "candidateOwner": "(anonymous function)"
+        }
+      ],
+      "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "baselineWarm": {
+        "status": "ok",
+        "exitCode": 0,
+        "unchanged": 2395
+      },
+      "candidateWarm": {
+        "status": "ok",
+        "exitCode": 0,
+        "unchanged": 2395
+      }
+    },
+    {
+      "id": "rollup/rollup",
+      "audit": {
+        "addedSitesByKind": {
+          "contains": 1
+        },
+        "baselineSites": 138195,
+        "candidateSites": 138196,
+        "equalSourceHashes": true,
+        "existingSitesReattributedToLiteralOwners": 0,
+        "newLiteralContains": 1,
+        "newResolvedLiteralCalls": 0,
+        "otherExistingSitesWithChangedOwners": 0,
+        "priorDefiniteTargetsPreservedByDeclarationSpan": 80569,
+        "priorDefiniteTargetsWithdrawnOrRetargeted": 0,
+        "removedSites": 0,
+        "sourceFiles": 13423,
+        "withdrawalCountsByKind": {},
+        "withdrawalSamples": []
+      },
+      "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+      "baselineWarm": {
+        "status": "incomplete",
+        "exitCode": 2,
+        "unchanged": 13423
+      },
+      "candidateWarm": {
+        "status": "incomplete",
+        "exitCode": 2,
+        "unchanged": 13423
+      }
+    }
+  ],
+  "scope": "The two changed Effect reference targets are enclosing symbols for the same two recorded lexical declarations. They remain resolved. The frozen corpus score is unchanged."
+}

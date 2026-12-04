@@ -325,6 +325,12 @@ toolchain route below. Claims `*.go`; context `go.mod` and
 `go.work`. One `package` symbol per directory and package clause, hosted in one
 file (its ID can change when files are added or removed).
 
+The extractor walks flat `+` chains iteratively when each step adds a raw or
+interpreted string literal on the right, including generated protobuf
+descriptors. Genuinely nested operands still use the
+500-level extraction limit. Go module 36 refreshes earlier parse records.
+[C-70](changes/C-70.md)
+
 - **Definite:** imports of packages in the importing file's module, a `go.work`
   module or a required module's local `replace` whose directory has a go.mod
   (also `=> ..` and `=> .`), when exactly one module provides the package and
@@ -588,6 +594,10 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   would-be target), and so are `use` and `mod` declarations under one. Links
   written **inside** such an item (for example the body of a `#[tokio::main]`
   function) are resolved as written.
+  At a verified Rust 2024 Cargo library or binary root, matching guarded
+  crate-inner `feature(register_tool)` and `register_tool` attributes can
+  prove item presence for that registration alone. Malformed or competing
+  registrations keep the ordinary opacity rule. [C-96](changes/C-96.md)
 - **Macros:** a macro invoked as a statement of a block, or as the block's
   tail, withholds links in that block, including nested blocks and closures
   inside it (`opaque-item-may-shadow-name`), unless it is proved unable to
@@ -1520,6 +1530,9 @@ match either verified toolchain, Rust 1.98.1 or 1.99.0. Exact descriptors
 name the bodies of the blanket `Into` and `ToString` implementations and
 `String`'s `Clone` implementation.
 These offers pass the same expansion, candidate and source-only target checks.
+A complete standard-library SCIP descriptor can name an inherent `[T]`
+method as `slice::[T]::method` in its declaring `core` or `alloc` unit.
+[C-86](changes/C-86.md)
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
 withheld by gate, library answers), `partial` with the causes (offline

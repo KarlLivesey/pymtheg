@@ -1,0 +1,29 @@
+{
+  "pnpmPin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "declaration": {
+    "file": "rust-toolchain.toml",
+    "channel": "1.100.1",
+    "profile": "default",
+    "sha256": "2ae42a9a82f7ec7090d73eec87d191f64a1473c15d865b0544da119b141c12f2"
+  },
+  "testedCompiler": {
+    "release": "1.98.1",
+    "commit": "48a229ceaefd4985c50990b14116b6d856af0985"
+  },
+  "checkedDeclaredRelease": {
+    "annotatedTag": "cb66036c61403d002f3e093b9952d660eab7892c",
+    "commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "verification": "upstream source only",
+    "sources": {
+      "compiler/rustc_expand/src/expand.rs": "2cb04ff18db5c8db1026f5cb8fa2ceda75f2d09d08a90e63981d45cd1a36d4d0",
+      "compiler/rustc_resolve/src/macros.rs": "ae8cd7f8db5bb3f63623a37dbb6bea7306ded853d76d5aaceceb193325e679d8",
+      "compiler/rustc_feature/src/builtin_attrs.rs": "dbaacea6c9e4d5310a69c9d62697bfc5f40cf70b3a6ead53c80a864fdc3f7dea",
+      "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "3eeca7370f2ac5eef47f025cd70c3a238ca6d9b86475047bd6ae9b6834dcb639",
+      "compiler/rustc_ast/src/attr/mod.rs": "6d44d1673c92f64f0662e158ba8ddceec3377e0032ff25b1e6f909ea71382ace",
+      "compiler/rustc_expand/src/config.rs": "61c676b319cfd7994b9ff9e90a187a7931049d1575d5322fbad21b88b940643c",
+      "compiler/rustc_interface/src/passes.rs": "db2febfd53feed6a42a1302f2409ac3b1017d2d527e55f77e347931bd662e2aa",
+      "compiler/rustc_resolve/src/def_collector.rs": "101d7dd083397adb544474475f7952f74a5005337755b6d34e50b8faa527eade",
+      "compiler/rustc_resolve/src/ident.rs": "9f8e9e2fe6d172a25746b48c60a220d2d90a0f97c510edeaa4073c18985ef40e"
+    }
+  }
+}

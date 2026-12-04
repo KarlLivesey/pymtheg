@@ -1,0 +1,76 @@
+{
+  "repository": "ionic-team/ionic-framework",
+  "pin": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+  "release": {
+    "commit": "e33459ae",
+    "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0",
+    "nodeOptions": "unset"
+  },
+  "mode": "installed declaration preparation diagnostic",
+  "primaryInstallRoots": [".", "core"],
+  "additionalInstallRoots": [
+    "packages/react",
+    "packages/react-router",
+    "packages/vue",
+    "packages/vue-router",
+    "packages/angular",
+    "packages/react/test/apps/react18",
+    "packages/react/test/apps/react19",
+    "packages/react-router/test/apps/reactrouter6-react18",
+    "packages/react-router/test/apps/reactrouter6-react19",
+    "packages/vue/test/apps/vue3"
+  ],
+  "additionalInstallArguments": [
+    "ci",
+    "--include=dev",
+    "--ignore-scripts",
+    "--script-shell=/bin/false",
+    "--no-audit",
+    "--no-fund"
+  ],
+  "allAdditionalInstalls": { "exitCode": 0, "missingPackages": 0 },
+  "diagnosticCold": {
+    "exitCode": 2,
+    "status": "incomplete",
+    "analyzedFiles": 1850,
+    "failedFiles": 0,
+    "partialFiles": 1
+  },
+  "diagnosticWarm": {
+    "exitCode": 2,
+    "status": "incomplete",
+    "unchangedFiles": 1850,
+    "failedFiles": 0,
+    "partialFiles": 1,
+    "staleFiles": 0
+  },
+  "coverage": {
+    "links": 118874,
+    "primary": { "level2": 86081, "libraryModuleLinks": 1803 },
+    "diagnostic": { "level2": 92822, "libraryModuleLinks": 2442 }
+  },
+  "siteComparison": {
+    "removed": 0,
+    "added": 0,
+    "sameNormalizedOutcomeTargetCandidatesAndReasons": 103854
+  },
+  "changedStoredOutcomesOrTargets": [
+    ["ambiguous", "library", 45],
+    ["library", "ambiguous", 104],
+    ["library", "library", 7629],
+    ["library", "unresolved", 3],
+    ["resolved", "ambiguous", 211],
+    ["unresolved", "ambiguous", 2],
+    ["unresolved", "library", 6628],
+    ["unresolved", "resolved", 67]
+  ],
+  "libraryTargetFieldsChanged": {
+    "version,versionSource": 5145,
+    "symbol,version,versionSource": 1579,
+    "versionSource": 86,
+    "unit,version,versionSource": 575,
+    "unit,symbol,version,versionSource": 86,
+    "symbol,versionSource": 158
+  }
+}

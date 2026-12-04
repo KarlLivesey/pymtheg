@@ -1501,7 +1501,10 @@ ordinal, never positions. Native compiler or tree-sitter state is never persiste
 
 **Language modules.** Go (`extract.ts`, `resolve.ts`, `gomod.ts`, `failure.ts`)
 reads `go.mod`/`go.work` as context and resolves Go's scoping, import and
-selector rules over the snapshot. Rust (`parse.ts`, `resolve.ts`, `cargo.ts`,
+selector rules over the snapshot. Where the opt-in toolchain route left a
+go/types fact on a link (`toolchain-facts.ts`), `toolchain-route.ts`
+replaces the source-only decision for that configuration; `decision.ts` is
+what both routes decide. Rust (`parse.ts`, `resolve.ts`, `cargo.ts`,
 `toml.ts`, `cfg.ts`) reads `Cargo.toml` as context with its own TOML reader and
 resolves modules, imports, paths and first-step inherent dot calls. TypeScript
 (`project.ts`, `extract.ts`, `symbols.ts`, `rename.ts`, `taint.ts`, `judge.ts`) is
@@ -1706,6 +1709,12 @@ The completion publishes `stale` with those rows. Only an explicit index
 can refresh a stale route. The same publication transaction remembers the
 last completed Rust route for recovery if a later run is interrupted.
 
+**Rust slice method identities (C-86).** The SCIP decoder records whether
+it consumed every descriptor. The compiler join uses that proof for
+inherent `[T]` methods in the verified `core` and `alloc` slice modules.
+Rust module version 56 refreshes the published links while reusing a
+matching raw SCIP cache. [Change note](changes/C-86.md)
+
 Queries: `pymtheg graph uses UNIT [SYMBOL]` and MCP `code_graph` action `uses`
 (`query`, optional `symbol`). Every link answer shows certainty `library` and
 the library's unit, symbol and `outside-project` place, never a missing local
@@ -1885,6 +1894,11 @@ notes and resolution builds key their decisions separately, and each has
 its own key for the resolver that ignores lossy packages. C-67 makes
 intra-run lookup reuse independent of whether the interface decision pass
 ran. [C-56](changes/C-56.md)
+
+Go module 36 walks flat string-concatenation chains in source order without
+spending extraction depth on their binary-tree representation. Nested operands
+keep the normal depth check. The new module version re-extracts earlier
+stored files. [C-70](changes/C-70.md)
 
 Module 30 recognizes captured Cargo directory source replacements as checkout
 dependencies, limits patch uncertainty to affected package edges, and protects

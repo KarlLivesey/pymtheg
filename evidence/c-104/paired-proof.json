@@ -1,0 +1,13 @@
+{
+  "source-only": {
+    "graphSha256": "4df7fdb1b0e6b9fc21aefccf35976bf9219a25d9e7b17b238b457780364b6e6c",
+    "failedRows": 12680,
+    "failureRowsSha256": "64cc1a9539094c810f1adeb06c39840678cca5e3b5e1f9297d809e283e8c9dbc"
+  },
+  "installed": {
+    "graphSha256": "2b400b4f50f2970930868da2bf7189b37161fb450b567d7713264313aef78185",
+    "failedRows": 12680,
+    "failureRowsSha256": "64cc1a9539094c810f1adeb06c39840678cca5e3b5e1f9297d809e283e8c9dbc"
+  },
+  "exactFailedRowsEqual": true
+}

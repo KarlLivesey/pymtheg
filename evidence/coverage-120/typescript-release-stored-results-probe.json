@@ -1,0 +1,45 @@
+{
+  "pin": {
+    "repository": "microsoft/TypeScript",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "mode": "installed"
+  },
+  "retainedBuild": {
+    "commit": "88827cb7",
+    "sha256": "073a84887623af359d467ce71574e9f65f95f5b8d169db3192ecf5f7022d84bf",
+    "node": "v24.21.0",
+    "nodeOptions": "unset"
+  },
+  "retainedWarmAttempt": {
+    "outcome": "heap exhausted",
+    "storedTypeScriptResultCharacters": 922442851
+  },
+  "diagnostic": {
+    "inputs": "Read-only checkout and installed dependencies with a scratch copy of the abandoned graph store",
+    "change": "Remove the abandoned index-run marker in the copy and release decoded prior TypeScript results before full analysis",
+    "published": true,
+    "exitCode": 2,
+    "status": "incomplete",
+    "elapsedSeconds": 2149.79,
+    "peakRssKiB": 5128168,
+    "files": 32448,
+    "typeScriptAnalysisProgress": 27194,
+    "typeScriptFilesAnalyzed": 27190,
+    "failedFiles": 12456,
+    "failedFileGroups": {
+      "tsc/testdata/baselines/reference": 11202,
+      "tsc/testdata/tests/cases": 1175,
+      "tsc/testdata/fixtures/typescript": 79
+    },
+    "partialFiles": 2,
+    "staleFiles": 0,
+    "storedLinks": 993182
+  },
+  "productionCandidate": {
+    "commit": "15e84320",
+    "focusedPassed": 165,
+    "focusedFailed": 0,
+    "focusedSkipped": 0,
+    "exactInstalledReplay": "running at this checkpoint"
+  }
+}

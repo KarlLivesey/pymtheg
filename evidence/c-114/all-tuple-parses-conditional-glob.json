@@ -1,0 +1,74 @@
+{
+  "input": {
+    "sha256": "dd6fad5e8b190183811ff20c9b53722e4a00e088621bfde0040b1a5d3407e3d0",
+    "bytes": 214737286,
+    "files": 2039,
+    "contexts": 104,
+    "links": 594571
+  },
+  "status": "find-limit",
+  "entries": 16000000,
+  "first": {
+    "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+    "scope": "impl Display for PointerDebug::fmt::$block0",
+    "raw": "writeln",
+    "ns": "macro",
+    "ancestors": 0,
+    "guard": [
+      false,
+      null,
+      "crates/bevy_dev_tools/src/lib.rs",
+      "crates/bevy_dev_tools/src/picking_debug.rs",
+      "picking_debug",
+      "impl Display for PointerDebug::fmt::$block0",
+      "writeln",
+      "macro",
+      false,
+      true,
+      "crates/bevy_dev_tools/src/lib.rs",
+      "picking_debug",
+      null,
+      [],
+      null
+    ]
+  },
+  "query": {
+    "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+    "scope": "",
+    "raw": "bevy_app::prelude",
+    "ns": "type",
+    "ancestors": 6
+  },
+  "stages": [
+    {
+      "name": "setup",
+      "entries": 0,
+      "completed": 0
+    },
+    {
+      "name": "standard-provenance",
+      "entries": 10967575,
+      "completed": 11389
+    },
+    {
+      "name": "opacity-accumulation",
+      "entries": 327312,
+      "completed": 7996
+    },
+    {
+      "name": "helper-stabilization",
+      "entries": 11137,
+      "completed": 115
+    },
+    {
+      "name": "captured-exports",
+      "entries": 37,
+      "completed": 12
+    },
+    {
+      "name": "post-export-decisions",
+      "entries": 4693939,
+      "completed": 135199
+    }
+  ]
+}

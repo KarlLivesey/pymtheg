@@ -1,0 +1,66 @@
+{
+  "id": "drizzle-team/drizzle-orm",
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+    "node": "v24.21.0"
+  },
+  "baseline": {
+    "links": 189060,
+    "level2": 128493,
+    "assumed": 0,
+    "moduleLinks": 977,
+    "credited": 129470
+  },
+  "prepared": {
+    "links": 189060,
+    "level2": 179524,
+    "assumed": 0,
+    "moduleLinks": 1684,
+    "credited": 181208
+  },
+  "gain": 51738,
+  "cold": {
+    "status": "ok",
+    "exit": 0,
+    "analyzed": 972,
+    "unchanged": 0,
+    "failed": 0,
+    "partial": 0
+  },
+  "warm": {
+    "status": "ok",
+    "exit": 0,
+    "analyzed": 0,
+    "unchanged": 972,
+    "failed": 0,
+    "partial": 0
+  },
+  "buildCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "preparation": {
+    "package": "drizzle-orm",
+    "version": "0.45.4",
+    "publishedCommit": "eab8bedbb65d5429c54e612ddbd88aa23091d398",
+    "archiveSha512": "362335619a49d94c72784ebb0e90c367e4ecc3860b5f7b6b4a590d4fb4e6f5e2a850d6f52ef680690cd781842c5acf8043d4d49a6c0c9813825eeaaac5458a29",
+    "script": "drizzle-verified-declarations.sh"
+  },
+  "audit": {
+    "storedFileHashes": {
+      "files": 972,
+      "sha256": "1f5c14f82c470e154c65c6441c9f4ef8c7aa881f989a21aac2d74cf97d3360b5"
+    },
+    "normalizedLinks": {
+      "baseline": "9c863df970a5ca1745a5901fa3f025cead0494ea78eb06cf9deedc89e372069e",
+      "candidate": "b904e7011738f40d6f652b84f2b46026e9672aa1cf9c65657d7c04adb0506b70"
+    },
+    "duplicatedSites": 0,
+    "auditedSites": 189060,
+    "changedNotesOnly": 363,
+    "gained": 51738,
+    "withdrawn": 0,
+    "retargeted": 0,
+    "unresolvedToLibrary": 51738
+  }
+}

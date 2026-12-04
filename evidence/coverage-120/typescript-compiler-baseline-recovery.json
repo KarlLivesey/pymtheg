@@ -1,0 +1,31 @@
+{
+  "candidateCommit": "d211d306c90fade2407ad7599105e2ff743a16a5",
+  "buildSha256": "56968f8a01687031c8106bb2108b633a758a4b8d5539733434a24dfeac5f6f64",
+  "baselineCommit": "b3e84951",
+  "baselineBuildSha256": "5486972ba9e1b2cea1f516e269059142be01095ef4a7e04834a6ef5825caf211",
+  "focusedGraphTests": {
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0
+  },
+  "method": "Read the stored failed TypeScript files in path order from the closed source-only graph and replay the compiler-section analyzer against their stored text. The input hash covers paths and original byte hashes. The outcome hash covers the per-file result or unrecovered marker. The retained store hash matched before and after.",
+  "scope": "The receipt measures the reduced failure cohort. Single-target links are analyzer drafts. No graph score is asserted.",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "inputSha256": "af3e34736c6e7023e421c130dec5ffc1b1f0cf13f5dea376e99bfcfabff0dce5",
+  "outcomeSha256": "c5974d03c6f0b6f828adfc20b6ccecb697fe1eb47de0610209eeddd74ad11b2a",
+  "counts": {
+    "failedBefore": 12456,
+    "clean": 9685,
+    "partial": 567,
+    "failedAfter": 2204,
+    "symbols": 217486,
+    "sites": 342545,
+    "definite": 271720
+  },
+  "samples": {
+    "clean": "tsc/testdata/baselines/reference/compiler/2dArrays.js",
+    "partial": "tsc/testdata/baselines/reference/compiler/ClassDeclaration26.js"
+  }
+}

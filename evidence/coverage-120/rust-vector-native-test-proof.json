@@ -1,0 +1,45 @@
+{
+  "id": "vectordotdev/vector",
+  "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+  "graphBuildSha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+  "scipSha256": "c843793bf9bd7e99f26329e3607ff28edfdb2ec7347e827bf28543306edf5880",
+  "cargoLockSha256": "a8d783185be8da3ad374e100ac1b0c2e477c494a29bba0d8c728addb7a7c4316",
+  "compiler": "1.98.1 (48a229cea 2026-09-01)",
+  "compilerDriverSha256": "ed01e00b8b4098b0e03ba2b700f1d20fae3e73b1bb974d4e195da8f6c7401a75",
+  "command": ["cargo", "check", "--locked", "--offline", "-p", "vector-core", "--tests", "--target", "x86_64-unknown-linux-gnu", "--jobs", "6"],
+  "networkNamespace": "unshared during compiler checks",
+  "firstAttempt": {
+    "exitCode": 101,
+    "reason": "The first Cargo cache overlay lacked the Git database for ntapi. The retry used the prepared closure with the commit named in Cargo.lock."
+  },
+  "verifiedGitCacheAttempt": {
+    "exitCode": 0,
+    "ntapiCommit": "24fc1e47677fc9f6e38e5f154e6011dc9b270da6",
+    "compilerFactsSha256": "77417e9f1079169b0cd23558ce2b87acef8d628ba0e6b59fe947ca2797e15945",
+    "unqualifiedRowsSha256": "df27b70f7a73b47c3f97555913fdbc4d0cd0e8e90758c9b9cc9dc80b68d9626a",
+    "qualifiedRowsSha256": "4b497c78de1a2e091c1690c0b0f98c5e181629bfa07c146d1c30e1bd5f736a11",
+    "unqualifiedFreeFunctions": { "candidates": 311, "plain": 149, "standardMacroStack": 65, "withheld": 97 },
+    "qualifiedFreeFunctions": { "candidates": 551, "accepted": 0, "withheld": 551 },
+    "typeRelativeCalls": {
+      "candidates": 392,
+      "concreteInherent": 261,
+      "traitSelection": 126,
+      "associatedConstructor": 2,
+      "inherentThroughTypeAlias": 3,
+      "acceptedWrittenInherentCalls": 95,
+      "withheld": 297
+    }
+  },
+  "rootCrateTestTarget": {
+    "command": ["cargo", "check", "--locked", "--offline", "-p", "vector", "--tests", "--target", "x86_64-unknown-linux-gnu", "--jobs", "8"],
+    "exitCode": 0,
+    "compilerFactsSha256": "a8d73cea6fbc2fde15e051b92ba9046aa0b00193b4036251555766d667e98e1c",
+    "compilerFactsBytes": 702954980,
+    "receiptReader": "The first reader hit Node's single-string limit. The retry parsed the exact top-level arrays individually by byte range, preserving their bytes and order. The same reader reproduced the original vector-core unqualified and inherent receipts byte for byte.",
+    "unqualifiedFreeFunctions": { "candidates": 1511, "plain": 590, "standardMacroStack": 673, "withheld": 248 },
+    "qualifiedFreeFunctions": { "candidates": 2030, "accepted": 10, "withheld": 2020 },
+    "typeRelativeCalls": { "candidates": 1653, "concreteInherent": 891, "traitSelection": 762, "acceptedWrittenInherentCalls": 141, "withheld": 1512 }
+  },
+  "distinctSitesWithCompilerReceiptsAcrossBothTestTargets": 1723,
+  "scope": "Compiler evidence for the C-101 proof on two crate test targets. The standard-macro stack tier uses C-101's stated lineage rule. These receipts leave the stored graph and coverage score unchanged."
+}

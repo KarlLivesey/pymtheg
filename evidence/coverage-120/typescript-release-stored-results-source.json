@@ -1,0 +1,39 @@
+{
+  "build": {
+    "commit": "15e843204b78a4285796d116cece66fef3a8cea6",
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "f0348596dd4a85ad9d74157500ef00654ea7c0c0fb153124e202d81bd5fe494a",
+    "node": "v24.21.0"
+  },
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "id": "microsoft/TypeScript",
+  "mode": "source-only (default)",
+  "nodeOptions": null,
+  "outcome": "finished",
+  "durationSeconds": 4113.521,
+  "failedFiles": 12456,
+  "cold": {
+    "wallSeconds": 2193.344,
+    "cpuSeconds": 2461.58,
+    "peakRssKiB": 5031888,
+    "exitCode": 2,
+    "status": "incomplete"
+  },
+  "warm": {
+    "wallSeconds": 1822.912,
+    "cpuSeconds": 2162.28,
+    "peakRssKiB": 4831680,
+    "exitCode": 2,
+    "status": "incomplete",
+    "unchanged": 24056
+  },
+  "coverage": {
+    "links": 507602,
+    "level2": 422696,
+    "assumed": 215246,
+    "seen": 0,
+    "moduleLinks": 296,
+    "level2IncludingModules": 422992
+  }
+}

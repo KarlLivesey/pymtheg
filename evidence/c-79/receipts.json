@@ -1,0 +1,255 @@
+{
+  "equivalence": [
+    {
+      "n": 6,
+      "reverse": false,
+      "reference": {
+        "calls": 6955,
+        "compute": 1016,
+        "incomplete": 269
+      },
+      "candidate": {
+        "calls": 4575,
+        "compute": 676,
+        "incomplete": 239
+      }
+    },
+    {
+      "n": 6,
+      "reverse": true,
+      "reference": {
+        "calls": 6955,
+        "compute": 1016,
+        "incomplete": 269
+      },
+      "candidate": {
+        "calls": 4575,
+        "compute": 676,
+        "incomplete": 239
+      }
+    },
+    {
+      "n": 8,
+      "reverse": false,
+      "reference": {
+        "calls": 317049,
+        "compute": 35258,
+        "incomplete": 10569
+      },
+      "candidate": {
+        "calls": 33927,
+        "compute": 3800,
+        "incomplete": 3012
+      }
+    },
+    {
+      "n": 8,
+      "reverse": true,
+      "reference": {
+        "calls": 317049,
+        "compute": 35258,
+        "incomplete": 10569
+      },
+      "candidate": {
+        "calls": 33927,
+        "compute": 3800,
+        "incomplete": 3012
+      }
+    }
+  ],
+  "rustix": {
+    "records": [
+      {
+        "calls": 100000,
+        "compute": 27510,
+        "incomplete": 16821
+      },
+      {
+        "calls": 200000,
+        "compute": 35202,
+        "incomplete": 49975
+      },
+      {
+        "calls": 300000,
+        "compute": 42893,
+        "incomplete": 85266
+      },
+      {
+        "calls": 400000,
+        "compute": 50580,
+        "incomplete": 124616
+      },
+      {
+        "calls": 500000,
+        "compute": 58272,
+        "incomplete": 164589
+      },
+      {
+        "calls": 600000,
+        "compute": 65971,
+        "incomplete": 193904
+      },
+      {
+        "calls": 700000,
+        "compute": 73662,
+        "incomplete": 227768
+      },
+      {
+        "calls": 800000,
+        "compute": 81353,
+        "incomplete": 266246
+      },
+      {
+        "calls": 900000,
+        "compute": 89042,
+        "incomplete": 304468
+      },
+      {
+        "calls": 1000000,
+        "compute": 96740,
+        "incomplete": 341707
+      },
+      {
+        "calls": 1100000,
+        "compute": 104432,
+        "incomplete": 372544
+      },
+      {
+        "calls": 1200000,
+        "compute": 112123,
+        "incomplete": 407886
+      },
+      {
+        "calls": 1300000,
+        "compute": 119812,
+        "incomplete": 448268
+      },
+      {
+        "calls": 1400000,
+        "compute": 127504,
+        "incomplete": 484631
+      },
+      {
+        "calls": 1500000,
+        "compute": 135202,
+        "incomplete": 518299
+      },
+      {
+        "calls": 1600000,
+        "compute": 142895,
+        "incomplete": 551399
+      },
+      {
+        "calls": 1700000,
+        "compute": 150586,
+        "incomplete": 586873
+      },
+      {
+        "calls": 1800000,
+        "compute": 158273,
+        "incomplete": 626079
+      },
+      {
+        "calls": 1900000,
+        "compute": 165963,
+        "incomplete": 666486
+      },
+      {
+        "calls": 2000000,
+        "compute": 173664,
+        "incomplete": 695464
+      },
+      {
+        "calls": 2100000,
+        "compute": 181356,
+        "incomplete": 729315
+      },
+      {
+        "calls": 2200000,
+        "compute": 189046,
+        "incomplete": 768204
+      },
+      {
+        "calls": 2300000,
+        "compute": 196734,
+        "incomplete": 806012
+      },
+      {
+        "calls": 2400000,
+        "compute": 204432,
+        "incomplete": 843123
+      },
+      {
+        "calls": 2500000,
+        "compute": 212125,
+        "incomplete": 874074
+      },
+      {
+        "calls": 2600000,
+        "compute": 219818,
+        "incomplete": 909631
+      },
+      {
+        "calls": 2700000,
+        "compute": 227505,
+        "incomplete": 949601
+      },
+      {
+        "calls": 2800000,
+        "compute": 235197,
+        "incomplete": 986239
+      },
+      {
+        "calls": 2900000,
+        "compute": 242895,
+        "incomplete": 1019917
+      },
+      {
+        "calls": 3000000,
+        "compute": 250586,
+        "incomplete": 1052860
+      },
+      {
+        "calls": 3100000,
+        "compute": 258277,
+        "incomplete": 1088518
+      },
+      {
+        "calls": 3200000,
+        "compute": 265965,
+        "incomplete": 1127655
+      },
+      {
+        "calls": 3300000,
+        "compute": 273657,
+        "incomplete": 1168377
+      },
+      {
+        "calls": 3400000,
+        "compute": 281356,
+        "incomplete": 1196918
+      }
+    ],
+    "exit": 124
+  },
+  "tests": {
+    "tests": "1352",
+    "suites": "0",
+    "pass": "1342",
+    "fail": "10",
+    "cancelled": "0",
+    "skipped": "0",
+    "todo": "0",
+    "duration_ms": "1231090.010427"
+  },
+  "control": {
+    "tests": "64",
+    "suites": "0",
+    "pass": "55",
+    "fail": "9",
+    "cancelled": "0",
+    "skipped": "0",
+    "todo": "0",
+    "duration_ms": "1158.997016"
+  }
+}

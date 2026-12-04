@@ -2571,6 +2571,12 @@ rust-analyzer version and hashes of the two declaring `rust-src` files
 establish which bodies the descriptors name. The proof is part of the
 route key and must still match after indexing.
 
+**C-86, standard-library slices.** A complete, verified `core` or `alloc`
+SCIP descriptor for an inherent `[T]` method under `slice` supplies the
+declaring path `slice::[T]::method`. The compiler marker establishes the
+standard-library unit. Incomplete descriptions and other structural owners
+provide no slice proof. [Change note](changes/C-86.md)
+
 ### D25: declared compiler inputs belong to the machine's trust answer
 
 **Decided (manager, C-109 assignment, 1 December 2026):** prepared contents
@@ -3121,6 +3127,16 @@ links separately and includes them in Level 2 when they have a checkout target
 or a named library target. A captured macro definition, a competing glob, an
 unproven macro binding and a layout expansion keep their source requirements.
 See [C-12](changes/C-12.md).
+
+### C-96 Rust item presence and tool registration
+
+A clean, uniquely placed Rust 2024 Cargo library or binary root can prove
+item presence through a physical crate-inner `feature(register_tool)` and
+`register_tool` pair with matching valid cfg predicates. The proof clears only
+the opacity contributed by that registration. A competing binding, malformed
+guard or uncertain crate placement keeps the usual opacity. The tool
+namespace lookup and written macro link follow their existing rules.
+[C-96](changes/C-96.md)
 
 ### C-24 Rust determinism, unlocked registry facades, inherent impl crates
 
@@ -4135,6 +4151,16 @@ expression steps (it lost golang/tools' cursor candidates). **Changes:**
 the Go module version is 34; stored links change on the Go pins as listed
 in the note, with no correct target lost. See [C-67](changes/C-67.md).
 
+### Flat Go string concatenations preserve extraction depth (C-70)
+
+The extractor walks a flat left-associative chain with string literal right
+operands iteratively. It visits operands in source order and applies the
+existing 500-level guard to nested expressions. Go module 36 refreshes
+stored parse results, including failures from the earlier walk. The
+SeaweedFS comparison preserves existing definite target identities and
+records the package host moves as recovered files become available.
+[C-70](changes/C-70.md)
+
 ### An index session keeps Go's implements decisions (C-56)
 
 **Decided (C-56):** Go's implements decisions (C-56b's value) are kept in
@@ -4475,3 +4501,24 @@ links. A 250,000 walk bound withdrew 1,494 Vitest links whose walk query
 needs 311,879; 1,000,000 on every call exhausted Babel's heap.
 **Rules out:** raising the heap, shipping a modified compiler, and
 heap-size triggers, which depend on garbage-collection timing.
+
+### C-117 A directory build's identity covers its graph runtime inputs
+
+The sweep's `--local-build DIRECTORY` digest names the build that produced
+a result. It hashed `package.json`, the lockfile, `dist/` and `grammars/`.
+Go analysis also reads two shipped files outside `dist/`, the toolchain
+helper and the standard-library table, so a directory without them passed
+the expected digest and the trusted Go run then failed on a missing file.
+The digest now carries the scheme `graph-runtime-v2` and hashes both Go
+files. A directory or an installed tarball that lacks the CLI entry, a
+grammar or a Go file fails by name before any repository runs. Every
+digested or required path must resolve inside the real build directory, so
+a link to another checkout cannot supply the Go files. Both build forms
+reject links at or below `dist/` because Node resolves imports and
+`import.meta.url` from the module's real location. Directory provenance
+records the scheme. Earlier directory digests keep their narrower meaning
+and are not upgraded. Studio assets and docs are outside the graph
+boundary. A checkout's node_modules is pinned by its lockfile when one is
+present. An unpacked package directory has no lockfile and does not need
+one.
+[C-117](../evidence/c-117/README.md)

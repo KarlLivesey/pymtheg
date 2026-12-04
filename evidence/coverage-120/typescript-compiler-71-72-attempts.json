@@ -1,0 +1,163 @@
+{
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "nodeOptions": null,
+  "module71Commit": "72f7e4b5c240e8e0f02749a18c845a54d591319d",
+  "module72Commit": "29a80b5bcbce4c998be4a1c2d9446783c9ef8ecf",
+  "scope": "Exact-pin attempts on two earlier candidate builds. Module 71 warm attempts crashed. Module 72 shows the cold reports and attempt states observed at this checkpoint. These records supply no corpus score.",
+  "attempts": [
+    {
+      "moduleVersion": 71,
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "72332d2d420eba892b363e7761d3a7cf80144a7f44190ff0e5c888d06b98b85a",
+        "node": "v24.21.0"
+      },
+      "mode": "source-only (default)",
+      "cold": {
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 505905,
+          "links": 1342977,
+          "failed": 1487,
+          "partial": 587,
+          "unresolved": 155911,
+          "ambiguous": 20306,
+          "library": 89096
+        },
+        "staleFiles": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "attempts": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "crashed",
+          "cold": {
+            "wallSeconds": 2717.638,
+            "cpuSeconds": 3003.0200000000004,
+            "peakRssKiB": 4939624,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": null,
+          "failure": {
+            "stage": "warm",
+            "code": 3,
+            "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+            "wallSeconds": 1990.309,
+            "peakRssKiB": 4744640
+          }
+        }
+      ]
+    },
+    {
+      "moduleVersion": 71,
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "72332d2d420eba892b363e7761d3a7cf80144a7f44190ff0e5c888d06b98b85a",
+        "node": "v24.21.0"
+      },
+      "mode": "installed",
+      "cold": {
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 505905,
+          "links": 1342977,
+          "failed": 1487,
+          "partial": 587,
+          "unresolved": 154573,
+          "ambiguous": 20479,
+          "library": 90269
+        },
+        "staleFiles": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "attempts": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "crashed",
+          "cold": {
+            "wallSeconds": 2873.407,
+            "cpuSeconds": 3115.5099999999998,
+            "peakRssKiB": 4868692,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": null,
+          "failure": {
+            "stage": "warm",
+            "code": 3,
+            "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+            "wallSeconds": 2087.299,
+            "peakRssKiB": 4961492
+          }
+        }
+      ]
+    },
+    {
+      "moduleVersion": 72,
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "be4fc912b17a28ee3288ddaa2e6a970ab90d3f13028dfe781cded3cfaa65ba75",
+        "node": "v24.21.0"
+      },
+      "mode": "source-only (default)",
+      "cold": {
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 506194,
+          "links": 1343314,
+          "failed": 1433,
+          "partial": 597,
+          "unresolved": 156093,
+          "ambiguous": 20306,
+          "library": 89096
+        },
+        "staleFiles": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "attempts": []
+    },
+    {
+      "moduleVersion": 72,
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "be4fc912b17a28ee3288ddaa2e6a970ab90d3f13028dfe781cded3cfaa65ba75",
+        "node": "v24.21.0"
+      },
+      "mode": "installed",
+      "cold": {
+        "status": "incomplete",
+        "exitCode": 2,
+        "counts": {
+          "files": 32448,
+          "symbols": 506194,
+          "links": 1343314,
+          "failed": 1433,
+          "partial": 597,
+          "unresolved": 154755,
+          "ambiguous": 20479,
+          "library": 90269
+        },
+        "staleFiles": 0,
+        "analysisErrors": 0,
+        "resolutionErrors": 0
+      },
+      "attempts": []
+    }
+  ]
+}

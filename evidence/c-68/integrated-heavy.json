@@ -1,0 +1,198 @@
+{
+  "commit": "04fd3912ac2a3b9c6a6d47139bf936d4b8e2c380",
+  "tree": "4f30d9520b1cb647fa7afaf6b32ec3f47453b2ce",
+  "mode": "rust-toolchain",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "7656e3c74e0cc2bda34fe451d0c6a66bb5539ad92b67e24b120cf1ac8ca02172",
+    "node": "v24.21.0"
+  },
+  "pins": [
+    {
+      "id": "jj-vcs/jj",
+      "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+      "outcome": "finished",
+      "wallSeconds": 691.101,
+      "peakRssKiB": 5424220,
+      "cold": {
+        "wallSeconds": 576.266,
+        "cpuSeconds": 1028.54,
+        "peakRssKiB": 5424220,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 107.164,
+        "cpuSeconds": 150.20999999999998,
+        "peakRssKiB": 3109676,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 469
+      },
+      "failedFiles": 0,
+      "failedModules": {
+        "go": 0,
+        "rust": 0,
+        "typescript": 0
+      },
+      "toolchain": {
+        "state": "used",
+        "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+        "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+        "upgradedLinks": 68906,
+        "upgradedSeen": 53088,
+        "upgradedNoneSeen": 15818,
+        "confirmedLinks": 35915,
+        "disagreements": 0,
+        "withheld": {
+          "opaque-expansion": 11860,
+          "import-namespaces": 35
+        },
+        "libraryAnswers": 65198
+      },
+      "warmToolchainState": "used",
+      "rust": {
+        "links": 223552,
+        "level2": 180851,
+        "assumed": 17483,
+        "seen": 86884
+      },
+      "libraryModuleLinks": 0
+    },
+    {
+      "id": "meilisearch/meilisearch",
+      "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+      "outcome": "finished",
+      "wallSeconds": 990.267,
+      "peakRssKiB": 7218008,
+      "cold": {
+        "wallSeconds": 873.527,
+        "cpuSeconds": 1712.38,
+        "peakRssKiB": 7218008,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 108.441,
+        "cpuSeconds": 151.15,
+        "peakRssKiB": 3455984,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 725
+      },
+      "failedFiles": 0,
+      "failedModules": {
+        "go": 0,
+        "rust": 0,
+        "typescript": 0
+      },
+      "toolchain": {
+        "state": "used",
+        "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+        "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+        "upgradedLinks": 29799,
+        "upgradedSeen": 23477,
+        "upgradedNoneSeen": 6322,
+        "confirmedLinks": 43367,
+        "disagreements": 0,
+        "withheld": {
+          "import-namespaces": 63,
+          "opaque-expansion": 22957
+        },
+        "libraryAnswers": 78004
+      },
+      "warmToolchainState": "used",
+      "rust": {
+        "links": 243760,
+        "level2": 169909,
+        "assumed": 9205,
+        "seen": 63324
+      },
+      "libraryModuleLinks": 0
+    },
+    {
+      "id": "nushell/nushell",
+      "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+      "outcome": "finished",
+      "wallSeconds": 1839.064,
+      "peakRssKiB": 9611252,
+      "cold": {
+        "wallSeconds": 1318.995,
+        "cpuSeconds": 1954.3200000000002,
+        "peakRssKiB": 9611252,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 507.094,
+        "cpuSeconds": 649.76,
+        "peakRssKiB": 5257612,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 2016
+      },
+      "failedFiles": 2,
+      "failedModules": {
+        "go": 0,
+        "rust": 2,
+        "typescript": 0
+      },
+      "toolchain": {
+        "state": "used",
+        "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+        "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+        "upgradedLinks": 100936,
+        "upgradedSeen": 93456,
+        "upgradedNoneSeen": 7480,
+        "confirmedLinks": 85558,
+        "disagreements": 2,
+        "withheld": {
+          "opaque-expansion": 51356,
+          "import-namespaces": 35
+        },
+        "libraryAnswers": 131902
+      },
+      "warmToolchainState": "used",
+      "rust": {
+        "links": 453203,
+        "level2": 341834,
+        "assumed": 2735,
+        "seen": 162040
+      },
+      "libraryModuleLinks": 0
+    }
+  ],
+  "warmDetails": [
+    {
+      "id": "jj-vcs/jj",
+      "cached": true,
+      "state": "used",
+      "unchanged": 469,
+      "failures": []
+    },
+    {
+      "id": "meilisearch/meilisearch",
+      "cached": true,
+      "state": "used",
+      "unchanged": 725,
+      "failures": []
+    },
+    {
+      "id": "nushell/nushell",
+      "cached": true,
+      "state": "used",
+      "unchanged": 2016,
+      "failures": [
+        {
+          "path": "crates/nu-command/tests/commands/all.rs",
+          "reason": "line 138, column 13: unexpected `0:`"
+        },
+        {
+          "path": "crates/nu-command/tests/commands/any.rs",
+          "reason": "line 130, column 13: unexpected `0:`"
+        }
+      ]
+    }
+  ]
+}

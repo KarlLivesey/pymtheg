@@ -1,0 +1,77 @@
+{
+  "input": {
+    "sha256": "dd6fad5e8b190183811ff20c9b53722e4a00e088621bfde0040b1a5d3407e3d0",
+    "bytes": 214737286,
+    "files": 2039,
+    "contexts": 104,
+    "links": 594571
+  },
+  "status": "find-limit",
+  "entries": 16000000,
+  "first": {
+    "file": "crates/bevy_reflect/src/lib.rs",
+    "scope": "__macro_exports::auto_register",
+    "raw": "compile_error",
+    "ns": "macro",
+    "ancestors": 0,
+    "guard": [
+      false,
+      null,
+      "crates/bevy_reflect/src/lib.rs",
+      "crates/bevy_reflect/src/lib.rs",
+      "",
+      "__macro_exports::auto_register",
+      "compile_error",
+      "macro",
+      false,
+      true,
+      "crates/bevy_reflect/src/lib.rs",
+      "",
+      null,
+      [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ],
+      null
+    ]
+  },
+  "query": {
+    "file": "crates/bevy_reflect/src/lib.rs",
+    "scope": "",
+    "raw": "remote",
+    "ns": "type",
+    "ancestors": 16
+  },
+  "stages": [
+    {
+      "name": "setup",
+      "entries": 0,
+      "completed": 0
+    },
+    {
+      "name": "standard-provenance",
+      "entries": 10967575,
+      "completed": 11389
+    },
+    {
+      "name": "opacity-accumulation",
+      "entries": 327312,
+      "completed": 7996
+    },
+    {
+      "name": "helper-stabilization",
+      "entries": 11137,
+      "completed": 115
+    },
+    {
+      "name": "captured-exports",
+      "entries": 37,
+      "completed": 12
+    },
+    {
+      "name": "post-export-decisions",
+      "entries": 4693939,
+      "completed": 34406
+    }
+  ]
+}

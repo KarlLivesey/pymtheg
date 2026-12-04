@@ -1,0 +1,291 @@
+{
+  "preview": "21baf871",
+  "pin": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+  "graphSha256": "ca8866ffd33cdb7cbe568680950bb352e01666489ddd8c354a49de678625481f",
+  "scipSha256": "f5bf7e6da15bc100199c21fa4eca58511921d7e9c7477a7d220364bf507dd030",
+  "scipReceipt": {
+    "partial": [],
+    "target": "x86_64-unknown-linux-gnu",
+    "withheldFiles": 0
+  },
+  "builtinTestSymbol": "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core macros/builtin/test:",
+  "totals": {
+    "rust": 453203,
+    "level2": 341834,
+    "gateRows": 76204,
+    "distinctOpenRows": 70736,
+    "uniqueOpenSites": 70706,
+    "sharedCohortSites": 0
+  },
+  "cohorts": {
+    "checkout": {
+      "rows": 51356,
+      "open": 45931,
+      "resolutions": {
+        "unresolved": 45928,
+        "resolved": 5425,
+        "ambiguous": 3
+      }
+    },
+    "library": {
+      "rows": 24848,
+      "open": 24805,
+      "resolutions": {
+        "unresolved": 24805,
+        "library": 43
+      }
+    }
+  },
+  "rowMatches": {
+    "checkout:single-physical": 39755,
+    "library:single-physical": 19386,
+    "library:multi-physical": 5462,
+    "checkout:multi-physical": 11601
+  },
+  "openMatches": {
+    "checkout:single-physical": 35023,
+    "library:single-physical": 19356,
+    "library:multi-physical": 5449,
+    "checkout:multi-physical": 10908
+  },
+  "physicalAttributes": 13697,
+  "openCategories": {
+    "prelude-conditional": 59698,
+    "unqualified-unknown": 16717,
+    "qualified-unknown": 8609,
+    "direct-only-parameter": 54,
+    "direct-only-function_item": 25,
+    "direct-only-enum_variant": 242
+  },
+  "exclusiveNativeTests": {
+    "checkout:types": 402,
+    "checkout:calls": 5665,
+    "library:macros": 3700,
+    "library:calls": 4829,
+    "checkout:values": 2856,
+    "library:imports": 38,
+    "checkout:imports": 67,
+    "checkout:implements": 2,
+    "library:types": 354,
+    "library:values": 386,
+    "library:patterns": 30,
+    "library:implements": 2,
+    "checkout:patterns": 84,
+    "checkout:macros": 31
+  },
+  "nativeDirectCalls": {
+    "checkout:unqualified": 878,
+    "checkout:qualified": 2949,
+    "library:unqualified": 984,
+    "library:other": 2902,
+    "checkout:other": 1838,
+    "library:qualified": 943
+  },
+  "leadingPhysicalGroups": [
+    {
+      "key": "test | prelude-conditional | meta:nu-test-support-macros:test",
+      "value": {
+        "instances": 5215,
+        "rows": 42857,
+        "open": 41025,
+        "exclusiveOpen": 33720
+      }
+    },
+    {
+      "key": "test | prelude-conditional | meta:core:test",
+      "value": {
+        "instances": 1876,
+        "rows": 21401,
+        "open": 18673,
+        "exclusiveOpen": 18446
+      }
+    },
+    {
+      "key": "case | unqualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 1024,
+        "rows": 10431,
+        "open": 9851,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "rstest | unqualified-unknown | meta:rstest_macros:rstest",
+      "value": {
+        "instances": 800,
+        "rows": 9079,
+        "open": 8639,
+        "exclusiveOpen": 517
+      }
+    },
+    {
+      "key": "deps | unqualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 650,
+        "rows": 7498,
+        "open": 7259,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "nu_test_support::test | qualified-unknown | meta:nu-test-support-macros:test",
+      "value": {
+        "instances": 169,
+        "rows": 2035,
+        "open": 1971,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "typetag::serde | qualified-unknown | meta:typetag-impl:serde",
+      "value": {
+        "instances": 26,
+        "rows": 1155,
+        "open": 1058,
+        "exclusiveOpen": 1058
+      }
+    },
+    {
+      "key": "exp | unqualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 113,
+        "rows": 1118,
+        "open": 1057,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "serial | unqualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 115,
+        "rows": 1010,
+        "open": 978,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "case::with_progress | qualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 26,
+        "rows": 586,
+        "open": 549,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "case::without_progress | qualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 26,
+        "rows": 586,
+        "open": 549,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "rstest::rstest | qualified-unknown | meta:rstest_macros:rstest",
+      "value": {
+        "instances": 33,
+        "rows": 381,
+        "open": 371,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "case::input_output | qualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 37,
+        "rows": 407,
+        "open": 370,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "apply | unqualified-unknown | meta:rstest_reuse:apply",
+      "value": {
+        "instances": 43,
+        "rows": 368,
+        "open": 359,
+        "exclusiveOpen": 26
+      }
+    },
+    {
+      "key": "env | unqualified-unknown | macro:core:env",
+      "value": {
+        "instances": 50,
+        "rows": 314,
+        "open": 313,
+        "exclusiveOpen": 0
+      }
+    },
+    {
+      "key": "tokio::test | qualified-unknown | meta:tokio-macros:test",
+      "value": {
+        "instances": 17,
+        "rows": 302,
+        "open": 269,
+        "exclusiveOpen": 269
+      }
+    },
+    {
+      "key": "diagnostic | direct-only-enum_variant | meta:miette-derive:diagnostic",
+      "value": {
+        "instances": 248,
+        "rows": 536,
+        "open": 243,
+        "exclusiveOpen": 227
+      }
+    },
+    {
+      "key": "case::plain | qualified-unknown | no-exact-scip",
+      "value": {
+        "instances": 26,
+        "rows": 228,
+        "open": 228,
+        "exclusiveOpen": 0
+      }
+    }
+  ],
+  "leadingStacks": [
+    {
+      "key": "test",
+      "value": 52166
+    },
+    {
+      "key": "deps + test",
+      "value": 5442
+    },
+    {
+      "key": "case + rstest",
+      "value": 1534
+    },
+    {
+      "key": "typetag::serde",
+      "value": 1058
+    },
+    {
+      "key": "exp + test",
+      "value": 835
+    },
+    {
+      "key": "serial + test",
+      "value": 660
+    },
+    {
+      "key": "case::with_progress + case::without_progress + deps + nu_test_support::test + rstest",
+      "value": 549
+    },
+    {
+      "key": "rstest",
+      "value": 517
+    },
+    {
+      "key": "tokio::test",
+      "value": 269
+    },
+    {
+      "key": "env + test",
+      "value": 243
+    }
+  ],
+  "missingNames": {}
+}

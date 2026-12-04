@@ -1,0 +1,206 @@
+{
+  "releases": {
+    "base": {
+      "commit": "15e84320",
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "f0348596dd4a85ad9d74157500ef00654ea7c0c0fb153124e202d81bd5fe494a",
+        "node": "v24.21.0"
+      },
+      "repos": [
+        {
+          "id": "nushell/nushell",
+          "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+          "outcome": "finished",
+          "failedFiles": 2,
+          "failedModules": {
+            "go": 0,
+            "rust": 2,
+            "typescript": 0
+          },
+          "cold": {
+            "wallSeconds": 600.642,
+            "cpuSeconds": 726.75,
+            "peakRssKiB": 4554228,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": {
+            "wallSeconds": 1.69,
+            "cpuSeconds": 2.02,
+            "peakRssKiB": 195300,
+            "exitCode": 2,
+            "status": "incomplete",
+            "unchanged": 2016
+          },
+          "coverage": {
+            "links": 453203,
+            "level2": 160033,
+            "assumed": 2735,
+            "seen": 0
+          }
+        },
+        {
+          "id": "vectordotdev/vector",
+          "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+          "outcome": "finished",
+          "failedFiles": 4,
+          "failedModules": {
+            "go": 0,
+            "rust": 2,
+            "typescript": 2
+          },
+          "cold": {
+            "wallSeconds": 380.697,
+            "cpuSeconds": 462.21000000000004,
+            "peakRssKiB": 4457988,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": {
+            "wallSeconds": 1.673,
+            "cpuSeconds": 2.1,
+            "peakRssKiB": 183872,
+            "exitCode": 2,
+            "status": "incomplete",
+            "unchanged": 1605
+          },
+          "coverage": {
+            "links": 420367,
+            "level2": 115870,
+            "assumed": 5068,
+            "seen": 0
+          }
+        }
+      ]
+    },
+    "candidate": {
+      "grammarSha256": "bc5bc51a99aafd9619bde241ae9534df7fc238b6c8fc46307a4b2b3074edaecc",
+      "commit": "f7d892e3",
+      "note": "Measured runtime bytes. The sweep package preserves two additional context lines in the patch text.",
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "fa24c9401c3e0b2a736fdf5ed21d9d4c85de9779e05cc8565ff13f9687158575",
+        "node": "v24.21.0"
+      },
+      "repos": [
+        {
+          "id": "nushell/nushell",
+          "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+          "outcome": "finished",
+          "failedFiles": 0,
+          "failedModules": {
+            "go": 0,
+            "rust": 0,
+            "typescript": 0
+          },
+          "cold": {
+            "wallSeconds": 602.543,
+            "cpuSeconds": 729.25,
+            "peakRssKiB": 4546260,
+            "exitCode": 0,
+            "status": "ok"
+          },
+          "warm": {
+            "wallSeconds": 1.679,
+            "cpuSeconds": 2.11,
+            "peakRssKiB": 185260,
+            "exitCode": 0,
+            "status": "ok",
+            "unchanged": 2016
+          },
+          "coverage": {
+            "links": 453386,
+            "level2": 160113,
+            "assumed": 2735,
+            "seen": 0
+          }
+        },
+        {
+          "id": "vectordotdev/vector",
+          "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+          "outcome": "finished",
+          "failedFiles": 2,
+          "failedModules": {
+            "go": 0,
+            "rust": 0,
+            "typescript": 2
+          },
+          "cold": {
+            "wallSeconds": 373.238,
+            "cpuSeconds": 452.53,
+            "peakRssKiB": 4525804,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": {
+            "wallSeconds": 1.747,
+            "cpuSeconds": 2.0999999999999996,
+            "peakRssKiB": 185924,
+            "exitCode": 2,
+            "status": "incomplete",
+            "unchanged": 1605
+          },
+          "coverage": {
+            "links": 421902,
+            "level2": 116518,
+            "assumed": 5279,
+            "seen": 0
+          }
+        }
+      ]
+    }
+  },
+  "comparison": [
+    {
+      "id": "nushell/nushell",
+      "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+      "matchingSites": 453005,
+      "sameOutcomeTargetAndReason": 453151,
+      "removed": {},
+      "added": {
+        "unresolved": 155,
+        "resolved": 28
+      },
+      "changed": [
+        [
+          "unresolved",
+          "resolved",
+          52
+        ]
+      ],
+      "changedPriorTargets": [],
+      "compoundSitesNeedingAudit": 0
+    },
+    {
+      "id": "vectordotdev/vector",
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "matchingSites": 420367,
+      "sameOutcomeTargetAndReason": 420293,
+      "removed": {},
+      "added": {
+        "unresolved": 960,
+        "library": 195,
+        "resolved": 380
+      },
+      "changed": [
+        [
+          "unresolved",
+          "library",
+          32
+        ],
+        [
+          "unresolved",
+          "resolved",
+          42
+        ]
+      ],
+      "changedPriorTargets": [],
+      "compoundSitesNeedingAudit": 0
+    }
+  ],
+  "level2Gains": 728,
+  "newRustLinks": 1718
+}
