@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
 import { compileFlow, flowGraph } from "../dist/behaviour/flow.js";
@@ -140,3 +141,39 @@ test("external effect atomicity must be a visible source decision", () => {
     ),
   );
 });
+
+// A flow that calls an operation verifies through the CLI with its baseline verdict.
+const root = resolve(import.meta.dirname, "..");
+const fixture = join(root, "test/fixtures/flow-lowering-pure/calls-op.pym");
+const discovery = join(root, "examples/self/discovery.pym");
+for (const [file, entry] of [
+  [fixture, "stampOnce"],
+  [discovery, "selectSourceTree"],
+]) {
+  test(`${file.split("/").at(-1)}#${entry}: verify reports no B106 and the baseline verdict`, () => {
+    const p = spawnSync(
+      process.execPath,
+      [
+        join(root, "dist/cli/main.js"),
+        "verify",
+        file,
+        "--entry",
+        entry,
+        "--format",
+        "json",
+        "--timeout",
+        "120s",
+      ],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const report = JSON.parse(p.stdout);
+    const codes = JSON.stringify(report).match(/"B106"/g) ?? [];
+    assert.deepEqual(codes, [], p.stdout.slice(0, 2000));
+    const result = report.results.find((r) => r.analysisKind === "behaviour");
+    assert.ok(result, p.stdout.slice(0, 2000));
+    assert.equal(result.propertyId, `${file}#${entry}/invariant/executionSafe`);
+    assert.equal(result.outcome, "no_counterexample");
+    assert.equal(result.completion, "complete");
+    assert.equal(p.status, 0, p.stdout.slice(0, 2000));
+  });
+}

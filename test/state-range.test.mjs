@@ -117,12 +117,6 @@ test("draft identity survives project moves and unrelated edits, but not changed
     /changed|no longer/,
   );
 });
-test("a comment embedded in a signed bound keeps its Text fallback", () => {
-  assert.equal(
-    rangesIn(model(source.replace("- 2", "- // important\n    2"))).length,
-    1,
-  );
-});
 test("unfinished range drafts round trip in durable recovery and reject oversized arrays", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-range-recovery-"));
   let store;

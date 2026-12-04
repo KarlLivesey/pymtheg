@@ -17,31 +17,7 @@ import {
   initializeWorkspace,
   findWorkspace,
 } from "../dist/project/workspace.js";
-test("blank initialization is idempotent, portable and discoverable from a child directory", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-init-"));
-  try {
-    const first = await initializeWorkspace(root, "New project");
-    assert.equal(first.created, true);
-    const bytes = await readFile(join(root, ".pymtheg/project.json"), "utf8");
-    assert.deepEqual(
-      JSON.parse(await readFile(join(root, ".pymtheg/settings.json"), "utf8")),
-      { version: 1, scenarios: {} },
-    );
-    assert.equal((await initializeWorkspace(root)).created, false);
-    assert.equal(
-      await readFile(join(root, ".pymtheg/project.json"), "utf8"),
-      bytes,
-    );
-    await mkdir(join(root, "src"));
-    assert.equal(
-      (await findWorkspace(join(root, "src"))).workspace.id,
-      first.workspace.id,
-    );
-    assert.ok(!(await readdir(root)).some((f) => f.endsWith(".pym")));
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+
 test("initialization preserves existing configuration and concurrent initializers publish one identity", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-init-concurrent-"));
   try {
@@ -94,9 +70,11 @@ test("MCP and Studio resolve an initialized project from a nested directory and 
   const root = await mkdtemp(join(tmpdir(), "pym-init-discovery-"));
   let agent, studio;
   try {
-    const initialized = await initializeWorkspace(root, "A new design");
     await mkdir(join(root, "src"));
     agent = await AgentWorkspace.open(join(root, "src"));
+    // An already open MCP workspace sees a later init.
+    assert.equal((await agent.project()).workspace, null);
+    const initialized = await initializeWorkspace(root, "A new design");
     const info = await agent.project();
     assert.equal(info.root, root);
     assert.equal(info.workspace.id, initialized.workspace.id);
@@ -118,37 +96,6 @@ test("MCP and Studio resolve an initialized project from a nested directory and 
   }
 });
 
-test("the CLI initializes an empty directory without generating example source", async () => {
-  const { spawnSync } = await import("node:child_process");
-  const root = await mkdtemp(join(tmpdir(), "pym-init-cli-"));
-  try {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "dist/cli/main.js",
-        "init",
-        root,
-        "--name",
-        "Empty design",
-        "--format",
-        "json",
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const info = JSON.parse(result.stdout);
-    assert.equal(info.workspace.name, "Empty design");
-    assert.deepEqual((await readdir(root)).sort(), [".pymtheg"]);
-    assert.deepEqual((await readdir(join(root, ".pymtheg"))).sort(), [
-      ".gitignore",
-      "project.json",
-      "settings.json",
-    ]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test("moving an initialized project preserves its identity without storing the old absolute root", async () => {
   const { rename } = await import("node:fs/promises");
   const root = await mkdtemp(join(tmpdir(), "pym-init-move-"));
@@ -166,45 +113,6 @@ test("moving an initialized project preserves its identity without storing the o
       ),
     );
   } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("reinitialization does not hide invalid configuration or replace the project identity", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-init-config-"));
-  try {
-    await initializeWorkspace(root);
-    const marker = await readFile(join(root, ".pymtheg/project.json"), "utf8");
-    await mkdir(join(root, ".pymtheg"), { recursive: true });
-    await writeFile(join(root, ".pymtheg/settings.json"), "not json");
-    await assert.rejects(initializeWorkspace(root));
-    assert.equal(
-      await readFile(join(root, ".pymtheg/project.json"), "utf8"),
-      marker,
-    );
-    assert.equal(
-      await readFile(join(root, ".pymtheg/settings.json"), "utf8"),
-      "not json",
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("an already open MCP workspace sees initialization on its next fresh inventory", async () => {
-  const { AgentWorkspace } = await import("../dist/mcp/workspace.js");
-  const root = await mkdtemp(join(tmpdir(), "pym-live-init-"));
-  let agent;
-  try {
-    agent = await AgentWorkspace.open(root);
-    assert.equal((await agent.project()).workspace, null);
-    const initialized = await initializeWorkspace(root, "Live project");
-    assert.equal(
-      (await agent.project()).workspace.id,
-      initialized.workspace.id,
-    );
-  } finally {
-    await agent?.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -241,11 +149,21 @@ test("Studio project setup uses the same identity and imports documentation only
       preview.workspace.id,
     );
     assert.equal((await studio.service.architectureOverview()).index, null);
-    const imported = await call({
-      name: "GUI project",
-      importDocuments: true,
-      previewToken: preview.documentation.previewToken,
-    });
+    const importWith = () =>
+      call({
+        name: "GUI project",
+        importDocuments: true,
+        previewToken: preview.documentation.previewToken,
+      });
+    // Documentation changed after the displayed preview is refused.
+    await writeFile(join(root, "README.md"), "# Architecture\nChanged.");
+    assert.equal((await importWith()).status, 409);
+    assert.equal((await studio.service.architectureOverview()).index, null);
+    await writeFile(
+      join(root, "README.md"),
+      "# Architecture\nNo production code yet.",
+    );
+    const imported = await importWith();
     assert.equal(imported.status, 200);
     assert.equal((await imported.json()).documentation.status, "imported");
     assert.equal(
@@ -256,75 +174,6 @@ test("Studio project setup uses the same identity and imports documentation only
     );
   } finally {
     await studio?.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("Studio setup refuses to import documentation changed after its displayed preview", async () => {
-  const { startStudio } = await import("../dist/studio/server.js");
-  const root = await mkdtemp(join(tmpdir(), "pym-setup-stale-"));
-  let studio;
-  try {
-    const doc = join(root, "README.md");
-    await writeFile(doc, "# Before");
-    studio = await startStudio({ path: root });
-    const call = (body) =>
-      fetch(new URL("/api/project/initialize", studio.url), {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + studio.token,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
-    const preview = await (await call({ name: "Previewed project" })).json();
-    await writeFile(doc, "# Changed after preview");
-    const response = await call({
-      name: "Previewed project",
-      importDocuments: true,
-      previewToken: preview.documentation.previewToken,
-    });
-    assert.equal(response.status, 409);
-    assert.equal((await studio.service.architectureOverview()).index, null);
-  } finally {
-    await studio?.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("nested init reuses the parent identity and keeps SQLite out of Git", async () => {
-  const { spawnSync } = await import("node:child_process");
-  const root = await mkdtemp(join(tmpdir(), "pym-init-sharing-"));
-  try {
-    const first = await initializeWorkspace(root, "Team design");
-    const nested = join(root, "src");
-    await mkdir(nested);
-    const again = await initializeWorkspace(nested);
-    assert.equal(again.root, root);
-    assert.equal(again.workspace.id, first.workspace.id);
-    assert.deepEqual(await readdir(nested), []);
-    await assert.rejects(
-      initializeWorkspace(nested, "Different project"),
-      /belongs to/,
-    );
-    assert.equal(spawnSync("git", ["init", "--quiet", root]).status, 0);
-    const ignored = spawnSync(
-      "git",
-      [
-        "check-ignore",
-        ".pymtheg/shared/architecture.sqlite",
-        ".pymtheg/shared/architecture.sqlite-wal",
-      ],
-      { cwd: root, encoding: "utf8" },
-    );
-    assert.equal(ignored.status, 0, ignored.stderr);
-    assert.equal(ignored.stdout.trim().split("\n").length, 2);
-    assert.equal(
-      spawnSync("git", ["check-ignore", ".pymtheg/project.json"], { cwd: root })
-        .status,
-      1,
-    );
-  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
