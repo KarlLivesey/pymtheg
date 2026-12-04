@@ -297,6 +297,12 @@ interface Found {
   /** C-15: the receiver gap cannot depend on a failed file. */
   unreadReceiver?: true;
 }
+/** The result without its failed files (each caller records why). */
+const withoutFailedFiles = (found: Found): Found => {
+  const rest = { ...found };
+  delete rest.failedFiles;
+  return rest;
+};
 const unique = (ss: readonly GraphSymbol[]) =>
   ss.length < 2 ? ss.slice() : [...new Map(ss.map((s) => [s.id, s])).values()];
 const emptyLookupList: readonly never[] = Object.freeze([]);
@@ -1015,11 +1021,13 @@ export function resolveRust(
     if (clean && !building && !buildingHelperExports) {
       cache.set(key, result);
       let traces = lazyTraces.get(cache);
-      if (!traces) lazyTraces.set(cache, (traces = new Map()));
+      if (!traces)
+        lazyTraces.set(cache, (traces = new Map<string, ScopeTrace>()));
       if (trace !== undefined) traces.set(key, trace);
       else traces.delete(key);
       let heights = lazyHeights.get(cache);
-      if (!heights) lazyHeights.set(cache, (heights = new Map()));
+      if (!heights)
+        lazyHeights.set(cache, (heights = new Map<string, number>()));
       if (height) heights.set(key, height);
       else heights.delete(key);
     }
@@ -3095,7 +3103,7 @@ export function resolveRust(
       // particular name traverses the failed file (the prelude may supply it).
       const throughGlob = (found: Found): Found => {
         if (!found.failedFiles?.length) return found;
-        const { failedFiles: ignored, ...rest } = found;
+        const rest = withoutFailedFiles(found);
         return {
           ...rest,
           complete: false,
@@ -3304,7 +3312,7 @@ export function resolveRust(
           .join()
     )
       return a;
-    const { failedFiles: ignored, ...both } = merge([a, b]);
+    const both = withoutFailedFiles(merge([a, b]));
     return {
       ...both,
       symbols: unique([...a.symbols, ...b.symbols]),
@@ -3442,7 +3450,7 @@ export function resolveRust(
             )) ||
           (!explicit && !loc.crate.edition)
         ) {
-          const { failedFiles: ignored, ...rest } = found;
+          const rest = withoutFailedFiles(found);
           found = {
             ...rest,
             complete: false,
@@ -3851,7 +3859,7 @@ export function resolveRust(
         allowGlobs,
         accessFrom,
       );
-      const { failedFiles: ignored, ...both } = merge([result, rooted]);
+      const both = withoutFailedFiles(merge([result, rooted]));
       result = {
         ...both,
         symbols: unique([...result.symbols, ...rooted.symbols]),
@@ -4381,7 +4389,7 @@ export function resolveRust(
     ) {
       // `extern crate tracing;` is the same dependency, not a local module.
       let local = scope;
-      let direct: GraphLink[] = [];
+      let direct: GraphLink[];
       let globs = false;
       while (true) {
         const uses = importsByScope.get(`${loc.file}|${local}`);
@@ -5005,7 +5013,8 @@ export function resolveRust(
     const hard = hardOpaqueScopes.has(key);
     if (scopeReads && scopeAudit) {
       let names = internedScopeReads.get(key);
-      if (!names) internedScopeReads.set(key, (names = new Map()));
+      if (!names)
+        internedScopeReads.set(key, (names = new Map<string, ScopeRead>()));
       const identity = `${Number(library)}${Number(allowAssumption)}:${libraryAttributeStart ?? ""}:${name}`;
       let read = names.get(identity);
       if (!read) {
@@ -6562,10 +6571,10 @@ export function resolveRust(
         : params[index]![1] !== null &&
             // A default that names another parameter (`T = A`) depends on
             // the arguments; it is not read at the alias's own scope.
-            !identifiers(params[index]![1]!).some((x) =>
+            !identifiers(params[index]![1]).some((x) =>
               params.some(([p]) => p === x),
             )
-          ? payload(params[index]![1]!, place, aliasScope, "")
+          ? payload(params[index]![1], place, aliasScope, "")
           : { gap: "try-wrapper" };
     if (identifiers(first).some((x) => params.some(([p]) => p === x)))
       return { gap: "try-wrapper" };
@@ -7518,7 +7527,9 @@ export function resolveRust(
   const attributesByStart = new Map<string, GraphLink[]>();
   for (const l of ctx.links) {
     const d = data(l);
-    if (!d.libraryMacroFlavor) continue;
+    // The parser records the attribute's start with every flavor.
+    if (!d.libraryMacroFlavor || typeof d.libraryAttributeStart !== "number")
+      continue;
     const key = `${l.file}|${d.libraryAttributeStart}`;
     const sites = attributesByStart.get(key) ?? [];
     sites.push(l);
@@ -8566,7 +8577,7 @@ export function resolveRust(
     }
     if (note) annotate?.(l, note);
     if (["imports", "modules"].includes(l.kind) && itemPresence(l).length) {
-      const { failedFiles: ignored, ...rest } = found;
+      const rest = withoutFailedFiles(found);
       found = {
         ...rest,
         complete: false,
@@ -8593,7 +8604,7 @@ export function resolveRust(
     )
       found = { ...found, complete: false, reason: "cfg-condition-unverified" };
     if (d.conditionalBinding) {
-      const { failedFiles: possibleFiles, ...binding } = found;
+      const binding = withoutFailedFiles(found);
       found = {
         ...binding,
         complete: false,

@@ -104,7 +104,7 @@ export function fingerprintText(
   }
   const starts = (name: string) =>
     Array.isArray(data[name])
-      ? (data[name] as Json[]).map((entry) => record(entry).start)
+      ? data[name].map((entry) => record(entry).start)
       : [];
   for (const start of [
     ...starts("opaqueAttributes"),
@@ -129,12 +129,12 @@ export function fingerprintText(
     return {
       ...fields,
       ...("ik" in fields ? { ik: rankKey(fields.ik) } : {}),
-      ...("e" in fields ? { e: rankRecipe(fields.e!) } : {}),
+      ...("e" in fields ? { e: rankRecipe(fields.e) } : {}),
     };
   };
   const rankStarts = (name: string) =>
     Array.isArray(data[name])
-      ? (data[name] as Json[]).map((entry) => {
+      ? data[name].map((entry) => {
           const fields = record(entry);
           return "start" in fields
             ? { ...fields, start: rank(fields.start) }
@@ -154,7 +154,7 @@ export function fingerprintText(
     if (Array.isArray(fields.macroArguments))
       ranked.macroArguments = fields.macroArguments.map(rank);
     if ("receiverExpr" in fields)
-      ranked.receiverExpr = rankRecipe(fields.receiverExpr!);
+      ranked.receiverExpr = rankRecipe(fields.receiverExpr);
     return ranked;
   };
   return JSON.stringify([
