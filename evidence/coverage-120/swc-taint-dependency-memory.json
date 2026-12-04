@@ -55,7 +55,7 @@
     "format": "passed on changed source and test files",
     "newFilesLint": "passed",
     "taintFileLint": "the same eight only-throw-error findings as the parent",
-    "fullSwc": "running separately at the measured default heap"
+    "fullSwc": "finished both passes at the default heap"
   },
   "swcStoredSnapshotComparison": {
     "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
@@ -83,5 +83,59 @@
     ],
     "comparisonSha256": "e4cb13594c030ec20f07d49f0e68028a2e28d9e8cb82dd0929e133001213517f",
     "scope": "Read-only SQLite snapshots after both cold passes. Normalize checkout-local symbol and link IDs. This comparison supplies no finished sweep score."
+  },
+  "completedSwcReplay": {
+    "buildCommit": "5c83baa1de4266785c69b968c363848c6c30aa58",
+    "heapSizeLimitBytes": 4496293888,
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "dd8b05c9fb788bfa9ca90ecc683805c18222566db831ec093967561d17ef9aa4",
+      "digestScheme": "graph-runtime-v2",
+      "node": "v24.21.0"
+    },
+    "mode": "source-only (default)",
+    "pin": {
+      "id": "swc-project/swc",
+      "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+      "language": "rust",
+      "outcome": "finished",
+      "failedFiles": 3271,
+      "cold": {
+        "wallSeconds": 4260.021,
+        "cpuSeconds": 4695.389999999999,
+        "peakRssKiB": 5728672,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 4324.447,
+        "cpuSeconds": 4843.110000000001,
+        "peakRssKiB": 6067308,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 50236
+      },
+      "counts": {
+        "go": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "rust": {
+          "links": 781133,
+          "level2": 290446,
+          "assumed": 3459,
+          "seen": 0
+        },
+        "typescript": {
+          "links": 617747,
+          "level2": 184935,
+          "assumed": 180145,
+          "seen": 0
+        }
+      }
+    }
   }
 }
