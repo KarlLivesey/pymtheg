@@ -1,0 +1,13 @@
+{
+  "candidate": "26659c4eb844801632f9df391808308e76f2af7f",
+  "main": "9f2294268d3dfffa7398053e9fe1ada8517ec009",
+  "where": "pinned dev server",
+  "toolchain": { "node": "v24.21.0", "rustc": "1.98.1 (48a229cea 2026-09-01)", "rustAnalyzer": "1.98.1 (48a229c 2026-09-01)", "git": "2.56.1" },
+  "npmCi": "ok",
+  "npmRunBuild": "ok",
+  "npmTest": { "tests": 3993, "pass": 3993, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0 },
+  "c109Tests": 7,
+  "sweepBindingTest": "passed (test/sweep-toolchain-modes.test.mjs, real rust-analyzer)",
+  "scriptsSweepTests": { "tests": 59, "pass": 59, "fail": 0, "skipped": 0 },
+  "formatCheck": "ok"
+}

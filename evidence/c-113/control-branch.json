@@ -1,0 +1,604 @@
+{
+  "control": "C-113 two-install metadata control",
+  "label": "branch",
+  "installerSha256": "5cb6a885ad12c92cbadde5fb5bb3a04e060e4d73e2e305eb3801fead84af59f8",
+  "node": "v24.21.0",
+  "routes": [
+    {
+      "name": "pnpm-8.15.9-default",
+      "status": "measured",
+      "isolated": true,
+      "first": {
+        "version": "8.15.9",
+        "expected": "8.15.9",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$CONTROL/pnpm-8.15.9-default/scratch/install-cache/pnpm-meta",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-8.15.9-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "8.15.9",
+        "expected": "8.15.9",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$CONTROL/pnpm-8.15.9-default/scratch/install-cache/pnpm-meta",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-8.15.9-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 40,
+        "checkoutTwo": 40,
+        "installCache": 19564
+      }
+    },
+    {
+      "name": "pnpm-10.15.1-default",
+      "status": "measured",
+      "isolated": true,
+      "first": {
+        "version": "10.15.1",
+        "expected": "10.15.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$CONTROL/pnpm-10.15.1-default/scratch/install-cache/pnpm-meta",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-10.15.1-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "10.15.1",
+        "expected": "10.15.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$CONTROL/pnpm-10.15.1-default/scratch/install-cache/pnpm-meta",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-10.15.1-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 44,
+        "checkoutTwo": 44,
+        "installCache": 24692
+      }
+    },
+    {
+      "name": "pnpm-11.20.0-declared",
+      "status": "measured",
+      "isolated": true,
+      "first": {
+        "version": "11.20.0",
+        "expected": "11.20.0",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$CONTROL/pnpm-11.20.0-declared/scratch/install-cache/pnpm-meta",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-11.20.0-declared/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "11.20.0",
+        "expected": "11.20.0",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--config.manage-package-manager-versions=false",
+          "--virtual-store-dir=node_modules/.pnpm",
+          "--config.cache-dir=$CONTROL/pnpm-11.20.0-declared/scratch/install-cache/pnpm-meta",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-11.20.0-declared/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 48,
+        "checkoutTwo": 48,
+        "installCache": 41992
+      }
+    },
+    {
+      "name": "pnpm-12.0.0-native",
+      "status": "measured",
+      "isolated": true,
+      "first": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native/scratch/install-cache/pnpm-checkout-stores/d870e717b2257d06bb758c52f1d931e7"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native/scratch/install-cache/pnpm-checkout-stores/b2e844db389778aff008209ae34ead74"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": false,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            2,
+            2
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            2,
+            2
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            2,
+            2
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 48,
+        "checkoutTwo": 48,
+        "installCache": 123480
+      }
+    },
+    {
+      "name": "pnpm-12.25.1-corepack",
+      "status": "measured",
+      "isolated": true,
+      "first": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack/scratch/install-cache/pnpm-checkout-stores/fdd75eaac2132b4c5db518ee49a78e07"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack/scratch/install-cache/pnpm-checkout-stores/251772cd465e02b1f00b25f42e232c67"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": false,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            2,
+            2
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            2,
+            2
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            2,
+            2
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 44,
+        "checkoutTwo": 44,
+        "installCache": 67736
+      }
+    },
+    {
+      "name": "pnpm-12.0.0-native-shared-store-copy-flag",
+      "status": "first-install-failed",
+      "first": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native-shared-store-copy-flag/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 2,
+        "stderrFirstLine": "error: unexpected argument '--package-import-method' found"
+      }
+    },
+    {
+      "name": "pnpm-12.0.0-native-shared-store-copy-environment",
+      "status": "measured",
+      "isolated": false,
+      "first": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native-shared-store-copy-environment/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native-shared-store-copy-environment/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [
+        "index.d.ts",
+        "index.js",
+        "package.json"
+      ],
+      "changes": {
+        "index.d.ts": {
+          "ctimeNs": [
+            "1796159660774594521",
+            "1796159661673780695"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "index.js": {
+          "ctimeNs": [
+            "1796159660774594521",
+            "1796159661673780695"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "package.json": {
+          "ctimeNs": [
+            "1796159660774594521",
+            "1796159661673780695"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        }
+      },
+      "diskKiB": {
+        "checkoutOne": 48,
+        "checkoutTwo": 48,
+        "installCache": 122420
+      }
+    },
+    {
+      "name": "pnpm-12.0.0-native-shared-store-copy-npmrc",
+      "status": "measured",
+      "isolated": false,
+      "first": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native-shared-store-copy-npmrc/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.0.0",
+        "expected": "12.0.0",
+        "native": true,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.0.0-native-shared-store-copy-npmrc/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [
+        "index.d.ts",
+        "index.js",
+        "package.json"
+      ],
+      "changes": {
+        "index.d.ts": {
+          "ctimeNs": [
+            "1796159664297631985",
+            "1796159665117640705"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "index.js": {
+          "ctimeNs": [
+            "1796159664297631985",
+            "1796159665117640705"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "package.json": {
+          "ctimeNs": [
+            "1796159664297631985",
+            "1796159665117640705"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        }
+      },
+      "diskKiB": {
+        "checkoutOne": 48,
+        "checkoutTwo": 48,
+        "installCache": 122420
+      }
+    }
+  ]
+}

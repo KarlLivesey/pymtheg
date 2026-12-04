@@ -1,0 +1,13 @@
+{
+  "node": "v24.21.0",
+  "module": "59+typescript-5.9.3",
+  "files": 219,
+  "filesSha256": "4e5182e92a67b81365592b8bb7867b9e8640d5bbeb5d2f5e37611e4ce1667b7a",
+  "outcomesSha256": "d4b66dcf2c5fbfd94050fa204c3030fa5d2bcc71931eb4e1d2b986543514c81b",
+  "counts": {
+    "clean": 217,
+    "partial": 0,
+    "failed": 2,
+    "identicalDiagnostics": 2
+  }
+}

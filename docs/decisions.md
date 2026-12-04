@@ -2565,6 +2565,23 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+### D25: declared compiler inputs belong to the machine's trust answer
+
+**Decided (manager, C-109 assignment, 1 December 2026):** prepared contents
+for a checkout's unpopulated Git links, and the native files its build
+reads, may reach the Rust route's compiler copy only through a machine-local,
+per-checkout setting kept with that checkout's trust answer (D22), recorded
+by the owner (`pymtheg trust --rust-inputs`) or by the sweep runner's
+explicit per-pin binding through the same command. Nothing committed and
+nothing implicit can declare them, and nothing is fetched. Every declared
+byte is verified against the parent's recorded Git link and the child's
+commit before each key, and the proof joins the existing route key and
+report; a failed proof leaves the source-only rows. **Why:** the C-103
+prototype showed the Mountpoint Rust links depend on Git links the sweep
+does not hydrate, and supplying them is as trusted as building the project.
+**Rules out:** a repository, an environment variable or a default naming
+compiler inputs.
+
 ### D19: coverage is judged with dependencies installed
 
 **Decided (Karl, 21 November 2026):** "we will assume in 99% of cases
@@ -3077,6 +3094,16 @@ links separately and includes them in Level 2 when they have a checkout target
 or a named library target. A captured macro definition, a competing glob, an
 unproven macro binding and a layout expansion keep their source requirements.
 See [C-12](changes/C-12.md).
+
+### C-96 Rust item presence and tool registration
+
+A clean, uniquely placed Rust 2024 Cargo library or binary root can prove
+item presence through a physical crate-inner `feature(register_tool)` and
+`register_tool` pair with matching valid cfg predicates. The proof clears only
+the opacity contributed by that registration. A competing binding, malformed
+guard or uncertain crate placement keeps the usual opacity. The tool
+namespace lookup and written macro link follow their existing rules.
+[C-96](changes/C-96.md)
 
 ### C-24 Rust determinism, unlocked registry facades, inherent impl crates
 
@@ -4238,3 +4265,41 @@ link. A captured Deno export with the same package name, or an applicable
 local link with unverified providers, also leaves the answer open. Deno
 2.9.8 reads the deprecated `patch` as `links`, so a non-empty or malformed
 value of either key counts as a local link. [C-82](changes/C-82.md)
+
+### C-113 Installed sweeps keep each checkout's pnpm files to itself
+
+An installation in the installed sweep must not change the metadata of
+files that another checkout has installed. With a shared pnpm store, a
+second installation hard-linked the same store files, changed their
+`ctime` and link count in the first checkout, and could leave that
+checkout's warm index with stale declaration contexts. pnpm before 12 now
+copies packages from the shared store. Native pnpm 12.0.0 rejects the
+copy flag and hard-links when the copy setting comes from its environment
+or a project `.npmrc`. Corepack pnpm 12.25.1 accepts the flag and copies
+packages. The sweep uses a separate store per installation directory on
+both pnpm 12 routes so they follow the same policy.
+
+Copies and separate stores use more disk and install time than
+shared hard links. The evidence records the measured costs.
+[C-113](../evidence/c-113/README.md)
+
+### C-117 A directory build's identity covers its graph runtime inputs
+
+The sweep's `--local-build DIRECTORY` digest names the build that produced
+a result. It hashed `package.json`, the lockfile, `dist/` and `grammars/`.
+Go analysis also reads two shipped files outside `dist/`, the toolchain
+helper and the standard-library table, so a directory without them passed
+the expected digest and the trusted Go run then failed on a missing file.
+The digest now carries the scheme `graph-runtime-v2` and hashes both Go
+files. A directory or an installed tarball that lacks the CLI entry, a
+grammar or a Go file fails by name before any repository runs. Every
+digested or required path must resolve inside the real build directory, so
+a link to another checkout cannot supply the Go files. Both build forms
+reject links at or below `dist/` because Node resolves imports and
+`import.meta.url` from the module's real location. Directory provenance
+records the scheme. Earlier directory digests keep their narrower meaning
+and are not upgraded. Studio assets and docs are outside the graph
+boundary. A checkout's node_modules is pinned by its lockfile when one is
+present. An unpacked package directory has no lockfile and does not need
+one.
+[C-117](../evidence/c-117/README.md)

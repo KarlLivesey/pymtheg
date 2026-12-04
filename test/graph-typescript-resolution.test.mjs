@@ -4296,6 +4296,31 @@ test("a locally bound require, module or exports is not CommonJS", async () => {
   );
 });
 
+test("unnamed JSDoc function type parameters do not stop symbol extraction", async () => {
+  await project(
+    {
+      "types.ts": [
+        "function accept(ctor: function(new: number, string)) { return ctor; }",
+        "function plain() {}",
+        "",
+      ].join("\n"),
+      "use.js": "plain();\n",
+    },
+    async (graph, report) => {
+      clean(report);
+      graph.symbol("types.ts", "accept", "function");
+      assert.equal(
+        graph.target(graph.link("use.js", "plain", "calls")),
+        "types.ts#plain",
+      );
+      assert.deepEqual(
+        graph.store.findSymbols({ file: "types.ts", name: "string" }),
+        [],
+      );
+    },
+  );
+});
+
 test("constructor parameter properties are class properties", async () => {
   await project(
     {
