@@ -159,8 +159,11 @@ const unanswered = (error: unknown): never => {
   throw error;
 };
 const BUDGET_REACHED = Symbol("taint budget reached");
-/** The compiler ran out of stack answering one question (C-52). */
-const STACK_LIMIT = Symbol("taint stack limit");
+/**
+ * The compiler ran out of stack answering one question (C-52). The walk
+ * compares it by identity; it never leaves the walk.
+ */
+const STACK_LIMIT = new Error("taint stack limit");
 /**
  * The cause of a declaration whose parts could not be read (the compiler ran
  * out of stack on one of them, C-52): whether it depends on a failed file is
