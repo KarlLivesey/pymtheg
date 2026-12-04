@@ -15,5 +15,46 @@
     "method": "Run each representation in a separate Node process. Create the same dependency and destination symbols before measuring. Measure heapUsed after two explicit collections before and after recording the edges. Compare the ordered dependency, destination, result strength and weak-cause flag stream."
   },
   "semantics": "Keep reference order and repeats, the distinct declaration identity of a generic member, both propagation flags, and the existing budget and cause ordering.",
-  "focusedTestsPassed": 58
+  "focusedTestsPassed": 58,
+  "candidateCommit": "5c83baa1de4266785c69b968c363848c6c30aa58",
+  "exactFailedFileControl": {
+    "id": "typescript-eslint/typescript-eslint",
+    "pin": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+    "comparisonBuilds": [
+      "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "30aa691bca8a41cb12be9dcc1ead27768718e323d87353f24fdf351fe5eba275"
+    ],
+    "candidateBuild": "dd8b05c9fb788bfa9ca90ecc683805c18222566db831ec093967561d17ef9aa4",
+    "warmStatus": "incomplete",
+    "warmFilesReused": 2858,
+    "tables": {
+      "files": {
+        "rows": 2858,
+        "sha256": "eefb12b52a06af00e09217a0fe65e0be3dc7438d1a6e4930e4b40d4b1f8edc8b"
+      },
+      "contexts": {
+        "rows": 467,
+        "sha256": "c30ac5398b4c2bbe51e22504a822af50f92c1f48bc7a2f56c86e2e8f1f821b32"
+      },
+      "symbols": {
+        "rows": 17410,
+        "sha256": "63b9fad0f5d008f8b76c7f0b7aeeea07ccec23496b6328ce1b93e77b48192977"
+      },
+      "links": {
+        "rows": 63480,
+        "sha256": "f381f31f8eb8d40fc673f774362a285957ae5c5bb003c4a8e8e882dca69d8747"
+      },
+      "failed": {
+        "rows": 77,
+        "sha256": "858462194f41909756227ae419965eedca1f6816978729705562b05b57d6f28b"
+      }
+    },
+    "comparison": "Cold and warm source-only CLI runs. The two baseline builds and the candidate agree. Normalize checkout-local symbol IDs and paths and disregard filesystem device, inode and timestamps in dependency stamps. Retain path, mode, size, content hash and trace records. Include stored link candidates and library evidence in the link digest."
+  },
+  "checks": {
+    "format": "passed on changed source and test files",
+    "newFilesLint": "passed",
+    "taintFileLint": "the same eight only-throw-error findings as the parent",
+    "fullSwc": "running separately at the measured default heap"
+  }
 }
