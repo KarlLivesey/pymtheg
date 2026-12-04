@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { boundedPhase } from "./checker-bound.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual, toVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
@@ -522,7 +523,11 @@ export function taintOf(input: TaintInput, failed: boolean): Taint {
   lastStop = undefined;
   let result: Taint | undefined;
   try {
-    return (result = computeTaint(input, step, grow));
+    // Each checker call has an instantiation bound; past it the call stops
+    // as a stack limit does (checker-bound.ts).
+    return (result = boundedPhase(input.checker, () =>
+      computeTaint(input, step, grow),
+    ));
   } finally {
     taintStatistics.maxSteps = Math.max(taintStatistics.maxSteps, steps);
     if (budget) {
