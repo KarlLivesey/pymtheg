@@ -1,0 +1,27 @@
+{
+  "candidateCommit": "eb40f672b9fc3940fa1ece94ef8915070bb66288",
+  "previousCommit": "25a81fd7552449f9ea62147665ef9c2d7ace9011",
+  "moduleVersion": 76,
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "heapLimitBytes": 4496293888,
+  "inputSha256": "af3e34736c6e7023e421c130dec5ffc1b1f0cf13f5dea376e99bfcfabff0dce5",
+  "previousOutcomeSha256": "ad8bb91e95775cf64ff1c5e85247c0c1aa54e81da1318c68ed64e8be99bb175b",
+  "outcomeSha256": "915bf536653e7c24b6d11501e0076231f4ba09c28de0c474c0aa60f960b5d797",
+  "inputs": 12456,
+  "recovered": 11008,
+  "sites": 349280,
+  "changedFiles": 3174,
+  "linksWithWithdrawnTargets": 46100,
+  "withdrawnDefiniteTargets": 45856,
+  "byKind": {
+    "references": 29736,
+    "extends": 2879,
+    "calls": 13269,
+    "implements": 126,
+    "exports": 82,
+    "imports": 8
+  },
+  "siteChanges": 0,
+  "retargeted": 0
+}

@@ -181,3 +181,30 @@ Against base `2a9df1c2`:
 Fourteen files are declined: the five JSX files above, the earlier JSX
 attribute case and the eight Vue or TOML workspaces. 399 answers are
 withheld as `compiler-baseline-shared-scope`.
+
+## Unproved emit boundaries and namespaces named module
+
+The harness uses the same file delimiters for inputs and emitted outputs.
+Its input list uses basenames, so `src/a.ts` and `other/a.js` can appear as
+`a.ts` and `a.js`. The same-basename heuristic treated the JavaScript
+input as output and missed a declaration that made a call ambiguous in
+ordinary indexing. Recovery now checks all sections for competing
+declarations. Independent module roots and lexical bindings still keep
+definite answers where they have lookup ownership.
+
+A reopened script namespace named `module` could also hide a declaration
+from the lookup check. It shared an internal key with external module
+scope. The two scopes now have distinct keys.
+
+Both new regressions fail on `25a81fd7` and pass on module 76. The two
+baseline suites and scoped TypeScript re-index suite pass all 110 tests on
+Node 24.21.0 at the default heap.
+
+The [module-76 replay](replay-module-76.json) reproduces the module-75
+input and outcome digests on the same 12,456 stored inputs. All 11,008
+recoverable transcripts still recover, with the same diagnostics, symbols
+and 349,280 sites. Exactly 46,100 links in 3,174 files lose their targets.
+Of those, 45,856 previously had one target and no uncertainty reason.
+Every changed link differs only by the target withdrawal and its reason.
+No other target changed. This replay measures stored transcript facts,
+separately from the repository sweep score.
