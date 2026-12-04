@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { Ajv } from "ajv";
+import { StudioError } from "./service.js";
+import { formatSource } from "../language/format.js";
+import {
+  object,
+  request,
+  body,
+  abortOnClose,
+  type StudioRoute,
+} from "./server-http.js";
+// Checks, input trials, saves, formatting and report validation.
+export async function designRoutes({
+  req,
+  res,
+  url,
+  service,
+  send,
+}: StudioRoute): Promise<boolean> {
+  if (req.method === "POST" && url.pathname === "/api/try-inputs") {
+    const data = await body(req);
+    if (
+      !object(data) ||
+      typeof data.id !== "string" ||
+      typeof data.entry !== "string" ||
+      !object(data.inputs)
+    )
+      throw new StudioError(400, "Choose a checked flow and its inputs");
+    const cancel = abortOnClose(res);
+    return send(
+      await service.tryInputs(data.id, data.entry, data.inputs, cancel.signal),
+    );
+  }
+  if (req.method === "GET" && url.pathname === "/api/source")
+    return send(await service.sourceFile(url.searchParams.get("file") ?? ""));
+  if (req.method === "POST" && url.pathname === "/api/run")
+    return send(await service.start(request(await body(req))), 202);
+  if (req.method === "POST" && url.pathname === "/api/cancel") {
+    const data = await body(req);
+    if (!object(data) || typeof data.id !== "string")
+      throw new StudioError(400, "Expected run ID");
+    service.cancel(data.id);
+    return send({ cancelled: true });
+  }
+  if (req.method === "POST" && url.pathname === "/api/save") {
+    const data = await body(req);
+    if (
+      !object(data) ||
+      typeof data.path !== "string" ||
+      typeof data.text !== "string" ||
+      !(typeof data.expectedHash === "string" || data.expectedHash === null)
+    )
+      throw new StudioError(400, "Invalid save request");
+    return send(await service.save(data.path, data.text, data.expectedHash));
+  }
+  if (req.method === "POST" && url.pathname === "/api/scenario") {
+    const data = await body(req);
+    if (
+      !object(data) ||
+      typeof data.name !== "string" ||
+      !(typeof data.expectedHash === "string" || data.expectedHash === null)
+    )
+      throw new StudioError(400, "Invalid scenario save");
+    return send(
+      await service.saveScenario(data.name, data.scenario, data.expectedHash),
+    );
+  }
+  if (req.method === "POST" && url.pathname === "/api/format") {
+    const data = await body(req);
+    if (
+      !object(data) ||
+      typeof data.text !== "string" ||
+      typeof data.file !== "string"
+    )
+      throw new StudioError(400, "Expected source text and path");
+    return send({
+      text: formatSource(await service.path(data.file, true), data.text),
+    });
+  }
+  if (req.method === "POST" && url.pathname === "/api/report") {
+    const value = await body(req);
+    const schema = JSON.parse(
+      await readFile(
+        fileURLToPath(
+          new URL("../../docs/report.schema.json", import.meta.url),
+        ),
+        "utf8",
+      ),
+    ) as object;
+    const validate = new Ajv({ allErrors: true }).compile(schema);
+    if (!validate(value)) throw new StudioError(400, "Invalid report schema");
+    return send(value);
+  }
+  return false;
+}
