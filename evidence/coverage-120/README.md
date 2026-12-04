@@ -726,6 +726,11 @@ vendored header reproduced the missing `uint8_t` declaration. Including
 score.
 [Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json)
 
+On the integrated `bbca1870` build, TiKV source-only finishes cold and
+warm with zero failed files. Its 163,558 credited Rust links across
+634,507 sites match the earlier Rust memo-only subtotal. The warm pass
+reuses all 1,324 files. [Integrated source-only replay](integrated-trial-tikv-source.json)
+
 The combined Polars diagnostic stopped at the 12.5-million-evaluation
 bound after 688,458 post-export roots. Peak RSS was 4,142,080 KiB. Its
 result remains outside the coverage score.
