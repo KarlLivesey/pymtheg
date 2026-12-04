@@ -105,5 +105,45 @@
     "runSha256": "ee79dc5fdb60917d3c7cfed78f85c2ecaeca00ba00268cd3fc8b461c13ddd287",
     "exportSha256": "c4bc98187dece67efafe13b002404c9ccfc38f858ad61618bddcc74ed792d664",
     "scored": false
+  },
+  "finishedBundlerReleaseReplay": {
+    "buildCommit": "2589cd541c925fd7b7ddabdabeadda14c2072ef1",
+    "releaseSha256": "81e0cfa664806272875a4c7f3bdc304c8bc76b356b21c6c47d92e936bf3e8bdc",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888,
+    "mode": "source-only",
+    "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+    "outcome": "finished",
+    "cold": {
+      "wallSeconds": 4884.453,
+      "cpuSeconds": 5383.46,
+      "peakRssKiB": 6304804,
+      "exitCode": 2,
+      "status": "incomplete"
+    },
+    "warm": {
+      "wallSeconds": 4238.598,
+      "cpuSeconds": 4798.91,
+      "peakRssKiB": 6073064,
+      "exitCode": 2,
+      "status": "incomplete",
+      "unchanged": 50236
+    },
+    "failedFiles": 3271,
+    "rust": {
+      "links": 781133,
+      "level2": 290446,
+      "assumed": 3459,
+      "seen": 0
+    },
+    "typescript": {
+      "links": 617747,
+      "level2": 184935,
+      "assumed": 180145,
+      "seen": 0
+    },
+    "runSha256": "2f5a7d52ad2d4eb842a167ec804475e81fb3288cc03694e72582a090e594a41a",
+    "exportSha256": "72f7d979a7d127e411b015c543ae114e8d9c8bce6b08559f64d1062db487cd8d",
+    "scope": "Both passes and queries finished on the bundler-release-only build. This is separate from the packed-first-pass warm failure and from the integrated corpus checkpoint."
   }
 }
