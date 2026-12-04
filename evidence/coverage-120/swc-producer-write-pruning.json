@@ -47,6 +47,11 @@
     "cycleOrDepthCuts": 35993,
     "observedWallSeconds": 31.29,
     "matchedSubsetDigestUnchanged": true,
+    "separateFullSubsetAttempt": {
+      "outcome": "wall-limit",
+      "limitSeconds": 720,
+      "producedGraph": false
+    },
     "regression": "The chain fixture makes 200 dynamic receiver reads on the previous draft and 101 on this trial. A positive nested result or contextual cut still prevents memoizing the failure."
   },
   "focusedTests": {
