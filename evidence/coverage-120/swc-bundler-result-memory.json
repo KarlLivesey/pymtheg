@@ -1,0 +1,40 @@
+{
+  "candidateCommit": "2589cd541c925fd7b7ddabdabeadda14c2072ef1",
+  "pin": {
+    "id": "swc-project/swc",
+    "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a"
+  },
+  "method": "Replay stored TypeScript results from the instrumented cold SWC graph. Compare JavaScript objects with V8 serialization buffers after explicit garbage collection, using the default heap limit.",
+  "verification": {
+    "buildCore": "passed",
+    "lint": "passed",
+    "format": "passed",
+    "bundlerTestsPassed": 4
+  },
+  "storedResultDiagnostic": {
+    "files": 50158,
+    "links": 617747,
+    "packedBytes": 227682357,
+    "heapSizeLimitBytes": 4496293888,
+    "start": {
+      "rss": 56733696,
+      "heapUsed": 5067528,
+      "external": 2448994,
+      "arrayBuffers": 209330
+    },
+    "unpacked": {
+      "rss": 717815808,
+      "heapUsed": 394702216,
+      "external": 2447279,
+      "arrayBuffers": 209330
+    },
+    "compact": {
+      "rss": 1149829120,
+      "heapUsed": 53838184,
+      "external": 230129519,
+      "arrayBuffers": 209330
+    },
+    "identicalResultsSha256": "ee132860666b73187fe81d51a99c98e3931f4c625cd41338023c258b0c7d1756"
+  },
+  "scope": "Stored-result memory observation. The ordinary full-pin cold and warm measurement is separate."
+}
