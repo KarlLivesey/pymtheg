@@ -184,7 +184,7 @@ test("an authored operation-rule change reaches every imported caller and their 
       beforeCatalogue,
       sourceCatalogue(after.ir, root),
     );
-    assert.equal(affected.size, 129);
+    assert.equal(affected.size, 4);
     for (let i = 0; i < 3; i++)
       assert.ok(affected.has(`source:${paths[i]}#work${i}`));
     assert.ok(!affected.has("source:main.pym#independent"));
