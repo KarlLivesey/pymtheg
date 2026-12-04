@@ -3636,7 +3636,13 @@ export function resolveRust(
     } else if (result.complete) {
       // A complete entry preempts a previous incomplete result or cycle cut,
       // including when another saved lookup depended on that answer.
-      if (observedIncompleteGuards.has(cacheKey)) clearIncompleteLookups();
+      if (observedIncompleteGuards.delete(cacheKey)) {
+        if (lookupFactsFinal) {
+          // Parent traces include the guard of every incomplete child.
+          incompleteLookups.invalidate(guard);
+          lookupRevision++;
+        } else clearIncompleteLookups();
+      }
       lookupHeights.set(result, height);
       if (scopeMode === "baseline") memo.set(guard, result);
       else retryMemo.set(cacheKey, result);

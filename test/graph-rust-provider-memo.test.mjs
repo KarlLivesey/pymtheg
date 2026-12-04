@@ -14,6 +14,7 @@ import {
   LookupMemo,
   LookupTrace,
   lookupDepth,
+  lookupInvalidationWindow,
   lookupTraceLimit,
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
@@ -96,6 +97,43 @@ test("Rust memo variants share one budget and evict the oldest other key", () =>
   store("retain", 0);
   assert.equal(lookup("fresh", 0), 0, "clear returns the full budget");
   assert.equal(lookup("retain", 0), 0);
+});
+
+test("Rust memo invalidates lookups that read a changed guard", () => {
+  const memo = new LookupMemo();
+  const related = new LookupTrace();
+  related.required.add("ancestor");
+  related.excluded.add("own-guard");
+  const parent = new LookupTrace();
+  parent.absorb(related);
+  memo.set("child", { trace: related, result: "child", cut: true });
+  memo.set("parent", { trace: parent, result: "parent", cut: true });
+  memo.set("independent", {
+    trace: new LookupTrace(),
+    result: "independent",
+    cut: false,
+  });
+
+  const get = (key) => memo.get(key, new Set(["ancestor"]), new Map())?.result;
+  memo.invalidate("unrelated-guard");
+  assert.equal(get("child"), "child");
+  assert.equal(get("parent"), "parent");
+  memo.invalidate("own-guard");
+  assert.equal(get("child"), undefined);
+  assert.equal(get("parent"), undefined);
+  assert.equal(get("independent"), "independent");
+
+  memo.set("after-change", { trace: related, result: "fresh", cut: true });
+  assert.equal(get("after-change"), "fresh");
+  memo.invalidate("ancestor");
+  assert.equal(get("after-change"), undefined);
+  for (let i = 0; i < lookupInvalidationWindow; i++)
+    memo.invalidate(`other-${i}`);
+  assert.equal(
+    get("independent"),
+    undefined,
+    "its revision fell out of history",
+  );
 });
 
 test("Rust lookup traces stay reusable up to the trace limit", () => {
