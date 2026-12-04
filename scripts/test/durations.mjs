@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+// Summarise a duration-reporter.mjs log into the small JSON that
+// heavy-list.mjs reads.
+//
+//   node scripts/test/durations.mjs <log.ndjson> <out.json> [--note <text>]
+//
+// A unit is a test whose ancestors are all suites (a test with subtests
+// counts once, with its subtests' time). Per file the JSON keeps the unit
+// count, the summed unit time, and the units that took at least LIST_FLOOR_MS;
+// faster units are only counted, which keeps the file small.
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+export const LIST_FLOOR_MS = 1000;
+
+/** Rebuild full names from events in completion order (children first). */
+export function units(lines) {
+  const pending = new Map(); // file -> entries not yet claimed by a parent
+  const out = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const e = JSON.parse(line);
+    if (!e.file) continue;
+    const list = pending.get(e.file) ?? [];
+    pending.set(e.file, list);
+    const node = { ...e, children: [] };
+    while (list.length && list.at(-1).nesting > e.nesting)
+      node.children.unshift(list.pop());
+    list.push(node);
+  }
+  const visit = (node, path, file) => {
+    const names = [...path, node.name];
+    if (node.kind === "suite") {
+      for (const child of node.children) visit(child, names, file);
+      return;
+    }
+    out.push({
+      file,
+      name: names.join(" "),
+      suites: path,
+      ms: Math.round(node.ms),
+      status: node.status,
+    });
+  };
+  for (const [file, list] of pending)
+    for (const node of list) visit(node, [], file);
+  return out;
+}
+
+/** Repository-relative path of a test file (the log holds absolute ones). */
+const repoPath = (file) => file.slice(file.lastIndexOf("/test/") + 1);
+
+export function summarise(all) {
+  const files = new Map();
+  for (const u of all) {
+    const file = repoPath(u.file);
+    const f = files.get(file) ?? { file, units: 0, ms: 0, listed: [] };
+    files.set(file, f);
+    f.units += 1;
+    f.ms += u.ms;
+    if (u.ms >= LIST_FLOOR_MS)
+      f.listed.push({ name: u.name, suites: u.suites, ms: u.ms });
+  }
+  const sorted = [...files.values()].sort((a, b) => b.ms - a.ms);
+  for (const f of sorted) f.listed.sort((a, b) => b.ms - a.ms);
+  return sorted;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  const [input, output, flag, note] = process.argv.slice(2);
+  if (!input || !output) {
+    console.error(
+      "usage: durations.mjs <log.ndjson> <out.json> [--note <text>]",
+    );
+    process.exit(64);
+  }
+  const all = units(readFileSync(input, "utf8").split("\n"));
+  const files = summarise(all);
+  const totalMs = files.reduce((s, f) => s + f.ms, 0);
+  const result = {
+    note: flag === "--note" ? note : undefined,
+    listFloorMs: LIST_FLOOR_MS,
+    units: all.length,
+    totalMs,
+    files,
+  };
+  writeFileSync(output, `${JSON.stringify(result, null, 1)}\n`);
+  console.log(
+    `${all.length} units in ${files.length} files, ${(totalMs / 1000).toFixed(0)} s summed`,
+  );
+}
