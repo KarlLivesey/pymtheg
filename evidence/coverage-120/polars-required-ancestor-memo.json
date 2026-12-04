@@ -20,22 +20,32 @@
     "phase": "early macro lookup",
     "rootOrdinal": 2023,
     "evaluationsAtRootStart": 697469,
-    "comparedEvaluations": 500000,
-    "baselineVariantChecks": 58342491,
-    "prototypeVariantChecks": 26578786,
+    "comparedEvaluations": 1000000,
+    "baselineVariantChecks": 118505337,
+    "prototypeVariantChecks": 54086839,
     "bothRuns": {
-      "memoGets": 1969526,
-      "hits": 1469527,
-      "missesWithVariants": 293121,
-      "missesWithoutVariants": 206878,
-      "insertions": 465392,
-      "keyEvictions": 155907
+      "memoGets": 4031775,
+      "hits": 3031776,
+      "missesWithVariants": 607357,
+      "missesWithoutVariants": 392642,
+      "insertions": 965370,
+      "keyEvictions": 341683
     },
-    "prototypeIndexedGets": 583898,
+    "prototypeIndexedGets": 1199730,
     "scored": false
   },
   "verification": {
     "memoAndMacroTestsPassed": 35,
+    "differentialMemoCheck": {
+      "seed": "5e217fbd",
+      "orderedLookupsCompared": 52761,
+      "matchingHits": 10490,
+      "matchingMisses": 42271,
+      "insertions": 22582,
+      "invalidations": 1937,
+      "clears": 120,
+      "differences": 0
+    },
     "vectorExactGraphComparison": "started",
     "polarsSourceOnlySweep": "started",
     "polarsSweepWallLimitMinutes": 180
