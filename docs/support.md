@@ -495,10 +495,13 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
   glob ([C-24](changes/C-24.md)). A written private module that is present
-  still shadows a same-named glob binding in its own scope. A different
-  glob can supply the name from its own scope. A lexical `use` head naming a
-  proven extern-prelude crate skips competing globs. Ordinary expression
-  and type paths keep their glob lookup. The lookup skips a glob whose effective
+  still shadows a same-named glob binding in its own scope; same-named
+  cfg declarations count together, and one that may be present leaves the
+  name unresolved. A different glob can supply the name from its own scope.
+  A lexical `use` head naming a proven extern-prelude crate skips competing
+  globs unless a glob reaches a file that could not be read, which leaves
+  the head unresolved. Ordinary expression and type paths keep their glob
+  lookup. The lookup skips a glob whose effective
   condition cannot hold together with the lookup's conditions. During the
   early standard macro check, a private import in another crate cannot supply
   the name through a glob. A declaration or a written path that could supply
