@@ -53,7 +53,8 @@ export function readSignatureEdit(
       typeof input.name !== "string" ||
       input.name.length > 120 ||
       (input.mode !== undefined &&
-        !["value", "take", "borrow"].includes(String(input.mode)))
+        (typeof input.mode !== "string" ||
+          !["value", "take", "borrow"].includes(input.mode)))
     )
       throw Error("Invalid interface input.");
     validateInterfaceType(input.type, {
@@ -302,7 +303,7 @@ export function readSourceEditPreview(value: unknown): SourceEditPreview {
       ? { baseSnapshotId: value.baseSnapshotId }
       : {}),
     ...(importedSources ? { importedSources } : {}),
-    ...(value.notices ? { notices: value.notices as string[] } : {}),
+    ...(value.notices ? { notices: value.notices } : {}),
     ...(typeof value.affectedComplete === "boolean"
       ? { affectedComplete: value.affectedComplete }
       : {}),

@@ -147,7 +147,12 @@ export async function discoverImplementationFiles(
       signal.throwIfAborted();
       const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
       if (index === 0)
-        throw Error(`Could not list the selected project directory (${code}).`);
+        throw Error(
+          `Could not list the selected project directory (${code}).`,
+          {
+            cause: error,
+          },
+        );
       warn(`Could not list ${portable(path)} (${code}).`);
     }
     const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

@@ -72,7 +72,8 @@ export function sourceCatalogue(ir: ProjectIR, root: string): SourceCatalogue {
     const source = sources.get(d.span.file)!;
     const normalizedDeclaration = normalized(d) as Record<string, unknown>;
     const declaration = JSON.stringify(normalizedDeclaration);
-    const { name: _name, ...replacementShape } = normalizedDeclaration;
+    const replacementShape = { ...normalizedDeclaration };
+    delete replacementShape.name;
     return {
       id: ids.get(d.id)!,
       snapshotId: ir.snapshot.id,
@@ -252,8 +253,8 @@ export function sourceReplacementCandidates(
 ) {
   const shape = (entry: SourceContract) => {
     const value = JSON.parse(entry.declaration) as Record<string, unknown>;
-    const { name: _name, ...rest } = value;
-    return hash(JSON.stringify(rest));
+    delete value.name;
+    return hash(JSON.stringify(value));
   };
   const oldShape = previous.replacementHash ?? shape(previous);
   return current.entries
