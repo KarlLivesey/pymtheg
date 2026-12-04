@@ -3972,8 +3972,8 @@ members are the checker's, its answer stands; otherwise they replace it, a
 candidate set for several arms or the right single member. A receiver the
 walk cannot follow is unresolved (`receiver-unverified`) for an object- or
 type-literal member, as is an arm member without a symbol (`reduced-receiver`). Destructured bindings,
-untyped locals and parameters, local type aliases and interfaces, and
-object literals in call arguments get no symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
+untyped locals and parameters, and object literals in call arguments get no
+symbols. **Trade:** a receiver the walk cannot follow leaves an object- or
 type-literal member unresolved (an interface member keeps the checker's
 answer, and so does a class member, a limit); on the 19 pins 90 of main's definite links change (1
 to a candidate set where main named one of two declarations; 89 now
@@ -4010,6 +4010,14 @@ cannot account for the write gives no definite target from the walk
 note). A walk stops after computing 100,000 expressions or at 200
 nested steps (a cached result counted at the depth it reached), both
 unresolved, so the outcome never depends on the stack. See [C-41](changes/C-41.md).
+
+Named TypeScript aliases and interfaces declared in function and block
+scopes have their own graph symbols. Their keys use the existing syntactic
+scope identity. The checker supplies the reference's declaration and the
+lexical scope check withholds an anchor for incompatible duplicates, including
+across the clauses of a switch. Interface merges keep all candidate
+declarations. Member extraction inside local type declarations retains the
+C-41 boundary.
 
 ### C-66 Unverified receiver walks withhold TypeScript class members
 

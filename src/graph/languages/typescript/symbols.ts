@@ -2,6 +2,7 @@
 import ts from "typescript";
 import { createHash } from "node:crypto";
 import type { SourceRange, SymbolDraft } from "../../types.js";
+import { hasLocalTypeAnchor } from "./local-type-declarations.js";
 
 /**
  * Which compiler nodes are graph symbols. Every function here is purely
@@ -137,7 +138,10 @@ function localFunctionInitializer(node: ts.VariableDeclaration): boolean {
 
 export const isScopedDeclaration = (node: ts.Node) =>
   isLocalCallable(node) ||
-  (ts.isEnumDeclaration(node) && !isStatementContainer(node.parent));
+  ((ts.isEnumDeclaration(node) ||
+    ts.isInterfaceDeclaration(node) ||
+    ts.isTypeAliasDeclaration(node)) &&
+    !isStatementContainer(node.parent));
 
 /** These declarations were previously absent from the graph. */
 export function isLocalCallable(node: ts.Node): boolean {
@@ -316,7 +320,9 @@ export function anchorOf(node: ts.Node): ts.Node | undefined {
   if (ts.isClassDeclaration(node) || ts.isEnumDeclaration(node))
     return isStatementContainer(parent) || node.name ? node : undefined;
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node))
-    return isStatementContainer(parent) ? node : undefined;
+    return isStatementContainer(parent) || hasLocalTypeAnchor(node)
+      ? node
+      : undefined;
   if (ts.isModuleDeclaration(node))
     return isStatementContainer(parent) || ts.isModuleDeclaration(parent)
       ? node
@@ -369,7 +375,9 @@ export function anchorOf(node: ts.Node): ts.Node | undefined {
     ((ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) &&
       ts.isInterfaceDeclaration(parent))
   )
-    return ts.isInterfaceDeclaration(parent) && anchorOf(parent) === parent
+    return ts.isInterfaceDeclaration(parent) &&
+      isStatementContainer(parent.parent) &&
+      anchorOf(parent) === parent
       ? ts.isMethodSignature(node)
         ? overloadGroup(node).head
         : node
@@ -879,6 +887,10 @@ function memberDraft(node: ts.Node): Omit<SymbolDraft, "key"> | undefined {
       object = holder.parent;
     } else break;
   }
+  // A local alias provides a type name. Its literal members still need a
+  // separate receiver proof to participate in call resolution.
+  if (ts.isTypeAliasDeclaration(holder) && isScopedDeclaration(holder))
+    return undefined;
   let owner = anchorOf(holder);
   let slot = "";
   if (ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)) {
