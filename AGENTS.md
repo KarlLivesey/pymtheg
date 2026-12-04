@@ -19,6 +19,10 @@
   the decision ledger only when what a user can rely on changes, in a few lines.
   Do not spend time polishing notes, descriptions or evidence write-ups; they
   go stale quickly. Wording is never a review blocker.
+- Tests (Karl, 4 December 2026): a test exists because it confirms a contract
+  a user relies on, and is limited to what is needed. Do not add a test per
+  review finding or a new test file per fix; show a fix with its reproducer's
+  before/after result instead. No seeded matrices or every-write kill loops.
 - Merge bar (Karl, 4 December 2026): a pull request merges when it builds, its
   checks pass and the commands it touches work. Reviews block only for a broken
   command, a crash or hang, a failed check, or a wrong result shown by a
