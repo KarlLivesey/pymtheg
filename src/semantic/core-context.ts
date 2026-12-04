@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: MIT
+// Shared state of one typecheck run and the name, type and diagnostic
+// helpers every checking phase uses.
+import { nearbyName } from "../shared/names.js";
+import type { Decl, TypeRef } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
+import type { Snapshot } from "../language/project.js";
+import { finding, type Finding, type Span } from "../shared/identity.js";
+import {
+  compatible,
+  errorType,
+  primitive,
+  typeKey,
+  type Edge,
+  type ProjectIR,
+  type Type,
+} from "./core-types.js";
+export type Env = Map<string, { type: Type; span: Span }>;
+export interface CheckContext {
+  ir: ProjectIR;
+  sourcesByFile: Map<string, Snapshot["sources"][number]>;
+  visible: Map<string, Map<string, Decl[]>>;
+  visibleSyntax: Map<string, Span[]>;
+  nameHintBudget: number;
+  // Container ownership is deliberately excluded, rather than losing obligations.
+  resourceTypes: Set<string>;
+  // Arithmetic expressions whose Int type comes from a subtraction, so a Nat
+  // mismatch can say why and suggest a bounded Int (S21). "nat" means the
+  // subtraction started from a Nat; "int" means its left side was already Int.
+  subtractions: WeakMap<Span, "nat" | "int">;
+}
+export function add(
+  ctx: CheckContext,
+  code: string,
+  msg: string,
+  span: Span,
+  related: Span[] = [],
+  severity: Finding["severity"] = "error",
+): void {
+  ctx.ir.diagnostics.push(finding(code, msg, span, severity, related));
+}
+export function hint(
+  ctx: CheckContext,
+  name: string,
+  candidates: Iterable<string>,
+) {
+  if (ctx.nameHintBudget <= 0) return "";
+  const limit = Math.min(128, ctx.nameHintBudget);
+  ctx.nameHintBudget -= limit;
+  const match = nearbyName(name, candidates, limit);
+  return match ? `; did you mean ${match}?` : "";
+}
+export function lookup(
+  ctx: CheckContext,
+  name: string,
+  span: Span,
+  owner: Decl,
+  kind: Edge["kind"] = "type",
+  quiet = false,
+): Decl | undefined {
+  function* candidates() {
+    if (kind === "type")
+      yield* ["Int", "Nat", "Bool", "String", "Unit", "List", "Result"];
+    yield* ctx.visible.get(span.file)?.keys() ?? [];
+  }
+  const ds = ctx.visible.get(span.file)?.get(name) ?? [];
+  if (ds.length !== 1) {
+    if (!quiet)
+      add(
+        ctx,
+        "N002",
+        ds.length
+          ? `Ambiguous name ${name}`
+          : ctx.visibleSyntax.get(span.file)?.length
+            ? `Cannot resolve ${name} while visible source has syntax errors. Fix the related syntax error first, then check this name again.`
+            : `Unknown name ${name}${hint(ctx, name, candidates())}`,
+        span,
+        ds.length
+          ? ds.map((d) => d.span)
+          : (ctx.visibleSyntax.get(span.file) ?? []),
+      );
+    return undefined;
+  }
+  const d = ds[0]!;
+  ctx.ir.edges.push({ from: owner.id, to: d.id, kind });
+  return d;
+}
+export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
+  const old = ctx.ir.types.get(nodeKey(t.span));
+  if (old) return old;
+  let r: Type = errorType;
+  if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
+    r = primitive(t.name as Extract<Type, { kind: "primitive" }>["name"]);
+    if (t.args.length)
+      add(ctx, "T001", `${t.name} takes no type arguments`, t.span);
+  } else if (t.name === "List" && t.args.length === 1)
+    r = { kind: "list", element: resolve(ctx, t.args[0]!, owner) };
+  else if (t.name === "Result" && t.args.length === 2) {
+    const error = resolve(ctx, t.args[1]!, owner);
+    const domain =
+      error.kind === "nominal" ? ctx.ir.symbols.get(error.id) : undefined;
+    if (
+      error.kind !== "error" &&
+      (domain?.kind !== "type" || domain.fields !== null)
+    )
+      add(
+        ctx,
+        "T001",
+        "Result error argument must be a named closed union",
+        t.args[1]!.span,
+      );
+    if (domain?.kind === "type" && domain.variants.some((v) => v.name === "Ok"))
+      add(
+        ctx,
+        "T001",
+        "Result error variants cannot redefine its Ok success tag",
+        t.args[1]!.span,
+        [domain.span],
+      );
+    r = { kind: "result", ok: resolve(ctx, t.args[0]!, owner), error };
+  } else if (["List", "Result"].includes(t.name))
+    add(ctx, "T001", `Invalid type argument count for ${t.name}`, t.span);
+  else {
+    if (
+      !ctx.visible.get(t.span.file)?.has(t.name) &&
+      (t.name === "Option" || t.name === "Map")
+    ) {
+      add(
+        ctx,
+        "T001",
+        t.name === "Option"
+          ? "Option is not built in. Declare a closed union, for example type MaybeText = Some(String) | None; then use MaybeText"
+          : "Map is not built in. For bounded key/value data, declare an entry record and use List<Entry>; dictionary operations need explicit contracts",
+        t.span,
+      );
+      ctx.ir.types.set(nodeKey(t.span), r);
+      return r;
+    }
+    const d = lookup(ctx, t.name, t.span, owner);
+    if (d && (d.kind === "type" || d.kind === "resource")) {
+      r = { kind: "nominal", id: d.id };
+      if (t.args.length) add(ctx, "T001", "User types are not generic", t.span);
+    } else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
+  }
+  ctx.ir.types.set(nodeKey(t.span), r);
+  return r;
+}
+export const containsResource = (ctx: CheckContext, t: Type): boolean =>
+  t.kind === "nominal"
+    ? ctx.resourceTypes.has(t.id)
+    : t.kind === "list"
+      ? containsResource(ctx, t.element)
+      : t.kind === "result"
+        ? containsResource(ctx, t.ok) || containsResource(ctx, t.error)
+        : false;
+export function expect(
+  ctx: CheckContext,
+  a: Type,
+  b: Type,
+  span: Span,
+  related: Span[] = [],
+  natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
+): void {
+  if (!compatible(a, b)) {
+    const subtraction =
+      typeKey(a) === "Int" && typeKey(b) === "Nat"
+        ? ctx.subtractions.get(span)
+        : undefined;
+    add(
+      ctx,
+      "T002",
+      `Expected ${typeKey(b)}, got ${typeKey(a)}` +
+        (subtraction === "nat"
+          ? `. Subtracting from a Nat gives an Int, because the result may be below zero. ${natHint}`
+          : subtraction === "int"
+            ? `. The result of this subtraction is Int, and the target is Nat. ${natHint}`
+            : ""),
+      span,
+      related,
+    );
+  }
+}
+export function bind(
+  ctx: CheckContext,
+  env: Env,
+  name: string,
+  type: Type,
+  span: Span,
+): void {
+  if (env.has(name))
+    add(ctx, "N001", `Duplicate local ${name}`, span, [env.get(name)!.span]);
+  env.set(name, { type, span });
+}
