@@ -1,0 +1,55 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "d1521894ca6973d75f1ee734b0bad3387cbbdac6452a17901d6c6b7ff59c9817",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0"
+  },
+  "mode": "source-only (default)",
+  "pin": {
+    "id": "pola-rs/polars",
+    "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+    "language": "rust",
+    "outcome": "finished",
+    "failedFiles": 0,
+    "cold": {
+      "wallSeconds": 3231.999,
+      "cpuSeconds": 4184.68,
+      "peakRssKiB": 5599432,
+      "exitCode": 0,
+      "status": "ok"
+    },
+    "warm": {
+      "wallSeconds": 2.029,
+      "cpuSeconds": 2.33,
+      "peakRssKiB": 186424,
+      "exitCode": 0,
+      "status": "ok",
+      "unchanged": 2391
+    },
+    "counts": {
+      "go": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0
+      },
+      "rust": {
+        "links": 682139,
+        "level2": 255246,
+        "assumed": 4659,
+        "seen": 0
+      },
+      "typescript": {
+        "links": 58,
+        "level2": 41,
+        "assumed": 0,
+        "seen": 0
+      }
+    }
+  },
+  "buildCommit": "afce8585792595794c48f3d6569be1342ad47d05",
+  "heapSizeLimitBytes": 4496293888,
+  "scope": "Ordinary cold and warm source-only sweep on the exact Polars pin. The trusted offline attempt uses the same measured product and has a separate outcome."
+}
