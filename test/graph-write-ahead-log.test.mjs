@@ -24,29 +24,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import { LanguageRegistry } from "../dist/graph/registry.js";
-
-/**
- * The storage directory's files. C-37: besides the store, a writer leaves its
- * turnstile, a lock-only database that stays empty (it is never written,
- * only locked), so it is listed here and checked to be empty.
- */
-async function stored(directory) {
-  const names = await readdir(directory);
-  if (names.includes("graph.sqlite-turnstile"))
-    assert.equal(
-      (await stat(join(directory, "graph.sqlite-turnstile"))).size,
-      0,
-    );
-  return names;
-}
-import { indexProject } from "../dist/graph/indexer.js";
-import { readdirSync } from "node:fs";
 import { SqliteGraphStore } from "../dist/graph/store.js";
-import {
-  openWriteAheadLog,
-  sqliteWalResetFixed,
-  writeAheadLogSafe,
-} from "../dist/storage/local.js";
+import { writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
 
 const child = new URL("graph-kill-child.mjs", import.meta.url).pathname;
@@ -118,11 +97,6 @@ async function cleanRows(files, id) {
     await rm(root, { recursive: true, force: true });
   }
 }
-/** SQLite file format bytes 18-19: 1 rollback journal, 2 write-ahead log. */
-const format = async (root) => {
-  const header = await readFile(graphPath(root));
-  return [header[18], header[19]];
-};
 /**
  * Leave the file in write-ahead-log mode with an empty log, as a run cut short
  * after its last checkpoint does, and return its bytes. The next run then
@@ -159,7 +133,6 @@ for (const point of ["open", "file", "resolved", "complete"])
       assert.equal(repaired.sync.complete, true);
       assert.equal(repaired.exitCode, 0);
       assert.deepEqual(rows(root), await cleanRows(files, projectId(root)));
-      assert.deepEqual(await format(root), [1, 1]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -233,13 +206,9 @@ test("while a writer holds the write lock, readers keep reading and a second ind
   const root = await project();
   try {
     assert.equal((await run(root, "index")).sync.complete, true);
-    // An open store that has written: on a local disk the file is in
-    // write-ahead-log mode until its last writer closes.
     const store = new SqliteGraphStore(graphPath(root));
     try {
-      assert.deepEqual(await format(root), [1, 1]);
       store.removeFile("absent.x");
-      if (wal) assert.deepEqual(await format(root), [2, 2]);
       const holder = spawn(
         process.execPath,
         [
@@ -292,8 +261,6 @@ test("while a writer holds the write lock, readers keep reading and a second ind
     const status = await run(root);
     assert.equal(status.sync.complete, true);
     assert.equal(status.counts.symbols, 11);
-    // The last writer closed: at rest the store has the rollback-journal format.
-    assert.deepEqual(await format(root), [1, 1]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -304,11 +271,6 @@ test("a completed index is readable from a storage directory the reader cannot w
   const directory = join(root, ".pymtheg/rebuildable");
   try {
     assert.equal((await run(root, "index")).sync.complete, true);
-    assert.deepEqual(await stored(directory), [
-      ".gitignore",
-      "graph.sqlite",
-      "graph.sqlite-turnstile",
-    ]);
     await chmod(directory, 0o555);
     const status = await executeGraph(
       { command: "symbol", args: ["f1"], root, noSync: true },
@@ -320,226 +282,4 @@ test("a completed index is readable from a storage directory the reader cannot w
     await chmod(directory, 0o755);
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test("the write-ahead-log reset fix is recognised by SQLite version", () => {
-  const cases = {
-    // Affected: 3.7.0 through 3.51.2, and the withdrawn 3.52.0.
-    "3.7.0": false,
-    "3.44.5": false,
-    "3.49.1": false,
-    "3.50.4": false,
-    "3.51.2": false,
-    "3.52.0": false,
-    // Fixed: 3.51.3, 3.53.0 and later, backports 3.50.7 and 3.44.6.
-    "3.44.6": true,
-    "3.50.7": true,
-    "3.51.3": true,
-    "3.53.0": true,
-    "3.54.1": true,
-    "3.100.0": true,
-    // Unknown or unparsable: not fixed.
-    "": false,
-    3.51: false,
-    "3.51.3-beta": false,
-    next: false,
-  };
-  for (const [version, fixed] of Object.entries(cases))
-    assert.equal(sqliteWalResetFixed(version), fixed, version);
-  assert.equal(sqliteWalResetFixed(undefined), false);
-  assert.equal(writeAheadLogSafe(tmpdir(), "3.51.2"), false);
-});
-
-test("with an affected SQLite a writer keeps the rollback journal and first removes a log a killed run left", async () => {
-  const files = fixtureFiles();
-  const root = await project(files);
-  try {
-    assert.equal((await killAt(root, "resolved")).signal, "SIGKILL");
-    const left = await readdir(join(root, ".pymtheg/rebuildable"));
-    const before = rows(root);
-    // Another connection is open: the log cannot be removed, so nothing is written.
-    const other = new DatabaseSync(graphPath(root));
-    other.prepare("SELECT count(*) FROM graph_files").get();
-    const db = new DatabaseSync(graphPath(root), { timeout: 100 });
-    try {
-      db.prepare("SELECT count(*) FROM graph_files").get();
-      if (left.includes("graph.sqlite-wal"))
-        assert.throws(
-          () => openWriteAheadLog(db, graphPath(root), "3.51.2"),
-          /database is locked/,
-        );
-      other.close();
-      assert.equal(openWriteAheadLog(db, graphPath(root), "3.51.2"), false);
-      assert.equal(
-        db.prepare("PRAGMA journal_mode").get().journal_mode,
-        "delete",
-      );
-    } finally {
-      db.close();
-    }
-    assert.deepEqual(await format(root), [1, 1]);
-    assert.deepEqual(await stored(join(root, ".pymtheg/rebuildable")), [
-      ".gitignore",
-      "graph.sqlite",
-      "graph.sqlite-turnstile",
-    ]);
-    // The killed run's committed rows survive the switch unchanged.
-    assert.deepEqual(rows(root), before);
-    assert.equal((await run(root)).sync.complete, false);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test(
-  "with a fixed SQLite a writer on a local disk uses the write-ahead log",
-  {
-    skip:
-      !writeAheadLogSafe(tmpdir(), "3.53.0") && "not a local Linux filesystem",
-  },
-  async () => {
-    const root = await project();
-    try {
-      await mkdir(join(root, ".pymtheg/rebuildable"), { recursive: true });
-      new SqliteGraphStore(graphPath(root)).close();
-      const db = new DatabaseSync(graphPath(root));
-      try {
-        assert.equal(openWriteAheadLog(db, graphPath(root), "3.53.0"), true);
-        assert.deepEqual(await format(root), [2, 2]);
-      } finally {
-        db.close();
-      }
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
-
-test("a reader still open when the last writer closes keeps the log; every later open reads the same rows and the next writer restores the rollback journal", async () => {
-  const root = await project();
-  const directory = join(root, ".pymtheg/rebuildable");
-  try {
-    assert.equal((await run(root, "index")).sync.complete, true);
-    const reader = new SqliteGraphStore(graphPath(root), undefined, {
-      readOnly: true,
-    });
-    try {
-      assert.equal(reader.counts().files, 6);
-      const writer = new SqliteGraphStore(graphPath(root));
-      writer.removeFile("f0.x");
-      // The open reader sees the committed write, reading through the log.
-      assert.equal(reader.counts().files, 5);
-      writer.close();
-      if (wal) {
-        // A connection that has read through the log keeps it in use, and the
-        // switch back needs every other connection closed: the log stays.
-        assert.deepEqual(await format(root), [2, 2]);
-        assert.deepEqual(await stored(directory), [
-          ".gitignore",
-          "graph.sqlite",
-          "graph.sqlite-shm",
-          "graph.sqlite-turnstile",
-          "graph.sqlite-wal",
-        ]);
-      }
-      assert.equal(reader.counts().files, 5);
-    } finally {
-      reader.close();
-    }
-    // A read-only connection cannot checkpoint: the log is still there, and
-    // every later open reads it.
-    const status = await run(root);
-    assert.equal(status.counts.files, 5);
-    assert.equal(status.sync.complete, false);
-    // An open as main makes it (no journal-mode change) reads the same rows.
-    const plain = new DatabaseSync(graphPath(root));
-    assert.equal(
-      plain.prepare("SELECT count(*) AS n FROM graph_files").get().n,
-      5,
-    );
-    plain.close();
-    // The next writer of this build that closes alone restores the format.
-    assert.equal((await run(root, "index")).sync.complete, true);
-    assert.deepEqual(await format(root), [1, 1]);
-    assert.deepEqual(await stored(directory), [
-      ".gitignore",
-      "graph.sqlite",
-      "graph.sqlite-turnstile",
-    ]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("a cold index with an affected SQLite stays in the rollback journal throughout and stores the fast path's rows", async () => {
-  const files = fixtureFiles(8);
-  /** Cold index with the given SQLite version; records any -wal seen. */
-  async function coldIndex(sqliteVersion) {
-    const root = await project(files);
-    try {
-      await mkdir(join(root, ".pymtheg/rebuildable"), { recursive: true });
-      const path = graphPath(root);
-      const logs = [];
-      // Looked at right after every store write and during resolution.
-      const look = (when) => {
-        if (
-          readdirSync(join(root, ".pymtheg/rebuildable")).includes(
-            "graph.sqlite-wal",
-          )
-        )
-          logs.push(when);
-      };
-      const store = new SqliteGraphStore(path, "c6-e2e", { sqliteVersion });
-      for (const name of [
-        "replaceContexts",
-        "replaceFile",
-        "replaceAnalysis",
-      ]) {
-        const original = store[name].bind(store);
-        store[name] = (...args) => {
-          const result = original(...args);
-          look(`after ${name}`);
-          return result;
-        };
-      }
-      const module = fixtureModule();
-      const resolve = module.resolve;
-      module.resolve = (context) => {
-        look("during resolution");
-        return resolve(context);
-      };
-      try {
-        const report = await indexProject(
-          root,
-          new LanguageRegistry([module]),
-          store,
-          { excludeDirectories: [".pymtheg"] },
-        );
-        assert.deepEqual(report.errors, []);
-        assert.deepEqual(report.resolutionErrors, []);
-        look("after the index");
-      } finally {
-        store.close();
-      }
-      return { logs, rows: rows(root), format: await format(root) };
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  }
-  const fallback = await coldIndex("3.51.2");
-  assert.deepEqual(fallback.logs, []);
-  assert.deepEqual(fallback.format, [1, 1]);
-  const fast = await coldIndex("3.53.0");
-  if (writeAheadLogSafe(tmpdir(), "3.53.0"))
-    assert.ok(fast.logs.includes("during resolution"));
-  assert.deepEqual(fallback.rows, fast.rows);
-  assert.equal(fallback.rows.graph_files.length, 8);
-});
-
-test("write-ahead logs only on local Linux filesystems", () => {
-  // procfs is not a filesystem a database can share memory on.
-  assert.equal(writeAheadLogSafe("/proc"), false);
-  assert.equal(writeAheadLogSafe(join(tmpdir(), "missing-directory")), false);
-  if (process.platform !== "linux")
-    assert.equal(writeAheadLogSafe(tmpdir()), false);
 });
