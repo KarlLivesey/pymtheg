@@ -118,11 +118,10 @@ export async function discoverLanguages(
   const modules: LanguageModule[] = [];
   for (const entry of entries.sort((a, b) => compare(a.name, b.name)))
     if (entry.isDirectory()) {
-      const module = (
-        await import(
-          new URL(`${encodeURIComponent(entry.name)}/index.js`, directory).href
-        )
-      ).default as LanguageModule;
+      // Each language directory's index module default-exports its module.
+      const { default: module } = (await import(
+        new URL(`${encodeURIComponent(entry.name)}/index.js`, directory).href
+      )) as { default: LanguageModule };
       if (!module.testOnly || options.includeTestOnly) modules.push(module);
     }
   return new LanguageRegistry(modules);

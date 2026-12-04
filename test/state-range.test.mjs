@@ -99,7 +99,7 @@ test("draft identity survives project moves and unrelated edits, but not changed
   for (const text of [
     source.replace("count: Int", "renamed: Int"),
     source.replace("= 0;", "= 1;"),
-    source.replace(/  state count[\s\S]*?= 0;\n/, ""),
+    source.replace(/ {2}state count[\s\S]*?= 0;\n/, ""),
   ])
     assert.throws(
       () => applyRangeDraft(model(text), draft),

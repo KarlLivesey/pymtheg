@@ -93,7 +93,9 @@ const log = (...a) => {
   if (outputBroken) return;
   try {
     console.log(`[acceptance ${new Date().toISOString().slice(11, 19)}]`, ...a);
-  } catch {}
+  } catch {
+    // Output is closed; logging is best effort.
+  }
 };
 
 function sh(cmd, args, { input, allowFail = true, quiet = false } = {}) {
@@ -149,7 +151,9 @@ function reapOrphans() {
     let alive = false;
     try {
       alive = readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("scripts/acceptance/run.mjs");
-    } catch {}
+    } catch {
+      // No such process: the recorded run is dead.
+    }
     if (!alive) {
       log(`removing leftover ${name} (its run, pid ${pid}, has ended)`);
       dockerQuiet("rm", "-f", name);
@@ -180,7 +184,9 @@ function withLock(fn) {
       // A lock older than ten minutes belongs to a dead run.
       try {
         if (Date.now() - statSync(lock).mtimeMs > 600_000) rmSync(lock, { recursive: true, force: true });
-      } catch {}
+      } catch {
+        // Another run removed or replaced the lock; retry.
+      }
       spawnSync("sleep", ["0.1"]);
     }
   }
@@ -219,7 +225,9 @@ function cleanup() {
   for (const child of children) {
     try {
       child.kill("SIGKILL");
-    } catch {}
+    } catch {
+      // The child has already exited.
+    }
   }
   for (const c of [...containers]) removeContainer(c);
   if (!flag("--keep-images"))
@@ -473,7 +481,10 @@ function report(tarball, selected) {
     docker: dockerQuiet("version", "-f", "{{.Server.Version}}").stdout.trim(),
     tarball,
     scenarios: selected.map(({ id, image, proves }) => ({ id, image, proves })),
-    results: results.map(({ fingerprint, ...r }) => r),
+    results: results.map(({ ...row }) => {
+      delete row.fingerprint;
+      return row;
+    }),
   };
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "latest.json"), JSON.stringify(doc, null, 2) + "\n");
@@ -509,7 +520,7 @@ function report(tarball, selected) {
 
 // ------------------------------------------------------------------ main
 
-let code = 3;
+let code;
 try {
   const wanted = opt("--scenarios", null)?.split(",").filter(Boolean);
   const unknown = (wanted ?? []).filter((w) => !SCENARIOS.some((s) => s.id === w));
@@ -539,7 +550,9 @@ try {
   if (!e.usage && results.length)
     try {
       report({ file: null, packedBytes: 0, unpackedBytes: 0, files: 0 }, SCENARIOS);
-    } catch {}
+    } catch {
+      // The harness error above is already the reported outcome.
+    }
   code = !e.usage && results.some((r) => r.status === "fail") ? 1 : 3;
 } finally {
   cleanup();
