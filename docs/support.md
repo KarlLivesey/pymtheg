@@ -500,6 +500,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   dependency or standard crate comes from the extern prelude without
   consulting globs:
   rustc rejects a glob that supplies a different item there (E0659).
+  Where a file failed to parse in the crate or in a checkout crate it
+  depends on, the globs are still consulted, so a glob that reaches the
+  failed file leaves the link unresolved with the failed-file reason.
   Expression and type paths still let a glob shadow the crate.
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
   every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
