@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { RecoveryStore } from "../dist/studio/recovery.js";
+import { StudioService } from "../dist/studio/service.js";
+import { DraftWriter } from "../dist/architecture/draft-writer.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+
+// ---- recovery
 const draft = {
   drafts: [
     {
@@ -125,3 +130,109 @@ test("history is bounded and interrupted runs are never restored as passes", asy
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// ---- recovery-ownership-events
+test("successful recovery ownership is pushed immediately; stale ownership changes nothing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-recovery-event-"));
+  const service = new StudioService(root);
+  try {
+    await service.initializeRecovery();
+    const events = [];
+    const unsub = service.subscribe((e) => events.push(e));
+    const before = service.readRecovery();
+    const first = await service.saveRecovery(
+      before.revision,
+      { drafts: [], context: null },
+      "window-a",
+    );
+    assert.deepEqual(events, [
+      { kind: "recovery", revision: first.revision, owner: "window-a" },
+    ]);
+    const second = await service.saveRecovery(
+      first.revision,
+      { drafts: [], context: null },
+      "window-b",
+    );
+    assert.equal(events.at(-1).owner, "window-b");
+    assert.equal(events.at(-1).revision, second.revision);
+    await assert.rejects(
+      service.saveRecovery(
+        first.revision,
+        { drafts: [], context: null },
+        "window-a",
+      ),
+      /RecoveryConflict/,
+    );
+    assert.equal(events.length, 2);
+    assert.equal(service.readRecovery().revision, second.revision);
+    unsub();
+  } finally {
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+// ---- committed-recovery
+for (const competing of [false, true])
+  test(`confirmed save stays successful when recovery ${competing ? "belongs to another writer" : "can be cleared"}`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "pym-commit-recovery-")),
+      app = new StudioService(root),
+      signal = new AbortController().signal;
+    try {
+      const original = {
+        ...newPlanItem("R1"),
+        title: "Original",
+        owner: "team",
+      };
+      const base = await app.savePlanItem("", original, "Initial", signal);
+      const changed = { ...original, title: "Confirmed design change" },
+        target = { document: "architecture/plan.json", originalId: "R1" };
+      const draft = {
+        kind: "plan",
+        baseRevision: base.id,
+        item: changed,
+        target,
+      };
+      const writer = new DraftWriter(0, null, (version, value) =>
+        app.saveArchitectureDraft(version, value),
+      );
+      writer.persist(draft);
+      await writer.flush();
+      if (competing)
+        await app.saveArchitectureDraft(1, {
+          kind: "plan",
+          baseRevision: base.id,
+          item: { ...newPlanItem("R2"), title: "Other session", owner: "team" },
+        });
+      const saved = await app.savePlanItem(
+        base.id,
+        changed,
+        "Confirmed",
+        signal,
+        target,
+      );
+      let reload = false;
+      const warning = await writer.finishCommitted(() => {
+        reload = true;
+      });
+      assert.equal(
+        (await app.architectureRecord(saved.id, "plan:R1")).data.title,
+        changed.title,
+      );
+      assert.equal(reload, competing);
+      if (competing) {
+        assert.match(warning, /design was saved/);
+        assert.equal(
+          (await app.architectureDraft()).draft.item.title,
+          "Other session",
+        );
+        assert.equal(writer.value.item.title, changed.title);
+      } else {
+        assert.equal(warning, null);
+        assert.equal((await app.architectureDraft()).draft, null);
+      }
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });

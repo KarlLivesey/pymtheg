@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: MIT
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyseFile } from "../dist/analysis/index.js";
+import { tryFlow, trialSchema } from "../dist/behaviour/trial.js";
+import { compileFlow } from "../dist/behaviour/flow.js";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { contractDocument } from "../dist/contracts/document.js";
+import {
+  contractManifest,
+  compareContractManifests,
+} from "../dist/contracts/manifest.js";
+
+// ---- contract-witness
+// Call-contract witnesses: exact failing inputs that replay through the source.
+const file = "/tmp/pym-contract-witness.pym";
+const check = (source) =>
+  analyseFile(file, () => {}, { buffers: { [file]: source } });
+const examples = (run) =>
+  run.report.results
+    .filter((r) => r.witnessValidation === "source_replayed")
+    .flatMap((r) => r.witnessOrDerivation.examples);
+
+test("a witness gives the failing inputs whatever the inputs are named or ordered", () => {
+  for (const [names, order] of [
+    [
+      ["a", "m", "z"],
+      [0, 1, 2],
+    ],
+    [
+      ["zz", "a", "b"],
+      [2, 0, 1],
+    ],
+  ]) {
+    const [a, b] = names;
+    const run = check(`op r(q: Int) -> Unit requires q >= 0;
+      flow f(${order.map((i) => `${names[i]}: Int`).join(",")}) -> Unit {
+        let k = 5 + 9; if ${a} * ${a} * ${a} == 1 && ${b} * ${b} * ${b} == 125 { call r(-1); } return unit;
+      }`);
+    const found = examples(run);
+    assert.equal(found.length, 1, names.join(","));
+    assert.equal(found[0].inputs[a], "1");
+    assert.equal(found[0].inputs[b], "5");
+    assert.equal(
+      tryFlow(run.ir, found[0].entry, found[0].inputs).completion,
+      "violated",
+    );
+  }
+  const run = check(`op notify(text: String) -> Unit requires text != "";
+    flow regionalNotice(priority: Nat, region: String) -> Unit {
+      if region == "eu" { call notify(""); } return unit;
+    }`);
+  assert.deepEqual(examples(run)[0].inputs, { priority: "0", region: "eu" });
+});
+
+test("trial results identify the exact failed call and condition", () => {
+  const source =
+    "op r(q: Int) -> Unit requires q > 0; flow f() -> Unit { call r(1); call r(-1); return unit; }";
+  const run = check(source);
+  const trial = trialSchema.parse(tryFlow(run.ir, "f", {}));
+  assert.equal(trial.completion, "violated");
+  assert.equal(trial.violation.code, "precondition");
+  assert.equal(trial.violation.span.start, source.indexOf("call r(-1)"));
+  assert.equal(trial.violation.condition.start, source.indexOf("q > 0"));
+  assert.equal(trial.violation.span.file, file);
+});
+
+test("negative rule boundaries produce exact failing inputs and replay", () => {
+  for (const boundary of [
+    "-500",
+    "-99999999999999999999999999999999999999999999",
+  ]) {
+    const run = check(`op r(q: Int) -> Unit requires q >= ${boundary};
+      flow f(d: Int) -> Unit { call r(d); return unit; }`);
+    const [example] = examples(run);
+    assert.ok(example, boundary);
+    assert.equal(BigInt(example.inputs.d), BigInt(boundary) - 1n);
+    assert.equal(
+      tryFlow(run.ir, example.entry, example.inputs).completion,
+      "violated",
+    );
+  }
+  const unsupported =
+    check(`op r(q: Int) -> Unit requires q >= -500 effects(remote.Net);
+    flow f(d: Int) -> Unit effects(remote.Net) { call r(d); return unit; }`);
+  const candidate = unsupported.report.results.find(
+    (r) => r.analysisKind === "call-contract",
+  );
+  assert.equal(candidate.witnessValidation, "unvalidated");
+  assert.equal(candidate.witnessOrDerivation.candidates[0].arguments.q, "-501");
+});
+
+test("source replay confirms a violation before a hole but never crosses a hole or type error", () => {
+  const prefix = check(`op r(q: Nat) -> Unit requires q > 0;
+    flow f(minutes: Nat) -> Unit { call r(minutes); return unknown "finish later"; }`);
+  assert.equal(examples(prefix).length, 1);
+  const [example] = examples(prefix);
+  assert.equal(
+    tryFlow(prefix.ir, example.entry, example.inputs).completion,
+    "violated",
+  );
+  assert.equal(
+    tryFlow(prefix.ir, "f", { minutes: "1" }).completion,
+    "unsupported",
+  );
+  assert.throws(() => compileFlow(prefix.ir, "f"), /unresolved/);
+  for (const body of [
+    'unknown "work first"; call r(0); return unit;',
+    'let number = unknown "value"; call r(number); return unit;',
+    "let number = missing; call r(0); return unit;",
+  ]) {
+    const run = check(
+      `op r(q: Nat) -> Unit requires q > 0; flow f() -> Unit { ${body} }`,
+    );
+    assert.equal(examples(run).length, 0, body);
+  }
+});
+
+// ---- contract-candidate
+const reportOf = (source) => check(source).report;
+test("a mixed safe/unsafe input range gives a located replay-confirmed counterexample", () => {
+  const report = reportOf(
+    "op charge(amount: Nat) -> Unit requires amount > 0;\nflow checkout(total: Nat) -> Unit { call charge(total); return unit; }\n",
+  );
+  const review = report.diagnostics.find((d) => d.code === "C004");
+  assert.ok(review);
+  assert.equal(review.severity, "error");
+  assert.match(review.message, /source inputs.*total.*0.*replayed/);
+  assert.equal(review.span.file, file);
+  assert.equal(
+    review.span.start,
+    report.snapshot.files[0].text.indexOf("call charge"),
+  );
+  const result = report.results.find((r) => r.analysisKind === "call-contract");
+  assert.equal(result.outcome, "counterexample");
+  assert.equal(result.witnessValidation, "source_replayed");
+  assert.deepEqual(result.witnessOrDerivation.examples[0].inputs, {
+    total: "0",
+  });
+  assert.deepEqual(result.outstandingObligations, []);
+});
+test("guarded calls stay established and definite violations retain their existing error", () => {
+  // Signed (Int) and unsigned (Nat) inputs are both refined by the guard.
+  for (const type of ["Nat", "Int"]) {
+    const guarded = reportOf(
+      `op charge(amount: ${type}) -> Unit requires amount > 0; flow checkout(total: ${type}) -> Unit { if total > 0 { call charge(total); } return unit; }`,
+    );
+    assert.equal(
+      guarded.diagnostics.some((d) => d.code === "C006"),
+      false,
+      type,
+    );
+    assert.equal(
+      guarded.results.find((r) => r.analysisKind === "call-contract").outcome,
+      "established",
+      type,
+    );
+  }
+  const violated = reportOf(
+    "op charge(amount: Nat) -> Unit requires amount > 0; flow checkout() -> Unit { call charge(0); return unit; }",
+  );
+  assert.ok(
+    violated.diagnostics.some(
+      (d) => d.code === "C004" && d.severity === "error",
+    ),
+  );
+  assert.equal(
+    violated.diagnostics.some((d) => d.code === "C006"),
+    false,
+  );
+});
+test("correlated source arguments are replayed while unsupported execution remains unresolved", () => {
+  const correlated = reportOf(
+    "op pair(a: Nat, b: Nat) -> Unit requires a == b; flow f(n: Nat) -> Unit { call pair(n, n + 1); return unit; }",
+  );
+  const result = correlated.results.find(
+    (r) => r.analysisKind === "call-contract",
+  );
+  assert.equal(result.outcome, "counterexample");
+  assert.equal(result.witnessValidation, "source_replayed");
+  assert.equal(result.witnessOrDerivation.examples[0].sourceReplay, true);
+  const unsupported = reportOf(
+    'op consume(text: String) -> Unit requires text == "ok" effects(remote.Net); flow f(text: String) -> Unit { call consume(text); return unit; }',
+  );
+  assert.equal(
+    unsupported.diagnostics.some(
+      (d) => d.code === "C007" && /no concrete candidate/.test(d.message),
+    ),
+    true,
+  );
+});
+
+// ---- contract-guard-continuations
+function checked(body, inputs = "qty: Nat") {
+  return analyseFile(file, () => {}, {
+    buffers: {
+      [file]: `op r(q: Nat) -> Unit requires q > 0 requires q <= 50; flow f(${inputs}) -> Unit { ${body} return unit; }`,
+    },
+  }).report;
+}
+for (const body of [
+  "if qty > 50 { return unit; } if qty == 0 { return unit; } call r(qty);",
+  "if qty == 0 { return unit; } if qty > 50 { return unit; } call r(qty);",
+  "if qty == 0 { return unit; } else { if qty > 50 { return unit; } else { call r(qty); } }",
+  "if qty > 50 { return unit; } else { if qty == 0 { return unit; } } call r(qty);",
+  "if !(qty != 0) { return unit; } if 50 < qty { return unit; } call r(qty);",
+  "if qty != 0 { if qty <= 50 { call r(qty); } }",
+  "if qty == 0 { return unit; } if qty > 50 { return unit; } for i in 2 { call r(qty); }",
+])
+  test(
+    "guard continuation proves only the surviving scalar range: " + body,
+    () => {
+      const report = checked(body);
+      assert.deepEqual(
+        report.diagnostics.filter((d) => ["C004", "C006"].includes(d.code)),
+        [],
+      );
+      const calls = report.results.filter(
+        (r) => r.analysisKind === "call-contract",
+      );
+      assert.ok(calls.length);
+      assert.ok(calls.every((r) => r.outcome === "established"));
+    },
+  );
+test("a one-sided guard removes only the excluded witness; two surviving branches join conservatively", () => {
+  const one = checked("if qty > 50 { return unit; } call r(qty);");
+  const candidates = one.results
+    .filter((r) => r.analysisKind === "call-contract")
+    .flatMap((r) => r.witnessOrDerivation?.examples ?? []);
+  assert.deepEqual(
+    candidates.map((c) => c.inputs),
+    [{ qty: "0" }],
+  );
+  const joined = checked(
+    "if flag { if qty == 0 { return unit; } } if qty > 50 { return unit; } call r(qty);",
+    "qty: Nat, flag: Bool",
+  );
+  assert.ok(
+    joined.diagnostics.some(
+      (d) => d.code === "C004" && /qty.*0/.test(d.message),
+    ),
+  );
+  assert.equal(
+    joined.results.find((r) => r.analysisKind === "call-contract").outcome,
+    "counterexample",
+  );
+});
+test("bounds cannot silently introduce misspelt symbolic names", () => {
+  const source = "flow f(n: Nat) -> Unit bound nn <= 5 { return unit; }";
+  const report = analyseFile(file, () => {}, {
+    buffers: { [file]: source },
+  }).report;
+  const error = report.diagnostics.find((d) => d.code === "N002");
+  assert.ok(error);
+  assert.equal(error.severity, "error");
+  assert.match(error.message, /Bound nn names no parameter/);
+});
+
+// ---- contract-locations
+test("pending preconditions identify real lines and columns after Unicode and CRLF", () => {
+  for (const newline of ["\n", "\r\n"]) {
+    const source = [
+      "// A deliberately long first line so byte offsets cannot look like line numbers.",
+      "// Welsh: pymtheg; symbol: 🔎",
+      "op use(n: Nat) -> Unit requires n > 0 effects(remote.Net);",
+      "",
+      "flow caller(n: Nat) -> Unit effects(remote.Net) {",
+      "  call use(n);",
+      "  return unit;",
+      "}",
+    ].join(newline);
+    const { report } = analyseFile(file, () => {}, {
+      buffers: { [file]: source },
+    });
+    const result = report.results.find(
+      (r) => r.analysisKind === "call-contract",
+    );
+    assert.equal(
+      result.outstandingObligations[0],
+      `Establish use precondition at ${file}:6:3`,
+    );
+    assert.equal(result.outcome, "inconclusive");
+  }
+});
+
+// ---- contract-reachability
+test("unvalidated reachability never turns a range-only violation into a complete counterexample", () => {
+  for (const [params, guards, inputs] of [
+    [
+      "cents: Int",
+      "if cents > 0 && cents < 100 { return unit; } if cents != 50 { return unit; }",
+      { cents: "50" },
+    ],
+    [
+      "cents: Int, label: String",
+      'if label == "ok" { return unit; } if label != "ok" { return unit; }',
+      { cents: "50", label: "ok" },
+    ],
+    [
+      "cents: Int",
+      "if cents > 0 && cents < 100 { return unit; } if cents != 50 { return unit; }",
+      { cents: "0" },
+    ],
+  ]) {
+    const run = check(
+      `op charge(q: Int) -> Unit requires q >= 100; flow f(${params}) -> Unit { ${guards} call charge(50); return unit; }`,
+    );
+    assert.equal(tryFlow(run.ir, "f", inputs).completion, "complete");
+    const call = run.report.results.find(
+      (r) => r.analysisKind === "call-contract",
+    );
+    // A precise guard may eliminate the call entirely; otherwise it stays pending.
+    if (call) {
+      assert.equal(call.outcome, "inconclusive");
+      assert.equal(call.completion, "unsupported");
+      assert.equal(call.witnessValidation, "unvalidated");
+      assert.ok(call.diagnostics.some((d) => d.code === "C009"));
+    }
+    assert.ok(!run.report.diagnostics.some((d) => d.code === "C004"));
+  }
+  const actual = check(
+    "op charge(q: Int) -> Unit requires q >= 100; flow f() -> Unit { call charge(50); return unit; }",
+  );
+  assert.equal(tryFlow(actual.ir, "f", {}).completion, "violated");
+  assert.ok(actual.report.diagnostics.some((d) => d.code === "C004"));
+});
+
+test("single-variable affine guards refine with signed integer rounding", () => {
+  for (const [guard, rule] of [
+    ["-d < -5000", "q <= 5000"],
+    ["d - 5000 > 0", "q <= 5000"],
+    ["2 * d > 10001", "q <= 5000"],
+    ["-2 * d > -10001", "q >= 5001"],
+    ["3 * d < -7", "q >= -2"],
+    ["3 * d <= -7", "q >= -2"],
+  ]) {
+    const run = check(
+      `op charge(q: Int) -> Unit requires ${rule}; flow f(d: Int) -> Unit { if ${guard} { return unit; } call charge(d); return unit; }`,
+    );
+    const call = run.report.results.find(
+      (r) => r.analysisKind === "call-contract",
+    );
+    assert.equal(call?.outcome, "established", guard);
+    for (const d of [-5001, -4, -3, -2, -1, 0, 5000, 5001, 5002])
+      assert.equal(
+        tryFlow(run.ir, "f", { d: String(d) }).completion,
+        "complete",
+        `${guard}: ${d}`,
+      );
+  }
+});
+
+test("assertion continuations and short-circuit expressions keep source reachability honest", () => {
+  const blocked = check(
+    'op charge(q: Int) -> Unit requires q >= 100; flow f(label: String) -> Unit { assert label == "ok"; assert label != "ok"; call charge(50); return unit; }',
+  );
+  assert.ok(!blocked.report.diagnostics.some((d) => d.code === "C004"));
+  const pending = blocked.report.results.find(
+    (r) => r.analysisKind === "call-contract",
+  );
+  if (pending) assert.equal(pending.outcome, "inconclusive");
+  for (const expression of ["false && allowed(0)", "true || allowed(0)"]) {
+    const run = check(
+      `rule allowed(q: Int) -> Bool requires q >= 100 = true; flow f() -> Bool { return ${expression}; }`,
+    );
+    assert.equal(tryFlow(run.ir, "f", {}).completion, "complete");
+    assert.ok(
+      !run.report.results.some((r) => r.analysisKind === "call-contract"),
+    );
+  }
+  const conditional = check(
+    "rule allowed(q: Int) -> Bool requires q >= 100 = true; flow f(flag: Bool) -> Bool { return flag && allowed(0); }",
+  );
+  const call = conditional.report.results.find(
+    (r) => r.analysisKind === "call-contract",
+  );
+  assert.equal(call.outcome, "inconclusive");
+  assert.equal(call.witnessValidation, "unvalidated");
+});
+
+test("reachable bad calls remain errors after requirements, choices, loops and source calls", () => {
+  for (const source of [
+    "flow f(x: Int) -> Unit requires x > 0 { call r(-1); return unit; }",
+    "flow f(b: Bool) -> Unit { if b { return unit; } call r(-1); return unit; }",
+    "flow f(d: Int) -> Unit { if d > 3 { call r(-1); return unit; } call r(-1); return unit; }",
+    "flow f(n: Nat) -> Unit bound n <= 3 { for i in n { let value = i; } call r(-1); return unit; }",
+    "flow child() -> Unit { return unit; } flow f() -> Unit { call child(); call r(-1); return unit; }",
+  ]) {
+    const run = check("op r(q: Int) -> Unit requires q >= 0; " + source);
+    const replayed = run.report.results.filter(
+      (r) => r.witnessValidation === "source_replayed",
+    );
+    assert.ok(replayed.length, source);
+    for (const property of replayed) {
+      assert.equal(property.outcome, "counterexample");
+      assert.ok(
+        property.diagnostics.some(
+          (d) => d.code === "C004" && d.severity === "error",
+        ),
+      );
+      for (const example of property.witnessOrDerivation.examples)
+        assert.equal(
+          tryFlow(run.ir, example.entry, example.inputs).completion,
+          "violated",
+        );
+    }
+  }
+});
+
+test("a failure earlier in the source cannot confirm a different later condition", () => {
+  const run = check(
+    "op r(q: Int) -> Unit requires q > 0 requires q < 5; flow f() -> Unit { call r(0); call r(-1); return unit; }",
+  );
+  const calls = run.report.results.filter(
+    (r) => r.analysisKind === "call-contract",
+  );
+  assert.equal(calls[0].outcome, "counterexample");
+  assert.equal(calls[1].outcome, "inconclusive");
+  assert.equal(calls[1].witnessValidation, "unvalidated");
+});
+
+test("return guarantee failures are replayed without claiming an unreachable return", () => {
+  for (const source of [
+    "flow f(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
+    "flow f(b: Bool) -> Int ensures result > 0 { if b { return -1; } return 1; }",
+    'flow f() -> String ensures result == "ok" { return "bad"; }',
+  ]) {
+    const run = check(source);
+    const property = run.report.results.find(
+      (r) => r.analysisKind === "contracts",
+    );
+    assert.equal(property.outcome, "counterexample", source);
+    assert.equal(property.witnessValidation, "source_replayed", source);
+    assert.ok(
+      property.diagnostics.some(
+        (d) => d.code === "C005" && d.severity === "error",
+      ),
+    );
+    assert.deepEqual(property.outstandingObligations, []);
+    for (const example of property.witnessOrDerivation.examples)
+      assert.equal(
+        tryFlow(run.ir, example.entry, example.inputs).completion,
+        "violated",
+      );
+  }
+  const impossible = check(
+    'flow f(label: String) -> Int ensures result >= 0 { if label == "ok" { return 0; } if label != "ok" { return 0; } return -1; }',
+  );
+  assert.ok(!impossible.report.diagnostics.some((d) => d.code === "C005"));
+});
+
+// ---- contract-semantics
+const cases = [
+  [
+    "cost quality",
+    "op fetch() -> Unit cost remote_calls exact 1;",
+    "op fetch() -> Unit cost remote_calls upper 1;",
+    false,
+  ],
+  [
+    "stability promise",
+    "op fetch() -> Unit;",
+    "op fetch() -> Unit stable;",
+    false,
+  ],
+  [
+    "atomicity promise",
+    "op fetch() -> Unit;",
+    "op fetch() -> Unit atomic;",
+    false,
+  ],
+  [
+    "resource transition",
+    "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; }",
+    "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; }",
+    false,
+  ],
+  [
+    "precondition formatting",
+    "op fetch(n: Nat) -> Unit requires n > 0;",
+    "op fetch(n: Nat) -> Unit requires (n>0);",
+    true,
+  ],
+  [
+    "precondition comment",
+    "op fetch(n: Nat) -> Unit requires n > 0;",
+    "op fetch(n: Nat) -> Unit requires n // context\n > 0;",
+    true,
+  ],
+  [
+    "changed condition",
+    "op fetch(n: Nat) -> Unit requires n > 0;",
+    "op fetch(n: Nat) -> Unit requires n > 1;",
+    false,
+  ],
+  [
+    "string contents",
+    'op fetch(s: String) -> Unit requires s == "two words";',
+    'op fetch(s: String) -> Unit requires s == "two  words";',
+    false,
+  ],
+  [
+    "cost formatting",
+    "op fetch(n: Nat) -> Unit cost remote_calls upper n + 1;",
+    "op fetch(n: Nat) -> Unit cost remote_calls upper (n+1);",
+    true,
+  ],
+];
+for (const [name, before, after, matches] of cases)
+  test(`contract semantic drift: ${name}`, () => {
+    const root = mkdtempSync(join(tmpdir(), "pym-contract-semantic-"));
+    try {
+      const file = join(root, "design.pym");
+      const make = (source) => {
+        writeFileSync(file, source);
+        const { ir, report } = analyseFile(file);
+        assert.deepEqual(
+          report.diagnostics.filter((d) => d.severity === "error"),
+          [],
+        );
+        return contractManifest(contractDocument(ir));
+      };
+      const previous = make(before),
+        current = make(after);
+      const drift = compareContractManifests(previous, current);
+      assert.equal(drift.matches, matches, JSON.stringify(drift));
+      if (!matches) assert.equal(drift.changed.length, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
