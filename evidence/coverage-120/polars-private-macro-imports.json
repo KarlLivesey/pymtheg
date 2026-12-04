@@ -63,9 +63,19 @@
     "scored": false
   },
   "fullPinnedReplay": {
-    "sourceOnly": "started",
+    "sourceOnly": "wall-limit",
     "releaseSha256": "e2c9f067fa0f0e1a4299336d1e76337ee4481d3705f25b4d2098d4ab61dcf2bc",
     "digestScheme": "graph-runtime-v2",
-    "wallLimitMinutes": 180
+    "wallLimitMinutes": 180,
+    "buildCommit": "a2362b74",
+    "stage": "cold",
+    "exitCode": 124,
+    "wallSeconds": 10795.981,
+    "cpuSeconds": 10793.98,
+    "peakRssKiB": 4665116,
+    "lastProgress": "graph analyze rust: 0/2387",
+    "runSha256": "8e88e80b3599775384ffcb4f0c49535cca0e88ebb901959d843a22f2afa60e5b",
+    "exportSha256": "8587d5036d58a978ab6b5fef231a0b4619a3f2bc5ce4ce731e38d23bbcfa8984",
+    "scored": false
   }
 }
