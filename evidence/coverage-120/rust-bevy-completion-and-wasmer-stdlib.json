@@ -1,0 +1,60 @@
+{
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "bevy": {
+    "repository": "bevyengine/bevy",
+    "pin": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "buildCommit": "72d76cb5ac71bddeeb8be30e161af23b93334ed0",
+    "buildSha256": "35a484c554ef7bf39defb1daffc4f88aaf551843688eb36e074c7dde90059f4e",
+    "mode": "source-only (default)",
+    "wallLimitSeconds": 7200,
+    "outcome": "finished",
+    "coldExit": 0,
+    "warmExit": 0,
+    "coldWallSeconds": 4419.945,
+    "warmWallSeconds": 2.605,
+    "warmReusedFiles": 2043,
+    "failedFiles": 0,
+    "rustLinks": 600546,
+    "rustLevel2": 193005,
+    "rustLevel2AssumptionMarked": 3805,
+    "exportSha256": "9939ee1d1c3b0dc57c014287a975c3f5de4c385c4f2f9039f423bdd56807a0a5"
+  },
+  "wasmer": {
+    "repository": "wasmerio/wasmer",
+    "pin": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+    "mode": "rust-toolchain",
+    "rustc": "1.99.0",
+    "baselineBuildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "candidateBuildCommit": "04ea7d78",
+    "candidateBuildSha256": "3f20597d93c99a06859d54816366ac8f332fbe872fae08a08bfaf5e213fdd75d",
+    "sourceAndCompilerInputs": {
+      "verifiedRegistryArchives": 804,
+      "missingOrMismatchedArchives": 0,
+      "archiveCheckSha256": "09748b41f0d3a2fcc1acf08876541d615515421fa4e59600e272138407cc12d3",
+      "gitLinkBindingFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+      "pkgConfigFingerprint": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765"
+    },
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmToolchainState": "used",
+    "warmToolchainCached": true,
+    "warmReusedFiles": 1212,
+    "failedFiles": 0,
+    "rustLinks": 308561,
+    "baselineRustLevel2": 252414,
+    "candidateRustLevel2": 254837,
+    "candidateExportSha256": "02fb0013078f0336b5222c47d0211701b063fccb2c27c1cfe2ca3d3d441b3549",
+    "immutableAudit": {
+      "matchingFileHashes": 1212,
+      "matchingGraphSitesIncludingMultiplicity": 308596,
+      "preservedDefiniteTargets": 252454,
+      "withdrawnOrRetargeted": 0,
+      "newToStringTargets": 946,
+      "newIntoTargets": 1197,
+      "newStringCloneTargets": 280
+    },
+    "initialSeparateAttempt": "A host-only registry cache left the wasmer-c-api build incomplete. The accepted replay used the prepared all-platform cache."
+  },
+  "scope": "Exact pin receipts from different candidate builds. The longer Bevy source-only replay adds a completed denominator for the candidate. The Wasmer comparison uses the frozen Wasmer graph as its captured baseline. Neither receipt changes the frozen corpus score."
+}

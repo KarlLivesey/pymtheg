@@ -1,0 +1,1610 @@
+{
+  "build": {
+    "commit": "49b32835",
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+    "node": "v24.21.0"
+  },
+  "scope": "39 exact TypeScript pins. Microsoft TypeScript attempted separately.",
+  "sourceOnly": {
+    "links": 4867553,
+    "level2": 3359319,
+    "assumed": 172118,
+    "seen": 0,
+    "moduleLinks": 105047,
+    "totalLevel2": 3464366,
+    "pinsWithLinks": 39,
+    "percent": 71.17264054443783,
+    "gapTo90": 916432
+  },
+  "paired": {
+    "links": 4867553,
+    "level2": 4077393,
+    "assumed": 193295,
+    "seen": 0,
+    "moduleLinks": 108434,
+    "totalLevel2": 4185827,
+    "pinsWithLinks": 39,
+    "percent": 85.99448223778971,
+    "gapTo90": 194971
+  },
+  "attempts": [
+    {
+      "id": "pingdotgg/t3code",
+      "commit": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 162039,
+          "level2": 117844,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 6410,
+          "totalLevel2": 124254,
+          "pinsWithLinks": 1,
+          "percent": 76.68153962934849,
+          "gapTo90": 21582
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 162039,
+          "level2": 149444,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 6011,
+          "totalLevel2": 155455,
+          "pinsWithLinks": 1,
+          "percent": 95.93678065157154,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "withastro/astro",
+      "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 4,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 152393,
+          "level2": 118993,
+          "assumed": 5826,
+          "seen": 0,
+          "moduleLinks": 4863,
+          "totalLevel2": 123856,
+          "pinsWithLinks": 1,
+          "percent": 81.27407426850314,
+          "gapTo90": 13298
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 4,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 152393,
+          "level2": 136263,
+          "assumed": 5831,
+          "seen": 0,
+          "moduleLinks": 4885,
+          "totalLevel2": 141148,
+          "pinsWithLinks": 1,
+          "percent": 92.62105214806455,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "nestjs/nest",
+      "commit": "085f83a168e9edbedfe9560428dcfd270073ae00",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 165227,
+          "level2": 125740,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1636,
+          "totalLevel2": 127376,
+          "pinsWithLinks": 1,
+          "percent": 77.09151651969714,
+          "gapTo90": 21329
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 165227,
+          "level2": 155687,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1690,
+          "totalLevel2": 157377,
+          "pinsWithLinks": 1,
+          "percent": 95.24896052098023,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "excalidraw/excalidraw",
+      "commit": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 104294,
+          "level2": 75324,
+          "assumed": 50,
+          "seen": 0,
+          "moduleLinks": 601,
+          "totalLevel2": 75925,
+          "pinsWithLinks": 1,
+          "percent": 72.79901048957754,
+          "gapTo90": 17940
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 104294,
+          "level2": 99387,
+          "assumed": 80,
+          "seen": 0,
+          "moduleLinks": 872,
+          "totalLevel2": 100259,
+          "pinsWithLinks": 1,
+          "percent": 96.13112930753447,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "commit": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 3,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 116096,
+          "level2": 89876,
+          "assumed": 36616,
+          "seen": 0,
+          "moduleLinks": 1643,
+          "totalLevel2": 91519,
+          "pinsWithLinks": 1,
+          "percent": 78.8304506615215,
+          "gapTo90": 12968
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 3,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 116096,
+          "level2": 96459,
+          "assumed": 37252,
+          "seen": 0,
+          "moduleLinks": 1525,
+          "totalLevel2": 97984,
+          "pinsWithLinks": 1,
+          "percent": 84.39911797133406,
+          "gapTo90": 6503
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "mermaid-js/mermaid",
+      "commit": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 125395,
+          "level2": 94790,
+          "assumed": 140,
+          "seen": 0,
+          "moduleLinks": 1042,
+          "totalLevel2": 95832,
+          "pinsWithLinks": 1,
+          "percent": 76.42409984449141,
+          "gapTo90": 17024
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 125395,
+          "level2": 112588,
+          "assumed": 140,
+          "seen": 0,
+          "moduleLinks": 1123,
+          "totalLevel2": 113711,
+          "pinsWithLinks": 1,
+          "percent": 90.68224410861677,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "trpc/trpc",
+      "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 6,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 107126,
+          "level2": 79147,
+          "assumed": 98,
+          "seen": 0,
+          "moduleLinks": 2156,
+          "totalLevel2": 81303,
+          "pinsWithLinks": 1,
+          "percent": 75.89474077254822,
+          "gapTo90": 15111
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 6,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 107126,
+          "level2": 97806,
+          "assumed": 875,
+          "seen": 0,
+          "moduleLinks": 1930,
+          "totalLevel2": 99736,
+          "pinsWithLinks": 1,
+          "percent": 93.1015813154603,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "puppeteer/puppeteer",
+      "commit": "e82d656004488cc2f635f878da7cede1b4631235",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 1,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 58189,
+          "level2": 44967,
+          "assumed": 8189,
+          "seen": 0,
+          "moduleLinks": 815,
+          "totalLevel2": 45782,
+          "pinsWithLinks": 1,
+          "percent": 78.6781006719483,
+          "gapTo90": 6589
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 1,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 58189,
+          "level2": 53467,
+          "assumed": 8208,
+          "seen": 0,
+          "moduleLinks": 741,
+          "totalLevel2": 54208,
+          "pinsWithLinks": 1,
+          "percent": 93.15850074756398,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "colinhacks/zod",
+      "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 80899,
+          "level2": 67838,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 483,
+          "totalLevel2": 68321,
+          "pinsWithLinks": 1,
+          "percent": 84.45221819799997,
+          "gapTo90": 4489
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 80899,
+          "level2": 77000,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 423,
+          "totalLevel2": 77423,
+          "pinsWithLinks": 1,
+          "percent": 95.70328434220448,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "vitejs/vite",
+      "commit": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 3,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 55530,
+          "level2": 40797,
+          "assumed": 7229,
+          "seen": 0,
+          "moduleLinks": 1306,
+          "totalLevel2": 42103,
+          "pinsWithLinks": 1,
+          "percent": 75.82027732757068,
+          "gapTo90": 7874
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 3,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 55530,
+          "level2": 47362,
+          "assumed": 7152,
+          "seen": 0,
+          "moduleLinks": 1132,
+          "totalLevel2": 48494,
+          "pinsWithLinks": 1,
+          "percent": 87.32937151089502,
+          "gapTo90": 1483
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "reduxjs/redux-toolkit",
+      "commit": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 57054,
+          "level2": 37534,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 626,
+          "totalLevel2": 38160,
+          "pinsWithLinks": 1,
+          "percent": 66.8840046271953,
+          "gapTo90": 13189
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 57054,
+          "level2": 47169,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 654,
+          "totalLevel2": 47823,
+          "pinsWithLinks": 1,
+          "percent": 83.8205910190346,
+          "gapTo90": 3526
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "honojs/hono",
+      "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 72314,
+          "level2": 54439,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 183,
+          "totalLevel2": 54622,
+          "pinsWithLinks": 1,
+          "percent": 75.53447465221119,
+          "gapTo90": 10461
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 72314,
+          "level2": 68065,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 186,
+          "totalLevel2": 68251,
+          "pinsWithLinks": 1,
+          "percent": 94.38144757584976,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "react-hook-form/react-hook-form",
+      "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 48865,
+          "level2": 22596,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 388,
+          "totalLevel2": 22984,
+          "pinsWithLinks": 1,
+          "percent": 47.03571063133122,
+          "gapTo90": 20995
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 48865,
+          "level2": 38479,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 388,
+          "totalLevel2": 38867,
+          "pinsWithLinks": 1,
+          "percent": 79.53954773355161,
+          "gapTo90": 5112
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "vercel/turborepo",
+      "commit": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 30,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 53385,
+          "level2": 34602,
+          "assumed": 8877,
+          "seen": 0,
+          "moduleLinks": 2240,
+          "totalLevel2": 36842,
+          "pinsWithLinks": 1,
+          "percent": 69.01189472698323,
+          "gapTo90": 11205
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 30,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 53385,
+          "level2": 38431,
+          "assumed": 8877,
+          "seen": 0,
+          "moduleLinks": 2387,
+          "totalLevel2": 40818,
+          "pinsWithLinks": 1,
+          "percent": 76.45967968530486,
+          "gapTo90": 7229
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "dexie/Dexie.js",
+      "commit": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 36421,
+          "level2": 20021,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 332,
+          "totalLevel2": 20353,
+          "pinsWithLinks": 1,
+          "percent": 55.88259520606243,
+          "gapTo90": 12426
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 36421,
+          "level2": 20988,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 298,
+          "totalLevel2": 21286,
+          "pinsWithLinks": 1,
+          "percent": 58.44430411026605,
+          "gapTo90": 11493
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "changesets/changesets",
+      "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 12614,
+          "level2": 2550,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 152,
+          "totalLevel2": 2702,
+          "pinsWithLinks": 1,
+          "percent": 21.420643729189788,
+          "gapTo90": 8651
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 12614,
+          "level2": 11019,
+          "assumed": 1,
+          "seen": 0,
+          "moduleLinks": 334,
+          "totalLevel2": 11353,
+          "pinsWithLinks": 1,
+          "percent": 90.00317107975266,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "oclif/core",
+      "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 14182,
+          "level2": 12167,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 222,
+          "totalLevel2": 12389,
+          "pinsWithLinks": 1,
+          "percent": 87.35721336905937,
+          "gapTo90": 375
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 14182,
+          "level2": 13624,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 223,
+          "totalLevel2": 13847,
+          "pinsWithLinks": 1,
+          "percent": 97.63785079678466,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "pmndrs/zustand",
+      "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 7092,
+          "level2": 4797,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 81,
+          "totalLevel2": 4878,
+          "pinsWithLinks": 1,
+          "percent": 68.78172588832487,
+          "gapTo90": 1505
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 7092,
+          "level2": 5942,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 81,
+          "totalLevel2": 6023,
+          "pinsWithLinks": 1,
+          "percent": 84.92667794698252,
+          "gapTo90": 360
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "yargs/yargs",
+      "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 12201,
+          "level2": 5205,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 67,
+          "totalLevel2": 5272,
+          "pinsWithLinks": 1,
+          "percent": 43.209572985820834,
+          "gapTo90": 5709
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 12201,
+          "level2": 6549,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 67,
+          "totalLevel2": 6616,
+          "pinsWithLinks": 1,
+          "percent": 54.22506351938366,
+          "gapTo90": 4365
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "remix-run/react-router",
+      "commit": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 97662,
+          "level2": 64720,
+          "assumed": 37,
+          "seen": 0,
+          "moduleLinks": 1222,
+          "totalLevel2": 65942,
+          "pinsWithLinks": 1,
+          "percent": 67.52063238516516,
+          "gapTo90": 21954
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 97662,
+          "level2": 87763,
+          "assumed": 37,
+          "seen": 0,
+          "moduleLinks": 1111,
+          "totalLevel2": 88874,
+          "pinsWithLinks": 1,
+          "percent": 91.00161782474248,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "sveltejs/svelte",
+      "commit": "26a7166e2303bf321b2806b735149977f28dd5bd",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 77828,
+          "level2": 62778,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 402,
+          "totalLevel2": 63180,
+          "pinsWithLinks": 1,
+          "percent": 81.17901012489078,
+          "gapTo90": 6866
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 77828,
+          "level2": 70757,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 354,
+          "totalLevel2": 71111,
+          "pinsWithLinks": 1,
+          "percent": 91.36943002518373,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "vuejs/core",
+      "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 90548,
+          "level2": 71383,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 211,
+          "totalLevel2": 71594,
+          "pinsWithLinks": 1,
+          "percent": 79.06745593497372,
+          "gapTo90": 9900
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 90548,
+          "level2": 84809,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 209,
+          "totalLevel2": 85018,
+          "pinsWithLinks": 1,
+          "percent": 93.89274197110925,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "nuxt/nuxt",
+      "commit": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 136253,
+          "level2": 99692,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 3471,
+          "totalLevel2": 103163,
+          "pinsWithLinks": 1,
+          "percent": 75.71429619898278,
+          "gapTo90": 19465
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 136253,
+          "level2": 121293,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 3165,
+          "totalLevel2": 124458,
+          "pinsWithLinks": 1,
+          "percent": 91.3433098720762,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "denoland/fresh",
+      "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 19448,
+          "level2": 10824,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 264,
+          "totalLevel2": 11088,
+          "pinsWithLinks": 1,
+          "percent": 57.01357466063349,
+          "gapTo90": 6416
+        }
+      },
+      "installed": {
+        "outcome": "install-unavailable",
+        "install": "unsupported",
+        "installReason": "missing-manifest",
+        "score": null
+      },
+      "scoredFrom": "source-only"
+    },
+    {
+      "id": "ionic-team/ionic-framework",
+      "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 118874,
+          "level2": 67884,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 2030,
+          "totalLevel2": 69914,
+          "pinsWithLinks": 1,
+          "percent": 58.813533657486076,
+          "gapTo90": 37073
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 118874,
+          "level2": 86081,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1803,
+          "totalLevel2": 87884,
+          "pinsWithLinks": 1,
+          "percent": 73.93038006628868,
+          "gapTo90": 19103
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "babel/babel",
+      "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 4247,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 250885,
+          "level2": 124122,
+          "assumed": 54842,
+          "seen": 0,
+          "moduleLinks": 808,
+          "totalLevel2": 124930,
+          "pinsWithLinks": 1,
+          "percent": 49.7957231400841,
+          "gapTo90": 100867
+        }
+      },
+      "installed": {
+        "outcome": "crashed",
+        "stage": "cold",
+        "failedExit": 3,
+        "failure": null,
+        "install": "installed",
+        "installReason": null,
+        "score": null
+      },
+      "scoredFrom": "source-only"
+    },
+    {
+      "id": "rollup/rollup",
+      "commit": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 7,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 132567,
+          "level2": 71955,
+          "assumed": 36474,
+          "seen": 0,
+          "moduleLinks": 2195,
+          "totalLevel2": 74150,
+          "pinsWithLinks": 1,
+          "percent": 55.93398055322969,
+          "gapTo90": 45161
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 7,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 132567,
+          "level2": 72882,
+          "assumed": 36474,
+          "seen": 0,
+          "moduleLinks": 2215,
+          "totalLevel2": 75097,
+          "pinsWithLinks": 1,
+          "percent": 56.64833631295873,
+          "gapTo90": 44214
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "storybookjs/storybook",
+      "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 6,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 439684,
+          "level2": 312211,
+          "assumed": 438,
+          "seen": 0,
+          "moduleLinks": 7781,
+          "totalLevel2": 319992,
+          "pinsWithLinks": 1,
+          "percent": 72.77772218229455,
+          "gapTo90": 75724
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 6,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 439684,
+          "level2": 375827,
+          "assumed": 1011,
+          "seen": 0,
+          "moduleLinks": 7612,
+          "totalLevel2": 383439,
+          "pinsWithLinks": 1,
+          "percent": 87.20785837101191,
+          "gapTo90": 12277
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 188916,
+          "level2": 109947,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1040,
+          "totalLevel2": 110987,
+          "pinsWithLinks": 1,
+          "percent": 58.74939126384213,
+          "gapTo90": 59038
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 188916,
+          "level2": 128221,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 977,
+          "totalLevel2": 129198,
+          "pinsWithLinks": 1,
+          "percent": 68.38912532554151,
+          "gapTo90": 40827
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "TanStack/query",
+      "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 123,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 148255,
+          "level2": 104452,
+          "assumed": 440,
+          "seen": 0,
+          "moduleLinks": 2710,
+          "totalLevel2": 107162,
+          "pinsWithLinks": 1,
+          "percent": 72.28221645138444,
+          "gapTo90": 26268
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 123,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 148255,
+          "level2": 130468,
+          "assumed": 477,
+          "seen": 0,
+          "moduleLinks": 2882,
+          "totalLevel2": 133350,
+          "pinsWithLinks": 1,
+          "percent": 89.94637617618292,
+          "gapTo90": 80
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "mui/material-ui",
+      "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 1,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 479866,
+          "level2": 335282,
+          "assumed": 10635,
+          "seen": 0,
+          "moduleLinks": 50299,
+          "totalLevel2": 385581,
+          "pinsWithLinks": 1,
+          "percent": 80.3518065459941,
+          "gapTo90": 46299
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 1,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 479866,
+          "level2": 352141,
+          "assumed": 10708,
+          "seen": 0,
+          "moduleLinks": 50360,
+          "totalLevel2": 402501,
+          "pinsWithLinks": 1,
+          "percent": 83.87779088328826,
+          "gapTo90": 29379
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "radix-ui/primitives",
+      "commit": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 45147,
+          "level2": 34117,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 626,
+          "totalLevel2": 34743,
+          "pinsWithLinks": 1,
+          "percent": 76.9552794205595,
+          "gapTo90": 5890
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 45147,
+          "level2": 41049,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 626,
+          "totalLevel2": 41675,
+          "pinsWithLinks": 1,
+          "percent": 92.30956652712251,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "floating-ui/floating-ui",
+      "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 23845,
+          "level2": 14178,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 506,
+          "totalLevel2": 14684,
+          "pinsWithLinks": 1,
+          "percent": 61.581044244076324,
+          "gapTo90": 6777
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 23845,
+          "level2": 17142,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 511,
+          "totalLevel2": 17653,
+          "pinsWithLinks": 1,
+          "percent": 74.03229188509121,
+          "gapTo90": 3808
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "date-fns/date-fns",
+      "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 55008,
+          "level2": 49021,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 467,
+          "totalLevel2": 49488,
+          "pinsWithLinks": 1,
+          "percent": 89.96509598603839,
+          "gapTo90": 20
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 55008,
+          "level2": 53567,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 457,
+          "totalLevel2": 54024,
+          "pinsWithLinks": 1,
+          "percent": 98.21116928446772,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "effect-ts/effect",
+      "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "score": {
+          "links": 752240,
+          "level2": 645188,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1275,
+          "totalLevel2": 646463,
+          "pinsWithLinks": 1,
+          "percent": 85.93839732000426,
+          "gapTo90": 30553
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 752240,
+          "level2": 713179,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1259,
+          "totalLevel2": 714438,
+          "pinsWithLinks": 1,
+          "percent": 94.97474210358396,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "typescript-eslint/typescript-eslint",
+      "commit": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 77,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 63429,
+          "level2": 49795,
+          "assumed": 2227,
+          "seen": 0,
+          "moduleLinks": 1193,
+          "totalLevel2": 50988,
+          "pinsWithLinks": 1,
+          "percent": 80.38594333822068,
+          "gapTo90": 6099
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 77,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 63429,
+          "level2": 55741,
+          "assumed": 2227,
+          "seen": 0,
+          "moduleLinks": 1292,
+          "totalLevel2": 57033,
+          "pinsWithLinks": 1,
+          "percent": 89.91628434943007,
+          "gapTo90": 54
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "unjs/nitro",
+      "commit": "925c1355988810051163e76baccf361270037ecd",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 46888,
+          "level2": 31692,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1888,
+          "totalLevel2": 33580,
+          "pinsWithLinks": 1,
+          "percent": 71.61747142125917,
+          "gapTo90": 8620
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 46888,
+          "level2": 38214,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 1848,
+          "totalLevel2": 40062,
+          "pinsWithLinks": 1,
+          "percent": 85.44190411192629,
+          "gapTo90": 2138
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "pnpm/pnpm",
+      "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 18624,
+          "level2": 14385,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 871,
+          "totalLevel2": 15256,
+          "pinsWithLinks": 1,
+          "percent": 81.91580756013745,
+          "gapTo90": 1506
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 18624,
+          "level2": 14385,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 871,
+          "totalLevel2": 15256,
+          "pinsWithLinks": 1,
+          "percent": 81.91580756013745,
+          "gapTo90": 1506
+        }
+      },
+      "scoredFrom": "installed"
+    },
+    {
+      "id": "directus/directus",
+      "commit": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 2,
+        "warmExit": 2,
+        "score": {
+          "links": 240270,
+          "level2": 36466,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 542,
+          "totalLevel2": 37008,
+          "pinsWithLinks": 1,
+          "percent": 15.402671994006742,
+          "gapTo90": 179235
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "coldExit": 0,
+        "warmExit": 0,
+        "install": "installed",
+        "installReason": null,
+        "score": {
+          "links": 240270,
+          "level2": 223199,
+          "assumed": 19103,
+          "seen": 0,
+          "moduleLinks": 4860,
+          "totalLevel2": 228059,
+          "pinsWithLinks": 1,
+          "percent": 94.91780080742498,
+          "gapTo90": 0
+        }
+      },
+      "scoredFrom": "installed"
+    }
+  ]
+}

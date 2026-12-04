@@ -13,8 +13,16 @@
   means unresolved evidence, explicitly reported; never a passed property.
 - Keep one typed ProjectIR and source snapshot. Analyses and lowering must not
   reparse sources or implement conflicting outcome, cost or ownership semantics.
-- Preserve historical research and logs. Put new implementation evidence in evidence/.
-- Update the support matrix and decision ledger when contracts or support change.
+- Preserve historical research and logs. Keep new evidence small: the command,
+  the result and what it shows, under evidence/.
+- Keep documentation minimal (Karl, 4 December 2026): change docs/support.md or
+  the decision ledger only when what a user can rely on changes, in a few lines.
+  Do not spend time polishing notes, descriptions or evidence write-ups; they
+  go stale quickly. Wording is never a review blocker.
+- Merge bar (Karl, 4 December 2026): a pull request merges when it builds, its
+  checks pass and the commands it touches work. Reviews block only for a broken
+  command, a crash or hang, a failed check, or a wrong result shown by a
+  reproducer; everything else is a follow-up.
 - Keep control flow clear, name things for their roles, and reuse existing
   mechanisms where they fit. Review handling of supported inputs, failures,
   retries and concurrent operations. Verify changed behavior through the normal
@@ -26,13 +34,26 @@
   one assigned chunk and push each coherent, public-safe checkpoint to a topic
   branch as soon as it is committed, including while checks are running. Use a
   draft pull request for work under verification. Preserve published history
-  with follow-up commits.
-- Independent GPT and Opus reviewers check the exact product revision proposed
-  for merge. Each reviewer stays within the assigned pull request and leaves its
-  branch to the builder. The manager merges passing pull requests into main and
-  deletes only obsolete topic branches after confirming they are fully merged
-  and have no active worktrees or open pull request dependents.
-  Builders and reviewers do not start further agents.
+  with follow-up commits. Reviewers review one pull request and do not change
+  its branch. The manager merges passing pull requests into main and deletes
+  only obsolete topic branches after confirming they are fully merged and have
+  no active worktrees or open pull request dependents. Builders and reviewers
+  do not start further agents.
+- The manager splits substantial work into independently mergeable chunks and
+  runs them in parallel. A PR taking more than an hour is too large. Cut pieces
+  that can finish in minutes, with verification for each piece.
+- Claude Opus 5.5 on the Claude provider with `effort: "high"` is the only
+  implementation model. Review each exact head independently with GPT-6.2 Sol
+  on Codex with `reasoningEffort: "high"` and Claude Opus 5.5 on the Claude
+  provider with `effort: "high"`. Verify the provider, model, and effort
+  when each delegate starts.
+- Build and verify every chunk, merge it when the checks and both reviews pass
+  on the current head, and take the next chunk. Keep other chunks moving while
+  a build, review, or replay runs.
+- Keep at most one open work PR per active builder. If the backlog exceeds
+  that limit, review and merge existing work before opening more PRs.
+- During active work, give Karl a brief progress update about every five seconds.
+  Include what is running, what changed, or what is blocking progress.
 - Heavy work runs on the dev server, not on the workstation (Karl, 15 November
   2026): dependency installs, builds, the test suite, compiler checks
   (`go`, `cargo`, `rustc`), grammar builds and corpus indexing. From the

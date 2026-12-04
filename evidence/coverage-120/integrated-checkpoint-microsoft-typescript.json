@@ -1,0 +1,43 @@
+{
+  "id": "microsoft/TypeScript",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "lockfileSha256": "9ad3d45f3b8c590d96b64b791033dad1f10994db95bd3dc3f9671f9201599672",
+  "buildCommit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+  "release": {
+    "sha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "scope": "Same-build single-pin pair. Each checkout matched the pin and its tracked inputs were clean after the replay. Each graph reports two index errors and zero analysis or resolution errors.",
+  "failedFilesPerPass": 1447,
+  "partialFilesPerPass": 599,
+  "graphExitCodePerPass": 2,
+  "graphStatusPerPass": "incomplete",
+  "sourceOnly": {
+    "outcome": "finished",
+    "cold": { "wallSeconds": 2261.311, "peakRssKiB": 5063872 },
+    "warm": { "wallSeconds": 2141.677, "peakRssKiB": 4846248, "unchanged": 32411, "analyzed": 27192 },
+    "typescript": { "sites": 857598, "level2": 653911, "libraryModuleCredit": 291, "credited": 654202, "assumed": 216666, "percent": 76.2831 },
+    "runSha256": "7e59e2ad82805fd78438ae172e55472ab4ba915a8e9e1fd9bb3322dbb7ec547f",
+    "exportSha256": "6ffc62e812016591f593480047f2301a90744ee7e74cae13b8400142bf703580"
+  },
+  "installed": {
+    "outcome": "finished",
+    "installation": { "manager": "npm", "version": "11.21.1", "status": "installed" },
+    "cold": { "wallSeconds": 2328.669, "peakRssKiB": 4867420 },
+    "warm": { "wallSeconds": 2280.731, "peakRssKiB": 4872840, "unchanged": 32411, "analyzed": 27192 },
+    "typescript": { "sites": 857598, "level2": 655446, "libraryModuleCredit": 288, "credited": 655734, "assumed": 216653, "mergedGlobals": 144, "percent": 76.4617 },
+    "runSha256": "8b90f63d97f6ee569097aa0e4bd146e330228c7be8da88a591962f85a9d82800",
+    "exportSha256": "8827a5e8a383805591dff1cec802f923f946eeb3c0ae83c1846b3654195be2c6"
+  },
+  "goPerMode": { "sites": 485580, "level2": 459088, "libraryModuleCredit": 7054, "credited": 466142 },
+  "largestInstalledMissGroups": [
+    { "kind": "calls", "reason": "no-symbol", "sites": 32228 },
+    { "kind": "references", "reason": "external", "sites": 30719 },
+    { "kind": "references", "reason": "compiler-baseline-shared-scope", "sites": 29897 },
+    { "kind": "imports", "reason": "missing-module", "sites": 16502 },
+    { "kind": "calls", "reason": "compiler-baseline-shared-scope", "sites": 13298 }
+  ],
+  "priorIncompleteAttempts": "integrated-draft-compiler-attempts.json"
+}

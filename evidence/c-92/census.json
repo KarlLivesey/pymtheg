@@ -1,0 +1,26 @@
+{
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "build": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+  "unresolvedCalls": {
+    "external-package": {
+      "total": 24727,
+      "integrationTests": 13081
+    },
+    "no-symbol": {
+      "total": 21521,
+      "integrationTests": 19697
+    }
+  },
+  "integrationCensus": {
+    "external-package": {
+      "matchedSites": 13038,
+      "boundInPinned": 0,
+      "newlyBound": 12818
+    },
+    "no-symbol": {
+      "matchedSites": 17683,
+      "boundInPinned": 0,
+      "newlyBound": 17205
+    }
+  }
+}

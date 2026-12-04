@@ -1,0 +1,1140 @@
+[
+  {
+    "case": "missing-base",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.own",
+        "range": {
+          "start": 74,
+          "end": 77
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/main.js",
+              "key": "method:Parser.own"
+            }
+          ]
+        },
+        "target": "Parser.own"
+      },
+      {
+        "name": "this.match",
+        "range": {
+          "start": 60,
+          "end": 65
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      },
+      {
+        "name": "this.own",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "own"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "own"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "missing-base",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.own",
+        "range": {
+          "start": 74,
+          "end": 77
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/main.js",
+              "key": "method:Parser.own"
+            }
+          ]
+        },
+        "target": "Parser.own"
+      },
+      {
+        "name": "this.match",
+        "range": {
+          "start": 60,
+          "end": 65
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      },
+      {
+        "name": "this.own",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "own"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "own"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "written-base",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 73,
+          "end": 78
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/main.js",
+              "key": "method:Runtime.match"
+            }
+          ]
+        },
+        "target": "Runtime.match"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "written-base",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 73,
+          "end": 78
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/main.js",
+              "key": "method:Runtime.match"
+            }
+          ]
+        },
+        "target": "Runtime.match"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "missing-member",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 28,
+          "end": 33
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "missing-member",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 28,
+          "end": 33
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "plain-plugin",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 49,
+          "end": 53
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "{ buildStart(): void; }",
+        "typeFlags": 524288,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "plain-plugin",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 49,
+          "end": 53
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "{ buildStart(): void; }",
+        "typeFlags": 524288,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "typed-plugin",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 92,
+          "end": 96
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "typed-plugin",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 92,
+          "end": 96
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "explicit-js-this",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 137,
+          "end": 141
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "any-receiver"
+        }
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 101,
+          "end": 105
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 65,
+          "end": 69
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "any",
+        "typeFlags": 1,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "explicit-js-this",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 137,
+          "end": 141
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "any-receiver"
+        }
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 101,
+          "end": 105
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 65,
+          "end": 69
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "any",
+        "typeFlags": 1,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "explicit-ts-this",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 82,
+          "end": 86
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 118,
+          "end": 122
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 154,
+          "end": 158
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "any-receiver"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "any",
+        "typeFlags": 1,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "explicit-ts-this",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 82,
+          "end": 86
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 118,
+          "end": 122
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/api.ts",
+              "key": "method:Context.warn"
+            }
+          ]
+        },
+        "target": "Context.warn"
+      },
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 154,
+          "end": 158
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "any-receiver"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 524288,
+        "symbolDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/api.ts",
+            "kind": "MethodSignature",
+            "name": "warn"
+          }
+        ]
+      },
+      {
+        "name": "this.warn",
+        "receiver": "any",
+        "typeFlags": 1,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "rebound-plugin",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 37,
+          "end": 41
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "{ buildStart(): void; }",
+        "typeFlags": 524288,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "rebound-plugin",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 37,
+          "end": 41
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "{ buildStart(): void; }",
+        "typeFlags": 524288,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "missing-context-import",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 85,
+          "end": 89
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 1,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "missing-context-import",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.warn",
+        "range": {
+          "start": 85,
+          "end": 89
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.warn",
+        "receiver": "Context",
+        "typeFlags": 1,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "ambiguous-base",
+    "checkJs": false,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 134,
+          "end": 139
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "ambiguous-base",
+    "checkJs": true,
+    "failed": [],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 134,
+          "end": 139
+        },
+        "resolution": "unresolved",
+        "data": {
+          "reason": "no-symbol"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "failed-base",
+    "checkJs": false,
+    "failed": [
+      "src/broken.ts"
+    ],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 78,
+          "end": 83
+        },
+        "resolution": "unresolved",
+        "data": {
+          "cause": {
+            "file": "src/broken.ts",
+            "via": "member of Parser, whose member set reaches the failed file"
+          },
+          "reason": "invalid-code"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "failed-base",
+    "checkJs": true,
+    "failed": [
+      "src/broken.ts"
+    ],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 78,
+          "end": 83
+        },
+        "resolution": "unresolved",
+        "data": {
+          "cause": {
+            "file": "src/broken.ts",
+            "via": "member of Parser, whose member set reaches the failed file"
+          },
+          "reason": "invalid-code"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [],
+        "propertyDeclarations": []
+      }
+    ]
+  },
+  {
+    "case": "written-base-with-unrelated-failed-script",
+    "checkJs": false,
+    "failed": [
+      "src/broken.js"
+    ],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 73,
+          "end": 78
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/main.js",
+              "key": "method:Runtime.match"
+            }
+          ],
+          "assumes": [
+            "no-unseen-declarations"
+          ]
+        },
+        "target": "Runtime.match"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "written-base-with-unrelated-failed-script",
+    "checkJs": true,
+    "failed": [
+      "src/broken.js"
+    ],
+    "calls": [
+      {
+        "name": "this.match",
+        "range": {
+          "start": 73,
+          "end": 78
+        },
+        "resolution": "resolved",
+        "data": {
+          "targets": [
+            {
+              "file": "src/main.js",
+              "key": "method:Runtime.match"
+            }
+          ],
+          "assumes": [
+            "no-unseen-declarations"
+          ]
+        },
+        "target": "Runtime.match"
+      }
+    ],
+    "observations": [
+      {
+        "name": "this.match",
+        "receiver": "this",
+        "typeFlags": 262144,
+        "symbolDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ],
+        "propertyDeclarations": [
+          {
+            "file": "src/main.js",
+            "kind": "MethodDeclaration",
+            "name": "match"
+          }
+        ]
+      }
+    ]
+  }
+]

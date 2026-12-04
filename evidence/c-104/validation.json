@@ -1,0 +1,16 @@
+{
+  "scope": "evidence-only",
+  "coreProductChanges": false,
+  "pinnedCompiler": "5.9.3",
+  "controls": "passed assertions; import.defer exact compiler reproduction explicitly false",
+  "scriptSyntaxChecks": "all five evidence scripts passed",
+  "format": "all evidence scripts, receipts and README formatted",
+  "fullProjectModelProbe": {
+    "limitSeconds": 300,
+    "outcome": "bound exhausted without result",
+    "passedProperty": false
+  },
+  "fullCorpusReplay": "not repeated",
+  "transientCertification": false,
+  "productionAcceptanceClaim": false
+}

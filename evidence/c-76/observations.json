@@ -1,0 +1,20 @@
+{
+  "base": "379ea73f",
+  "compiler": "typescript-5.9.3",
+  "runtime": "Node 24.21.0",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "capturedFiles": 19195,
+  "groups": 163,
+  "selectedGroupRoots": 17336,
+  "validatedGroupRoots": 13250,
+  "runs": {
+    "baseline": { "observedExitCode": 3, "heapExhausted": true },
+    "detail": { "observedExitCode": 3, "heapExhausted": true, "exitObservation": "controller; structured stderr recovered from its open descriptor" },
+    "fresh-library": { "observedExitCode": 3, "heapExhausted": true },
+    "profile": { "observedExitCode": 3, "heapExhausted": true },
+    "defer": { "observedExitCode": 130, "cancelledNonmatchingSelector": true },
+    "defer-typeof": { "observedExitCode": 3, "heapExhausted": true }
+  },
+  "completedIndex": false,
+  "acceptedProductionChange": false
+}

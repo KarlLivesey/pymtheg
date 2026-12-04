@@ -1,0 +1,39 @@
+{
+  "sourceFilesMatched": 448,
+  "sourceMismatches": 0,
+  "distAbsent": true,
+  "recipe": [
+    {
+      "path": "drizzle-orm/package.json",
+      "sha256": "2161d350dc60b4873e6072261d22f65393a15c6676b3c640e39064d2bff8a7bf"
+    },
+    {
+      "path": "drizzle-orm/scripts/build.ts",
+      "sha256": "2d849688b8efa65b03f5baaa1d0a873d0192915590f08e0ef2c587c880c110d2"
+    },
+    {
+      "path": "drizzle-orm/scripts/fix-imports.ts",
+      "sha256": "a9ac4cb6b186e1161101cc4e523e1d5de0be481e3b679e2bc5df6c15efa9d7a4"
+    },
+    {
+      "path": "drizzle-orm/tsup.config.ts",
+      "sha256": "27151b1c34cbae7ffc4dd8e2000df837efde8d3d85a0d53bc6c788d531a38b17"
+    },
+    {
+      "path": "drizzle-orm/tsconfig.dts.json",
+      "sha256": "10fd2e19644f1a6aa58983bee7ae1938980136598c051a0bcfe0ebd882c5a016"
+    },
+    {
+      "path": "drizzle-orm/tsconfig.build.json",
+      "sha256": "52161a11feb0435ce1792e7175e83d8400b3be7b7cd07d4939c6d8865707498d"
+    },
+    {
+      "path": "drizzle-orm/tsconfig.json",
+      "sha256": "48a9fe1f3e2922c91da02bf38389cec9c1f1ecd9c0429af35521502fd42debf4"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "5edfda6044d772ff1a35cb6366b37e5aff5d1894597e5db7ba137120a3e1c890"
+    }
+  ]
+}

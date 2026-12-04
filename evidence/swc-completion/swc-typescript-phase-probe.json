@@ -1,0 +1,99 @@
+{
+  "id": "swc-project/swc",
+  "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+  "scored": false,
+  "scope": "Unscored diagnostic of the TypeScript analysis phase only. Retained logs show that the module-64 build stops inside one TypeScript analyze call after finishing Rust analysis. This probe does not produce or count a graph.",
+  "retainedAttempts": {
+    "build": {
+      "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+      "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8"
+    },
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "attempts": [
+      {
+        "limitSeconds": 3600,
+        "outcome": "wall-limit",
+        "wallSeconds": 3569.436,
+        "cpuSeconds": 4304.06,
+        "peakRssKiB": 5788784,
+        "lastProgress": "graph analyze typescript: 0/50158",
+        "rustAnalysis": "graph analyze rust: 1523/1523"
+      },
+      {
+        "limitSeconds": 7200,
+        "outcome": "wall-limit",
+        "wallSeconds": 7170.702,
+        "cpuSeconds": 8121.89,
+        "peakRssKiB": 5480600,
+        "lastProgress": "graph analyze typescript: 0/50158",
+        "rustAnalysis": "graph analyze rust: 1523/1523"
+      }
+    ],
+    "reading": "Neither attempt ran out of heap. The analyze progress line is written only at 0 and at completion, so 0/50158 means 'inside TypeScript analysis', not 'no file analysed'."
+  },
+  "probe": {
+    "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+    "build": "Built from a clean detached worktree at the candidate commit with npm ci and npm run build in an owned dev-server mirror.",
+    "distTreeSha256": "a25588c4078b6257b03c5a45da897b16d1d1cb305d6f09d358948f78a6a29486",
+    "distTreeHashMethod": "sha256 of `find dist -type f | LC_ALL=C sort | xargs sha256sum`",
+    "typescript": "5.9.3",
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "heap": "default (worker_threads Worker with no resourceLimits, as src/cli/graph-runner.ts runs graph analysis)",
+    "source": "git archive of the pin from the retained module-64 checkout, which was read and not modified",
+    "trackedPathListSha256": "d9e0e351fc4c9d209b92118022917764c03f50650c52870f9832a1cbbe780b06",
+    "inventory": {
+      "method": "Production captureInventory with a registry holding only the TypeScript module",
+      "files": 50158,
+      "contextFiles": 80,
+      "characters": 160025726,
+      "matchesRetainedTotal": true
+    },
+    "scripts": {
+      "probe.mjs": "707807d0892aef3f5a09dd539f2cdc70a757e831e5a08b419b7cd884a77d0e0c",
+      "probe-worker.mjs": "1754e71090ac4f09722990c096814431462563f3d0e1b5f79045dc2e10bd1842",
+      "summarize-profile.mjs": "55e04d80b132813bcebbff745e9cc25166a3612546e958ed2735b6999d43d267"
+    },
+    "limitSeconds": 1500,
+    "result": {
+      "stoppedAt": "probe limit, as designed (not a product outcome)",
+      "wallSeconds": 1521.35,
+      "userCpuSeconds": 1759.91,
+      "peakRssKiB": 4359896,
+      "programsBuilt": 40,
+      "filesExtracted": 694,
+      "taintWalks": 3,
+      "taintWalkBudgetExhausted": 1,
+      "judgements": 176
+    },
+    "timeline": [
+      { "seconds": [0, 25], "phase": "inventory and source read" },
+      { "seconds": [25, 159], "phase": "project discovery and grouping, before the first program" },
+      { "seconds": [159, 163], "phase": "programs 1-8: small configured projects, 70 files extracted" },
+      { "seconds": [163, 190], "phase": "program 8 is the large loose-file program: one syntax pass failed more than 3,000 files with 'This file has a syntax error'" },
+      { "seconds": [190, 820], "phase": "programs 9-34: 26 full rebuilds of the large program, 25.3 s each on average, with no file extracted. The logged causes were compiler exceptions (first: 'Debug Failure. Unhandled declaration kind! ModuleDeclaration for { name: Inner ...', then 'Cannot read properties of undefined (reading 'get')'). Each one fails one file and rebuilds the whole program." },
+      { "seconds": [820, 1436], "phase": "programs 34-36: extraction of the first file starts three whole-program taint walks (computeTaint), about 200 s each. One reached the 8,000,000-step budget." },
+      { "seconds": [1436, 1520], "phase": "programs 37-40: extraction runs at about 300 files per 30 s, with a further full rebuild every 20 to 30 s (session.rebuild or drop on a checker overflow or compiler assertion)" }
+    ],
+    "attributionLimit": "The probe logged only the first three failures for each 120-character reason prefix. Four compiler-exception failures are attributed by path. The remaining rebuilds in programs 13-34 had either the same prefix or no logged failure, such as a warm-up stack limit. They are not attributed file by file.",
+    "cpuSamples": [
+      { "at": 300, "seconds": 20, "inclusive": { "buildOnce": 89.8, "compile": 64.9, "host getSourceFile (parse)": 36.8, "warmProgram": 10.1, "failNonReturning": 7.7 } },
+      { "at": 600, "seconds": 20, "inclusive": { "buildOnce": 91.3, "compile": 74.2, "host getSourceFile (parse)": 40.7, "failNonReturning": 8.8 } },
+      { "at": 900, "seconds": 20, "inclusive": { "extractFile": 95.0, "computeTaint": 95.0 } },
+      { "at": 1200, "seconds": 20, "inclusive": { "extractFile": 88.4, "computeTaint": 88.5 } }
+    ]
+  },
+  "mainThreadControl": {
+    "reading": "An earlier run of the same probe on the main thread had a 984 KB default stack instead of the worker's 4 MB. It went through buildOnce's per-root stack-limit reproduction instead, with one fresh program per root file. It was stopped. The production worker does not take that path at these points, so this is a probe artifact and not the product's cost."
+  },
+  "findings": {
+    "phase": "TypeScript analysis of the single inferred (no-config) program over SWC's loose fixture files",
+    "dominantCost": "Full rebuilds of that program, each of which parses, binds and flow-checks the whole program again (C-52 requires a fresh host and parse per rebuild). Rebuilds happen once per contained compiler exception (cap MAX_COMPILER_FAILURES = 100) and once per checker overflow or assertion during extraction (cap MAX_PROGRAM_REBUILDS = 200). Whole-program taint walks of about 200 s each come next.",
+    "boundedButNotSmall": "Every bound is a deterministic count. In the worst case, about 300 rebuilds at the 25 s each measured here would add up to about 2 hours on top of extraction. That fits both retained wall limits.",
+    "notCoveredElsewhere": [
+      "The TypeScript compiler-baseline remedy (d211d306 and later) recovers harness transcripts after ordinary analysis. It does not reduce rebuilds or program cost.",
+      "The Babel tasks concern installed-mode checker heap growth in one configured project. That is a different mechanism."
+    ]
+  }
+}

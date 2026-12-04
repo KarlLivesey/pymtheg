@@ -1,0 +1,880 @@
+{
+ "baseline": {
+  "programs": 25,
+  "resolved": 144,
+  "library": 0
+ },
+ "variants": [
+  {
+   "variant": "prop.json",
+   "failedByExperiment": 13,
+   "programs": 2,
+   "resolved": 271,
+   "library": 0,
+   "newlyFailed": [
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment24.1.normal.js: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment6.2.minified.js: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment2.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment3.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ"
+   ],
+   "recovered": [
+    "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/input/input.ts",
+    "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/output/input.ts",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment13.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment14.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment15.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment16.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment24.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment6.ts",
+    "crates/swc_ecma_transforms_typescript/tests/enum-semantics/late-runtime-scope/exec.ts",
+    "crates/swc_ecma_transforms_typescript/tests/enum-semantics/nested-emission/exec.ts"
+   ],
+   "stillFailedWithAssertion": [],
+   "changedSitesOnFilesAnalysedInBoth": 8,
+   "affectedDefiniteChanges": [],
+   "blockerDefiniteChanges": [],
+   "recoveredBindings": [
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@337-342",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@695-703",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@782-793",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@823-828",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@894-903",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@337-342",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@687-695",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@774-785",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@815-820",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@886-895",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@431-436",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@796-804",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@891-902",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@932-937",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@1003-1012",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@434-439",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@799-807",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@894-905",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@935-940",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@1006-1015",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment13.ts",
+     "site": "calls@321-326",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment14.ts",
+     "site": "calls@290-295",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment15.ts",
+     "site": "calls@247-252",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment16.ts",
+     "site": "calls@245-250",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment24.ts",
+     "site": "calls@180-185",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+     "site": "calls@279-284",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+     "site": "calls@370-375",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment6.ts",
+     "site": "calls@255-263",
+     "name": "Outer.i.messages",
+     "withheld": true,
+     "targets": [],
+     "reason": "no-symbol"
+    }
+   ]
+  },
+  {
+   "variant": "ns.json",
+   "failedByExperiment": 3,
+   "programs": 2,
+   "resolved": 253,
+   "library": 0,
+   "newlyFailed": [
+    "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/dotted-cross-body/input.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/interface-namespace-merge/input.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/type-space/input.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ"
+   ],
+   "recovered": [
+    "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/input/input.ts",
+    "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/output/input.ts",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment13.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment13.2.minified.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment14.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment14.2.minified.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment16.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment16.2.minified.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment24.2.minified.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment4.2.minified.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment6.1.normal.js",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment13.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment14.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment15.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment16.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment24.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment6.ts",
+    "crates/swc_ecma_transforms_typescript/tests/enum-semantics/late-runtime-scope/exec.ts",
+    "crates/swc_ecma_transforms_typescript/tests/enum-semantics/nested-emission/exec.ts"
+   ],
+   "stillFailedWithAssertion": [],
+   "changedSitesOnFilesAnalysedInBoth": 9,
+   "affectedDefiniteChanges": [],
+   "blockerDefiniteChanges": [],
+   "recoveredBindings": [
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@337-342",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@695-703",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@782-793",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@823-828",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@894-903",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@337-342",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@687-695",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@774-785",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@815-820",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@886-895",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment13.1.normal.js",
+     "site": "calls@249-254",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment13.2.minified.js",
+     "site": "calls@189-194",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment14.1.normal.js",
+     "site": "calls@229-234",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment14.2.minified.js",
+     "site": "calls@180-185",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment16.1.normal.js",
+     "site": "calls@198-203",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment16.2.minified.js",
+     "site": "calls@165-170",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment24.2.minified.js",
+     "site": "calls@70-75",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment4.2.minified.js",
+     "site": "calls@256-261",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment4.2.minified.js",
+     "site": "calls@301-306",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment6.1.normal.js",
+     "site": "calls@179-187",
+     "name": "Outer.i.messages",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@431-436",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@796-804",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@891-902",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@932-937",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@1003-1012",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@434-439",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@799-807",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@894-905",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@935-940",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@1006-1015",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment13.ts",
+     "site": "calls@321-326",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment14.ts",
+     "site": "calls@290-295",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment15.ts",
+     "site": "calls@247-252",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment16.ts",
+     "site": "calls@245-250",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment24.ts",
+     "site": "calls@180-185",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+     "site": "calls@279-284",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+     "site": "calls@370-375",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment6.ts",
+     "site": "calls@255-263",
+     "name": "Outer.i.messages",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    }
+   ]
+  },
+  {
+   "variant": "both.json",
+   "failedByExperiment": 16,
+   "programs": 2,
+   "resolved": 219,
+   "library": 0,
+   "newlyFailed": [
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment24.1.normal.js: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment6.2.minified.js: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment2.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment3.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/dotted-cross-body/input.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/interface-namespace-merge/input.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/type-space/input.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ"
+   ],
+   "recovered": [
+    "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/input/input.ts",
+    "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/output/input.ts",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+    "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment13.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment14.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment15.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment16.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment24.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+    "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment6.ts",
+    "crates/swc_ecma_transforms_typescript/tests/enum-semantics/late-runtime-scope/exec.ts",
+    "crates/swc_ecma_transforms_typescript/tests/enum-semantics/nested-emission/exec.ts"
+   ],
+   "stillFailedWithAssertion": [],
+   "changedSitesOnFilesAnalysedInBoth": 8,
+   "affectedDefiniteChanges": [],
+   "blockerDefiniteChanges": [],
+   "recoveredBindings": [
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@337-342",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@695-703",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@782-793",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@823-828",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10.1.normal.js",
+     "site": "calls@894-903",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@337-342",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@687-695",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@774-785",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@815-820",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc/tests/tsc-references/typeFromPropertyAssignment10_1.1.normal.js",
+     "site": "calls@886-895",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@431-436",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@796-804",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@891-902",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@932-937",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10.ts",
+     "site": "calls@1003-1012",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@434-439",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@799-807",
+     "name": "Outer.app.SomeView",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@894-905",
+     "name": "Outer.app.Application",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@935-940",
+     "name": "Outer.app.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment10_1.ts",
+     "site": "calls@1006-1015",
+     "name": "Outer.app.statische",
+     "withheld": true,
+     "targets": [],
+     "reason": "local"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment13.ts",
+     "site": "calls@321-326",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment14.ts",
+     "site": "calls@290-295",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment15.ts",
+     "site": "calls@247-252",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment16.ts",
+     "site": "calls@245-250",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment24.ts",
+     "site": "calls@180-185",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+     "site": "calls@279-284",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment4.ts",
+     "site": "calls@370-375",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment6.ts",
+     "site": "calls@255-263",
+     "name": "Outer.i.messages",
+     "withheld": true,
+     "targets": [],
+     "reason": "no-symbol"
+    }
+   ]
+  }
+ ]
+}

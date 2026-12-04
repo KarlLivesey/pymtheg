@@ -1,0 +1,41 @@
+{
+  "repository": "effect-ts/effect",
+  "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+  "mode": "installed",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "pnpm": "11.20.0",
+  "baseline": {
+    "commit": "92853835",
+    "buildSha256": "ce2050496e6660682e1113e2fd1cc6e06deb722bd021dc9e2305e7da02e81386",
+    "exportSha256": "9950ef843506d920e6c98be7f020d6f5ce6dfd619de927f197105776957b29a4",
+    "links": 752347,
+    "level2BeforeModuleLinks": 715162
+  },
+  "candidate": {
+    "commit": "3206bf5af8d63791fd9165ae3637ab43cdfc9a2e",
+    "buildSha256": "ff8128cc1c1c269edcea462191f2458861e9680d19d9068722f4c7c29262ec32",
+    "exportSha256": "8be6c884fd0b4bcc91f13b7aa663739de25cf055d078cad337f51121d6e42a1f",
+    "links": 752650,
+    "level2BeforeModuleLinks": 716476
+  },
+  "bothBuilds": {
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmReusedFiles": 2395,
+    "failedFiles": 0,
+    "partialFiles": 0
+  },
+  "immutableAudit": {
+    "matchingSourceFileHashes": 2395,
+    "existingCallsResolvedToReturnedLiterals": 1011,
+    "addedContainmentLinks": 303,
+    "removedSites": 0,
+    "existingSitesReattributedToLiteralOwners": 3679,
+    "otherOwnerChanges": 0,
+    "priorDefiniteTargetsPreservedByDeclarationSpan": 715784,
+    "priorDefiniteReferencesWithSameBindingAndNewLiteralOwner": 631,
+    "unexplainedTargetChanges": 0
+  },
+  "scope": "The 1,314 additional Level 2 links comprise 1,011 call decisions at existing sites and 303 containment links. Every moved reference keeps the same local-binding range, and its new literal owns both the declaration and the reference. This is an exact single-pin comparison between two candidates."
+}

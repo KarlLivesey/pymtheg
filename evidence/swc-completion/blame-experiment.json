@@ -1,0 +1,66 @@
+{
+  "scored": false,
+  "scope": "Unscored scratch experiment comparing declaration-blame variants for an affirmatively flagged merged export. TypeScript 5.9.3 throughout. Candidate 2a9df1c2 (dist tree a25588c4...) at the default heap, with one inferred program in sorted inventory order. There was no full run, no upstream upgrade and no product change.",
+  "mechanism": {
+    "detection": "preflight-merged-exports.mjs on the same files and the inferred-project options. Sides: namespaceSide is the ModuleDeclaration declarers; propertySide is the assignment and variable-like declarers. Interfaces and other declarations belong to neither side.",
+    "failing": "blame-run.mjs passes the module's existing syntaxFault test hook. It throws for the listed files during the syntax-phase check, so they take the existing compiler-failure category with the reason 'merged export: a namespace and a property assignment in different script files declare the same member'. The product then rebuilds the program without them, on a fresh host and with freshly parsed files (C-52).",
+    "comparison": "blame-compare.mjs, at analysis level (link drafts: checkout targets, library facts, reason per site), against the baseline of the same input. A definite site has exactly one checkout target and no library target. A changed definite site is affected when its name matches ^Outer(\\.|$) or a target is in a file whose status changed; any other changed definite site is a blocker."
+  },
+  "scripts": {
+    "preflight-merged-exports.mjs": "af5d678081428ea5a4de86d408c57fd0c38e5554c49ab3f4ebea1446d43406bd",
+    "blame-run.mjs": "cfcbbf83076bd3c6f89650cdde84e572bd1c8df0907c970395e7dd1b0097abac",
+    "blame-compare.mjs": "6e079f48032ddb2123a582b0fdf5a01976bd23fb885f252a8b835d7d2c7b46af",
+    "blame-matrix.sh": "9a34a8eceb71c57a81568546802280af90c87d6d0fc43a2ea0a45866e49fec6b",
+    "note": "The fixture matrix ran blame-run.mjs before its optional TRACE_SECONDS block was added. That block is inactive unless TRACE_SECONDS is set. The earlier compiler-comparison receipt hashes an older preflight version that reported origins under different field names."
+  },
+  "fixture": {
+    "input": "fixtures/merged-global-links: two declarers, three consumers that produce links (new Outer.Inner(), Outer.Inner.make(), new Outer.Inner().run()) and two controls (control-user.ts makes a definite cross-file call to control.ts)",
+    "results": "blame-results/fixture-links",
+    "baseline": { "programs": 4, "failed": ["consumer-make.ts", "consumer-new.ts", "consumer-run.js"], "reason": "Unhandled declaration kind! ModuleDeclaration" },
+    "variants": {
+      "property side (decl-expando.js)": { "programs": 2, "newlyFailed": 1, "recovered": 3, "assertionLeft": 0, "blockers": 0, "affectedBindings": "new Outer.Inner() and .run(): withheld (invalid-code). Outer.Inner.make(): definite to decl-namespace.ts#function:Outer.Inner.make, the same target as both controls" },
+      "namespace side (decl-namespace.ts)": { "programs": 2, "newlyFailed": 1, "recovered": 3, "assertionLeft": 0, "blockers": 0, "affectedBindings": "new Outer.Inner() and .run(): withheld (invalid-code). Outer.Inner.make(): withheld as no-symbol, not invalid-code" },
+      "both sides": { "programs": 2, "newlyFailed": 2, "recovered": 3, "assertionLeft": 0, "blockers": 0, "affectedBindings": "all withheld (invalid-code)" }
+    },
+    "controls": {
+      "order (expando renamed so that sorted order puts the namespace first)": "not flagged; 1 program; all clean; control-user read -> control.ts#function:read; Outer.Inner withheld (local)",
+      "no collision (expando left out)": "not flagged; 1 program; all clean; Outer.Inner -> decl-namespace.ts#namespace:Outer.Inner; make -> namespace function",
+      "unrelated control": "control-user.ts definite target unchanged in every run"
+    }
+  },
+  "pinnedSubset": {
+    "input": "41 pinned files (conflict-small-files.txt): the 16 flagged declarers, the 24 baseline assertion consumers that are not bundles, and 10 small unaffected control files with definite sites. Taken from the 43-file conflict set (conflict-files.txt) without the two wrap-contracts bundles; see bundleCost.",
+    "pathListSha256": "31d4ae0ffa44cd4cd61255a2e2387ff7c6b48af7a32fa6ae2c72ba5e56f593df",
+    "results": "blame-results/swc-conflict-subset/compare.json",
+    "wallSecondsAllRuns": 15.55,
+    "flagged": "Outer.Inner only; property side 13 files, namespace side 3 files",
+    "baseline": { "programs": 25, "resolvedSites": 144, "librarySites": 0 },
+    "variants": {
+      "property side": { "programs": 2, "listed": 13, "newlyFailed": 4, "recovered": 15, "resolvedSites": 271, "assertionLeft": 0, "blockers": 0, "affectedDefiniteChanges": 0, "recoveredBindings": { "withheld-local": 20, "withheld-invalid-code": 7, "withheld-no-symbol": 1, "bound": 0 } },
+      "namespace side": { "programs": 2, "listed": 3, "newlyFailed": 3, "recovered": 24, "resolvedSites": 253, "assertionLeft": 0, "blockers": 0, "affectedDefiniteChanges": 0, "recoveredBindings": { "withheld-invalid-code": 38, "bound": 0 } },
+      "both sides": { "programs": 2, "listed": 16, "newlyFailed": 7, "recovered": 15, "resolvedSites": 219, "assertionLeft": 0, "blockers": 0, "affectedDefiniteChanges": 0, "recoveredBindings": { "withheld-local": 20, "withheld-invalid-code": 7, "withheld-no-symbol": 1, "bound": 0 } }
+    },
+    "otherSiteChanges": "On files analysed in both runs, the only changed sites are named Outer: 8 per variant, all candidate sets (6 targets before; 15 after for the property and both variants, 23 after for the namespace variant; reason local before and after), because recovered scripts rejoin C-13's common scope. The namespace variant also changes one Outer.i.messages site from no-symbol to invalid-code. No site with another name changed, and no definite target changed.",
+    "librarySites": "0 in every run"
+  },
+  "bundleCost": {
+    "finding": "In every variant the recovered consumers include the two minified wrap-contracts bundles (1.5 and 1.7 MB). Recovering them exposes a pre-existing extraction cost in object-producers.ts (callLink -> resolveTargets -> object-producer binding/mayWrite/readRaw/collect). readRaw caches only answers it could give, and mayWrite reads every write to the same key across the whole program. A CPU sample of the property-side variant on the 140-file subset put 98.5% of time there. The run was stopped after 54 minutes; on the 43-file conflict set it was stopped after 29 minutes.",
+    "trace": "blame-results/swc-conflict-subset/prop-trace.json: in the first 15 minutes of the property-side variant on the 140-file subset, the module's checker time by asked file was led by echarts.js 201 s, wrap-contracts/output.js 195 s, wrap-contracts/input.js 166 s and antd.js 103 s. The baseline extracted echarts.js and antd.js cleanly within a 342 s run, so their cost rises when the bundles rejoin the common scope.",
+    "consequence": "Any blame policy that stops failing these consumers moves SWC's next cost to this walk. It is a separate blocker and not a reason to keep the consumers failed."
+  },
+  "recommendation": {
+    "policy": "Fail the namespace side of a flagged merged export: the ModuleDeclaration declarers of an export that has Property or Variable and whose valueDeclaration is that namespace. Use the existing compiler-failure category with the specific reason, then rebuild once.",
+    "why": [
+      "It removes the assertion with one rebuild (25 -> 2 programs on the subset; 4 -> 2 on the fixture).",
+      "It fails the fewest files (3 on the subset) and recovers the most (24).",
+      "Every recovered affected binding is withheld (38 invalid-code on the subset), and nothing is bound.",
+      "No definite target changed and no blocker appeared, and the unrelated controls are unchanged.",
+      "It blames the declaration TypeScript itself reports: TS2433 ('A namespace declaration cannot be in a different file from a class or function with which it is merged') is reported on the namespace declaration in the orders that do not throw."
+    ],
+    "caveats": [
+      "In the fixture, a member declared only inside the failed namespace (Outer.Inner.make) is withheld as no-symbol rather than invalid-code. It is withheld, but the cause is less specific, because C-13's failed-file names cover top-level script globals and not namespace members.",
+      "The property-side variant binds Outer.Inner.make in the fixture to the same target as both controls. Proving that binding sound against a failed expando file was not attempted, so that variant is not recommended.",
+      "Both sides is the most conservative variant, but it fails 7 files newly on the subset and recovers 9 fewer files than the namespace variant, with no extra protection measured here."
+    ]
+  }
+}

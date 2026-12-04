@@ -1,0 +1,145 @@
+{
+  "compiler": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "cases": {
+    "inactive": {
+      "edition": "2024",
+      "active": false,
+      "scopedBootstrap": false,
+      "exit": 0,
+      "procExecuted": false,
+      "errors": [],
+      "exports": {
+        "Marker": true,
+        "Replacement": false
+      }
+    },
+    "active": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 0,
+      "procExecuted": false,
+      "errors": [],
+      "exports": {
+        "Marker": true,
+        "Replacement": false
+      }
+    },
+    "noBootstrap": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": false,
+      "exit": 1,
+      "procExecuted": false,
+      "errors": [
+        {
+          "code": "E0554",
+          "message": "`#![feature]` may not be used on the stable release channel"
+        }
+      ],
+      "exports": {}
+    },
+    "named": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 1,
+      "procExecuted": false,
+      "errors": [
+        {
+          "code": "E0659",
+          "message": "`register_tool` is ambiguous"
+        }
+      ],
+      "exports": {}
+    },
+    "named2015": {
+      "edition": "2015",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 1,
+      "procExecuted": false,
+      "errors": [
+        {
+          "code": "E0659",
+          "message": "`register_tool` is ambiguous"
+        }
+      ],
+      "exports": {}
+    },
+    "withoutPrelude": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 1,
+      "procExecuted": false,
+      "errors": [
+        {
+          "code": "E0659",
+          "message": "`register_tool` is ambiguous"
+        }
+      ],
+      "exports": {}
+    },
+    "guardedCompetitor": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 1,
+      "procExecuted": false,
+      "errors": [
+        {
+          "code": "E0659",
+          "message": "`register_tool` is ambiguous"
+        }
+      ],
+      "exports": {}
+    },
+    "deriveWildcard": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 1,
+      "procExecuted": false,
+      "errors": [
+        {
+          "code": "E0659",
+          "message": "`register_tool` is ambiguous"
+        }
+      ],
+      "exports": {}
+    },
+    "ordinaryNames": {
+      "edition": "2024",
+      "active": true,
+      "scopedBootstrap": true,
+      "exit": 0,
+      "procExecuted": false,
+      "errors": [],
+      "exports": {
+        "Marker": true,
+        "Replacement": false
+      }
+    },
+    "qualified": {
+      "edition": "2024",
+      "active": false,
+      "scopedBootstrap": false,
+      "exit": 0,
+      "procExecuted": true,
+      "errors": [],
+      "exports": {
+        "Marker": false,
+        "Replacement": true
+      }
+    }
+  }
+}

@@ -1,0 +1,4437 @@
+{
+  "build": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "unitSuite": {
+    "tests": 4025,
+    "passed": 4025,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "buildDigestVerifiedAfterSuite": true
+  },
+  "primary": {
+    "summarySha256": "1d297e78b3e5040799c0c1b7802c5b117be74afefac91f8ae343623eb0e6dfe9",
+    "exportsSha256": {
+      "bare": "b47fef8d15797aaad8b7f1c24cccdca6761aa804b849f7599f0f72c6ca298d1b",
+      "installed": "11de5236f446c3e9c6b000dd804dcaafd57bd10ba340ebd9f037f31caaac9a2b",
+      "go-toolchain": "5ac0dacdc50111d1abd249dcd9031b6203d545a53cc65b3e56fa6c9ab396ec87",
+      "rust-toolchain": "c9625c11cbf03dcd491c5ade3b2bb529751b8c10c61bcc73da3dedce5577e1c4"
+    },
+    "languages": {
+      "go": {
+        "sourceOnly": {
+          "finished": 35,
+          "links": 2967544,
+          "level2": 2668538,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 62687,
+          "gapTo90": 0,
+          "level2IncludingModules": 2731225,
+          "percent": 92.03654604615804
+        },
+        "paired": {
+          "finished": 38,
+          "links": 4298902,
+          "level2": 3926696,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 93103,
+          "gapTo90": 0,
+          "level2IncludingModules": 4019799,
+          "percent": 93.50757472489487
+        },
+        "usableAlternatePins": 34
+      },
+      "rust": {
+        "sourceOnly": {
+          "finished": 36,
+          "links": 4069905,
+          "level2": 1532423,
+          "assumed": 73697,
+          "seen": 0,
+          "moduleLinks": 0,
+          "gapTo90": 2130492,
+          "level2IncludingModules": 1532423,
+          "percent": 37.65254962953681
+        },
+        "paired": {
+          "finished": 36,
+          "links": 4069905,
+          "level2": 1615579,
+          "assumed": 73697,
+          "seen": 72334,
+          "moduleLinks": 0,
+          "gapTo90": 2047336,
+          "level2IncludingModules": 1615579,
+          "percent": 39.6957422839108
+        },
+        "usableAlternatePins": 7
+      },
+      "typescript": {
+        "sourceOnly": {
+          "finished": 37,
+          "links": 4096689,
+          "level2": 2699759,
+          "assumed": 172130,
+          "seen": 0,
+          "moduleLinks": 102901,
+          "gapTo90": 884361,
+          "level2IncludingModules": 2802660,
+          "percent": 68.41280848997813
+        },
+        "paired": {
+          "finished": 39,
+          "links": 4867553,
+          "level2": 3979661,
+          "assumed": 192656,
+          "seen": 0,
+          "moduleLinks": 108520,
+          "gapTo90": 292617,
+          "level2IncludingModules": 4088181,
+          "percent": 83.9884229303718
+        },
+        "usableAlternatePins": 34
+      }
+    },
+    "attempts": {
+      "bare": [
+        {
+          "id": "swc-project/swc",
+          "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "embassy-rs/embassy",
+          "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 516430,
+            "level2": 196173,
+            "assumed": 3279,
+            "seen": 0
+          }
+        },
+        {
+          "id": "golang/tools",
+          "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "cli/cli",
+          "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 208993,
+            "level2": 190532,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 6626
+          }
+        },
+        {
+          "id": "pingdotgg/t3code",
+          "commit": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 162039,
+            "level2": 117844,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 6410
+          }
+        },
+        {
+          "id": "protocolbuffers/protobuf-go",
+          "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "withastro/astro",
+          "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 4,
+          "counts": {
+            "links": 152393,
+            "level2": 118993,
+            "assumed": 5826,
+            "seen": 0,
+            "merged": 10,
+            "moduleLinks": 4863
+          }
+        },
+        {
+          "id": "cockroachdb/pebble",
+          "commit": "a995e890c06ef86c583927906e16e7f313083a3f",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 200940,
+            "level2": 185842,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 4079
+          }
+        },
+        {
+          "id": "nestjs/nest",
+          "commit": "085f83a168e9edbedfe9560428dcfd270073ae00",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 165227,
+            "level2": 125740,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 23,
+            "moduleLinks": 1636
+          }
+        },
+        {
+          "id": "excalidraw/excalidraw",
+          "commit": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 104294,
+            "level2": 75324,
+            "assumed": 50,
+            "seen": 0,
+            "merged": 2,
+            "moduleLinks": 601
+          }
+        },
+        {
+          "id": "vitest-dev/vitest",
+          "commit": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 3,
+          "counts": {
+            "links": 116096,
+            "level2": 89876,
+            "assumed": 36616,
+            "seen": 0,
+            "moduleLinks": 1643
+          }
+        },
+        {
+          "id": "mermaid-js/mermaid",
+          "commit": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 125395,
+            "level2": 94790,
+            "assumed": 140,
+            "seen": 0,
+            "moduleLinks": 1042
+          }
+        },
+        {
+          "id": "DioxusLabs/dioxus",
+          "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 150404,
+            "level2": 73669,
+            "assumed": 4012,
+            "seen": 0
+          }
+        },
+        {
+          "id": "trpc/trpc",
+          "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 6,
+          "counts": {
+            "links": 107126,
+            "level2": 79147,
+            "assumed": 98,
+            "seen": 0,
+            "merged": 4,
+            "moduleLinks": 2156
+          }
+        },
+        {
+          "id": "gofiber/fiber",
+          "commit": "3ad98ff611fc72db358339125c0987d1096ebfc1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 143673,
+            "level2": 126510,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2347
+          }
+        },
+        {
+          "id": "evanw/esbuild",
+          "commit": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 98034,
+            "level2": 96975,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 385
+          }
+        },
+        {
+          "id": "pocketbase/pocketbase",
+          "commit": "7f2773ec234b62d0b80ca47c508397cb3d0da3ea",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 70629,
+            "level2": 64974,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2189
+          }
+        },
+        {
+          "id": "puppeteer/puppeteer",
+          "commit": "e82d656004488cc2f635f878da7cede1b4631235",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 1,
+          "counts": {
+            "links": 58189,
+            "level2": 44967,
+            "assumed": 8189,
+            "seen": 0,
+            "merged": 2,
+            "moduleLinks": 815
+          }
+        },
+        {
+          "id": "tauri-apps/tauri",
+          "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 9,
+          "counts": {
+            "links": 88113,
+            "level2": 42597,
+            "assumed": 3401,
+            "seen": 0
+          }
+        },
+        {
+          "id": "helix-editor/helix",
+          "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 90583,
+            "level2": 40673,
+            "assumed": 2481,
+            "seen": 0
+          }
+        },
+        {
+          "id": "colinhacks/zod",
+          "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 80899,
+            "level2": 67838,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 483
+          }
+        },
+        {
+          "id": "vitejs/vite",
+          "commit": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 3,
+          "counts": {
+            "links": 55530,
+            "level2": 40797,
+            "assumed": 7229,
+            "seen": 0,
+            "moduleLinks": 1306
+          }
+        },
+        {
+          "id": "reduxjs/redux-toolkit",
+          "commit": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 57054,
+            "level2": 37534,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 626
+          }
+        },
+        {
+          "id": "honojs/hono",
+          "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 72314,
+            "level2": 54439,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 2,
+            "moduleLinks": 183
+          }
+        },
+        {
+          "id": "react-hook-form/react-hook-form",
+          "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 48865,
+            "level2": 22596,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 2,
+            "moduleLinks": 388
+          }
+        },
+        {
+          "id": "actix/actix-web",
+          "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 86640,
+            "level2": 36229,
+            "assumed": 3111,
+            "seen": 0
+          }
+        },
+        {
+          "id": "restic/restic",
+          "commit": "74f00280e21a67b6dd80de7a6b4a79db3b2770e5",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 64165,
+            "level2": 58282,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2218
+          }
+        },
+        {
+          "id": "ratatui/ratatui",
+          "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 60424,
+            "level2": 26211,
+            "assumed": 2090,
+            "seen": 0
+          }
+        },
+        {
+          "id": "rustls/rustls",
+          "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 70802,
+            "level2": 23739,
+            "assumed": 307,
+            "seen": 0
+          }
+        },
+        {
+          "id": "clap-rs/clap",
+          "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 60489,
+            "level2": 20480,
+            "assumed": 41,
+            "seen": 0
+          }
+        },
+        {
+          "id": "vercel/turborepo",
+          "commit": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 30,
+          "counts": {
+            "links": 53385,
+            "level2": 34603,
+            "assumed": 8877,
+            "seen": 0,
+            "moduleLinks": 2240
+          }
+        },
+        {
+          "id": "cilium/ebpf",
+          "commit": "6951718af7885e1aeaf98624960ca88c86112303",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 50239,
+            "level2": 46566,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1474
+          }
+        },
+        {
+          "id": "cberner/redb",
+          "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 73731,
+            "level2": 35237,
+            "assumed": 110,
+            "seen": 0
+          }
+        },
+        {
+          "id": "tree-sitter/tree-sitter",
+          "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 54645,
+            "level2": 25212,
+            "assumed": 2914,
+            "seen": 0
+          }
+        },
+        {
+          "id": "BurntSushi/ripgrep",
+          "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 39819,
+            "level2": 26467,
+            "assumed": 161,
+            "seen": 0
+          }
+        },
+        {
+          "id": "samber/lo",
+          "commit": "6f5a63afb19f34755bea97f2b37a0a7f3814f80c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 28881,
+            "level2": 25201,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 268
+          }
+        },
+        {
+          "id": "tokio-rs/axum",
+          "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 41067,
+            "level2": 16583,
+            "assumed": 1144,
+            "seen": 0
+          }
+        },
+        {
+          "id": "crossbeam-rs/crossbeam",
+          "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 34081,
+            "level2": 19165,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        {
+          "id": "labstack/echo",
+          "commit": "f275a6b1109ee90f288b51a5e2a6fcc617491255",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 31880,
+            "level2": 30414,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 725
+          }
+        },
+        {
+          "id": "serde-rs/serde",
+          "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 30714,
+            "level2": 8301,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        {
+          "id": "dexie/Dexie.js",
+          "commit": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 36421,
+            "level2": 20021,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 332
+          }
+        },
+        {
+          "id": "junegunn/fzf",
+          "commit": "4499615fe9c06c0651aa5650e5d0d0a5face99a8",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 25947,
+            "level2": 24703,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 338
+          }
+        },
+        {
+          "id": "alacritty/alacritty",
+          "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 31393,
+            "level2": 16016,
+            "assumed": 770,
+            "seen": 0
+          }
+        },
+        {
+          "id": "changesets/changesets",
+          "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 12614,
+            "level2": 2550,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 1,
+            "moduleLinks": 152
+          }
+        },
+        {
+          "id": "stretchr/testify",
+          "commit": "87a7b9d57689f6579db2da795ab8deeab29cb724",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 19868,
+            "level2": 18570,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 220
+          }
+        },
+        {
+          "id": "oclif/core",
+          "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 14182,
+            "level2": 12167,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 222
+          }
+        },
+        {
+          "id": "go-task/task",
+          "commit": "bb2a8adae96a43af1fc8bddb9efd6e4e68ca3b38",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 18346,
+            "level2": 16937,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 613
+          }
+        },
+        {
+          "id": "etcd-io/bbolt",
+          "commit": "622eada16b5e733bc3bcacf17ca394452fc621f0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 16898,
+            "level2": 15778,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 507
+          }
+        },
+        {
+          "id": "gin-gonic/gin",
+          "commit": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 21081,
+            "level2": 19737,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 490
+          }
+        },
+        {
+          "id": "RustCrypto/hashes",
+          "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 12911,
+            "level2": 6414,
+            "assumed": 301,
+            "seen": 0
+          }
+        },
+        {
+          "id": "wagoodman/dive",
+          "commit": "75dea9077a4f0c0328cf0084d9b1e32f2f22df87",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 14901,
+            "level2": 13087,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 781
+          }
+        },
+        {
+          "id": "rust-lang/mdBook",
+          "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 2,
+          "counts": {
+            "links": 13866,
+            "level2": 7263,
+            "assumed": 404,
+            "seen": 0
+          }
+        },
+        {
+          "id": "fjall-rs/fjall",
+          "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 13361,
+            "level2": 6072,
+            "assumed": 97,
+            "seen": 0
+          }
+        },
+        {
+          "id": "spf13/cobra",
+          "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 8886,
+            "level2": 8219,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 178
+          }
+        },
+        {
+          "id": "mattn/go-sqlite3",
+          "commit": "8ff398bed68d13ffdacad010ad6f65c6993de6b2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 9650,
+            "level2": 8201,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 277
+          }
+        },
+        {
+          "id": "charmbracelet/bubbletea",
+          "commit": "6b30ecf3280d88d949dcc916bb91fc5e9d56f667",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 12533,
+            "level2": 10894,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 493
+          }
+        },
+        {
+          "id": "rust-embedded/cortex-m",
+          "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 5531,
+            "level2": 3347,
+            "assumed": 7,
+            "seen": 0
+          }
+        },
+        {
+          "id": "pmndrs/zustand",
+          "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 7092,
+            "level2": 4797,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 81
+          }
+        },
+        {
+          "id": "yargs/yargs",
+          "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 12201,
+            "level2": 5205,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 67
+          }
+        },
+        {
+          "id": "hashicorp/raft",
+          "commit": "dd4346dbb127604c840301273c1441db09728bad",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 15072,
+            "level2": 13655,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 295
+          }
+        },
+        {
+          "id": "prometheus/client_golang",
+          "commit": "4d062752e5d67f8674b6c03b826bc450ac151d99",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 29205,
+            "level2": 26154,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 807
+          }
+        },
+        {
+          "id": "syncthing/syncthing",
+          "commit": "76540b6d21c800b81bfd464459ee464b986a3bf3",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 92277,
+            "level2": 84537,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2560
+          }
+        },
+        {
+          "id": "rclone/rclone",
+          "commit": "13afa4832ed9182d8163a114eec63fd827eee679",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 288015,
+            "level2": 267143,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 7327
+          }
+        },
+        {
+          "id": "go-git/go-git",
+          "commit": "430ab14f7c831939b56626c83128ad3bdac07094",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 138574,
+            "level2": 118935,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3567
+          }
+        },
+        {
+          "id": "nats-io/nats-server",
+          "commit": "8c05b1dd91ee389f5889d5555e14fc31ea3b85f1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 387994,
+            "level2": 353059,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2216
+          }
+        },
+        {
+          "id": "go-chi/chi",
+          "commit": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 9539,
+            "level2": 8909,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 330
+          }
+        },
+        {
+          "id": "uber-go/zap",
+          "commit": "4892335e05f14bce8a98a69a577fcf3844a42623",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 16393,
+            "level2": 14971,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 456
+          }
+        },
+        {
+          "id": "grpc/grpc-go",
+          "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 241436,
+            "level2": 208823,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 5797
+          }
+        },
+        {
+          "id": "open-telemetry/opentelemetry-go",
+          "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "kubernetes/klog",
+          "commit": "8edf7b7bd0ce661a7e9283e0d1f52ec358d12469",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 8092,
+            "level2": 7450,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 300
+          }
+        },
+        {
+          "id": "google/go-containerregistry",
+          "commit": "6d0f5a521645568a3f32c1711bc7a290673ac700",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 321388,
+            "level2": 281251,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3459
+          }
+        },
+        {
+          "id": "hypermodeinc/badger",
+          "commit": "78b99b8b0f014b539455186404697a0ff58c55f2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 30463,
+            "level2": 28874,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 689
+          }
+        },
+        {
+          "id": "blevesearch/bleve",
+          "commit": "9e42b97598fbf4748cae407b72609d38f1d7a8d9",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 74442,
+            "level2": 67310,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1720
+          }
+        },
+        {
+          "id": "duckdb/duckdb-go",
+          "commit": "6266d4e4d4a50ef79c1d43f1de51908653bc40a9",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 24930,
+            "level2": 23865,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 389
+          }
+        },
+        {
+          "id": "golang-migrate/migrate",
+          "commit": "a746b101346e08a053e579a1a9259b79ecd8a9fd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 14932,
+            "level2": 13546,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 683
+          }
+        },
+        {
+          "id": "distribution/distribution",
+          "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "containerd/nerdctl",
+          "commit": "1ff57e35db52c01c2f3a5d01423c7dad7c8cbe97",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 89637,
+            "level2": 66583,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3941
+          }
+        },
+        {
+          "id": "seaweedfs/seaweedfs",
+          "commit": "bf14326c3cba7d3bbd87e7cb55da38da10122955",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "gohugoio/hugo",
+          "commit": "74c421b779746060fe40f476e93c04f2d2100e5b",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 1,
+          "counts": {
+            "links": 139611,
+            "level2": 122051,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3943
+          }
+        },
+        {
+          "id": "wasmerio/wasmer",
+          "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 308561,
+            "level2": 111583,
+            "assumed": 4478,
+            "seen": 0
+          }
+        },
+        {
+          "id": "pola-rs/polars",
+          "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "tikv/tikv",
+          "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "apache/arrow-rs",
+          "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 511934,
+            "level2": 174302,
+            "assumed": 5039,
+            "seen": 0
+          }
+        },
+        {
+          "id": "nix-rust/nix",
+          "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 28690,
+            "level2": 6573,
+            "assumed": 8,
+            "seen": 0
+          }
+        },
+        {
+          "id": "bytecodealliance/rustix",
+          "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 68659,
+            "level2": 27589,
+            "assumed": 190,
+            "seen": 0
+          }
+        },
+        {
+          "id": "smol-rs/async-executor",
+          "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 1742,
+            "level2": 650,
+            "assumed": 20,
+            "seen": 0
+          }
+        },
+        {
+          "id": "EmbarkStudios/cargo-deny",
+          "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 19379,
+            "level2": 6583,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        {
+          "id": "nushell/nushell",
+          "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 453386,
+            "level2": 160113,
+            "assumed": 2735,
+            "seen": 0
+          }
+        },
+        {
+          "id": "starship/starship",
+          "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 46103,
+            "level2": 15955,
+            "assumed": 56,
+            "seen": 0
+          }
+        },
+        {
+          "id": "jj-vcs/jj",
+          "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 223552,
+            "level2": 75330,
+            "assumed": 17483,
+            "seen": 0
+          }
+        },
+        {
+          "id": "hyperium/hyper",
+          "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 28928,
+            "level2": 7940,
+            "assumed": 601,
+            "seen": 0
+          }
+        },
+        {
+          "id": "tower-rs/tower",
+          "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 14207,
+            "level2": 8203,
+            "assumed": 155,
+            "seen": 0
+          }
+        },
+        {
+          "id": "rayon-rs/rayon",
+          "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 36133,
+            "level2": 22354,
+            "assumed": 155,
+            "seen": 0
+          }
+        },
+        {
+          "id": "Peternator7/strum",
+          "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 4861,
+            "level2": 2295,
+            "assumed": 15,
+            "seen": 0
+          }
+        },
+        {
+          "id": "bevyengine/bevy",
+          "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "meilisearch/meilisearch",
+          "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 243760,
+            "level2": 96616,
+            "assumed": 9205,
+            "seen": 0
+          }
+        },
+        {
+          "id": "vectordotdev/vector",
+          "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 2,
+          "counts": {
+            "links": 421902,
+            "level2": 116518,
+            "assumed": 5279,
+            "seen": 0
+          }
+        },
+        {
+          "id": "awslabs/mountpoint-s3",
+          "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 94030,
+            "level2": 38622,
+            "assumed": 3267,
+            "seen": 0
+          }
+        },
+        {
+          "id": "fish-shell/fish-shell",
+          "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 89074,
+            "level2": 31349,
+            "assumed": 381,
+            "seen": 0
+          }
+        },
+        {
+          "id": "remix-run/react-router",
+          "commit": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 97662,
+            "level2": 64720,
+            "assumed": 37,
+            "seen": 0,
+            "moduleLinks": 1222
+          }
+        },
+        {
+          "id": "sveltejs/svelte",
+          "commit": "26a7166e2303bf321b2806b735149977f28dd5bd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 77828,
+            "level2": 62778,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 402
+          }
+        },
+        {
+          "id": "vuejs/core",
+          "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 90548,
+            "level2": 71383,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 211
+          }
+        },
+        {
+          "id": "nuxt/nuxt",
+          "commit": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 136253,
+            "level2": 99692,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 11,
+            "moduleLinks": 3471
+          }
+        },
+        {
+          "id": "denoland/fresh",
+          "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 19448,
+            "level2": 10824,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 264
+          }
+        },
+        {
+          "id": "ionic-team/ionic-framework",
+          "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 118874,
+            "level2": 67884,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2030
+          }
+        },
+        {
+          "id": "babel/babel",
+          "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 4247,
+          "counts": {
+            "links": 250885,
+            "level2": 124122,
+            "assumed": 54842,
+            "seen": 0,
+            "moduleLinks": 808
+          }
+        },
+        {
+          "id": "rollup/rollup",
+          "commit": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 7,
+          "counts": {
+            "links": 132567,
+            "level2": 71967,
+            "assumed": 36486,
+            "seen": 0,
+            "moduleLinks": 2195
+          }
+        },
+        {
+          "id": "storybookjs/storybook",
+          "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 6,
+          "counts": {
+            "links": 439684,
+            "level2": 312211,
+            "assumed": 438,
+            "seen": 0,
+            "merged": 1,
+            "moduleLinks": 7781
+          }
+        },
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 188916,
+            "level2": 109947,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1040
+          }
+        },
+        {
+          "id": "TanStack/query",
+          "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 123,
+          "counts": {
+            "links": 148255,
+            "level2": 104452,
+            "assumed": 440,
+            "seen": 0,
+            "moduleLinks": 2710
+          }
+        },
+        {
+          "id": "mui/material-ui",
+          "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 1,
+          "counts": {
+            "links": 479866,
+            "level2": 335282,
+            "assumed": 10635,
+            "seen": 0,
+            "moduleLinks": 50299
+          }
+        },
+        {
+          "id": "radix-ui/primitives",
+          "commit": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 45147,
+            "level2": 34117,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 626
+          }
+        },
+        {
+          "id": "floating-ui/floating-ui",
+          "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 23845,
+            "level2": 14178,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 506
+          }
+        },
+        {
+          "id": "date-fns/date-fns",
+          "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 55008,
+            "level2": 49021,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 2,
+            "moduleLinks": 467
+          }
+        },
+        {
+          "id": "effect-ts/effect",
+          "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "typescript-eslint/typescript-eslint",
+          "commit": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 77,
+          "counts": {
+            "links": 63429,
+            "level2": 49795,
+            "assumed": 2227,
+            "seen": 0,
+            "moduleLinks": 1193
+          }
+        },
+        {
+          "id": "unjs/nitro",
+          "commit": "925c1355988810051163e76baccf361270037ecd",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 46888,
+            "level2": 31692,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1888
+          }
+        },
+        {
+          "id": "pnpm/pnpm",
+          "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "directus/directus",
+          "commit": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 240270,
+            "level2": 36466,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 542
+          }
+        }
+      ],
+      "go-toolchain": [
+        {
+          "id": "golang/tools",
+          "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 17,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 250367,
+            "level2": 235853,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 7092
+          }
+        },
+        {
+          "id": "cli/cli",
+          "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "protocolbuffers/protobuf-go",
+          "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 217087,
+            "level2": 199860,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1231
+          }
+        },
+        {
+          "id": "cockroachdb/pebble",
+          "commit": "a995e890c06ef86c583927906e16e7f313083a3f",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 200940,
+            "level2": 190804,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 4079
+          }
+        },
+        {
+          "id": "gofiber/fiber",
+          "commit": "3ad98ff611fc72db358339125c0987d1096ebfc1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 143639,
+            "level2": 134248,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2347
+          }
+        },
+        {
+          "id": "evanw/esbuild",
+          "commit": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 98034,
+            "level2": 97059,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 385
+          }
+        },
+        {
+          "id": "pocketbase/pocketbase",
+          "commit": "7f2773ec234b62d0b80ca47c508397cb3d0da3ea",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 70621,
+            "level2": 66663,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2189
+          }
+        },
+        {
+          "id": "restic/restic",
+          "commit": "74f00280e21a67b6dd80de7a6b4a79db3b2770e5",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 64131,
+            "level2": 59775,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2218
+          }
+        },
+        {
+          "id": "cilium/ebpf",
+          "commit": "6951718af7885e1aeaf98624960ca88c86112303",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 50239,
+            "level2": 48007,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1474
+          }
+        },
+        {
+          "id": "samber/lo",
+          "commit": "6f5a63afb19f34755bea97f2b37a0a7f3814f80c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 28881,
+            "level2": 25246,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 268
+          }
+        },
+        {
+          "id": "labstack/echo",
+          "commit": "f275a6b1109ee90f288b51a5e2a6fcc617491255",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 31880,
+            "level2": 30533,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 725
+          }
+        },
+        {
+          "id": "junegunn/fzf",
+          "commit": "4499615fe9c06c0651aa5650e5d0d0a5face99a8",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 25947,
+            "level2": 25039,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 338
+          }
+        },
+        {
+          "id": "stretchr/testify",
+          "commit": "87a7b9d57689f6579db2da795ab8deeab29cb724",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 19826,
+            "level2": 18680,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 220
+          }
+        },
+        {
+          "id": "go-task/task",
+          "commit": "bb2a8adae96a43af1fc8bddb9efd6e4e68ca3b38",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 18355,
+            "level2": 17560,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 613
+          }
+        },
+        {
+          "id": "etcd-io/bbolt",
+          "commit": "622eada16b5e733bc3bcacf17ca394452fc621f0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 16898,
+            "level2": 16034,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 507
+          }
+        },
+        {
+          "id": "gin-gonic/gin",
+          "commit": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 21090,
+            "level2": 20270,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 490
+          }
+        },
+        {
+          "id": "wagoodman/dive",
+          "commit": "75dea9077a4f0c0328cf0084d9b1e32f2f22df87",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 14901,
+            "level2": 13087,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 781
+          }
+        },
+        {
+          "id": "spf13/cobra",
+          "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 8886,
+            "level2": 8620,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 178
+          }
+        },
+        {
+          "id": "mattn/go-sqlite3",
+          "commit": "8ff398bed68d13ffdacad010ad6f65c6993de6b2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 9650,
+            "level2": 8212,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 277
+          }
+        },
+        {
+          "id": "charmbracelet/bubbletea",
+          "commit": "6b30ecf3280d88d949dcc916bb91fc5e9d56f667",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 12540,
+            "level2": 11077,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 493
+          }
+        },
+        {
+          "id": "hashicorp/raft",
+          "commit": "dd4346dbb127604c840301273c1441db09728bad",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 15072,
+            "level2": 13655,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 295
+          }
+        },
+        {
+          "id": "prometheus/client_golang",
+          "commit": "4d062752e5d67f8674b6c03b826bc450ac151d99",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 29205,
+            "level2": 26184,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 807
+          }
+        },
+        {
+          "id": "syncthing/syncthing",
+          "commit": "76540b6d21c800b81bfd464459ee464b986a3bf3",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 92277,
+            "level2": 84593,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2560
+          }
+        },
+        {
+          "id": "rclone/rclone",
+          "commit": "13afa4832ed9182d8163a114eec63fd827eee679",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 288015,
+            "level2": 267212,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 7327
+          }
+        },
+        {
+          "id": "go-git/go-git",
+          "commit": "430ab14f7c831939b56626c83128ad3bdac07094",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 138574,
+            "level2": 119504,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3567
+          }
+        },
+        {
+          "id": "nats-io/nats-server",
+          "commit": "8c05b1dd91ee389f5889d5555e14fc31ea3b85f1",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "go-chi/chi",
+          "commit": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 9546,
+            "level2": 8934,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 330
+          }
+        },
+        {
+          "id": "uber-go/zap",
+          "commit": "4892335e05f14bce8a98a69a577fcf3844a42623",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 16393,
+            "level2": 14992,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 456
+          }
+        },
+        {
+          "id": "grpc/grpc-go",
+          "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "unavailable",
+          "warmToolchainState": "unavailable",
+          "counts": {
+            "links": 241436,
+            "level2": 208823,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 5797
+          }
+        },
+        {
+          "id": "open-telemetry/opentelemetry-go",
+          "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "kubernetes/klog",
+          "commit": "8edf7b7bd0ce661a7e9283e0d1f52ec358d12469",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 8092,
+            "level2": 7450,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 300
+          }
+        },
+        {
+          "id": "google/go-containerregistry",
+          "commit": "6d0f5a521645568a3f32c1711bc7a290673ac700",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "hypermodeinc/badger",
+          "commit": "78b99b8b0f014b539455186404697a0ff58c55f2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 30463,
+            "level2": 28874,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 689
+          }
+        },
+        {
+          "id": "blevesearch/bleve",
+          "commit": "9e42b97598fbf4748cae407b72609d38f1d7a8d9",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 74442,
+            "level2": 67310,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1720
+          }
+        },
+        {
+          "id": "duckdb/duckdb-go",
+          "commit": "6266d4e4d4a50ef79c1d43f1de51908653bc40a9",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 24930,
+            "level2": 23865,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 389
+          }
+        },
+        {
+          "id": "golang-migrate/migrate",
+          "commit": "a746b101346e08a053e579a1a9259b79ecd8a9fd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 14932,
+            "level2": 13572,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 683
+          }
+        },
+        {
+          "id": "distribution/distribution",
+          "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "containerd/nerdctl",
+          "commit": "1ff57e35db52c01c2f3a5d01423c7dad7c8cbe97",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 89637,
+            "level2": 66597,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3941
+          }
+        },
+        {
+          "id": "seaweedfs/seaweedfs",
+          "commit": "bf14326c3cba7d3bbd87e7cb55da38da10122955",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 863990,
+            "level2": 801556,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 22093
+          }
+        },
+        {
+          "id": "gohugoio/hugo",
+          "commit": "74c421b779746060fe40f476e93c04f2d2100e5b",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 1,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 139611,
+            "level2": 122106,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3943
+          }
+        }
+      ],
+      "rust-toolchain": [
+        {
+          "id": "swc-project/swc",
+          "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "embassy-rs/embassy",
+          "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "unavailable",
+          "warmToolchainState": "unavailable",
+          "counts": {
+            "links": 516430,
+            "level2": 196173,
+            "assumed": 3279,
+            "seen": 0
+          }
+        },
+        {
+          "id": "DioxusLabs/dioxus",
+          "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 150404,
+            "level2": 73669,
+            "assumed": 4012,
+            "seen": 0
+          }
+        },
+        {
+          "id": "tauri-apps/tauri",
+          "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 9,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 88113,
+            "level2": 42597,
+            "assumed": 3401,
+            "seen": 0
+          }
+        },
+        {
+          "id": "helix-editor/helix",
+          "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 90583,
+            "level2": 40673,
+            "assumed": 2481,
+            "seen": 0
+          }
+        },
+        {
+          "id": "actix/actix-web",
+          "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 86640,
+            "level2": 36229,
+            "assumed": 3111,
+            "seen": 0
+          }
+        },
+        {
+          "id": "ratatui/ratatui",
+          "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 60424,
+            "level2": 26211,
+            "assumed": 2090,
+            "seen": 0
+          }
+        },
+        {
+          "id": "rustls/rustls",
+          "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 70802,
+            "level2": 52404,
+            "assumed": 307,
+            "seen": 23392
+          }
+        },
+        {
+          "id": "clap-rs/clap",
+          "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 60489,
+            "level2": 20480,
+            "assumed": 41,
+            "seen": 0
+          }
+        },
+        {
+          "id": "cberner/redb",
+          "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 73731,
+            "level2": 61076,
+            "assumed": 110,
+            "seen": 23377
+          }
+        },
+        {
+          "id": "tree-sitter/tree-sitter",
+          "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 54645,
+            "level2": 25212,
+            "assumed": 2914,
+            "seen": 0
+          }
+        },
+        {
+          "id": "BurntSushi/ripgrep",
+          "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 39819,
+            "level2": 26467,
+            "assumed": 161,
+            "seen": 0
+          }
+        },
+        {
+          "id": "tokio-rs/axum",
+          "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 41067,
+            "level2": 16583,
+            "assumed": 1144,
+            "seen": 0
+          }
+        },
+        {
+          "id": "crossbeam-rs/crossbeam",
+          "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 34081,
+            "level2": 28320,
+            "assumed": 0,
+            "seen": 7461
+          }
+        },
+        {
+          "id": "serde-rs/serde",
+          "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 30714,
+            "level2": 24545,
+            "assumed": 0,
+            "seen": 15502
+          }
+        },
+        {
+          "id": "alacritty/alacritty",
+          "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 31393,
+            "level2": 16016,
+            "assumed": 770,
+            "seen": 0
+          }
+        },
+        {
+          "id": "RustCrypto/hashes",
+          "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 12911,
+            "level2": 6414,
+            "assumed": 301,
+            "seen": 0
+          }
+        },
+        {
+          "id": "rust-lang/mdBook",
+          "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 2,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 13866,
+            "level2": 7263,
+            "assumed": 404,
+            "seen": 0
+          }
+        },
+        {
+          "id": "fjall-rs/fjall",
+          "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 13361,
+            "level2": 7835,
+            "assumed": 97,
+            "seen": 1434
+          }
+        },
+        {
+          "id": "rust-embedded/cortex-m",
+          "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 5531,
+            "level2": 4322,
+            "assumed": 7,
+            "seen": 842
+          }
+        },
+        {
+          "id": "wasmerio/wasmer",
+          "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "unavailable",
+          "warmToolchainState": "unavailable",
+          "counts": {
+            "links": 308561,
+            "level2": 111583,
+            "assumed": 4478,
+            "seen": 0
+          }
+        },
+        {
+          "id": "pola-rs/polars",
+          "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "tikv/tikv",
+          "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "apache/arrow-rs",
+          "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 511934,
+            "level2": 174302,
+            "assumed": 5039,
+            "seen": 0
+          }
+        },
+        {
+          "id": "nix-rust/nix",
+          "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+          "outcome": "wall-limit",
+          "stage": "warm",
+          "coldExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial"
+        },
+        {
+          "id": "bytecodealliance/rustix",
+          "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 68659,
+            "level2": 27589,
+            "assumed": 190,
+            "seen": 0
+          }
+        },
+        {
+          "id": "smol-rs/async-executor",
+          "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 1742,
+            "level2": 650,
+            "assumed": 20,
+            "seen": 0
+          }
+        },
+        {
+          "id": "EmbarkStudios/cargo-deny",
+          "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 19379,
+            "level2": 6583,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        {
+          "id": "nushell/nushell",
+          "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 453386,
+            "level2": 160113,
+            "assumed": 2735,
+            "seen": 0
+          }
+        },
+        {
+          "id": "starship/starship",
+          "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 46103,
+            "level2": 15955,
+            "assumed": 56,
+            "seen": 0
+          }
+        },
+        {
+          "id": "jj-vcs/jj",
+          "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 223552,
+            "level2": 75330,
+            "assumed": 17483,
+            "seen": 0
+          }
+        },
+        {
+          "id": "hyperium/hyper",
+          "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 28928,
+            "level2": 7940,
+            "assumed": 601,
+            "seen": 0
+          }
+        },
+        {
+          "id": "tower-rs/tower",
+          "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 14207,
+            "level2": 8718,
+            "assumed": 155,
+            "seen": 326
+          }
+        },
+        {
+          "id": "rayon-rs/rayon",
+          "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 36133,
+            "level2": 22354,
+            "assumed": 155,
+            "seen": 0
+          }
+        },
+        {
+          "id": "Peternator7/strum",
+          "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 4861,
+            "level2": 2295,
+            "assumed": 15,
+            "seen": 0
+          }
+        },
+        {
+          "id": "bevyengine/bevy",
+          "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+          "outcome": "wall-limit",
+          "stage": "cold"
+        },
+        {
+          "id": "meilisearch/meilisearch",
+          "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 243760,
+            "level2": 96616,
+            "assumed": 9205,
+            "seen": 0
+          }
+        },
+        {
+          "id": "vectordotdev/vector",
+          "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 2,
+          "toolchain": "unavailable",
+          "warmToolchainState": "unavailable",
+          "counts": {
+            "links": 421902,
+            "level2": 116518,
+            "assumed": 5279,
+            "seen": 0
+          }
+        },
+        {
+          "id": "awslabs/mountpoint-s3",
+          "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 94030,
+            "level2": 38622,
+            "assumed": 3267,
+            "seen": 0
+          }
+        },
+        {
+          "id": "fish-shell/fish-shell",
+          "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "partial",
+          "warmToolchainState": "partial",
+          "counts": {
+            "links": 89074,
+            "level2": 31349,
+            "assumed": 381,
+            "seen": 0
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "install": "installed"
+        },
+        {
+          "id": "pingdotgg/t3code",
+          "commit": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 162039,
+            "level2": 149444,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 340,
+            "moduleLinks": 6011
+          }
+        },
+        {
+          "id": "withastro/astro",
+          "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "install": "installed"
+        },
+        {
+          "id": "nestjs/nest",
+          "commit": "085f83a168e9edbedfe9560428dcfd270073ae00",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 165227,
+            "level2": 155687,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 436,
+            "moduleLinks": 1690
+          }
+        },
+        {
+          "id": "excalidraw/excalidraw",
+          "commit": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 104294,
+            "level2": 99387,
+            "assumed": 80,
+            "seen": 0,
+            "merged": 806,
+            "moduleLinks": 872
+          }
+        },
+        {
+          "id": "vitest-dev/vitest",
+          "commit": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 3,
+          "install": "installed",
+          "counts": {
+            "links": 116096,
+            "level2": 96459,
+            "assumed": 37252,
+            "seen": 0,
+            "merged": 488,
+            "moduleLinks": 1525
+          }
+        },
+        {
+          "id": "mermaid-js/mermaid",
+          "commit": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 125395,
+            "level2": 112588,
+            "assumed": 140,
+            "seen": 0,
+            "merged": 401,
+            "moduleLinks": 1123
+          }
+        },
+        {
+          "id": "trpc/trpc",
+          "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 6,
+          "install": "installed",
+          "counts": {
+            "links": 107126,
+            "level2": 97806,
+            "assumed": 875,
+            "seen": 0,
+            "merged": 668,
+            "moduleLinks": 1930
+          }
+        },
+        {
+          "id": "puppeteer/puppeteer",
+          "commit": "e82d656004488cc2f635f878da7cede1b4631235",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 1,
+          "install": "installed",
+          "counts": {
+            "links": 58189,
+            "level2": 53467,
+            "assumed": 8208,
+            "seen": 0,
+            "merged": 648,
+            "moduleLinks": 741
+          }
+        },
+        {
+          "id": "colinhacks/zod",
+          "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 80899,
+            "level2": 77000,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 420,
+            "moduleLinks": 423
+          }
+        },
+        {
+          "id": "vitejs/vite",
+          "commit": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 3,
+          "install": "installed",
+          "counts": {
+            "links": 55530,
+            "level2": 47362,
+            "assumed": 7152,
+            "seen": 0,
+            "merged": 176,
+            "moduleLinks": 1132
+          }
+        },
+        {
+          "id": "reduxjs/redux-toolkit",
+          "commit": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 57054,
+            "level2": 47169,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 286,
+            "moduleLinks": 654
+          }
+        },
+        {
+          "id": "honojs/hono",
+          "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 72314,
+            "level2": 68065,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 1945,
+            "moduleLinks": 186
+          }
+        },
+        {
+          "id": "react-hook-form/react-hook-form",
+          "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 48865,
+            "level2": 38479,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 106,
+            "moduleLinks": 388
+          }
+        },
+        {
+          "id": "vercel/turborepo",
+          "commit": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 30,
+          "install": "installed",
+          "counts": {
+            "links": 53385,
+            "level2": 38432,
+            "assumed": 8877,
+            "seen": 0,
+            "merged": 356,
+            "moduleLinks": 2387
+          }
+        },
+        {
+          "id": "dexie/Dexie.js",
+          "commit": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 36421,
+            "level2": 20988,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 382,
+            "moduleLinks": 298
+          }
+        },
+        {
+          "id": "changesets/changesets",
+          "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 12614,
+            "level2": 11019,
+            "assumed": 1,
+            "seen": 0,
+            "merged": 2,
+            "moduleLinks": 334
+          }
+        },
+        {
+          "id": "oclif/core",
+          "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 14182,
+            "level2": 13624,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 136,
+            "moduleLinks": 223
+          }
+        },
+        {
+          "id": "pmndrs/zustand",
+          "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 7092,
+            "level2": 5942,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 15,
+            "moduleLinks": 81
+          }
+        },
+        {
+          "id": "yargs/yargs",
+          "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 12201,
+            "level2": 6549,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 99,
+            "moduleLinks": 67
+          }
+        },
+        {
+          "id": "remix-run/react-router",
+          "commit": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 97662,
+            "level2": 87763,
+            "assumed": 37,
+            "seen": 0,
+            "merged": 1949,
+            "moduleLinks": 1111
+          }
+        },
+        {
+          "id": "sveltejs/svelte",
+          "commit": "26a7166e2303bf321b2806b735149977f28dd5bd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 77828,
+            "level2": 70757,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 717,
+            "moduleLinks": 354
+          }
+        },
+        {
+          "id": "vuejs/core",
+          "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 90548,
+            "level2": 84809,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 363,
+            "moduleLinks": 209
+          }
+        },
+        {
+          "id": "nuxt/nuxt",
+          "commit": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 136253,
+            "level2": 121293,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 309,
+            "moduleLinks": 3165
+          }
+        },
+        {
+          "id": "denoland/fresh",
+          "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+          "outcome": "install-unavailable",
+          "install": "unsupported"
+        },
+        {
+          "id": "ionic-team/ionic-framework",
+          "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 118874,
+            "level2": 86081,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 775,
+            "moduleLinks": 1803
+          }
+        },
+        {
+          "id": "babel/babel",
+          "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+          "outcome": "crashed",
+          "stage": "cold",
+          "install": "installed"
+        },
+        {
+          "id": "rollup/rollup",
+          "commit": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 7,
+          "install": "installed",
+          "counts": {
+            "links": 132567,
+            "level2": 72894,
+            "assumed": 36486,
+            "seen": 0,
+            "merged": 124,
+            "moduleLinks": 2215
+          }
+        },
+        {
+          "id": "storybookjs/storybook",
+          "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "install": "installed"
+        },
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 188916,
+            "level2": 128221,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 977
+          }
+        },
+        {
+          "id": "TanStack/query",
+          "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 123,
+          "install": "installed",
+          "counts": {
+            "links": 148255,
+            "level2": 130468,
+            "assumed": 477,
+            "seen": 0,
+            "merged": 969,
+            "moduleLinks": 2882
+          }
+        },
+        {
+          "id": "mui/material-ui",
+          "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+          "outcome": "wall-limit",
+          "stage": "cold",
+          "install": "installed"
+        },
+        {
+          "id": "radix-ui/primitives",
+          "commit": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 45147,
+            "level2": 41049,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 497,
+            "moduleLinks": 626
+          }
+        },
+        {
+          "id": "floating-ui/floating-ui",
+          "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 23845,
+            "level2": 17142,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 183,
+            "moduleLinks": 511
+          }
+        },
+        {
+          "id": "date-fns/date-fns",
+          "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 55008,
+            "level2": 53567,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 9,
+            "moduleLinks": 457
+          }
+        },
+        {
+          "id": "effect-ts/effect",
+          "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 752240,
+            "level2": 713179,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 121,
+            "moduleLinks": 1259
+          }
+        },
+        {
+          "id": "typescript-eslint/typescript-eslint",
+          "commit": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 77,
+          "install": "installed",
+          "counts": {
+            "links": 63429,
+            "level2": 55741,
+            "assumed": 2227,
+            "seen": 0,
+            "merged": 34,
+            "moduleLinks": 1292
+          }
+        },
+        {
+          "id": "unjs/nitro",
+          "commit": "925c1355988810051163e76baccf361270037ecd",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 46888,
+            "level2": 38214,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 70,
+            "moduleLinks": 1848
+          }
+        },
+        {
+          "id": "pnpm/pnpm",
+          "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 18624,
+            "level2": 14385,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 871
+          }
+        },
+        {
+          "id": "directus/directus",
+          "commit": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "install": "installed",
+          "counts": {
+            "links": 240270,
+            "level2": 223199,
+            "assumed": 19103,
+            "seen": 0,
+            "merged": 372,
+            "moduleLinks": 4860
+          }
+        }
+      ]
+    }
+  },
+  "prepared": {
+    "summarySha256": "1126082749b208e2c2b36713ce754f931d43b634d8723b02f018dfd6c6ebded2",
+    "exportsSha256": {
+      "bare": "073399a7d325af9017771ad750dffecc600af9c39ffd67c50ab417048447bfed",
+      "installed": "ddd4389b523ac4dec105813f70be71998bef4477bf0492f6b3b9ffb9cea7dc61",
+      "go-toolchain": "5aa00ab385da44ab2abf57afc2469317f41d02df15f51cbeb1d8f9e361e5f672",
+      "rust-toolchain": "d77a0ba3cc2098e3855f75d0195a175b827fb3191427d1410f4f875f208ab26f"
+    },
+    "languages": {
+      "go": {
+        "sourceOnly": {
+          "finished": 40,
+          "links": 5810060,
+          "level2": 5163616,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 107852,
+          "gapTo90": 0,
+          "level2IncludingModules": 5271468,
+          "percent": 90.73000967287773
+        },
+        "paired": {
+          "finished": 40,
+          "links": 5809812,
+          "level2": 5221687,
+          "assumed": 0,
+          "seen": 0,
+          "moduleLinks": 107852,
+          "gapTo90": 0,
+          "level2IncludingModules": 5329539,
+          "percent": 91.73341581448763
+        },
+        "usableAlternatePins": 40
+      },
+      "rust": {
+        "sourceOnly": {
+          "finished": 36,
+          "links": 4069905,
+          "level2": 1532423,
+          "assumed": 73697,
+          "seen": 0,
+          "moduleLinks": 0,
+          "gapTo90": 2130492,
+          "level2IncludingModules": 1532423,
+          "percent": 37.65254962953681
+        },
+        "paired": {
+          "finished": 36,
+          "links": 4069905,
+          "level2": 2836386,
+          "assumed": 73697,
+          "seen": 1133904,
+          "moduleLinks": 0,
+          "gapTo90": 826529,
+          "level2IncludingModules": 2836386,
+          "percent": 69.69170042052579
+        },
+        "usableAlternatePins": 33
+      },
+      "typescript": {
+        "sourceOnly": {
+          "finished": 40,
+          "links": 5375155,
+          "level2": 3782083,
+          "assumed": 387424,
+          "seen": 0,
+          "moduleLinks": 105343,
+          "gapTo90": 950214,
+          "level2IncludingModules": 3887426,
+          "percent": 72.32211908307761
+        },
+        "paired": {
+          "finished": 40,
+          "links": 5375155,
+          "level2": 4516552,
+          "assumed": 408588,
+          "seen": 0,
+          "moduleLinks": 108727,
+          "gapTo90": 212361,
+          "level2IncludingModules": 4625279,
+          "percent": 86.04922090618783
+        },
+        "usableAlternatePins": 38
+      }
+    },
+    "replacements": {
+      "bare": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 12456,
+          "counts": {
+            "links": 507602,
+            "level2": 422751,
+            "assumed": 215294,
+            "seen": 0,
+            "moduleLinks": 296
+          }
+        },
+        {
+          "id": "golang/tools",
+          "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 17,
+          "counts": {
+            "links": 250367,
+            "level2": 234722,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 7092
+          }
+        },
+        {
+          "id": "protocolbuffers/protobuf-go",
+          "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 217087,
+            "level2": 192689,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 1231
+          }
+        },
+        {
+          "id": "open-telemetry/opentelemetry-go",
+          "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 605325,
+            "level2": 547827,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3787
+          }
+        },
+        {
+          "id": "distribution/distribution",
+          "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 905747,
+            "level2": 718573,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 10962
+          }
+        },
+        {
+          "id": "seaweedfs/seaweedfs",
+          "commit": "bf14326c3cba7d3bbd87e7cb55da38da10122955",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 863990,
+            "level2": 801267,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 22093
+          }
+        },
+        {
+          "id": "effect-ts/effect",
+          "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "counts": {
+            "links": 752240,
+            "level2": 645188,
+            "assumed": 0,
+            "seen": 0,
+            "merged": 165,
+            "moduleLinks": 1275
+          }
+        },
+        {
+          "id": "pnpm/pnpm",
+          "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "counts": {
+            "links": 18624,
+            "level2": 14385,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 871
+          }
+        }
+      ],
+      "go-toolchain": [
+        {
+          "id": "cli/cli",
+          "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 208993,
+            "level2": 197633,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 6626
+          }
+        },
+        {
+          "id": "nats-io/nats-server",
+          "commit": "8c05b1dd91ee389f5889d5555e14fc31ea3b85f1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 387994,
+            "level2": 353163,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 2216
+          }
+        },
+        {
+          "id": "grpc/grpc-go",
+          "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 241436,
+            "level2": 224065,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 5797
+          }
+        },
+        {
+          "id": "open-telemetry/opentelemetry-go",
+          "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 605317,
+            "level2": 547897,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3787
+          }
+        },
+        {
+          "id": "google/go-containerregistry",
+          "commit": "6d0f5a521645568a3f32c1711bc7a290673ac700",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 321304,
+            "level2": 282657,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 3459
+          }
+        },
+        {
+          "id": "distribution/distribution",
+          "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 905677,
+            "level2": 723241,
+            "assumed": 0,
+            "seen": 0,
+            "moduleLinks": 10962
+          }
+        }
+      ],
+      "rust-toolchain": [
+        {
+          "id": "DioxusLabs/dioxus",
+          "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 150404,
+            "level2": 134150,
+            "assumed": 4012,
+            "seen": 55465
+          }
+        },
+        {
+          "id": "tauri-apps/tauri",
+          "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 9,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 88113,
+            "level2": 72928,
+            "assumed": 3401,
+            "seen": 28455
+          }
+        },
+        {
+          "id": "helix-editor/helix",
+          "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 90583,
+            "level2": 78780,
+            "assumed": 2481,
+            "seen": 33728
+          }
+        },
+        {
+          "id": "actix/actix-web",
+          "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 86640,
+            "level2": 56054,
+            "assumed": 3111,
+            "seen": 17352
+          }
+        },
+        {
+          "id": "ratatui/ratatui",
+          "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 60424,
+            "level2": 48548,
+            "assumed": 2090,
+            "seen": 19472
+          }
+        },
+        {
+          "id": "clap-rs/clap",
+          "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 60489,
+            "level2": 51625,
+            "assumed": 41,
+            "seen": 17807
+          }
+        },
+        {
+          "id": "tree-sitter/tree-sitter",
+          "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 54645,
+            "level2": 46844,
+            "assumed": 2914,
+            "seen": 20478
+          }
+        },
+        {
+          "id": "BurntSushi/ripgrep",
+          "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 39819,
+            "level2": 36286,
+            "assumed": 161,
+            "seen": 5431
+          }
+        },
+        {
+          "id": "tokio-rs/axum",
+          "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 41067,
+            "level2": 22530,
+            "assumed": 1144,
+            "seen": 5569
+          }
+        },
+        {
+          "id": "alacritty/alacritty",
+          "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 31393,
+            "level2": 26180,
+            "assumed": 770,
+            "seen": 9286
+          }
+        },
+        {
+          "id": "RustCrypto/hashes",
+          "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 12911,
+            "level2": 9616,
+            "assumed": 301,
+            "seen": 2444
+          }
+        },
+        {
+          "id": "rust-lang/mdBook",
+          "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 2,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 13866,
+            "level2": 12658,
+            "assumed": 404,
+            "seen": 4227
+          }
+        },
+        {
+          "id": "wasmerio/wasmer",
+          "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 308561,
+            "level2": 252414,
+            "assumed": 4478,
+            "seen": 128514
+          }
+        },
+        {
+          "id": "apache/arrow-rs",
+          "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 511934,
+            "level2": 371174,
+            "assumed": 5039,
+            "seen": 163689
+          }
+        },
+        {
+          "id": "smol-rs/async-executor",
+          "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 1742,
+            "level2": 1564,
+            "assumed": 20,
+            "seen": 874
+          }
+        },
+        {
+          "id": "EmbarkStudios/cargo-deny",
+          "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 19379,
+            "level2": 16032,
+            "assumed": 0,
+            "seen": 8670
+          }
+        },
+        {
+          "id": "nushell/nushell",
+          "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 453386,
+            "level2": 345368,
+            "assumed": 2735,
+            "seen": 164820
+          }
+        },
+        {
+          "id": "starship/starship",
+          "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 46103,
+            "level2": 27346,
+            "assumed": 56,
+            "seen": 10023
+          }
+        },
+        {
+          "id": "jj-vcs/jj",
+          "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 223552,
+            "level2": 182329,
+            "assumed": 17483,
+            "seen": 88084
+          }
+        },
+        {
+          "id": "hyperium/hyper",
+          "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 28928,
+            "level2": 10965,
+            "assumed": 601,
+            "seen": 2699
+          }
+        },
+        {
+          "id": "rayon-rs/rayon",
+          "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 36133,
+            "level2": 32426,
+            "assumed": 155,
+            "seen": 5259
+          }
+        },
+        {
+          "id": "Peternator7/strum",
+          "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 4861,
+            "level2": 4319,
+            "assumed": 15,
+            "seen": 1967
+          }
+        },
+        {
+          "id": "meilisearch/meilisearch",
+          "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 243760,
+            "level2": 170915,
+            "assumed": 9205,
+            "seen": 64139
+          }
+        },
+        {
+          "id": "vectordotdev/vector",
+          "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 2,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 421902,
+            "level2": 270758,
+            "assumed": 5279,
+            "seen": 143267
+          }
+        },
+        {
+          "id": "awslabs/mountpoint-s3",
+          "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 94030,
+            "level2": 60568,
+            "assumed": 3267,
+            "seen": 19966
+          }
+        },
+        {
+          "id": "fish-shell/fish-shell",
+          "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+          "outcome": "finished",
+          "coldExit": 0,
+          "warmExit": 0,
+          "failedFiles": 0,
+          "toolchain": "used",
+          "warmToolchainState": "used",
+          "counts": {
+            "links": 89074,
+            "level2": 76454,
+            "assumed": 381,
+            "seen": 39885
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 12456,
+          "install": "installed",
+          "counts": {
+            "links": 507602,
+            "level2": 424285,
+            "assumed": 215281,
+            "seen": 0,
+            "merged": 144,
+            "moduleLinks": 293
+          }
+        },
+        {
+          "id": "withastro/astro",
+          "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 4,
+          "install": "installed",
+          "counts": {
+            "links": 152393,
+            "level2": 136263,
+            "assumed": 5831,
+            "seen": 0,
+            "merged": 4228,
+            "moduleLinks": 4885
+          }
+        },
+        {
+          "id": "storybookjs/storybook",
+          "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 6,
+          "install": "installed",
+          "counts": {
+            "links": 439684,
+            "level2": 375827,
+            "assumed": 1011,
+            "seen": 0,
+            "merged": 2703,
+            "moduleLinks": 7612
+          }
+        },
+        {
+          "id": "mui/material-ui",
+          "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+          "outcome": "finished",
+          "coldExit": 2,
+          "warmExit": 2,
+          "failedFiles": 1,
+          "install": "installed",
+          "counts": {
+            "links": 479866,
+            "level2": 367002,
+            "assumed": 10708,
+            "seen": 0,
+            "merged": 911,
+            "moduleLinks": 50360
+          }
+        }
+      ]
+    },
+    "selectedSourceOnlyFallbacks": {
+      "rust": [
+        "bytecodealliance/rustix",
+        "embassy-rs/embassy",
+        "nix-rust/nix"
+      ],
+      "typescript": [
+        "babel/babel",
+        "denoland/fresh"
+      ]
+    },
+    "unscoredRustPins": [
+      "bevyengine/bevy",
+      "pola-rs/polars",
+      "swc-project/swc",
+      "tikv/tikv"
+    ]
+  },
+  "scope": "The four modes have one primary attempt for every fixed pin. Prepared totals use eligible same-build retries. Four Rust pins have no scored denominator. Later builds and longer experimental attempts are excluded."
+}

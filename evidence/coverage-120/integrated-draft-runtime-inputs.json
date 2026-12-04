@@ -1,0 +1,9 @@
+{
+  "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "legacyBuildSha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+  "scope": "Supplementary byte verification of two shipped source assets in the shared directory build for the compiler pin and the two TypeScript 39-pin cohort runs.",
+  "verifiedFiles": {
+    "src/graph/languages/go/toolchain/golinks.go": "d72a6a2f098bd9d8cf813c59cdea5c567722b3d6f494d69b68e49fb9caae61cb",
+    "src/graph/languages/go/stdlib/table.txt.gz": "19722c78c7af5d37dd8af9e15d207e7d65c909e395fd2c1bb8301790e63fa7b7"
+  }
+}

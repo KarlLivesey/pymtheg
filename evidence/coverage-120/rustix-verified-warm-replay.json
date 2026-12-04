@@ -1,0 +1,72 @@
+{
+  "candidateCommit": "be3236c6",
+  "baselineCommit": "0f0bd38c",
+  "nodeOptions": null,
+  "focusedTests": {
+    "passed": 27,
+    "failed": 0,
+    "skipped": 0
+  },
+  "method": "Read both closed SQLite graphs immutably. Match file content hashes, physical sites including multiplicity, and checkout declaration spans or library units, names and versions. Read route and cache provenance from the candidate cold and warm reports. This compares the cumulative candidate with the frozen baseline.",
+  "scope": "The four prior library evidence changes retain the same standard-library symbol and now have direct declaring-owner evidence. Timings are observations across different builds. This replay leaves the frozen score unchanged.",
+  "repository": "bytecodealliance/rustix",
+  "pin": "4a563ad698b2c20ff848515821023d2265a788d0",
+  "baselineRelease": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0"
+  },
+  "candidateRelease": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "ade90ce0c155e7bbb6f21439eb76c7868df401ca5825d70bbf6ea0c2284b0893",
+    "node": "v24.21.0"
+  },
+  "baselineStoreSha256": "8de1cc9de2826d495c36b92856050e0e415bc0e30f92750e098106bf21443943",
+  "candidateStoreSha256": "6f67ef9bac7d21ff7c61f2b9437b29775a5885bed0eb8d59c40198594861a8ab",
+  "sourceFiles": 461,
+  "graphSites": 68675,
+  "rustSites": 68659,
+  "priorDefiniteTargetsPreserved": 28704,
+  "priorTargetsWithdrawnOrRetargeted": 0,
+  "additionalDefiniteTargets": 45,
+  "priorLibraryEvidenceChanges": 4,
+  "priorWarm": {
+    "wallSeconds": 95.571,
+    "cpuSeconds": 117.96,
+    "peakRssKiB": 1525500,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 461
+  },
+  "candidateCold": {
+    "wallSeconds": 289.886,
+    "cpuSeconds": 210.19,
+    "peakRssKiB": 1803736,
+    "exitCode": 0,
+    "status": "ok"
+  },
+  "candidateWarm": {
+    "wallSeconds": 1.785,
+    "cpuSeconds": 1.3199999999999998,
+    "peakRssKiB": 177964,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 461,
+    "analyzed": 0,
+    "toolchain": "used",
+    "cacheHit": true,
+    "sameRouteKey": true
+  },
+  "coldAndWarmGraphCounts": {
+    "files": 461,
+    "symbols": 6937,
+    "links": 68675,
+    "failed": 0,
+    "partial": 0,
+    "unresolved": 39159,
+    "ambiguous": 767,
+    "library": 5698
+  }
+}

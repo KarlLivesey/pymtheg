@@ -1,0 +1,43 @@
+{
+  "candidateCommit": "72f7e4b5c240e8e0f02749a18c845a54d591319d",
+  "buildSha256": "72332d2d420eba892b363e7761d3a7cf80144a7f44190ff0e5c888d06b98b85a",
+  "baselineCommit": "b3e84951",
+  "focusedGraphTests": {
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0
+  },
+  "method": "Replay the same stored-text cohort as the module-69 receipt. Command baselines contribute only source entries from their initial workspace snapshot. The two original UTF-16 byte inputs were recovered in their separate graph replay.",
+  "scope": "Reduced replay. Remaining groups are fixture families by path. Single-target links are analyzer drafts. The pinned full runs publish graph outcomes separately.",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "inputSha256": "af3e34736c6e7023e421c130dec5ffc1b1f0cf13f5dea376e99bfcfabff0dce5",
+  "outcomeSha256": "95b49e5ce88622cf0ca55c1d96eedc545fd3daeba8ddffeda4d05df3471cddfa",
+  "counts": {
+    "failedBefore": 12456,
+    "clean": 10382,
+    "partial": 586,
+    "failedAfter": 1488,
+    "symbols": 223422,
+    "sites": 349079,
+    "definite": 275952
+  },
+  "samples": {
+    "clean": "tsc/testdata/baselines/reference/compiler/2dArrays.js",
+    "partial": "tsc/testdata/baselines/reference/compiler/ClassDeclaration26.js"
+  },
+  "initialWorkspaceRecoveries": 716,
+  "remaining": {
+    "compiler baseline": 126,
+    "config baseline": 316,
+    "conformance baseline": 196,
+    "transpile baseline": 5,
+    "tsbuild baseline": 10,
+    "tsbuildWatch baseline": 2,
+    "tsc baseline": 36,
+    "tscWatch baseline": 3,
+    "tsoptions baseline": 70,
+    "authored test case": 724
+  }
+}

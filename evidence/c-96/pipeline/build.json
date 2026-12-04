@@ -1,0 +1,40 @@
+{
+  "sourceCommit": "fc86a74e744bd20037aed072a8382f8452befc78",
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "8e1450f53bb77d5bd113b8614ef4fea5cf00da653d7fb99ed841e195385bf6d6",
+    "node": "v24.21.0"
+  },
+  "compiler": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "heap": "default",
+  "wallMinutesPerMode": 60,
+  "productPatchSha256": "46d8e6158a40e568dfd1725175c877d502f9e97fc6cca88fbf3bd525cae352d9",
+  "files": {
+    "package-lock.json": "8e4cfdb758c536825306fcbbd24db123a4a62ca274ea1dd62e1ad26126b1d8f4",
+    "src/graph/languages/rust/parse.ts": "18571bc6941ad80bf2c4523d25853b30be4bb9afe89a6d259bf6dd4711ca5813",
+    "src/graph/languages/rust/resolve.ts": "6491eb5ab80cdc8d8c76685cb4234eab82c63379909c8469883a62d6cd53fee9",
+    "dist/graph/languages/rust/parse.js": "84cd13c8780e4e69cfac7c61790a43f20c5b83a27337f09ec71f9466e7e57166",
+    "dist/graph/languages/rust/resolve.js": "e82c6cab17766af27ccea7f28714db1efaaa051d1b2e09002fc0809bd9d282a4",
+    "dist/graph/languages/rust/lookup-memo.js": "8efd86bb8699a9a007d47bcb734ccc6b276c5c06daf7e279a4a9c95f87f652b1",
+    "scripts/sweep/run.mjs": "c1ac4f50609b30a65205099e15868ce81d0dd9c7aeac6ffd2c3b1ed11b0a896b",
+    "scripts/sweep/install.mjs": "a5308d34b2be1fa687796833a3cad5b9c3defabea6ab78a03f6818e407c4a898",
+    "scripts/sweep/coverage-export.mjs": "087a0b23cbef69a88dc2662a7c90c90fb0fccefbdc8779e678a39104c2265b4f",
+    "scripts/sweep/coverage-refresh-export.mjs": "0fb177dbbb3d663a01c3c1d223f3b2f1843988f3790fc3f1d51a324073605ba1"
+  },
+  "controls": {
+    "graph-controls": "5f032272f8faf7f5352121be9c434607f6b8b5ca956aa2012e5403df857d8617",
+    "compiler-boundaries": "026a7a3c6a45eba23479fe80046bd34b10286619eb0dc82ab3715097eae9fee1",
+    "compiler-paired": "5bc1b95d354a443f360d02186e27f1db94b5ad4ce917e63b4e90165b84f38cee"
+  },
+  "exactPinnedRootSyntaxMarkers": 37
+}
