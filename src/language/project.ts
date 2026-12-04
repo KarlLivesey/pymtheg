@@ -77,6 +77,7 @@ export function loadProject(
             (relative(options.root ?? dirname(resolve(entry)), absolute) ||
               ".") +
             ". Check the import path or provide the missing file in buffers.",
+          { cause: e },
         );
       else throw e;
     }

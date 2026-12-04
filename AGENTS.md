@@ -80,6 +80,6 @@
   the ignored `/private/` or in an ignored local file, checked untracked with
   `git status`; the ignore rule and its comment must not spell the secret.
   Tests read private values from an ignored file and report only file and line.
-- Keep agent preview/browser access disabled. CLI/compiler checks need no browser.
-  Follow Karl's pc-tools restrictions for any separately authorised browser work.
+- Never use Karl's own browser. Agents may run their own headless browser
+  (Playwright on the dev server) for Studio browser tests and checks.
 - Use CodeGraph first if a .codegraph directory exists; do not create an index.

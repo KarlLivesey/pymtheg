@@ -12,7 +12,6 @@ import {
   readFile,
   realpath,
   link,
-  rename,
   unlink,
 } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
@@ -195,6 +194,7 @@ export async function initializeWorkspace(
     const path = basename(failed).endsWith(".tmp") ? dirname(failed) : failed;
     throw Error(
       `Cannot initialize project: ${path} is not writable. Choose a writable directory or grant your user write permission.`,
+      { cause: error },
     );
   }
 }
@@ -206,6 +206,7 @@ async function validateInitConfig(root: string) {
     const message = error instanceof Error ? error.message : String(error);
     throw Error(
       `Invalid project settings at ${storagePath(root, "settings")}: ${message}. Repair invalid metadata without deleting your designs.`,
+      { cause: error },
     );
   }
 }
