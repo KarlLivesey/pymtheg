@@ -1685,14 +1685,21 @@ export function typescriptModule(
         retried: readonly GraphFile[],
       ): ScopedAnalysis | undefined {
         // Every kept result must be one a cold index gives again: a compiler
-        // limit, for one, may not recur, as for a scoped analysis.
+        // limit, for one, may not recur, as for a scoped analysis. A failure
+        // certified as content (its whole diagnostic set reproduced from the
+        // file alone, as a tied config's merged failure is) recurs, and
+        // nothing is extracted again here for it to change.
         const retriedPaths = new Set(retried.map((old) => old.path));
         if (
           files.some(
             (file) =>
               !retriedPaths.has(file.path) &&
               !stored(file.result) &&
-              !invalid(file.result),
+              !invalid(file.result) &&
+              !(
+                file.result.status === "failed" &&
+                file.result.failureKind === "content"
+              ),
           )
         )
           return declined("a stored result it cannot stand on");
