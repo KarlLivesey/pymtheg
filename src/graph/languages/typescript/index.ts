@@ -24,7 +24,7 @@ import {
   type CheckerStopSite,
 } from "./checker-bound.js";
 import { recoverCompilerBaseline } from "./compiler-baseline.js";
-import { mapCompilerResults } from "./compiler-results.js";
+import { CompilerResults } from "./compiler-results.js";
 import {
   CheckerLimit,
   extractFile,
@@ -2481,9 +2481,9 @@ export function typescriptModule(
           // on it) changes the program: the project is extracted again from its
           // first file, so files before and after the drop agree. Each round
           // needs a further drop, and drops are capped (MAX_COMPILER_FAILURES).
-          let analysed: [string, ParseResult][] = [];
+          const analysed = new CompilerResults();
           for (;;) {
-            analysed = [];
+            analysed.clear();
             const dropsBefore = normal.drops;
             for (const root of group.roots) {
               const path = root.slice(1);
@@ -2492,7 +2492,7 @@ export function typescriptModule(
               // its syntax errors (first by position) as diagnostics.
               const syntax = model.syntaxFailures.get(path);
               if (syntax) {
-                analysed.push([path, invalidResult(syntax, undefined)]);
+                analysed.add(path, invalidResult(syntax, undefined));
                 continue;
               }
               const data: { [key: string]: Json } = {
@@ -2515,10 +2515,10 @@ export function typescriptModule(
               );
               if (renamed?.uncertain.length)
                 diagnostics.push({ message: uncertainMessage(renamed) });
-              analysed.push([
+              analysed.add(
                 path,
                 extractWith(normal, path, data, diagnostics, renamed),
-              ]);
+              );
             }
             if (normal.drops === dropsBefore) break;
           }
@@ -2641,14 +2641,14 @@ export function typescriptModule(
               ),
             });
           };
-          if (assumedTexts.size)
-            mapCompilerResults(analysed, () => {
-              const withoutBundler = differential(assumedTexts, false);
-              return (path, result) =>
-                result.status === "failed"
-                  ? result
-                  : labelled(result, differing(result, withoutBundler(path)));
-            });
+          if (assumedTexts.size) {
+            const withoutBundler = differential(assumedTexts, false);
+            analysed.rewrite((path, result) =>
+              result.status === "failed"
+                ? result
+                : labelled(result, differing(result, withoutBundler(path))),
+            );
+          }
           if (workspaceAssumed && dependents?.size !== 0) {
             const withoutWorkspace = differential(new Map(), true);
             // A file in the program only because of an assumed route, however
@@ -2661,31 +2661,32 @@ export function typescriptModule(
               )
             )
               dependents = undefined;
-            let plain: [string, ParseResult][] = analysed.map(
-              ([path, result]) => [
+            const plain = new CompilerResults();
+            const needsComparison = (path: string, result: ParseResult) =>
+              result.status !== "failed" &&
+              (dependents === undefined || dependents.has(path));
+            for (const [path, result] of analysed.entries())
+              plain.add(
                 path,
-                result.status === "failed" ||
-                (dependents !== undefined && !dependents.has(path))
-                  ? result
-                  : withoutWorkspace(path),
-              ],
-            );
+                needsComparison(path, result) ? withoutWorkspace(path) : result,
+              );
             if (assumedTexts.size) {
               const withoutEither = differential(assumedTexts, true);
-              plain = plain.map(([path, result]) => [
-                path,
-                result.status === "failed" ||
-                (dependents !== undefined && !dependents.has(path))
-                  ? result
-                  : labelled(result, differing(result, withoutEither(path))),
-              ]);
+              plain.rewrite((path, result) =>
+                needsComparison(path, result)
+                  ? labelled(result, differing(result, withoutEither(path)))
+                  : result,
+              );
             }
-            analysed = analysed.map(([path, result], index) => [
-              path,
-              withWorkspaceAssumptions(result, plain[index]![1]),
-            ]);
+            const variants = plain.drain();
+            analysed.rewrite((path, result) => {
+              const variant = variants.next();
+              if (variant.done || variant.value[0] !== path)
+                throw new Error("Missing workspace comparison result");
+              return withWorkspaceAssumptions(result, variant.value[1]);
+            });
           }
-          for (const [path, result] of analysed) {
+          for (const [path, result] of analysed.drain()) {
             let final = result;
             // One rule, one place: a program with a failed file among those it
             // would include flags every link it computed (failed links excepted).
