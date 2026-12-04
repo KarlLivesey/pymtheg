@@ -659,7 +659,8 @@ The updated fixture fails on `5ec8e2a8`. On `835701a2`, it passes with
 all 125 other focused TypeScript checks. With the classifier correction,
 the installed diagnostic preserves the first stop as a seed in
 `packages/babel-helper-create-class-features-plugin/src/fields.ts`
-at UTF-16 offset 13,420. It restarts from a fresh checker. The diagnostic
+at the parameter spanning UTF-16 offsets 13,414–13,420. It restarts
+from a fresh checker. The diagnostic
 later reached its 24-minute cap after 17 stops, with no published graph.
 Several stops were in different parts of the same `fields.ts` file.
 The production installed replay on the new checkpoint is separate.
@@ -774,8 +775,18 @@ The next integration checkpoint is `1c18ccf4`. Its
 `graph-runtime-v2` digest is
 `12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943`.
 The build passed all 27 focused checks with Node 24.21.0 at the default
-heap. The Babel and TiKV pairs run on this checkpoint with the original
-pins. [Integration draft](https://github.com/KarlLivesey/pymtheg/pull/123)
+heap. Babel and TiKV source-only finish on the original pins.
+
+| Pin | Credited Level 2 links | Sites | Warm elapsed seconds | Warm files reused |
+| --- | ---: | ---: | ---: | ---: |
+| Babel | 128,664 | 252,767 | 31.572 | 18,242 |
+| TiKV | 163,558 | 634,507 | 1.500 | 1,324 |
+
+Both credited totals match the previous build. Babel includes 808 complete
+library module links and reports 4,247 failed and seven partial files.
+TiKV reports zero failed files. The installed Babel and May-nightly trusted
+TiKV attempts run on the same checkpoint.
+[Integration draft](https://github.com/KarlLivesey/pymtheg/pull/123)
 
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
 warm with zero failed files. Its 163,558 credited Rust links across
@@ -801,9 +812,12 @@ trial reached 151,453. The two busiest glob heads in Polars's
 `frame/mod.rs` fell from roughly 44,000 evaluations each to 4,352 in the
 guard-aware trial. The trials use the previous instrumented resolver
 with the import-head rule. The new draft keeps only the guard
-invalidation change. It passes 43 focused checks and is being compared
-with the unmodified build on the Vector pin. The bounded runs are
-unscored. [Guard invalidation draft](https://github.com/KarlLivesey/pymtheg/pull/124)
+invalidation change. It passes 43 focused checks. On Vector pin
+`62db1667`, we compared all 423,728 links and the complete file, context,
+symbol, checkout-candidate and library-target tables. The digests agree
+after mapping project-specific IDs and sorting unresolved target ID
+sets. The comparison found zero changes in resolution or definite
+targets. The bounded Polars runs are unscored. [Guard invalidation draft](https://github.com/KarlLivesey/pymtheg/pull/124)
 
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache
