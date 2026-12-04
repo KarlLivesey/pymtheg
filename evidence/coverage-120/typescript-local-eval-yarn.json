@@ -35,10 +35,29 @@
     "candidateFocusedAndResolutionChecksPassed": 192
   },
   "fullPinReplay": {
-    "sourceOnly": "started",
+    "sourceOnly": {
+      "outcome": "finished",
+      "graphs": "incomplete",
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "sites": 252767,
+      "baselineCredited": 128664,
+      "candidateCredited": 135844,
+      "libraryModuleCredit": 808,
+      "percent": 53.7428,
+      "sitesRecovered": 7180,
+      "sitesAddedOrRemoved": 0,
+      "resolvedOrLibraryOutcomesWithdrawn": 0,
+      "definiteTargetsChanged": 0,
+      "otherSiteChanges": 0,
+      "warmReused": 18242,
+      "runSha256": "703f02f659dd4add45c6d6388da4c00c827b2f0aa8880d5dfa551ca3cfd11115",
+      "exportSha256": "bd948df027253edacc2cca940bacb14246a18b68f33f2865fff52269a399246f",
+      "comparisonSha256": "888521fa3fff4e440cd225de8999fc07febb45771c621b9cae3bca5baf0f73f2"
+    },
     "installed": "started",
     "wallLimitMinutes": 180,
-    "scored": false
+    "pairedScored": false
   },
   "scope": "The isolated file verifies a resolution change and supplies no corpus score. The paired runs include every file and the normal installed declarations."
 }
