@@ -68,7 +68,7 @@ export function rewriteResourceDefinition(
     throw Error(
       "Correct this file's syntax errors before rewriting its resource lifecycle.",
     );
-  if (!description.definition) throw Error(description.unsupported!);
+  if (!description.definition) throw Error(description.unsupported);
   const next = resourceDefinitionSchema.parse(value);
   if (next.name !== description.name)
     throw Error(
@@ -89,8 +89,8 @@ export function rewriteResourceDefinition(
   let line = source.text.slice(0, span.start).split("\n").length;
   let cursor = 0;
   const comments = [...before.matchAll(/\/\/[^\r\n]*/g)].map((match) => {
-    line += before.slice(cursor, match.index!).split("\n").length - 1;
-    cursor = match.index!;
+    line += before.slice(cursor, match.index).split("\n").length - 1;
+    cursor = match.index;
     return `// Previous ${description.name} comment from line ${line} (review after lifecycle edit):\n${match[0]}`;
   });
   const notices = [

@@ -196,7 +196,7 @@ export function rewriteTypeText(
   const members = declared.fields ?? declared.variants;
   let previousMember = -1;
   const comments = [...before.matchAll(/\/\/[^\r\n]*/g)].map((match) => {
-    const position = span.start + match.index!;
+    const position = span.start + match.index;
     while (
       previousMember + 1 < members.length &&
       members[previousMember + 1]!.span.end <= position

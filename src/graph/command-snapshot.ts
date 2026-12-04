@@ -171,7 +171,7 @@ export function changedFiles(
       const change: StaleFile["change"] | null = !old
         ? "added"
         : old.module !== file.module ||
-            old.version !== versions.get(file.module!)
+            old.version !== versions.get(file.module)
           ? "module-version"
           : file.reason && !file.hash
             ? "unreadable"
