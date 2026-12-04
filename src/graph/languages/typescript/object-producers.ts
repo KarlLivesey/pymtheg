@@ -162,7 +162,8 @@ export function objectProducers(
   checker: ts.TypeChecker,
   isWrite: (node: ts.Node) => number,
 ) {
-  const cache = new WeakMap<ts.Node, Values>();
+  const cache = new WeakMap<ts.Node, Values | null>();
+  let reads = 0;
   const active = new Set<ts.Node>();
   const returns = new WeakMap<Callable, ReturnValues>();
   let writes:
@@ -366,16 +367,20 @@ export function objectProducers(
   }
 
   function readRaw(node: ts.Node, depth: number): Values | undefined {
+    reads++;
     if (depth >= MAX_DEPTH || active.has(node)) {
       producerStatistics.cuts++;
       return undefined;
     }
     const previous = cache.get(node);
-    if (previous) return previous;
+    if (previous !== undefined) return previous ?? undefined;
     active.add(node);
     try {
+      const before = reads;
       const result = collect(node, depth + 1);
-      if (result) cache.set(node, result);
+      // A failed leaf made no other producer read. Its syntax and binding
+      // give the same result in every lookup context.
+      if (result || reads === before) cache.set(node, result ?? null);
       return result;
     } finally {
       active.delete(node);
