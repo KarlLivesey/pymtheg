@@ -574,6 +574,24 @@ checkout HEADs match the manifest. The paired subtotal is 172,778 links
 short of 90% across these 39 pins.
 [Per-pin receipt and export hashes](integrated-draft-typescript-39.json)
 
+On the same build, the signed Drizzle declaration preparation adds 51,738
+credited links, raising that pin from 129,470 to 181,208 on the same
+189,060 sites. The store comparison matched every captured file hash and
+site and found zero withdrawn or retargeted answers. Warm indexing reused
+all 972 files. Substituting this one measured installed result raises the
+39-pin draft subtotal to 4,264,248 of 4,872,542 (87.52%).
+[Prepared Drizzle replay](integrated-draft-drizzle.json)
+
+The transcript recovery review at `25a81fd7` found that `src/a.ts` and
+`other/a.js` can appear as `a.ts` and `a.js` in one harness input. Ordinary
+indexing finds the call to their shared global ambiguous. Recovery assigns
+it to `a.ts` because it treats the same-basename JavaScript input as
+emit. Renaming the JavaScript section in the transcript restores the
+conservative shared-scope result. The pinned harness prints input
+basenames and uses the same file delimiters for inputs and outputs, so the
+basename match alone does not establish the emit boundary.
+[Entry-point probe](typescript-baseline-emit-boundary.mjs) · [Reviewed PR](https://github.com/KarlLivesey/pymtheg/pull/115) · [Pinned harness](https://github.com/microsoft/TypeScript/blob/21ba970871efd2766ee46813d0bb67253e7878fa/tsc/internal/testutil/tsbaseline/js_emit_baseline.go)
+
 Main `272650f8` includes C-117. New directory sweeps require and hash both
 Go runtime source assets and verify the compiled module paths before
 creating attempt records. Their receipts carry `graph-runtime-v2`.
