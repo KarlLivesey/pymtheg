@@ -803,10 +803,22 @@ build credits 428,330 of 634,507 Rust links (67.51%), up from 163,558
 The trusted run reports `used` cold and warm. Its 3.335-second warm pass
 reuses the toolchain result and all 1,324 files. The largest remaining miss
 groups are unverified receivers (88,316), possible shadowing by opaque
-items (63,320) and unverified paths (25,242). The installed Babel attempt
-uses the same checkpoint.
+items (63,320) and unverified paths (25,242). An attribute census found
+151,490 open rows with analyzer offers withheld for expansion. Of those,
+63,957 have one written native `#[test]` attribute and its SCIP moniker.
+This count describes candidates for compiler proof.
 [Paired TiKV receipt](tikv-analyzer-toolchains.json) ·
+[TiKV attribute census](tikv-opaque-census.json) ·
 [Integration draft](https://github.com/KarlLivesey/pymtheg/pull/123)
+
+The installed Babel run on the same checkpoint finished cold and warm.
+Its 129,898 credited links (51.39%) compare with 128,664 source-only
+(50.90%) on the same 252,767 sites. Both graphs report incomplete status
+with 4,247 failed and seven partial files. The installed warm pass reused
+18,242 files in 32.695 seconds. Its matched graph comparison records 442
+more resolved-to-unresolved transitions than the earlier isolated Babel
+candidate had against the same source-only graph.
+[Paired Babel receipt](integrated-checkpoint-babel.json)
 
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
 warm with zero failed files. Its 163,558 credited Rust links across
