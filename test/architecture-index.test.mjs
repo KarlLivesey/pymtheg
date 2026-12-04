@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: MIT
+// Indexing architecture documents: the records, references, warnings and
+// impact a user sees for a given set of documents.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  indexArchitecture,
+  compareArchitecture,
+  affectedEntities,
+  architectureDetail,
+  architectureImpact,
+} from "../dist/architecture/model.js";
+import {
+  newPlanItem,
+  resolveArchitectureTarget,
+} from "../dist/architecture/planning.js";
+import { architectureHeadings } from "../dist/architecture/headings.js";
+import { fieldChanges, changedText } from "../dist/architecture/diff.js";
+import { openArchitectureWork } from "../dist/architecture/work.js";
+import { decodeUtf8 } from "../dist/shared/text.js";
+
+const json = (path, value) => ({ path, text: JSON.stringify(value) });
+const catalogue = (name = "save") =>
+  json("contracts/catalogue.json", {
+    futureField: { must: "survive" },
+    types: { Payload: { number: 1, owner: "data" } },
+    functions: [
+      {
+        id: "data." + name,
+        name,
+        owner: "data",
+        symbol: "F1",
+        args: { value: "Payload" },
+        returns: "Unit",
+        status: "specified_not_implemented",
+        edges: [],
+      },
+      {
+        id: "app.run",
+        name: "run",
+        owner: "app",
+        symbol: "F2",
+        args: {},
+        returns: "Unit",
+        edges: [{ callee: "data." + name, kind: "await" }],
+      },
+    ],
+  });
+const types = (value) =>
+  json("catalogue.json", { functions: [], types: value });
+// Each edge as "from>to" and "from>Name" ("from>Name?" when unresolved).
+const refs = (index) =>
+  index.edges.flatMap((e) => [
+    ...(e.to ? [`${e.from}>${e.to}`] : []),
+    ...(e.targetName
+      ? [`${e.from}>${e.targetName}${e.unresolved ? "?" : ""}`]
+      : []),
+  ]);
+
+test("records keep unverified status, unknown fields and stable IDs across renames", () => {
+  const doc = catalogue(),
+    before = indexArchitecture([doc, { path: "removed.md", text: "Gone" }]);
+  assert.equal(
+    before.entities.find((e) => e.id === "function:F1").status,
+    "specified_not_implemented",
+  );
+  assert.equal(architectureDetail(doc, []).futureField.must, "survive");
+  assert.equal(
+    before.edges.find((e) => e.from === "function:F2" && e.to === "function:F1")
+      .binding,
+    "missing",
+  );
+  const after = indexArchitecture([catalogue("write")]),
+    diff = compareArchitecture(after, before);
+  assert.deepEqual(diff.renamed, [
+    { id: "function:F1", before: "data.save", after: "data.write" },
+  ]);
+  assert.deepEqual(diff.removedDocuments, ["removed.md"]);
+  assert.deepEqual(affectedEntities(after, "function:F1"), ["function:F2"]);
+});
+
+test("conflicting catalogues, exact numbers, a BOM and invalid plans stay visible with warnings", () => {
+  const conflicts = indexArchitecture([
+    catalogue(),
+    { ...catalogue("oldSave"), path: "archive/catalogue.json" },
+  ]);
+  assert.equal(
+    conflicts.entities.filter((e) => e.kind === "function" && e.conflictOf)
+      .length,
+    4,
+  );
+  assert.ok(conflicts.warnings.some((w) => w.includes("Conflicting identity")));
+
+  const numeric = {
+    path: "numeric.json",
+    text: '{"types":{},"functions":[{"id":"s.use","name":"use","owner":"s","big":9223372036854775807,"ratio":0.10000000000000001,"zero":-0,"huge":1e999}]}',
+  };
+  const record = architectureDetail(numeric, ["functions", 0]);
+  assert.deepEqual(
+    [record.big, record.ratio, record.zero, record.huge],
+    ["9223372036854775807", "0.10000000000000001", "-0", "1e999"].map(
+      ($exactNumber) => ({ $exactNumber }),
+    ),
+  );
+  assert.ok(
+    indexArchitecture([numeric]).warnings.some((w) =>
+      w.includes("4 numeric literals"),
+    ),
+  );
+
+  const bom =
+    '﻿{"types":{},"functions":[{"id":"service.run","name":"run","owner":"service"}]}';
+  assert.equal(decodeUtf8(new TextEncoder().encode(bom), "bom.json"), bom);
+  assert.throws(
+    () => decodeUtf8(new Uint8Array([0xff, 0xfe]), "bad.json"),
+    /not valid UTF-8/,
+  );
+  assert.ok(
+    indexArchitecture([{ path: "bom.json", text: bom }]).entities.some(
+      (e) => e.key === "service.run",
+    ),
+  );
+
+  const plan = json("plan.json", {
+    schema: "pymtheg.plan/v1",
+    items: [
+      {
+        ...newPlanItem("BAD"),
+        title: "Invalid",
+        kind: "task",
+        status: "in_progress",
+        owner: "review",
+        links: undefined,
+      },
+    ],
+  });
+  const message = indexArchitecture([plan]).warnings.join(" ");
+  for (const field of ["kind", "status", "links"])
+    assert.match(message, new RegExp(`items\\.0\\.${field}`));
+});
+
+test("type references follow declared types and never invent ones from names or examples", () => {
+  const generic = json("catalogue.json", {
+    types: { Row: { fields: { id: "String" } } },
+    functions: [
+      {
+        id: "list",
+        name: "list",
+        owner: "storage",
+        returns: "Page<Row>",
+        args: { start: "Opt<Row>" },
+      },
+    ],
+  });
+  const declared =
+    "Generics are closed: `Opt<T>` has None/Some(T); `Page<T>` contains items.\n";
+  const cases = [
+    {
+      name: "enum cases are not references; payloads and fields are",
+      docs: [
+        types({
+          Choice: { kind: "enum", fields: "Missing | Present(Receipt)" },
+          Missing: { kind: "record", fields: { reason: "String" } },
+          Receipt: { kind: "record", fields: { ok: "Bool" } },
+          Consumer: { kind: "record", fields: { failure: "Missing" } },
+        }),
+      ],
+      has: ["type:Choice>Receipt", "type:Consumer>Missing"],
+      not: ["type:Choice>Missing", "type:Choice>Present"],
+    },
+    {
+      name: "unsupported enum payload syntax is a coverage gap",
+      docs: [types({ Choice: { kind: "enum", fields: "Case({ x: Data })" } })],
+      not: ["type:Choice>Case"],
+      warning: /unsupported enum payload syntax/,
+    },
+    {
+      name: "documented generics resolve",
+      docs: [generic, { path: "README.md", text: declared }],
+      has: ["function:list>Page", "function:list>Opt"],
+    },
+    {
+      name: "generic uses and fenced examples are not declarations",
+      docs: [
+        generic,
+        { path: "a.md", text: "Use `Page<Row>` here." },
+        { path: "b.md", text: "```\n" + declared + "```" },
+      ],
+      has: ["function:list>Page?"],
+    },
+    {
+      name: "error alternatives are data, not type references",
+      docs: [
+        json("catalogue.json", {
+          types: { Digest: { fields: { value: "String" } } },
+          functions: [
+            {
+              id: "send",
+              name: "send",
+              owner: "api",
+              args: { input: "Digest" },
+              returns: "Receipt",
+              errors: ["QuotaExceeded"],
+              allowedErrors: ["Unavailable"],
+            },
+          ],
+        }),
+      ],
+      has: ["function:send>Digest", "function:send>Receipt?"],
+      not: ["function:send>QuotaExceeded", "function:send>Unavailable"],
+      warning: /coverage is incomplete/,
+    },
+  ];
+  for (const c of cases) {
+    const index = indexArchitecture(c.docs),
+      edges = refs(index);
+    for (const edge of c.has ?? [])
+      assert.ok(edges.includes(edge), `${c.name}: ${edge}`);
+    for (const edge of c.not ?? [])
+      for (const form of [edge, edge + "?"])
+        assert.ok(!edges.includes(form), `${c.name}: ${form}`);
+    if (c.warning)
+      assert.ok(
+        index.warnings.some((w) => c.warning.test(w)),
+        c.name,
+      );
+  }
+});
+
+test("type impact separates direct, transitive and planning consumers", () => {
+  const index = indexArchitecture([
+    json("catalogue.json", {
+      types: {
+        Digest: { number: 12, rustPath: "pg::Digest", fields: "" },
+        Envelope: { number: 13, fields: { digest: "Option<pg::Digest>" } },
+        Unrelated: { number: 14, fields: { Digest: "String" } },
+      },
+      functions: [
+        { id: "hash", name: "hash", owner: "d", args: {}, returns: "Digest" },
+        { id: "send", name: "send", owner: "d", args: { box: "Envelope" } },
+        { id: "flow", name: "flow", owner: "a", args: {}, calls: ["hash"] },
+        { id: "f", name: "f", owner: "x", args: { x: "Missing<Digest>" } },
+      ],
+    }),
+    json("plan.json", {
+      schema: "pymtheg.plan/v1",
+      items: [
+        {
+          ...newPlanItem("R1"),
+          title: "Review digest",
+          links: [{ kind: "depends-on", target: "type:12" }],
+        },
+      ],
+    }),
+  ]);
+  const impact = architectureImpact(index, "type:12");
+  assert.deepEqual(
+    new Set(impact.direct),
+    new Set(["type:13", "function:hash", "function:f"]),
+  );
+  assert.deepEqual(
+    new Set(impact.transitive),
+    new Set(["function:send", "function:flow"]),
+  );
+  assert.deepEqual(impact.planning, ["plan:R1"]);
+  assert.ok(
+    !refs(index).includes("type:14>type:12"),
+    "field names are not types",
+  );
+  assert.ok(refs(index).includes("function:f>Missing?"));
+  assert.ok(index.warnings.some((w) => w.includes("coverage is incomplete")));
+});
+
+test("Markdown headings and catalogue sections become linkable records", () => {
+  const requirements = {
+    path: "requirements.md",
+    text: "# Requirements\n\n## R03 Durable plans\nKeep accepted data.\n\n```md\n# R99 Fake\n```\n## R04 Review\nReview each change.\n",
+  };
+  const index = indexArchitecture([
+    requirements,
+    json("catalogue.json", {
+      functions: [{ id: "service.handle", name: "handle", owner: "service" }],
+      types: {},
+      publicRoutes: { Get: { callees: ["service.handle"] } },
+      reviewFindings: [{ id: "Audit-1", targets: ["R03"], status: "open" }],
+      profiles: { pure: { signature: "sync" } },
+      releaseState: "unpublished",
+    }),
+  ]);
+  assert.ok(!index.entities.some((e) => e.key === "R99"));
+  const target = resolveArchitectureTarget(index.entities, "R03");
+  const heading = index.entities.find((e) => e.id === target.id);
+  assert.equal(heading.kind, "heading");
+  assert.match(
+    architectureDetail(requirements, heading.pointer),
+    /Keep accepted/,
+  );
+  assert.equal(resolveArchitectureTarget(index.entities, "nonsense").ok, false);
+  for (const kind of ["route", "profile", "release"])
+    assert.ok(
+      index.entities.some((e) => e.kind === kind),
+      kind,
+    );
+  const edges = refs(index);
+  assert.ok(edges.includes(`${heading.id}>document:requirements.md`));
+  assert.ok(edges.includes("route:publicRoutes:Get>function:service.handle"));
+  assert.ok(edges.includes(`review:Audit-1>${heading.id}`));
+});
+
+test("heading scopes, fences, anchors and requirement keys", () => {
+  const scoped = architectureHeadings(
+    "## Parent\n### Child\nContent\n````md\n# Fake\n```\n# Still fake\n````\n## Sibling\nOther",
+  );
+  assert.deepEqual(
+    scoped.map((h) => h.title),
+    ["Parent", "Child", "Sibling"],
+  );
+  assert.match(scoped[0].text, /Content/);
+  assert.doesNotMatch(scoped[0].text, /Other/);
+  const keyed = architectureHeadings(
+    '<a id="api-contract"></a>\n## API result\n## R03 Keep writes {#durability}\n### R03-SESSION-ATTEMPT Session\n## NFR-7 Latency\n',
+  );
+  assert.deepEqual(
+    keyed.slice(1).map((h) => [h.title, h.key]),
+    [
+      ["R03 Keep writes", "R03"],
+      ["R03-SESSION-ATTEMPT Session", "R03-SESSION-ATTEMPT"],
+      ["NFR-7 Latency", "NFR-7"],
+    ],
+  );
+  assert.deepEqual(
+    keyed.slice(0, 2).map((h) => h.anchor),
+    ["api-contract", "durability"],
+  );
+});
+
+test("revision comparisons name changed fields and the edited text region", () => {
+  assert.deepEqual(
+    fieldChanges(
+      { args: { input: "Nat" }, obsolete: true },
+      { args: { input: "Int" }, returns: "Unit" },
+    ).changes.map((x) => x.path),
+    ["/args/input", "/obsolete", "/returns"],
+  );
+  const diff = changedText("start\nsame\nold\nend", "start\nsame\nnew\nend");
+  assert.match(diff.before, /old/);
+  assert.match(diff.after, /new/);
+  assert.equal(
+    fieldChanges({ v: "a".repeat(7000) }, { v: "b".repeat(7000) }).changes[0]
+      .truncated,
+    true,
+  );
+});
+
+test("open work reports missing criteria, unscoped evidence and one reminder per changed target", () => {
+  const contract = (returns) =>
+    json("api.json", {
+      types: {},
+      functions: [{ id: "f", name: "f", owner: "a", args: {}, returns }],
+    });
+  const prior = indexArchitecture([contract("Unit")]),
+    history = new Map([[prior.id, prior]]);
+  const reviewed = {
+    ...newPlanItem("Review"),
+    title: "Review API",
+    owner: "a",
+    status: "reviewed",
+    acceptance: "Expected result",
+    evidence: "Review report",
+    evidenceRevision: prior.id,
+    links: [
+      { kind: "supports", target: "function:f" },
+      { kind: "tests", target: "function:f" },
+    ],
+  };
+  const plans = (items) =>
+    json("plan.json", { schema: "pymtheg.plan/v1", items });
+  const stable = indexArchitecture([contract("Unit"), plans([reviewed])]);
+  assert.deepEqual(openArchitectureWork(stable, history), []);
+  const changed = indexArchitecture([
+    contract("String"),
+    plans([
+      reviewed,
+      { ...newPlanItem("R2"), title: "Incomplete", owner: "a" },
+      { ...reviewed, id: "unscoped", links: [] },
+    ]),
+  ]);
+  const issues = openArchitectureWork(changed, history)
+    .filter((i) => i.id.startsWith("plan:"))
+    .map((i) => `${i.id} ${i.kind}`);
+  assert.deepEqual(issues.sort(), [
+    "plan:R2 missing-criteria",
+    "plan:Review stale-evidence",
+    "plan:unscoped unscoped-evidence",
+  ]);
+});

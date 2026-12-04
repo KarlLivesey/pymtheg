@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: MIT
+// Editing plans and documents in Studio: refused edits change nothing,
+// concurrent and recovered edits merge or conflict visibly, and duplicate
+// IDs stay visible until resolved.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { StudioService } from "../dist/studio/service.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+
+const signal = new AbortController().signal;
+const planPath = "architecture/plan.json";
+const item = (id, title, extra = {}) => ({
+  ...newPlanItem(id),
+  title,
+  owner: "team",
+  ...extra,
+});
+const target = (id, itemIndex) => ({
+  document: planPath,
+  originalId: id,
+  ...(itemIndex === undefined ? {} : { itemIndex }),
+});
+const dependsOn = (to) => ({ links: [{ kind: "depends-on", target: to }] });
+async function inRoot(run) {
+  const root = await mkdtemp(join(tmpdir(), "pym-planning-")),
+    open = [];
+  try {
+    await run(() => {
+      const app = new StudioService(root);
+      open.push(app);
+      return app;
+    });
+  } finally {
+    for (const app of open) await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+const planText = async (app, revision) =>
+  (await app.architectureDocument(revision, planPath)).text;
+
+test("edits that would overwrite, duplicate or silently break records are refused", () =>
+  inRoot(async (studio) => {
+    const app = studio();
+    let state = await app.savePlanItem(
+      "",
+      item("R1", "Referenced", { detail: "Important reasoning" }),
+      "First",
+      signal,
+    );
+    state = await app.savePlanItem(
+      state.id,
+      item("R2", "Consumer", dependsOn("plan:R1")),
+      "Link",
+      signal,
+    );
+    state = await app.importArchitecture(
+      "Other plan",
+      [
+        {
+          path: "notes/other.json",
+          text: JSON.stringify({
+            schema: "pymtheg.plan/v1",
+            items: [item("OTHER", "Other")],
+          }),
+        },
+      ],
+      signal,
+    );
+    state = await app.editArchitectureDocument(
+      state.id,
+      "notes/decision.md",
+      "Keep this",
+      "Note",
+      signal,
+      true,
+    );
+    const plan = JSON.parse(await planText(app, state.id)),
+      raw = (change) => {
+        const copy = structuredClone(plan);
+        change(copy.items);
+        return JSON.stringify(copy);
+      };
+    const refusals = [
+      [
+        () => app.savePlanItem(state.id, item("R1", "New idea"), "New", signal),
+        /already exists/,
+      ],
+      [
+        () =>
+          app.savePlanItem(
+            state.id,
+            item("OTHER", "x"),
+            "Rename",
+            signal,
+            target("R2"),
+          ),
+        /already used/,
+      ],
+      [
+        () =>
+          app.savePlanItem(
+            state.id,
+            item("RENAMED", "x"),
+            "Rename",
+            signal,
+            target("R1"),
+          ),
+        /incoming link/,
+      ],
+      [
+        () =>
+          app.savePlanItem(
+            state.id,
+            item("R3", "x", dependsOn("R03")),
+            "Bad link",
+            signal,
+          ),
+        /missing or ambiguous/,
+      ],
+      [
+        () =>
+          app.savePlanItem(
+            state.id,
+            item("R4", "x", { evidenceRevision: "nonexistent" }),
+            "Bad",
+            signal,
+          ),
+        /evidence revision is not retained/,
+      ],
+      [
+        () =>
+          app.editArchitectureDocument(
+            state.id,
+            planPath,
+            raw((items) => (items[0].id = "RENAMED")),
+            "Raw",
+            signal,
+          ),
+        /without a target/,
+      ],
+      [
+        () =>
+          app.editArchitectureDocument(
+            state.id,
+            planPath,
+            raw((items) => (items[0].id = "R2")),
+            "Dup",
+            signal,
+          ),
+        /already used/,
+      ],
+      [
+        () =>
+          app.editArchitectureDocument(
+            state.id,
+            planPath,
+            "{broken",
+            "Bad JSON",
+            signal,
+          ),
+        /Planning JSON is invalid/,
+      ],
+      [
+        () =>
+          app.editArchitectureDocument(
+            state.id,
+            "notes/decision.md",
+            "Replace",
+            "Bad",
+            signal,
+            true,
+          ),
+        /already exists/,
+      ],
+    ];
+    for (const [edit, error] of refusals) await assert.rejects(edit(), error);
+    assert.equal(
+      (await app.architectureOverview()).index.id,
+      state.id,
+      "nothing was committed",
+    );
+    assert.equal(
+      (await app.architectureRecord(state.id, "plan:R1")).data.detail,
+      "Important reasoning",
+    );
+    const renamed = await app.savePlanItem(
+      state.id,
+      item("R1", "Safe new title"),
+      "Title",
+      signal,
+      target("R1"),
+    );
+    assert.ok(renamed.edges.some((e) => e.to === "plan:R1" && !e.unresolved));
+  }));
+
+test("stale and recovered edits merge unrelated changes and refuse same-record conflicts", () =>
+  inRoot(async (studio) => {
+    let app = studio();
+    const other = studio();
+    const initial = await app.savePlanItem(
+      "",
+      item("R1", "Original"),
+      "Initial",
+      signal,
+    );
+    await app.saveArchitectureDraft(0, {
+      kind: "plan",
+      baseRevision: initial.id,
+      item: item("R1", "Recovered draft"),
+      target: target("R1"),
+    });
+    await other.savePlanItem(
+      initial.id,
+      item("R2", "Unrelated"),
+      "Other session",
+      signal,
+    );
+    await app.close();
+    app = studio();
+    const recovered = (await app.architectureDraft()).draft;
+    let merged = await app.savePlanItem(
+      recovered.baseRevision,
+      recovered.item,
+      "Recovered edit",
+      signal,
+      recovered.target,
+    );
+    assert.deepEqual(
+      ["plan:R1", "plan:R2"].map(
+        (id) => merged.entities.find((e) => e.id === id).name,
+      ),
+      ["Recovered draft", "Unrelated"],
+    );
+    await assert.rejects(
+      other.savePlanItem(
+        initial.id,
+        item("R1", "Stale edit"),
+        "Conflict",
+        signal,
+        target("R1"),
+      ),
+      /planning record changed/,
+    );
+    assert.equal((await other.architectureOverview()).index.id, merged.id);
+    assert.equal(
+      (await app.architectureDraft()).draft.item.title,
+      "Recovered draft",
+    );
+
+    const noteBase = await app.editArchitectureDocument(
+      merged.id,
+      "notes.md",
+      "Original",
+      "Add note",
+      signal,
+    );
+    await other.savePlanItem(
+      noteBase.id,
+      item("R3", "Later work"),
+      "Later",
+      signal,
+    );
+    merged = await app.editArchitectureDocument(
+      noteBase.id,
+      "notes.md",
+      "Updated",
+      "Historical",
+      signal,
+    );
+    assert.ok(merged.entities.some((e) => e.id === "plan:R3"));
+    await assert.rejects(
+      other.editArchitectureDocument(
+        noteBase.id,
+        "notes.md",
+        "Conflicting",
+        "Conflict",
+        signal,
+      ),
+      /document changed/,
+    );
+    assert.equal(
+      (await other.architectureDocument(merged.id, "notes.md")).text,
+      "Updated",
+    );
+    assert.equal(
+      (await other.architectureDocument(noteBase.id, "notes.md")).text,
+      "Original",
+    );
+
+    // A reviewed deletion can be undone against the new base only.
+    const deleted = await app.editArchitectureDocument(
+      merged.id,
+      planPath,
+      JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
+      "Delete records",
+      signal,
+    );
+    await assert.rejects(
+      app.savePlanItem(
+        merged.id,
+        item("R1", "Restore"),
+        "Stale",
+        signal,
+        target("R1", 0),
+      ),
+      /record changed/,
+    );
+    const restored = await app.savePlanItem(
+      deleted.id,
+      item("R1", "Restore"),
+      "Restore",
+      signal,
+      target("R1", 0),
+    );
+    assert.deepEqual(
+      restored.entities
+        .filter((e) => e.id.startsWith("plan:"))
+        .map((e) => e.name),
+      ["Restore"],
+    );
+  }));
+
+test("duplicate plan IDs keep every definition visible until one is resolved", () =>
+  inRoot(async (studio) => {
+    const app = studio(),
+      first = item("REQ-1", "Keep accepted writes", {
+        detail: "Keep user data",
+      }),
+      second = {
+        ...first,
+        title: "Second definition",
+        detail: "Different purpose",
+      };
+    let state = await app.savePlanItem("", first, "First", signal);
+    state = await app.importArchitecture(
+      "Copied plan",
+      [{ path: "notes/copied-plan.json", text: await planText(app, state.id) }],
+      signal,
+    );
+    const conflicts = () =>
+      state.entities.filter((e) => e.conflictOf === "plan:REQ-1").length;
+    assert.equal(conflicts(), 2);
+    state = await app.savePlanItem(
+      state.id,
+      item("REQ-9", "Unrelated"),
+      "Unrelated",
+      signal,
+    );
+    assert.equal(conflicts(), 2);
+    assert.ok(state.entities.some((e) => e.id === "plan:REQ-9"));
+    await assert.rejects(
+      app.savePlanItem(
+        state.id,
+        item("REQ-10", "x", dependsOn("plan:REQ-1")),
+        "Link",
+        signal,
+      ),
+      /missing or ambiguous/,
+    );
+    state = await app.savePlanItem(
+      state.id,
+      item("REQ-2", "Distinct"),
+      "Resolve copy",
+      signal,
+      { document: "notes/copied-plan.json", originalId: "REQ-1" },
+    );
+    assert.equal(conflicts(), 0);
+    assert.ok(
+      ["plan:REQ-1", "plan:REQ-2"].every((id) =>
+        state.entities.some((e) => e.id === id),
+      ),
+    );
+
+    // Two definitions in one file: the edit must name which one.
+    const file = "notes/dup.json";
+    state = await app.importArchitecture(
+      "Same-file duplicate",
+      [
+        {
+          path: file,
+          text: JSON.stringify({
+            schema: "pymtheg.plan/v1",
+            items: [first, second],
+          }),
+        },
+      ],
+      signal,
+    );
+    await assert.rejects(
+      app.savePlanItem(
+        state.id,
+        { ...second, id: "REQ-3" },
+        "Ambiguous",
+        signal,
+        {
+          document: file,
+          originalId: "REQ-1",
+        },
+      ),
+      /particular conflicting definition/,
+    );
+    const fixed = await app.savePlanItem(
+      state.id,
+      { ...second, id: "REQ-3" },
+      "Resolve",
+      signal,
+      {
+        document: file,
+        originalId: "REQ-1",
+        itemIndex: 1,
+      },
+    );
+    assert.deepEqual(
+      JSON.parse(
+        (await app.architectureDocument(fixed.id, file)).text,
+      ).items.map((i) => i.title),
+      [first.title, second.title],
+    );
+    assert.equal(
+      JSON.parse((await app.architectureDocument(fixed.id, file)).text).items[1]
+        .id,
+      "REQ-3",
+    );
+  }));
+
+test("an invalid draft keeps the saved recovery copy; a closed session refuses changes", () =>
+  inRoot(async (studio) => {
+    const app = studio();
+    const saved = await app.saveArchitectureDraft(0, {
+      kind: "document",
+      baseRevision: "",
+      label: "Unfinished",
+      document: { path: "notes.md", text: "The still-needed decision" },
+    });
+    await assert.rejects(
+      app.saveArchitectureDraft(saved.version, { kind: "plan", item: {} }),
+    );
+    assert.deepEqual(await app.architectureDraft(), saved);
+    await app.close();
+    await assert.rejects(
+      app.importArchitecture(
+        "Too late",
+        [{ path: "notes.md", text: "Closed" }],
+        signal,
+      ),
+      /closing/,
+    );
+    await assert.rejects(
+      app.saveArchitectureDraft(saved.version, null),
+      /closing/,
+    );
+  }));
