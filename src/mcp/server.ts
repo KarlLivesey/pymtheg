@@ -36,10 +36,7 @@ import {
   resumeSignature,
   rewriteSignature,
 } from "../studio/signature.js";
-import {
-  createDeclaration,
-  declarationContext,
-} from "../studio/declaration-authoring.js";
+import { declarationContext } from "../studio/declaration-authoring.js";
 import { rewriteType } from "../studio/type-edit.js";
 import {
   readSignatureEdit,
@@ -61,7 +58,6 @@ import {
   scaffoldBodyModes,
   outputModes,
   defaultScaffoldBodyMode,
-  outputTargetIds,
 } from "../shared/outputs.js";
 import {
   McpServer,
@@ -77,7 +73,6 @@ import { readFile } from "node:fs/promises";
 import { identity, json } from "../shared/identity.js";
 import { traceSteps } from "../reporting/trace.js";
 import { findingPresenter } from "../reporting/explain.js";
-import { scaffold } from "../contracts/scaffold.js";
 import { AgentWorkspace } from "./workspace.js";
 const path = z.string().min(1).max(4096);
 const buffers = z
@@ -930,7 +925,7 @@ export function createAgentServer(workspace: AgentWorkspace) {
         .strict(),
       annotations,
     },
-    async (a) =>
+    (a) =>
       output(
         workspace.emissions.read(a.emissionId, a.section, a.offset, a.limit),
       ),
@@ -1094,12 +1089,13 @@ export async function runAgentStdio(
     transportClose?.();
     void close();
   };
-  signal.addEventListener("abort", close, { once: true });
+  const onAbort = () => void close();
+  signal.addEventListener("abort", onAbort, { once: true });
   if (signal.aborted) void close();
   try {
     await closed;
   } finally {
-    signal.removeEventListener("abort", close);
+    signal.removeEventListener("abort", onAbort);
     await close();
   }
 }

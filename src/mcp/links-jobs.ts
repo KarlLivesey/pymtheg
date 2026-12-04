@@ -22,6 +22,11 @@ export interface LinkJob {
   /** The process groups the job's worker started (C-54), owned by this server. */
   childGroups: SharedArrayBuffer;
 }
+/** The messages links-worker.ts posts to this server. */
+type LinkWorkerMessage =
+  | { kind: "progress"; phase: string; action: string }
+  | { kind: "result"; view: LinkView }
+  | { kind: "error"; error: NonNullable<LinkJob["error"]> };
 export class LinkJobs {
   private jobs = new Map<string, LinkJob>();
   private closed = false;
@@ -73,7 +78,7 @@ export class LinkJobs {
       listeners: new Set(),
       childGroups,
     };
-    worker.on("message", (m) => {
+    worker.on("message", (m: LinkWorkerMessage) => {
       if (job.state !== "running") return;
       if (m.kind === "progress") {
         job.progress = m;
@@ -86,7 +91,7 @@ export class LinkJobs {
         job.state = "error";
       }
     });
-    worker.on("error", (e) => {
+    worker.on("error", (e: Error) => {
       job.state = "error";
       job.error = {
         code: "worker-error",
