@@ -33,8 +33,6 @@ const cli = resolve("dist/cli/main.js");
 const GO_FIXTURE = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/basic", import.meta.url),
 );
-const settings = async (root) =>
-  JSON.parse(await readFile(join(root, ".pymtheg/settings.json"), "utf8"));
 const writeSettings = (root, graph) =>
   writeFile(
     join(root, ".pymtheg/settings.json"),

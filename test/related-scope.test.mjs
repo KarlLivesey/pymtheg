@@ -167,8 +167,9 @@ test("a loaded but unparseable caller prevents an exhaustive impact claim", () =
       caller,
       'import "pay.pym"; flow checkout( { call pay(1); }',
     );
-    const { describeSignature, rewriteSignature } =
-      await import("../dist/studio/signature.js");
+    const { describeSignature, rewriteSignature } = await import(
+      "../dist/studio/signature.js"
+    );
     const { ir, report } = analyseFile(join(root, "pay.pym"), () => {}, {
       root,
       related: true,

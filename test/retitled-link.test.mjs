@@ -208,8 +208,9 @@ test("relationship review ignores prose formatting but not words, code or prefor
 });
 
 test("target comparison shows only the changed lines and bounds retained text", async () => {
-  const { textChange, linkedTextChange } =
-    await import("../dist/architecture/text-change.js");
+  const { textChange, linkedTextChange } = await import(
+    "../dist/architecture/text-change.js"
+  );
   assert.deepEqual(
     textChange("# Backups\nkeep 30 days\nend", "# Backups\nkeep 60 days\nend"),
     {

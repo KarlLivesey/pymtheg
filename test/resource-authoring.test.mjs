@@ -130,8 +130,9 @@ test("lifecycle editing rejects stale hashes, accidental renames and invalid sta
   );
 });
 test("saved lifecycle edits retain their original identity and incomplete fields", async () => {
-  const { declarationDraftSchema } =
-    await import("../dist/studio/declaration-data.js");
+  const { declarationDraftSchema } = await import(
+    "../dist/studio/declaration-data.js"
+  );
   const { ir } = model();
   const declaration = ir.declarations.find((d) => d.kind === "resource");
   const context = describeResourceDefinition(ir, declaration.id);

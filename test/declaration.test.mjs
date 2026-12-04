@@ -21,8 +21,9 @@ const source =
 const model = (text = source) =>
   analyseFile(file, () => {}, { buffers: { [file]: text } });
 test("new operation is a real checked signature, with explicit effects and unknown work", async () => {
-  const { createDeclaration } =
-    await import("../dist/studio/declaration-authoring.js");
+  const { createDeclaration } = await import(
+    "../dist/studio/declaration-authoring.js"
+  );
   const { ir } = model();
   const preview = readSourceEditPreview(
     createDeclaration(
@@ -80,8 +81,9 @@ test("new operation is a real checked signature, with explicit effects and unkno
   );
 });
 test("data and lifecycle creation preserve existing source and expose real ownership obligations", async () => {
-  const { createDeclaration } =
-    await import("../dist/studio/declaration-authoring.js");
+  const { createDeclaration } = await import(
+    "../dist/studio/declaration-authoring.js"
+  );
   let { ir } = model();
   const shape = createDeclaration(
     ir,
@@ -148,8 +150,9 @@ test("data and lifecycle creation preserve existing source and expose real owner
 });
 
 test("an undeclared operation metric stays unresolved when that metric is checked", async () => {
-  const { createDeclaration } =
-    await import("../dist/studio/declaration-authoring.js");
+  const { createDeclaration } = await import(
+    "../dist/studio/declaration-authoring.js"
+  );
   const { ir } = model();
   const preview = createDeclaration(
     ir,
