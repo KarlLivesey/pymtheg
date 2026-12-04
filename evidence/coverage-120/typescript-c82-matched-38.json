@@ -1,0 +1,41 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "ea70f7853178f4485d4de8fd9484686a3d6bc18f3bc929a522464ab20e748fc3",
+    "node": "v24.21.0"
+  },
+  "matchedPins": 38,
+  "sourceOnly": {
+    "links": 4848888,
+    "level2": 3344925,
+    "assumed": 172109,
+    "moduleLinks": 104176,
+    "totalLevel2": 3449101,
+    "percent": 71.13179351636911,
+    "gapTo90": 914899
+  },
+  "paired": {
+    "links": 4848888,
+    "level2": 3997745,
+    "assumed": 193286,
+    "moduleLinks": 107603,
+    "totalLevel2": 4105348,
+    "percent": 84.66576254184464,
+    "gapTo90": 258652
+  },
+  "fallbacks": [
+    { "id": "babel/babel", "installedOutcome": "crashed", "install": "installed" },
+    { "id": "denoland/fresh", "installedOutcome": "install-unavailable", "install": "unsupported" },
+    { "id": "unjs/nitro", "installedOutcome": "install-unavailable", "install": "incomplete" }
+  ],
+  "stillRunningInBothModes": ["microsoft/TypeScript", "pnpm/pnpm"],
+  "landedPatchGuardInputCheck": {
+    "sourceOnlyGraphs": 38,
+    "sourceOnlyDenoConfigs": 24,
+    "installedGraphs": 35,
+    "installedDenoConfigs": 10,
+    "unreadableDenoConfigs": 0,
+    "configsWithPatch": 0
+  }
+}

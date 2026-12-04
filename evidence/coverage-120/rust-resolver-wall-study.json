@@ -1,0 +1,666 @@
+{
+  "polars": {
+    "baseline": {
+      "input": {
+        "sha256": "c299e492653c82f56d5cd2837e7e60a82dccb8f2f232f1ae77dac0f6eab971f3",
+        "bytes": 240332007,
+        "files": 2387,
+        "contexts": 49,
+        "links": 662236
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 4000000,
+          "completed": 76
+        }
+      ],
+      "digest": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+      "stop": {
+        "outer": {
+          "file": "crates/polars-cli/src/lib.rs",
+          "scope": "tests::the_run_stops_at_the_first_failure::$block0::$block0",
+          "raw": "polars_bail",
+          "ns": "macro",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "crates/polars-core/src/chunked_array/logical/mod.rs",
+          "scope": "",
+          "raw": "date",
+          "ns": "type",
+          "ancestors": 77
+        }
+      }
+    },
+    "earlyMemo": {
+      "input": {
+        "sha256": "c299e492653c82f56d5cd2837e7e60a82dccb8f2f232f1ae77dac0f6eab971f3",
+        "bytes": 240332007,
+        "files": 2387,
+        "contexts": 49,
+        "links": 662236
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 4000000,
+          "completed": 76,
+          "matchedPrefixSha256": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+          "firstUnprovedMacro": {
+            "name": "polars_bail",
+            "file": "crates/polars-cli/src/lib.rs",
+            "scope": "tests::the_run_stops_at_the_first_failure::$block0::$block0",
+            "at": 19858,
+            "textual": null
+          }
+        }
+      ],
+      "digest": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+      "stop": {
+        "outer": {
+          "file": "crates/polars-cli/src/lib.rs",
+          "scope": "tests::the_run_stops_at_the_first_failure::$block0::$block0",
+          "raw": "polars_bail",
+          "ns": "macro",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "crates/polars-lazy/src/scan/csv.rs",
+          "scope": "",
+          "raw": "parquet",
+          "ns": "type",
+          "ancestors": 66
+        }
+      }
+    },
+    "absoluteOuterImportSensitivity": {
+      "input": {
+        "sha256": "1a7dc4ecb7083bec79a5c734b5f67ba22518213af991beba42d1ee212caae99e",
+        "bytes": 240332009,
+        "files": 2387,
+        "contexts": 49,
+        "links": 662236
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 4000000,
+          "completed": 76
+        }
+      ],
+      "digest": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+      "stop": {
+        "outer": {
+          "file": "crates/polars-cli/src/lib.rs",
+          "scope": "tests::the_run_stops_at_the_first_failure::$block0::$block0",
+          "raw": "polars_bail",
+          "ns": "macro",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "crates/polars-core/src/chunked_array/logical/mod.rs",
+          "scope": "",
+          "raw": "categorical",
+          "ns": "type",
+          "ancestors": 76
+        }
+      }
+    },
+    "absolutePreludeGlobSensitivity": {
+      "input": {
+        "sha256": "5da3637399a48882ea9c3daa078515c23cafdf9934e14b2d6846425b44ab839c",
+        "bytes": 240332027,
+        "files": 2387,
+        "contexts": 49,
+        "links": 662236
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 4000000,
+          "completed": 76,
+          "matchedPrefixSha256": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+          "firstUnprovedMacro": {
+            "name": "polars_bail",
+            "file": "crates/polars-cli/src/lib.rs",
+            "scope": "tests::the_run_stops_at_the_first_failure::$block0::$block0",
+            "at": 19858,
+            "textual": null
+          }
+        }
+      ],
+      "digest": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+      "stop": {
+        "outer": {
+          "file": "crates/polars-cli/src/lib.rs",
+          "scope": "tests::the_run_stops_at_the_first_failure::$block0::$block0",
+          "raw": "polars_bail",
+          "ns": "macro",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "crates/polars-lazy/src/prelude.rs",
+          "scope": "",
+          "raw": "ndjson",
+          "ns": "type",
+          "ancestors": 25
+        }
+      }
+    }
+  },
+  "tikv": {
+    "baseline": {
+      "input": {
+        "sha256": "baf6a06a659d6003c9257fa74c947482758bdb441eeeaab61c358b5e3200ecd3",
+        "bytes": 257775256,
+        "files": 1324,
+        "contexts": 87,
+        "links": 628506
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 4000000,
+          "completed": 7723
+        }
+      ],
+      "digest": "2eefe62b1ec5917c64420059e31ef51115d22588daddd8c83ee7c7127e391330",
+      "stop": {
+        "outer": {
+          "file": "tests/integrations/server/kv_service.rs",
+          "scope": "test_tikv_forwarding",
+          "raw": "test_func_init",
+          "ns": "macro",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "tests/integrations/server/kv_service.rs",
+          "scope": "",
+          "raw": "kvproto::tikvpb",
+          "ns": "type",
+          "ancestors": 9
+        }
+      }
+    },
+    "earlyMemo": {
+      "input": {
+        "sha256": "baf6a06a659d6003c9257fa74c947482758bdb441eeeaab61c358b5e3200ecd3",
+        "bytes": 257775256,
+        "files": 1324,
+        "contexts": 87,
+        "links": 628506
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 1846311,
+          "completed": 7800,
+          "matchedPrefixSha256": "2eefe62b1ec5917c64420059e31ef51115d22588daddd8c83ee7c7127e391330",
+          "firstUnprovedMacro": {
+            "name": "test_func_init",
+            "file": "tests/integrations/server/kv_service.rs",
+            "scope": "test_tikv_forwarding",
+            "at": 74618,
+            "textual": {
+              "complete": false,
+              "reason": "item-under-opaque-attribute",
+              "targets": [
+                [
+                  "tests/integrations/server/kv_service.rs",
+                  "test_func_init"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 133280,
+          "completed": 589
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 207,
+          "completed": 22
+        },
+        {
+          "name": "captured-exports",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 2020202,
+          "completed": 66867
+        }
+      ],
+      "digest": "56fcafed5f5c42f586b6b4a1de79370d902d3103216776b37e5b3df0e59b086a",
+      "stop": {
+        "outer": {
+          "file": "components/cdc/src/channel.rs",
+          "scope": "impl<'a> Drain::forward::$block0",
+          "raw": "Some",
+          "ns": "value",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "components/cdc/src/channel.rs",
+          "scope": "",
+          "raw": "crate::metrics",
+          "ns": "type",
+          "ancestors": 1
+        }
+      }
+    }
+  },
+  "rustix": {
+    "baseline": {
+      "input": {
+        "sha256": "ad9dc1e2c0f6c13c6c5cbe3a9848a55fd992ee25dabcf6cfba8cf380988c865a",
+        "bytes": 23926777,
+        "files": 460,
+        "contexts": 4,
+        "links": 62691
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "find-limit",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 2964,
+          "completed": 1217
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 987,
+          "completed": 486
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "captured-exports",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 3996049,
+          "completed": 5933
+        }
+      ],
+      "digest": "00cb9a0faeb8fd5e06f0128007ee03d572e8f7f31691126caa6b103265cc6b46",
+      "stop": {
+        "outer": {
+          "file": "src/backend/libc/fs/makedev.rs",
+          "scope": "",
+          "raw": "Dev",
+          "ns": "type",
+          "ancestors": 0
+        },
+        "query": {
+          "file": "src/fs/mod.rs",
+          "scope": "",
+          "raw": "fcntl",
+          "ns": "type",
+          "ancestors": 52
+        }
+      }
+    },
+    "withCfgGuard": {
+      "input": {
+        "sha256": "ad9dc1e2c0f6c13c6c5cbe3a9848a55fd992ee25dabcf6cfba8cf380988c865a",
+        "bytes": 23926777,
+        "files": 460,
+        "contexts": 4,
+        "links": 62691
+      },
+      "limit": 4000000,
+      "node": "v24.21.0",
+      "heapSizeLimitBytes": null,
+      "resolverSha256": null,
+      "status": "completed",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 2958,
+          "completed": 1217
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 987,
+          "completed": 486
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "captured-exports",
+          "entries": 0,
+          "completed": 0
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 709536,
+          "completed": 104954
+        }
+      ],
+      "digest": "6c484b6730e3882f396b7b3557863fbba9010a236bd968bcf2b8d4b8d6908578",
+      "stop": null
+    },
+    "frozenAttempt": {
+      "id": "bytecodealliance/rustix",
+      "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+      "outcome": "wall-limit",
+      "stage": "cold",
+      "wallSeconds": 3599.006,
+      "lastProgress": "graph analyze rust: 0/460"
+    },
+    "candidateSourceOnly": {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+        "node": "v24.21.0"
+      },
+      "id": "bytecodealliance/rustix",
+      "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+      "outcome": "finished",
+      "wallSeconds": 194.643,
+      "coldExit": 0,
+      "warmExit": 0,
+      "warmReused": 461,
+      "failedFiles": 0,
+      "counts": {
+        "links": 68659,
+        "level2": 27589,
+        "assumed": 190,
+        "seen": 0
+      }
+    },
+    "offline": {
+      "initialAttempt": {
+        "outcome": "finished",
+        "cold": "partial",
+        "warm": "partial",
+        "reason": "offline toolchain index partial"
+      },
+      "generatedLockSha256": "d22790e1c86ca2dbd7c40f4be3ea8e622492a8275f111b90e4ce1d52fca7d785",
+      "generatedLockReproducedFromIndependentCopy": true,
+      "lockfileAddedToIndexedCheckout": false,
+      "preparedAttempt": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+          "node": "v24.21.0"
+        },
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "warmReused": 461,
+        "counts": {
+          "links": 68659,
+          "level2": 28687,
+          "assumed": 190,
+          "seen": 933
+        }
+      }
+    }
+  },
+  "bevy": {
+    "progress": {
+      "entries": 165000000,
+      "stage": "post-export-decisions",
+      "completed": 956000,
+      "rss": 4457115648
+    },
+    "termination": "Command exited with non-zero status 124"
+  },
+  "earlyMemoProductCandidate": {
+    "commit": "a5a02dfcf7670eaf04d1a48e5375cc80f755b711",
+    "parent": "49b32835aec0f2b4b4a157d83f3a40acf5ab2763",
+    "focusedPassed": 9,
+    "deterministicFuzzEdits": 200,
+    "exactRipgrepSameProjectRows": {
+      "complete": true,
+      "compared": {
+        "graph_files": 102,
+        "graph_symbols": 4392,
+        "graph_contexts": 14,
+        "graph_links": 39819,
+        "graph_candidates": 24,
+        "graph_library_targets": 8159,
+        "graph_parse_failures": 0
+      }
+    }
+  },
+  "compilerUsePathControl": {
+    "rustc": "1.98.1",
+    "globAndExternPrelude": "E0659",
+    "explicitAliasAndExternPrelude": "explicit alias",
+    "absolutePathAndGlob": "external crate",
+    "ordinaryExpressionAndGlob": "glob binding"
+  },
+  "cfgCandidateSourceOnlyPins": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+      "node": "v24.21.0"
+    },
+    "repos": [
+      {
+        "id": "actix/actix-web",
+        "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+        "outcome": "finished",
+        "counts": {
+          "links": 86640,
+          "level2": 36229,
+          "assumed": 3111,
+          "seen": 0
+        },
+        "warmReused": 329
+      },
+      {
+        "id": "apache/arrow-rs",
+        "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+        "outcome": "finished",
+        "counts": {
+          "links": 511934,
+          "level2": 173660,
+          "assumed": 4401,
+          "seen": 0
+        },
+        "warmReused": 761
+      },
+      {
+        "id": "bytecodealliance/rustix",
+        "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+        "outcome": "finished",
+        "counts": {
+          "links": 68659,
+          "level2": 27589,
+          "assumed": 190,
+          "seen": 0
+        },
+        "warmReused": 461
+      },
+      {
+        "id": "embassy-rs/embassy",
+        "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+        "outcome": "finished",
+        "counts": {
+          "links": 516425,
+          "level2": 193276,
+          "assumed": 499,
+          "seen": 0
+        },
+        "warmReused": 2514
+      },
+      {
+        "id": "tokio-rs/axum",
+        "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+        "outcome": "finished",
+        "counts": {
+          "links": 41067,
+          "level2": 16583,
+          "assumed": 1144,
+          "seen": 0
+        },
+        "warmReused": 310
+      }
+    ]
+  },
+  "cfgSourceOnlyTargetAudit": {
+    "actix/actix-web": {
+      "duplicateSites": 86,
+      "links": 86640,
+      "newOrRetargeted": 0,
+      "preservedDefinite": 36242,
+      "previousDefinite": 36242,
+      "withdrawnOrRetargeted": 0
+    },
+    "apache/arrow-rs": {
+      "duplicateSites": 1126,
+      "links": 512155,
+      "newOrRetargeted": 226,
+      "preservedDefinite": 173686,
+      "previousDefinite": 173686,
+      "withdrawnOrRetargeted": 0
+    },
+    "embassy-rs/embassy": {
+      "duplicateSites": 388,
+      "links": 516425,
+      "newOrRetargeted": 2,
+      "preservedDefinite": 194323,
+      "previousDefinite": 194323,
+      "withdrawnOrRetargeted": 0
+    },
+    "tokio-rs/axum": {
+      "duplicateSites": 27,
+      "links": 41099,
+      "newOrRetargeted": 0,
+      "preservedDefinite": 16620,
+      "previousDefinite": 16620,
+      "withdrawnOrRetargeted": 0
+    }
+  },
+  "laterSourceOnlyAttempts": {
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "wallLimitMinutes": 60,
+    "attempts": [
+      {
+        "id": "pola-rs/polars",
+        "pin": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+        "buildSha256": "e8da86eb5b35cf3363719d1b52ec2f950a13d415d42252f9c6d702c5bf1d96e9",
+        "outcome": "wall-limit",
+        "stage": "cold",
+        "exitCode": 124,
+        "lastProgress": "graph analyze rust: 0/2387",
+        "peakRssKiB": 2635288
+      },
+      {
+        "id": "tikv/tikv",
+        "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+        "buildSha256": "e8da86eb5b35cf3363719d1b52ec2f950a13d415d42252f9c6d702c5bf1d96e9",
+        "outcome": "wall-limit",
+        "stage": "cold",
+        "exitCode": 124,
+        "lastProgress": "graph analyze rust: 0/1324",
+        "peakRssKiB": 4414432
+      },
+      {
+        "id": "swc-project/swc",
+        "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+        "buildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+        "outcome": "wall-limit",
+        "stage": "cold",
+        "exitCode": 124,
+        "lastProgress": "graph analyze typescript: 0/50158",
+        "peakRssKiB": 5788784
+      }
+    ],
+    "scope": "Polars and TiKV used the compact keys and 32-variant candidate. SWC retried the frozen module-64 build on separate storage and completed its Rust analysis. The three attempts supplied no scored denominators."
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "build": "21baf871bf40157ab5031aa62e6f934fef254151",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "83d5fcaf5b0926946f96d94e4f6c409a70db6b82f8eaa0583adc0362cc310509",
+    "node": "v24.21.0"
+  },
+  "mode": "rust-toolchain",
+  "pin": {
+    "id": "nushell/nushell",
+    "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+    "outcome": "finished",
+    "wallSeconds": 1995.674,
+    "peakRssKiB": 9610280,
+    "trackedSource": {
+      "files": {
+        "typescript": 0,
+        "go": 0,
+        "rust": 2015,
+        "javascript": 1
+      },
+      "lines": {
+        "typescript": 0,
+        "go": 0,
+        "rust": 524392,
+        "javascript": 248
+      }
+    },
+    "cold": {
+      "wallSeconds": 1476.277,
+      "cpuSeconds": 2196.18,
+      "peakRssKiB": 9610280,
+      "exitCode": 2,
+      "status": "incomplete"
+    },
+    "warm": {
+      "wallSeconds": 508.001,
+      "cpuSeconds": 654.0799999999999,
+      "peakRssKiB": 5213236,
+      "exitCode": 2,
+      "status": "incomplete",
+      "unchanged": 2016
+    },
+    "toolchain": {
+      "state": "used",
+      "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+      "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+      "upgradedLinks": 100936,
+      "upgradedSeen": 93456,
+      "upgradedNoneSeen": 7480,
+      "confirmedLinks": 85558,
+      "disagreements": 2,
+      "withheld": {
+        "opaque-expansion": 51356,
+        "import-namespaces": 35
+      },
+      "libraryAnswers": 131902
+    },
+    "warmToolchainState": "used",
+    "index": {
+      "complete": true,
+      "fileCounts": {
+        "go": 0,
+        "rust": 2015,
+        "typescript": 1
+      },
+      "symbolCount": 39037,
+      "partialFileCount": 0,
+      "failedFileCount": 2,
+      "failures": [
+        {
+          "language": "rust",
+          "reason": "Syntax error: unexpected `0:`",
+          "count": 2,
+          "files": [
+            "crates/nu-command/tests/commands/all.rs",
+            "crates/nu-command/tests/commands/any.rs"
+          ],
+          "examples": [
+            {
+              "file": "crates/nu-command/tests/commands/all.rs",
+              "line": 138,
+              "message": "line 138, column 13: unexpected `0:`"
+            },
+            {
+              "file": "crates/nu-command/tests/commands/any.rs",
+              "line": 130,
+              "message": "line 130, column 13: unexpected `0:`"
+            }
+          ]
+        }
+      ],
+      "links": {
+        "total": 453252,
+        "resolved": 233970,
+        "ambiguous": 10,
+        "unresolved": 111372,
+        "library": 107900,
+        "percentages": {
+          "resolved": 51.62,
+          "ambiguous": 0,
+          "unresolved": 24.57,
+          "library": 23.81
+        }
+      }
+    }
+  },
+  "rust": {
+    "counts": {
+      "links": 453203,
+      "level2": 341834,
+      "assumed": 2735,
+      "seen": 162040
+    },
+    "failedFiles": 2,
+    "failedModules": {
+      "go": 0,
+      "rust": 2,
+      "typescript": 0
+    },
+    "libraryModuleLinks": 0
+  }
+}

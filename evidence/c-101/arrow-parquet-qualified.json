@@ -1,0 +1,148 @@
+{
+  "compiler": "1.98.1 (48a229cea 2026-09-01)",
+  "selection": {
+    "command": "cargo test --locked --offline --no-run -p parquet --lib",
+    "definitionFactsFromWorkspaceLibraries": 14
+  },
+  "census": {
+    "qualifiedCheckoutCalls": 9757,
+    "qualifiedByTarget": {
+      "parquet lib": 5072,
+      "parquet-variant-compute lib": 994,
+      "arrow-json lib": 891,
+      "arrow-select lib": 585,
+      "arrow-ord lib": 580,
+      "parquet tests/arrow_writer": 530,
+      "arrow-cast lib": 282,
+      "arrow-arith lib": 252,
+      "arrow-buffer lib": 223,
+      "arrow-array lib": 156,
+      "arrow-string lib": 86,
+      "arrow-schema lib": 61,
+      "parquet_derive lib": 35,
+      "parquet-variant lib": 6,
+      "arrow tests/shrink_to_fit": 3,
+      "parquet tests/variant_integration": 1
+    }
+  },
+  "selectedQualifiedRows": {
+    "candidates": 5072,
+    "outcome": {
+      "withheld": 5048,
+      "receipt": 24
+    },
+    "firstFailure": {
+      "associated-call": 4288,
+      "prefix-not-module": 746,
+      "no-call-at-written-path": 12,
+      "additional-macro": 2
+    },
+    "anyFailure": {
+      "associated-call": 4296,
+      "prefix-not-module": 746,
+      "constructor": 738,
+      "offer-target-mismatch": 738,
+      "offer-not-function": 738,
+      "additional-macro": 535,
+      "no-call-at-written-path": 12,
+      "offer-count": 8,
+      "conditional-declaration": 1
+    },
+    "acceptedShapes": {
+      "desugaring": 11,
+      "crossCrate": 19,
+      "inClosure": 3
+    },
+    "acceptedDistinct": {
+      "registeredTests": 18,
+      "targets": 6
+    },
+    "compilerResolution": {
+      "type-relative associated call": 4288,
+      "constructor": 738,
+      "no direct call at the written path": 12,
+      "free function": 26,
+      "associated fn by resolved path": 8
+    },
+    "freeFunctionOutcomes": {
+      "receipt": 24,
+      "additional-macro": 2
+    }
+  },
+  "unqualifiedWithDefinitionFacts": {
+    "retainedTiers": {
+      "plain": 467,
+      "withheld": 12,
+      "standard-macro-stack": 191
+    },
+    "candidates": 670,
+    "tiers": {
+      "plain": 467,
+      "withheld": 12,
+      "standard-macro-stack": 191
+    },
+    "firstFailure": {
+      "target-not-free-fn": 7,
+      "token-absent-from-hir": 5
+    },
+    "anyFailure": {
+      "target-not-free-fn": 7,
+      "offer-target-mismatch": 7,
+      "token-absent-from-hir": 5
+    },
+    "acceptedStacks": {
+      "(none)": 396,
+      "Desugaring(ForLoop)": 45,
+      "core::macros::builtin::assert": 75,
+      "Desugaring(ForLoop) > Desugaring(ForLoop) > Desugaring(ForLoop)": 3,
+      "Desugaring(ForLoop) > Desugaring(ForLoop)": 22,
+      "core::macros::assert_eq": 64,
+      "core::macros::assert_eq > Desugaring(ForLoop)": 10,
+      "core::macros::assert_eq > core::macros::builtin::format_args > Desugaring(ForLoop) > Desugaring(FormatLiteral { source: true })": 1,
+      "Desugaring(QuestionMark)": 1,
+      "core::macros::assert_eq > Desugaring(ForLoop) > Desugaring(ForLoop)": 9,
+      "alloc::macros::vec": 16,
+      "core::macros::assert_eq > core::macros::builtin::format_args > Desugaring(FormatLiteral { source: true })": 6,
+      "core::macros::builtin::assert > core::macros::matches": 2,
+      "core::macros::builtin::assert > Desugaring(ForLoop) > Desugaring(ForLoop)": 3,
+      "core::macros::builtin::assert > Desugaring(ForLoop)": 2,
+      "core::macros::assert_eq > alloc::macros::vec": 2,
+      "core::macros::assert_eq > core::macros::builtin::format_args > Desugaring(ForLoop) > Desugaring(ForLoop) > Desugaring(FormatLiteral { source: true })": 1
+    },
+    "acceptedShapes": {
+      "crossCrateProven": 75,
+      "targetInTest": 106,
+      "desugaring": 103,
+      "nestedFn": 16,
+      "inClosure": 33
+    },
+    "acceptedDistinct": {
+      "registeredTests": 261,
+      "targets": 141
+    },
+    "compiledFiles": 315,
+    "hirCalls": 40203,
+    "expansions": 29101
+  },
+  "unmeasured": {
+    "qualifiedRows": 4685,
+    "qualifiedByTarget": {
+      "parquet-variant-compute lib": 994,
+      "arrow-json lib": 891,
+      "arrow-select lib": 585,
+      "arrow-ord lib": 580,
+      "parquet tests/arrow_writer": 530,
+      "arrow-cast lib": 282,
+      "arrow-arith lib": 252,
+      "arrow-buffer lib": 223,
+      "arrow-array lib": 156,
+      "arrow-string lib": 86,
+      "arrow-schema lib": 61,
+      "parquet_derive lib": 35,
+      "parquet-variant lib": 6,
+      "arrow tests/shrink_to_fit": 3,
+      "parquet tests/variant_integration": 1
+    },
+    "unqualifiedRows": 697
+  }
+}

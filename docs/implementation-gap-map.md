@@ -87,7 +87,8 @@ history; older “planned” notes do not override this capability summary.
   unresolved. This slice is not yet the complete planned-versus-existing UI.
 - Implemented and exercised: persistence, explicit many-to-many bindings, gap comparison, independent version selectors.
 - Implemented and exercised: GUI graph/list views and MCP paging/agent workflow.
-- Planned: additional native readers and generic provider import.
+- Planned: Go and Rust observation as a projection of the code graph (OBS-0,
+  below), then generic provider import.
 - Existing and retained: architecture checkpoint history, source contracts,
   source-linked plans, explicit compiler-check generation and underlying audits.
 
@@ -181,3 +182,76 @@ be established. An isolated parse partition does not assume a `this` receiver ha
 no overriding class elsewhere. Static function initializers and ordinary concrete
 object/class calls retain their controls. These limits affect relationship coverage,
 not retained declaration/source completeness.
+
+## Go and Rust observation from the code graph (decided, OBS-0)
+
+Go and Rust code is observed by projecting the code-graph store, not by a
+second parser. The decision, its kind and certainty tables and the chunk list
+are in [docs/changes/OBS-0.md](changes/OBS-0.md); a ledger chunk folds it into
+the decision ledger and support matrix.
+
+- One snapshot: the projection reads the store's file texts and hashes,
+  symbols, links and library targets, and never reparses.
+- Never one in-memory graph: the projector streams one file at a time from a
+  single consistent store read of a completed index (refused while an index
+  run is unfinished), and validates and writes each per-file part
+  before the next. Store identity and lookups replace whole-graph validation,
+  and consumers read bound nodes or a page by query. Peak memory scales with
+  the largest file or page. OBS-6 and OBS-7 each test that held nodes do not
+  grow with file count. The TS reader still builds whole graphs, a known gap
+  removed at OBS-11. The TypeScript compiler's `Program` is the one stated
+  exception, only while type-checking needs it.
+- IDs are `lang:path#kind:identity[@ordinal]`. Each node keeps its graph kind
+  as `languageKind`; each edge keeps its link kind as `graphKind`.
+- Certainty is carried, not flattened: `resolved`, `library` (outside the
+  project, never a project node), `ambiguous` (up to 16 candidates, a count,
+  open or closed and why), `unresolved` and `failed` (including links the
+  module stored as `invalid-code`). A failed file's declarations are
+  unknown, never missing. Assumption-marked links are never reported as
+  proven. A proven target outside the observation keeps its ID and is
+  marked as outside the selection, omitted, or of an unmapped kind.
+- Body categories stay the five v1 values. A Rust tail expression counts as
+  content, so `{ 42 }` is `present`. `fail-fast` needs a stub call (the only
+  statement, or Rust's only tail expression) that provably resolves, with no
+  assumption, to builtin `panic` or std `todo!`, `unimplemented!` or
+  `panic!`; a possibly shadowed name is `present`; a macro-rewritten item is
+  `unparsed`. `present` proves only that a body exists.
+- Binding continuity, on both comparison paths, in order:
+  - A link whose bound observation is gone is `unknown`, even when the
+    current ID matches.
+  - A synthetic TS `binding-write` node whose capture mode (full or
+    partitioned) changed is `unknown, relink`.
+  - Where several declarations in one file share an identity (several Go
+    `init`s, or Rust `cfg` alternatives of one `fn`), ordinals are
+    position-based. A found node keeps its link only when its declaration
+    and body hashes match. A missing node is `missing` only when no
+    declaration of that identity is left in a covered file. Otherwise both
+    cases are `unknown, relink`.
+  - Only when the node lookup fails does a different reader family give
+    `unknown, relink`. TypeScript, including its partitioned fallback, is
+    one family.
+- Each observation records its route: the default source-only read, or the
+  trusted toolchain route.
+- Graph-projected (v2) observations have no whole-graph file, node, edge or
+  byte cap: their size is what the code graph indexes, and reads are paged.
+  Nothing under `src/graph/` applies the 2 MiB per-file limit, so it does
+  not apply to graph projection. A file whose stored part would exceed
+  16 MiB is left out and listed; nothing is silently truncated. v1 and
+  TS-reader caps are unchanged.
+- Observed graph v2 sits beside v1, whose fixtures stay valid. Part codec v5
+  stores resolution explicitly instead of deriving it from a null target.
+- Selection is explicit (files, `--directory`, or a whole language). Library
+  edges count as complete relationship coverage when they name the symbol or
+  the unit is the whole referent (D20). TypeScript parity gaps are listed
+  as narrower coverage. OBS-8 records restic and Vector sizes as
+  observations.
+- Out of scope: effects, resource ownership and call outcomes. Observation
+  makes no behaviour-conformance claim.
+
+Delivery order: OBS-1 schema v2 (no whole-graph cap), OBS-2 codec v5 and v2
+storage with history export, OBS-3a and OBS-3b gap comparison, OBS-4 Go body
+facts, OBS-5 Rust body facts, OBS-6a and OBS-6b projector, OBS-7 `observe
+--reader graph`, OBS-8 restic and Vector evidence, OBS-9 MCP and Studio,
+OBS-10a TypeScript graph projection, OBS-10b TypeScript parity probe, OBS-11
+whether the graph becomes the TypeScript default (a later decision). Go and
+Rust observation is advertised only after OBS-7 merges.

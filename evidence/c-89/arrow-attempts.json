@@ -1,0 +1,27 @@
+{
+  "pin": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "candidate": "9253ac5089ac115e48cc23256cdb3feafa1f1a56",
+  "node": "24.21.0",
+  "heap": "default",
+  "attempts": [
+    {
+      "phase": "cold",
+      "mode": "source-only",
+      "instrumented": false,
+      "wallLimitSeconds": 3600,
+      "elapsedSeconds": 3600.79,
+      "peakRssKiB": 2824668,
+      "exit": 124,
+      "complete": false,
+      "aborted": true,
+      "lastProgress": {
+        "phase": "analyze",
+        "module": "rust",
+        "done": 0,
+        "total": 760
+      }
+    }
+  ],
+  "warmSourceOnly": "gated on cold completion",
+  "offlineCompiler": "gated on source-only completion"
+}

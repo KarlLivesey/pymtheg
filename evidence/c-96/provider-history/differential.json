@@ -1,0 +1,196 @@
+{
+  "main": "77d94ca767e3867220a68560472d983d6566b82c",
+  "ripgrepPin": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "node": "v24.21.0",
+  "heap": "default",
+  "resolverSha256": {
+    "reference": "aeba266985a5f2f3edf22c6a8b12e157b48cadf7a6bc852187dafba13b743fca",
+    "candidate": "d166acb6aeacd3cf117e210cd16f16eb74ab9a185cc4d8b3eb828c242c061ff5"
+  },
+  "equality": {
+    "both": {
+      "fixtureComparisons": 44,
+      "fixtureDigest": "d6cab1a88385a747dc9c780f852b9c54e47781c2a06447f2f4c895d459bb8768",
+      "ripgrep": {
+        "counts": {
+          "files": 102,
+          "symbols": 4392,
+          "contexts": 14,
+          "links": 39819,
+          "candidates": 24,
+          "library_targets": 8159,
+          "parse_failures": 0
+        },
+        "sha256": "9912294aacbeb790c100c1c10b024942e90079c6b0ea40883070a298670fb3e9"
+      },
+      "scopedQueries": {
+        "stabilization": {
+          "absent": 44
+        },
+        "presence": {
+          "absent": 2
+        }
+      }
+    },
+    "stabilization": {
+      "fixtureComparisons": 44,
+      "fixtureDigest": "d6cab1a88385a747dc9c780f852b9c54e47781c2a06447f2f4c895d459bb8768",
+      "ripgrep": {
+        "counts": {
+          "files": 102,
+          "symbols": 4392,
+          "contexts": 14,
+          "links": 39819,
+          "candidates": 24,
+          "library_targets": 8159,
+          "parse_failures": 0
+        },
+        "sha256": "4f3902743beb33b9a3b0a30c5ee520d9f74a64b29a81afdbe4dd7ef1c1a715a0"
+      },
+      "scopedQueries": {
+        "stabilization": {
+          "absent": 44
+        }
+      }
+    },
+    "presence": {
+      "fixtureComparisons": 44,
+      "fixtureDigest": "d6cab1a88385a747dc9c780f852b9c54e47781c2a06447f2f4c895d459bb8768",
+      "ripgrep": {
+        "counts": {
+          "files": 102,
+          "symbols": 4392,
+          "contexts": 14,
+          "links": 39819,
+          "candidates": 24,
+          "library_targets": 8159,
+          "parse_failures": 0
+        },
+        "sha256": "441aad30fdc3d648b89757117e69cff98ba5f8a5dede27d5ff9e26adcc578a31"
+      },
+      "scopedQueries": {
+        "presence": {
+          "absent": 2
+        }
+      }
+    },
+    "observe": {
+      "fixtureComparisons": 44,
+      "fixtureDigest": "d6cab1a88385a747dc9c780f852b9c54e47781c2a06447f2f4c895d459bb8768",
+      "ripgrep": {
+        "counts": {
+          "files": 102,
+          "symbols": 4392,
+          "contexts": 14,
+          "links": 39819,
+          "candidates": 24,
+          "library_targets": 8159,
+          "parse_failures": 0
+        },
+        "sha256": "bc871918a56c7a3539400e8211446546d5b62ca262d6f74184cfb581209d1fbe"
+      },
+      "scopedQueries": {
+        "stabilization": {
+          "absent": 44
+        },
+        "presence": {
+          "absent": 2
+        }
+      }
+    }
+  },
+  "extra": {
+    "both": {
+      "fixtureComparisons": 128,
+      "fixtureDigest": "ed56cfeb8e1a686a7feaac025a2d13ab6f664a8ae01a4dc2aef2f4d8fbdf9e85",
+      "scopedQueries": {
+        "stabilization": {
+          "retained-provider": 76,
+          "positive": 20,
+          "absent": 8
+        },
+        "presence": {
+          "retained-provider": 38,
+          "positive": 10,
+          "absent": 4
+        }
+      }
+    },
+    "observe": {
+      "fixtureComparisons": 128,
+      "fixtureDigest": "ed56cfeb8e1a686a7feaac025a2d13ab6f664a8ae01a4dc2aef2f4d8fbdf9e85",
+      "scopedQueries": {
+        "stabilization": {
+          "retained-provider": 76,
+          "positive": 20,
+          "absent": 8
+        },
+        "presence": {
+          "retained-provider": 38,
+          "positive": 10,
+          "absent": 4
+        }
+      }
+    }
+  },
+  "tests": {
+    "reference": {
+      "helper": {
+        "passed": 72,
+        "failed": 0,
+        "scopedQueries": {}
+      },
+      "macro": {
+        "passed": 13,
+        "failed": 0,
+        "scopedQueries": {}
+      }
+    },
+    "candidate": {
+      "helper": {
+        "passed": 72,
+        "failed": 0,
+        "scopedQueries": {
+          "stabilization": {
+            "absent": 6,
+            "retained-provider": 56,
+            "positive": 16
+          },
+          "presence": {
+            "absent": 3,
+            "retained-provider": 28,
+            "positive": 8
+          }
+        }
+      },
+      "macro": {
+        "passed": 13,
+        "failed": 0,
+        "scopedQueries": {}
+      }
+    },
+    "observe": {
+      "helper": {
+        "passed": 72,
+        "failed": 0,
+        "scopedQueries": {
+          "stabilization": {
+            "absent": 6,
+            "retained-provider": 56,
+            "positive": 16
+          },
+          "presence": {
+            "absent": 3,
+            "retained-provider": 28,
+            "positive": 8
+          }
+        }
+      },
+      "macro": {
+        "passed": 13,
+        "failed": 0,
+        "scopedQueries": {}
+      }
+    }
+  }
+}

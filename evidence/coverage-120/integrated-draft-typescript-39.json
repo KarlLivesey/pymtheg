@@ -1,0 +1,1234 @@
+{
+  "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "scope": "Integrated draft checkpoint for 39 TypeScript/JavaScript pins. Microsoft TypeScript is tracked in separate runs and is excluded from these totals.",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+    "node": "v24.21.0"
+  },
+  "verificationHeapLimitBytes": 4496293888,
+  "limitSeconds": 3600,
+  "manifestSha256": "eb97f3863c90e0eee86f18a6c9f358e8244b15bf00d9b7998813b3991376800b",
+  "exportsSha256": {
+    "sourceOnly": "2affc753f78566cb202f20ea5b4e9de7082052934c4b9318238eb49c76eda827",
+    "installed": "53ab622e3bf5acb8f30dbbc0a713f7542ee04ceed64287f9f46058a7ddf99c68"
+  },
+  "verifiedCheckoutHeads": 78,
+  "sourceOnly": {
+    "links": 4872542,
+    "level2": 3371107,
+    "assumed": 178059,
+    "seen": 0,
+    "libraryModules": 105047,
+    "credited": 3476154,
+    "percent": 71.34169392485482,
+    "gapTo90": 909134,
+    "finished": 39
+  },
+  "paired": {
+    "links": 4872542,
+    "level2": 4104076,
+    "assumed": 199236,
+    "seen": 0,
+    "libraryModules": 108434,
+    "credited": 4212510,
+    "percent": 86.45405211489198,
+    "gapTo90": 172778,
+    "installed": 36,
+    "sourceOnlyFallbacks": 3
+  },
+  "highestUncreditedPins": [
+    {
+      "id": "babel/babel",
+      "links": 252767,
+      "credited": 128664,
+      "uncredited": 124103
+    },
+    {
+      "id": "mui/material-ui",
+      "links": 479965,
+      "credited": 417471,
+      "uncredited": 62494
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "links": 189060,
+      "credited": 129470,
+      "uncredited": 59590
+    },
+    {
+      "id": "rollup/rollup",
+      "links": 133578,
+      "credited": 77124,
+      "uncredited": 56454
+    },
+    {
+      "id": "storybookjs/storybook",
+      "links": 439932,
+      "credited": 383937,
+      "uncredited": 55995
+    },
+    {
+      "id": "effect-ts/effect",
+      "links": 752671,
+      "credited": 717765,
+      "uncredited": 34906
+    },
+    {
+      "id": "ionic-team/ionic-framework",
+      "links": 118880,
+      "credited": 87911,
+      "uncredited": 30969
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "links": 116156,
+      "credited": 98106,
+      "uncredited": 18050
+    },
+    {
+      "id": "dexie/Dexie.js",
+      "links": 36449,
+      "credited": 21343,
+      "uncredited": 15106
+    },
+    {
+      "id": "TanStack/query",
+      "links": 148294,
+      "credited": 133398,
+      "uncredited": 14896
+    }
+  ],
+  "largestRawMissGroups": [
+    {
+      "reason": "local",
+      "count": 155677,
+      "pins": 39
+    },
+    {
+      "reason": "no-symbol",
+      "count": 154460,
+      "pins": 39
+    },
+    {
+      "reason": "(unit only)",
+      "count": 130410,
+      "pins": 39
+    },
+    {
+      "reason": "external-package",
+      "count": 85537,
+      "pins": 36
+    },
+    {
+      "reason": "external",
+      "count": 66101,
+      "pins": 39
+    },
+    {
+      "reason": "any-receiver",
+      "count": 54154,
+      "pins": 39
+    },
+    {
+      "reason": "(candidate set)",
+      "count": 28109,
+      "pins": 38
+    },
+    {
+      "reason": "invalid-code",
+      "count": 21746,
+      "pins": 3
+    },
+    {
+      "reason": "receiver-unverified",
+      "count": 17825,
+      "pins": 36
+    },
+    {
+      "reason": "workspace-entry-unavailable",
+      "count": 15641,
+      "pins": 18
+    }
+  ],
+  "attempts": [
+    {
+      "id": "pingdotgg/t3code",
+      "commit": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 162086,
+          "level2": 117947,
+          "assumed": 0,
+          "libraryModules": 6410,
+          "credited": 124357
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 162086,
+          "level2": 149538,
+          "assumed": 0,
+          "libraryModules": 6011,
+          "credited": 155549
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "withastro/astro",
+      "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 4,
+        "score": {
+          "links": 152438,
+          "level2": 119053,
+          "assumed": 5828,
+          "libraryModules": 4863,
+          "credited": 123916
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 4,
+        "score": {
+          "links": 152438,
+          "level2": 136323,
+          "assumed": 5833,
+          "libraryModules": 4885,
+          "credited": 141208
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "nestjs/nest",
+      "commit": "085f83a168e9edbedfe9560428dcfd270073ae00",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 165289,
+          "level2": 125855,
+          "assumed": 0,
+          "libraryModules": 1636,
+          "credited": 127491
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 165289,
+          "level2": 155802,
+          "assumed": 0,
+          "libraryModules": 1690,
+          "credited": 157492
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "excalidraw/excalidraw",
+      "commit": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 104329,
+          "level2": 75388,
+          "assumed": 50,
+          "libraryModules": 601,
+          "credited": 75989
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 104329,
+          "level2": 99451,
+          "assumed": 80,
+          "libraryModules": 872,
+          "credited": 100323
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "commit": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 3,
+        "score": {
+          "links": 116156,
+          "level2": 89997,
+          "assumed": 36679,
+          "libraryModules": 1643,
+          "credited": 91640
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 3,
+        "score": {
+          "links": 116156,
+          "level2": 96581,
+          "assumed": 37315,
+          "libraryModules": 1525,
+          "credited": 98106
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "mermaid-js/mermaid",
+      "commit": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 125416,
+          "level2": 94831,
+          "assumed": 140,
+          "libraryModules": 1042,
+          "credited": 95873
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 125416,
+          "level2": 112629,
+          "assumed": 140,
+          "libraryModules": 1123,
+          "credited": 113752
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "trpc/trpc",
+      "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 6,
+        "score": {
+          "links": 107202,
+          "level2": 79256,
+          "assumed": 98,
+          "libraryModules": 2156,
+          "credited": 81412
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 6,
+        "score": {
+          "links": 107202,
+          "level2": 97915,
+          "assumed": 875,
+          "libraryModules": 1930,
+          "credited": 99845
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "puppeteer/puppeteer",
+      "commit": "e82d656004488cc2f635f878da7cede1b4631235",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 1,
+        "score": {
+          "links": 58228,
+          "level2": 45042,
+          "assumed": 8205,
+          "libraryModules": 815,
+          "credited": 45857
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 1,
+        "score": {
+          "links": 58228,
+          "level2": 53542,
+          "assumed": 8224,
+          "libraryModules": 741,
+          "credited": 54283
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "colinhacks/zod",
+      "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 80919,
+          "level2": 67871,
+          "assumed": 0,
+          "libraryModules": 483,
+          "credited": 68354
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 80919,
+          "level2": 77033,
+          "assumed": 0,
+          "libraryModules": 423,
+          "credited": 77456
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "vitejs/vite",
+      "commit": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 3,
+        "score": {
+          "links": 55564,
+          "level2": 40859,
+          "assumed": 7246,
+          "libraryModules": 1306,
+          "credited": 42165
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 3,
+        "score": {
+          "links": 55564,
+          "level2": 47424,
+          "assumed": 7169,
+          "libraryModules": 1132,
+          "credited": 48556
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "reduxjs/redux-toolkit",
+      "commit": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 57138,
+          "level2": 37637,
+          "assumed": 0,
+          "libraryModules": 626,
+          "credited": 38263
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 57138,
+          "level2": 47272,
+          "assumed": 0,
+          "libraryModules": 654,
+          "credited": 47926
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "honojs/hono",
+      "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 72391,
+          "level2": 54565,
+          "assumed": 0,
+          "libraryModules": 183,
+          "credited": 54748
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 72391,
+          "level2": 68191,
+          "assumed": 0,
+          "libraryModules": 186,
+          "credited": 68377
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "react-hook-form/react-hook-form",
+      "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 48870,
+          "level2": 22601,
+          "assumed": 0,
+          "libraryModules": 388,
+          "credited": 22989
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 48870,
+          "level2": 38484,
+          "assumed": 0,
+          "libraryModules": 388,
+          "credited": 38872
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "vercel/turborepo",
+      "commit": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 30,
+        "score": {
+          "links": 53453,
+          "level2": 34728,
+          "assumed": 8992,
+          "libraryModules": 2240,
+          "credited": 36968
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 30,
+        "score": {
+          "links": 53453,
+          "level2": 38557,
+          "assumed": 8992,
+          "libraryModules": 2387,
+          "credited": 40944
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "dexie/Dexie.js",
+      "commit": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 36449,
+          "level2": 20078,
+          "assumed": 0,
+          "libraryModules": 332,
+          "credited": 20410
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 36449,
+          "level2": 21045,
+          "assumed": 0,
+          "libraryModules": 298,
+          "credited": 21343
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "changesets/changesets",
+      "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 12616,
+          "level2": 2553,
+          "assumed": 0,
+          "libraryModules": 152,
+          "credited": 2705
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 12616,
+          "level2": 11022,
+          "assumed": 1,
+          "libraryModules": 334,
+          "credited": 11356
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "oclif/core",
+      "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 14183,
+          "level2": 12169,
+          "assumed": 0,
+          "libraryModules": 222,
+          "credited": 12391
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 14183,
+          "level2": 13626,
+          "assumed": 0,
+          "libraryModules": 223,
+          "credited": 13849
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "pmndrs/zustand",
+      "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 7112,
+          "level2": 4832,
+          "assumed": 0,
+          "libraryModules": 81,
+          "credited": 4913
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 7112,
+          "level2": 5977,
+          "assumed": 0,
+          "libraryModules": 81,
+          "credited": 6058
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "yargs/yargs",
+      "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 12204,
+          "level2": 5210,
+          "assumed": 0,
+          "libraryModules": 67,
+          "credited": 5277
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 12204,
+          "level2": 6554,
+          "assumed": 0,
+          "libraryModules": 67,
+          "credited": 6621
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "remix-run/react-router",
+      "commit": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 97674,
+          "level2": 64744,
+          "assumed": 37,
+          "libraryModules": 1222,
+          "credited": 65966
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 97674,
+          "level2": 87787,
+          "assumed": 37,
+          "libraryModules": 1111,
+          "credited": 88898
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "sveltejs/svelte",
+      "commit": "26a7166e2303bf321b2806b735149977f28dd5bd",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 77833,
+          "level2": 62788,
+          "assumed": 0,
+          "libraryModules": 402,
+          "credited": 63190
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 77833,
+          "level2": 70767,
+          "assumed": 0,
+          "libraryModules": 354,
+          "credited": 71121
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "vuejs/core",
+      "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 90561,
+          "level2": 71399,
+          "assumed": 0,
+          "libraryModules": 211,
+          "credited": 71610
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 90561,
+          "level2": 84825,
+          "assumed": 0,
+          "libraryModules": 209,
+          "credited": 85034
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "nuxt/nuxt",
+      "commit": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 136285,
+          "level2": 99740,
+          "assumed": 0,
+          "libraryModules": 3471,
+          "credited": 103211
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 136285,
+          "level2": 121341,
+          "assumed": 0,
+          "libraryModules": 3165,
+          "credited": 124506
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "denoland/fresh",
+      "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 19450,
+          "level2": 10827,
+          "assumed": 0,
+          "libraryModules": 264,
+          "credited": 11091
+        }
+      },
+      "installed": {
+        "outcome": "install-unavailable",
+        "installation": "unsupported",
+        "installReason": "missing-manifest",
+        "score": null
+      },
+      "pairedFrom": "source-only"
+    },
+    {
+      "id": "ionic-team/ionic-framework",
+      "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 118880,
+          "level2": 67911,
+          "assumed": 0,
+          "libraryModules": 2030,
+          "credited": 69941
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 118880,
+          "level2": 86108,
+          "assumed": 0,
+          "libraryModules": 1803,
+          "credited": 87911
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "babel/babel",
+      "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 4247,
+        "score": {
+          "links": 252767,
+          "level2": 127856,
+          "assumed": 58536,
+          "libraryModules": 808,
+          "credited": 128664
+        }
+      },
+      "installed": {
+        "outcome": "crashed",
+        "installation": "installed",
+        "stage": "cold",
+        "exit": 3,
+        "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+        "score": null
+      },
+      "pairedFrom": "source-only"
+    },
+    {
+      "id": "rollup/rollup",
+      "commit": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 7,
+        "score": {
+          "links": 133578,
+          "level2": 73978,
+          "assumed": 38490,
+          "libraryModules": 2195,
+          "credited": 76173
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 7,
+        "score": {
+          "links": 133578,
+          "level2": 74909,
+          "assumed": 38490,
+          "libraryModules": 2215,
+          "credited": 77124
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "storybookjs/storybook",
+      "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 6,
+        "score": {
+          "links": 439932,
+          "level2": 312709,
+          "assumed": 438,
+          "libraryModules": 7781,
+          "credited": 320490
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 6,
+        "score": {
+          "links": 439932,
+          "level2": 376325,
+          "assumed": 1011,
+          "libraryModules": 7612,
+          "credited": 383937
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 189060,
+          "level2": 110219,
+          "assumed": 0,
+          "libraryModules": 1040,
+          "credited": 111259
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 189060,
+          "level2": 128493,
+          "assumed": 0,
+          "libraryModules": 977,
+          "credited": 129470
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "TanStack/query",
+      "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 123,
+        "score": {
+          "links": 148294,
+          "level2": 104500,
+          "assumed": 440,
+          "libraryModules": 2710,
+          "credited": 107210
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 123,
+        "score": {
+          "links": 148294,
+          "level2": 130516,
+          "assumed": 477,
+          "libraryModules": 2882,
+          "credited": 133398
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "mui/material-ui",
+      "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 1,
+        "score": {
+          "links": 479965,
+          "level2": 335391,
+          "assumed": 10649,
+          "libraryModules": 50299,
+          "credited": 385690
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 1,
+        "score": {
+          "links": 479965,
+          "level2": 367111,
+          "assumed": 10722,
+          "libraryModules": 50360,
+          "credited": 417471
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "radix-ui/primitives",
+      "commit": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 45150,
+          "level2": 34122,
+          "assumed": 0,
+          "libraryModules": 626,
+          "credited": 34748
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 45150,
+          "level2": 41054,
+          "assumed": 0,
+          "libraryModules": 626,
+          "credited": 41680
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "floating-ui/floating-ui",
+      "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 23852,
+          "level2": 14185,
+          "assumed": 0,
+          "libraryModules": 506,
+          "credited": 14691
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 23852,
+          "level2": 17149,
+          "assumed": 0,
+          "libraryModules": 511,
+          "credited": 17660
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "date-fns/date-fns",
+      "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 55012,
+          "level2": 49043,
+          "assumed": 0,
+          "libraryModules": 467,
+          "credited": 49510
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 55012,
+          "level2": 53589,
+          "assumed": 0,
+          "libraryModules": 457,
+          "credited": 54046
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "effect-ts/effect",
+      "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 752671,
+          "level2": 648511,
+          "assumed": 0,
+          "libraryModules": 1275,
+          "credited": 649786
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 752671,
+          "level2": 716506,
+          "assumed": 0,
+          "libraryModules": 1259,
+          "credited": 717765
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "typescript-eslint/typescript-eslint",
+      "commit": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 77,
+        "score": {
+          "links": 63480,
+          "level2": 49883,
+          "assumed": 2231,
+          "libraryModules": 1193,
+          "credited": 51076
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 77,
+        "score": {
+          "links": 63480,
+          "level2": 55829,
+          "assumed": 2231,
+          "libraryModules": 1292,
+          "credited": 57121
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "unjs/nitro",
+      "commit": "925c1355988810051163e76baccf361270037ecd",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 46893,
+          "level2": 31700,
+          "assumed": 0,
+          "libraryModules": 1888,
+          "credited": 33588
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 46893,
+          "level2": 38222,
+          "assumed": 0,
+          "libraryModules": 1848,
+          "credited": 40070
+        }
+      },
+      "pairedFrom": "installed"
+    },
+    {
+      "id": "pnpm/pnpm",
+      "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 18626,
+          "level2": 14388,
+          "assumed": 0,
+          "libraryModules": 871,
+          "credited": 15259
+        }
+      },
+      "installed": {
+        "outcome": "wall-limit",
+        "installation": "installed",
+        "stage": "cold",
+        "exit": 137,
+        "score": null
+      },
+      "pairedFrom": "source-only"
+    },
+    {
+      "id": "directus/directus",
+      "commit": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "score": {
+          "links": 240536,
+          "level2": 36741,
+          "assumed": 0,
+          "libraryModules": 542,
+          "credited": 37283
+        }
+      },
+      "installed": {
+        "outcome": "finished",
+        "installation": "installed",
+        "failedFiles": 0,
+        "score": {
+          "links": 240536,
+          "level2": 223508,
+          "assumed": 19103,
+          "libraryModules": 4860,
+          "credited": 228368
+        }
+      },
+      "pairedFrom": "installed"
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+  "reference": {
+    "release": "74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381",
+    "sourceAttempt": "initial",
+    "installedAttempt": "isolated retry"
+  },
+  "candidate": {
+    "head": "b9bbb9c219ca50ffb0f3267604559be768118de6",
+    "release": "11619c33b1a026b052d3166a9d2f5fbff22c814209036fb39fa8a38d4800b05a",
+    "module": "61+typescript-5.9.3",
+    "node": "v24.21.0"
+  },
+  "modes": {
+    "source-only": {
+      "cold": {
+        "exit": 0,
+        "wallSeconds": 842.991
+      },
+      "warm": {
+        "exit": 0,
+        "wallSeconds": 2.075,
+        "unchanged": 2395
+      },
+      "failed": 0,
+      "partial": 0,
+      "scoring": {
+        "links": 752240,
+        "level2BeforeD20": 645188,
+        "d20LibraryModules": 1275,
+        "level2": 646463
+      },
+      "normalization": {
+        "reference": {
+          "fileBytes": {
+            "rows": 2395,
+            "sha256": "b6f0685a5bcb195d0adb73d5083031d5daedbe1d5fe13c09a7a83f416be58c5d"
+          },
+          "links": {
+            "rows": 752240,
+            "sha256": "63d4fa9d94b29dcf81362f6fcece72a6ce027a1a216fa26138f634e2bedd9273"
+          },
+          "checkoutCandidates": {
+            "rows": 2651,
+            "sha256": "6e7c53ed9820f2d93001cb55546bba5f88fa0d6cf77a3e6ff03ec91c6cc215c4"
+          },
+          "libraryTargets": {
+            "rows": 75734,
+            "sha256": "8902e36ac49a401f72c0b2c88134c51621f093de0839d4dd9b507be60707503e"
+          }
+        },
+        "candidate": {
+          "fileBytes": {
+            "rows": 2395,
+            "sha256": "b6f0685a5bcb195d0adb73d5083031d5daedbe1d5fe13c09a7a83f416be58c5d"
+          },
+          "links": {
+            "rows": 752240,
+            "sha256": "63d4fa9d94b29dcf81362f6fcece72a6ce027a1a216fa26138f634e2bedd9273"
+          },
+          "checkoutCandidates": {
+            "rows": 2651,
+            "sha256": "6e7c53ed9820f2d93001cb55546bba5f88fa0d6cf77a3e6ff03ec91c6cc215c4"
+          },
+          "libraryTargets": {
+            "rows": 75734,
+            "sha256": "8902e36ac49a401f72c0b2c88134c51621f093de0839d4dd9b507be60707503e"
+          }
+        },
+        "equal": true
+      }
+    },
+    "installed": {
+      "cold": {
+        "exit": 0,
+        "wallSeconds": 916.08
+      },
+      "warm": {
+        "exit": 0,
+        "wallSeconds": 2.299,
+        "unchanged": 2395
+      },
+      "failed": 0,
+      "partial": 0,
+      "install": {
+        "manager": "pnpm",
+        "version": "11.20.0",
+        "status": "installed",
+        "exit": 0
+      },
+      "scoring": {
+        "links": 752240,
+        "level2BeforeD20": 681443,
+        "d20LibraryModules": 1259,
+        "level2": 682702
+      },
+      "normalization": {
+        "reference": {
+          "fileBytes": {
+            "rows": 2395,
+            "sha256": "b6f0685a5bcb195d0adb73d5083031d5daedbe1d5fe13c09a7a83f416be58c5d"
+          },
+          "links": {
+            "rows": 752240,
+            "sha256": "61756a8ba2ec449e0b7346e0d0ea8024786d88dfa2bcf5ce567e48bec304f568"
+          },
+          "checkoutCandidates": {
+            "rows": 2681,
+            "sha256": "69fbdaaac5a68528950ea095bfadc952b65fcb2039886f9b946db33917204535"
+          },
+          "libraryTargets": {
+            "rows": 90865,
+            "sha256": "1acb3e6a7af5d2b7e86cc94c9f62c963e75d52e07b9739267d004322ea2ee7c8"
+          }
+        },
+        "candidate": {
+          "fileBytes": {
+            "rows": 2395,
+            "sha256": "b6f0685a5bcb195d0adb73d5083031d5daedbe1d5fe13c09a7a83f416be58c5d"
+          },
+          "links": {
+            "rows": 752240,
+            "sha256": "61756a8ba2ec449e0b7346e0d0ea8024786d88dfa2bcf5ce567e48bec304f568"
+          },
+          "checkoutCandidates": {
+            "rows": 2681,
+            "sha256": "69fbdaaac5a68528950ea095bfadc952b65fcb2039886f9b946db33917204535"
+          },
+          "libraryTargets": {
+            "rows": 90865,
+            "sha256": "1acb3e6a7af5d2b7e86cc94c9f62c963e75d52e07b9739267d004322ea2ee7c8"
+          }
+        },
+        "equal": true
+      }
+    }
+  }
+}

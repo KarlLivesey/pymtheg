@@ -1,0 +1,194 @@
+{
+  "input": {
+    "sha256": "f8fe0944c8eae5015dbe93779d0565c67c64b81861a2c989ad1c19f691eb9e3a",
+    "bytes": 210962265,
+    "files": 2039,
+    "contexts": 104,
+    "links": 584214
+  },
+  "run": {
+    "node": "v24.21.0",
+    "limit": 16000000,
+    "status": "find-limit",
+    "entries": 16000000,
+    "computedDigest": "a6cbd4865d55c0d870f6041bd1090e9ac1a9ad4ee2743a9210542ca5f5cf45a9",
+    "stages": [
+      {
+        "name": "setup",
+        "entries": 0,
+        "completed": 0
+      },
+      {
+        "name": "standard-provenance",
+        "entries": 5888714,
+        "completed": 10798
+      },
+      {
+        "name": "opacity-accumulation",
+        "entries": 310528,
+        "completed": 7704
+      },
+      {
+        "name": "helper-stabilization",
+        "entries": 9800758,
+        "completed": 140
+      }
+    ],
+    "active": {
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "scope": "",
+      "raw": "type_name",
+      "ns": "macro",
+      "ancestors": 0
+    },
+    "next": {
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "scope": "",
+      "raw": "reflectable",
+      "ns": "type",
+      "ancestors": 16
+    },
+    "counters": {
+      "mode": "filter",
+      "eligible": 1940,
+      "checked": 2081,
+      "skipped": 1940,
+      "kept": {
+        "reachable-alias": 96,
+        "unknown-alias-placement": 45
+      }
+    }
+  },
+  "controls": {
+    "verify": [
+      {
+        "name": "disjoint",
+        "links": 15,
+        "eligible": 3,
+        "skipped": 0,
+        "kept": {}
+      },
+      {
+        "name": "reachable",
+        "links": 16,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "reachable-alias": 3
+        }
+      },
+      {
+        "name": "conditional",
+        "links": 16,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "reachable-alias": 3
+        }
+      },
+      {
+        "name": "shared",
+        "links": 20,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "reachable-alias": 3
+        }
+      },
+      {
+        "name": "unknownGraph",
+        "links": 15,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "unknown-dependency-closure": 3
+        }
+      },
+      {
+        "name": "nonAlias",
+        "links": 15,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "non-alias-provider": 3
+        }
+      }
+    ],
+    "filter": [
+      {
+        "name": "disjoint",
+        "links": 15,
+        "eligible": 3,
+        "skipped": 3,
+        "kept": {}
+      },
+      {
+        "name": "reachable",
+        "links": 16,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "reachable-alias": 3
+        }
+      },
+      {
+        "name": "conditional",
+        "links": 16,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "reachable-alias": 3
+        }
+      },
+      {
+        "name": "shared",
+        "links": 20,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "reachable-alias": 3
+        }
+      },
+      {
+        "name": "unknownGraph",
+        "links": 15,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "unknown-dependency-closure": 3
+        }
+      },
+      {
+        "name": "nonAlias",
+        "links": 15,
+        "eligible": 0,
+        "skipped": 0,
+        "kept": {
+          "non-alias-provider": 3
+        }
+      }
+    ],
+    "helperComparisonsPerMode": 128
+  },
+  "nextProviderInventory": {
+    "aliases": [
+      {
+        "target": "core::any::type_name",
+        "count": 15
+      },
+      {
+        "target": "std::any::type_name",
+        "count": 2
+      }
+    ],
+    "aliasInBevyUtils": {
+      "file": "crates/bevy_utils/src/debug_info.rs",
+      "target": "core::any::type_name",
+      "range": {
+        "start": 113,
+        "end": 133
+      },
+      "scope": ""
+    }
+  }
+}

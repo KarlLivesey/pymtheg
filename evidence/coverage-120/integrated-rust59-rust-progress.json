@@ -1,0 +1,138 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0"
+  },
+  "inputs": {
+    "sourcePartition": "30369bc7fcc80050bd7813992c7426ffa09dbd160f4f99a4f7273580218fb5fa",
+    "offlinePartition": "c67d8187e5341b6154bff391eaacfd8b65530bb0c5d3d91929ab30c437905065",
+    "initialCargoRetries": "56761c1e9a84c555a4e3cf1ee981cbe828d6d050ed02b0e80720ac2034c80c8c",
+    "additionalCargoRetries": "19285d2cf5386dcda1730686f0a8e7330b9e6a80819e18be135dec21c38222fc",
+    "nativeRetries": "f50d061202a98af3eb7884f7339fe298a5b98325f1abc39396d5068430a805ba",
+    "mountpoint": "9715b3c6b846982bb8a7aa5ed71ea0cdae2095872187eaa001a262c3c6433e81"
+  },
+  "primaryAttemptsRecorded": {
+    "sourceOnly": 38,
+    "offlineExcludingMountpoint": 23
+  },
+  "sourceOnly": {
+    "finished": 35,
+    "links": 3999523,
+    "level2": 1498069,
+    "assumed": 67681,
+    "seen": 0,
+    "moduleLinks": 0
+  },
+  "paired": {
+    "finished": 35,
+    "links": 3999523,
+    "level2": 1862224,
+    "assumed": 67681,
+    "seen": 312871,
+    "moduleLinks": 0
+  },
+  "toolchainUsed": {
+    "finished": 19,
+    "links": 1052604,
+    "level2": 835068,
+    "assumed": 23299,
+    "seen": 312871,
+    "moduleLinks": 0
+  },
+  "selectedOffline": [
+    "BurntSushi/ripgrep",
+    "DioxusLabs/dioxus",
+    "RustCrypto/hashes",
+    "actix/actix-web",
+    "alacritty/alacritty",
+    "awslabs/mountpoint-s3",
+    "cberner/redb",
+    "clap-rs/clap",
+    "crossbeam-rs/crossbeam",
+    "fjall-rs/fjall",
+    "helix-editor/helix",
+    "ratatui/ratatui",
+    "rust-embedded/cortex-m",
+    "rust-lang/mdBook",
+    "rustls/rustls",
+    "serde-rs/serde",
+    "tauri-apps/tauri",
+    "tokio-rs/axum",
+    "tree-sitter/tree-sitter"
+  ],
+  "unrecordedSourceOnly": [
+    "bytecodealliance/rustix",
+    "bevyengine/bevy"
+  ],
+  "unscoredAttempts": [
+    {
+      "id": "pola-rs/polars",
+      "outcome": "wall-limit",
+      "stage": "cold"
+    },
+    {
+      "id": "swc-project/swc",
+      "outcome": "wall-limit",
+      "stage": "cold"
+    },
+    {
+      "id": "tikv/tikv",
+      "outcome": "wall-limit",
+      "stage": "cold"
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "count": 827732,
+      "pins": 35
+    },
+    {
+      "reason": "receiver-type-unverified",
+      "count": 705984,
+      "pins": 35
+    },
+    {
+      "reason": "path-type-unverified",
+      "count": 182451,
+      "pins": 35
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "count": 68097,
+      "pins": 35
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 56888,
+      "pins": 25
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "count": 34335,
+      "pins": 11
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "count": 33749,
+      "pins": 15
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "count": 28777,
+      "pins": 32
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "count": 25946,
+      "pins": 28
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "count": 24968,
+      "pins": 34
+    }
+  ]
+}

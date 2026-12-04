@@ -1,0 +1,68 @@
+{
+  "repository": "vectordotdev/vector",
+  "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+  "graphBuildSha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+  "scipSha256": "c843793bf9bd7e99f26329e3607ff28edfdb2ec7347e827bf28543306edf5880",
+  "compiler": "1.98.1 (48a229cea 2026-09-01)",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "cohort": {
+    "onlyWrittenAttribute": "tokio::test",
+    "uniqueScipAttribute": "meta:tokio-macros:test",
+    "openUnqualifiedBodyCallsWithCheckoutOffers": 1379,
+    "openQualifiedBodyCallsWithCheckoutOffers": 1920,
+    "unqualifiedInputSha256": "b6c63751c32d07c3e030c167816083cf86a7d7be0057eff0ed09c2fea4c71515"
+  },
+  "compilerControls": {
+    "initialOwnerRequirement": "The original native test rule requires the graph owner and compiler function to start at exactly the same byte.",
+    "initialAccepted": 0,
+    "observedOwnerDifference": "The tokio wrapper retains the written fn header while removing its async prefix.",
+    "selectedOwnerRequirement": "The graph owner starts at the captured function item, the compiler fn starts just after the exact async prefix, and its header lies in that item. Both macro frames link back to the exact captured attribute span. The descriptor registers the same function with both expansion IDs."
+  },
+  "targets": [
+    {
+      "crate": "vector",
+      "compilerFactsSha256": "a8d73cea6fbc2fde15e051b92ba9046aa0b00193b4036251555766d667e98e1c",
+      "expandedFunctionsWithTokio": 1258,
+      "functionsWithExactTwoMacroFrames": 1137,
+      "registeredFunctionsWithMatchingFrames": 1135,
+      "plain": 298,
+      "standardMacroStack": 157,
+      "distinctRegisteredTestsCovered": 252,
+      "distinctWrittenTargets": 99,
+      "receiptSha256": "56c1c9271a58584821c69285624c55d55f2b2e9d511e690390630e78d3c86cea"
+    },
+    {
+      "crate": "vector_core",
+      "compilerFactsSha256": "77417e9f1079169b0cd23558ce2b87acef8d628ba0e6b59fe947ca2797e15945",
+      "expandedFunctionsWithTokio": 45,
+      "functionsWithExactTwoMacroFrames": 44,
+      "registeredFunctionsWithMatchingFrames": 42,
+      "plain": 10,
+      "standardMacroStack": 6,
+      "distinctRegisteredTestsCovered": 8,
+      "distinctWrittenTargets": 9,
+      "receiptSha256": "1fa398aa8c2a7f25fb347740281565a4f93bd9a91660f1d86abe189ac4b587c6"
+    }
+  ],
+  "distinctWrittenSitesWithProof": 471,
+  "qualifiedFollowUp": {
+    "inputSha256": "b57dce225928483f4680b173d151fbe6a33868722c6c0dbbd40233dbd9b2b14b",
+    "shape": "The written prefix must resolve to a module and the last segment to the unique offered free function. The exact enclosing async test and its compiler expansion chain must match the captured attribute.",
+    "vector": {
+      "candidates": 1920,
+      "acceptedSites": 25,
+      "acceptedRegisteredTests": 24,
+      "acceptedTargets": 7,
+      "acceptedSitesInsideClosures": 25,
+      "acceptedCrossCrateSites": 1,
+      "decisionsSha256": "698729f11128e1968563b106a9300b782a61f760994c207fdfeb9cc2fbc430e4"
+    },
+    "vector_core": {
+      "candidates": 1920,
+      "acceptedSites": 0,
+      "decisionsSha256": "5fd2f28f9d16087868942f731a122b9140a03776633c298090aa8b1ba9d621e2"
+    }
+  },
+  "scope": "Compiler evidence from the two retained test compilations. Each accepted call matches the source digests, the written token, the recorded compiler expansion lineage and one offered checkout function. Extra expansion frames, unaccounted marks and unproved cross-crate definitions withhold the receipt. This experiment leaves graph scores unchanged."
+}

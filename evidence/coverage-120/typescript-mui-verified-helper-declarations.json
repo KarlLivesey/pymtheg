@@ -1,0 +1,46 @@
+{
+  "id": "mui/material-ui",
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "build": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "typescript": "5.9.3"
+  },
+  "preparation": {
+    "package": "@babel/runtime",
+    "version": "8.1.2",
+    "trackedLockIntegrity": "sha512-Ay6HdEKZJAeGs6KKJ/ezCK5ssjFmkvUiR0TEGv/B1abyjLWrQ2RU+M507Ppk0NikhvVFhlEFC1/rHfCiYqSUcw==",
+    "registryManifestAndEntryBytesEqualToInstalled": true,
+    "emit": ["--allowJs", "--declaration", "--emitDeclarationOnly", "--skipLibCheck", "--module", "nodenext", "--target", "es2022"],
+    "defaultExportProof": "The exact CommonJS entry assigns module.exports to its function and assigns that same object to module.exports.default. Verified the identity and sample results with the pinned Node runtime in a private network namespace.",
+    "declarationAdjustment": "Replace the emitter's separate default namespace alias with an alias to the callable export. Preserve its emitted parameter and return types. The pinned compiler accepted both aliases as callable.",
+    "placement": "Add the two declarations beside their CommonJS entry files in a separate package copy and bind it read-only at the resolved package location.",
+    "sha256": {
+      "interopRequireDefault.js": "4e497a6a7048bbe827fe117069a750d71e951b7deee44e5c7866adb7287d23bb",
+      "interopRequireDefault.d.ts": "00be35892b585e6259c5bd0a8551788c2424abcca317dabaccd1a16a917e83b4",
+      "interopRequireWildcard.js": "766083fd5bfec927600a5e85b7084734619a59cb0b83388a958b732ac1787db5",
+      "interopRequireWildcard.d.ts": "e6d54f4bf86b923f4509f0ce1b43ba9e1add3293507cc57116d3ff3ada308a8e"
+    }
+  },
+  "graphs": {
+    "both": {"links": 479866, "coldExit": 2, "warmExit": 2, "warmReuse": 28585, "failed": 1, "partial": 0},
+    "installed": {"level2": 367002, "moduleLinks": 50360, "level2IncludingModules": 417362},
+    "prepared": {"level2": 388641, "moduleLinks": 50360, "level2IncludingModules": 439001}
+  },
+  "audit": {
+    "sourceFileHashesSha256": "cfd84ced314eb101b09e291f0124922900df524a79b444ec5bb4083538fc9e88",
+    "baselineLinkSha256": "4d65a489c75c9d0d6bd694e5684b65a83ad4df2c53385aec7f3401d97db38824",
+    "preparedLinkSha256": "9f77c2b884322a3d5c85d39b8ac9149e452df8cd81799c61dd6fd818285aebfe",
+    "addedSites": 0,
+    "removedSites": 0,
+    "withdrawn": 0,
+    "gainedNamedCalls": {"_interopRequireDefault": 21500, "_interopRequireWildcard": 139},
+    "priorImportRecordsWithAddedVersionEvidence": {
+      "@babel/runtime/helpers/interopRequireDefault": 10751,
+      "@babel/runtime/helpers/interopRequireWildcard": 139
+    },
+    "changesToPriorTargetIdentity": 0
+  }
+}

@@ -1,0 +1,785 @@
+{
+  "pin": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "node": "24.21.0",
+  "heap": "default",
+  "input": {
+    "files": 760,
+    "contexts": 33,
+    "parsedLinks": 504980,
+    "sha256": "bf5aa4b024090bc2f232def1afc62c1b76ac466ce4219e79e7e3cc669b9b6a35",
+    "bytes": 205422073
+  },
+  "watchedNameInventory": {},
+  "inputFailures": 0,
+  "captureAttempts": [
+    {
+      "wallLimitSeconds": 240,
+      "exit": 124,
+      "lastPublishedRustParseCount": 600
+    },
+    {
+      "wallLimitSeconds": 900,
+      "exit": 0
+    }
+  ],
+  "runs": {
+    "main-prefix": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 7748,
+      "opacityQueryLimit": 0,
+      "findLimit": 4000000,
+      "completedRoots": 7748,
+      "completedDigest": "45da3853b75f42afe9ed18261c9ab7469810c1f281ee0bdb31f3d8605f0eda50",
+      "calls": 2999971,
+      "running": null,
+      "eligible": 7708,
+      "checked": 7708,
+      "skipped": 0,
+      "promotions": {
+        "standard-provenance": 5519
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": null,
+      "cacheAfterBoundary": null,
+      "stages": {
+        "standard-provenance": {
+          "find": 2999971,
+          "evaluated": 170426,
+          "globs": 1736986,
+          "completeMemoHits": 2162894,
+          "contextualHits": 0,
+          "enteredQueries": 7748,
+          "returnedQueries": 7748
+        }
+      }
+    },
+    "negative-main-prefix": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 7748,
+      "opacityQueryLimit": 0,
+      "findLimit": 4000000,
+      "completedRoots": 7748,
+      "completedDigest": "45da3853b75f42afe9ed18261c9ab7469810c1f281ee0bdb31f3d8605f0eda50",
+      "calls": 145793,
+      "running": null,
+      "eligible": 7708,
+      "checked": 0,
+      "skipped": 7708,
+      "promotions": {
+        "standard-provenance": 1395
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": null,
+      "cacheAfterBoundary": null,
+      "stages": {
+        "standard-provenance": {
+          "find": 145793,
+          "evaluated": 9952,
+          "globs": 84205,
+          "completeMemoHits": 103394,
+          "contextualHits": 0,
+          "enteredQueries": 7748,
+          "returnedQueries": 7748
+        }
+      }
+    },
+    "early-prefix": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 19299,
+      "opacityQueryLimit": 0,
+      "findLimit": 4000000,
+      "completedRoots": 19299,
+      "completedDigest": "6996b68c6284602cf6da88864a2778519650f331b98d657fd9c4916d471dcdcc",
+      "calls": 398201,
+      "running": null,
+      "eligible": 19141,
+      "checked": 19141,
+      "skipped": 0,
+      "promotions": {
+        "standard-provenance": 18002
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": null,
+      "cacheAfterBoundary": null,
+      "stages": {
+        "standard-provenance": {
+          "find": 398201,
+          "evaluated": 42651,
+          "globs": 211977,
+          "completeMemoHits": 264980,
+          "contextualHits": 21854,
+          "enteredQueries": 19299,
+          "returnedQueries": 19299
+        }
+      }
+    },
+    "negative-early-prefix": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 19299,
+      "opacityQueryLimit": 0,
+      "findLimit": 4000000,
+      "completedRoots": 19299,
+      "completedDigest": "6996b68c6284602cf6da88864a2778519650f331b98d657fd9c4916d471dcdcc",
+      "calls": 107476,
+      "running": null,
+      "eligible": 19141,
+      "checked": 0,
+      "skipped": 19141,
+      "promotions": {
+        "standard-provenance": 6378
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": null,
+      "cacheAfterBoundary": null,
+      "stages": {
+        "standard-provenance": {
+          "find": 107476,
+          "evaluated": 14690,
+          "globs": 60591,
+          "completeMemoHits": 65860,
+          "contextualHits": 5005,
+          "enteredQueries": 19299,
+          "returnedQueries": 19299
+        }
+      }
+    },
+    "early-hot": {
+      "status": "find-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 0,
+      "findLimit": 3000000,
+      "completedRoots": 19299,
+      "completedDigest": "6996b68c6284602cf6da88864a2778519650f331b98d657fd9c4916d471dcdcc",
+      "calls": 3000000,
+      "running": {
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "spelling": "assert_eq"
+      },
+      "eligible": 19142,
+      "checked": 19141,
+      "skipped": 0,
+      "promotions": {
+        "standard-provenance": 18033
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": null,
+      "cacheAfterBoundary": null,
+      "stages": {
+        "standard-provenance": {
+          "find": 3000000,
+          "evaluated": 414374,
+          "globs": 2813753,
+          "completeMemoHits": 264983,
+          "contextualHits": 267811,
+          "enteredQueries": 19300,
+          "returnedQueries": 19299
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 398201,
+        "cacheBefore": {
+          "complete": 18002,
+          "unproved": 106,
+          "observedGuards": 4356,
+          "observedProofs": 54,
+          "revision": 0,
+          "cuts": 90462
+        }
+      }
+    },
+    "negative-early-hot": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 19300,
+      "opacityQueryLimit": 0,
+      "findLimit": 4000000,
+      "completedRoots": 19300,
+      "completedDigest": "8946d74f98f3d98e82378eacc3d6c126ebce2a14921c6729228e60395745dae8",
+      "calls": 107476,
+      "running": null,
+      "eligible": 19142,
+      "checked": 0,
+      "skipped": 19142,
+      "promotions": {
+        "standard-provenance": 6378
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": null,
+      "cacheAfterBoundary": null,
+      "stages": {
+        "standard-provenance": {
+          "find": 107476,
+          "evaluated": 14690,
+          "globs": 60591,
+          "completeMemoHits": 65860,
+          "contextualHits": 5005,
+          "enteredQueries": 19300,
+          "returnedQueries": 19300
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 107476,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 1245,
+          "observedProofs": 48,
+          "revision": 0,
+          "cuts": 26820
+        },
+        "answer": false,
+        "callsAfter": 107476,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 1245,
+          "observedProofs": 48,
+          "revision": 0,
+          "cuts": 26820
+        }
+      }
+    },
+    "negative-main-extended": {
+      "status": "find-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 0,
+      "findLimit": 6000000,
+      "completedRoots": 22341,
+      "completedDigest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+      "calls": 6000000,
+      "running": {
+        "sha256": "bc9dc5ca86b3c9e2f96177c6ea5bc616c441e5afd720a239eafc9a71e25a863a",
+        "spelling": "assert_eq"
+      },
+      "eligible": 22154,
+      "checked": 0,
+      "skipped": 22154,
+      "promotions": {
+        "standard-provenance": 6550,
+        "opacity-accumulation": 8853
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": {
+        "complete": 6550,
+        "unproved": 106,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "cacheAfterBoundary": {
+        "complete": 0,
+        "unproved": 0,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "stages": {
+        "standard-provenance": {
+          "find": 324303,
+          "evaluated": 47503,
+          "globs": 204870,
+          "completeMemoHits": 158262,
+          "contextualHits": 0,
+          "enteredQueries": 22341,
+          "returnedQueries": 22341
+        },
+        "opacity-accumulation": {
+          "find": 5675697,
+          "evaluated": 506499,
+          "globs": 3113538,
+          "completeMemoHits": 4386709,
+          "contextualHits": 0,
+          "enteredQueries": 12935,
+          "returnedQueries": 12934
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 323578,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        },
+        "answer": false,
+        "callsAfter": 323578,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        }
+      }
+    },
+    "negative-main-checkpoint": {
+      "status": "find-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 0,
+      "findLimit": 3000000,
+      "completedRoots": 22341,
+      "completedDigest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+      "calls": 3000000,
+      "running": {
+        "sha256": "f3207f9664217967d11cc27d0d68ed5b0c879247f66f7618272daf5b6109a302",
+        "spelling": "assert_eq"
+      },
+      "eligible": 22154,
+      "checked": 0,
+      "skipped": 22154,
+      "promotions": {
+        "standard-provenance": 6550,
+        "opacity-accumulation": 4160
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": {
+        "complete": 6550,
+        "unproved": 106,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "cacheAfterBoundary": {
+        "complete": 0,
+        "unproved": 0,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "stages": {
+        "standard-provenance": {
+          "find": 324303,
+          "evaluated": 47503,
+          "globs": 204870,
+          "completeMemoHits": 158262,
+          "contextualHits": 0,
+          "enteredQueries": 22341,
+          "returnedQueries": 22341
+        },
+        "opacity-accumulation": {
+          "find": 2675697,
+          "evaluated": 162547,
+          "globs": 1460451,
+          "completeMemoHits": 2173125,
+          "contextualHits": 0,
+          "enteredQueries": 6738,
+          "returnedQueries": 6737
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 323578,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        },
+        "answer": false,
+        "callsAfter": 323578,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        }
+      }
+    },
+    "negative-early-checkpoint": {
+      "status": "find-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 0,
+      "findLimit": 3000000,
+      "completedRoots": 22341,
+      "completedDigest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+      "calls": 3000000,
+      "running": {
+        "sha256": "d8b79a8fd3ac140cb5d6a04dc6d10c064b93eae1f2405cec35862170ffdb96b9",
+        "spelling": "assert"
+      },
+      "eligible": 22154,
+      "checked": 0,
+      "skipped": 22154,
+      "promotions": {
+        "standard-provenance": 6550,
+        "opacity-accumulation": 4216
+      },
+      "revisionClears": 1,
+      "cacheBeforeBoundary": {
+        "complete": 6550,
+        "unproved": 106,
+        "observedGuards": 1248,
+        "observedProofs": 58,
+        "revision": 0,
+        "cuts": 26921
+      },
+      "cacheAfterBoundary": {
+        "complete": 0,
+        "unproved": 0,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 1,
+        "cuts": 26921
+      },
+      "stages": {
+        "standard-provenance": {
+          "find": 108037,
+          "evaluated": 14897,
+          "globs": 60765,
+          "completeMemoHits": 66113,
+          "contextualHits": 5025,
+          "enteredQueries": 22341,
+          "returnedQueries": 22341
+        },
+        "opacity-accumulation": {
+          "find": 2891963,
+          "evaluated": 174018,
+          "globs": 1578269,
+          "completeMemoHits": 2351377,
+          "contextualHits": 0,
+          "enteredQueries": 6740,
+          "returnedQueries": 6739
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 107476,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 1245,
+          "observedProofs": 48,
+          "revision": 0,
+          "cuts": 26820
+        },
+        "answer": false,
+        "callsAfter": 107476,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 1245,
+          "observedProofs": 48,
+          "revision": 0,
+          "cuts": 26820
+        }
+      }
+    },
+    "opacity-prefix": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 6700,
+      "findLimit": 4000000,
+      "completedRoots": 22341,
+      "completedDigest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+      "calls": 463954,
+      "running": null,
+      "eligible": 22154,
+      "checked": 0,
+      "skipped": 22154,
+      "range": "first-pass",
+      "opacityCompleted": 6700,
+      "opacityDigest": "d2773278d2464e93fbf873d3963d524a2d6c9b74a6918350f8b689cbda947d3e",
+      "skippedStages": {
+        "standard-provenance": 22154
+      },
+      "promotions": {
+        "standard-provenance": 6550,
+        "opacity-accumulation": 3571
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": {
+        "complete": 6550,
+        "unproved": 106,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "cacheAfterBoundary": {
+        "complete": 0,
+        "unproved": 0,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "stages": {
+        "standard-provenance": {
+          "find": 324303,
+          "evaluated": 47503,
+          "globs": 204870,
+          "completeMemoHits": 158262,
+          "contextualHits": 0,
+          "enteredQueries": 22341,
+          "returnedQueries": 22341
+        },
+        "opacity-accumulation": {
+          "find": 139651,
+          "evaluated": 27898,
+          "globs": 78887,
+          "completeMemoHits": 81288,
+          "contextualHits": 0,
+          "enteredQueries": 6700,
+          "returnedQueries": 6700
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 323578,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        },
+        "answer": false,
+        "callsAfter": 323578,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        }
+      }
+    },
+    "negative-opacity-prefix": {
+      "status": "import-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 6700,
+      "findLimit": 4000000,
+      "completedRoots": 22341,
+      "completedDigest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+      "calls": 324878,
+      "running": null,
+      "eligible": 22154,
+      "checked": 0,
+      "skipped": 28814,
+      "range": "two-passes",
+      "opacityCompleted": 6700,
+      "opacityDigest": "d2773278d2464e93fbf873d3963d524a2d6c9b74a6918350f8b689cbda947d3e",
+      "skippedStages": {
+        "standard-provenance": 22154,
+        "opacity-accumulation": 6660
+      },
+      "promotions": {
+        "standard-provenance": 6550,
+        "opacity-accumulation": 243
+      },
+      "revisionClears": 0,
+      "cacheBeforeBoundary": {
+        "complete": 6550,
+        "unproved": 106,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "cacheAfterBoundary": {
+        "complete": 0,
+        "unproved": 0,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "stages": {
+        "standard-provenance": {
+          "find": 324303,
+          "evaluated": 47503,
+          "globs": 204870,
+          "completeMemoHits": 158262,
+          "contextualHits": 0,
+          "enteredQueries": 22341,
+          "returnedQueries": 22341
+        },
+        "opacity-accumulation": {
+          "find": 575,
+          "evaluated": 308,
+          "globs": 289,
+          "completeMemoHits": 218,
+          "contextualHits": 0,
+          "enteredQueries": 6700,
+          "returnedQueries": 6700
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 323578,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        },
+        "answer": false,
+        "callsAfter": 323578,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        }
+      }
+    },
+    "negative-two-extended": {
+      "status": "find-limit",
+      "exit": 0,
+      "queryLimit": 0,
+      "opacityQueryLimit": 0,
+      "findLimit": 6000000,
+      "completedRoots": 22341,
+      "completedDigest": "b730e1586e8bb02ff680976331cad3a29b4d2ca5840bd93e4717983bdc3c4a0a",
+      "calls": 6000000,
+      "running": null,
+      "eligible": 22154,
+      "checked": 0,
+      "skipped": 45528,
+      "range": "two-passes",
+      "opacityCompleted": 23573,
+      "opacityDigest": "669abee7d4e3d16e9f728c7c44c9ad660c137c5ea0e891bfef6d285394fac6c7",
+      "skippedStages": {
+        "standard-provenance": 22154,
+        "opacity-accumulation": 23374
+      },
+      "promotions": {
+        "standard-provenance": 6550,
+        "opacity-accumulation": 1001,
+        "helper-stabilization": 24,
+        "post-export-decisions": 8092
+      },
+      "revisionClears": 1,
+      "cacheBeforeBoundary": {
+        "complete": 6550,
+        "unproved": 106,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "cacheAfterBoundary": {
+        "complete": 0,
+        "unproved": 0,
+        "observedGuards": 0,
+        "observedProofs": 0,
+        "revision": 0,
+        "cuts": 118542
+      },
+      "stages": {
+        "standard-provenance": {
+          "find": 324303,
+          "evaluated": 47503,
+          "globs": 204870,
+          "completeMemoHits": 158262,
+          "contextualHits": 0,
+          "enteredQueries": 22341,
+          "returnedQueries": 22341
+        },
+        "opacity-accumulation": {
+          "find": 12088,
+          "evaluated": 2221,
+          "globs": 6477,
+          "completeMemoHits": 8456,
+          "contextualHits": 0,
+          "enteredQueries": 23573,
+          "returnedQueries": 23573
+        },
+        "helper-stabilization": {
+          "find": 73,
+          "evaluated": 53,
+          "globs": 19,
+          "completeMemoHits": 18,
+          "contextualHits": 0,
+          "enteredQueries": 0,
+          "returnedQueries": 0
+        },
+        "post-export-decisions": {
+          "find": 5663536,
+          "evaluated": 797828,
+          "globs": 5556940,
+          "completeMemoHits": 146972,
+          "contextualHits": 535239,
+          "enteredQueries": 0,
+          "returnedQueries": 0
+        }
+      },
+      "query19300": {
+        "ordinal": 19300,
+        "name": "assert_eq",
+        "absent": true,
+        "sha256": "45f01601dc65c3889248b69d8ea8f3fdc2797fb9fa16f5fff47d7ac17d7d5275",
+        "callsBefore": 323578,
+        "cacheBefore": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        },
+        "answer": false,
+        "callsAfter": 323578,
+        "cacheAfter": {
+          "complete": 6378,
+          "unproved": 106,
+          "observedGuards": 0,
+          "observedProofs": 0,
+          "revision": 0,
+          "cuts": 118345
+        }
+      }
+    }
+  }
+}

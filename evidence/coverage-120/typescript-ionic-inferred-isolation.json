@@ -1,0 +1,52 @@
+{
+  "id": "ionic-team/ionic-framework",
+  "pin": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+  "basis": "e33459ae",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "scope": "Scratch-only compiler-project diagnostic reusing the same 12 installations from the prepared baseline, mounted read-only for the candidate.",
+  "change": "Divide unconfigured roots by the nearest prepared install directory. Start implicit type-root discovery and compiler current-directory lookup in that directory.",
+  "baselineProjectModuleSha256": "b53c7568e6bae608736c84256643da20b6dc05cec2d25ab691ceda97e224e42e",
+  "candidateProjectModuleSha256": "0c01f74e9c722291f646ad488f8fd865cf03745b9579cd7ab46fd321c62572db",
+  "storedFileHashes": {
+    "files": 1850,
+    "sha256": "87b24d91c6bf311191b59494e76743855492f5b9012c088de96f8f2574f9a8b3"
+  },
+  "candidate": {
+    "cold": {
+      "exitCode": 2,
+      "analyzed": 1850,
+      "failed": 0,
+      "partial": 1
+    },
+    "warm": {
+      "exitCode": 2,
+      "reused": 1850,
+      "failed": 0,
+      "partial": 1
+    }
+  },
+  "coverage": {
+    "links": 118874,
+    "preparedBaseline": { "level2": 92822, "moduleLinks": 2442 },
+    "splitInferredRoots": { "level2": 93187, "moduleLinks": 2509 }
+  },
+  "comparison": {
+    "addedSites": 0,
+    "removedSites": 0,
+    "unchangedOutcomeTargetsAndReasons": 118087,
+    "outcomeOrTargetChanges": [
+      ["ambiguous", "ambiguous", 124],
+      ["ambiguous", "library", 306],
+      ["ambiguous", "unresolved", 1],
+      ["library", "library", 203],
+      ["resolved", "library", 3],
+      ["unresolved", "library", 12]
+    ],
+    "previousAngularCheckoutTargets": {
+      "resolvedOnPrimaryInstallAndAmbiguousOnPreparedBaseline": 211,
+      "libraryOnSplit": 211,
+      "restoredCheckoutTargetOnSplit": 0
+    }
+  }
+}

@@ -1,0 +1,1811 @@
+{
+  "beforeIntroduction": {
+    "commit": "5a5027519a4a634baa6cde5b698b907d27fbe6b3",
+    "registerToolInFeatureOrBuiltinTable": false,
+    "otherFeatureBecomesLibraryFeature": [
+      "src/libsyntax/feature_gate/check.rs",
+      848
+    ]
+  },
+  "firstFeatureReleaseMarker": "1.41.0",
+  "edition2024Floor": "1.85.0",
+  "checkedThrough": "1.100.1",
+  "revisions": [
+    {
+      "release": "introduction",
+      "commit": "83f553c95c4a7cfd44ec00ce056708a7022b7bf7",
+      "anchors": {
+        "dispatchExclusion": [
+          "src/libsyntax_expand/expand.rs",
+          981
+        ],
+        "cfgAttrExpansion": [
+          "src/libsyntax/config.rs",
+          95
+        ],
+        "registrationBuiltin": [
+          "src/libsyntax/feature_gate/builtin_attrs.rs",
+          337
+        ],
+        "featureBuiltin": [
+          "src/libsyntax/feature_gate/builtin_attrs.rs",
+          29
+        ],
+        "unstableFeature": [
+          "src/libsyntax/feature_gate/active.rs",
+          530
+        ],
+        "registeredTools": [
+          "src/librustc_resolve/macros.rs",
+          129
+        ],
+        "registrationPlacement": [
+          "src/libsyntax/feature_gate/builtin_attrs.rs",
+          337
+        ],
+        "finalBuiltinLookup": [
+          "src/librustc_resolve/macros.rs",
+          793
+        ],
+        "builtinConflict": [
+          "src/librustc_resolve/macros.rs",
+          651
+        ],
+        "singleSegmentName": [
+          "src/libsyntax/attr/mod.rs",
+          165
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "src/librustc_resolve/macros.rs": "a02d15b93929f1fc0cbac174f2e786fb41fa12f5aeef31b0d4d25d44ab15536a",
+        "src/libsyntax/attr/mod.rs": "eb8c0a5c01ba9a64ed9f350c245fbcdbd73841e4fbbb7f9e338a3eba023e9b27",
+        "src/libsyntax/config.rs": "7f89e02618ec54e07ddbba799cdb741177079e9f1adf608f51ef61ec6ce7c5db",
+        "src/libsyntax/feature_gate/active.rs": "99de046de80604ead417daaf0d0b7633b339148f7fc3c01f703114235702d0c8",
+        "src/libsyntax/feature_gate/builtin_attrs.rs": "e98b04080340111670318f3459a424e46ad056553c033d4eca052e631a0393c9",
+        "src/libsyntax_expand/expand.rs": "f9251e5643d6fe846fd5e1b190eeb378ecb650bfbad416713ddef1ef5766159c"
+      }
+    },
+    {
+      "release": "1.41.0",
+      "commit": "5e1a799842ba6ed4a57e91f7ab9435947482f7d8",
+      "anchors": {
+        "dispatchExclusion": [
+          "src/libsyntax_expand/expand.rs",
+          975
+        ],
+        "cfgAttrExpansion": [
+          "src/librustc_parse/config.rs",
+          106
+        ],
+        "registrationBuiltin": [
+          "src/librustc_feature/builtin_attrs.rs",
+          325
+        ],
+        "featureBuiltin": [
+          "src/librustc_feature/builtin_attrs.rs",
+          24
+        ],
+        "unstableFeature": [
+          "src/librustc_feature/active.rs",
+          528
+        ],
+        "registeredTools": [
+          "src/librustc_resolve/macros.rs",
+          129
+        ],
+        "registrationPlacement": [
+          "src/librustc_feature/builtin_attrs.rs",
+          325
+        ],
+        "finalBuiltinLookup": [
+          "src/librustc_resolve/macros.rs",
+          811
+        ],
+        "builtinConflict": [
+          "src/librustc_resolve/macros.rs",
+          668
+        ],
+        "singleSegmentName": [
+          "src/libsyntax/attr/mod.rs",
+          161
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "src/librustc_feature/active.rs": "01fcea3647bb7ad4f0b592cc9fae55c41ae1814954289a212acddd1b8d6c5354",
+        "src/librustc_feature/builtin_attrs.rs": "bf5405ce3489dc16fdd89fa3371bff31b525890c9492e6b013d41113b7fc72d3",
+        "src/librustc_parse/config.rs": "36c03d12bdfcb29062710e36b97ba0ce307b75eb247d84623c6944cabc33fe17",
+        "src/librustc_resolve/macros.rs": "54d5fcfa331ae43f7db70e2cf81a49fe9d04840732a1794b2b63e017c51b26d0",
+        "src/libsyntax/attr/mod.rs": "4217531efc75aed85b9e027614be61a590e909576d8b692dfe22376502deeb30",
+        "src/libsyntax_expand/expand.rs": "b302e9028dd9db2062d4503d2978e5ff540d6f86c5310066266b8818836c791b"
+      }
+    },
+    {
+      "release": "1.50.0",
+      "commit": "cb75ad5db02783e8b0222fee363c5f63f7e2cf5b",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1057
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          268
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          348
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          25
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/active.rs",
+          521
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          146
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          348
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          996
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/macros.rs",
+          817
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          132
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "31fd5b424dce310c082526a29d693adce666d511504a5e74685e94531f7df72e",
+        "compiler/rustc_expand/src/config.rs": "e98d65f3c8b39189a92feaaf0abe59c1560d3e27929cc1f16bfa5198902ca658",
+        "compiler/rustc_expand/src/expand.rs": "ced3e3784b7fc72c9372e97994d1ffce0c150398ddb8994d63df3ac8b520c716",
+        "compiler/rustc_feature/src/active.rs": "6bc4f1e8ced01ea9fe08aa5d9208e458ad30e11be07b758b15cea53bee12e0d5",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "9693d35e202978ed678271cc0a090e15ef42766efc8491958ad5b754a5627b17",
+        "compiler/rustc_resolve/src/macros.rs": "6ee3202c92132fed776cd3257ff29d721b14d023bf5037ff741143260ff47037"
+      }
+    },
+    {
+      "release": "1.60.0",
+      "commit": "7737e0b5c4103216d6fd8cf941b7ab9bdbaace7c",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1600
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          331
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          437
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          26
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/active.rs",
+          489
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          150
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          437
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1108
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/macros.rs",
+          916
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          120
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "2a0be14796e111a10802149d486f9fdbb0e7247a06151b66f374c22a0cc16455",
+        "compiler/rustc_expand/src/config.rs": "8041e058c45cd08bd6094c6276d370ca6f8eb32de4dc7d1eb3ec54d7d9421197",
+        "compiler/rustc_expand/src/expand.rs": "5272aba47393d73348ade549f624f37a2bb7d8a76021060a134e2ad681f2b488",
+        "compiler/rustc_feature/src/active.rs": "f2d92ff76f990046c637ba75fff22d87781e26901d16e8b2f86de9dbab73d113",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "697825e3395d95c63ac48d98334904dffc002de01cac926b98042f5c16b5f372",
+        "compiler/rustc_resolve/src/macros.rs": "ba6147d38dd5ff8bc6f55ab7229d92ccade0ae46c934b60ebdb81d5d51205c7f"
+      }
+    },
+    {
+      "release": "1.65.0",
+      "commit": "897e37553bba8b42751c67658967889d11ecd120",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1549
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          337
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          460
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          26
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/active.rs",
+          489
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          117
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          460
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          763
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          637
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          126
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "ceaabfa2c6563ba4e2f7e02dced00c936137aa0f6dd1e703d4038eb9ac4b2359",
+        "compiler/rustc_expand/src/config.rs": "b787b9d32ea8d60790abecd3fdeb3e1d739a0fd9c4119dbecf097625b800d106",
+        "compiler/rustc_expand/src/expand.rs": "9cb5f8b7fc49ade102a8a9592c5d8b695a531590db1607c6d55db9ba1a73aebb",
+        "compiler/rustc_feature/src/active.rs": "eb03b6d7173361b348972521a47a5b7430a80feec47fdbde02935878f43378bc",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "02e205c030e26c25b0f4109084da106b308d5df8811816299a552489ed2e9496",
+        "compiler/rustc_resolve/src/ident.rs": "0a57dc521a808239900c1256ebf1571ba45e796875fa245f89262584199e6968",
+        "compiler/rustc_resolve/src/macros.rs": "6ff64772057fec747c84f0d83e44e5b5261bf7fc0f63559a91cfb44329f890e8"
+      }
+    },
+    {
+      "release": "1.75.0",
+      "commit": "82e1608dfa6e0b5569232559e3d385fea5a93112",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1642
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          298
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          447
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          26
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          540
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          123
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          447
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          843
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          619
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          77
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "37c555a240be5432b5efb398e2bf86140ca0c744beeb15dd1ba67c13c327fddd",
+        "compiler/rustc_expand/src/config.rs": "4b4caedd53937954d36c4703053e42b37929c5a2e35130aa1ffa01d3032fc712",
+        "compiler/rustc_expand/src/expand.rs": "d03c7ab37272b7f5573a4ef9d613d8a2d73853a225c425e599a5b23e38fa9b6e",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "bf3d114d0258d9cf4090780189c0cf87bd3465cc2f13b31c92722f422c95cdc2",
+        "compiler/rustc_feature/src/unstable.rs": "76169420d7d50b25b28b8b36951201d015071a295ebad5acf8e7e14abc344700",
+        "compiler/rustc_resolve/src/ident.rs": "70b33a5395f946b58373237ced64160d45946ddff817797e86a474b85ac14fff",
+        "compiler/rustc_resolve/src/macros.rs": "2f9b91350f55cf70e7c557f49a7a3ac75ec87ce60a53e1671bc34abe7fc11c38"
+      }
+    },
+    {
+      "release": "1.84.0",
+      "commit": "9fc6b43126469e3858e2fe86cafb4f0fd5068869",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1851
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          264
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          548
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          587
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          548
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          984
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          676
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          80
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "72a16f453644268ea6d8deb29484f4f581a10e6a170624dbda3d669a28cf5959",
+        "compiler/rustc_expand/src/config.rs": "1562748cbd3ddc6e926afab090683d12c4783f79a1cbae51a391a51ff830e89b",
+        "compiler/rustc_expand/src/expand.rs": "2320bbd7937e10c726bcc737c6f759ec97b86c73f7f0fda160b71b6e4d765b47",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "174a31c6bbfae9f010566c17f0c0d7e77d76ed3aa76b26715a47b07f32143900",
+        "compiler/rustc_feature/src/unstable.rs": "3ef134529cee519b13224c72360c6996699b7924b3a6eda36d361a8725d8fb25",
+        "compiler/rustc_resolve/src/ident.rs": "6fc5dc7a84a764647f7d420cfbe1b4612b9e158355141c466da2e635c97a0b4b",
+        "compiler/rustc_resolve/src/macros.rs": "e292ada1bdcee37b24545b9db0d498341c81671e2418f8c68fb4a7462c7a06f7"
+      }
+    },
+    {
+      "release": "1.85.0",
+      "commit": "4d91de4e48198da2e33413efdcd9cd2cc0c46688",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1856
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          263
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          548
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          599
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          548
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          983
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          675
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "425febd31da6e412a2e4281cc6746f27ff98822057cd1cc939c70da6db286094",
+        "compiler/rustc_expand/src/config.rs": "940a62947596335f9a47192ae5644ac35e4dbc9f05c70bdac1007acc2e0cd7ff",
+        "compiler/rustc_expand/src/expand.rs": "58790272415d1301cb8abd9e5bf22154efae7bea2c2e45c463f6d20aee81681a",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "35c4c8b7f2c0439ea7a69cd1f7f4c1d85b9884ff1302181c78546d60e3fc8977",
+        "compiler/rustc_feature/src/unstable.rs": "d5cfea288fc87c29d8785f178b7b5e73fc2b42ee405575e403ef22b542a0f7ae",
+        "compiler/rustc_resolve/src/ident.rs": "220c270219b12e7f7cee0511eea0881e3fac105178d1c51432c3a819a852daca",
+        "compiler/rustc_resolve/src/macros.rs": "7ff72f6764e216e217f8db01fd6ab405b6197840a97ce7a7de08ae9aee28a684"
+      }
+    },
+    {
+      "release": "1.85.1",
+      "commit": "4eb161250e340c8f48f66e2b929ef4a5bed7c181",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1856
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          263
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          548
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          599
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          548
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          983
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          675
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "425febd31da6e412a2e4281cc6746f27ff98822057cd1cc939c70da6db286094",
+        "compiler/rustc_expand/src/config.rs": "940a62947596335f9a47192ae5644ac35e4dbc9f05c70bdac1007acc2e0cd7ff",
+        "compiler/rustc_expand/src/expand.rs": "58790272415d1301cb8abd9e5bf22154efae7bea2c2e45c463f6d20aee81681a",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "35c4c8b7f2c0439ea7a69cd1f7f4c1d85b9884ff1302181c78546d60e3fc8977",
+        "compiler/rustc_feature/src/unstable.rs": "d5cfea288fc87c29d8785f178b7b5e73fc2b42ee405575e403ef22b542a0f7ae",
+        "compiler/rustc_resolve/src/ident.rs": "220c270219b12e7f7cee0511eea0881e3fac105178d1c51432c3a819a852daca",
+        "compiler/rustc_resolve/src/macros.rs": "7ff72f6764e216e217f8db01fd6ab405b6197840a97ce7a7de08ae9aee28a684"
+      }
+    },
+    {
+      "release": "1.86.0",
+      "commit": "05f9846f893b09a1be1fc8560e33fc3c815cfecb",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1856
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          260
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          543
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          617
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          130
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          543
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          953
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          672
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "50abe21836b0a7421b64d4081edf44b83cb3fca5ee3cdef53c8bc6cde03af7b3",
+        "compiler/rustc_expand/src/config.rs": "00eadc7c00fe5d997bd46d2f9d9c618004ca3173f95f53f49434538059a9df03",
+        "compiler/rustc_expand/src/expand.rs": "cbf291de7721471763320c0429a6aaab055292c0292f5062c49da22e0b1e4767",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "885f42963da52e3f7ea264d5d63e4f5e333696ea736183bbdacc2baca08663bf",
+        "compiler/rustc_feature/src/unstable.rs": "e77712b6d56c32f7e9bfdda59f139e2f2bd6525ce5d0c62af441a3cb0a8ca7b1",
+        "compiler/rustc_resolve/src/ident.rs": "788aba0379b14d79f82ce2c2bd53d60be76afb40f6927f7e2bc83056f6b313a0",
+        "compiler/rustc_resolve/src/macros.rs": "150bfef5527f1a0f28c6ba439892c018e1c8b4d7e7983c4b3b6fba355e32162a"
+      }
+    },
+    {
+      "release": "1.87.0",
+      "commit": "17067e9ac6d7ecb70e50f92c1944e545188d2359",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1943
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          276
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          543
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          612
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          129
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          543
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          952
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          672
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "6660b2a746712c9fe0eb509a4eb9b5cd54735be07a5705747098e0f85dd73937",
+        "compiler/rustc_expand/src/config.rs": "db7eecba94e63d67b7fedce656d8a47b87d5e62c8004082a415452d79c786b2a",
+        "compiler/rustc_expand/src/expand.rs": "b4beb86574105f9912c1fa946163e687eeb9d7179f2a43e828e7fca04b2ad0d7",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "d3a5c494221adcaadac9810dd72bdd5232953397382b59cd0a01f0bc7b0dc313",
+        "compiler/rustc_feature/src/unstable.rs": "8c10432e28298012a7613e4fcb3383f405bd719ad0a2063f01accfc31a6290af",
+        "compiler/rustc_resolve/src/ident.rs": "6c0fe28997505e151f34a5b0fd2f84edbc7920e5295c0f734b8aae31eb2298a6",
+        "compiler/rustc_resolve/src/macros.rs": "49942f05e99e1e8267e23fda6f1dbdfd1fd37530d9f5590c01b0c7b33e3c9153"
+      }
+    },
+    {
+      "release": "1.88.0",
+      "commit": "6b00bc3880198600130e1cf62b8f8a93494488cc",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          1943
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          261
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          579
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          20
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          622
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          136
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          579
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          955
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          669
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "a80cd09c79692ecedf02854dbea7dbb8474f93cd58be29f47731dd27964df4bd",
+        "compiler/rustc_expand/src/config.rs": "9cb21cd784c6595c47e40e4a30c31a409c1cf212fb18d4e31810a6773df93723",
+        "compiler/rustc_expand/src/expand.rs": "d9d144a16acb97bb079a46a9223724f6495ad74b86402b6b012136f7a2d393b2",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "c29cee3ecb63e3123dacffec2cc205903c78da674b8f1697b1e6da0e82fd62e0",
+        "compiler/rustc_feature/src/unstable.rs": "fbd20ba802e56a8fd5aa7dedb33d586812b368f08c0fd11c4709f59e081af68f",
+        "compiler/rustc_resolve/src/ident.rs": "1d0a082372866ab4ea6381f4f51696d6135311d7001d1eba2ea8287dbf4cbef2",
+        "compiler/rustc_resolve/src/macros.rs": "05c7a5e2869ed1d9e1469a02aebec020a97a48aab248134d7a21f49bbecaa6d7"
+      }
+    },
+    {
+      "release": "1.89.0",
+      "commit": "29483883eed69d5fb4db01964cdf2af4d86e9cb2",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2074
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          271
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          618
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          20
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          623
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          137
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          618
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          979
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          670
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "48133e6b040d81c61ab6a0d33ea698e9f5032578c7df09fa95ebcbdbb84397b8",
+        "compiler/rustc_expand/src/config.rs": "164793e06f844ef96778a8d5593cc3e44cea542d764f49a27aebc42daa711f0e",
+        "compiler/rustc_expand/src/expand.rs": "ed92b686ced1b4be922f1c3cf57d94093554735830d1270284666711b159ff15",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "2f6de6720effcaef643447287b65cc471e8f0f00122e3ec8dae3fb129f106a32",
+        "compiler/rustc_feature/src/unstable.rs": "5416f65950570ebd368e604a4e8444fdbc92543a20162f98074edc755d681228",
+        "compiler/rustc_resolve/src/ident.rs": "aa296cdcb826154034b13eb55e09bd477f4bb4a3f3f966e01f94e61a8bcfeadd",
+        "compiler/rustc_resolve/src/macros.rs": "301b413a2fe0c2aaee658165993272a9fa39f4aca6cc22b0ca38d08ef80b405e"
+      }
+    },
+    {
+      "release": "1.90.0",
+      "commit": "1159e78c4747b02ef996e55082b704c09b970588",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2084
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          279
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          613
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          21
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          621
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          137
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          613
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1006
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          650
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          97
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "bab1883a3f0444fddf7645d51391308c6074188734556c1387d143a3e306f957",
+        "compiler/rustc_expand/src/config.rs": "bce4d9fddbadaaf8b41eb815095f512c35093cba2d622ecf40d7bb77b1f29907",
+        "compiler/rustc_expand/src/expand.rs": "462fb0ff52421399affa83a0526ecc858ce9918d28c9aa64e14f85f6c47fea64",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "3254d7d282b0e8aa8536a2ff39a4c36a35fbdff27783d8fdd92641655b067fd2",
+        "compiler/rustc_feature/src/unstable.rs": "ff055b556fd181f9a03266e2e49a038e480572f1a99f872f90205473745a8988",
+        "compiler/rustc_resolve/src/ident.rs": "390e478a2801e20606bba6cfdd9592df5eb5513293bbe94163f737c4a4614b86",
+        "compiler/rustc_resolve/src/macros.rs": "3f977a96186da58f32524e868b710a6fa7693531610ba47ac891b6c499114aec"
+      }
+    },
+    {
+      "release": "1.91.0",
+      "commit": "f8297e351a40c1439a467bbbb6879088047f50b3",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2115
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          279
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          834
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          622
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          133
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          834
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1007
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          669
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          96
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "5f143d0cb1a8b38c7e64aa94744e003f4f91163b3453d1e0b895a09865670cc9",
+        "compiler/rustc_expand/src/config.rs": "0b3d77b2a02d45fe2c52b0e1025d0f6076e0c354db92f980e047af7380eea17b",
+        "compiler/rustc_expand/src/expand.rs": "82c31da7bc58fae871c1fcf0b0071fca11b5963f0b9a0dcc63f95adcb5aa2d82",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "b407dad5735afc338097835f220fabdaf6df7007ff941ea7bbb9aabfadb950a1",
+        "compiler/rustc_feature/src/unstable.rs": "2633f8e0f2daee8f74e0249d6ccd74157fdc2e73630c8c1aaf4a56d339129305",
+        "compiler/rustc_resolve/src/ident.rs": "20bb7a08405afe25e67a23e77ddfbc6994dec1cfd703b1650698a6108c835fad",
+        "compiler/rustc_resolve/src/macros.rs": "78dbeb2f504338ff843e61cd4cb6c1860a3880968c5cf385b2929fb5e218e5f8"
+      }
+    },
+    {
+      "release": "1.91.1",
+      "commit": "ed61e7d7e242494fb7057f2657300d9e77bb4fcb",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2115
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          279
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          834
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          622
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          133
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          834
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1007
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          669
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          96
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "5f143d0cb1a8b38c7e64aa94744e003f4f91163b3453d1e0b895a09865670cc9",
+        "compiler/rustc_expand/src/config.rs": "0b3d77b2a02d45fe2c52b0e1025d0f6076e0c354db92f980e047af7380eea17b",
+        "compiler/rustc_expand/src/expand.rs": "82c31da7bc58fae871c1fcf0b0071fca11b5963f0b9a0dcc63f95adcb5aa2d82",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "b407dad5735afc338097835f220fabdaf6df7007ff941ea7bbb9aabfadb950a1",
+        "compiler/rustc_feature/src/unstable.rs": "2633f8e0f2daee8f74e0249d6ccd74157fdc2e73630c8c1aaf4a56d339129305",
+        "compiler/rustc_resolve/src/ident.rs": "20bb7a08405afe25e67a23e77ddfbc6994dec1cfd703b1650698a6108c835fad",
+        "compiler/rustc_resolve/src/macros.rs": "78dbeb2f504338ff843e61cd4cb6c1860a3880968c5cf385b2929fb5e218e5f8"
+      }
+    },
+    {
+      "release": "1.92.0",
+      "commit": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2121
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          278
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          834
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          628
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          132
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          834
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1002
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          669
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          96
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "cc7d946d43381928adec679635352ff0b260d29fa2c2b8bda7a715e02dc0229f",
+        "compiler/rustc_expand/src/config.rs": "a61e856171617b56f393709555a6433134e8ab5fa815f32303a59db9a5d7ad8d",
+        "compiler/rustc_expand/src/expand.rs": "02f9eee5824af57949360134e0404b302f5001fc05de90336bfe7021571dd558",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "aa78833f3895afed978b3c8a699e967fa636027c8d29a5ec3cdaf3dd5c37ab0c",
+        "compiler/rustc_feature/src/unstable.rs": "cf814e94d3782111a55180d0464d4c092c6765a535b045e3c94ffcf4e68f5934",
+        "compiler/rustc_resolve/src/ident.rs": "ce6affa06dcfdb710654850602e9a8a503581394d4804ec5a2c747926f1729ae",
+        "compiler/rustc_resolve/src/macros.rs": "7412f4be13fe0ba65fe264a5eb6b8f354c82e0e4e667c70ee70f5f3ae7a0b59a"
+      }
+    },
+    {
+      "release": "1.93.0",
+      "commit": "254b59607d4417e9dffbc307138ae5c86280fe4c",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2118
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          276
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          627
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          997
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          746
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          96
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "cc7d946d43381928adec679635352ff0b260d29fa2c2b8bda7a715e02dc0229f",
+        "compiler/rustc_expand/src/config.rs": "5ed0e3c75db92a417668a7a8759aff9e9b3609b16c54758fad9821b024df3125",
+        "compiler/rustc_expand/src/expand.rs": "f0bac9f30ee36276a4cfd82ec5635b1a0602b3f2569e74631c2f2f9c791b8c67",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "cbcd83150e1a757b4baa78d455ef7471d4d76bea6b9b94faafd8107fa4e4886e",
+        "compiler/rustc_feature/src/unstable.rs": "2c19212d1cf0c2d93bce670919ee4d9212559d4d3146d785134ab193114e2acf",
+        "compiler/rustc_resolve/src/ident.rs": "16f0369c89d700c46300a604c43d0d1e3720e436178500c20268535edb5cb349",
+        "compiler/rustc_resolve/src/macros.rs": "636dd5b12391bc0457a37e8aa18e7a05f1e323120a8c52c7838d1a24eea1f8e8"
+      }
+    },
+    {
+      "release": "1.93.1",
+      "commit": "01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2118
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          276
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          627
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          997
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          746
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          96
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "cc7d946d43381928adec679635352ff0b260d29fa2c2b8bda7a715e02dc0229f",
+        "compiler/rustc_expand/src/config.rs": "5ed0e3c75db92a417668a7a8759aff9e9b3609b16c54758fad9821b024df3125",
+        "compiler/rustc_expand/src/expand.rs": "f0bac9f30ee36276a4cfd82ec5635b1a0602b3f2569e74631c2f2f9c791b8c67",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "cbcd83150e1a757b4baa78d455ef7471d4d76bea6b9b94faafd8107fa4e4886e",
+        "compiler/rustc_feature/src/unstable.rs": "2c19212d1cf0c2d93bce670919ee4d9212559d4d3146d785134ab193114e2acf",
+        "compiler/rustc_resolve/src/ident.rs": "16f0369c89d700c46300a604c43d0d1e3720e436178500c20268535edb5cb349",
+        "compiler/rustc_resolve/src/macros.rs": "636dd5b12391bc0457a37e8aa18e7a05f1e323120a8c52c7838d1a24eea1f8e8"
+      }
+    },
+    {
+      "release": "1.94.0",
+      "commit": "4a4ef493e3a1488c6e321570238084b38948f6db",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2122
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          274
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          624
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          995
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          783
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "e2cf1cf984b01e6bc81e84c8ba2b63ac0684c91933634d9830051b37ad60fbf5",
+        "compiler/rustc_expand/src/config.rs": "5dd2c552961b6243daba275cdb91593e9c4610fcf2391062c27741a2474d9e9b",
+        "compiler/rustc_expand/src/expand.rs": "97f4d02a335e251e0f4946b221ba9590060fee25f1b93d6f6cb01bd1a1a9d9a2",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "1e4b307bb97c30697bdc2fa70a89cad73335063ca43e98408e55ca079d52ce3b",
+        "compiler/rustc_feature/src/unstable.rs": "8766c070a76cc9ec49bf15d004cf7265e3426842eca43b3121bc4d5851a62119",
+        "compiler/rustc_resolve/src/ident.rs": "a4a0e7e54eea186eeaba540e3c2531ad0877e8001f20c1b00edd3987e04864d1",
+        "compiler/rustc_resolve/src/macros.rs": "1b8280c3937576c22bd572436a46eec92022738f960a9f1a9bd4e1a786398951"
+      }
+    },
+    {
+      "release": "1.94.1",
+      "commit": "e408947bfd200af42db322daf0fadfe7e26d3bd1",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2122
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          274
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          624
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          131
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          995
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          783
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "e2cf1cf984b01e6bc81e84c8ba2b63ac0684c91933634d9830051b37ad60fbf5",
+        "compiler/rustc_expand/src/config.rs": "5dd2c552961b6243daba275cdb91593e9c4610fcf2391062c27741a2474d9e9b",
+        "compiler/rustc_expand/src/expand.rs": "97f4d02a335e251e0f4946b221ba9590060fee25f1b93d6f6cb01bd1a1a9d9a2",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "1e4b307bb97c30697bdc2fa70a89cad73335063ca43e98408e55ca079d52ce3b",
+        "compiler/rustc_feature/src/unstable.rs": "8766c070a76cc9ec49bf15d004cf7265e3426842eca43b3121bc4d5851a62119",
+        "compiler/rustc_resolve/src/ident.rs": "a4a0e7e54eea186eeaba540e3c2531ad0877e8001f20c1b00edd3987e04864d1",
+        "compiler/rustc_resolve/src/macros.rs": "1b8280c3937576c22bd572436a46eec92022738f960a9f1a9bd4e1a786398951"
+      }
+    },
+    {
+      "release": "1.95.0",
+      "commit": "59807616e1fa2540724bfbac14d7976d7e4a3860",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2122
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          263
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          626
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          139
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          862
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1046
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          812
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "e017f03bc36b6813b4da0a6ed3a4d1eac4870f25397660ae817d1e9397820d3e",
+        "compiler/rustc_expand/src/config.rs": "6ef31a19f271dfa703a956f7baaec4e6b983f24bc1565afdfa4c31f30b66b9e0",
+        "compiler/rustc_expand/src/expand.rs": "149b83f2147054707add22842b904f534ebaa2fb543afa4df4518ccef252f22a",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "e7d9951c504c77021dd3f94e54afc19776a835ca070cdcd89a955f338f252674",
+        "compiler/rustc_feature/src/unstable.rs": "2df2bb44ff1a235b75e875f837bffa89c08985a9bbb52ec1758df6152b667ee9",
+        "compiler/rustc_resolve/src/ident.rs": "178d85685869621109c7b4ea3c4b13721a09167d64d0c904e3083d780d036298",
+        "compiler/rustc_resolve/src/macros.rs": "ed9ad6aadd5ea965b4633c97bebd1afabdef213846aa87b3d1a7e99c390a769e"
+      }
+    },
+    {
+      "release": "1.96.0",
+      "commit": "ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2229
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          264
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          864
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          655
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          139
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          864
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1062
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          818
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "e8f26beb38d89687b36711b4387ae6bd726d9c6c81c3f084dd01c0f4b0549d95",
+        "compiler/rustc_expand/src/config.rs": "14de13d8e42d9c13c18a0caebf6a9d231953976bd60e537cd4fdacf9fa726070",
+        "compiler/rustc_expand/src/expand.rs": "9c02d9c899e1e21b619df8f25427488b6bfcf0d569f49f0841f1bc8a9eb4ce57",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "38127a7b61d316cdd4e6ebafb296ab468b3af6bcdbb55b64b9a9af744c956153",
+        "compiler/rustc_feature/src/unstable.rs": "c41abae7f71224528760c34e275565fe8fcd3e658c2aad8264fefaaa86939b32",
+        "compiler/rustc_resolve/src/ident.rs": "648a04b4ada323f751bc6f322ec70cc2acb5a497d024e12c6e7c794b1ad9040a",
+        "compiler/rustc_resolve/src/macros.rs": "8e07a90388f0ce967c1641ffa94cfaf47267419beca054ef5037298255441633"
+      }
+    },
+    {
+      "release": "1.96.1",
+      "commit": "31fca3adb283cc9dfd56b49cdee9a96eb9c96ffd",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2229
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          264
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          864
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          22
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          655
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          139
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          864
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1062
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          818
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "legacy CrateLevel",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "e8f26beb38d89687b36711b4387ae6bd726d9c6c81c3f084dd01c0f4b0549d95",
+        "compiler/rustc_expand/src/config.rs": "14de13d8e42d9c13c18a0caebf6a9d231953976bd60e537cd4fdacf9fa726070",
+        "compiler/rustc_expand/src/expand.rs": "9c02d9c899e1e21b619df8f25427488b6bfcf0d569f49f0841f1bc8a9eb4ce57",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "38127a7b61d316cdd4e6ebafb296ab468b3af6bcdbb55b64b9a9af744c956153",
+        "compiler/rustc_feature/src/unstable.rs": "c41abae7f71224528760c34e275565fe8fcd3e658c2aad8264fefaaa86939b32",
+        "compiler/rustc_resolve/src/ident.rs": "648a04b4ada323f751bc6f322ec70cc2acb5a497d024e12c6e7c794b1ad9040a",
+        "compiler/rustc_resolve/src/macros.rs": "8e07a90388f0ce967c1641ffa94cfaf47267419beca054ef5037298255441633"
+      }
+    },
+    {
+      "release": "1.97.0",
+      "commit": "2d8144b7880597b6e6d3dfd63a9a9efae3f533d3",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2209
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          248
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          380
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          699
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          136
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          290
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1078
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          841
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(ALL_TARGETS)",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "0e0dcf8b9ad1d49baaa7bec7d127ad418f6f58465753195c329f9e7cd50ee3af",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "d566d2b6a70229843749132acdce5162f04988b2be7998985f00e2cf779e9e60",
+        "compiler/rustc_expand/src/config.rs": "4c9dc27df4b4da974c0dbe3ce3283e6e4c2bcf4d53de7bbc77046e25dc71e3d1",
+        "compiler/rustc_expand/src/expand.rs": "8c7a24548a86566e6292c00842d1821cf992009b5edbf333e0c8cf2c8524cd87",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "917dfb3a39fcafc519e9e433aab023b11f2cf72726b5d1152235c7244b10ccfc",
+        "compiler/rustc_feature/src/unstable.rs": "ee3d745fa39f4c22ca49dc8d95bb07816bbb0cf7236e0fddb762afc9344c7381",
+        "compiler/rustc_resolve/src/ident.rs": "f53da5c058fe7593b05d918ed495cc9556c3c31f68036c84425a0beb8e85c524",
+        "compiler/rustc_resolve/src/macros.rs": "633a1bae4b88782042ac8c83e51a34a3e1728bbbee6382b7e9257e44a15c2faf"
+      }
+    },
+    {
+      "release": "1.97.1",
+      "commit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2209
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          248
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          380
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          19
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          699
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          136
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          290
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1078
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          841
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(ALL_TARGETS)",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "0e0dcf8b9ad1d49baaa7bec7d127ad418f6f58465753195c329f9e7cd50ee3af",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "d566d2b6a70229843749132acdce5162f04988b2be7998985f00e2cf779e9e60",
+        "compiler/rustc_expand/src/config.rs": "4c9dc27df4b4da974c0dbe3ce3283e6e4c2bcf4d53de7bbc77046e25dc71e3d1",
+        "compiler/rustc_expand/src/expand.rs": "8c7a24548a86566e6292c00842d1821cf992009b5edbf333e0c8cf2c8524cd87",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "917dfb3a39fcafc519e9e433aab023b11f2cf72726b5d1152235c7244b10ccfc",
+        "compiler/rustc_feature/src/unstable.rs": "ee3d745fa39f4c22ca49dc8d95bb07816bbb0cf7236e0fddb762afc9344c7381",
+        "compiler/rustc_resolve/src/ident.rs": "f53da5c058fe7593b05d918ed495cc9556c3c31f68036c84425a0beb8e85c524",
+        "compiler/rustc_resolve/src/macros.rs": "633a1bae4b88782042ac8c83e51a34a3e1728bbbee6382b7e9257e44a15c2faf"
+      }
+    },
+    {
+      "release": "1.98.0",
+      "commit": "88d9e12ae178fab0fb5cc050a94da85685d449ea",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2218
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          248
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          187
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          16
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          709
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          136
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          320
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1088
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          857
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(&[Allow(Target::Crate)])",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "0e0dcf8b9ad1d49baaa7bec7d127ad418f6f58465753195c329f9e7cd50ee3af",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "b68d466ad31247f21a6d27b60ad347b2e85fa54351e9c8d7360081b38540b99e",
+        "compiler/rustc_expand/src/config.rs": "1825b10a1557eaa088fabf5f907f81b06a30cde36b8d0cbb204749e02f13ff5c",
+        "compiler/rustc_expand/src/expand.rs": "e4010a4b44933cb44c07ae47d64266591fcd1d6c1e7384074d067fbad6df23e8",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "0c503aa7399200dc3eaec7aaa8ab39da4d756d6f6f69d0abb7f0a0a0176cf6eb",
+        "compiler/rustc_feature/src/unstable.rs": "12a8e6610e58950117521e333e06368bd068ca3b3c4b5017829aa71c2ea410bb",
+        "compiler/rustc_resolve/src/ident.rs": "161bbabb933e091ee0a36069b6a4c66014c2b3dd5a0f7194ae09a9a238d9c2a3",
+        "compiler/rustc_resolve/src/macros.rs": "d8aaccdc8ba686ba76d9e0dc3e11f31b52fc2cf258ad1c579162665886ea1d15"
+      }
+    },
+    {
+      "release": "1.98.1",
+      "commit": "48a229ceaefd4985c50990b14116b6d856af0985",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2218
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          248
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          187
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          16
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          709
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          136
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          320
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1088
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          857
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          111
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(&[Allow(Target::Crate)])",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "0e0dcf8b9ad1d49baaa7bec7d127ad418f6f58465753195c329f9e7cd50ee3af",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "b68d466ad31247f21a6d27b60ad347b2e85fa54351e9c8d7360081b38540b99e",
+        "compiler/rustc_expand/src/config.rs": "1825b10a1557eaa088fabf5f907f81b06a30cde36b8d0cbb204749e02f13ff5c",
+        "compiler/rustc_expand/src/expand.rs": "e4010a4b44933cb44c07ae47d64266591fcd1d6c1e7384074d067fbad6df23e8",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "0c503aa7399200dc3eaec7aaa8ab39da4d756d6f6f69d0abb7f0a0a0176cf6eb",
+        "compiler/rustc_feature/src/unstable.rs": "12a8e6610e58950117521e333e06368bd068ca3b3c4b5017829aa71c2ea410bb",
+        "compiler/rustc_resolve/src/ident.rs": "161bbabb933e091ee0a36069b6a4c66014c2b3dd5a0f7194ae09a9a238d9c2a3",
+        "compiler/rustc_resolve/src/macros.rs": "d8aaccdc8ba686ba76d9e0dc3e11f31b52fc2cf258ad1c579162665886ea1d15"
+      }
+    },
+    {
+      "release": "1.99.0",
+      "commit": "b940084d7eb6a299eb4bfeb8e34901bc051e7ac4",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2180
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          231
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          190
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          16
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          714
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          130
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          324
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1062
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          861
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          104
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(&[Allow(Target::Crate)])",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "6d44d1673c92f64f0662e158ba8ddceec3377e0032ff25b1e6f909ea71382ace",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "86f3ccfbde36c72a5be0b36e2fd84389bb4af0035e59f3d40edd668ee8fcfc03",
+        "compiler/rustc_expand/src/config.rs": "08b05de8b98f6b3f66f974c8c6f516d8f59464d9a19c935e96cdf4433be2b87d",
+        "compiler/rustc_expand/src/expand.rs": "533c5e783cd6463b645fb07e177da44ee7507eb70bf271247a6ac04d69c441a2",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "c449a7c0b0502b4e9b1d9e79471845732feed9abd769f0fe2a4f88e8c2a34910",
+        "compiler/rustc_feature/src/unstable.rs": "9546e28d404ca3c4af02198c86fd130c455c19434e8c304c6a234c2508b707a1",
+        "compiler/rustc_resolve/src/ident.rs": "819fa7450b29926872e78efd1143a0f40c058e1b943f8e69d240e3e895859387",
+        "compiler/rustc_resolve/src/macros.rs": "9f1ae1721b9b1d037b25a078843d7a44eefec46344019aeb78a8061592bc8ffb"
+      }
+    },
+    {
+      "release": "1.99.1",
+      "commit": "58cf8f9c35b355199727627d07ae34a4e2846d67",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2180
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          231
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          190
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          16
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          714
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          130
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          324
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1062
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          861
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          104
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(&[Allow(Target::Crate)])",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "6d44d1673c92f64f0662e158ba8ddceec3377e0032ff25b1e6f909ea71382ace",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "86f3ccfbde36c72a5be0b36e2fd84389bb4af0035e59f3d40edd668ee8fcfc03",
+        "compiler/rustc_expand/src/config.rs": "08b05de8b98f6b3f66f974c8c6f516d8f59464d9a19c935e96cdf4433be2b87d",
+        "compiler/rustc_expand/src/expand.rs": "533c5e783cd6463b645fb07e177da44ee7507eb70bf271247a6ac04d69c441a2",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "c449a7c0b0502b4e9b1d9e79471845732feed9abd769f0fe2a4f88e8c2a34910",
+        "compiler/rustc_feature/src/unstable.rs": "9546e28d404ca3c4af02198c86fd130c455c19434e8c304c6a234c2508b707a1",
+        "compiler/rustc_resolve/src/ident.rs": "819fa7450b29926872e78efd1143a0f40c058e1b943f8e69d240e3e895859387",
+        "compiler/rustc_resolve/src/macros.rs": "9f1ae1721b9b1d037b25a078843d7a44eefec46344019aeb78a8061592bc8ffb"
+      }
+    },
+    {
+      "release": "1.100.0",
+      "commit": "0ef1bc386059596dada8fb65b50425aab2ea637a",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2205
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          232
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          194
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          16
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          695
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          130
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          325
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1066
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          863
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          104
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(&[Allow(Target::Crate)])",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "6d44d1673c92f64f0662e158ba8ddceec3377e0032ff25b1e6f909ea71382ace",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "3eeca7370f2ac5eef47f025cd70c3a238ca6d9b86475047bd6ae9b6834dcb639",
+        "compiler/rustc_expand/src/config.rs": "61c676b319cfd7994b9ff9e90a187a7931049d1575d5322fbad21b88b940643c",
+        "compiler/rustc_expand/src/expand.rs": "2cb04ff18db5c8db1026f5cb8fa2ceda75f2d09d08a90e63981d45cd1a36d4d0",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "dbaacea6c9e4d5310a69c9d62697bfc5f40cf70b3a6ead53c80a864fdc3f7dea",
+        "compiler/rustc_feature/src/unstable.rs": "33689673c22de3cfe7a4765095794d225bb2951673ccfc1fb5211609253ad3fa",
+        "compiler/rustc_resolve/src/ident.rs": "9f8e9e2fe6d172a25746b48c60a220d2d90a0f97c510edeaa4073c18985ef40e",
+        "compiler/rustc_resolve/src/macros.rs": "ae8cd7f8db5bb3f63623a37dbb6bea7306ded853d76d5aaceceb193325e679d8"
+      }
+    },
+    {
+      "release": "1.100.1",
+      "commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+      "anchors": {
+        "dispatchExclusion": [
+          "compiler/rustc_expand/src/expand.rs",
+          2205
+        ],
+        "cfgAttrExpansion": [
+          "compiler/rustc_expand/src/config.rs",
+          232
+        ],
+        "registrationBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          194
+        ],
+        "featureBuiltin": [
+          "compiler/rustc_feature/src/builtin_attrs.rs",
+          16
+        ],
+        "unstableFeature": [
+          "compiler/rustc_feature/src/unstable.rs",
+          695
+        ],
+        "registeredTools": [
+          "compiler/rustc_resolve/src/macros.rs",
+          130
+        ],
+        "registrationPlacement": [
+          "compiler/rustc_attr_parsing/src/attributes/crate_level.rs",
+          325
+        ],
+        "finalBuiltinLookup": [
+          "compiler/rustc_resolve/src/macros.rs",
+          1066
+        ],
+        "builtinConflict": [
+          "compiler/rustc_resolve/src/ident.rs",
+          863
+        ],
+        "singleSegmentName": [
+          "compiler/rustc_ast/src/attr/mod.rs",
+          104
+        ]
+      },
+      "registrationPlacementPolicy": "AllowedTargets::AllowList(&[Allow(Target::Crate)])",
+      "sourceSha256": {
+        "compiler/rustc_ast/src/attr/mod.rs": "6d44d1673c92f64f0662e158ba8ddceec3377e0032ff25b1e6f909ea71382ace",
+        "compiler/rustc_attr_parsing/src/attributes/crate_level.rs": "3eeca7370f2ac5eef47f025cd70c3a238ca6d9b86475047bd6ae9b6834dcb639",
+        "compiler/rustc_expand/src/config.rs": "61c676b319cfd7994b9ff9e90a187a7931049d1575d5322fbad21b88b940643c",
+        "compiler/rustc_expand/src/expand.rs": "2cb04ff18db5c8db1026f5cb8fa2ceda75f2d09d08a90e63981d45cd1a36d4d0",
+        "compiler/rustc_feature/src/builtin_attrs.rs": "dbaacea6c9e4d5310a69c9d62697bfc5f40cf70b3a6ead53c80a864fdc3f7dea",
+        "compiler/rustc_feature/src/unstable.rs": "33689673c22de3cfe7a4765095794d225bb2951673ccfc1fb5211609253ad3fa",
+        "compiler/rustc_resolve/src/ident.rs": "9f8e9e2fe6d172a25746b48c60a220d2d90a0f97c510edeaa4073c18985ef40e",
+        "compiler/rustc_resolve/src/macros.rs": "ae8cd7f8db5bb3f63623a37dbb6bea7306ded853d76d5aaceceb193325e679d8"
+      }
+    }
+  ]
+}

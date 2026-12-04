@@ -1,0 +1,243 @@
+{
+  "request": "dd6fad5e8b190183811ff20c9b53722e4a00e088621bfde0040b1a5d3407e3d0",
+  "resolver": "498a3a87c127743e7b21e6977cbe2e1e24e586730ce5906204a1686cfa47f31c",
+  "stop": {
+    "stage": "post-export-decisions",
+    "entriesBeforeLookup": 15991453,
+    "recordedFindEntries": 320,
+    "query": {
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "scope": "impl Display for PointerDebug::fmt::$block0",
+      "raw": "writeln",
+      "ns": "macro",
+      "ancestors": 0
+    },
+    "libraryLookup": false,
+    "macroIdentityFlavor": null,
+    "capturedProvider": false
+  },
+  "census": {
+    "declarations": [],
+    "aliases": [],
+    "explicitMacroUse": [],
+    "macroCalls": 35,
+    "filesWithMacroCalls": 10
+  },
+  "firstCalls": [
+    {
+      "raw": "writeln",
+      "scope": "impl Display for PointerDebug::fmt::$block0",
+      "ns": "macro",
+      "depth": 0,
+      "activeImport": null,
+      "parent": null
+    },
+    {
+      "raw": "bevy_app::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 1,
+      "activeImport": "bevy_app::prelude",
+      "parent": "writeln"
+    },
+    {
+      "raw": "bevy_app::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 2,
+      "activeImport": "bevy_app::prelude",
+      "parent": "bevy_app::prelude"
+    },
+    {
+      "raw": "bevy_color::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 2,
+      "activeImport": "bevy_color::prelude",
+      "parent": "bevy_app::prelude"
+    },
+    {
+      "raw": "bevy_app::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 3,
+      "activeImport": "bevy_app::prelude",
+      "parent": "bevy_color::prelude"
+    },
+    {
+      "raw": "bevy_color::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 3,
+      "activeImport": "bevy_color::prelude",
+      "parent": "bevy_color::prelude"
+    },
+    {
+      "raw": "bevy_ecs::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 3,
+      "activeImport": "bevy_ecs::prelude",
+      "parent": "bevy_color::prelude"
+    },
+    {
+      "raw": "bevy_app::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 4,
+      "activeImport": "bevy_app::prelude",
+      "parent": "bevy_ecs::prelude"
+    },
+    {
+      "raw": "bevy_color::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 4,
+      "activeImport": "bevy_color::prelude",
+      "parent": "bevy_ecs::prelude"
+    },
+    {
+      "raw": "bevy_ecs::prelude",
+      "scope": "",
+      "ns": "type",
+      "depth": 4,
+      "activeImport": "bevy_ecs::prelude",
+      "parent": "bevy_ecs::prelude"
+    }
+  ],
+  "firstScopes": [
+    {
+      "name": "writeln",
+      "scope": "picking_debug",
+      "ns": "macro",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "picking_debug",
+      "conditions": []
+    },
+    {
+      "name": "bevy_app",
+      "scope": "picking_debug",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "picking_debug",
+      "conditions": []
+    },
+    {
+      "name": "bevy_color",
+      "scope": "picking_debug",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "picking_debug",
+      "conditions": []
+    },
+    {
+      "name": "bevy_ecs",
+      "scope": "picking_debug",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "picking_debug",
+      "conditions": []
+    },
+    {
+      "name": "bevy_picking",
+      "scope": "picking_debug",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "picking_debug",
+      "conditions": []
+    }
+  ],
+  "firstGlobs": [
+    {
+      "name": "writeln",
+      "ns": "macro",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_app::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "writeln",
+      "depth": 1
+    },
+    {
+      "name": "bevy_app",
+      "ns": "type",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_app::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "bevy_app::prelude",
+      "depth": 2
+    },
+    {
+      "name": "bevy_app",
+      "ns": "type",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_color::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "bevy_app::prelude",
+      "depth": 2
+    },
+    {
+      "name": "bevy_color",
+      "ns": "type",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_app::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "bevy_color::prelude",
+      "depth": 3
+    },
+    {
+      "name": "bevy_color",
+      "ns": "type",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_color::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "bevy_color::prelude",
+      "depth": 3
+    },
+    {
+      "name": "bevy_color",
+      "ns": "type",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_ecs::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "bevy_color::prelude",
+      "depth": 3
+    },
+    {
+      "name": "bevy_ecs",
+      "ns": "type",
+      "scope": "picking_debug",
+      "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+      "target": "bevy_app::prelude::*",
+      "importScope": "",
+      "from": "picking_debug",
+      "parent": "bevy_ecs::prelude",
+      "depth": 4
+    }
+  ],
+  "rustc": {
+    "version": "1.98.1",
+    "edition": "2024",
+    "ordinary": "dependency",
+    "explicitLocal": "local module",
+    "absolute": "dependency",
+    "inactiveGlob": "dependency",
+    "activeCompetingGlob": "E0659"
+  }
+}

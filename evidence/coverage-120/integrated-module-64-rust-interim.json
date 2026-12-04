@@ -1,0 +1,759 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0"
+  },
+  "primary": {
+    "sourceOnly": [
+      {
+        "id": "BurntSushi/ripgrep",
+        "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "DioxusLabs/dioxus",
+        "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "EmbarkStudios/cargo-deny",
+        "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "Peternator7/strum",
+        "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "RustCrypto/hashes",
+        "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "actix/actix-web",
+        "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "alacritty/alacritty",
+        "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "apache/arrow-rs",
+        "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "awslabs/mountpoint-s3",
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "bevyengine/bevy",
+        "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+        "outcome": "wall-limit",
+        "stage": "cold"
+      },
+      {
+        "id": "bytecodealliance/rustix",
+        "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "cberner/redb",
+        "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "clap-rs/clap",
+        "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "crossbeam-rs/crossbeam",
+        "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "embassy-rs/embassy",
+        "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "fish-shell/fish-shell",
+        "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "fjall-rs/fjall",
+        "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "helix-editor/helix",
+        "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "hyperium/hyper",
+        "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "jj-vcs/jj",
+        "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "meilisearch/meilisearch",
+        "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "nix-rust/nix",
+        "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "nushell/nushell",
+        "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "pola-rs/polars",
+        "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+        "outcome": "wall-limit",
+        "stage": "cold"
+      },
+      {
+        "id": "ratatui/ratatui",
+        "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "rayon-rs/rayon",
+        "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "rust-embedded/cortex-m",
+        "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "rust-lang/mdBook",
+        "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+        "outcome": "finished",
+        "failedFiles": 2
+      },
+      {
+        "id": "rustls/rustls",
+        "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "serde-rs/serde",
+        "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "smol-rs/async-executor",
+        "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "starship/starship",
+        "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "swc-project/swc",
+        "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+        "outcome": "wall-limit",
+        "stage": "cold"
+      },
+      {
+        "id": "tauri-apps/tauri",
+        "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+        "outcome": "finished",
+        "failedFiles": 9
+      },
+      {
+        "id": "tikv/tikv",
+        "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+        "outcome": "wall-limit",
+        "stage": "cold"
+      },
+      {
+        "id": "tokio-rs/axum",
+        "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "tower-rs/tower",
+        "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "tree-sitter/tree-sitter",
+        "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+        "outcome": "finished",
+        "failedFiles": 0
+      },
+      {
+        "id": "vectordotdev/vector",
+        "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+        "outcome": "finished",
+        "failedFiles": 2
+      },
+      {
+        "id": "wasmerio/wasmer",
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "outcome": "finished",
+        "failedFiles": 0
+      }
+    ],
+    "trusted": [
+      {
+        "id": "BurntSushi/ripgrep",
+        "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "DioxusLabs/dioxus",
+        "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "RustCrypto/hashes",
+        "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "actix/actix-web",
+        "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "alacritty/alacritty",
+        "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "cberner/redb",
+        "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "used"
+      },
+      {
+        "id": "clap-rs/clap",
+        "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "crossbeam-rs/crossbeam",
+        "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "used"
+      },
+      {
+        "id": "embassy-rs/embassy",
+        "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "unavailable"
+      },
+      {
+        "id": "fjall-rs/fjall",
+        "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "used"
+      },
+      {
+        "id": "helix-editor/helix",
+        "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "ratatui/ratatui",
+        "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "rust-embedded/cortex-m",
+        "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "used"
+      },
+      {
+        "id": "rust-lang/mdBook",
+        "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+        "outcome": "finished",
+        "failedFiles": 2,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "rustls/rustls",
+        "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "used"
+      },
+      {
+        "id": "serde-rs/serde",
+        "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "used"
+      },
+      {
+        "id": "swc-project/swc",
+        "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+        "outcome": "wall-limit",
+        "stage": "cold"
+      },
+      {
+        "id": "tauri-apps/tauri",
+        "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+        "outcome": "finished",
+        "failedFiles": 9,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "tokio-rs/axum",
+        "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "tree-sitter/tree-sitter",
+        "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "partial"
+      },
+      {
+        "id": "wasmerio/wasmer",
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "outcome": "finished",
+        "failedFiles": 0,
+        "warmToolchainState": "unavailable"
+      }
+    ]
+  },
+  "pending": {
+    "sourceOnly": [],
+    "trusted": [
+      "pola-rs/polars",
+      "tikv/tikv",
+      "apache/arrow-rs",
+      "nix-rust/nix",
+      "bytecodealliance/rustix",
+      "smol-rs/async-executor",
+      "EmbarkStudios/cargo-deny",
+      "nushell/nushell",
+      "starship/starship",
+      "jj-vcs/jj",
+      "hyperium/hyper",
+      "tower-rs/tower",
+      "rayon-rs/rayon",
+      "Peternator7/strum",
+      "bevyengine/bevy",
+      "meilisearch/meilisearch",
+      "vectordotdev/vector",
+      "awslabs/mountpoint-s3",
+      "fish-shell/fish-shell"
+    ]
+  },
+  "sourceOnly": {
+    "pins": 36,
+    "links": 4069905,
+    "level2": 1532423,
+    "assumed": 73697,
+    "seen": 0,
+    "moduleLinks": 0,
+    "percent": 37.65254962953681
+  },
+  "paired": {
+    "pins": 36,
+    "links": 4069905,
+    "level2": 2462813,
+    "assumed": 73697,
+    "seen": 806656,
+    "moduleLinks": 0,
+    "percent": 60.5127883820384
+  },
+  "trustedUsed": {
+    "pins": 29,
+    "links": 2414053,
+    "level2": 1894833,
+    "assumed": 56480,
+    "seen": 806656,
+    "moduleLinks": 0,
+    "percent": 78.4917729643881
+  },
+  "selectedRetries": [
+    "actix/actix-web",
+    "helix-editor/helix",
+    "ratatui/ratatui",
+    "BurntSushi/ripgrep",
+    "RustCrypto/hashes",
+    "clap-rs/clap",
+    "rust-lang/mdBook",
+    "tokio-rs/axum",
+    "tree-sitter/tree-sitter",
+    "EmbarkStudios/cargo-deny",
+    "jj-vcs/jj",
+    "meilisearch/meilisearch",
+    "nushell/nushell",
+    "starship/starship",
+    "DioxusLabs/dioxus",
+    "alacritty/alacritty",
+    "tauri-apps/tauri",
+    "wasmerio/wasmer",
+    "smol-rs/async-executor",
+    "fish-shell/fish-shell",
+    "hyperium/hyper",
+    "rayon-rs/rayon",
+    "Peternator7/strum"
+  ],
+  "pairedBlockers": [
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "links": 566643,
+      "pins": 36,
+      "kinds": {
+        "calls": 94078,
+        "implements": 4677,
+        "imports": 60666,
+        "macros": 62637,
+        "patterns": 21718,
+        "types": 126305,
+        "values": 196562
+      }
+    },
+    {
+      "reason": "receiver-type-unverified",
+      "links": 541328,
+      "pins": 36,
+      "kinds": {
+        "calls": 541328
+      }
+    },
+    {
+      "reason": "path-type-unverified",
+      "links": 148450,
+      "pins": 36,
+      "kinds": {
+        "calls": 148450
+      }
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "links": 57747,
+      "pins": 35,
+      "kinds": {
+        "calls": 11014,
+        "types": 6739,
+        "values": 39994
+      }
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "links": 44833,
+      "pins": 26,
+      "kinds": {
+        "calls": 17407,
+        "imports": 3064,
+        "macros": 4678,
+        "types": 10423,
+        "values": 7355,
+        "implements": 387,
+        "patterns": 1395,
+        "modules": 124
+      }
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "links": 37183,
+      "pins": 10,
+      "kinds": {
+        "macros": 37183
+      }
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "links": 37112,
+      "pins": 16,
+      "kinds": {
+        "calls": 37112
+      }
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "links": 26266,
+      "pins": 33,
+      "kinds": {
+        "calls": 2512,
+        "implements": 414,
+        "imports": 6119,
+        "macros": 501,
+        "types": 10870,
+        "values": 4584,
+        "patterns": 1261,
+        "modules": 5
+      }
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "links": 22210,
+      "pins": 30,
+      "kinds": {
+        "calls": 7145,
+        "implements": 116,
+        "imports": 3112,
+        "macros": 2018,
+        "patterns": 659,
+        "types": 5893,
+        "values": 3267
+      }
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "links": 19290,
+      "pins": 31,
+      "kinds": {
+        "calls": 19290
+      }
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "links": 18541,
+      "pins": 28,
+      "kinds": {
+        "calls": 371,
+        "imports": 335,
+        "macros": 16144,
+        "modules": 106,
+        "patterns": 74,
+        "types": 1203,
+        "values": 291,
+        "implements": 17
+      }
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "links": 17174,
+      "pins": 34,
+      "kinds": {
+        "calls": 1281,
+        "implements": 20,
+        "imports": 653,
+        "macros": 9173,
+        "patterns": 1985,
+        "types": 2115,
+        "values": 1947
+      }
+    }
+  ],
+  "unscored": [
+    "swc-project/swc",
+    "pola-rs/polars",
+    "tikv/tikv",
+    "bevyengine/bevy"
+  ],
+  "remainingGapAtRecordedDenominator": {
+    "additionalLevel2Needed": 1200102,
+    "openLinksIn29VerifiedOfflineGraphs": 519220,
+    "percentIfEveryRecordedFallbackLinkWereLevel2": 87.24245406219555,
+    "verifiedOfflineGraphBlockers": [
+      {
+        "reason": "receiver-type-unverified",
+        "links": 197038
+      },
+      {
+        "reason": "opaque-item-may-shadow-name",
+        "links": 135644
+      },
+      {
+        "reason": "path-type-unverified",
+        "links": 42321
+      },
+      {
+        "reason": "macro-arm-unverified",
+        "links": 31889
+      },
+      {
+        "reason": "crate-placement-unavailable",
+        "links": 30242
+      }
+    ]
+  },
+  "embassySourceOnlyFallback": {
+    "rustLinks": 516430,
+    "level2": 196173,
+    "trackedCargoManifests": 175,
+    "trackedCargoLocks": 0,
+    "trustedOfflineReason": "no Cargo.toml at the project root"
+  },
+  "scope": "Provisional same-build Rust snapshot. Pending primary attempts are listed explicitly and can change eligibility and scores.",
+  "frozenCommit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+  "nodeOptions": null,
+  "primaryExportSha256": {
+    "sourceOnly": "0c6ba577d67b57bc6d32782ac4d169c75fd0d7bd674fa5d279ed7f359d9ede32",
+    "trusted": "7d03e4c657d2486cacd7cf5653b0976929924dc3748cbcdd2715d40fec04380c"
+  },
+  "selectedAfterPreparedRetries": {
+    "paired": {
+      "pins": 36,
+      "links": 4069905,
+      "level2": 2835871,
+      "assumed": 73697,
+      "seen": 1133578,
+      "moduleLinks": 0,
+      "percent": 69.6790465625119,
+      "gapTo90": 827044
+    },
+    "usedOfflinePins": 32,
+    "replacements": [
+      {
+        "id": "apache/arrow-rs",
+        "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+        "exportSha256": "d74fa1e45116e057ce6eae5590922c955e3b4c07be61d5b82d14a5199d53e3a0",
+        "sourceOnly": {
+          "links": 511934,
+          "level2": 174302,
+          "assumed": 5039,
+          "seen": 0
+        },
+        "verifiedOffline": {
+          "links": 511934,
+          "level2": 371174,
+          "assumed": 5039,
+          "seen": 163689
+        },
+        "gain": 196872,
+        "warmReusedFiles": 761,
+        "failedFiles": 0,
+        "immutableTargetAudit": {
+          "allGraphSites": 512155,
+          "baseRustDigest": "2d60568625da2a14278669977107be0cfe827c1ce6fa0499649a1dfeb4c69024",
+          "fileHashDigest": "78a482f59c2ccfc0d93d734c062b478de4f3081f19f10c1d4c429ea1539119fd",
+          "matchedFileHashes": 761,
+          "priorDefiniteTargetsMissing": 0,
+          "priorDefiniteTargetsPreserved": 174335,
+          "rustSites": 511934,
+          "trustedRustDigest": "f95ad52dbb252d8a8fef4dbea447d999655b83a1a0b53b2da2d2829b7b305939",
+          "withdrawalSamples": []
+        }
+      },
+      {
+        "id": "awslabs/mountpoint-s3",
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "exportSha256": "10b91f976d9b52c9730391400d08eb2ffe862cba33becc8ee80b992180199e2e",
+        "sourceOnly": {
+          "links": 94030,
+          "level2": 38622,
+          "assumed": 3267,
+          "seen": 0
+        },
+        "verifiedOffline": {
+          "links": 94030,
+          "level2": 60568,
+          "assumed": 3267,
+          "seen": 19966
+        },
+        "gain": 21946,
+        "warmReusedFiles": 361,
+        "failedFiles": 0
+      },
+      {
+        "id": "vectordotdev/vector",
+        "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+        "exportSha256": "0da1ceff2cc4ac6dcd9962bf4a9153628b152f22ec3dca9c0aebdfb4c6ab3f3f",
+        "sourceOnly": {
+          "links": 421902,
+          "level2": 116518,
+          "assumed": 5279,
+          "seen": 0
+        },
+        "verifiedOffline": {
+          "links": 421902,
+          "level2": 270758,
+          "assumed": 5279,
+          "seen": 143267
+        },
+        "gain": 154240,
+        "warmReusedFiles": 1605,
+        "failedFiles": 2,
+        "immutableTargetAudit": {
+          "allGraphSites": 423726,
+          "baseRustDigest": "f409e96332bd74f878d9d9714a271046f9e1ab69fbb79b4f3991656f25263d74",
+          "fileHashDigest": "3fb408d5d8887a41e811185e95fee411bb5f10b2cfa3513b7b19d633945b612d",
+          "matchedFileHashes": 1605,
+          "priorDefiniteTargetsMissing": 0,
+          "priorDefiniteTargetsPreserved": 116550,
+          "rustSites": 421902,
+          "trustedRustDigest": "c39f6596dd0e1965c495ef13f633a825898725c9a2f62fe477b6558e33f6be6c",
+          "withdrawalSamples": []
+        }
+      }
+    ]
+  }
+}

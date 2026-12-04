@@ -1,0 +1,79 @@
+{
+  "base": "7b912a37cacf39bef6ffceb6486c087df689f6e9",
+  "heap": "default",
+  "trackedFiles": {
+    "total": 7050,
+    "rust": 5172,
+    "typescript": 35,
+    "javascript": 262
+  },
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "255388dd413fd1489cd91f9314bab10c202250ec048aba55c669c3261c3095af",
+    "node": "v24.21.0"
+  },
+  "modes": [
+    {
+      "mode": "source-only (default)",
+      "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.297,
+      "peakRssKiB": 5068224,
+      "install": null,
+      "stage": "cold",
+      "exit": 124,
+      "lastProgress": "graph analyze rust: 0/5172",
+      "scored": false
+    },
+    {
+      "mode": "installed",
+      "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.785,
+      "peakRssKiB": 4981308,
+      "install": "installed",
+      "stage": "cold",
+      "exit": 124,
+      "lastProgress": "graph analyze rust: 0/5172",
+      "scored": false
+    }
+  ],
+  "arrowScratchBuild": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "c17a05ad8df968489bc7fd00405c38f61fe460c6a30d533d8488d33663dbf0c2",
+      "node": "v24.21.0"
+    },
+    "mode": "installed",
+    "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+    "outcome": "wall-limit",
+    "wallSeconds": 3602.592,
+    "peakRssKiB": 4926592,
+    "install": "installed",
+    "stage": "cold",
+    "exit": 124,
+    "lastProgress": "graph analyze rust: 0/5172",
+    "scored": false
+  },
+  "helperStabilizationScratchBuild": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "8cf90de11c9178c3dea3b248a98f6f29fb7f843d1188d7d07551e230069325e1",
+      "node": "v24.21.0"
+    },
+    "mode": "installed",
+    "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+    "outcome": "wall-limit",
+    "limitSeconds": 3600,
+    "wallSeconds": 3601.714,
+    "peakRssKiB": 5130840,
+    "install": "installed",
+    "stage": "cold",
+    "exit": 124,
+    "lastProgress": "graph analyze rust: 0/5172",
+    "scored": false
+  }
+}

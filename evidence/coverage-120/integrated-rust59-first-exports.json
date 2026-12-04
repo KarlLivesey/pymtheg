@@ -1,0 +1,408 @@
+{
+  "build": {
+    "commit": "e33459aeaf6e935b7fc7cf465a618eb47a320151",
+    "tree": "2877a431f7d5e41e31601e05140fc9f868f7699c",
+    "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0",
+    "heap": "default"
+  },
+  "goSourceOnly": {
+    "exportSha256": "13e292a5dc05839d6f303e7b4bee6f5a1e79b404f9dd924f5be31bff86b97da9",
+    "attempts": 40,
+    "finished": 40,
+    "score": {
+      "links": 5810060,
+      "level2": 5163616,
+      "assumed": 0,
+      "seen": 0,
+      "moduleLinks": 107852,
+      "includingModules": 5271468
+    }
+  },
+  "grpcGoCacheRetry": {
+    "id": "grpc/grpc-go",
+    "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+    "exportSha256": "1cac478f81ac7bd2d28317fdff9aa33357069ad915d8e8c854d0b5bc44e18bc4",
+    "initialOffline": {
+      "outcome": "finished",
+      "cold": "unavailable",
+      "warm": "unavailable"
+    },
+    "retryOffline": {
+      "outcome": "finished",
+      "cold": "used",
+      "warm": "used",
+      "score": {
+        "links": 241436,
+        "level2": 224065,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 5797,
+        "includingModules": 229862
+      }
+    },
+    "sourceOnly": {
+      "links": 241436,
+      "level2": 208823,
+      "assumed": 0,
+      "seen": 0,
+      "moduleLinks": 5797,
+      "includingModules": 214620
+    },
+    "siteAudit": {
+      "sourceSites": 241436,
+      "offlineSites": 241436,
+      "sitesRemoved": 0,
+      "sitesAdded": 0,
+      "sourceCheckoutTargets": 154470,
+      "priorCheckoutTargetsAbsent": 0,
+      "sourceLibraryTargets": 60150,
+      "priorLibraryTargetsAbsent": 0
+    }
+  },
+  "mountpointTrusted": {
+    "id": "awslabs/mountpoint-s3",
+    "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+    "exportSha256": "9715b3c6b846982bb8a7aa5ed71ea0cdae2095872187eaa001a262c3c6433e81",
+    "cold": "used",
+    "warm": "used",
+    "inputFingerprint": "a1bde6cdf4fda257b352ad186fb644e75fc9f0481e399ca86551fec532a2fa9d",
+    "verifiedGitlinks": 12,
+    "score": {
+      "links": 94030,
+      "level2": 60568,
+      "assumed": 3267,
+      "seen": 19966,
+      "moduleLinks": 0,
+      "includingModules": 60568
+    }
+  },
+  "preparedRustRetries": {
+    "exportSha256": "56761c1e9a84c555a4e3cf1ee981cbe828d6d050ed02b0e80720ac2034c80c8c",
+    "repos": [
+      {
+        "id": "actix/actix-web",
+        "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "score": {
+          "links": 86640,
+          "level2": 56054,
+          "assumed": 3111,
+          "seen": 17352
+        }
+      },
+      {
+        "id": "helix-editor/helix",
+        "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "score": {
+          "links": 90583,
+          "level2": 78780,
+          "assumed": 2481,
+          "seen": 33728
+        }
+      },
+      {
+        "id": "ratatui/ratatui",
+        "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "score": {
+          "links": 60424,
+          "level2": 48523,
+          "assumed": 1793,
+          "seen": 19766
+        }
+      }
+    ]
+  },
+  "goOffline": {
+    "exportSha256": "8a9da365337df9607561e4c0486d4948021aa7954adec52eec1f8b036e3348f7",
+    "initialScore": {
+      "pins": 40,
+      "links": 5809820,
+      "level2": 5206375,
+      "moduleLinks": 107852,
+      "includingModules": 5314227,
+      "percentage": 91.46973572330984
+    },
+    "initialFallbacks": [
+      {
+        "id": "grpc/grpc-go",
+        "outcome": "finished",
+        "warm": "unavailable"
+      },
+      {
+        "id": "open-telemetry/opentelemetry-go",
+        "outcome": "finished",
+        "warm": "unavailable"
+      }
+    ],
+    "scoreAfterPreparedRetries": {
+      "pins": 40,
+      "links": 5809812,
+      "level2": 5221687,
+      "moduleLinks": 107852,
+      "includingModules": 5329539,
+      "percentage": 91.73341581448763
+    },
+    "usedAfterPreparedRetries": 40,
+    "remainingFallbacks": [],
+    "preparedRetryExportSha256": "ae789d29703e2f090281dd348d0c14c163085a60c5fd2355b06f0a80bea3f14b",
+    "preparedAttempts": [
+      {
+        "id": "grpc/grpc-go",
+        "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+        "outcome": "finished",
+        "coldExit": 0,
+        "warmExit": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used",
+        "links": 241436,
+        "level2": 224065,
+        "assumed": 0,
+        "seen": 0,
+        "failedGoFiles": 0,
+        "moduleLinks": 5797
+      },
+      {
+        "id": "open-telemetry/opentelemetry-go",
+        "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+        "outcome": "finished",
+        "coldExit": 0,
+        "warmExit": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used",
+        "links": 605317,
+        "level2": 547897,
+        "assumed": 0,
+        "seen": 0,
+        "failedGoFiles": 0,
+        "moduleLinks": 3787
+      }
+    ]
+  },
+  "additionalPreparedRustRetries": {
+    "exportSha256": "19285d2cf5386dcda1730686f0a8e7330b9e6a80819e18be135dec21c38222fc",
+    "repos": [
+      {
+        "id": "BurntSushi/ripgrep",
+        "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "failedRustFiles": 0,
+        "score": {
+          "links": 39819,
+          "level2": 36286,
+          "assumed": 1,
+          "seen": 5591
+        }
+      },
+      {
+        "id": "RustCrypto/hashes",
+        "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "failedRustFiles": 0,
+        "score": {
+          "links": 12911,
+          "level2": 9616,
+          "assumed": 301,
+          "seen": 2444
+        }
+      },
+      {
+        "id": "clap-rs/clap",
+        "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "failedRustFiles": 0,
+        "score": {
+          "links": 60489,
+          "level2": 51625,
+          "assumed": 41,
+          "seen": 17807
+        }
+      },
+      {
+        "id": "rust-lang/mdBook",
+        "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 2,
+        "warmExit": 2,
+        "failedRustFiles": 2,
+        "score": {
+          "links": 13866,
+          "level2": 12658,
+          "assumed": 404,
+          "seen": 4227
+        }
+      },
+      {
+        "id": "tokio-rs/axum",
+        "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "failedRustFiles": 0,
+        "score": {
+          "links": 41067,
+          "level2": 22530,
+          "assumed": 1144,
+          "seen": 5569
+        }
+      },
+      {
+        "id": "tree-sitter/tree-sitter",
+        "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+        "initialCold": "partial",
+        "initialWarm": "partial",
+        "outcome": "finished",
+        "cold": "used",
+        "warm": "used",
+        "coldExit": 0,
+        "warmExit": 0,
+        "failedRustFiles": 0,
+        "score": {
+          "links": 54645,
+          "level2": 46844,
+          "assumed": 2914,
+          "seen": 20478
+        }
+      }
+    ]
+  },
+  "typescriptSourceOnlyPartition": {
+    "exportSha256": "9c00a9630b63b56620bfc6ad89ad8a6533838144408c8d33da1d61d09f7eea85",
+    "attempts": 39,
+    "finished": 39,
+    "pendingSeparatePin": "microsoft/TypeScript",
+    "score": {
+      "links": 4867512,
+      "level2": 3359310,
+      "assumed": 172109,
+      "seen": 0,
+      "moduleLinks": 105047,
+      "includingModules": 3464357
+    },
+    "pnpm": {
+      "counts": {
+        "links": 18624,
+        "level2": 14385,
+        "assumed": 0,
+        "seen": 0
+      }
+    }
+  },
+  "directusConfigAudit": {
+    "source": "immutable warm stores on the frozen build",
+    "id": "directus/directus",
+    "linksPerMode": 240270,
+    "sourceOnly": {
+      "indexStatus": "incomplete",
+      "incompleteConfig": 199959
+    },
+    "installed": {
+      "indexStatus": "ok",
+      "incompleteConfig": 0
+    }
+  },
+  "preparedNativeRustRetries": {
+    "exportSha256": "f50d061202a98af3eb7884f7339fe298a5b98325f1abc39396d5068430a805ba",
+    "signedRpmCount": 87,
+    "signedRpmManifestSha256": "f6830a8794befe6d6e9de841c22c4c32a91f7eaf1a05134f35ffe18934a1b847",
+    "repos": [
+      {
+        "id": "DioxusLabs/dioxus",
+        "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+        "initialOffline": {
+          "cold": "partial",
+          "warm": "partial"
+        },
+        "coldExit": 0,
+        "warmExit": 0,
+        "route": "used",
+        "failedRustFiles": 0,
+        "inputs": "ff833c9ef16efcd3add4354576e9a3e7a6630533ff376c74e021db9bcc12e12d",
+        "score": {
+          "links": 150404,
+          "level2": 134138,
+          "assumed": 3668,
+          "seen": 55809
+        }
+      },
+      {
+        "id": "alacritty/alacritty",
+        "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+        "initialOffline": {
+          "cold": "partial",
+          "warm": "partial"
+        },
+        "coldExit": 0,
+        "warmExit": 0,
+        "route": "used",
+        "failedRustFiles": 0,
+        "inputs": "ff833c9ef16efcd3add4354576e9a3e7a6630533ff376c74e021db9bcc12e12d",
+        "score": {
+          "links": 31393,
+          "level2": 26021,
+          "assumed": 252,
+          "seen": 9666
+        }
+      },
+      {
+        "id": "tauri-apps/tauri",
+        "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+        "initialOffline": {
+          "cold": "partial",
+          "warm": "partial"
+        },
+        "coldExit": 2,
+        "warmExit": 2,
+        "route": "used",
+        "failedRustFiles": 8,
+        "inputs": "ff833c9ef16efcd3add4354576e9a3e7a6630533ff376c74e021db9bcc12e12d",
+        "score": {
+          "links": 88113,
+          "level2": 72923,
+          "assumed": 3401,
+          "seen": 28460
+        }
+      }
+    ]
+  }
+}

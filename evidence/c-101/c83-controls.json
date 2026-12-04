@@ -1,0 +1,66 @@
+{
+  "controls": {
+    "native": {
+      "tier": "plain",
+      "failures": [],
+      "compilerTarget": "attribute_witness::left::chosen"
+    },
+    "retained": {
+      "tier": null,
+      "failures": [
+        "owner-not-builtin-test",
+        "test-registration"
+      ],
+      "compilerTarget": "attribute_witness::left::chosen"
+    },
+    "rebound": {
+      "tier": null,
+      "failures": [
+        "owner-not-builtin-test",
+        "test-registration"
+      ],
+      "compilerTarget": "attribute_witness::right::chosen"
+    },
+    "removed": {
+      "tier": null,
+      "failures": [
+        "token-absent-from-hir"
+      ],
+      "compilerTarget": null
+    },
+    "rewritten": {
+      "tier": null,
+      "failures": [
+        "written-spelling",
+        "owner-not-builtin-test",
+        "test-registration",
+        "offer-target-mismatch"
+      ],
+      "compilerTarget": "attribute_witness::replacement"
+    },
+    "duplicated": {
+      "tier": null,
+      "failures": [
+        "token-not-unique",
+        "owner-not-builtin-test",
+        "test-registration",
+        "unaccounted-expansion"
+      ],
+      "compilerTarget": "attribute_witness::left::chosen"
+    },
+    "shadowed": {
+      "tier": null,
+      "failures": [
+        "token-absent-from-hir"
+      ],
+      "compilerTarget": null
+    }
+  },
+  "attributeNamedTest": {
+    "unstableHygieneDumpLabels": 3,
+    "driverMacroDefinitions": {
+      "core::macros::builtin::test": 2,
+      "witness_attributes::erase": 1
+    }
+  }
+}

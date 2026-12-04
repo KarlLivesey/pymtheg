@@ -1,0 +1,108 @@
+{
+  "children": {
+    "c1": 4,
+    "nested": 1
+  },
+  "results": {
+    "noDeclaration": {
+      "state": "partial",
+      "reason": "cargo metadata failed offline (dependencies not in the crate cache?): error: failed to get `child` as a dependency of package `app v0.1.0 (<scratch>/homes/baseline/cache/toolchain/54e34e9b5f21bf566b79c8a2/rust/run-d426231b-747c-4059-8acc-237b962e8f5f/project)`",
+      "cached": false,
+      "files": 1
+    },
+    "validCold": {
+      "state": "used",
+      "cached": false,
+      "files": 1
+    },
+    "validWarm": {
+      "state": "used",
+      "cached": true,
+      "files": 1
+    },
+    "validToolchainRows": 1,
+    "captureIdentical": true,
+    "tamperCold": {
+      "state": "used",
+      "cached": false,
+      "files": 1
+    },
+    "tamperWarm": {
+      "state": "stale",
+      "reason": "vendor/child contents do not match commit 0bf7f76e66ea343a10ad469aa60b9a5c114cd51b",
+      "files": 1
+    },
+    "staleRowsSourceOnly": true,
+    "tamperRerun": {
+      "state": "unavailable",
+      "reason": "vendor/child contents do not match commit 0bf7f76e66ea343a10ad469aa60b9a5c114cd51b",
+      "files": 1
+    },
+    "changedBytes": {
+      "state": "unavailable",
+      "reason": "vendor/child contents do not match commit 0bf7f76e66ea343a10ad469aa60b9a5c114cd51b",
+      "files": 1
+    },
+    "otherCommit": {
+      "state": "unavailable",
+      "reason": "vendor/child commit object is not the recorded commit 0bf7f76e66ea343a10ad469aa60b9a5c114cd51b",
+      "files": 1
+    },
+    "partialArtifact": {
+      "state": "unavailable",
+      "reason": "vendor/child contents do not match commit 0bf7f76e66ea343a10ad469aa60b9a5c114cd51b",
+      "files": 1
+    },
+    "unreadableArtifact": {
+      "state": "unavailable",
+      "reason": "src/lib.rs in a Git link input is unreadable",
+      "files": 1
+    },
+    "nestedFilled": {
+      "state": "unavailable",
+      "reason": "nested Git link nested/sub is not empty",
+      "files": 1
+    },
+    "changedGitlinkOldContents": {
+      "state": "unavailable",
+      "reason": "vendor/child commit object is not the recorded commit b298d99935080a70c1b6ba0f2e3f4652c783249c",
+      "files": 1
+    },
+    "changedGitlinkNewContents": {
+      "state": "used",
+      "cached": false,
+      "files": 1
+    },
+    "keyChangesWithGitlink": true,
+    "notAGitlink": {
+      "state": "unavailable",
+      "reason": "src is not a recorded Git link of the checkout",
+      "files": 1
+    },
+    "parentTraversal": {
+      "state": "unavailable",
+      "reason": "a declared Git link path is not a clean relative path",
+      "files": 1
+    },
+    "escapingLink": {
+      "state": "unavailable",
+      "reason": "escape links out of its Git link",
+      "files": 1
+    },
+    "declarationInsideCheckout": {
+      "state": "unavailable",
+      "reason": "the Git link declaration is inside the checkout",
+      "files": 1
+    },
+    "artifactInsideCheckout": {
+      "state": "unavailable",
+      "reason": "vendor/child contents overlap the checkout",
+      "files": 2
+    },
+    "populatedCheckout": {
+      "state": "unavailable",
+      "reason": "vendor/child is already populated in the checkout",
+      "files": 2
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "auditBase": "e9747455",
+  "joinSourceBlob": "781bdfe56c5ffbdb5730f54a4abfffe5e1b8791b",
+  "productionChanges": false,
+  "totals": {
+    "nushell": {
+      "firstReceiverBlocked": 48652,
+      "categories": {
+        "trait-impl-owner-unproven": 8020,
+        "none:trait-declaration": 9110,
+        "unapplied:generated": 1095,
+        "inherent-slice-owner": 3936,
+        "none:no-occurrence-at-site": 1428,
+        "library": 7825,
+        "answer": 16581,
+        "inherent-dyn-object-owner": 88,
+        "inherent-array-owner": 39,
+        "none:file-not-indexed": 530
+      },
+      "unobscuredSlice": 3463
+    },
+    "ripgrep": {
+      "firstReceiverBlocked": 1604,
+      "categories": {
+        "trait-impl-owner-unproven": 265,
+        "none:trait-declaration": 588,
+        "inherent-slice-owner": 381,
+        "unapplied:generated": 97,
+        "inherent-pointer-owner": 1,
+        "none:no-occurrence-at-site": 72,
+        "inherent-dyn-object-owner": 1,
+        "none:file-not-indexed": 18,
+        "answer": 106,
+        "library": 75
+      },
+      "unobscuredSlice": 379
+    },
+    "jj": {
+      "firstReceiverBlocked": 22428,
+      "categories": {
+        "trait-impl-owner-unproven": 1976,
+        "answer": 3867,
+        "unapplied:generated": 4909,
+        "none:trait-declaration": 7580,
+        "inherent-slice-owner": 1618,
+        "library": 1821,
+        "inherent-qualified-owner": 450,
+        "inherent-dyn-object-owner": 26,
+        "inherent-array-owner": 50,
+        "none:file-not-indexed": 81,
+        "none:no-occurrence-at-site": 50
+      },
+      "unobscuredSlice": 1488
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "basis": "e33459ae",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "installedCompiler": "5.9.3",
+  "diagnosticScope": "Read-only pinned checkout with script-free installed dependencies, fresh graph store, isolated network, earlier exact query faults, and allocation observations",
+  "priorFaultsReached": [
+    {
+      "path": "/packages/babel-helper-create-class-features-plugin/src/fields.ts",
+      "phase": "variable",
+      "start": 6390,
+      "end": 6450,
+      "inputSha256": "443c9048967fb225fbf341926fddcca3249fef200d9c6fe9e1b29c7ea2b47c12"
+    },
+    {
+      "path": "/packages/babel-helper-replace-supers/src/index.ts",
+      "phase": "return",
+      "start": 7424,
+      "end": 7634,
+      "inputSha256": "155307884ed323d56b5f1551c851abeb94136cb61f7176f7692e5be6ef1494eb"
+    }
+  ],
+  "lastAllocationSample": {
+    "types": 1500000,
+    "instantiations": 4469056,
+    "intersections": 531020,
+    "unions": 54574,
+    "heapMiB": 4060,
+    "query": {
+      "method": "getSymbolAtLocation",
+      "file": "/packages/babel-helper-create-class-features-plugin/src/decorators.ts",
+      "start": 8101,
+      "end": 8104,
+      "syntax": "Identifier"
+    }
+  },
+  "source": {
+    "line": 280,
+    "spelling": "get",
+    "fileSha256": "68bca0845e0c447e9d2377ef461e8b39168e55609c557985e9e9964efd7ceb09"
+  },
+  "outcome": "error",
+  "exit": 3,
+  "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
+  "wallSeconds": 782.95,
+  "peakRssKiB": 4485200
+}

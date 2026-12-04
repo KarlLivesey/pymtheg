@@ -1,0 +1,31 @@
+{
+  "id": "tikv/tikv",
+  "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+  "cargoLockSha256": "465d6013eef79993ee7818f306c796a9ab8ae32bf5c93b9ffac6897d335a052d",
+  "buildCommit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+  "release": {
+    "sha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "digestScheme": "graph-runtime-v2",
+    "node": "24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "mode": "source-only",
+  "outcome": "finished",
+  "cold": { "wallSeconds": 607.464, "peakRssKiB": 4608024, "exitCode": 0 },
+  "warm": {
+    "wallSeconds": 1.603,
+    "peakRssKiB": 191056,
+    "exitCode": 0,
+    "unchanged": 1324
+  },
+  "failedFiles": 0,
+  "rust": {
+    "links": 634507,
+    "level2": 163558,
+    "assumed": 3967,
+    "libraryModuleCredit": 0,
+    "credited": 163558,
+    "comparison": "These totals match the earlier Rust memo-only replay. The trusted mode is a separate attempt."
+  },
+  "exportSha256": "d993b62b80c028725de8f3496a58e86997280ef40e383530e3e4a76b01615226"
+}

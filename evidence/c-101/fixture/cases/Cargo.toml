@@ -1,0 +1,11 @@
+[package]
+name = "stack-cases"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stack-macros = { path = "../macros" }
+
+[features]
+never = []

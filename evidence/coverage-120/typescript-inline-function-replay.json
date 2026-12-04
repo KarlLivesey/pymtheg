@@ -1,0 +1,51 @@
+{
+  "repository": "rollup/rollup",
+  "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+  "mode": "installed",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "baseline": {
+    "commit": "72d76cb5ac71bddeeb8be30e161af23b93334ed0",
+    "buildSha256": "35a484c554ef7bf39defb1daffc4f88aaf551843688eb36e074c7dde90059f4e",
+    "exportSha256": "cdc746c00d24cf750f956f7cdf4a2abaf0c509fb3ca3a6c404e6a4cf9b118f15",
+    "typescriptLinks": 132567,
+    "level2BeforeModuleLinks": 72898,
+    "libraryModuleLinks": 2215,
+    "allGraphSites": 137185
+  },
+  "candidate": {
+    "codeCommit": "4356e210dc80794c524fcc7609b102af7fcdb1f5",
+    "checksCommit": "92853835",
+    "buildSha256": "ce2050496e6660682e1113e2fd1cc6e06deb722bd021dc9e2305e7da02e81386",
+    "exportSha256": "38cd27c871edbf4c5b3b3af6e7e551d059471be9db5495213ad5923a64131b5c",
+    "typescriptLinks": 133565,
+    "level2BeforeModuleLinks": 74894,
+    "libraryModuleLinks": 2215,
+    "allGraphSites": 138183
+  },
+  "bothBuilds": {
+    "coldExit": 2,
+    "warmExit": 2,
+    "outcome": "finished",
+    "failedFiles": 7,
+    "warmReusedFiles": 13423
+  },
+  "checks": {
+    "coreBuild": true,
+    "format": true,
+    "focusedPass": 264,
+    "baselineRegressionReproduced": true,
+    "testCorrections": "The generator test expects the direct literal to own its body. The callback taint test uses different source lines to identify its two callbacks."
+  },
+  "immutableAudit": {
+    "matchingSourceFileHashes": 13423,
+    "newResolvedLiteralCalls": 998,
+    "newContainsLinks": 998,
+    "existingSitesReattributedToLiteralOwners": 4934,
+    "otherOwnerChanges": 0,
+    "priorDefiniteTargetsPreservedByDeclarationSpan": 78549,
+    "removedSites": 0,
+    "priorDefiniteTargetsWithdrawnOrRetargeted": 0
+  },
+  "scope": "Single-pin comparison. The 1,996 additional Level 2 links comprise 998 call decisions at existing spans and 998 containment links. The names of containment links can change when the containing declaration changes. The audit compares those links by physical range and verifies their target declaration spans."
+}
