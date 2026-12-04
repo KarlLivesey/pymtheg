@@ -1,0 +1,191 @@
+{
+  "replay": "C-113 Effect overlap replay",
+  "release": {
+    "source": "local build",
+    "sha256": "74ca839f1588696924bb510f3f66bd33babfbabf2a40bae8f853beb823c4e381",
+    "node": "v24.21.0"
+  },
+  "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+  "installerSha256": "5cb6a885ad12c92cbadde5fb5bb3a04e060e4d73e2e305eb3801fead84af59f8",
+  "firstInstall": {
+    "version": "11.20.0",
+    "expected": "11.20.0",
+    "args": [
+      "install",
+      "--frozen-lockfile",
+      "--ignore-scripts",
+      "--ignore-pnpmfile",
+      "--config.manage-package-manager-versions=false",
+      "--virtual-store-dir=node_modules/.pnpm",
+      "--config.cache-dir=$WORK/install-cache/pnpm-meta",
+      "--package-import-method=copy",
+      "--store-dir",
+      "$WORK/install-cache/pnpm"
+    ],
+    "exitCode": 0,
+    "missingCount": 0
+  },
+  "overlapInstall": {
+    "version": "11.20.0",
+    "expected": "11.20.0",
+    "args": [
+      "install",
+      "--frozen-lockfile",
+      "--ignore-scripts",
+      "--ignore-pnpmfile",
+      "--config.manage-package-manager-versions=false",
+      "--virtual-store-dir=node_modules/.pnpm",
+      "--config.cache-dir=$WORK/install-cache/pnpm-meta",
+      "--package-import-method=copy",
+      "--store-dir",
+      "$WORK/install-cache/pnpm"
+    ],
+    "exitCode": 0,
+    "missingCount": 0
+  },
+  "sameStore": true,
+  "marker": "graph analyze typescript: 0/2395",
+  "events": [
+    "first-install-started",
+    "first-install-exited",
+    "cold-typescript-analysis-marker",
+    "overlap-install-started",
+    "overlap-install-exited",
+    "cold-exited"
+  ],
+  "overlapInstallFinishedBeforeColdExit": true,
+  "firstCheckoutInstalledFiles": {
+    "checked": 71919,
+    "changedByOverlapInstall": 0
+  },
+  "declarations": {
+    "ai-docs/node_modules/hono/dist/types/index.d.ts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "f90763ada239fb1ecb406ba75848a5fa24efb9ae3ff59857c0975a2eb88536cc"
+    },
+    "node_modules/@types/node/index.d.ts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "c46f111af647c4134ae869653130610d62da321f90ebf19e186a3ea4bed79350"
+    },
+    "packages/atom/react/node_modules/@types/react/index.d.ts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "045c1b395851aa71ef76393398466330fe1eeebc113c8085eefc6d84abea3a88"
+    },
+    "packages/atom/react/node_modules/@types/react/jsx-runtime.d.ts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "b838d4c72740eb0afd284bf7575b74c624b105eff2e8c7b4aeead57e7ac320ff"
+    },
+    "packages/atom/vue/node_modules/vue/dist/vue.d.mts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "c0191592be8eb7906f99ac4b8798d80a585b94001ea1a5f50d6ce5b0d13a5c62"
+    },
+    "packages/effect/node_modules/@types/node/index.d.ts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "c46f111af647c4134ae869653130610d62da321f90ebf19e186a3ea4bed79350"
+    },
+    "packages/platform/node-shared/node_modules/@types/ws/index.d.mts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "41b2a25018200d1deef82999c2f44a23bd4b8618aa788fff90292ce25366fa68"
+    },
+    "packages/platform/node/node_modules/undici/index.d.ts": {
+      "inodeShared": false,
+      "ctimeUnchanged": true,
+      "mtimeUnchanged": true,
+      "inodeUnchanged": true,
+      "linkCount": [
+        1,
+        1
+      ],
+      "sameBytes": true,
+      "sha256": "b3fb72492a07a76f7bfa29ecadd029eea081df11512e4dfe6f930a5a9cb1fb75"
+    }
+  },
+  "cold": {
+    "exit": 0,
+    "status": "ok",
+    "complete": true,
+    "captured": 2395,
+    "unchanged": 0,
+    "analyzed": 2395,
+    "staleFiles": 0,
+    "warnings": 0,
+    "failed": 0,
+    "partial": 0,
+    "files": 2395,
+    "links": 752240
+  },
+  "warm": {
+    "exit": 0,
+    "status": "ok",
+    "complete": true,
+    "captured": 2395,
+    "unchanged": 2395,
+    "analyzed": 0,
+    "staleFiles": 0,
+    "warnings": 0,
+    "failed": 0,
+    "partial": 0,
+    "files": 2395,
+    "links": 752240
+  },
+  "diskKiB": {
+    "checkoutOneNodeModules": 2463200,
+    "sharedStore": 2369056
+  }
+}

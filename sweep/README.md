@@ -239,7 +239,11 @@ npm runs `ci --ignore-scripts`. pnpm, Bun and Nub use
 `install --frozen-lockfile --ignore-scripts`. Yarn Berry uses
 `install --immutable --mode=skip-build`. Yarn 1 uses
 `install --frozen-lockfile --ignore-scripts`. The runner disables pnpm hooks
-and project Yarn plugins. It keeps installer caches and checksum-verified
+and project Yarn plugins. One installation must leave other checkouts'
+installed files as they were: pnpm before 12 copies packages from the shared
+store with `--package-import-method=copy`, and pnpm 12, native or through
+Corepack, gets a separate store for each installation directory
+([C-113](../evidence/c-113/README.md)). It keeps installer caches and checksum-verified
 native tools in scratch on the dev server. The install receipt records the
 observed version and arguments. Git dependencies and unavailable tools or
 lockfiles are reported in the receipt. The Nest pin uses its contributor
@@ -258,6 +262,23 @@ so the export can use the same released metadata readers and npm cache. A local
 build directory needs built `dist/` files and its runtime dependencies. A
 local `.tgz` installs offline from the scratch cache. Candidate records are
 keyed by artifact digest and live separately from the release records.
+
+A directory build's digest covers `package.json`, `dist/`, `grammars/` and
+the two Go files read outside `dist/`: the toolchain helper `golinks.go` and
+the standard-library table `table.txt.gz`. In a checkout it also covers
+`package-lock.json`, which pins the checkout's node_modules. An unpacked
+package directory has no lockfile and does not need one. The run stops before
+any repository if the CLI entry, a grammar or a Go file is missing, or if a
+link in the build leads outside the build directory. The build root may be
+opened through an alias, and data links may stay within the build. The run
+rejects links at or below `dist/` so Node loads compiled modules from the
+same locations used for the digest and package-relative reads. Its
+provenance records `"digestScheme": "graph-runtime-v2"`. A directory digest
+without that field is the earlier one over `package.json`, the lockfile,
+`dist/` and `grammars/` only, and does not show that the Go files were
+present (C-117). A tarball digest is the hash of the file itself, and its
+installed root is checked the same way.
+Studio assets (`dist-web/`) are not graph inputs.
 
 ```sh
 pymtheg-dev --name sw3 -- bash -c '

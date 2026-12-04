@@ -486,6 +486,85 @@ test("C-71 review 7: without a manifest, the index Node selects first decides", 
   }
 });
 
+test("C-106: a link: dependency on a parent workspace accepts the ascending-only link pnpm writes", async () => {
+  // Nitro 925c1355: `playground` declares `nitro: link:..` and pnpm writes
+  // `playground/node_modules/nitro -> ../..`, the checkout root, whose
+  // manifest names `nitro`.
+  const outside = await mkdtemp(join(tmpdir(), "sweep-outside-"));
+  const root = await fixture({
+    "package.json": { name: "nitro" },
+    "pnpm-workspace.yaml": "packages:\n  - playground\n  - apps/*\n",
+    "playground/package.json": { name: "playground", devDependencies: { nitro: "link:.." } },
+    "apps/site/package.json": { name: "site", devDependencies: { helper: "workspace:*" } },
+  });
+  const entry = "playground/node_modules/nitro";
+  const relink = async (target) => {
+    await rm(join(root, entry), { force: true });
+    await link(root, target, entry);
+  };
+  try {
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"]);
+    // The exact parent link counts.
+    await relink("../..");
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper"]);
+    // A different ascending-only link is not the declared path: `..` names
+    // playground itself and `../../..` leaves the checkout.
+    await relink("..");
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"]);
+    await relink("../../..");
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"]);
+    // Malformed and embedded-parent spellings of the same directory stay
+    // refused: only `..` segments, with no empty or `.` segment, are used.
+    for (const target of ["../../", "../../.", "./../..", "../../playground/..", "../..//"]) {
+      await relink(target);
+      assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"], target);
+    }
+    // The nearest entry decides: a wrong own link is not rescued by the
+    // root's link, while with no own entry the root's `..` link is used.
+    await relink("..");
+    await link(root, "..", "node_modules/nitro");
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"]);
+    await rm(join(root, entry));
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper"]);
+    await rm(join(root, "node_modules"), { recursive: true });
+    // A declaration that does not match the link: `link:../..` leaves the
+    // checkout, and `link:./` is playground itself.
+    for (const specifier of ["link:../..", "link:./", "link:../apps"]) {
+      await writeFile(join(root, "playground/package.json"),
+        JSON.stringify({ name: "playground", devDependencies: { nitro: specifier } }));
+      await relink("../..");
+      assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"], specifier);
+    }
+    await writeFile(join(root, "playground/package.json"),
+      JSON.stringify({ name: "playground", devDependencies: { nitro: "link:.." } }));
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper"]);
+    // Other conventions are unchanged: a `workspace:*` dependency needs a
+    // manifest through its entry, which `apps` lacks, and an ascending-only
+    // link alone is not an unbuilt publish directory.
+    await link(root, "../..", "apps/site/node_modules/helper");
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper"]);
+    // Real path confinement: an aliased `node_modules` outside the checkout
+    // holding the same `../..` text resolves elsewhere.
+    await rm(join(root, "playground/node_modules"), { recursive: true });
+    await mkdir(join(outside, "deep/node_modules"), { recursive: true });
+    await writeFile(join(outside, "package.json"), JSON.stringify({ name: "nitro" }));
+    await symlink("../..", join(outside, "deep/node_modules/nitro"));
+    await symlink(join(outside, "deep/node_modules"), join(root, "playground/node_modules"));
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"]);
+    // The package check: the root's manifest must be a plain file.
+    await rm(join(root, "playground/node_modules"));
+    await relink("../..");
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper"]);
+    await writeFile(join(outside, "manifest.json"), JSON.stringify({ name: "nitro" }));
+    await rm(join(root, "package.json"));
+    await symlink(join(outside, "manifest.json"), join(root, "package.json"));
+    assert.deepEqual(await missingPackages(root), ["apps/site: helper", "playground: nitro"]);
+  } finally {
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+  }
+});
+
 test("C-71: workspace patterns with a wildcard inside a segment include and exclude directories", async () => {
   const root = await fixture({
     "package.json": { name: "root" },

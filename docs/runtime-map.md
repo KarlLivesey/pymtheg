@@ -1501,7 +1501,10 @@ ordinal, never positions. Native compiler or tree-sitter state is never persiste
 
 **Language modules.** Go (`extract.ts`, `resolve.ts`, `gomod.ts`, `failure.ts`)
 reads `go.mod`/`go.work` as context and resolves Go's scoping, import and
-selector rules over the snapshot. Rust (`parse.ts`, `resolve.ts`, `cargo.ts`,
+selector rules over the snapshot. Where the opt-in toolchain route left a
+go/types fact on a link (`toolchain-facts.ts`), `toolchain-route.ts`
+replaces the source-only decision for that configuration; `decision.ts` is
+what both routes decide. Rust (`parse.ts`, `resolve.ts`, `cargo.ts`,
 `toml.ts`, `cfg.ts`) reads `Cargo.toml` as context with its own TOML reader and
 resolves modules, imports, paths and first-step inherent dot calls. TypeScript
 (`project.ts`, `extract.ts`, `symbols.ts`, `rename.ts`, `taint.ts`, `judge.ts`) is
