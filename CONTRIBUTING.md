@@ -8,6 +8,22 @@ New source files start with the line `SPDX-License-Identifier: MIT` in a
 comment (after a shebang, if any). `node scripts/spdx-tags.mjs` adds it;
 `test/licence-tags.test.mjs` checks it.
 
+## Lint
+
+`npm run lint` runs ESLint with the shared recommended rules for JavaScript,
+type-aware TypeScript and React hooks (`eslint.config.mjs`). Prettier owns
+formatting (`npm run format:check`); the lint configuration turns off any rule
+that would compete with it. The lint command treats missing React Hook
+dependencies as errors. Local notes and generated analysis artifacts are
+excluded from lint and its baseline.
+
+Code written before ESLint was added has recorded findings in
+`eslint-suppressions.json`. ESLint ignores those, by file, rule and count, and
+reports every new finding. When a change removes recorded findings, run
+`npx eslint . --prune-suppressions` and commit the smaller file. Do not add
+entries to it: fix new findings, or, where a rule is wrong for one line, use
+an `eslint-disable-next-line` comment that says why.
+
 ## Publishing
 
 The owner publishes by hand; no script or CI job publishes. You need an npm

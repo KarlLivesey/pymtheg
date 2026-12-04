@@ -1,0 +1,2018 @@
+{
+  "scripts/acceptance/driver.mjs": {
+    "no-empty": {
+      "count": 6
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "scripts/acceptance/run.mjs": {
+    "no-empty": {
+      "count": 5
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "scripts/acceptance/selftest.mjs": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "scripts/compare/adapters/codegraph.mjs": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "scripts/compare/adapters/pymtheg.mjs": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "scripts/compare/lib/match.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "scripts/compare/run.mjs": {
+    "no-empty": {
+      "count": 2
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "scripts/licences/bundle-origins.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "scripts/package-current-smoke.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "scripts/reindex/random-edits.mjs": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "scripts/store-cost/measure.mjs": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "scripts/sweep/coverage-export.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "scripts/sweep/coverage-refresh-export.mjs": {
+    "no-sparse-arrays": {
+      "count": 6
+    }
+  },
+  "scripts/sweep/coverage-rules.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "scripts/sweep/coverage.test.mjs": {
+    "no-unsafe-finally": {
+      "count": 1
+    }
+  },
+  "scripts/sweep/install.mjs": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "scripts/sweep/run.mjs": {
+    "no-control-regex": {
+      "count": 2
+    }
+  },
+  "src/analysis/contracts.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/analysis/cost.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/analysis/facts.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "src/analysis/witness-inputs.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/architecture/acknowledgements.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/architecture/code-links.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 3
+    }
+  },
+  "src/architecture/headings.ts": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "src/architecture/history.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "src/architecture/import-merge.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/architecture/model.ts": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "src/architecture/runner.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/architecture/source-baselines.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/architecture/source-contracts.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/architecture/source-work.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 4
+    }
+  },
+  "src/architecture/store.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "@typescript-eslint/restrict-plus-operands": {
+      "count": 3
+    }
+  },
+  "src/architecture/worker.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 4
+    }
+  },
+  "src/behaviour/explore-runner.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    }
+  },
+  "src/behaviour/explore.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/behaviour/flow.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/behaviour/trial-runner.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/behaviour/trial-worker.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    }
+  },
+  "src/cli/graph-runner.ts": {
+    "@typescript-eslint/prefer-promise-reject-errors": {
+      "count": 4
+    }
+  },
+  "src/cli/graph.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 2
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 4
+    }
+  },
+  "src/cli/main.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "src/cli/worker.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "src/contracts/implementation-check.ts": {
+    "no-control-regex": {
+      "count": 2
+    }
+  },
+  "src/contracts/manifest.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    }
+  },
+  "src/contracts/plugin-runner.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    }
+  },
+  "src/contracts/plugins.ts": {
+    "preserve-caught-error": {
+      "count": 2
+    }
+  },
+  "src/graph/analysis.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/graph/command-possible.ts": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "src/graph/command-snapshot.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/graph/commands.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "src/graph/conformance.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/graph/identity.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/graph/indexer.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/graph/languages/go/constraints.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/go/extract.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/go/resolve.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/go/toolchain-facts.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/go/toolchain.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/cargo.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/graph/languages/rust/cfg.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/core-methods.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/incremental.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/graph/languages/rust/index.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 11
+    }
+  },
+  "src/graph/languages/rust/macro-rules.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "src/graph/languages/rust/parse.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-redundant-type-constituents": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/phase-runner.ts": {
+    "@typescript-eslint/prefer-promise-reject-errors": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/resolve.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/scip.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 5
+    }
+  },
+  "src/graph/languages/rust/toml.ts": {
+    "no-control-regex": {
+      "count": 2
+    }
+  },
+  "src/graph/languages/rust/toolchain-inputs.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/rust/toolchain-join.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
+    }
+  },
+  "src/graph/languages/rust/toolchain.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 11
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 2
+    }
+  },
+  "src/graph/languages/typescript/entry-build.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/typescript/entry-convention.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/typescript/extract.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/unbound-method": {
+      "count": 4
+    }
+  },
+  "src/graph/languages/typescript/index.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/unbound-method": {
+      "count": 2
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/typescript/judge.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 6
+    },
+    "no-useless-assignment": {
+      "count": 2
+    }
+  },
+  "src/graph/languages/typescript/library.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/typescript/project.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
+    "@typescript-eslint/unbound-method": {
+      "count": 2
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/typescript/receiver-arms.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/graph/languages/typescript/scoped.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/graph/languages/typescript/taint.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    },
+    "@typescript-eslint/only-throw-error": {
+      "count": 5
+    }
+  },
+  "src/graph/registry.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "src/graph/store.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-unsafe-finally": {
+      "count": 1
+    }
+  },
+  "src/implementation/capture-lease.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "src/implementation/capture-supervisor.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/implementation/capture.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/implementation/files.ts": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "src/implementation/mutations.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/implementation/part-codec.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "src/implementation/partitions.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "src/implementation/query-runner.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 6
+    },
+    "@typescript-eslint/prefer-promise-reject-errors": {
+      "count": 1
+    }
+  },
+  "src/implementation/query-worker.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 15
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 29
+    }
+  },
+  "src/implementation/storage.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "src/implementation/typescript.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/only-throw-error": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "src/implementation/worker.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    }
+  },
+  "src/language/project.ts": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "src/mcp/architecture.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/mcp/check-findings.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 9
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 4
+    }
+  },
+  "src/mcp/graph-jobs.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "src/mcp/graph-view.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 26
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 28
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
+    }
+  },
+  "src/mcp/links-jobs.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
+    }
+  },
+  "src/mcp/links-view.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 9
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 49
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 15
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 32
+    }
+  },
+  "src/mcp/links-worker.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    }
+  },
+  "src/mcp/server.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/mcp/workspace.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/project/doctor.ts": {
+    "@typescript-eslint/await-thenable": {
+      "count": 4
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/project/local-trust.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "src/project/workspace.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "preserve-caught-error": {
+      "count": 2
+    }
+  },
+  "src/reporting/compare.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 3
+    }
+  },
+  "src/reporting/explain.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/reporting/report.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 3
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 5
+    }
+  },
+  "src/reporting/trace.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "src/semantic/core.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/shared/config.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/shared/error-message.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    }
+  },
+  "src/shared/quiet-warnings.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/shared/safe-git.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/shared/source-policy.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "src/storage/writer.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/studio/declaration-references.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/studio/document-links.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/studio/interface-builder.ts": {
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 3
+    }
+  },
+  "src/studio/interface-data.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/studio/recipes.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/studio/recovery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/studio/resource-authoring.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/studio/server.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/studio/service.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 10
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 10
+    }
+  },
+  "src/studio/shapes.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/only-throw-error": {
+      "count": 2
+    }
+  },
+  "src/studio/signature.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/studio/type-authoring.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "test/architecture-readonly.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/architecture-rebase.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/architecture-search-page.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/architecture-shared-sources.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/architecture-source-relocation.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/assumed-guarantee-soundness.test.mjs": {
+    "no-unused-vars": {
+      "count": 4
+    }
+  },
+  "test/backend.integration.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/fixtures/commonjs-partition-cases.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/fixtures/commonjs-review31-cases.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/fixtures/commonjs-review32-cases.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/fixtures/graph-go/harness.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/fixtures/graph-typescript/scope-oracle.mjs": {
+    "no-useless-escape": {
+      "count": 6
+    }
+  },
+  "test/flow-lowering-pure.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/flow.integration.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-cli-stuck-worker.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-command-completion.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-command.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-go-review3.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-go-toolchain.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-library-targets.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-reindex-equality.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-rust-round11.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 2
+    }
+  },
+  "test/graph-rust-round14.test.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/graph-rust-round15.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-rust-round16.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-rust-round17.test.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/graph-rust-toolchain-integrity.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-rust-toolchain.test.mjs": {
+    "no-unused-vars": {
+      "count": 5
+    }
+  },
+  "test/graph-rust.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-stable-failures.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-typescript-deno.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-typescript-installed.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/graph-typescript-resolution.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/implementation-comparison.test.mjs": {
+    "no-empty": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/implementation-inheritance.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/implementation-process.test.mjs": {
+    "no-empty": {
+      "count": 4
+    },
+    "no-unsafe-finally": {
+      "count": 1
+    }
+  },
+  "test/mcp-graph-library.test.mjs": {
+    "no-unused-vars": {
+      "count": 13
+    }
+  },
+  "test/mcp-links.test.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/mcp.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/package-contents.test.mjs": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "test/process.test.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/project-trust.test.mjs": {
+    "no-unused-vars": {
+      "count": 6
+    }
+  },
+  "test/recovery.test.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/schema.test.mjs": {
+    "no-unused-vars": {
+      "count": 5
+    }
+  },
+  "test/shared-interface.test.mjs": {
+    "no-regex-spaces": {
+      "count": 1
+    }
+  },
+  "test/source-review-authority.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/source-root-review.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/state-range.test.mjs": {
+    "no-regex-spaces": {
+      "count": 1
+    }
+  },
+  "test/storage-v4.test.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-a11y.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-checkpoint.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-conflict.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-create-only.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-history.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-import.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-loading.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-navigation.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-rebase.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture-work.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-architecture.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-authoring.browser.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/studio-block-data-events.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-block-editor.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-block-focus.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-block-input-help.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-block-outcomes.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-block-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-block-resources.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-branches.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-code-file-picker.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-committed-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-completion-position.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-completion.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-contracts-regeneration.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-crlf-review.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-cross-browser.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-declaration-authoring.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-declaration-imports.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-declaration-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-declaration-stale.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-deleted-buffer.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-document-browsing.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-document-reader.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-document-removal.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-domain-error.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-editing-safety.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-entry-switch.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-evidence-revision.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-first-use.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-foreign-draft.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-fork-attention.browser.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/studio-guide-layout.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-implementation-check.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-implementation-design-drift.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-implementation-graph.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-implementation-link-draft.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-implementation-review.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-import-resolution.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-initialized-project.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-interface-edit.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-interface-merge.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-interface-resume.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-interface-scale.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-investigate.browser.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/studio-large-sources.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-legacy-review.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-link-repair.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-machine-authoring.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-new-form-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-new-form-types-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-operation-rules.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-output-plugin.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-planning-a11y.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-project-interface.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-project-setup.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-readability.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-recipe-outcomes.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-recovery-ownership.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-report-import-keyboard.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-resource-edit-recovery.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-resource-edit.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-resource-merge.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-retitled-link.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-reuse-type.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-rich-interface.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-save-basics.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-scenario.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-search-pages.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-setup-conflict.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-shape-limit.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-shared-interface.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-simultaneous-gaps.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-source-planning.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-source-profile.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-source-reopen.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-source-repair.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-source-selection-cache.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-source-subset.browser.mjs": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/studio-stale-source-review.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-trial-assumptions.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-trial-edit-race.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-trial.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-two-tabs.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-type-authoring.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-type-choices.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-understanding.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-unused-scope.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-v3-bundle.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio-version-search.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/studio.browser.mjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/src/ArchitectureConflictReview.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "web/src/ArchitectureView.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 6
+    }
+  },
+  "web/src/BlockEditor.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 11
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "web/src/BranchWithdrawals.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/DeclarationEditor.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/DocumentReader.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/Editor.tsx": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "web/src/ImplementationCheck.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/ImplementationFilePicker.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/ImplementationGraph.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 5
+    }
+  },
+  "web/src/ImplementationReview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "web/src/InterfaceConflict.tsx": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    }
+  },
+  "web/src/LinkedTargetComparison.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/OperationContractEditor.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/PlanEditor.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "web/src/ProjectTypeSearch.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/RecipeCoach.tsx": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/RecipeForm.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "web/src/ScopeEditor.tsx": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "web/src/SourcePlanLinks.tsx": {
+    "@typescript-eslint/restrict-plus-operands": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "web/src/TryInputs.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "web/src/TypeEditor.tsx": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "web/src/VersionPicker.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/main.tsx": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 7
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 11
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 29
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 5
+    }
+  },
+  "web/src/useRecovery.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  }
+}
