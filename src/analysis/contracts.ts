@@ -56,7 +56,7 @@ export function analyseContracts(ir: ProjectIR): AnalysisResult[] {
       const values: Facts = new Map(
           callee.params.map((p, i) => [
             p.name,
-            args[i] ? fact(ir, args[i]!.expr, env) : unknown,
+            args[i] ? fact(ir, args[i].expr, env) : unknown,
           ]),
         ),
         pending: string[] = [],
