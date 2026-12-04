@@ -4515,6 +4515,23 @@ needs 311,879; 1,000,000 on every call exhausted Babel's heap.
 **Rules out:** raising the heap, shipping a modified compiler, and
 heap-size triggers, which depend on garbage-collection timing.
 
+### Rust `use` heads that name a dependency crate
+
+In edition 2018 and later, the first segment of a lexical `use` path is
+taken from the extern prelude, without reading module globs, when it names
+exactly one proven dependency crate, or a standard crate such as `std` that
+the library lookup proves available. rustc rejects a glob that supplies a
+different item for that segment during import resolution (E0659), and a
+glob reexport of the same crate resolves alike. Expression and type paths
+keep the glob lookup, because rustc lets a glob shadow the crate there.
+Edition 2015, `#![no_implicit_prelude]`, a dependency edge not proven
+under the lookup's conditions and other namespaces keep the previous
+lookup. E0659 covers only globs that can be read, so a crate with a file
+that failed to parse, in itself or in a checkout crate it depends on, also
+keeps the full glob lookup, which reports the failed file. Rust module
+69 refreshes existing graphs for this decision.
+[Compiler controls](../evidence/rust-use-head-extern-prelude/README.md)
+
 ### C-117 A directory build's identity covers its graph runtime inputs
 
 The sweep's `--local-build DIRECTORY` digest names the build that produced
