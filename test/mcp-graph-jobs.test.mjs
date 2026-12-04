@@ -1,13 +1,179 @@
 // SPDX-License-Identifier: MIT
+// MCP graph jobs: an inline answer is the first result page, a slow job
+// hands back a progress handle, and a cancelled or crashed job leaves a store
+// the next index repairs to what a cold index gives.
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { Worker } from "node:worker_threads";
-import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { Worker } from "node:worker_threads";
+import { executeGraph } from "../dist/graph/commands.js";
+import {
+  indexProject,
+  LanguageRegistry,
+  SqliteGraphStore,
+} from "../dist/graph/index.js";
 import { GraphJobs } from "../dist/mcp/graph-jobs.js";
-test("graph lifecycle uses controlled readiness: busy rejection, cancellation, reuse, crash, retention and close join", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-r1c-jobs-"));
+import { registerGraphTools } from "../dist/mcp/graph.js";
+import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
+import { Client } from "@modelcontextprotocol/client";
+import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
+import { SAFETY_BOUND_MS } from "./owned-processes.mjs";
+
+const worker = new URL(
+  "./fixtures/mcp-graph/session-worker.mjs",
+  import.meta.url,
+);
+const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+function tree(files) {
+  const base = mkdtempSync(join(tmpdir(), "c48-mcp-"));
+  const root = join(base, "tree");
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  mkdirSync(join(root, ".pymtheg"), { recursive: true });
+  for (const [path, text] of Object.entries(files)) write(path, text);
+  return { base, root, write };
+}
+const synFiles = Object.fromEntries(
+  Array.from({ length: 4 }, (_, i) => [`${i}.syn`, `source ${i}`]),
+);
+// C-50 review: a test whose awaited event never comes fails instead of
+// hanging the run. The bound runs from the test's last step (a worker
+// started, a job finished): past it every worker the test's jobs started is
+// terminated and its gates are opened, so each of its waits ends. Whatever
+// the test found, its workers are terminated when it ends. The bound
+// decides nothing when a test passes.
+let current;
+beforeEach(() => {
+  let timer;
+  const mine = (current = {
+    workers: [],
+    gates: [],
+    expired: false,
+    step() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        mine.expired = true;
+        for (const gate of mine.gates)
+          for (let i = 0; i < gate.length; i++) {
+            Atomics.store(gate, i, 1);
+            Atomics.notify(gate, i);
+          }
+        for (const started of mine.workers) void started.terminate();
+      }, SAFETY_BOUND_MS);
+    },
+    end: () => clearTimeout(timer),
+  });
+  mine.step();
+});
+afterEach(async () => {
+  const mine = current;
+  mine.end();
+  await Promise.all(mine.workers.map((started) => started.terminate()));
+  assert.equal(
+    mine.expired,
+    false,
+    "Safety budget exhausted; evidence unresolved",
+  );
+});
+
+/** Jobs whose workers run `mode`, with a gate the test holds. */
+function jobsFor(root, mode, options = {}) {
+  const gate = new Int32Array(new SharedArrayBuffer(16));
+  const mine = current;
+  mine.gates.push(gate);
+  const jobs = new GraphJobs(root, {
+    launch: (control) => {
+      const started = new Worker(worker, {
+        workerData: { control, gate: gate.buffer, mode, root },
+        stdout: true,
+        stderr: true,
+      });
+      mine.workers.push(started);
+      mine.step();
+      return started;
+    },
+    ...options,
+  });
+  return {
+    jobs,
+    gate,
+    stopped: async () => {
+      while (Atomics.load(gate, 0) === 0)
+        await Atomics.waitAsync(gate, 0, 0).value;
+    },
+    release: () => {
+      Atomics.store(gate, 1, 1);
+      Atomics.notify(gate, 1);
+    },
+  };
+}
+const run = async (jobs) => {
+  const job = jobs.start({ command: "index" });
+  await job.done;
+  current.step();
+  return job;
+};
+async function differencesFromCold(base, root, registry) {
+  const rows = storeRows(graphAt(root));
+  const path = join(base, `cold-${Math.random().toString(36).slice(2)}.sqlite`);
+  const cold = new SqliteGraphStore(path, rows.project[0]);
+  try {
+    await indexProject(root, registry, cold, {
+      excludeDirectories: [".pymtheg"],
+    });
+  } finally {
+    cold.close();
+  }
+  return compareRows(rows, storeRows(path));
+}
+
+test("a cancel inside a module call ends the worker; the next job repairs the store", async () => {
+  const { base, root } = tree(synFiles);
+  const registry = new LanguageRegistry([synthetic]);
+  const { jobs, stopped } = jobsFor(root, "pause-module");
+  try {
+    const job = jobs.start({ command: "index" });
+    await stopped();
+    await jobs.cancel(job.id);
+    assert.equal(job.state, "cancelled");
+    assert.equal(job.exited, true);
+  } finally {
+    await jobs.close();
+  }
+  // The store the terminated worker left is repaired by the next index.
+  const repaired = await executeGraph({ command: "index", root }, { registry });
+  assert.equal(repaired.sync.complete, true);
+  assert.deepEqual(await differencesFromCold(base, root, registry), []);
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("a worker that crashes ends its job; the next job starts a new worker and equals cold", async () => {
+  const { base, root, write } = tree({ ...synFiles, "crash.syn": "boom" });
+  const registry = new LanguageRegistry([synthetic]);
+  const { jobs } = jobsFor(root, "crash-module");
+  try {
+    const crashed = await run(jobs);
+    assert.equal(crashed.state, "error");
+    assert.match(String(crashed.error), /exited/);
+    rmSync(join(root, "crash.syn"));
+    write("0.syn", "edited source 0");
+    const next = await run(jobs);
+    assert.equal(next.state, "complete");
+    assert.deepEqual(await differencesFromCold(base, root, registry), []);
+  } finally {
+    await jobs.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+/** Production graph tools over an in-memory transport, with deadlines the test fires. */
+async function inlineFixture(run) {
+  const root = mkdtempSync(join(tmpdir(), "pym-inline-"));
   const jobs = new GraphJobs(root, {
     launch: (control) =>
       new Worker(
@@ -15,47 +181,74 @@ test("graph lifecycle uses controlled readiness: busy rejection, cancellation, r
         { workerData: { control } },
       ),
   });
-  const start = async () => {
-    const job = jobs.start({ command: "index" });
-    await new Promise((resolve) => job.listeners.add(resolve));
-    assert.equal(job.progress.phase, "controlled-ready");
+  const deadlines = [];
+  let announce;
+  const created = () => new Promise((resolve) => (announce = resolve));
+  const deadline = () => {
+    let fire;
+    const value = {
+      cleanup: Promise.resolve(),
+      expired: new Promise((resolve) => (fire = resolve)),
+      clear() {},
+      fire: () => fire(),
+    };
+    deadlines.push(value);
+    announce?.();
+    return value;
+  };
+  const server = new McpServer({ name: "controlled-graph", version: "1" });
+  registerGraphTools(server, { graph: jobs }, { deadline });
+  const client = new Client({ name: "controlled-agent", version: "1" });
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  const ready = async () => {
+    const job = jobs.get(jobs.activeId());
+    if (!job.progress)
+      await new Promise((resolve) => {
+        const listener = () => {
+          job.listeners.delete(listener);
+          resolve();
+        };
+        job.listeners.add(listener);
+      });
     return job;
   };
   try {
-    const cancelled = await start();
-    assert.throws(() => jobs.start({ command: "status" }), /running/);
-    // The controlled worker is inside a module call: it is terminated.
-    await jobs.cancel(cancelled.id);
-    assert.equal(cancelled.state, "cancelled");
-    assert.equal(cancelled.exited, true);
-    const started = jobs.generation;
-    // An answered job leaves its worker for the next one: three jobs, one
-    // new worker (the cancelled one was terminated).
-    for (let i = 0; i < 3; i++) {
-      const job = await start();
-      job.worker.postMessage("finish");
-      await job.done;
-      assert.equal(job.state, "error");
-    }
-    assert.equal(jobs.generation, started + 1);
-    assert.throws(() => jobs.get(cancelled.id), /expired/);
-    const crashed = await start();
-    crashed.worker.postMessage("unexpected-exit");
-    await crashed.done;
-    assert.equal(crashed.state, "error");
-    assert.match(crashed.error, /exited/);
-    // The next job starts a new worker.
-    const after = await start();
-    assert.equal(jobs.generation, started + 2);
-    after.worker.postMessage("finish");
-    await after.done;
-    const closing = await start();
-    await jobs.close();
-    await closing.done;
-    assert.equal(closing.state, "cancelled");
-    assert.throws(() => jobs.start({ command: "index" }), /closed/);
+    await server.connect(left);
+    await client.connect(right);
+    await run({ client, created, ready, deadlines });
   } finally {
+    await client.close();
     await jobs.close();
-    await rm(root, { recursive: true, force: true });
+    await server.close();
+    rmSync(root, { recursive: true, force: true });
   }
-});
+}
+
+test("an inline graph answer is the first result page; a slow one returns a handle whose later result is the same", async () =>
+  inlineFixture(async ({ client, created, ready, deadlines }) => {
+    const call = (name, args) => client.callTool({ name, arguments: args });
+    const search = { action: "search", query: "Ready" };
+    let waiting = created();
+    let response = call("code_graph", search);
+    await waiting;
+    let job = await ready();
+    job.worker.postMessage("complete");
+    const inline = await response;
+    assert.equal(inline.structuredContent.state, "complete");
+    assert.equal(inline.structuredContent.items[0].name, "Ready");
+    assert.deepEqual(inline, await call("graph_result", { jobId: job.id }));
+    assert.ok(Buffer.byteLength(JSON.stringify(inline)) <= 65536);
+
+    waiting = created();
+    response = call("code_graph", search);
+    await waiting;
+    job = await ready();
+    deadlines.at(-1).fire();
+    const pending = (await response).structuredContent;
+    assert.equal(pending.state, "running");
+    assert.equal(pending.progress.phase, "controlled-ready");
+    assert.match(pending.next, /graph_result/);
+    job.worker.postMessage("complete");
+    const result = await call("graph_result", { jobId: job.id, wait: true });
+    assert.equal(result.structuredContent.items[0].name, "Ready");
+  }));

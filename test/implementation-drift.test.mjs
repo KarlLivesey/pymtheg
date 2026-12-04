@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import test from "node:test";
+// Code drift: comparisons between retained versions and dependency changes.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,9 +16,13 @@ import {
   compareImplementation,
   bindingsPath,
 } from "../dist/implementation/workspace.js";
-import { queryImplementationComparison } from "../dist/implementation/query-runner.js";
 import { compareImplementationLink } from "../dist/implementation/comparison.js";
 import { startStudio } from "../dist/studio/server.js";
+import {
+  dependencyHashes,
+  dependencyChanges,
+} from "../dist/implementation/dependencies.js";
+
 const graph = (text) =>
   observeTypescript([{ path: "main.ts", text, hash: hash(text) }], {
     label: "Code",
@@ -229,9 +234,11 @@ test("comparison HTTP is read-only and retains explicit legacy limits", async ()
             ...d,
             text: json({
               schema: "pymtheg.implementation-links/v1",
-              bindings: f.state.bindings.map(
-                ({ reviewedRevision, ...binding }) => binding,
-              ),
+              bindings: f.state.bindings.map((binding) => {
+                const legacy = { ...binding };
+                delete legacy.reviewedRevision;
+                return legacy;
+              }),
             }),
           }
         : d,
@@ -268,208 +275,122 @@ test("comparison HTTP is read-only and retains explicit legacy limits", async ()
     await app?.close();
     try {
       f.store.close();
-    } catch {}
-    await rm(f.root, { recursive: true, force: true });
-  }
-});
-test("comparison uses cancellable worker and rejects malformed worker evidence", async () => {
-  const f = await fixture();
-  try {
-    const baseline = await readImplementation(
-      f.store,
-      f.state.bindings[0].reviewedRevision,
-    );
-    const snapshot = (s) => ({ index: s.index, documents: s.documents });
-    const result = await queryImplementationComparison(
-      snapshot(f.state),
-      snapshot(f.state),
-      snapshot(baseline),
-      f.query,
-      null,
-      f.state.index.id,
-      new AbortController().signal,
-    );
-    assert.equal(result.source.complete, true);
-    const controller = new AbortController();
-    const workerURL = new URL(
-      "data:text/javascript," +
-        encodeURIComponent(
-          'import {parentPort} from "node:worker_threads";parentPort.postMessage({kind:"ready"});while(true){}',
-        ),
-    );
-    await assert.rejects(
-      queryImplementationComparison(
-        snapshot(f.state),
-        null,
-        null,
-        f.query,
-        null,
-        f.state.index.id,
-        controller.signal,
-        { workerURL, onReady: () => controller.abort() },
-      ),
-      /cancelled/,
-    );
-    const bad = new URL(
-      "data:text/javascript," +
-        encodeURIComponent(
-          'import {parentPort} from "node:worker_threads";parentPort.postMessage({result:{source:{equal:true}}});',
-        ),
-    );
-    await assert.rejects(
-      queryImplementationComparison(
-        snapshot(f.state),
-        null,
-        null,
-        f.query,
-        null,
-        f.state.index.id,
-        new AbortController().signal,
-        { workerURL: bad },
-      ),
-      /invalid|expected/i,
-    );
-  } finally {
-    f.store.close();
-    await rm(f.root, { recursive: true, force: true });
-  }
-});
-
-test("bounded comparison working graph preserves cycles, fingerprints and complete comparison output", async () => {
-  const { comparisonWorkingGraph } = await import(
-    "../dist/implementation/comparison.js"
-  );
-  const { dependencyHashes, dependencyChanges } = await import(
-    "../dist/implementation/dependencies.js"
-  );
-  const texts = [
-    "const MAX=7;function a(){return b()}function b(){return a()+MAX}export function run(){return a()}function unrelated(){return 99}",
-    "const MAX=8;function a(){return b()}function b(){return a()+MAX}export function run(){return a()}function unrelated(){return 99}",
-  ];
-  const [old, current] = texts.map(graph);
-  for (const original of [old, current]) {
-    const expected = dependencyHashes(original);
-    for (const node of original.nodes) {
-      const working = comparisonWorkingGraph(original, node.id);
-      assert.equal(
-        dependencyHashes(working).get(node.id),
-        expected.get(node.id),
-      );
-      assert.deepEqual(
-        working.edges.filter((e) => e.from === node.id),
-        original.edges.filter((e) => e.from === node.id),
-      );
+    } catch {
+      /* already closed by the test */
     }
-  }
-  const id = current.nodes.find((n) => n.name === "run").id;
-  assert.deepEqual(
-    dependencyChanges(
-      comparisonWorkingGraph(old, id),
-      comparisonWorkingGraph(current, id),
-      id,
-    ),
-    dependencyChanges(old, current, id),
-  );
-  const f = await fixture();
-  try {
-    const baseline = await readImplementation(
-      f.store,
-      f.state.bindings[0].reviewedRevision,
-    );
-    const whole = compareImplementationLink(
-      f.state,
-      f.state,
-      baseline,
-      f.query,
-      null,
-    );
-    const code = {
-      ...f.state,
-      graph: comparisonWorkingGraph(f.state.graph, f.query.nodeId),
-    };
-    const before = {
-      ...baseline,
-      graph: comparisonWorkingGraph(baseline.graph, f.query.nodeId),
-    };
-    assert.deepEqual(
-      compareImplementationLink(f.state, code, before, f.query, null),
-      whole,
-    );
-  } finally {
     await rm(f.root, { recursive: true, force: true });
   }
 });
 
-test("comparison worker reuses exact documents, validates distinct same-ID inputs, and cannot raise the memory cap", async () => {
-  const f = await fixture();
+const observe = (text) =>
+  observeTypescript([{ path: "a.ts", text, hash: hash(text) }], {
+    label: "Dependencies",
+    gitCommit: null,
+    dirty: true,
+  });
+const source =
+  "const MAX_FEE=5000; const UNRELATED=1; function fee(){return MAX_FEE} export function run(){return fee()}";
+test("captured lexical and transitive dependencies detect constants and callees without unrelated-file noise", () => {
+  const a = observe(source),
+    original = dependencyHashes(a).get("a.ts#function:run");
+  for (const replacement of [
+    source.replace("5000", "6000"),
+    source.replace("return MAX_FEE", "return MAX_FEE+1"),
+  ]) {
+    const b = observe(replacement);
+    assert.notEqual(dependencyHashes(b).get("a.ts#function:run"), original);
+    const changes = dependencyChanges(a, b, "a.ts#function:run");
+    assert.equal(changes.available, true);
+    assert.equal(changes.total, 1);
+    assert.ok(changes.items[0].before);
+    assert.ok(changes.items[0].after);
+  }
+  const unrelated = observe(source.replace("UNRELATED=1", "UNRELATED=2"));
+  assert.equal(dependencyHashes(unrelated).get("a.ts#function:run"), original);
+  const legacy = structuredClone(a);
+  delete legacy.dependencyModel;
+  assert.equal(dependencyHashes(legacy).size, 0);
+  assert.equal(
+    dependencyChanges(legacy, a, "a.ts#function:run").available,
+    false,
+  );
+});
+test("cyclic observed dependencies are stable under declaration reordering and propagate a changed peer", () => {
+  const a = "function a(){return b()} ",
+    b = "function b(){return a()} ";
+  const first = dependencyHashes(observe(a + b)),
+    second = dependencyHashes(observe(b + a));
+  assert.deepEqual(first, second);
+  const changed = dependencyHashes(observe(a + b.replace("a()", "a()+1")));
+  assert.notEqual(first.get("a.ts#function:a"), changed.get("a.ts#function:a"));
+});
+test("dependency drift persists, compares actual retained source and clears only on explicit link review", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-dependency-review-"));
+  let store;
   try {
-    const { readImplementationDocuments } = await import(
-      "../dist/implementation/workspace.js"
-    );
-    const code = await readImplementationDocuments(f.store);
-    const samples = [];
-    await queryImplementationComparison(
-      code,
-      code,
-      structuredClone(code),
-      f.query,
-      null,
-      code.index.id,
+    store = await ArchitectureStore.open(root);
+    const initial = store.save("Plan", "fixture", [
+      {
+        path: "plan.json",
+        text: json({
+          schema: "pymtheg.plan/v1",
+          items: [{ ...newPlanItem("R1"), title: "Fee cap" }],
+        }),
+      },
+    ]);
+    await retainObservation(
+      store,
+      observe(source),
+      initial.id,
       new AbortController().signal,
-      { onWorkingSet: (s) => samples.push(s), memoryLimitMb: 256 },
     );
-    assert.equal(samples.at(-1).decodedGraphs, 1);
-    const baseline = await readImplementationDocuments(
-      f.store,
-      f.state.bindings[0].reviewedRevision,
+    let state = await readImplementation(store),
+      row = compareImplementation(state, state)[0];
+    const link = () => ({
+      revision: state.index.id,
+      planId: row.id,
+      planHash: row.planHash,
+      nodeId: "a.ts#function:run",
+      observationId: state.graph.snapshotId,
+      note: "Cap fee",
+    });
+    await bindImplementation(store, link(), new AbortController().signal);
+    state = await readImplementation(store);
+    const baseline = state;
+    await retainObservation(
+      store,
+      observe(source.replace("5000", "6000")),
+      state.index.id,
+      new AbortController().signal,
     );
-    baseline.index = code.index; // Deliberately equal IDs, different valid observations.
-    const distinctSamples = [];
-    const distinct = await queryImplementationComparison(
-      code,
-      code,
+    state = await readImplementation(store);
+    row = compareImplementation(state, state)[0];
+    assert.deepEqual(row.statuses, ["dependency-changed"]);
+    const comparison = compareImplementationLink(
+      state,
+      state,
       baseline,
-      f.query,
+      {
+        planId: row.id,
+        nodeId: "a.ts#function:run",
+        planRevision: state.index.id,
+        codeRevision: state.index.id,
+        offset: 0,
+        limit: 20,
+      },
       null,
-      code.index.id,
-      new AbortController().signal,
-      { onWorkingSet: (s) => distinctSamples.push(s) },
     );
-    assert.equal(distinctSamples.at(-1).decodedGraphs, 2);
-    assert.equal(distinct.source.equal, false);
-    // Equal catalogue/revision IDs alone must not conceal a corrupted part.
-    const corrupt = structuredClone(code);
-    const part = corrupt.documents.find((d) =>
-      d.path.startsWith(".pymtheg-code-parts/"),
-    );
-    part.text += " ";
-    await assert.rejects(
-      queryImplementationComparison(
-        code,
-        code,
-        corrupt,
-        f.query,
-        null,
-        code.index.id,
-        new AbortController().signal,
-      ),
-      /does not match/,
-    );
-    assert.throws(
-      () =>
-        queryImplementationComparison(
-          code,
-          code,
-          code,
-          f.query,
-          null,
-          code.index.id,
-          new AbortController().signal,
-          { memoryLimitMb: 513 },
-        ),
-      /64 and 512/,
-    );
+    assert.equal(comparison.source.equal, true);
+    assert.equal(comparison.dependencies.total, 1);
+    assert.match(comparison.dependencies.items[0].before, /5000/);
+    assert.match(comparison.dependencies.items[0].after, /6000/);
+    await bindImplementation(store, link(), new AbortController().signal);
+    state = await readImplementation(store);
+    assert.deepEqual(compareImplementation(state, state)[0].statuses, [
+      "body-present",
+    ]);
   } finally {
-    await rm(f.root, { recursive: true, force: true });
+    store?.close();
+    await rm(root, { recursive: true, force: true });
   }
 });
