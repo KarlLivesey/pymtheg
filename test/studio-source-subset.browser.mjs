@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, unlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ try {
     "type Asset = { id: Nat }; flow b(x: Asset) -> Bool { return true; }",
   );
   app = await startStudio({ path: root });
-  const saved = await app.service.savePlanItem(
+  await app.service.savePlanItem(
     "",
     {
       ...newPlanItem("P"),

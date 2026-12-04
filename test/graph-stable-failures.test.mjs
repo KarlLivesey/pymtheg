@@ -17,7 +17,10 @@ async function project(files, run) {
     await rm(root, { recursive: true, force: true });
   }
 }
-const answerOnly = ({ sync, ...rest }) => rest;
+const answerOnly = ({ ...rest }) => {
+  delete rest.sync;
+  return rest;
+};
 const broken = {
   "bad.go": "package p\nfunc bad( {",
   "bad.rs": "fn bad( {",

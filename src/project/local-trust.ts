@@ -331,9 +331,7 @@ async function locked(
   const lockPath = join(directory, "trust.lock.sqlite");
   let db: import("node:sqlite").DatabaseSync;
   try {
-    const { DatabaseSync } = process.getBuiltinModule(
-      "node:sqlite",
-    ) as typeof import("node:sqlite");
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
     db = new DatabaseSync(lockPath);
     await chmod(lockPath, 0o600);
     db.exec(`PRAGMA busy_timeout=${LOCK_WAIT_MS}`);
@@ -341,6 +339,7 @@ async function locked(
   } catch (error) {
     throw Error(
       `The trust answers cannot be locked (${lockPath}): ${error instanceof Error ? error.message : String(error)}. Nothing was written.`,
+      { cause: error },
     );
   }
   try {

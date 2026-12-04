@@ -311,7 +311,8 @@ test("command-line init: flags answer, no terminal records source only and says 
     });
     assert.notEqual(inside.status, 0);
     assert.match(inside.stderr + inside.stdout, /lies inside this checkout/);
-    const { PYMTHEG_CONFIG_HOME: _home, ...env } = process.env;
+    const env = { ...process.env };
+    delete env.PYMTHEG_CONFIG_HOME;
     const lost = init([e, "--trust"], {
       ...env,
       PYMTHEG_TEST: "1",

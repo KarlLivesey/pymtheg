@@ -79,7 +79,7 @@ export function normalise({ db: path, readText }) {
       if (offset == null) return undefined;
       let f = lines.get(file);
       if (!f) {
-        let text = "";
+        let text;
         try {
           text = readText(file);
         } catch {

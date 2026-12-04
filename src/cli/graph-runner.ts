@@ -19,6 +19,7 @@
 // exits, before it answers a terminated run; the registry is also killed
 // when this process exits.
 import { Worker } from "node:worker_threads";
+import { asError } from "../shared/error-message.js";
 import {
   jobChildGroups,
   killChildGroups,
@@ -46,14 +47,12 @@ export interface GraphRunOptions {
   onWorker?: (worker: Worker) => void;
 }
 
-/** The error an aborted run rejects with: the one `signal.throwIfAborted()` gives. */
-function abortError(signal: AbortSignal): unknown {
-  try {
-    signal.throwIfAborted();
-  } catch (error) {
-    return error;
-  }
-  return new DOMException("This operation was aborted", "AbortError");
+/** The error an aborted run rejects with: the signal's reason, as `signal.throwIfAborted()` throws it. */
+function abortError(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason === undefined
+    ? new DOMException("This operation was aborted", "AbortError")
+    : asError(reason);
 }
 
 export function runGraphInWorker(
@@ -110,7 +109,9 @@ export function runGraphInWorker(
           ),
         );
     });
-    worker.on("error", (error) => finish(() => reject(error)));
+    worker.on("error", (error: unknown) =>
+      finish(() => reject(asError(error))),
+    );
     worker.on("exit", (code) => {
       releaseJobChildGroups(childGroups);
       finish(() =>

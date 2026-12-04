@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+import {
+  sourceContractRequestSchema,
+  sourceTargetsSchema,
+} from "../shared/source-contracts.js";
+import { StudioError } from "./service.js";
+import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+// Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
+export async function architectureReadRoutes({
+  req,
+  res,
+  url,
+  service,
+  send,
+}: StudioRoute): Promise<boolean> {
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/source-contracts"
+  ) {
+    const cancel = abortOnClose(res);
+    return send(
+      await service.sourceContractPage(
+        {
+          ...(url.searchParams.has("snapshotId")
+            ? { snapshotId: url.searchParams.get("snapshotId")! }
+            : {}),
+          ...(url.searchParams.has("file")
+            ? { file: url.searchParams.get("file")! }
+            : {}),
+          query: url.searchParams.get("q") ?? "",
+          offset: Number(url.searchParams.get("offset") ?? 0),
+          limit: Number(url.searchParams.get("limit") ?? 20),
+          targets: url.searchParams.has("targets")
+            ? sourceTargetsSchema.parse(
+                JSON.parse(url.searchParams.get("targets")!),
+              )
+            : undefined,
+        },
+        cancel.signal,
+      ),
+    );
+  }
+  if (
+    req.method === "POST" &&
+    url.pathname === "/api/architecture/source-selection"
+  ) {
+    const data = await body(req);
+    if (!object(data) || typeof data.snapshotId !== "string")
+      throw new StudioError(400, "Choose a checked source snapshot.");
+    return send(
+      service.sourceSelection(
+        data.snapshotId,
+        sourceTargetsSchema.parse(data.targets),
+      ),
+    );
+  }
+  if (
+    req.method === "POST" &&
+    url.pathname === "/api/architecture/source-contract"
+  ) {
+    const parsed = sourceContractRequestSchema.safeParse(await body(req));
+    if (!parsed.success)
+      throw new StudioError(
+        400,
+        "Choose a source target and its checked snapshot",
+      );
+    const cancel = abortOnClose(res);
+    return send(await service.sourceContractDetail(parsed.data, cancel.signal));
+  }
+  if (req.method === "GET" && url.pathname === "/api/architecture/draft")
+    return send(await service.architectureDraft());
+  if (req.method === "GET" && url.pathname === "/api/architecture")
+    return send(
+      await service.architectureOverview(
+        url.searchParams.get("revision") ?? undefined,
+      ),
+    );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/review-history"
+  )
+    return send(
+      await service.branchReviewHistory(
+        url.searchParams.get("revision") ?? "",
+        Number(url.searchParams.get("offset") ?? 0),
+        Number(url.searchParams.get("limit") ?? 20),
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/withdrawals")
+    return send(
+      await service.branchWithdrawalHistory(
+        url.searchParams.get("id") ?? "",
+        Number(url.searchParams.get("offset") ?? 0),
+        Number(url.searchParams.get("limit") ?? 20),
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/work") {
+    const cancel = abortOnClose(res);
+    return send(
+      await service.architectureWork(
+        url.searchParams.get("revision") ?? "",
+        cancel.signal,
+      ),
+    );
+  }
+  if (req.method === "GET" && url.pathname === "/api/architecture/search")
+    return send(
+      await service.searchArchitecture(
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("q") ?? "",
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/search-page")
+    return send(
+      await service.searchArchitecturePage(
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("q") ?? "",
+        Number(url.searchParams.get("offset") ?? 0),
+        Number(url.searchParams.get("limit") ?? 100),
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/record")
+    return send(
+      await service.architectureRecord(
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("id") ?? "",
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/document")
+    return send(
+      await service.architectureDocument(
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("path") ?? "",
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/history")
+    return send(await service.exportArchitectureHistory());
+  if (req.method === "GET" && url.pathname === "/api/architecture/export")
+    return send(
+      await service.exportArchitecture(url.searchParams.get("revision") ?? ""),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/compare")
+    return send(
+      await service.compareArchitecture(
+        url.searchParams.get("current") ?? "",
+        url.searchParams.get("previous") ?? "",
+      ),
+    );
+  return false;
+}

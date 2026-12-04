@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { Worker } from "node:worker_threads";
 import type { ProjectIR } from "../semantic/core.js";
+import { asError } from "../shared/error-message.js";
 import { trialSchema, type TrialResult } from "./trial.js";
+/** The data the coordinator hands to trial-worker.ts. */
+export interface TrialRequest {
+  ir: ProjectIR;
+  entry: string;
+  inputs: Record<string, unknown>;
+}
 export function tryFlowInWorker(
   ir: ProjectIR,
   entry: string,
@@ -10,7 +17,7 @@ export function tryFlowInWorker(
 ): Promise<TrialResult> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./trial-worker.js", import.meta.url), {
-      workerData: { ir, entry, inputs },
+      workerData: { ir, entry, inputs } satisfies TrialRequest,
       resourceLimits: { maxOldGenerationSizeMb: 512 },
     });
     let done = false;
@@ -30,7 +37,7 @@ export function tryFlowInWorker(
         finish(Error("Invalid example result: " + String(error)));
       }
     });
-    worker.on("error", (error) => finish(error));
+    worker.on("error", (error: unknown) => finish(asError(error)));
     worker.on("exit", (code) => {
       if (!done) finish(Error("Example worker exited " + code));
     });

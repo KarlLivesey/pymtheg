@@ -114,7 +114,7 @@ async function engines(signal: AbortSignal): Promise<Check[]> {
     await run("Simulator", "sample"),
   ];
 }
-async function storage(): Promise<Check> {
+function storage(): Check {
   try {
     const db = openDatabase(":memory:");
     try {
@@ -197,12 +197,12 @@ async function codeGraph(): Promise<Check[]> {
       ];
     }
     const failed = new Map(
-      ((await store.failedFiles?.()) ?? []).map((f) => [f.path, f.reason]),
+      (store.failedFiles?.() ?? []).map((f) => [f.path, f.reason]),
     );
-    const symbols = await store.findSymbols();
+    const symbols = store.findSymbols();
     for (const id of probed) {
       const path = graphProbes[id]!.file;
-      const file = await store.getFile(path);
+      const file = store.getFile(path);
       const count = symbols.filter((s) => s.file === path).length;
       const problem =
         failed.get(path) ??
@@ -229,7 +229,7 @@ async function codeGraph(): Promise<Check[]> {
     }
     return checks;
   } finally {
-    await store.close();
+    store.close();
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -240,7 +240,7 @@ export async function doctor(
   printLegacyNotice(findProjectRoot(process.cwd()));
   const checks: Check[] = [nodeCheck(options.nodeVersion)];
   checks.push(...(await engines(signal)));
-  checks.push(await storage());
+  checks.push(storage());
   checks.push(...(await codeGraph()));
   try {
     await stat(
