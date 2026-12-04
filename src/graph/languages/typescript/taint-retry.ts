@@ -2,7 +2,13 @@
 import type ts from "typescript";
 import type { CheckerStopSite } from "./checker-bound.js";
 
-type ReadKind = "seed" | "declaration-symbol" | "declaration";
+type ReadKind =
+  | "seed"
+  | "declaration-symbol"
+  | "declaration"
+  | "binding-input"
+  | "destructuring-type"
+  | "destructuring-property";
 type Sites = Map<number, Set<string>>;
 
 // A session rebuild preserves the snapshot's source positions. Remember

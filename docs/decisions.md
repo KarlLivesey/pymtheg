@@ -4449,7 +4449,11 @@ skipped. The failed-file walk restarts with a fresh checker and remembers
 the stopped traversal phase and source node. Extraction preserves that
 location when it propagates the stop to the session. When that site is visited
 again, the walk handles its dependence as unknown before asking the
-checker. A repeated stop, a stop without a recorded node, or exhaustion of
+checker. Bindings in the same destructuring pattern share the query for
+the pattern's type and reuse that stop. They also share a stop while
+reading references in their common initializer. Each property lookup
+retains its own stop site. A repeated stop, a stop without a recorded
+node, or exhaustion of
 the compiler retry budget leaves the whole walk unknown on a fresh
 checker. Extraction lookups are unbounded. The count depends on the snapshot and
 the order of queries, not on machine speed or heap size. The bound is

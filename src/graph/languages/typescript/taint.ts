@@ -1095,23 +1095,28 @@ function computeTaint(
     }
     retry.leave();
     function readDeclaration(node: ts.Node, symbol: ts.Symbol): void {
+      const binding = ts.isBindingElement(node);
       for (const parts of Object.values(DEPENDENCIES))
-        for (const part of parts(node, checker)) reference(symbol, part);
-      // `const { job } = tree`: the destructured property's own taint.
-      if (
-        DESTRUCTURED &&
-        ts.isBindingElement(node) &&
-        ts.isObjectBindingPattern(node.parent)
-      ) {
-        const key = node.propertyName ?? node.name;
-        let property: ts.Symbol | undefined;
-        try {
-          property = ts.isIdentifier(key)
-            ? checker.getTypeAtLocation(node.parent).getProperty(key.text)
-            : undefined;
-        } catch (error) {
-          property = unanswered(error);
+        for (const part of parts(node, checker)) {
+          // Sibling bindings can read the same initializer. Its references
+          // are determined by its syntax and checker, so share its stop.
+          if (binding && retry.enter("binding-input", part)) {
+            add(all, symbol, [UNKNOWN_CAUSE]);
+            continue;
+          }
+          reference(symbol, part);
+          if (binding) retry.enter("declaration", node);
         }
+      // `const { job } = tree`: the destructured property's own taint.
+      if (DESTRUCTURED && binding && ts.isObjectBindingPattern(node.parent)) {
+        const key = node.propertyName ?? node.name;
+        if (!ts.isIdentifier(key)) return;
+        // Each binding asks for the same pattern type. A stop there is shared,
+        // while a stop reading one property is specific to that binding.
+        if (retry.enter("destructuring-type", node.parent)) throw STACK_LIMIT;
+        const type = checker.getTypeAtLocation(node.parent);
+        if (retry.enter("destructuring-property", node)) throw STACK_LIMIT;
+        const property = type.getProperty(key.text);
         if (property)
           depend(property, {
             target: symbol,
