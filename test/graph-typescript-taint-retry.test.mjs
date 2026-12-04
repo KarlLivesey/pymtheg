@@ -32,9 +32,9 @@ export function takesBad(value: Bad) { value.m(); }
 `,
 };
 
-async function analyse(options) {
+async function analyse(options, sources = input) {
   const module = typescriptModule(options);
-  const files = Object.entries(input).map(([path, text]) => ({
+  const files = Object.entries(sources).map(([path, text]) => ({
     path,
     text,
     hash: createHash("sha256").update(text).digest("hex"),
@@ -154,4 +154,71 @@ const unaffected = 1;`,
         ?.has(UNKNOWN_CAUSE),
     );
   assert.equal(taint.all.has(checker.getSymbolAtLocation(unaffected)), false);
+});
+
+// A mapped type whose members cost many instantiations: the compiler
+// resolves them when its signatures or properties are first read, after it
+// has handed back the type (about 216 instantiations per key). A class
+// built from it reaches the stop; its members then depend on the bound.
+const KEYS = 100;
+const registry = (uses) => ({
+  "broken.ts": input["broken.ts"],
+  "use.ts": [
+    'import type { Bad } from "./broken";',
+    `type Key = ${Array.from(
+      { length: KEYS },
+      (_, i) =>
+        `"route-${i}-billing-account-history-current-summary-data-export"`,
+    ).join(" | ")};`,
+    "type Camel<S extends string, Out extends string = ''> =",
+    "  S extends `${infer Head}-${infer Tail}`",
+    "    ? Camel<Tail, `${Out}${Capitalize<Head>}`>",
+    "    : `${Out}${Capitalize<S>}`;",
+    "export class Out { run() { return 1; } }",
+    "type Registry = { [K in Key as Camel<K>]: typeof Out };",
+    ...uses,
+    "new Holder().run();",
+    "export function ok() { return 1; }",
+    "ok();",
+    "export function takesBad(value: Bad) { value.m(); }",
+    "",
+  ].join("\n"),
+});
+
+async function stopsInWalk(uses) {
+  const sources = registry(uses);
+  const control = await analyse(undefined, sources);
+  const run = "(expression).run";
+  assert.ok(control.get(run).targets.length);
+  const stops = boundStatistics.stops;
+  const walks = taintStatistics.log.length;
+  const result = await analyse({ checkerInstantiations: 5_000 }, sources);
+  assert.ok(boundStatistics.stops > stops);
+  // The retried walk finished: only the stopped dependence is unknown.
+  const log = taintStatistics.log.slice(walks);
+  assert.ok(log.some((walk) => walk.exhausted));
+  assert.equal(log.at(-1).exhausted, false);
+  assert.equal(result.get(run).reason, "taint-budget-exhausted");
+  assert.equal(result.get(run).targets?.length ?? 0, 0);
+  for (const name of ["Holder", "ok"]) {
+    assert.ok(control.get(name).targets.length, name);
+    assert.deepEqual(result.get(name).targets, control.get(name).targets);
+  }
+  assert.equal(result.get("value.m").reason, "invalid-code");
+}
+
+test("a dependence-walk stop reading call signatures marks that dependence unknown", async () => {
+  // A mixin: the class extends what a call returns.
+  await stopsInWalk([
+    "declare function make(): Registry & (() => typeof Out);",
+    "export class Holder extends make()() {}",
+  ]);
+});
+
+test("a dependence-walk stop reading a destructured property marks that binding unknown", async () => {
+  await stopsInWalk([
+    "declare const registry: Registry;",
+    "const { Route0BillingAccountHistoryCurrentSummaryDataExport: Base } = registry;",
+    "export class Holder extends Base {}",
+  ]);
 });
