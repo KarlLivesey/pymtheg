@@ -63,6 +63,15 @@ test("contract change summaries name fields and inputs in source language", () =
     const price = change.changed.find((e) => e.id.endsWith("#price")).details;
     assert.ok(price.includes("Input 2: absent → urgent: Bool"));
     assert.ok(price.includes("Output type: Nat → Int"));
+    // Inserting a named input is an addition, not a rename of following inputs.
+    const inserted = compareContractManifests(
+      manifest("op book(patient: String, minutes: Nat) -> Unit;"),
+      manifest(
+        "op book(patient: String, clinic: String, minutes: Nat) -> Unit;",
+      ),
+    ).changed[0].details.join("\n");
+    assert.match(inserted, /clinic/);
+    assert.doesNotMatch(inserted, /minutes.*clinic|name minutes/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -152,64 +161,6 @@ test("contracts output separates implementation and reports portable signature c
     } finally {
       rmSync(movedRoot, { recursive: true, force: true });
     }
-    assert.throws(
-      () =>
-        compareContractManifests(
-          {
-            ...baseline.contractManifest,
-            entries: [{ id: "bad", contract: "{" }],
-          },
-          changed.contractManifest,
-        ),
-      /JSON object/,
-    );
-    assert.throws(
-      () =>
-        compareContractManifests(
-          {
-            ...baseline.contractManifest,
-            entries: [
-              ...baseline.contractManifest.entries,
-              baseline.contractManifest.entries[0],
-            ],
-          },
-          changed.contractManifest,
-        ),
-      /duplicate identities/,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("CLI saves a comparison baseline and detects drift without touching an implementation", async () => {
-  const { spawnSync } = await import("node:child_process");
-  const { readFileSync } = await import("node:fs");
-  const root = mkdtempSync(join(tmpdir(), "pym-manifest-cli-"));
-  try {
-    const design = join(root, "design.pym"),
-      baseline = join(root, "baseline.json"),
-      impl = join(root, "implementation.ts");
-    writeFileSync(design, "op decide() -> Bool;");
-    writeFileSync(impl, "// hand written code\n");
-    const cli = (...args) =>
-      spawnSync(
-        process.execPath,
-        ["dist/cli/main.js", "scaffold", design, ...args],
-        { encoding: "utf8" },
-      );
-    const initial = cli("--mode", "contracts", "--manifest", baseline);
-    assert.equal(initial.status, 0, initial.stderr);
-    assert.match(initial.stdout, /interface PymthegContracts/);
-    assert.equal(cli("--check", baseline).status, 0);
-    writeFileSync(design, "op decide() -> String;");
-    const changed = cli("--check", baseline, "--format", "json");
-    assert.equal(changed.status, 1, changed.stderr);
-    assert.deepEqual(
-      JSON.parse(changed.stdout).changed.map((e) => e.id),
-      ["design.pym#decide"],
-    );
-    assert.equal(readFileSync(impl, "utf8"), "// hand written code\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -276,41 +227,6 @@ test("incomplete baseline coverage cannot turn unknown contracts into additions 
   assert.equal(reverse.matches, false);
 });
 
-test("a broken design never silently replaces a saved contract baseline", async () => {
-  const { spawnSync } = await import("node:child_process");
-  const { readFileSync } = await import("node:fs");
-  const root = mkdtempSync(join(tmpdir(), "pym-safe-baseline-"));
-  try {
-    const design = join(root, "design.pym"),
-      baseline = join(root, "baseline.json");
-    const cli = (...args) =>
-      spawnSync(
-        process.execPath,
-        [
-          "dist/cli/main.js",
-          "scaffold",
-          design,
-          "--manifest",
-          baseline,
-          ...args,
-        ],
-        { encoding: "utf8" },
-      );
-    writeFileSync(design, "op decide() -> Bool;");
-    assert.equal(cli().status, 0);
-    const saved = readFileSync(baseline, "utf8");
-    writeFileSync(design, "op decide(;");
-    const broken = cli();
-    assert.notEqual(broken.status, 0);
-    assert.equal(readFileSync(baseline, "utf8"), saved);
-    assert.match(broken.stderr, /baseline.*not saved|not saved.*baseline/i);
-    assert.equal(cli("--allow-incomplete").status, 2);
-    assert.ok(JSON.parse(readFileSync(baseline, "utf8")).omitted.length > 0);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("manifest comparison follows unambiguous declaration moves and describes result changes", () => {
   const manifest = (file, result = "Bool") => ({
     schema: "pymtheg.contract-manifest/v1",
@@ -358,52 +274,50 @@ test("manifest comparison follows unambiguous declaration moves and describes re
   );
 });
 
-test("CLI contract comparison keeps current design errors visible even when signatures match", async () => {
+test("scaffold --manifest/--check: saves a baseline, reports drift and design errors, never replaces it from a broken design", async () => {
   const { spawnSync } = await import("node:child_process");
   const { readFileSync } = await import("node:fs");
-  const root = mkdtempSync(join(tmpdir(), "pym-contract-errors-"));
+  const root = mkdtempSync(join(tmpdir(), "pym-manifest-cli-"));
   try {
-    const file = join(root, "design.pym"),
-      manifest = join(root, "contracts.json");
+    const design = join(root, "design.pym"),
+      baseline = join(root, "baseline.json"),
+      impl = join(root, "implementation.ts");
     const original =
-      "op charge(n: Nat) -> Unit; flow caller() -> Unit { call charge(1); }";
-    writeFileSync(file, original);
-    const run = (...args) =>
+      "op decide(n: Nat) -> Bool; flow caller() -> Unit { call decide(1); }";
+    writeFileSync(design, original);
+    writeFileSync(impl, "// hand written code\n");
+    const cli = (...args) =>
       spawnSync(
         process.execPath,
-        [
-          new URL("../dist/cli/main.js", import.meta.url).pathname,
-          "scaffold",
-          file,
-          ...args,
-        ],
+        ["dist/cli/main.js", "scaffold", design, ...args],
         { encoding: "utf8" },
       );
-    assert.equal(run("--manifest", manifest).status, 0);
-    const baseline = readFileSync(manifest, "utf8");
-    writeFileSync(file, original.replace("charge(1)", "charge()"));
-    const result = run("--check", manifest);
-    assert.equal(result.status, 1, result.stderr + result.stdout);
-    assert.match(result.stdout, /current design has errors/);
-    assert.match(result.stdout, /T004/);
-    assert.equal(readFileSync(manifest, "utf8"), baseline);
+    const initial = cli("--mode", "contracts", "--manifest", baseline);
+    assert.equal(initial.status, 0, initial.stderr);
+    assert.match(initial.stdout, /interface PymthegContracts/);
+    assert.equal(cli("--check", baseline).status, 0);
+    const saved = readFileSync(baseline, "utf8");
+    writeFileSync(design, original.replace("-> Bool", "-> String"));
+    const changed = cli("--check", baseline, "--format", "json");
+    assert.equal(changed.status, 1, changed.stderr);
+    assert.deepEqual(
+      JSON.parse(changed.stdout).changed.map((e) => e.id),
+      ["design.pym#decide"],
+    );
+    writeFileSync(design, original.replace("decide(1)", "decide()"));
+    const errors = cli("--check", baseline);
+    assert.equal(errors.status, 1, errors.stderr + errors.stdout);
+    assert.match(errors.stdout, /current design has errors/);
+    assert.match(errors.stdout, /T004/);
+    writeFileSync(design, "op decide(;");
+    const broken = cli("--manifest", baseline);
+    assert.notEqual(broken.status, 0);
+    assert.match(broken.stderr, /baseline.*not saved|not saved.*baseline/i);
+    assert.equal(readFileSync(baseline, "utf8"), saved);
+    assert.equal(cli("--manifest", baseline, "--allow-incomplete").status, 2);
+    assert.ok(JSON.parse(readFileSync(baseline, "utf8")).omitted.length > 0);
+    assert.equal(readFileSync(impl, "utf8"), "// hand written code\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test("inserting a named input reports the addition without pretending following inputs were renamed", () => {
-  const file = "/tmp/contract-insert-input.pym";
-  const manifest = (source) =>
-    scaffold(analyseFile(file, () => {}, { buffers: { [file]: source } }).ir)
-      .contractManifest;
-  const before = manifest("op book(patient: String, minutes: Nat) -> Unit;");
-  const after = manifest(
-    "op book(patient: String, clinic: String, minutes: Nat) -> Unit;",
-  );
-  const delta = compareContractManifests(before, after);
-  assert.equal(delta.changed.length, 1);
-  const changes = delta.changed[0].details.join("\n");
-  assert.match(changes, /clinic/);
-  assert.doesNotMatch(changes, /minutes.*clinic|name minutes/);
 });

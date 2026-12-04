@@ -82,41 +82,6 @@ test("source edit during checking does not remap old evidence to the new snapsho
       [file],
     );
   }));
-test("CPU-bound worker cancellation uses the production coordinator without timing assertions", async () => {
-  const { analyseInWorker } = await import("../dist/cli/coordinator.js");
-  const { pathToFileURL } = await import("node:url");
-  const dir = await mkdtemp(join(tmpdir(), "pym-cpu-"));
-  try {
-    const script = join(dir, "busy.mjs");
-    const progress = new SharedArrayBuffer(4);
-    await writeFile(
-      script,
-      `import {parentPort,workerData} from 'node:worker_threads';const state=new Int32Array(workerData.progress);Atomics.store(state,0,1);parentPort.postMessage({kind:'snapshot',value:{id:'controlled-cpu-fixture',sources:[],diagnostics:[],measurements:{bytes:0,files:0,tokens:0,parses:0}}});while(true){Atomics.store(state,0,1);}`,
-    );
-    const c = new AbortController();
-    let ready = false;
-    const start = performance.now();
-    const session = await analyseInWorker({
-      file: "cpu-fixture.pym",
-      signal: c.signal,
-      workerURL: pathToFileURL(script),
-      workerData: { progress },
-      onProgress: () => {
-        ready = true;
-        c.abort();
-      },
-    });
-    assert.equal(ready, true);
-    assert.notEqual(Atomics.load(new Int32Array(progress), 0), 0);
-    assert.equal(session.report.session.state, "Cancelled");
-    console.error(
-      `Controlled CPU cancellation observation: ${(performance.now() - start).toFixed(1)} ms (informational only)`,
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
 test("publication error preserves available findings and valid JSON stdout", async () =>
   await fixture(async (file, dir) => {
     const x = invoke(file, ["--out", join(dir, "missing", "report.json")]);

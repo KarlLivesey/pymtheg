@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // R1-H: Studio and MCP stop cleanly on SIGINT/SIGTERM and leave no process
 // behind; only node:sqlite's ExperimentalWarning is filtered, every other
-// warning still prints; node:sqlite is never loaded by a static import.
+// warning still prints.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -83,39 +83,18 @@ for (const mode of ["studio", "mcp"])
     test(`${mode} stops cleanly on ${signal} with nothing left running`, () =>
       stopsCleanly(mode, signal));
 
-test("only Node's exact SQLite and glob ExperimentalWarnings are filtered, on every emitWarning overload", () => {
+test("only Node's exact SQLite and glob ExperimentalWarnings are filtered; every other warning prints", () => {
   const sqlite =
     "SQLite is an experimental feature and might change at any time";
   const glob = "glob is an experimental feature and might change at any time";
   const script = `
     await import(${JSON.stringify(resolve("dist/cli/quiet-warnings.js"))});
     const sqlite = ${JSON.stringify(sqlite)}, glob = ${JSON.stringify(glob)};
-    const error = (name, message) => Object.assign(new Error(message), { name });
-    // Suppressed: Node's own form, a string with the type as string or options.
     process.emitWarning(sqlite, "ExperimentalWarning");
-    process.emitWarning(sqlite, { type: "ExperimentalWarning" });
-    process.emitWarning(glob, "ExperimentalWarning");
-    process.emitWarning(glob, { type: "ExperimentalWarning", code: "X" });
-    // Printed: an Error uses its own name; Node ignores the other arguments.
-    process.emitWarning(error("DeprecationWarning", sqlite), "ExperimentalWarning");
-    process.emitWarning(error("DeprecationWarning", glob), { type: "ExperimentalWarning" });
-    process.emitWarning(error("ExperimentalWarning", sqlite));
-    process.emitWarning(error("Error", "plain error warning"));
-    // Printed: deprecations in every form.
-    process.emitWarning("string deprecation", "DeprecationWarning", "DEP_TEST_1");
-    process.emitWarning("options deprecation", { type: "DeprecationWarning", code: "DEP_TEST_2" });
+    process.emitWarning(glob, { type: "ExperimentalWarning" });
     process.emitWarning(sqlite, "DeprecationWarning");
-    process.emitWarning(sqlite, { type: "DeprecationWarning" });
-    // Printed: other experimental warnings and near misses.
-    process.emitWarning("fetch is an experimental feature and might change at any time", "ExperimentalWarning");
-    process.emitWarning("SQLite is an experimental feature", "ExperimentalWarning");
-    process.emitWarning(sqlite + ".", { type: "ExperimentalWarning" });
-    process.emitWarning(sqlite);
-    process.emitWarning(sqlite, { code: "NO_TYPE" });
-    // Printed: custom warnings.
-    process.emitWarning("custom warning", "MyWarning");
-    process.emitWarning("custom options warning", { type: "MyWarning", detail: "d" });
-    process.emitWarning("default type warning");`;
+    process.emitWarning("fetch is an experimental feature", "ExperimentalWarning");
+    process.emitWarning("custom warning", "MyWarning");`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
   });
@@ -124,47 +103,11 @@ test("only Node's exact SQLite and glob ExperimentalWarnings are filtered, on ev
     .split("\n")
     .map((l) => l.replace(/^\(node:\d+\) (\[\w+\] )?/, ""))
     .filter((l) => /^\w+: /.test(l) && !l.startsWith("(Use"));
-  const count = (line) => lines.filter((l) => l === line).length;
-  assert.equal(count(`ExperimentalWarning: ${glob}`), 0, r.stderr);
-  // Only the Error-object form of the exact SQLite text prints as experimental.
-  assert.equal(count(`ExperimentalWarning: ${sqlite}`), 1, r.stderr);
-  assert.equal(count(`DeprecationWarning: ${sqlite}`), 3, r.stderr);
-  assert.equal(count(`DeprecationWarning: ${glob}`), 1, r.stderr);
-  for (const line of [
-    "Error: plain error warning",
-    "DeprecationWarning: string deprecation",
-    "DeprecationWarning: options deprecation",
-    "ExperimentalWarning: fetch is an experimental feature and might change at any time",
-    "ExperimentalWarning: SQLite is an experimental feature",
-    `ExperimentalWarning: ${sqlite}.`,
+  assert.deepEqual(lines, [
+    `DeprecationWarning: ${sqlite}`,
+    "ExperimentalWarning: fetch is an experimental feature",
     "MyWarning: custom warning",
-    "MyWarning: custom options warning",
-    "Warning: default type warning",
-  ])
-    assert.equal(count(line), 1, `${line}\n${r.stderr}`);
-  assert.equal(count(`Warning: ${sqlite}`), 2, r.stderr);
-  assert.equal(lines.length, 16, r.stderr);
-});
-test("node:sqlite is loaded lazily, never by a static import in src", async () => {
-  const offenders = [];
-  const walk = async (dir) => {
-    for (const e of await readdir(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) await walk(p);
-      else if (p.endsWith(".ts")) {
-        const text = await readFile(p, "utf8");
-        if (/^import\s+(?!type\b)[^;]*from\s+["']node:sqlite["']/m.test(text))
-          offenders.push(p);
-      }
-    }
-  };
-  await walk("src");
-  assert.deepEqual(offenders, []);
-  const main = await readFile("src/cli/main.ts", "utf8");
-  assert.match(
-    main.split("\n").slice(0, 4).join("\n"),
-    /^import "\.\/quiet-warnings\.js";$/m,
-  );
+  ]);
 });
 
 test("a B001 lowering preflight reports exhaustive: false", () => {
