@@ -14,7 +14,7 @@ import {
   SqliteGraphStore,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
-import { notesSymbols } from "../dist/graph/languages/go/resolve.js";
+import { notesSymbols } from "../dist/graph/languages/go/link-notes.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
@@ -217,7 +217,9 @@ test("the ordinal follows source order, not key order", async () => {
 });
 
 test("the live notes pass, called by analyze, names every symbol by its stored id", async () => {
-  const { notesProbe } = await import("../dist/graph/languages/go/resolve.js");
+  const { notesProbe } = await import(
+    "../dist/graph/languages/go/link-notes.js"
+  );
   const { base, root } = tree();
   const store = new SqliteGraphStore(join(base, "graph.sqlite"));
   const seen = [];
