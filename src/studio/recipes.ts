@@ -6,7 +6,6 @@ import {
   type InterfaceContext,
   type InterfaceType,
 } from "./interface-builder.js";
-import { identifierProblem } from "../shared/names.js";
 /** Small editable starting points. The compiler remains their sole semantic authority. */
 export type InputType = "Nat" | "Int" | "String" | "Bool";
 export interface RecipeOptions {

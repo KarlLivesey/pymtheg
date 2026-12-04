@@ -59,7 +59,7 @@ export function updateSourceBaselines(
           ([id, value]) => expected[id] === value,
         );
       const expectations = precise
-        ? recovered!
+        ? recovered
         : Object.fromEntries(
             Object.entries(expected).filter(([id]) => !removed.has(id)),
           );
