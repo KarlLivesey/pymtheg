@@ -3102,7 +3102,7 @@ export class StudioService {
           this.contracts.delete(this.contracts.keys().next().value!);
         run.phase = "preparing input controls";
         this.emit({ kind: "run", run });
-        run.symbols = await describeRunSymbols(ir, signal);
+        run.symbols = await this.symbols(ir, signal);
         signal.throwIfAborted();
         if (run.request.kind !== "check") {
           run.phase = "backend";
@@ -3151,6 +3151,10 @@ export class StudioService {
       this.persistRun(run);
       this.emit({ kind: "run", run });
     }
+  }
+  /** The run's guided symbol views; tests replace this to inject failures. */
+  private symbols(ir: ProjectIR, signal: AbortSignal) {
+    return describeRunSymbols(ir, signal);
   }
   cancel(id: string): void {
     if (this.active?.run.id !== id)
