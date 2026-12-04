@@ -1708,6 +1708,9 @@ export function resolveRust(
         ].sort(),
       );
     }
+  // Memo for globsMayReachFailedFile: crate root -> a failed file is reachable.
+  const failedReach = new Map<string, boolean>();
+  let failedRoots: Set<string> | undefined;
   const opaqueScopes = new Set<string>();
   const libraryOpaqueScopes = new Set<string>();
   const hardOpaqueScopes = new Set<string>();
@@ -2674,6 +2677,7 @@ export function resolveRust(
     allowGlobs: boolean,
     accessFrom?: Place,
     fallbackOnly = false,
+    useHead = false,
   ): Found | null {
     const headNs: Namespace = rest.length ? "type" : ns;
     const uses = importsByScope.get(`${loc.file}|${local}`);
@@ -2860,6 +2864,7 @@ export function resolveRust(
           allowGlobs,
           accessFrom,
           true,
+          useHead,
         ) ?? empty();
       // This route is only possible while the primary namespace is unproved.
       // Its failed module cannot establish which binding the name actually uses.
@@ -3079,7 +3084,12 @@ export function resolveRust(
       : [];
     if (
       globs.length &&
-      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc)
+      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc) &&
+      !(
+        useHead &&
+        useHeadHasOuterBinding(name, headNs, loc, seen) &&
+        !globsMayReachFailedFile(loc.crate)
+      )
     ) {
       // A failed glob has unknown exports. It is never evidence that this
       // particular name traverses the failed file (the prelude may supply it).
@@ -3228,7 +3238,16 @@ export function resolveRust(
           ? `${loc.crate.root}|${qualified(loc, scope)}`
           : undefined;
       try {
-        return find(path, loc, scope, namespace, seen, allowGlobs);
+        return find(
+          path,
+          loc,
+          scope,
+          namespace,
+          seen,
+          allowGlobs,
+          undefined,
+          mayNameExternCrate(path, loc.crate),
+        );
       } finally {
         libraryImportScope = previous;
       }
@@ -3456,6 +3475,9 @@ export function resolveRust(
     seen = new Set<string>(),
     allowGlobs = true,
     accessFrom: Place = loc,
+    // A lexical `use` path head that may name an extern-prelude crate: globs
+    // do not compete with that crate there (see useHeadHasOuterBinding).
+    useHead = false,
   ): Found {
     if (loc.conditions?.length)
       loc = { ...loc, conditions: [...new Set(loc.conditions)].sort() };
@@ -3463,7 +3485,7 @@ export function resolveRust(
     if (ns === "import")
       return merge(
         (["importType", "value", "macro"] as Namespace[]).map((n) =>
-          find(raw, loc, scope, n, seen, allowGlobs, accessFrom),
+          find(raw, loc, scope, n, seen, allowGlobs, accessFrom, useHead),
         ),
       );
     const name = base(raw);
@@ -3511,6 +3533,7 @@ export function resolveRust(
       accessSensitiveCrates.has(accessFrom.crate.root)
         ? [...new Set(accessFrom.conditions)].sort()
         : undefined,
+      useHead,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;
@@ -3598,7 +3621,16 @@ export function resolveRust(
     const outerDeepest = deepestLookup;
     deepestLookup = seen.size;
     try {
-      result = lookupPath(name, loc, scope, ns, next, allowGlobs, accessFrom);
+      result = lookupPath(
+        name,
+        loc,
+        scope,
+        ns,
+        next,
+        allowGlobs,
+        accessFrom,
+        useHead,
+      );
       const scopeTrace = capturedScopeTrace(readStart);
       if (scopeTrace) result = attachScopeTrace(result, scopeTrace);
     } finally {
@@ -3665,6 +3697,7 @@ export function resolveRust(
     seen: Set<string>,
     allowGlobs: boolean,
     accessFrom: Place,
+    useHead: boolean,
   ): Found {
     const absolute = name.startsWith("::");
     const parts = name.replace(/^::/, "").split("::");
@@ -3740,6 +3773,8 @@ export function resolveRust(
             seen,
             allowGlobs,
             accessFrom,
+            false,
+            useHead,
           );
           if (
             found &&
@@ -4904,8 +4939,9 @@ export function resolveRust(
     standardImportProviders = providers;
   }
   const ecosystemSafe = new Set<string>();
-  // These scope facts stay fixed for this pass. The normal trace checks
-  // still apply before an answer can be reused.
+  // These scope facts stay fixed for this pass, and the opacity pass below
+  // keeps them fixed per lookup. The normal trace checks still apply before
+  // an answer can be reused.
   earlyLookupEpoch = !scopeAudit && !libraryAudit;
   for (const f of ctx.files)
     for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -4933,10 +4969,7 @@ export function resolveRust(
         })
       )
         ecosystemSafe.add(`${f.path}|${entry.start}`);
-  if (earlyLookupEpoch) {
-    earlyLookupEpoch = false;
-    clearIncompleteLookups();
-  }
+  if (earlyLookupEpoch) clearIncompleteLookups();
   memo.clear();
   unprovedImports.clear();
   const unsafeStandardScopes = new Set<string>();
@@ -5079,6 +5112,13 @@ export function resolveRust(
   function macroEffectNames(effect: MacroScopeEffect, name: string): boolean {
     return effect.names.has(name) || derivesMacroName(effect, name);
   }
+  // The loop below adds opacity facts between its lookups, never during one.
+  // Traced answers are dropped before each lookup, so one is reused only
+  // while the facts it read are unchanged.
+  function withFixedOpacity<T>(lookup: () => T): T {
+    if (earlyLookupEpoch) clearIncompleteLookups();
+    return lookup();
+  }
   for (const f of ctx.files)
     for (const loc of ownerPlace(f.path, "")) {
       for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -5091,7 +5131,7 @@ export function resolveRust(
         if (
           !standardMacroName(entry.name)
             ? !ecosystemSafe.has(`${f.path}|${entry.start}`)
-            : standardUnsafe(entry, f.path, loc) &&
+            : withFixedOpacity(() => standardUnsafe(entry, f.path, loc)) &&
               !ecosystemSafe.has(`${f.path}|${entry.start}`)
         ) {
           const q = `${loc.crate.root}|${qualified(loc, entry.scope)}`;
@@ -5129,7 +5169,11 @@ export function resolveRust(
         if (e.start !== undefined && e.start === toolRegistrations.get(f.path))
           continue;
         else if (e.helper) deferredHelpers.push({ ...e, file: f.path });
-        else if (opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? [])) {
+        else if (
+          withFixedOpacity(() =>
+            opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? []),
+          )
+        ) {
           const q = qualified(loc, e.scope);
           const k = `${loc.crate.root}|${q}`;
           opaqueScopes.add(k);
@@ -5172,6 +5216,10 @@ export function resolveRust(
           }
         }
     }
+  if (earlyLookupEpoch) {
+    earlyLookupEpoch = false;
+    clearIncompleteLookups();
+  }
   const capturedImportProviders = standardImportProviders;
   standardImportProviders = undefined;
   memo.clear();
@@ -7540,6 +7588,82 @@ export function resolveRust(
     // their globs, and a Cargo edge must be available in this configuration.
     if (!rest.length)
       return name === macroIdentityPrelude && !activeMacroImports.length;
+    return provenExternPreludeCrate(name, loc, seen, accessFrom);
+  }
+
+  /**
+   * A `use` path whose lexical head could name an extern-prelude crate. Only
+   * such heads are keyed apart from ordinary lookups of the same path.
+   */
+  function mayNameExternCrate(path: string, crate: Place["crate"]): boolean {
+    if (/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path))
+      return false;
+    const head = path.split("::")[0]!;
+    return (
+      crate.deps.has(head) ||
+      sysroot.has(head) ||
+      !!crate.dependencies?.some((edge) => edge.name === head)
+    );
+  }
+
+  function useHeadHasOuterBinding(
+    name: string,
+    headNs: Namespace,
+    loc: Place,
+    seen: Set<string>,
+  ): boolean {
+    // During import resolution rustc also rejects a glob-supplied name that
+    // competes with a different extern-prelude crate (E0659, glob vs outer),
+    // and a reexport of the same crate resolves alike. So the head of a
+    // lexical `use` path never comes from a glob when it names a proven
+    // dependency crate. Extern-prelude crates bind only the type namespace.
+    if (headNs !== "type" && headNs !== "importType") return false;
+    return (
+      !loc.libraryModuleMember && provenExternPreludeCrate(name, loc, seen, loc)
+    );
+  }
+
+  /**
+   * Whether a module glob in this crate could reach a file that failed to
+   * parse: one in the crate itself or in a checkout crate it depends on. The
+   * use-head shortcut skips globs on the strength of E0659, which holds only
+   * for code that can be read, so it applies only when this is false; the
+   * full glob lookup otherwise reports the failed file.
+   */
+  function globsMayReachFailedFile(crate: Crate): boolean {
+    let reached = failedReach.get(crate.root);
+    if (reached !== undefined) return reached;
+    if (!failedFiles.size) reached = false;
+    else {
+      failedRoots ??= new Set(
+        places.filter((p) => failedFiles.has(p.file)).map((p) => p.crate.root),
+      );
+      const visited = new Set<string>();
+      const pending = [crate];
+      reached = false;
+      while (pending.length && !reached) {
+        const next = pending.pop()!;
+        if (visited.has(next.root)) continue;
+        visited.add(next.root);
+        reached = failedRoots.has(next.root);
+        for (const manifest of [
+          ...next.deps.values(),
+          ...(next.dependencies ?? []).map((edge) => edge.manifest),
+        ])
+          pending.push(...(packagesByManifest.get(manifest) ?? []));
+      }
+    }
+    failedReach.set(crate.root, reached);
+    return reached;
+  }
+
+  /** A lexical head that names exactly one proven extern-prelude crate. */
+  function provenExternPreludeCrate(
+    name: string,
+    loc: Place,
+    seen: Set<string>,
+    accessFrom: Place,
+  ): boolean {
     if (
       !loc.crate.edition ||
       loc.crate.edition === "2015" ||
