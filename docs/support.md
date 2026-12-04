@@ -1432,7 +1432,11 @@ count:
 - another version, or a copy of one version;
 - a unit that only reads the root (`include_str!`).
 
-Missing evidence leaves the run `partial`. Every script stdout present supplies the declared
+One unit proves only one version. When two versions share a root file,
+directly or through symlinks, the run stays `partial`. The compiled root is
+the first file of rustc's dep-info, read as Cargo parses it. This order was
+verified on Rust 1.98.1 and 1.100.1. Missing evidence leaves the run
+`partial`. Every script stdout present supplies the declared
 file dependencies used for cache freshness.
 The run is
 cancellable: in the CLI the index's signal kills the process groups; over MCP

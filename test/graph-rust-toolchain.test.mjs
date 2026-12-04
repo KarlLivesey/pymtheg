@@ -20,6 +20,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   watch,
   writeFileSync,
 } from "node:fs";
@@ -1451,20 +1452,24 @@ test("not partial: packages cargo metadata lists but the run never builds, a fin
 /**
  * The gate project with a build script and a dependency on proc macro `pm`,
  * at `versions`; with `scripts`, each pm version has a build script too.
+ * Version `i` keeps `src/lib.rs` and `build.rs` under `dir(i)`.
  */
-function cargoUnitsMetadata(versions = ["0.1.0"], { scripts = false } = {}) {
+function cargoUnitsMetadata(
+  versions = ["0.1.0"],
+  { scripts = false, dir = (i) => `/x${i}` } = {},
+) {
   const pms = versions.map((version, i) => ({
     id: `pm ${version}`,
     name: "pm",
     version,
     targets: [
-      { kind: ["proc-macro"], name: "pm", src_path: `/x${i}/src/lib.rs` },
+      { kind: ["proc-macro"], name: "pm", src_path: `${dir(i)}/src/lib.rs` },
       ...(scripts
         ? [
             {
               kind: ["custom-build"],
               name: "build-script-build",
-              src_path: `/x${i}/build.rs`,
+              src_path: `${dir(i)}/build.rs`,
             },
           ]
         : []),
@@ -1576,40 +1581,72 @@ test("a failed Cargo rebuild's leftovers leave the route partial in either layou
   });
 });
 
-test("a version that only reads another version's roots leaves the route partial in either layout", async () => {
+test("a version that reads or shares another version's roots leaves the route partial in either layout", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
     const scip = join(root, "answer.scip");
     writeFileSync(scip, gateScip());
-    const pm = (layout, i, inputs = {}) => ({
+    // Two version folders whose roots are symlinks to one shared file.
+    writeProject(join(root, "roots"), {
+      "shared/src/lib.rs": "",
+      "shared/build.rs": "",
+    });
+    for (const i of [0, 1]) {
+      mkdirSync(join(root, "roots", `v${i}`, "src"), { recursive: true });
+      symlinkSync(
+        join(root, "roots/shared/src/lib.rs"),
+        join(root, "roots", `v${i}`, "src/lib.rs"),
+      );
+      symlinkSync(
+        join(root, "roots/shared/build.rs"),
+        join(root, "roots", `v${i}`, "build.rs"),
+      );
+    }
+    const own = (i) => `/x${i}`;
+    const shared = () => "/s";
+    const symlinked = (i) => join(root, "roots", `v${i}`);
+    const pm = (layout, i, dir, inputs = {}) => ({
       ...cargoMacro(
         layout,
         "pm",
         "pm",
-        `/x${i}/src/lib.rs`,
+        `${dir(i)}/src/lib.rs`,
         `a00000000000000${i}`,
         inputs.macro,
       ),
-      ...cargoScript(layout, "pm", `/x${i}/build.rs`, {
+      ...cargoScript(layout, "pm", `${dir(i)}/build.rs`, {
         run: `b00000000000000${i}`,
         compile: `c00000000000000${i}`,
         built: `d00000000000000${i}`,
         inputs: inputs.script,
       }),
     });
+    const missing = "build script of pm did not finish (and 1 more)";
     for (const layout of ["unit", "legacy"])
-      for (const [label, files, reason] of [
-        // Control: both versions compiled their own roots.
-        ["both", { ...pm(layout, 0), ...pm(layout, 1) }, null],
+      for (const [label, dir, files, reason] of [
+        // Control: both versions compiled and ran their own roots.
+        ["both", own, { ...pm(layout, 0, own), ...pm(layout, 1, own) }, null],
         // pm 0.2.0 failed; pm 0.1.0 read its roots with include_str!.
         [
           "include",
-          pm(layout, 0, {
+          own,
+          pm(layout, 0, own, {
             macro: ["/x0/src/../../x1/src/lib.rs"],
             script: ["/x0/../x1/build.rs"],
           }),
-          "build script of pm did not finish (and 1 more)",
+          missing,
+        ],
+        // pm 0.2.0 failed; both versions name the same root files.
+        ["shared", shared, pm(layout, 0, shared), missing],
+        // pm 0.2.0 failed; their roots are symlinks to one file.
+        ["symlinked", symlinked, pm(layout, 0, symlinked), missing],
+        // Both succeeded, but one root cannot tell the units apart.
+        [
+          "shared-both",
+          shared,
+          { ...pm(layout, 0, shared), ...pm(layout, 1, shared) },
+          missing,
         ],
       ]) {
         const name = `${layout}-${label}`;
@@ -1619,7 +1656,10 @@ test("a version that only reads another version's roots leaves the route partial
             ...cargoScript(layout, "gates", "@ROOT@/build.rs"),
             ...files,
           },
-          metadata: cargoUnitsMetadata(["0.1.0", "0.2.0"], { scripts: true }),
+          metadata: cargoUnitsMetadata(["0.1.0", "0.2.0"], {
+            scripts: true,
+            dir,
+          }),
         });
         const opts = {
           environment: environment(tools),
@@ -2698,6 +2738,69 @@ test(
       assert.equal(warm.state.cached, false);
       assert.equal(warm.state.upgradedLinks, 0);
     });
+  },
+);
+
+test(
+  "real rust-analyzer: versions sharing a root, by path or symlink, leave the route partial and uncached when one fails",
+  needsAnalyzer,
+  async () => {
+    for (const variant of ["lexical", "symlinked"])
+      await scratch(async (root) => {
+        const project = join(root, "basic");
+        cpSync(FIXTURE, project, { recursive: true });
+        const manifest = (version, lib, build) =>
+          `[package]\nname = "pm"\nversion = "0.${version}.0"\nedition = "2021"\nbuild = "${build}"\n[lib]\nproc-macro = true\npath = "${lib}"\n`;
+        const paths =
+          variant === "lexical"
+            ? ["../shared/lib.rs", "../shared/build.rs"]
+            : ["src/lib.rs", "build.rs"];
+        writeProject(project, {
+          "Cargo.toml":
+            '[workspace]\nmembers = ["app", "macros"]\nexclude = ["pm1", "pm2"]\nresolver = "2"\n',
+          "shared/lib.rs":
+            "#[proc_macro]\npub fn m(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }\n",
+          // The shared script fails only for pm 0.2.0.
+          "shared/build.rs":
+            'fn main() {\n  if env!("CARGO_PKG_VERSION") == "0.2.0" { panic!("planted pm 0.2.0 failure"); }\n}\n',
+          "pm1/Cargo.toml": manifest(1, ...paths),
+          "pm2/Cargo.toml": manifest(2, ...paths),
+        });
+        if (variant === "symlinked")
+          for (const i of [1, 2]) {
+            mkdirSync(join(project, `pm${i}/src`));
+            symlinkSync(
+              "../../shared/lib.rs",
+              join(project, `pm${i}/src/lib.rs`),
+            );
+            symlinkSync("../shared/build.rs", join(project, `pm${i}/build.rs`));
+          }
+        writeFileSync(
+          join(project, "app/Cargo.toml"),
+          readFileSync(join(project, "app/Cargo.toml"), "utf8") +
+            'pm_one = { package = "pm", path = "../pm1" }\npm_two = { package = "pm", path = "../pm2" }\n',
+        );
+        const dump = await index(project, root, { environment: process.env });
+        if (
+          dump.state.state === "unavailable" &&
+          /rust-src/.test(dump.state.reason)
+        )
+          return;
+        assert.equal(
+          dump.state.state,
+          "partial",
+          `${variant}: ${JSON.stringify(dump.state)}`,
+        );
+        assert.match(dump.state.reason, /^build script of pm did not finish/);
+        assert.equal(dump.state.upgradedLinks, 0, variant);
+        assert.equal(
+          dump.links.some((l) => l.data?.toolchain),
+          false,
+        );
+        const warm = await index(project, root, { environment: process.env });
+        assert.equal(warm.state.cached, false, variant);
+        assert.equal(warm.state.upgradedLinks, 0, variant);
+      });
   },
 );
 

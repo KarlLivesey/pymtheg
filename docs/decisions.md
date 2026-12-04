@@ -4426,23 +4426,45 @@ following cannot stand in for the expected unit:
 - extra copies of one version;
 - a unit that only reads the root, for example with `include_str!`.
 
-The compiled root is the first file in rustc's dep-info: rustc lists files
-in the order it loads them, starting with the root. Other dep-info entries
-are only inputs. They include modules, `#[path]` files, `include_str!`
-files and generated files, and they prove nothing. In real Cargo 1.98.1
-(legacy) and 1.100.1 (per-unit) output, the root comes first for:
+One unit proves at most one expected identity. Two versions of a package
+can name the same root file, or roots that are symlinks to one file. Then
+a unit matching both proves neither, even when both versions built,
+because nothing in the target directory tells their units apart. The
+route stays partial: no upgrades and no cache.
 
-- workspace-relative members and excluded path packages;
-- external path packages and registry crates;
-- build scripts.
+The compiled root is the first file in rustc's dep-info. The evidence:
 
-An `include_str!` of another version's root appears later, unnormalised.
+- rustc 1.98.1's `write_out_deps` writes the source map's real, local
+  files in load order. The crate root loads first.
+- Real Cargo 1.98.1 (legacy) and 1.100.1 (per-unit) output puts the root
+  first for:
+  - workspace-relative members and excluded path packages;
+  - external path packages and registry crates;
+  - build scripts.
+
+Modules, `#[path]` files, `include_str!` files (another version's root
+appears unnormalised) and generated files come later. They are only
+inputs and prove nothing.
+
+The dep-info is read as Cargo's own `parse_rustc_dep_info` reads it:
+
+- the first rule line, skipping `# env-dep:` comments;
+- split on whitespace;
+- a token ending in a backslash joins the next one with a space.
+
+rustc escapes only spaces, so `a\b/lib.rs` keeps its backslash on Linux.
+
+Root-first ordering is verified for those two toolchains. The route runs
+whichever toolchain the user's `rustc` names, and relies on that toolchain
+keeping rustc's order. If a toolchain wrote another file first, units would
+fail to prove and the route would report partial. The one exception: that
+first file being another expected root of the same package.
 
 Missing, unreadable or unlinked evidence leaves the route partial. The
 `rerun-if-changed` scan still reads every script stdout present, so cache
 freshness keeps at least the inputs it had. Route versions `c43-11` (unit
-identity) and `c43-12` (compiled roots) each stop reuse of caches proved by
-the weaker check before them.
+identity), `c43-12` (compiled roots) and `c43-13` (one identity per unit)
+each stop reuse of caches proved by the weaker check before them.
 
 ### Rust slice methods on an explicit reference
 

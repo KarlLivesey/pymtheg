@@ -105,21 +105,34 @@ function scriptBuildHashes(json: string) {
 
 /**
  * The crate root rustc compiled, from its dep-info, or undefined without one.
- * rustc lists the source files in the order it loaded them, so the root
- * comes first; modules, `#[path]` files, `include_str!` inputs (another
- * package's root among them) and generated files follow. Cargo 1.98.1 and
- * 1.100.1 write it so in both layouts, for workspace-relative, path and
- * registry roots and for build scripts.
+ * rustc writes the files in the order its source map loaded them, so the
+ * root comes first; modules, `#[path]` files, `include_str!` inputs (another
+ * package's root among them) and generated files follow. Read as Cargo's
+ * own parser reads it: the first rule line (`: `) that is not an `env-dep`
+ * comment, split on whitespace, where a token ending in `\` joins the next
+ * with a space. rustc escapes only spaces, so other backslashes are part of
+ * the path.
  */
 function depInfoRoot(path: string) {
   try {
     const info = lstatSync(path, { throwIfNoEntry: false });
     if (!info?.isFile() || info.size > 64 * 1024 * 1024) return undefined;
-    const rule = readFileSync(path, "utf8").split("\n", 1)[0] ?? "";
-    const separator = rule.indexOf(": ");
-    if (separator < 0) return undefined;
-    const root = /^(?:\\.|[^ \\])+/.exec(rule.slice(separator + 2))?.[0];
-    return root?.replace(/\\(.)/g, "$1");
+    for (const line of readFileSync(path, "utf8").split("\n")) {
+      if (line.startsWith("# env-dep:")) continue;
+      const separator = line.indexOf(": ");
+      if (separator < 0) continue;
+      const files = line
+        .slice(separator + 2)
+        .split(/\s+/)
+        .filter((file) => file !== "");
+      let root = files.shift();
+      while (root?.endsWith("\\")) {
+        const next = files.shift();
+        root = next === undefined ? undefined : `${root.slice(0, -1)} ${next}`;
+      }
+      return root;
+    }
+    return undefined;
   } catch {
     return undefined;
   }
@@ -270,12 +283,16 @@ export async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
  * package that compiled the target's root source. Another version, another
  * package with the same crate name, or a unit that only reads the root
  * (`include_str!`) does not stand in for it. A build-script run counts when
- * its fingerprint names a compiled script proved for that root. Missing or
- * unreadable evidence leaves it unfinished.
+ * its fingerprint names a compiled script proved for that root.
+ *
+ * One unit proves at most one expected identity. When versions of a package
+ * share a root, by path or through a symlink, a unit matching more than one
+ * of them proves none, so the route stays partial. Missing or unreadable
+ * evidence leaves a unit unfinished.
  */
 export async function unfinished(target: string, units: ExpectedUnits) {
   const found = await cargoArtifacts(target);
-  const expected = (src: string) => {
+  const compiledRoot = (src: string) => {
     const want = resolve(src);
     let real: string | undefined;
     return (root: string) => {
@@ -295,31 +312,56 @@ export async function unfinished(target: string, units: ExpectedUnits) {
       }
     };
   };
+  const expected = units.units.map((unit) => ({
+    unit,
+    compiled: compiledRoot(unit.src),
+  }));
+  /** The one expected unit of `kind` a proven unit stands for, if exactly one. */
+  const owner = (
+    kind: ExpectedUnit["kind"],
+    proven: ProvenUnit & { crate?: string },
+  ) => {
+    const matches = expected.filter(
+      ({ unit, compiled }) =>
+        unit.kind === kind &&
+        unit.package === proven.package &&
+        (proven.crate === undefined || unit.crate === proven.crate) &&
+        compiled(proven.root),
+    );
+    return matches.length === 1 ? matches[0]!.unit : undefined;
+  };
+  const proved = new Set<ExpectedUnit>();
+  for (const macro of found.macros) {
+    const unit = owner("macro", macro);
+    if (unit) proved.add(unit);
+  }
+  const scriptOf = new Map<string, ExpectedUnit | null>();
+  for (const compiled of found.compiled) {
+    const unit = owner("script", compiled) ?? null;
+    const seen = scriptOf.get(compiled.hash);
+    scriptOf.set(
+      compiled.hash,
+      seen === undefined || seen === unit ? unit : null,
+    );
+  }
+  for (const run of found.runs) {
+    const reached = new Set(
+      [...run.builds]
+        .map((hash) => scriptOf.get(hash))
+        .filter(
+          (unit): unit is ExpectedUnit =>
+            unit != null && unit.package === run.package,
+        ),
+    );
+    if (reached.size === 1) proved.add([...reached][0]!);
+  }
   const scripts = new Set<string>();
   const macros = new Set<string>();
   for (const unit of units.units) {
-    const compiledRoot = expected(unit.src);
-    if (unit.kind === "script") {
-      const compiled = new Set(
-        found.compiled
-          .filter((c) => c.package === unit.package && compiledRoot(c.root))
-          .map((c) => c.hash),
-      );
-      const ran = found.runs.some(
-        (run) =>
-          run.package === unit.package &&
-          [...run.builds].some((hash) => compiled.has(hash)),
-      );
-      if (!ran) scripts.add(`build script of ${unit.package} did not finish`);
-    } else if (
-      !found.macros.some(
-        (m) =>
-          m.package === unit.package &&
-          m.crate === unit.crate &&
-          compiledRoot(m.root),
-      )
-    )
-      macros.add(unit.crate);
+    if (proved.has(unit)) continue;
+    if (unit.kind === "script")
+      scripts.add(`build script of ${unit.package} did not finish`);
+    else macros.add(unit.crate);
   }
   return { scripts: [...scripts].sort(), macros: [...macros].sort() };
 }

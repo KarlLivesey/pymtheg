@@ -8,14 +8,18 @@ import "./isolated-config.mjs";
 // graph-rust-toolchain.test.mjs.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { unfinished } from "../dist/graph/languages/rust/cargo-units.js";
 import { expectedUnits } from "../dist/graph/languages/rust/toolchain.js";
-import { cargoMacro, cargoScript } from "./cargo-unit-fixtures.mjs";
+import {
+  cargoMacro,
+  cargoScript,
+  cargoSuccess,
+} from "./cargo-unit-fixtures.mjs";
 
 const LAYOUTS = ["unit", "legacy"];
 const NONE = { scripts: [], macros: [] };
@@ -330,6 +334,127 @@ test("only the root rustc compiled proves a unit; a root it merely read does not
   });
 });
 
+test("one unit proves one identity: versions sharing a root, by path or symlink, stay unfinished", async () => {
+  await scratch(async (root) => {
+    // Real files, so roots can be compared through symlinks.
+    writeTree(root, {
+      "shared/lib.rs": "",
+      "shared/build.rs": "",
+      "own0/lib.rs": "",
+      "own0/build.rs": "",
+      "own1/lib.rs": "",
+      "own1/build.rs": "",
+    });
+    for (const i of [0, 1]) {
+      mkdirSync(join(root, `link${i}`));
+      for (const file of ["lib.rs", "build.rs"])
+        symlinkSync(join(root, "shared", file), join(root, `link${i}`, file));
+    }
+    const units = (dir) =>
+      [0, 1].flatMap((i) => [
+        pmMacro(join(root, dir(i), "lib.rs")),
+        {
+          kind: "script",
+          package: "pm",
+          crate: "build_script_build",
+          src: join(root, dir(i), "build.rs"),
+        },
+      ]);
+    const unit = (layout, i, dir) => ({
+      ...cargoMacro(
+        layout,
+        "pm",
+        "pm",
+        join(root, dir, "lib.rs"),
+        `a00000000000000${i}`,
+      ),
+      ...cargoScript(layout, "pm", join(root, dir, "build.rs"), {
+        run: `b00000000000000${i}`,
+        compile: `c00000000000000${i}`,
+        built: `d00000000000000${i}`,
+      }),
+    });
+    // Both versions compiled their scripts; only pm 0.1.0's ran and its
+    // library built (the shared script panics for pm 0.2.0).
+    const onlyFirst = (layout, dir) => ({
+      ...unit(layout, 0, dir(0)),
+      ...cargoSuccess(
+        layout === "unit"
+          ? "build/pm/c000000000000001/fingerprint/build-script-build-script-build"
+          : ".fingerprint/pm-c000000000000001/build-script-build-script-build",
+        "d000000000000001",
+      ),
+      [layout === "unit"
+        ? "build/pm/c000000000000001/out/build_script_build.d"
+        : "build/pm-c000000000000001/build_script_build-c000000000000001.d"]:
+        `script: ${join(root, dir(1), "build.rs")}\n`,
+    });
+    const both = (layout, dir) => ({
+      ...unit(layout, 0, dir(0)),
+      ...unit(layout, 1, dir(1)),
+    });
+    const lexical = () => "shared";
+    const symlinked = (i) => `link${i}`;
+    const own = (i) => `own${i}`;
+    const missing = {
+      scripts: ["build script of pm did not finish"],
+      macros: ["pm"],
+    };
+    for (const layout of LAYOUTS)
+      for (const [label, dir, files, expected] of [
+        ["lexical, one success", lexical, onlyFirst(layout, lexical), missing],
+        [
+          "symlinked, one success",
+          symlinked,
+          onlyFirst(layout, symlinked),
+          missing,
+        ],
+        // Ambiguous even when both succeeded: nothing tells the units apart.
+        ["lexical, two successes", lexical, both(layout, lexical), missing],
+        [
+          "symlinked, two successes",
+          symlinked,
+          both(layout, symlinked),
+          missing,
+        ],
+        // Control: distinct roots, both compiled and ran.
+        ["distinct, two successes", own, both(layout, own), NONE],
+      ])
+        assert.deepEqual(
+          await proof(
+            root,
+            `${layout}-${label.replaceAll(/[ ,]+/g, "-")}`,
+            files,
+            units(dir),
+          ),
+          expected,
+          `${layout} ${label}`,
+        );
+  });
+});
+
+test("dep-info roots are read as Cargo reads them: only spaces are escaped", async () => {
+  await scratch(async (root) => {
+    for (const layout of LAYOUTS)
+      for (const src of [
+        "/w/a\\b/lib.rs",
+        "/w/sp ace/lib.rs",
+        "/w/x\\ y/lib.rs",
+      ]) {
+        const files = cargoMacro(layout, "pm", "pm", src, "abcdef0123456789", [
+          "/w/other.rs",
+        ]);
+        assert.deepEqual(
+          await proof(root, `${layout}-${src.replaceAll(/\W+/g, "-")}`, files, [
+            pmMacro(src),
+          ]),
+          NONE,
+          `${layout} ${src}`,
+        );
+      }
+  });
+});
+
 test("local dep-info paths resolve from the workspace root, and without one prove nothing", async () => {
   await scratch(async (root) => {
     for (const layout of LAYOUTS) {
@@ -478,28 +603,8 @@ test(
         "pm1/src/extra.rs": "pub fn e() {}\n",
         ...pm(2, v2Lib, v2Build),
       });
-      const run = (name, files) => {
-        const ws = join(root, name);
-        writeTree(ws, files);
-        const env = {
-          ...process.env,
-          CARGO_TARGET_DIR: join(root, `${name}-target`),
-          CARGO_NET_OFFLINE: "true",
-          CARGO_TERM_COLOR: "never",
-        };
-        const cargo = (args) =>
-          spawnSync("cargo", args, { cwd: ws, env, encoding: "utf8" });
-        const meta = cargo(["metadata", "--format-version", "1", "--offline"]);
-        assert.equal(meta.status, 0, meta.stderr);
-        const units = expectedUnits(JSON.parse(meta.stdout));
-        const check = cargo([
-          "check",
-          "--workspace",
-          "--keep-going",
-          "--offline",
-        ]);
-        return { units, status: check.status, target: env.CARGO_TARGET_DIR };
-      };
+      const run = (name, files) =>
+        realCheck(root, name, (ws) => writeTree(ws, files));
       const good = run("good", workspace(macro, "fn main() {}\n"));
       assert.deepEqual(
         good.units.units
@@ -532,3 +637,131 @@ test(
     });
   },
 );
+
+test(
+  "real Cargo: versions sharing a root, by path or symlink, are not proved by one version's success",
+  haveRealCargo ? {} : { skip: "no cargo on PATH" },
+  async () => {
+    await scratch(async (root) => {
+      const macro =
+        "#[proc_macro]\npub fn m(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }\n";
+      // The shared script fails only for pm 0.2.0.
+      const script =
+        'fn main() {\n  if env!("CARGO_PKG_VERSION") == "0.2.0" { panic!("planted pm 0.2.0 failure"); }\n}\n';
+      const manifest = (version, lib, build) =>
+        `[package]\nname = "pm"\nversion = "0.${version}.0"\nedition = "2021"\nbuild = "${build}"\n[lib]\nproc-macro = true\npath = "${lib}"\n`;
+      const base = {
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app"]\nexclude = ["pm1", "pm2"]\nresolver = "2"\n',
+        "app/Cargo.toml":
+          '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\npm_one = { package = "pm", path = "../pm1" }\npm_two = { package = "pm", path = "../pm2" }\n',
+        "app/src/main.rs": "fn main() {}\n",
+        "shared/lib.rs": macro,
+        "shared/build.rs": script,
+      };
+      const workspaces = {
+        lexical: (ws) =>
+          writeTree(ws, {
+            ...base,
+            "pm1/Cargo.toml": manifest(
+              1,
+              "../shared/lib.rs",
+              "../shared/build.rs",
+            ),
+            "pm2/Cargo.toml": manifest(
+              2,
+              "../shared/lib.rs",
+              "../shared/build.rs",
+            ),
+          }),
+        symlinked: (ws) => {
+          writeTree(ws, {
+            ...base,
+            "pm1/Cargo.toml": manifest(1, "src/lib.rs", "build.rs"),
+            "pm2/Cargo.toml": manifest(2, "src/lib.rs", "build.rs"),
+          });
+          for (const i of [1, 2]) {
+            mkdirSync(join(ws, `pm${i}/src`));
+            symlinkSync(
+              join(ws, "shared/lib.rs"),
+              join(ws, `pm${i}/src/lib.rs`),
+            );
+            symlinkSync(
+              join(ws, "shared/build.rs"),
+              join(ws, `pm${i}/build.rs`),
+            );
+          }
+        },
+      };
+      for (const [name, write] of Object.entries(workspaces)) {
+        const { units, status, target } = realCheck(root, name, write);
+        assert.deepEqual(
+          units.units.map((u) => `${u.kind} ${u.package}`).sort(),
+          ["macro pm", "macro pm", "script pm", "script pm"],
+          name,
+        );
+        assert.notEqual(status, 0, name);
+        assert.deepEqual(
+          await unfinished(target, units),
+          { scripts: ["build script of pm did not finish"], macros: ["pm"] },
+          name,
+        );
+      }
+    });
+  },
+);
+
+test(
+  "real Cargo: crate roots with a literal backslash or a space are proved",
+  haveRealCargo ? {} : { skip: "no cargo on PATH" },
+  async () => {
+    await scratch(async (root) => {
+      const macro =
+        "#[proc_macro]\npub fn m(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }\n";
+      const pkg = (name, lib) => ({
+        [`${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\nbuild = "b\\\\s/build.rs"\n[lib]\nproc-macro = true\npath = "${lib.replaceAll("\\", "\\\\")}"\n`,
+        [`${name}/${lib}`]: macro,
+        [`${name}/b\\s/build.rs`]: "fn main() {}\n",
+      });
+      const { units, status, target } = realCheck(root, "escapes", (ws) =>
+        writeTree(ws, {
+          "Cargo.toml": '[workspace]\nmembers = ["app"]\nresolver = "2"\n',
+          "app/Cargo.toml":
+            '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nslash = { path = "../slash" }\nspace = { path = "../space" }\n',
+          "app/src/main.rs": "fn main() {}\n",
+          ...pkg("slash", "a\\b/lib.rs"),
+          ...pkg("space", "sp ace/lib.rs"),
+        }),
+      );
+      assert.equal(status, 0);
+      assert.equal(units.units.length, 4);
+      assert.deepEqual(await unfinished(target, units), {
+        scripts: [],
+        macros: [],
+      });
+    });
+  },
+);
+
+/** Write a workspace with `write`, then `cargo metadata` and `cargo check` it offline. */
+function realCheck(root, name, write) {
+  const ws = join(root, name);
+  mkdirSync(ws, { recursive: true });
+  write(ws);
+  const env = {
+    ...process.env,
+    CARGO_TARGET_DIR: join(root, `${name}-target`),
+    CARGO_NET_OFFLINE: "true",
+    CARGO_TERM_COLOR: "never",
+  };
+  const cargo = (args) =>
+    spawnSync("cargo", args, { cwd: ws, env, encoding: "utf8" });
+  const meta = cargo(["metadata", "--format-version", "1", "--offline"]);
+  assert.equal(meta.status, 0, meta.stderr);
+  const check = cargo(["check", "--workspace", "--keep-going", "--offline"]);
+  return {
+    units: expectedUnits(JSON.parse(meta.stdout)),
+    status: check.status,
+    target: env.CARGO_TARGET_DIR,
+  };
+}
