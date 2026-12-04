@@ -2820,7 +2820,11 @@ an edit leaves indistinguishable siblings. Existing references to plain local
 bindings record the enclosing symbol and the binding's name and span. Plain
 locals grant no additional symbol or link rows. Parameter values, import
 shadows and local callable declarations with detected writes stay unresolved
-at call sites.
+at call sites. Direct `eval` in a function's lexical subtree can change a
+callable declared within that function, either by writing it or introducing
+a shadow. A direct `eval` outside that subtree does not by itself withhold
+the call. If a same-named parameter could alias the writable binding,
+the call stays unresolved.
 
 The snapshot host supplies virtual links for proven local package installs.
 TypeScript resolves the entry point with the importing file's compiler options
