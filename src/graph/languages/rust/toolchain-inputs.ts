@@ -96,7 +96,8 @@ const gitObject = (type: string, body: Buffer) =>
     .digest("hex");
 const cleanPath = (path: string) =>
   path.length > 0 &&
-  !/[\\\u0000]/.test(path) &&
+  !path.includes("\\") &&
+  !path.includes("\0") &&
   path
     .split("/")
     .every((part) => part && part !== "." && part !== ".." && part !== ".git");

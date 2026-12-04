@@ -146,6 +146,14 @@ export interface ParsedSymbol {
   descriptorsComplete?: boolean;
 }
 
+/** The kind each single-character descriptor suffix marks. */
+const descriptorSuffixKinds = new Map<string, DescriptorKind>([
+  ["/", "namespace"],
+  ["#", "type"],
+  [".", "term"],
+  ["!", "macro"],
+  [":", "meta"],
+]);
 /**
  * "rust-analyzer cargo core 1.98.1 option/Option#None." ->
  * { crate: "core", version: "1.98.1", path: [option, Option, None], kinds: [namespace, type, term] }
@@ -225,12 +233,12 @@ export function parseSymbol(symbol: string): ParsedSymbol {
         name += descriptors[j++];
     if (!name) complete = false;
     const c = descriptors[j];
-    if (c === "/") (kinds.push("namespace"), j++);
-    else if (c === "#") (kinds.push("type"), j++);
-    else if (c === ".") (kinds.push("term"), j++);
-    else if (c === "!") (kinds.push("macro"), j++);
-    else if (c === ":") (kinds.push("meta"), j++);
-    else if (c === "(") {
+    const suffixKind =
+      c === undefined ? undefined : descriptorSuffixKinds.get(c);
+    if (suffixKind) {
+      kinds.push(suffixKind);
+      j++;
+    } else if (c === "(") {
       const k = descriptors.indexOf(").", j);
       // A method disambiguator is empty or one ordinary/escaped name;
       // scanning to a later `).` must not hide an unfinished descriptor.

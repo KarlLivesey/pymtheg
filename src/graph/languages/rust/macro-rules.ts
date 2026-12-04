@@ -555,8 +555,8 @@ function itemNames(seq: Node[]): string[] {
     if (w === "impl" || w === "extern") {
       // `extern crate x as y;` binds y; impl blocks bind nothing.
       if (w === "extern" && word(seq[i + 1] ?? seq[i]!) === "crate") {
-        let j = i + 2;
-        let name = seq[j] ? word(seq[j]!) : "*";
+        const j = i + 2;
+        let name = seq[j] ? word(seq[j]) : "*";
         if (seq[j + 1] && word(seq[j + 1]!) === "as")
           name = seq[j + 2] ? word(seq[j + 2]!) : "*";
         names.push(name || "*");
@@ -966,7 +966,7 @@ export function argumentCalls(invocation: {
       const last = path.nodes.at(-1)!;
       if (before?.type === "." && path.segments.length === 1) {
         // Method call: find the start of the receiver chain.
-        let j = path.start - 2;
+        const j = path.start - 2;
         const receiverEnd = seq[j];
         if (!receiverEnd) continue;
         let k = j;

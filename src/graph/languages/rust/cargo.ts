@@ -74,9 +74,7 @@ export interface Crate {
 const string = (v: TomlValue | undefined): string | undefined =>
   typeof v === "string" ? v : undefined;
 const strings = (v: TomlValue | undefined): string[] | null =>
-  Array.isArray(v) && v.every((x) => typeof x === "string")
-    ? (v as string[])
-    : null;
+  Array.isArray(v) && v.every((x) => typeof x === "string") ? v : null;
 const edition = (v: TomlValue | undefined): Edition | null =>
   v === undefined
     ? "2015"

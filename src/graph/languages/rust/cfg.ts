@@ -45,7 +45,7 @@ function dnf(s: string, negate = false): Clause[] {
   return args.reduce<Clause[]>(
     (acc, arg) =>
       conjunction ? and(acc, dnf(arg, negate)) : [...acc, ...dnf(arg, negate)],
-    conjunction ? [new Map()] : [],
+    conjunction ? [new Map<string, boolean>()] : [],
   );
 }
 export function implies(caller: readonly string[], condition: string): boolean {
