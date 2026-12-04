@@ -193,7 +193,10 @@ export async function checkLanguageConformance(
           ...(link.libraries
             ? {
                 libraries: candidateSet(
-                  link.libraries.map(({ id: _id, ...library }) => library),
+                  link.libraries.map(({ id: _id, ...library }) => {
+                    void _id;
+                    return library;
+                  }),
                 ),
               }
             : {}),

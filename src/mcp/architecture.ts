@@ -7,6 +7,15 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 
+/** Search text is an index detail, not part of a record's public shape. */
+function withoutSearchText<T extends { searchText?: string | undefined }>(
+  entity: T,
+): Omit<T, "searchText"> {
+  const copy = { ...entity };
+  delete copy.searchText;
+  return copy;
+}
+
 /** Read access only. Architecture status stays an authored/imported claim. */
 export function registerArchitectureTools(
   server: McpServer,
@@ -242,7 +251,8 @@ export function registerArchitectureTools(
                       .toLowerCase()
                       .includes(a.query.toLowerCase()),
                 )
-                .map(({ searchText, ...e }) => ({
+                .map(withoutSearchText)
+                .map((e) => ({
                   ...e,
                   summary: e.summary.slice(0, 1000),
                   summaryTruncated: e.summary.length > 1000,
@@ -267,7 +277,7 @@ export function registerArchitectureTools(
                   pointer: record.entity.pointer,
                 }
               : { data: record.data };
-          const { searchText: _searchText, ...entity } = record.entity;
+          const entity = withoutSearchText(record.entity);
           return output({
             ...common,
             entity,
