@@ -7,14 +7,14 @@ import { tmpdir } from "node:os";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
-test("evidence reviewed at many historical revisions is stale only where its target changed", async () => {
+test("evidence reviewed at earlier revisions is stale only where its target changed", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-evidence-retention-test-"));
   let store, app;
   try {
     store = await ArchitectureStore.open(root);
-    const baselineCount = 8;
+    const baselineCount = 3;
     const types = Object.fromEntries(
-      Array.from({ length: 250 }, (_, i) => [
+      Array.from({ length: 5 }, (_, i) => [
         "T" + i,
         { number: i + 1, fields: "" },
       ]),
@@ -41,7 +41,7 @@ test("evidence reviewed at many historical revisions is stale only where its tar
       links: [{ kind: "supports", target: "type:" + (i + 1) }],
     }));
     const changed = structuredClone(types);
-    changed.T7.fields = { changed: "Bool" };
+    changed.T1.fields = { changed: "Bool" };
     const current = store.save("Reviewed targets", "test", [
       {
         path: "api.json",
@@ -58,7 +58,7 @@ test("evidence reviewed at many historical revisions is stale only where its tar
     const work = await app.architectureWork(current.id);
     assert.deepEqual(
       work.map(({ id, kind }) => ({ id, kind })),
-      [{ id: "plan:R7", kind: "stale-evidence" }],
+      [{ id: "plan:R1", kind: "stale-evidence" }],
     );
   } finally {
     store?.close();

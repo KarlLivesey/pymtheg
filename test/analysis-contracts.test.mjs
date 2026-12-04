@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT
+// What `check` reports for call contracts, assumed results, contradictory
+// guarantees, ownership and costs on small designs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { analyseFile } from "../dist/analysis/index.js";
+import { tryFlow } from "../dist/behaviour/trial.js";
+import { compileFlow, flowGraph } from "../dist/behaviour/flow.js";
+import { exitStatus } from "../dist/reporting/report.js";
+
+const file = "/tmp/pym-analysis-contracts.pym";
+const check = (source) =>
+  analyseFile(file, () => {}, { buffers: { [file]: source } });
+const lastCall = (run, flow = "f") =>
+  run.report.results
+    .filter(
+      (r) =>
+        r.analysisKind === "call-contract" &&
+        r.propertyId.includes(`#${flow}/`),
+    )
+    .at(-1);
+const codes = (run) => run.report.diagnostics.map((d) => d.code);
+
+const req = (cond, type = "Int") =>
+  `op r(q: ${type}) -> Unit requires ${cond};`;
+const mk =
+  "op mk() -> Int ensures result > 5; op need(v: Int) -> Unit requires v > 0;";
+
+// [name, source, outcome of the last call in f, diagnostic code expected]
+const callCases = [
+  [
+    "signed list elements are not nonnegative",
+    `${req("q >= 0")} flow f(xs: List<Int>) -> Unit bound xs <= 3 { for x in xs { call r(x); } return unit; }`,
+    "counterexample",
+    "C004",
+  ],
+  [
+    "unsigned list elements are nonnegative",
+    `${req("q >= 0", "Nat")} flow f(xs: List<Nat>) -> Unit bound xs <= 3 { for x in xs { call r(x); } return unit; }`,
+    "established",
+  ],
+  [
+    "a list bound limits length, not element values",
+    `${req("q <= 3", "Nat")} flow f(xs: List<Nat>) -> Unit bound xs <= 3 { for x in xs { call r(x); } return unit; }`,
+    "inconclusive",
+  ],
+  [
+    "an assertion narrows the continuing path",
+    `${req("q > 0 requires q <= 50", "Nat")} flow f(n: Nat) -> Unit { assert n > 0 && n <= 50; call r(n); return unit; }`,
+    "established",
+  ],
+  [
+    "a guard excludes a scalar value",
+    `${req("q != 51", "Nat")} flow f(n: Nat) -> Unit { if n == 51 { return unit; } call r(n); return unit; }`,
+    "established",
+  ],
+  [
+    "a signed guard in either orientation",
+    `${req("q >= -500")} flow f(d: Int) -> Unit { if -500 > d { return unit; } call r(d); return unit; }`,
+    "established",
+  ],
+  [
+    "a Boolean alias refines its binding",
+    `${req("q > 0 requires q <= 50", "Nat")} flow f(n: Nat) -> Unit { let ok = n > 0 && n <= 50; if !ok { return unit; } call r(n); return unit; }`,
+    "established",
+  ],
+  [
+    "a shadowing loop variable is not refined by an alias",
+    `${req("q > 0", "Nat")} flow f(n: Nat, count: Nat) -> Unit bound count <= 2 { let ok = n > 0; for n in count { if ok { call r(n); } } return unit; }`,
+    "inconclusive",
+    "N001",
+  ],
+  [
+    "a disjunction with a bypass does not establish",
+    `${req("q != 0")} flow f(d: Int, bypass: Bool) -> Unit { assert d != 0 || bypass; call r(d); return unit; }`,
+    "counterexample",
+  ],
+  [
+    "an assumed return bound discharges a consumer through arithmetic",
+    `${mk} flow f() -> Unit { call mk() as c; let k = c - 5; call need(k); }`,
+    "established",
+  ],
+  [
+    "subtracting past the assumed bound stays unresolved",
+    `${mk} flow f() -> Unit { call mk() as c; let k = c - 10; call need(k); }`,
+    "inconclusive",
+  ],
+  [
+    "a pending producer guarantee never justifies a consumer",
+    "op mk(n: Int) -> Int requires n > 0 ensures result > 5; op need(v: Int) -> Unit requires v > 0; flow f(n: Int) -> Unit { call mk(n) as c; call need(c); }",
+    "inconclusive",
+  ],
+  [
+    "a typed result refined by a guard",
+    "op mk() -> Int; op need(v: Int) -> Unit requires v > 0; flow f() -> Unit { call mk() as c; if c > 0 { call need(c); } }",
+    "established",
+  ],
+  [
+    "a contradictory producer guarantee",
+    "op coin() -> Bool ensures result == true && result == false; op accept(v: Bool) -> Unit requires !v; flow f() -> Unit { call coin() as b; call accept(b); }",
+    "inconclusive",
+    "V002",
+  ],
+];
+
+for (const [name, source, outcome, code] of callCases)
+  test(`call contract: ${name}`, () => {
+    const run = check(source);
+    const call = lastCall(run);
+    assert.ok(call, source);
+    if (outcome === "counterexample")
+      assert.notEqual(call.outcome, "established", source);
+    else assert.equal(call.outcome, outcome, source);
+    if (code) assert.ok(codes(run).includes(code), `${code}: ${source}`);
+    if (outcome === "inconclusive" && /mk\(n\)|coin\(\)/.test(source))
+      assert.deepEqual(call.assumptions, [], source);
+  });
+
+test("an established call contract agrees with trying the flow on boundary inputs", () => {
+  const run = check(
+    `${req("q >= -500")} flow f(d: Int) -> Unit { if d < -500 { return unit; } call r(d); return unit; }`,
+  );
+  assert.equal(lastCall(run).outcome, "established");
+  for (const d of ["-501", "-500", "0"])
+    assert.equal(tryFlow(run.ir, "f", { d }).completion, "complete");
+  const unsafe = check(
+    `${req("q >= 0")} flow f(xs: List<Int>) -> Unit bound xs <= 3 { for x in xs { call r(x); } return unit; }`,
+  );
+  assert.equal(tryFlow(unsafe.ir, "f", { xs: ["-5"] }).completion, "violated");
+});
+
+test("an assumed result's provenance is listed on the consumer", () => {
+  const run = check(
+    `${mk} flow f() -> Unit { call mk() as c; let k = c - 5; call need(k); }`,
+  );
+  assert.deepEqual(run.report.diagnostics, []);
+  assert.deepEqual(lastCall(run).assumptions, [
+    `Trusted abstract postconditions of ${file}#mk`,
+  ]);
+});
+
+test("infeasible assertions are reported instead of a successful check", () => {
+  for (const body of ["assert false;", "assert d > 5; assert d < 3;"]) {
+    const run = check(
+      `${req("q > 0")} flow f(d: Int) -> Unit { ${body} call r(d); return unit; }`,
+    );
+    assert.ok(codes(run).includes("C008"), body);
+    assert.equal(lastCall(run), undefined);
+  }
+});
+
+test("contradictory return guarantees are located design errors; consistent ones are not", () => {
+  for (const source of [
+    "op mk() -> Int ensures result > 5 && result < 3;",
+    "op mk() -> Nat ensures result < 0;",
+    "op mk() -> Bool ensures result ensures !result;",
+  ]) {
+    const { report } = check(source);
+    const error = report.diagnostics.find((d) => d.code === "V002");
+    assert.ok(error, source);
+    assert.equal(exitStatus(report), 1, source);
+    assert.ok(error.span.end > error.span.start);
+  }
+  for (const source of [
+    "op mk() -> Int ensures result >= 5 && result <= 5;",
+    "op mk() -> Int ensures result > 5 || result < 3;",
+  ])
+    assert.equal(codes(check(source)).includes("V002"), false, source);
+});
+
+test("concrete returns: a met postcondition is established, a broken one is C005", () => {
+  const good = check(
+    "flow f(x: Nat) -> Nat ensures result >= x { return x + 1; }",
+  );
+  assert.equal(
+    good.report.results.find((r) => r.analysisKind === "contracts").outcome,
+    "established",
+  );
+  assert.ok(
+    codes(check("flow f() -> Int ensures result > 0 { return -1; }")).includes(
+      "C005",
+    ),
+  );
+});
+
+const resource =
+  "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; } type E = Failed; op open() -> Result<File, E> effects(state.File) creates result; ";
+test("a resource from a Result is cleaned on every exit, or the leak is reported", () => {
+  const clean = check(
+    resource +
+      "flow main() -> Result<Unit,E> effects(state.File) { call open() as r; match r { Ok(f) => { transition f -> Closed; return Ok(unit); } Failed => { return Failed; } } } on cancel { transition f -> Closed; }",
+  );
+  assert.equal(
+    clean.report.results.find((x) => x.analysisKind === "ownership-lifecycle")
+      .outcome,
+    "established",
+  );
+  const leak = check(
+    resource +
+      "flow main() -> Unit effects(state.File) { call open() as r; match r { Ok(f) => { return unit; } Failed => { return unit; } } } on cancel { transition f -> Closed; }",
+  );
+  assert.ok(codes(leak).includes("O004"));
+});
+
+const fixture = (name) =>
+  fileURLToPath(
+    new URL(`fixtures/ownership-agreement/${name}`, import.meta.url),
+  );
+for (const [path, flow, expected] of [
+  [
+    fileURLToPath(
+      new URL("../examples/workbench/fulfilment.pym", import.meta.url),
+    ),
+    "prepare",
+    "safe",
+  ],
+  [fixture("repo-lock.pym"), "job", "safe"],
+  [fixture("take-then-cancel.pym"), "main", "safe"],
+  [fixture("borrow-then-cancel.pym"), "main", "safe"],
+  [fixture("mixed-cancel.pym"), "main", "safe"],
+  [fixture("owned-cleanup-violation.pym"), "main", "violated"],
+])
+  test(`ownership check and flow exploration agree: ${flow} in ${path.split("/").at(-1)}`, () => {
+    const { ir, report } = analyseFile(path);
+    const ownership = report.results.find(
+      (r) =>
+        r.analysisKind === "ownership-lifecycle" &&
+        r.propertyId.endsWith(`#${flow}/ownership`),
+    );
+    assert.equal(
+      ownership.outcome,
+      expected === "safe" ? "established" : "counterexample",
+    );
+    const violated = flowGraph(compileFlow(ir, flow)).states.some(
+      (s) => s.status === "violated",
+    );
+    assert.equal(violated, expected === "violated");
+  });
+
+test("costs follow local aliases and caller values", () => {
+  const tick = "op tick() -> Unit cost calls exact 1;";
+  const batch = "op batch(count: Nat) -> Unit cost calls exact count;";
+  for (const [source, maximum] of [
+    [
+      `${tick} flow main() -> Unit { let items = [1,2,3]; for item in items { call tick(); } }`,
+      "3",
+    ],
+    [
+      `${tick} flow main(N: Nat) -> Unit bound N <= 5 { let size = N; for i in size { call tick(); } }`,
+      "5",
+    ],
+    [`${batch} flow main() -> Unit { let size = 3; call batch(size); }`, "3"],
+    [
+      `${batch} flow main(n: Nat) -> Unit bound n <= 5 { let twice = n * 2; call batch(twice); }`,
+      "10",
+    ],
+  ]) {
+    const cost = check(source).report.results.find((r) =>
+      r.propertyId.includes("#main/cost/"),
+    );
+    assert.equal(cost.witnessOrDerivation.maximum, maximum, source);
+  }
+});
