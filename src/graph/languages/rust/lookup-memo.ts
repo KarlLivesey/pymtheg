@@ -2,7 +2,11 @@
 
 // An incomplete lookup can replay only while its cycle tests give the same
 // answers. A trace records the ancestor tests the evaluation actually used.
-const traceLimit = 256;
+// Recorded tests per trace. A larger trace costs matching time and memory: an
+// answer that exceeds it is recomputed, never reused. Workspaces whose
+// cfg-gated glob cycles revisit one module under many condition sets need
+// traces beyond a few hundred tests to reuse answers at all.
+export const lookupTraceLimit = 4_096;
 const noSuffixes: readonly (readonly [string, number])[] = [];
 export const lookupDepth = 128;
 export type ImportExpansion = { key: string; length: number };
@@ -22,7 +26,7 @@ export class LookupTrace {
         this.excluded.size +
         (this.suffixes?.size ?? 0) +
         (this.shorterSuffixes?.size ?? 0) <=
-        traceLimit
+        lookupTraceLimit
     );
   }
 

@@ -14,6 +14,7 @@ import {
   LookupMemo,
   LookupTrace,
   lookupDepth,
+  lookupTraceLimit,
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
 
@@ -58,6 +59,34 @@ test("Rust memo keeps a key's trace-checked variants and evicts the oldest", () 
   assert.equal(lookup(capacity), capacity);
   memo.clear();
   assert.equal(lookup(capacity), undefined);
+});
+
+test("Rust lookup traces stay reusable up to the trace limit", () => {
+  // A parent absorbs each child's tests; one past the limit stops reuse.
+  const child = (from, count) => {
+    const trace = new LookupTrace();
+    for (let i = from; i < from + count; i++) trace.excluded.add(`guard-${i}`);
+    return trace;
+  };
+  const parent = new LookupTrace();
+  parent.required.add("ancestor");
+  parent.absorb(child(0, lookupTraceLimit - 1));
+  assert.equal(parent.valid, true);
+  assert.equal(parent.fits(), true);
+  const memo = new LookupMemo();
+  memo.set("key", { trace: parent, result: "kept", cut: true });
+  const expansions = new Map();
+  assert.equal(
+    memo.get("key", new Set(["ancestor"]), expansions)?.result,
+    "kept",
+  );
+  assert.equal(
+    memo.get("key", new Set(["ancestor", "guard-7"]), expansions),
+    undefined,
+  );
+  parent.absorb(child(lookupTraceLimit, 1));
+  assert.equal(parent.valid, false);
+  assert.equal(parent.fits(), false);
 });
 
 test("Rust memo variants share one budget and evict the oldest other key", () => {
