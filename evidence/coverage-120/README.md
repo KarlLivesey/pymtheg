@@ -627,6 +627,16 @@ and record digest `de9e934b…1ae3` under `graph-runtime-v2`. They use the
 unchanged Babel pin, Node 24.21.0 and the default heap. The interrupted
 attempts supply no score.
 
+Babel source-only finishes cold and warm on `bbca1870` with identical
+TypeScript link rows and the earlier 128,664 credits across 252,767 sites.
+Warm re-indexing repeats full analysis because 953 JavaScript syntax
+diagnostics require a program check. A separate warm-path trial on the
+unchanged checkout rechecks those diagnostics in isolation and reuses the
+project graph in 31 seconds, compared with 12:10 on the basis. All six
+compared graph tables stay identical. The installed replay remains
+separate. [Source-only attempt](integrated-trial-babel-source.json) ·
+[Warm-path trial](https://github.com/KarlLivesey/pymtheg/pull/122)
+
 An installed Rollup replay on `bbca1870` finishes cold and warm and
 reproduces its earlier aggregate of 77,124 credited links across 133,578
 sites. Two generated parser fixtures account for 19,650 of its 25,957
