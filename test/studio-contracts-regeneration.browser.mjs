@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 // Run entirely through pc-tools headless; readiness comes from rendered results.
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";

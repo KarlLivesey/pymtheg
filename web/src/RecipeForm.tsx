@@ -3,7 +3,7 @@ import { sourceFileName } from "../../src/shared/identity-values";
 import type { TypeChoice } from "../../src/studio/type-choices";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
 import { identifierProblem, unusedSourceName } from "../../src/shared/names";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useEffectEvent } from "react";
 import {
   useDraftUpdate,
   useDraftState,
@@ -417,8 +417,9 @@ export function RecipeForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [choosing, setChoosing] = useState(initialDraft?.choosing ?? true);
+  const reportDraft = useEffectEvent(onDraft);
   useEffect(
-    () => onDraft({ id, options, path, choosing }),
+    () => reportDraft({ id, options, path, choosing }),
     [id, options, path, choosing],
   );
   const recipe = recipes.find((r) => r.id === id)!;

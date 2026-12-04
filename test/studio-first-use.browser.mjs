@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 // Run the entire controller through pc-tools headless.
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
