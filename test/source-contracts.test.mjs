@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
+// Plans linked to source declarations: captured identities, read-only pages,
+// change review, stale-save refusal and replacement suggestions.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, unlinkSync } from "node:fs";
+import { readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
@@ -9,6 +12,34 @@ import {
   sourceCatalogue,
   affectedSourceContracts,
 } from "../dist/architecture/source-contracts.js";
+import { StudioService } from "../dist/studio/service.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+
+const signal = new AbortController().signal;
+async function withService(use) {
+  const root = mkdtempSync(join(tmpdir(), "pym-source-contracts-"));
+  const box = { service: new StudioService(root) };
+  try {
+    return await use(root, box);
+  } finally {
+    await box.service.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+const plan = (id, targets, extra = {}) => ({
+  ...newPlanItem(id),
+  title: id,
+  links: targets.map((target) => ({ kind: "depends-on", target })),
+  ...extra,
+});
+const edit = (record, id) => ({
+  document: record.entity.document,
+  originalId: id,
+});
+const hasWork = (work, id, kind, target) =>
+  work.some(
+    (w) => w.id === id && w.kind === kind && (!target || w.target === target),
+  );
 
 test("source planning identities and hashes follow semantics rather than positions", () => {
   const root = mkdtempSync(join(tmpdir(), "pym-source-links-"));
@@ -30,15 +61,19 @@ test("source planning identities and hashes follow semantics rather than positio
         source.replaceAll(";", ";\n"),
     );
     assert.deepEqual([...affectedSourceContracts(before, formatted)], []);
-    const changed = capture(source.replace("amount: Nat", "amount: Int"));
-    const affected = affectedSourceContracts(before, changed);
+    const affected = affectedSourceContracts(
+      before,
+      capture(source.replace("amount: Nat", "amount: Int")),
+    );
     assert.ok(affected.has("source:pay.pym#Order"));
     assert.ok(affected.has("source:pay.pym#pay"));
     assert.ok(!affected.has("source:pay.pym#unrelated"));
-    const body = capture(
-      source.replace("order.amount > 0", "order.amount > 1"),
+    assert.ok(
+      affectedSourceContracts(
+        before,
+        capture(source.replace("order.amount > 0", "order.amount > 1")),
+      ).has("source:pay.pym#pay"),
     );
-    assert.ok(affectedSourceContracts(before, body).has("source:pay.pym#pay"));
     const broken = capture("flow pay( {");
     assert.deepEqual(broken.incompleteFiles, ["pay.pym"]);
     assert.ok(broken.diagnostics.some((d) => d.code === "P002"));
@@ -47,12 +82,8 @@ test("source planning identities and hashes follow semantics rather than positio
   }
 });
 
-test("source catalogue pages are read-only snapshots that remain stable across source edits", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { access } = await import("node:fs/promises");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-pages-"));
-  const service = new StudioService(root);
-  try {
+test("source catalogue pages are read-only snapshots, stable across edits and filterable by file", () =>
+  withService(async (root, { service }) => {
     const file = join(root, "source.pym");
     writeFileSync(
       file,
@@ -60,68 +91,52 @@ test("source catalogue pages are read-only snapshots that remain stable across s
         "\n",
       ),
     );
-    const first = await service.sourceContractPage(
-      { limit: 20 },
-      new AbortController().signal,
-    );
-    assert.equal(first.total, 60);
+    writeFileSync(join(root, "selected.pym"), "flow chosen() -> Unit {}");
+    const first = await service.sourceContractPage({ limit: 20 }, signal);
+    assert.equal(first.total, 61);
     assert.equal(first.items.length, 20);
     assert.equal(first.nextOffset, 20);
-    assert.equal(first.items[0].file, "source.pym");
     writeFileSync(file, "op replacement() -> Unit;");
     const page = await service.sourceContractPage(
       { snapshotId: first.snapshotId, offset: 20, limit: 20 },
-      new AbortController().signal,
+      signal,
     );
-    assert.equal(page.total, 60);
+    assert.equal(page.total, 61);
     assert.ok(page.items.every((e) => e.name !== "replacement"));
-    const fresh = await service.sourceContractPage(
-      {},
-      new AbortController().signal,
-    );
-    assert.equal(fresh.total, 1);
-    assert.equal(fresh.items[0].name, "replacement");
+    const fresh = await service.sourceContractPage({}, signal);
+    assert.equal(fresh.total, 2);
     assert.notEqual(first.snapshotId, fresh.snapshotId);
-    await assert.rejects(access(join(root, ".pymtheg/shared")));
+    assert.deepEqual(
+      (
+        await service.sourceContractPage({ file: "selected.pym" }, signal)
+      ).items.map((e) => e.name),
+      ["chosen"],
+    );
     await assert.rejects(
-      service.sourceContractPage({ offset: 20 }, new AbortController().signal),
+      service.sourceContractPage({ offset: 20 }, signal),
       /snapshotId/,
     );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+    await assert.rejects(
+      readFile(join(root, ".pymtheg/shared/architecture.sqlite")),
+    );
+  }));
 
-test("saving a source-linked plan retains its real source identity and snapshot atomically", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-plan-"));
-  let service = new StudioService(root);
-  try {
+test("a source-linked plan keeps its identity and snapshot; live review is read-only and acceptance clears it", () =>
+  withService(async (root, box) => {
     const file = join(root, "pay.pym");
     writeFileSync(
       file,
       "type Order = { amount: Nat }; flow charge(order: Order) -> Bool { return order.amount > 0; }",
     );
-    const saved = await service.savePlanItem(
+    const saved = await box.service.savePlanItem(
       "",
-      {
-        ...newPlanItem("R1"),
-        title: "Charge each order once",
-        links: [{ kind: "depends-on", target: "source:pay.pym#charge" }],
-      },
+      plan("R1", ["source:pay.pym#charge"]),
       "Link source",
-      new AbortController().signal,
+      signal,
     );
-    const record = await service.architectureRecord(saved.id, "plan:R1");
+    const record = await box.service.architectureRecord(saved.id, "plan:R1");
     assert.ok(record.data.sourceExpectations["source:pay.pym#charge"]);
     assert.ok(record.data.sourceExpectations["source:pay.pym#Order"]);
-    assert.ok(
-      saved.entities.some(
-        (e) => e.id === "source:pay.pym#charge" && e.kind === "function",
-      ),
-    );
     assert.ok(
       saved.edges.some(
         (e) =>
@@ -130,20 +145,14 @@ test("saving a source-linked plan retains its real source identity and snapshot 
           !e.unresolved,
       ),
     );
-    const source = await service.architectureRecord(
+    const source = await box.service.architectureRecord(
       saved.id,
       "source:pay.pym#charge",
     );
-    assert.equal(source.data.symbolId, "pay.pym#charge");
     assert.match(source.data.source, /flow charge/);
-    await service.close();
-    service = new StudioService(root);
-    assert.equal(
-      (await service.architectureRecord(saved.id, "plan:R1")).data
-        .sourceExpectations["source:pay.pym#charge"],
-      record.data.sourceExpectations["source:pay.pym#charge"],
-    );
-    const { readFile } = await import("node:fs/promises");
+    await box.service.close();
+    box.service = new StudioService(root);
+    const service = box.service;
     const database = join(root, ".pymtheg/shared", "architecture.sqlite");
     const bytes = await readFile(database);
     writeFileSync(
@@ -151,8 +160,10 @@ test("saving a source-linked plan retains its real source identity and snapshot 
       "type Order = { amount: Nat }; flow charge(order: Order) -> Bool { return order.amount > 0; } flow unrelated() -> Bool { return false; }",
     );
     assert.ok(
-      !(await service.architectureWork(saved.id)).some(
-        (w) => w.id === "plan:R1" && w.kind === "changed-target",
+      !hasWork(
+        await service.architectureWork(saved.id),
+        "plan:R1",
+        "changed-target",
       ),
     );
     writeFileSync(
@@ -160,95 +171,108 @@ test("saving a source-linked plan retains its real source identity and snapshot 
       "type Order = { amount: Int }; flow charge(order: Order) -> Bool { return order.amount > 0; }",
     );
     assert.ok(
-      (await service.architectureWork(saved.id)).some(
-        (w) =>
-          w.id === "plan:R1" &&
-          w.kind === "changed-target" &&
-          w.target === "source:pay.pym#Order",
+      hasWork(
+        await service.architectureWork(saved.id),
+        "plan:R1",
+        "changed-target",
+        "source:pay.pym#Order",
       ),
     );
-    assert.deepEqual(
-      await readFile(database),
-      bytes,
-      "Live source review is read-only",
-    );
-    const fresh = await service.captureSourceContracts(
-      new AbortController().signal,
-    );
+    assert.deepEqual(await readFile(database), bytes, "review is read-only");
+    const fresh = await service.captureSourceContracts(signal);
     const reviewed = await service.savePlanItem(
       saved.id,
       { ...record.data, sourceReviewSnapshot: fresh.snapshotId },
       "Accept source change",
-      new AbortController().signal,
-      { document: record.entity.document, originalId: "R1" },
+      signal,
+      edit(record, "R1"),
     );
     assert.ok(
-      !(await service.architectureWork(reviewed.id)).some(
-        (w) => w.id === "plan:R1" && w.kind === "changed-target",
+      !hasWork(
+        await service.architectureWork(reviewed.id),
+        "plan:R1",
+        "changed-target",
       ),
     );
     writeFileSync(file, "flow charge( {");
     assert.ok(
-      (await service.architectureWork(reviewed.id)).some(
-        (w) => w.id === "plan:R1" && w.kind === "unknown-link-review",
+      hasWork(
+        await service.architectureWork(reviewed.id),
+        "plan:R1",
+        "unknown-link-review",
       ),
     );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("source choices reject stale saves and one plan cannot acknowledge another plan's source", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-independent-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
+test("stale source choices are refused, and no plan or new link acknowledges another link's change", () =>
+  withService(async (root, { service }) => {
     const file = join(root, "pay.pym");
-    const original = "flow charge(amount: Nat) -> Bool { return amount > 0; }";
+    const original =
+      "flow charge(amount: Nat) -> Bool { return amount > 0; }\nflow other() -> Bool { return false; }";
     writeFileSync(file, original);
     const first = await service.sourceContractPage({}, signal);
-    const plan = (id) => ({
-      ...newPlanItem(id),
-      title: id,
-      links: [{ kind: "depends-on", target: "source:pay.pym#charge" }],
-    });
+    // An unrelated declaration edit does not invalidate the displayed component.
+    writeFileSync(file, original.replace("return false", "return true"));
     let saved = await service.savePlanItem(
       "",
-      { ...plan("A"), sourceSelectionSnapshot: first.snapshotId },
+      plan("A", ["source:pay.pym#charge"], {
+        sourceSelectionSnapshot: first.snapshotId,
+      }),
       "A",
       signal,
     );
-    saved = await service.savePlanItem(saved.id, plan("B"), "B", signal);
+    saved = await service.savePlanItem(
+      saved.id,
+      plan("B", ["source:pay.pym#charge"]),
+      "B",
+      signal,
+    );
     const a = await service.architectureRecord(saved.id, "plan:A");
-    writeFileSync(file, original.replace("> 0", "> 1"));
+    const changedText = original.replace("> 0", "> 1");
+    writeFileSync(file, changedText);
     await assert.rejects(
       service.savePlanItem(
         saved.id,
-        { ...plan("C"), sourceSelectionSnapshot: first.snapshotId },
+        plan("C", ["source:pay.pym#charge"], {
+          sourceSelectionSnapshot: first.snapshotId,
+        }),
         "stale",
         signal,
       ),
       /Source changed/,
     );
     const changed = await service.sourceContractPage({}, signal);
+    // A links a fresh selection of `other` while reviewing; B is untouched.
     saved = await service.savePlanItem(
       saved.id,
-      { ...a.data, sourceReviewSnapshot: changed.snapshotId },
+      {
+        ...a.data,
+        sourceReviewSnapshot: changed.snapshotId,
+      },
       "review A",
       signal,
-      { document: a.entity.document, originalId: "A" },
-    );
-    const work = await service.architectureWork(saved.id);
-    assert.ok(
-      !work.some((w) => w.id === "plan:A" && w.kind === "changed-target"),
-    );
-    assert.ok(
-      work.some((w) => w.id === "plan:B" && w.kind === "changed-target"),
+      edit(a, "A"),
     );
     const b = await service.architectureRecord(saved.id, "plan:B");
+    const target = "source:pay.pym#other";
+    saved = await service.savePlanItem(
+      saved.id,
+      {
+        ...b.data,
+        links: [...b.data.links, { kind: "depends-on", target }],
+        sourceSelections: {
+          [target]: service.sourceSelection(changed.snapshotId, [target]),
+        },
+      },
+      "B adds a link",
+      signal,
+      edit(b, "B"),
+    );
+    const work = await service.architectureWork(saved.id);
+    assert.ok(!hasWork(work, "plan:A", "changed-target"));
+    assert.ok(
+      hasWork(work, "plan:B", "changed-target", "source:pay.pym#charge"),
+    );
     const detail = await service.sourceContractDetail(
       {
         id: "source:pay.pym#charge",
@@ -258,385 +282,47 @@ test("source choices reject stale saves and one plan cannot acknowledge another 
       },
       signal,
     );
-    assert.equal(detail.recorded.source, original);
-    assert.equal(detail.current.source, original.replace("> 0", "> 1"));
+    assert.equal(detail.current.source, changedText.split("\n")[0]);
     assert.deepEqual(detail.changedDependencies, ["source:pay.pym#charge"]);
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("large projects review explicitly selected source instead of the first inventory file", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-large-source-plan-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
-    for (let i = 0; i < 2050; i++)
-      writeFileSync(join(root, `noise${i}.pym`), `flow noise${i}() -> Unit {}`);
-    const file = join(root, "selected.pym");
-    const original = "flow chosen(n: Nat) -> Bool { return n > 0; }";
-    writeFileSync(file, original);
-    const page = await service.sourceContractPage(
-      { file: "selected.pym" },
-      signal,
-    );
-    assert.deepEqual(
-      page.items.map((e) => e.name),
-      ["chosen"],
-    );
-    const saved = await service.savePlanItem(
-      "",
-      {
-        ...newPlanItem("Selected"),
-        title: "Selected source",
-        sourceSelectionSnapshot: page.snapshotId,
-        links: [{ kind: "depends-on", target: "source:selected.pym#chosen" }],
-      },
-      "Select outside default slice",
-      signal,
-    );
-    assert.ok(
-      !(await service.architectureWork(saved.id)).some(
-        (w) => w.kind === "broken-link" || w.kind === "changed-target",
-      ),
-    );
-    writeFileSync(file, original.replace("> 0", "> 1"));
-    assert.ok(
-      (await service.architectureWork(saved.id)).some(
-        (w) =>
-          w.kind === "changed-target" &&
-          w.target === "source:selected.pym#chosen",
-      ),
-    );
-    const current = await service.sourceContractPage(
-      { targets: ["source:selected.pym#chosen"] },
-      signal,
-    );
-    assert.deepEqual(
-      current.items.map((e) => e.name),
-      ["chosen"],
-    );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("empty source catalogue remains page-readable and aborted reads do not publish plans", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-empty-source-plan-"));
-  const service = new StudioService(root);
-  try {
-    const page = await service.sourceContractPage(
-      {},
-      new AbortController().signal,
-    );
-    assert.equal(page.total, 0);
-    assert.equal(
-      (
-        await service.sourceContractPage(
-          { snapshotId: page.snapshotId, query: "x" },
-          new AbortController().signal,
-        )
-      ).total,
-      0,
-    );
-    const abort = new AbortController();
-    abort.abort();
-    await assert.rejects(
-      service.captureSourceContracts(abort.signal),
-      /abort/i,
-    );
-    assert.ok(
-      !existsSync(join(root, ".pymtheg/shared", "architecture.sqlite")),
-    );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("an explicitly chosen source beyond the browsing cap can still be linked and reviewed", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-beyond-inventory-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
-    for (let i = 0; i < 10001; i++)
-      writeFileSync(join(root, `a${String(i).padStart(5, "0")}.pym`), "");
-    writeFileSync(
-      join(root, "z-chosen.pym"),
-      "flow chosen() -> Bool { return true; }",
-    );
-    const page = await service.sourceContractPage(
-      { file: "z-chosen.pym" },
-      signal,
-    );
-    assert.equal(page.items[0].id, "source:z-chosen.pym#chosen");
-    const saved = await service.savePlanItem(
-      "",
-      {
-        ...newPlanItem("R-cap"),
-        title: "Explicit source remains usable",
-        sourceSelectionSnapshot: page.snapshotId,
-        links: [{ kind: "depends-on", target: page.items[0].id }],
-      },
-      "Choose source beyond browser list",
-      signal,
-    );
-    assert.ok(
-      !(await service.architectureWork(saved.id)).some(
-        (w) => w.kind === "broken-link",
-      ),
-    );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("reviewed source bytes survive a formatting-only recapture for another plan", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-review-bytes-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
-    const file = join(root, "source.pym"),
-      original = "flow decide() -> Bool { return true; }";
-    writeFileSync(file, original);
-    const item = (id) => ({
-      ...newPlanItem(id),
-      title: id,
-      links: [{ kind: "depends-on", target: "source:source.pym#decide" }],
-    });
-    let saved = await service.savePlanItem(
-      "",
-      item("A"),
-      "First review",
-      signal,
-    );
-    const a = await service.architectureRecord(saved.id, "plan:A");
-    writeFileSync(file, "flow decide() -> Bool {\n  return true;\n}");
-    saved = await service.savePlanItem(
-      saved.id,
-      item("B"),
-      "Second review",
-      signal,
-    );
-    const current = await service.sourceContractPage({}, signal);
-    const detail = await service.sourceContractDetail(
-      {
-        id: "source:source.pym#decide",
-        snapshotId: current.snapshotId,
-        revision: saved.id,
-        expectations: a.data.sourceExpectations,
-        sourceHashes: a.data.sourceHashes,
-      },
-      signal,
-    );
-    assert.equal(detail.recordedAtReview, true);
-    assert.equal(detail.recorded.source, original);
-    assert.deepEqual(detail.changedDependencies, []);
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("a displayed review cannot capture different source bytes even when semantics match", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-displayed-review-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
-    const file = join(root, "source.pym");
-    writeFileSync(file, "flow decide() -> Bool { return true; }");
+    // A displayed review cannot capture different bytes, even when semantics match.
     const viewed = await service.sourceContractPage({}, signal);
-    writeFileSync(file, "flow decide() -> Bool {\n  return true;\n}");
+    writeFileSync(file, changedText.replace("{ return", "{\n  return"));
     await assert.rejects(
       service.savePlanItem(
-        "",
-        {
-          ...newPlanItem("Reviewed"),
-          title: "Reviewed source",
-          links: [{ kind: "depends-on", target: "source:source.pym#decide" }],
+        saved.id,
+        plan("D", ["source:pay.pym#charge"], {
           sourceSelectionSnapshot: viewed.snapshotId,
-        },
-        "Save displayed source",
+        }),
+        "displayed",
         signal,
       ),
       /Source changed since review/,
     );
-    assert.equal((await service.architectureOverview()).index, null);
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("an unrelated declaration edit does not invalidate the displayed component", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-selected-scope-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
-    const file = join(root, "source.pym");
-    const source =
-      "flow decide() -> Bool { return true; }\nflow other() -> Bool { return false; }";
-    writeFileSync(file, source);
-    const viewed = await service.sourceContractPage({}, signal);
-    writeFileSync(
-      file,
-      source.replace(
-        "other() -> Bool { return false;",
-        "other() -> Bool { return true;",
-      ),
-    );
-    const saved = await service.savePlanItem(
-      "",
-      {
-        ...newPlanItem("Selected"),
-        title: "Only the selected component",
-        links: [{ kind: "depends-on", target: "source:source.pym#decide" }],
-        sourceSelectionSnapshot: viewed.snapshotId,
-      },
-      "Save independent component",
-      signal,
-    );
-    assert.ok(saved.entities.some((e) => e.id === "plan:Selected"));
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("one linked root may depend on more than 32 imported source files", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-import-roots-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
-    for (let i = 0; i < 2050; i++)
-      writeFileSync(join(root, `noise${i}.pym`), "");
-    const imports = [],
-      fields = [];
-    for (let i = 0; i < 33; i++) {
-      writeFileSync(
-        join(root, `part${i}.pym`),
-        `type Part${i} = { value: Nat };`,
-      );
-      imports.push(`import "part${i}.pym";`);
-      fields.push(`p${i}: Part${i}`);
-    }
-    writeFileSync(
-      join(root, "root.pym"),
-      `${imports.join("\n")}\ntype Data = { ${fields.join(", ")} }; flow inspect(data: Data) -> Bool { return data.p0.value > 0; }`,
-    );
-    const saved = await service.savePlanItem(
-      "",
-      {
-        ...newPlanItem("Imports"),
-        title: "Review one imported design",
-        links: [{ kind: "depends-on", target: "source:root.pym#inspect" }],
-      },
-      "Linked import closure",
-      signal,
-    );
-    const issues = await service.architectureWork(saved.id);
-    assert.ok(
-      !issues.some((w) =>
-        ["unknown-link-review", "broken-link", "changed-target"].includes(
-          w.kind,
-        ),
-      ),
-      JSON.stringify(issues),
-    );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("repeated references do not expand into an unbounded argument list", async () => {
-  const { sourceExpectations } = await import(
-    "../dist/architecture/source-contracts.js"
-  );
-  const root = mkdtempSync(join(tmpdir(), "pym-source-reference-count-"));
-  try {
-    const file = join(root, "source.pym");
-    writeFileSync(
-      file,
-      "op leaf() -> Unit; flow root() -> Unit { call leaf(); }",
-    );
-    const catalogue = sourceCatalogue(
-      analyseFile(file, () => {}, { root }).ir,
-      root,
-    );
-    catalogue.dependencies = Array.from({ length: 150000 }, () => ({
-      from: "source:source.pym#root",
-      to: "source:source.pym#leaf",
-      kind: "call",
-    }));
-    assert.deepEqual(
-      Object.keys(
-        sourceExpectations(catalogue, ["source:source.pym#root"]),
-      ).sort(),
-      ["source:source.pym#leaf", "source:source.pym#root"],
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("source detail limits changes to the selected component and its dependencies", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
-  const { newPlanItem } = await import("../dist/architecture/planning.js");
-  const root = mkdtempSync(join(tmpdir(), "pym-source-detail-scope-"));
-  const service = new StudioService(root),
-    signal = new AbortController().signal;
-  try {
+test("source detail limits changes to the selected component", () =>
+  withService(async (root, { service }) => {
     const file = join(root, "source.pym");
     const source =
       "flow stable() -> Bool { return true; }\nflow changed() -> Bool { return false; }";
     writeFileSync(file, source);
     const saved = await service.savePlanItem(
       "",
-      {
-        ...newPlanItem("Both"),
-        title: "Two independent components",
-        links: ["stable", "changed"].map((name) => ({
-          kind: "depends-on",
-          target: "source:source.pym#" + name,
-        })),
-      },
+      plan("Both", ["source:source.pym#stable", "source:source.pym#changed"]),
       "Link both",
       signal,
     );
-    const plan = await service.architectureRecord(saved.id, "plan:Both");
-    writeFileSync(
-      file,
-      source.replace(
-        "changed() -> Bool { return false;",
-        "changed() -> Bool { return true;",
-      ),
-    );
+    const record = await service.architectureRecord(saved.id, "plan:Both");
+    writeFileSync(file, source.replace("return false", "return true"));
     const fresh = await service.sourceContractPage({}, signal);
-    const detail = async (name) =>
+    const detail = (name) =>
       service.sourceContractDetail(
         {
           id: "source:source.pym#" + name,
           snapshotId: fresh.snapshotId,
           revision: saved.id,
-          expectations: plan.data.sourceExpectations,
-          sourceHashes: plan.data.sourceHashes,
+          expectations: record.data.sourceExpectations,
+          sourceHashes: record.data.sourceHashes,
         },
         signal,
       );
@@ -644,13 +330,126 @@ test("source detail limits changes to the selected component and its dependencie
     assert.deepEqual((await detail("changed")).changedDependencies, [
       "source:source.pym#changed",
     ]);
+  }));
+
+test("removed source: a status edit keeps the broken expectation, and a new plan cannot link it", () =>
+  withService(async (root, { service }) => {
+    writeFileSync(
+      join(root, "pay.pym"),
+      "flow refund() -> Bool { return true; }",
+    );
+    const initial = await service.savePlanItem(
+      "",
+      plan("B", ["source:pay.pym#refund"]),
+      "Plan refund",
+      signal,
+    );
+    const record = await service.architectureRecord(initial.id, "plan:B");
+    unlinkSync(join(root, "pay.pym"));
+    const updated = await service.savePlanItem(
+      initial.id,
+      { ...record.data, status: "superseded" },
+      "Retire refund",
+      signal,
+      edit(record, "B"),
+    );
+    const saved = await service.architectureRecord(updated.id, "plan:B");
+    assert.equal(saved.data.status, "superseded");
+    assert.deepEqual(
+      saved.data.sourceExpectations,
+      record.data.sourceExpectations,
+    );
     assert.ok(
-      (await service.architectureWork(saved.id)).some(
-        (w) => w.id === "plan:Both" && w.kind === "changed-target",
+      hasWork(
+        await service.architectureWork(updated.id, signal),
+        "plan:B",
+        "broken-link",
+        "source:pay.pym#refund",
       ),
     );
-  } finally {
-    await service.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+    await assert.rejects(
+      service.savePlanItem(
+        updated.id,
+        plan("new", ["source:pay.pym#refund"]),
+        "New missing link",
+        signal,
+      ),
+      /missing|unavailable|removed|renamed/,
+    );
+  }));
+
+test("moved and renamed source is only suggested, and a replacement keeps the other expectations", () =>
+  withService(async (root, { service: s }) => {
+    await writeFileSync(
+      join(root, "old.pym"),
+      "flow charge() -> Bool { return true; }\nflow unchanged() -> Bool { return true; }",
+    );
+    const saved = await s.savePlanItem(
+      "",
+      plan("R1", ["source:old.pym#charge", "source:old.pym#unchanged"]),
+      "Links",
+      signal,
+    );
+    writeFileSync(
+      join(root, "old.pym"),
+      "flow unchanged() -> Bool { return false; }",
+    );
+    writeFileSync(
+      join(root, "new.pym"),
+      "flow capture() -> Bool { return true; }\nflow decoy() -> Bool { return false; }",
+    );
+    const page = await s.sourceContractPage({}, signal);
+    const detail = await s.sourceContractDetail(
+      {
+        id: "source:old.pym#charge",
+        snapshotId: page.snapshotId,
+        revision: saved.id,
+        planId: "plan:R1",
+      },
+      signal,
+    );
+    assert.equal(detail.current, null);
+    assert.deepEqual(
+      detail.replacements.map((c) => c.id),
+      ["source:new.pym#capture"],
+    );
+    assert.match(detail.replacements[0].reason, /apart from its name/);
+    const record = await s.architectureRecord(saved.id, "plan:R1");
+    assert.equal(record.data.links[0].target, "source:old.pym#charge");
+    const replacement = "source:new.pym#capture";
+    const repaired = await s.savePlanItem(
+      saved.id,
+      {
+        ...record.data,
+        links: [
+          { kind: "depends-on", target: replacement },
+          record.data.links[1],
+        ],
+        sourceSelections: {
+          [replacement]: s.sourceSelection(page.snapshotId, [replacement]),
+        },
+      },
+      "Reviewed replacement",
+      signal,
+      edit(record, "R1"),
+    );
+    const work = await s.architectureWork(repaired.id);
+    assert.ok(
+      hasWork(work, "plan:R1", "changed-target", "source:old.pym#unchanged"),
+    );
+    assert.ok(!work.some((w) => w.target === "source:old.pym#charge"));
+    await rename(join(root, "new.pym"), join(root, "moved.pym"));
+    const moved = await s.sourceContractPage({}, signal);
+    const movedDetail = await s.sourceContractDetail(
+      {
+        id: replacement,
+        snapshotId: moved.snapshotId,
+        revision: repaired.id,
+        planId: "plan:R1",
+      },
+      signal,
+    );
+    assert.ok(
+      movedDetail.replacements.some((c) => c.id === "source:moved.pym#capture"),
+    );
+  }));

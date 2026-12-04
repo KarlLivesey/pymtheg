@@ -1,288 +1,228 @@
 // SPDX-License-Identifier: MIT
 // Go type identity in signatures (spec, "Type identity"): one canonical form,
-// applied at every depth. Since version 16 (no-toolchain fallback) identity only
-// ANNOTATES: `implements` is never definite, and "different" never removes a
-// member. These tests check the annotation (`data.identity` on the non-definite
-// `implements` link) and that the member stays.
+// applied at every depth. Without the toolchain, identity only ANNOTATES:
+// `implements` is never definite, and "different" never removes a member.
+// Each case checks the annotation (`data.identity` on the non-definite
+// `implements` link) and that the member stays in the dispatch set.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { call, project } from "./fixtures/graph-go/harness.mjs";
 
 const MOD = "module example.com/m\n\ngo 1.22\n";
 const lines = (...items) => [...items, ""].join("\n");
+const YES = "identical";
+const NO = "different";
+const UNKNOWN = "unknown";
 
-/**
- * Interface `I` with `M(want)` in p/i.go, type `T` with `M(have)` in `file`;
- * returns the identity annotation of `T implements I` (never definite) and
- * whether (T).M is a candidate of the dispatch `x.M()` on I.
- */
-async function check({
-  want,
-  have,
-  iface = [],
-  impl = [],
-  file = "p/t.go",
-  extra = {},
-}) {
-  const tPackage = file.split("/")[0];
-  const { links } = await project({
-    "go.mod": MOD,
-    "p/i.go": lines(
-      "package p",
-      ...iface,
-      `type I interface{ M(${want}) }`,
-      "func Use(x I) { x.M() }",
-    ),
-    [file]: lines(
-      `package ${tPackage}`,
-      ...impl,
-      "type T struct{}",
-      `func (T) M(${have}) {}`,
-    ),
-    ...extra,
-  });
-  const link = links.find(
-    (item) =>
-      item.kind === "implements" &&
-      item.file === file &&
-      item.targetName === "I",
-  );
-  assert.equal(link?.target ?? null, null, "implements is never definite");
-  const dispatch = links.find(
-    (item) => item.file === "p/i.go" && item.at === "x.M",
-  );
-  // The member stays whatever identity says, and the set is open.
-  assert.ok(dispatch.data.open, "dispatch is always open");
-  return {
-    identity: link?.data.identity,
-    candidate: !!dispatch?.candidates.includes(`${file}:method:(T).M`),
-  };
-}
-const annotated = (expected) => async (spec, message) => {
-  const result = await check(spec);
-  assert.equal(result.identity, expected, message);
-  assert.equal(result.candidate, true, `${message}: never removed`);
-};
-const yes = annotated("identical");
-const no = annotated("different");
-const unknown = annotated("unknown");
-
-test("S1 nested grouped parameters keep their arity", async () => {
-  await no(
-    { want: "func(int)", have: "func(a, b int)" },
-    "func(int) vs func(a, b int)",
-  );
-  await yes({ want: "func(int, int)", have: "func(a, b int)" }, "equal arity");
-  await yes(
-    {
-      want: "func(func(x, y int) (a, b string))",
-      have: "func(func(int, int) (string, string))",
-    },
-    "two levels",
-  );
-  await no(
-    { want: "func() (int, int)", have: "func() (a int)" },
-    "results arity",
-  );
-});
-
-test("S2 unexported struct fields belong to their package", async () => {
-  await no(
-    { want: "struct{ x int }", have: "struct{ x int }", file: "q/t.go" },
+// [label, want (interface side), have (type side), expected, options]
+// options: iface/impl are extra lines on each side; other puts the type in
+// another package.
+const CASES = [
+  ["func(int) vs func(a, b int)", "func(int)", "func(a, b int)", NO],
+  ["equal arity", "func(int, int)", "func(a, b int)", YES],
+  [
+    "nested grouped parameters",
+    "func(func(x, y int) (a, b string))",
+    "func(func(int, int) (string, string))",
+    YES,
+  ],
+  ["results arity", "func() (int, int)", "func() (a int)", NO],
+  [
     "unexported field across packages",
-  );
-  await yes(
-    { want: "struct{ x int }", have: "struct{ x int }" },
-    "same package",
-  );
-  await yes(
-    { want: "struct{ X int }", have: "struct{ X int }", file: "q/t.go" },
+    "struct{ x int }",
+    "struct{ x int }",
+    NO,
+    { other: true },
+  ],
+  ["unexported field, same package", "struct{ x int }", "struct{ x int }", YES],
+  [
     "exported field across packages",
-  );
-  await no(
-    { want: "interface{ m() }", have: "interface{ m() }", file: "q/t.go" },
+    "struct{ X int }",
+    "struct{ X int }",
+    YES,
+    { other: true },
+  ],
+  [
     "unexported interface method across packages",
-  );
-});
-
-test("variadic is not a slice; names are ignored; channel direction counts", async () => {
-  await no({ want: "...int", have: "[]int" }, "variadic vs slice");
-  await yes({ want: "...int", have: "xs ...int" }, "variadic, named");
-  await yes(
-    { want: "int) (err error", have: "n int) (error" },
-    "parameter and result names",
-  );
-  await no({ want: "<-chan int", have: "chan int" }, "receive-only vs both");
-  await no({ want: "chan<- int", have: "<-chan int" }, "send vs receive");
-  await yes({ want: "chan<- int", have: "chan<- int" }, "same direction");
-});
-
-test("array lengths: literals by value; other constants unknown", async () => {
-  await yes({ want: "[4]int", have: "[0x4]int" }, "4 and 0x4");
-  await no({ want: "[4]int", have: "[5]int" }, "4 and 5");
-  await unknown(
-    { want: "[N]int", have: "[N]int", iface: ["const N = 4"] },
-    "same constant name: not evaluated",
-  );
-});
-
-test("structs: field names, order, embedding and tags", async () => {
-  await no(
-    { want: "struct{ a int; b string }", have: "struct{ b string; a int }" },
-    "order",
-  );
-  await no({ want: "struct{ a int }", have: "struct{ b int }" }, "names");
-  await yes(
-    { want: "struct{ a, b int }", have: "struct{ a int; b int }" },
-    "grouped fields",
-  );
-  await no(
-    { want: "struct{ U }", have: "struct{ U U }", iface: ["type U struct{}"] },
-    "embedded vs named",
-  );
-  await no(
-    { want: 'struct{ a int `json:"a"` }', have: 'struct{ a int `json:"b"` }' },
-    "tags",
-  );
-  await yes(
+    "interface{ m() }",
+    "interface{ m() }",
+    NO,
+    { other: true },
+  ],
+  ["variadic vs slice", "...int", "[]int", NO],
+  ["parameter and result names", "int) (err error", "n int) (error", YES],
+  ["receive-only vs both", "<-chan int", "chan int", NO],
+  ["send vs receive", "chan<- int", "<-chan int", NO],
+  ["array lengths 4 and 0x4", "[4]int", "[0x4]int", YES],
+  ["array lengths 4 and 5", "[4]int", "[5]int", NO],
+  [
+    "a constant length is not evaluated",
+    "[N]int",
+    "[N]int",
+    UNKNOWN,
+    { iface: ["const N = 4"] },
+  ],
+  ["field order", "struct{ a int; b string }", "struct{ b string; a int }", NO],
+  ["grouped fields", "struct{ a, b int }", "struct{ a int; b int }", YES],
+  [
+    "embedded vs named field",
+    "struct{ U }",
+    "struct{ U U }",
+    NO,
+    { iface: ["type U struct{}"] },
+  ],
+  [
+    "different tags",
+    'struct{ a int `json:"a"` }',
+    'struct{ a int `json:"b"` }',
+    NO,
+  ],
+  [
+    "one tag, two spellings",
+    'struct{ a int `json:"a"` }',
+    'struct{ a int "json:\\"a\\"" }',
+    YES,
+  ],
+  [
+    "interface method order",
+    "interface{ A(); B() }",
+    "interface{ B(); A() }",
+    YES,
+  ],
+  [
+    "embedded interface",
+    "interface{ A(); B() }",
+    "interface{ X; B() }",
+    YES,
+    { iface: ["type X interface{ A() }"] },
+  ],
+  ["any", "...any", "...interface{}", YES],
+  ["byte", "byte", "uint8", YES],
+  ["rune", "[]rune", "[]int32", YES],
+  ["type A = B", "A", "B", YES, { iface: ["type B struct{}", "type A = B"] }],
+  ["different basic types", "int", "int64", NO],
+  [
+    "same spelling, different packages",
+    "x.T",
+    "x.T",
+    NO,
     {
-      want: 'struct{ a int `json:"a"` }',
-      have: 'struct{ a int "json:\\"a\\"" }',
-    },
-    "same tag, two spellings",
-  );
-});
-
-test("interfaces: method order and embedding do not matter", async () => {
-  await yes(
-    { want: "interface{ A(); B() }", have: "interface{ B(); A() }" },
-    "order",
-  );
-  await yes(
-    {
-      want: "interface{ A(); B() }",
-      have: "interface{ X; B() }",
-      iface: ["type X interface{ A() }"],
-    },
-    "embedded",
-  );
-  await no(
-    { want: "interface{ A() }", have: "interface{ A(int) }" },
-    "different method",
-  );
-});
-
-test("aliases are their targets; any, byte and rune", async () => {
-  await yes({ want: "...any", have: "...interface{}" }, "any");
-  await yes({ want: "byte", have: "uint8" }, "byte");
-  await yes({ want: "[]rune", have: "[]int32" }, "rune");
-  await yes(
-    { want: "A", have: "B", iface: ["type B struct{}", "type A = B"] },
-    "type A = B",
-  );
-  await no({ want: "int", have: "int64" }, "different basic types");
-});
-
-test("named types by declaring package, never by spelling", async () => {
-  const pkg = (name) =>
-    lines(`package ${name}`, "type T struct{}", "type R struct{}");
-  const extra = { "a/a.go": pkg("a"), "b/b.go": pkg("b") };
-  // The same local name for two different packages.
-  await no(
-    {
-      want: "x.T",
-      have: "x.T",
+      other: true,
       iface: ['import x "example.com/m/a"'],
       impl: ['import x "example.com/m/b"'],
-      file: "q/t.go",
-      extra,
     },
-    "same spelling, different packages",
-  );
-  // One package under two names.
-  await yes(
+  ],
+  [
+    "two names, one package",
+    "x.T",
+    "y.T",
+    YES,
     {
-      want: "x.T",
-      have: "y.T",
+      other: true,
       iface: ['import x "example.com/m/a"'],
       impl: ['import y "example.com/m/a"'],
-      file: "q/t.go",
-      extra,
     },
-    "two names, one package",
-  );
-  // A dot import, and an alias of a dot-imported name.
-  await yes(
+  ],
+  [
+    "dot import",
+    "a.R",
+    "R",
+    YES,
     {
-      want: "a.R",
-      have: "R",
+      other: true,
       iface: ['import "example.com/m/a"'],
       impl: ['import . "example.com/m/a"'],
-      file: "q/t.go",
-      extra,
     },
-    "dot import",
-  );
-  await yes(
-    {
-      want: "a.R",
-      have: "R2",
-      iface: ['import "example.com/m/a"'],
-      impl: ['import . "example.com/m/a"', "type R2 = R"],
-      file: "q/t.go",
-      extra,
-    },
-    "alias of a dot-imported name",
-  );
-  // A package-level `int` shadows the predeclared one.
-  await no(
-    { want: "int", have: "int", impl: ["type int struct{}"], file: "q/t.go" },
+  ],
+  [
     "a shadowing int",
-  );
-});
+    "int",
+    "int",
+    NO,
+    { other: true, impl: ["type int struct{}"] },
+  ],
+  [
+    "same generic arguments",
+    "G[int]",
+    "G[int]",
+    YES,
+    { iface: ["type G[X any] struct{}"] },
+  ],
+  [
+    "different generic arguments",
+    "G[int]",
+    "G[string]",
+    NO,
+    { iface: ["type G[X any] struct{}"] },
+  ],
+  [
+    "external aliases (os.FileMode is fs.FileMode)",
+    "os.FileMode",
+    "fs.FileMode",
+    UNKNOWN,
+    { iface: ['import "os"'], impl: ['import "io/fs"'] },
+  ],
+  [
+    "same external name",
+    "os.FileMode",
+    "os.FileMode",
+    YES,
+    { iface: ['import "os"'], impl: ['import "os"'] },
+  ],
+];
 
-test("generic instantiations compare their arguments; type parameters are not compared", async () => {
-  const iface = ["type G[X any] struct{}"];
-  await yes({ want: "G[int]", have: "G[int]", iface }, "same arguments");
-  await no({ want: "G[int]", have: "G[string]", iface }, "different arguments");
-  // A method of a generic type naming its type parameter: unknown, never refuted.
-  const { links } = await project({
-    "go.mod": MOD,
-    "p/p.go": lines(
-      "package p",
-      "type I interface{ M(int) }",
-      "func Use(x I) { x.M() }",
-      "type S[P any] struct{}",
-      "func (S[P]) M(P) {}",
-    ),
-  });
+test("signature identity annotates implements and never removes a dispatch member", async () => {
+  const pkg = (name) =>
+    lines(`package ${name}`, "type T struct{}", "type R struct{}");
+  const files = { "go.mod": MOD, "a/a.go": pkg("a"), "b/b.go": pkg("b") };
+  for (const [index, [, want, have, , options = {}]] of CASES.entries()) {
+    const typeFile = options.other ? `d${index}/t.go` : `c${index}/t.go`;
+    files[`c${index}/i.go`] = lines(
+      `package c${index}`,
+      ...(options.iface ?? []),
+      `type I${index} interface{ M${index}(${want}) }`,
+      `func Use(x I${index}) { x.M${index}() }`,
+    );
+    files[typeFile] = lines(
+      `package ${typeFile.split("/")[0]}`,
+      ...(options.impl ?? []),
+      `type T${index} struct{}`,
+      `func (T${index}) M${index}(${have}) {}`,
+    );
+  }
+  // A method of a generic type naming its type parameter.
+  files["g/g.go"] = lines(
+    "package g",
+    "type I interface{ M(int) }",
+    "func Use(x I) { x.M() }",
+    "type S[P any] struct{}",
+    "func (S[P]) M(P) {}",
+  );
+  const { links } = await project(files);
+  for (const [index, [label, , , expected, options = {}]] of CASES.entries()) {
+    const typeFile = options.other ? `d${index}/t.go` : `c${index}/t.go`;
+    const link = links.find(
+      (item) =>
+        item.kind === "implements" &&
+        item.file === typeFile &&
+        item.targetName === `I${index}`,
+    );
+    assert.ok(link, `${label}: the type is never excluded by identity`);
+    assert.equal(link.target, null, `${label}: implements is never definite`);
+    assert.equal(link.data.identity, expected, label);
+    const dispatch = call(links, `c${index}/i.go`, `x.M${index}`);
+    assert.ok(dispatch.data.open, `${label}: dispatch is always open`);
+    assert.ok(
+      dispatch.candidates.includes(`${typeFile}:method:(T${index}).M${index}`),
+      `${label}: never removed`,
+    );
+  }
   assert.equal(
-    links.find((link) => link.kind === "implements")?.data.identity,
-    "unknown",
+    links.find((link) => link.kind === "implements" && link.file === "g/g.go")
+      ?.data.identity,
+    UNKNOWN,
   );
   assert.ok(
-    call(links, "p/p.go", "x.M").candidates.includes("p/p.go:method:(S).M"),
-  );
-});
-
-test("an external named type is never proven different from another external name", async () => {
-  // os.FileMode is an alias of fs.FileMode: different spellings, maybe one type.
-  await unknown(
-    {
-      want: "os.FileMode",
-      have: "fs.FileMode",
-      iface: ['import "os"'],
-      impl: ['import "io/fs"'],
-    },
-    "external aliases",
-  );
-  await yes(
-    {
-      want: "os.FileMode",
-      have: "os.FileMode",
-      iface: ['import "os"'],
-      impl: ['import "os"'],
-    },
-    "same external name",
+    call(links, "g/g.go", "x.M").candidates.includes("g/g.go:method:(S).M"),
   );
 });

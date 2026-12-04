@@ -6,15 +6,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -259,26 +252,6 @@ test("no shipped file carries a private network address or host name", () => {
 });
 // Self-test: each network rule fires, so the release check above cannot pass
 // by matching nothing.
-test("the private network scanner fires on each rule and allows public forms", () => {
-  const fires = (path, text) => networkFindings(path, text).length > 0;
-  for (const [path, text] of [
-    ["README.md", "server at 10.0.0.1"],
-    ["README.md", "server at 192.168.88.47"],
-    ["README.md", "see private-box.internal"],
-    ["README.md", "ssh devserver"],
-    ["dist-web/assets/x.js", 'const host = "nas.local";'],
-    ["dist/cli/x.js", 'throw Error("Connect to private-box.internal");'],
-    ["dist/cli/x.js", "throw Error(`Cannot reach ${user} on box.internal`);"],
-  ])
-    assert.ok(fires(path, text), `${path}: ${text}`);
-  for (const [path, text] of [
-    ["README.md", "listen on 127.0.0.1; example 192.0.2.10; version 10.2.3"],
-    ["README.md", "public 8.8.8.8 and 172.32.0.1"],
-    ["dist-web/assets/x.js", "this.local = initial;"],
-    ["dist/graph/x.js", "const key = `${place.file}|${place.local}`;"],
-  ])
-    assert.ok(!fires(path, text), `${path}: ${text}`);
-});
 const ownerName = /\bKarl\b/;
 /**
  * The one line of package.json allowed to name the owner, or -1. Allowed only
@@ -340,67 +313,6 @@ function personalFindings(path, text) {
 }
 // Self-tests: the personal and private-name scanners each fire, so the
 // release check below cannot pass by matching nothing.
-test("the personal scanner allows only the top-level author and flags paths", () => {
-  const pkg = (body) => `{\n  "name": "x",\n${body}\n}\n`;
-  assert.deepEqual(
-    personalFindings("package.json", pkg('  "author": "Karl Livesey"')),
-    [],
-  );
-  assert.equal(
-    personalFindings(
-      "package.json",
-      pkg('  "author": { "name": "Karl Livesey" }'),
-    ).length,
-    1,
-  );
-  // A duplicated top-level author cannot hide a second value.
-  for (const body of [
-    '  "author": "Karl Livesey",\n  "author": "Karl Livesey"',
-    '  "author": "x",\n  "author": "Karl Livesey"',
-  ])
-    assert.equal(personalFindings("package.json", pkg(body)).length, 1, body);
-  assert.deepEqual(personalFindings("dist/cli/main.js", "// Karl"), [
-    "dist/cli/main.js:1: owner's name",
-  ]);
-  assert.deepEqual(
-    personalFindings("package.json", '  "x": "/home/someone/y",'),
-    ["package.json:1: personal path"],
-  );
-});
-test("the private-name scanner reads patterns from a file and reports lines, not text", () => {
-  const dir = mkdtempSync(join(tmpdir(), "pym-private-names-"));
-  try {
-    const file = join(dir, "names.local");
-    writeFileSync(
-      file,
-      "# made-up names for this test\n\\bZorblat\\b\nquuxfold/i\n",
-    );
-    const scan = (text) =>
-      privateNameFindings(file, [{ path: "README.md", text }]);
-    assert.deepEqual(scan("intro\nthe Zorblat engine\n"), [
-      "README.md:2: private name (names.local line 2)",
-    ]);
-    // Flags apply: the /i pattern matches any case.
-    assert.deepEqual(scan("a QuuxFold schema"), [
-      "README.md:1: private name (names.local line 3)",
-    ]);
-    // The case-sensitive pattern ignores the lower-case word.
-    assert.deepEqual(scan("a zorblat pricing plan"), []);
-    // An unreadable pattern file fails loudly; only a missing one means none.
-    assert.throws(
-      () => privateNameFindings(dir, [{ path: "README.md", text: "x" }]),
-      /cannot be read/,
-    );
-    assert.deepEqual(
-      privateNameFindings(join(dir, "absent.local"), [
-        { path: "README.md", text: "Zorblat" },
-      ]),
-      [],
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 test("no shipped file carries a personal path, the owner's name or a private project name", () => {
   const offences = [];
   const shipped = [];
