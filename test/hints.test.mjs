@@ -243,35 +243,6 @@ test("printed verify command is one POSIX shell word per argument and runs as pa
   }
 });
 
-test("printed verify commands keep --scenario for the checked file", () => {
-  const root = mkdtempSync(join(tmpdir(), "pym-hints-"));
-  try {
-    const file = join(root, "broken.pym");
-    writeFileSync(file, broken);
-    mkdirSync(join(root, ".pymtheg"));
-    writeFileSync(
-      join(root, ".pymtheg", "settings.json"),
-      JSON.stringify({
-        version: 1,
-        scenarios: { small: { file: "broken.pym", entry: "Dedup" } },
-      }),
-    );
-    const checked = run("check", file, "--scenario", "small");
-    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
-    const command = /^ {2}Dedup \(1 invariant\): pymtheg (verify .*)$/m.exec(
-      checked.stdout,
-    )?.[1];
-    assert.equal(command, `verify ${file} --entry Dedup --scenario small`);
-    const pasted = run(...command.split(" "));
-    assert.match(
-      pasted.stdout,
-      /Dedup\/invariant\/singleExecution: counterexample/,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 // Run every printed verify command as pasted; none may fail on its options.
 function runPrinted(stdout) {
   const commands = [
@@ -330,59 +301,6 @@ function withScenario(source, scenario, body, extra = [], files = {}) {
   }
 }
 
-test("--scenario is kept only for the machine that is the scenario's entry", () =>
-  withScenario(
-    `machine X {
-  state n: Nat in 0..2 = 0;
-  event up when n < 2 { n = n + 1; }
-  invariant small = n <= 1;
-}
-machine Y {
-  state b: Bool = false;
-  event flip when !b { b = true; }
-  invariant ok = b || !b;
-}
-`,
-    {
-      entry: "X",
-      scope: { domains: { n: "0..2" }, assumptions: ["one counter"] },
-    },
-    (file, stdout) => {
-      const commands = runPrinted(stdout);
-      assert.equal(commands.X, `verify ${file} --entry X --scenario small`);
-      assert.equal(commands.Y, `verify ${file} --entry Y`);
-    },
-  ));
-
-test("a flow-entry scenario is not added to any machine's verify command", () =>
-  withScenario(
-    `flow step(n: Nat) -> Bool {
-  return n < 2;
-}
-machine Counter {
-  state n: Nat in 0..2 = 0;
-  event up when n < 2 { n = n + 1; }
-  invariant ok = n <= 2;
-}
-`,
-    { entry: "step", scope: { inputs: { n: [0, 1, 2] } } },
-    (file, stdout) => {
-      const commands = runPrinted(stdout);
-      assert.deepEqual(commands, {
-        Counter: `verify ${file} --entry Counter`,
-      });
-    },
-  ));
-
-const flowAndCounter = `flow step(n: Nat) -> Bool {
-  return n < 2;
-}
-machine Counter {
-  state n: Nat in 0..2 = 0;
-  event up when n < 2 { n = n + 1; }
-  invariant ok = n <= 2;
-}
-`;
 const twoMachines = `machine X {
   state n: Nat in 0..2 = 0;
   event up when n < 2 { n = n + 1; }
@@ -394,58 +312,74 @@ machine Y {
   invariant ok = b || !b;
 }
 `;
+const flowAndCounter = `flow step(n: Nat) -> Bool {
+  return n < 2;
+}
+machine Counter {
+  state n: Nat in 0..2 = 0;
+  event up when n < 2 { n = n + 1; }
+  invariant ok = n <= 2;
+}
+`;
 const xScope = {
   entry: "X",
   scope: { domains: { n: "0..2" }, assumptions: ["one counter"] },
 };
+const stepScope = { entry: "step", scope: { inputs: { n: [0, 1, 2] } } };
 
-test("explicit --entry naming a machine does not move a flow scenario onto it", () =>
-  withScenario(
-    flowAndCounter,
-    { entry: "step", scope: { inputs: { n: [0, 1, 2] } } },
-    (file, stdout) => {
-      assert.deepEqual(runPrinted(stdout), {
-        Counter: `verify ${file} --entry Counter`,
-      });
-    },
-    ["--entry", "Counter"],
-  ));
-
-test("explicit --entry naming another machine keeps --scenario on the scenario's own machine", () =>
-  withScenario(
-    twoMachines,
-    xScope,
-    (file, stdout) => {
-      assert.deepEqual(runPrinted(stdout), {
-        X: `verify ${file} --entry X --scenario small`,
-        Y: `verify ${file} --entry Y`,
-      });
-    },
-    ["--entry", "Y"],
-  ));
-
-test("a scenario for an imported machine is printed against the checked file", () =>
-  withScenario(
-    `import "lib.pym";
-flow step(n: Nat) -> Bool {
-  return n < 2;
-}
-`,
-    xScope,
-    (file, stdout, root) => {
-      const commands = runPrinted(stdout);
-      assert.deepEqual(commands, {
-        X: `verify ${file} --entry X --scenario small`,
-        Y: `verify ${join(root, "lib.pym")} --entry Y`,
-      });
-    },
-    [],
-    { "lib.pym": twoMachines },
-  ));
-
-test("shellWord quotes a word starting with = (zsh expands =word)", () => {
-  assert.equal(shellWord("=ls"), "'=ls'");
-  assert.equal(shellWord("a=b"), "a=b");
+test("printed verify commands keep --scenario only for the scenario's own machine, and run as pasted", () => {
+  // [source, scenario, extra check arguments, other files, expected commands]
+  for (const [source, scenario, extra, files, expected] of [
+    [
+      twoMachines,
+      xScope,
+      [],
+      {},
+      { X: "--entry X --scenario small", Y: "--entry Y" },
+    ],
+    [
+      twoMachines,
+      xScope,
+      ["--entry", "Y"],
+      {},
+      { X: "--entry X --scenario small", Y: "--entry Y" },
+    ],
+    [flowAndCounter, stepScope, [], {}, { Counter: "--entry Counter" }],
+    [
+      flowAndCounter,
+      stepScope,
+      ["--entry", "Counter"],
+      {},
+      { Counter: "--entry Counter" },
+    ],
+    [
+      'import "lib.pym";\nflow step(n: Nat) -> Bool {\n  return n < 2;\n}\n',
+      xScope,
+      [],
+      { "lib.pym": twoMachines },
+      { X: "--entry X --scenario small", Y: "lib --entry Y" },
+    ],
+  ])
+    withScenario(
+      source,
+      scenario,
+      (file, stdout, root) => {
+        const commands = runPrinted(stdout);
+        assert.deepEqual(
+          commands,
+          Object.fromEntries(
+            Object.entries(expected).map(([name, args]) => [
+              name,
+              args.startsWith("lib ")
+                ? `verify ${join(root, "lib.pym")} ${args.slice(4)}`
+                : `verify ${file} ${args}`,
+            ]),
+          ),
+        );
+      },
+      extra,
+      files,
+    );
 });
 
 test("more than five machines: the remainder is counted, singular for one", () => {

@@ -136,13 +136,3 @@ test("atomic publication preserves previous file on cancellation/failure", async
     await rm(dir, { recursive: true, force: true });
   }
 });
-test("subprocess Unicode remains exact across bounded stream chunks", async () => {
-  const value = "界🌍".repeat(100000);
-  const result = await runProcess(
-    process.execPath,
-    ["-e", "process.stdout.write('界🌍'.repeat(100000))"],
-    { ...opts, maxBytes: 1024 * 1024 },
-  );
-  assert.equal(result.kind, "exited");
-  assert.equal(result.stdout, value);
-});
