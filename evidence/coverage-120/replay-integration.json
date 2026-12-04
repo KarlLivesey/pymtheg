@@ -123,7 +123,13 @@
         "changedLibraryTargetRecords": 10890,
         "comparisonSha256": "3b121f2f046071c415220745de50ab4636ffb751eb40d451f1c73ec471a898cb",
         "targetIdentityComparison": {
-          "libraryIdentityFields": ["role", "kind", "ecosystem", "unit", "symbol"],
+          "libraryIdentityFields": [
+            "role",
+            "kind",
+            "ecosystem",
+            "unit",
+            "symbol"
+          ],
           "retargetedDefiniteOutcomes": 0,
           "comparisonSha256": "4e92ae0443080fa781f594824c42312e18aeb2dce542cffe7bbd44d3c6832756"
         }
@@ -171,7 +177,29 @@
         "warmFilesReused": 1324,
         "exportSha256": "9b9a7f7816d33535a5c4770dba38022b0dc161de8d1b673446985b7dcfcea269"
       },
-      "trustedOffline": "started with the verified May nightly toolchain and native inputs"
+      "trustedOffline": {
+        "outcome": "finished",
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true,
+        "cargo": "1.98.0-nightly (4d1f98451 2026-05-15)",
+        "rustc": "1.98.0-nightly (23a3312d9 2026-05-23)",
+        "rustAnalyzer": "1.98.0-nightly (23a3312 2026-05-23)",
+        "configuration": "x86_64-unknown-linux-gnu host, default features, all targets, cfg(test), build scripts and proc macros, offline",
+        "rustInputsSha256": "fe7182bb9022a0b2b5eca3752297d75b63d452066b20c13868e2a9ef964d298a",
+        "trackedInputsClean": true,
+        "failedFiles": 0,
+        "sites": 634507,
+        "level2": 428330,
+        "assumed": 3967,
+        "seen": 239640,
+        "level2GainOverSourceOnly": 264772,
+        "coldWallSeconds": 2836.517,
+        "coldPeakRssKiB": 10375464,
+        "warmWallSeconds": 3.293,
+        "warmFilesReused": 1324,
+        "exportSha256": "4a0b690d339615cdb2f951fd978bf78cdff59617f2b513351bcc809ab3d297fe"
+      }
     }
   },
   "scope": "Candidate integration for same-build replays. The selected tests exercise the combined implementation. Full fixed-corpus verification is outstanding."
