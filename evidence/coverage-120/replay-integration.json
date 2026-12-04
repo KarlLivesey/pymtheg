@@ -167,22 +167,7 @@
       "exportSha256": "6f1c98fc4fe83e8de0998826a927d367dcd6ace92e592f526f6016081f01922b"
     }
   },
-  "sameBuildGoSourceCompanion": {
-    "finishedPins": 40,
-    "fixedManifest": "sweep/repos-120.json",
-    "sites": 5810060,
-    "level2": 5163616,
-    "libraryModuleCredit": 107852,
-    "credited": 5271468,
-    "assumed": 0,
-    "partiallyIndexedPins": [
-      "gohugoio/hugo",
-      "golang/tools",
-      "samber/lo",
-      "seaweedfs/seaweedfs"
-    ],
-    "exportSha256": "cf76251d3cceb21e62f20fb5e42f0229b45fe6e14eaa5f73e6c43f0e2d1971e4"
-  },
+  "sameBuildGoPairedReceipt": "go-paired-replay.json",
   "sameBuildRustReplays": {
     "embassy-rs/embassy": {
       "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
