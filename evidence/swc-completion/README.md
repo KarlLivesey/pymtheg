@@ -116,3 +116,38 @@ declarers would take one rebuild instead of one per consumer, but it
 changes the outcomes of the declarer and consumer files. That is a blame
 decision under C-13, not an exact rewrite. Files that never reach the
 symbol keep exact outcomes either way.
+
+## Follow-up: newer compilers and a preflight predicate
+
+Receipt: [compiler-comparison.json](compiler-comparison.json). The compilers
+were installed into owned scratch; the repository dependencies and builds
+are unchanged.
+
+| Compiler | Product root order (sorted) | Reversed order |
+|---|---|---|
+| 5.9.3, the control | Assertion at `getSymbolAtLocation`; `tsc` emits nothing | TS2433; `one: { new (): {}; readonly value: 2 }` |
+| 6.0.3, the latest with the JS API | The same assertion | The same as 5.9.3 |
+| 7.0.2, the latest stable (native, command line only) | `panic: Unhandled case in getTypeOfVariableOrParameterOrPropertyWorker: KindModuleDeclaration` | TS2433; `one: { new (): {} }`, which drops `value` |
+
+No stable compiler removes the failure. Where 7.0.2 does not panic, it
+infers a different type, so an upgrade would not give the same analysis.
+The failure depends on root order: it occurs when the cross-file namespace
+becomes the value declaration of an export that also has the Property flag.
+
+[preflight-merged-exports.mjs](preflight-merged-exports.mjs) is a
+diagnosis-only predicate. It flags a symbol that has the Variable or
+Property flag and whose value declaration is a `ModuleDeclaration`. It reads
+only flags, declaration kinds and symbol tables after the globals merge,
+and asks no type question.
+
+- It flags `Outer.Inner` in every case that throws: the fixture on 5.9.3 and
+  6.0.3, the pinned pair, and the SWC subset (3 namespace-origin and 14
+  property-origin files).
+- It flags nothing in the cases that do not throw: reversed order, and the
+  fixture without the expando file.
+- On the SWC subset it visits 214 symbols in 2 ms; creating the checker
+  takes 1.6 s.
+
+A conservative use is characterized in the receipt but not implemented:
+attribute the failure to the flagged origins, then rebuild once. The open
+decisions are listed there.

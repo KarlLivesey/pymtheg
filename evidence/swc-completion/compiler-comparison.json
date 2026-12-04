@@ -1,0 +1,57 @@
+{
+  "scored": false,
+  "scope": "Bounded compiler comparison on the merged-Outer fixture and the minimal pinned pair, plus a diagnosis-only preflight predicate. The compilers were installed into owned dev-server scratch. Repository dependencies, pins, the default Node and the retained builds are unchanged. There was no corpus run and no production wiring.",
+  "node": "v24.21.0",
+  "compilers": [
+    { "version": "5.9.3", "role": "control (the product's compiler; lib/typescript.js is byte-identical to the retained candidate build's)", "tarball": "typescript-5.9.3.tgz", "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==" },
+    { "version": "6.0.3", "role": "latest stable with the JavaScript compiler API the product uses", "tarball": "typescript-6.0.3.tgz", "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==" },
+    { "version": "7.0.2", "role": "latest stable (npm dist-tag latest). Native compiler: the package has no main entry point, so it has no createProgram API and could only be compared through its command-line compiler", "tarball": "typescript-7.0.2.tgz", "integrity": "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==", "platformPackage": { "tarball": "typescript-linux-x64-7.0.2.tgz", "integrity": "sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==", "tscSha256": "4f2de678286401759b3fb4475bafe35b8f32b4b3a07d92642bbf37eadc9b34a4" } }
+  ],
+  "scripts": {
+    "compare-compilers.mjs": "6f9912992f448ee4809d166f53f24b1835d19ad3d9e296ea946a8ca991aeeed8",
+    "preflight-merged-exports.mjs": "ec55db96dc3c06509ba804b4d1ff654e9d3d22397a7101235d2110e34f2a9333"
+  },
+  "javascriptApi": {
+    "method": "compare-compilers.mjs: one fresh program per consumer, with the inferred-project options. At each Outer.Inner access, extraction's first questions in order (getSymbolAtLocation on the name, then getTypeAtLocation); semantic diagnostics last",
+    "sortedRoots": {
+      "note": "the inventory's path order, which is what the product uses",
+      "5.9.3": "fixture consumer-1.ts and consumer-3.js and the pinned pair all throw 'Debug Failure. Unhandled declaration kind! ModuleDeclaration for { name: Inner ... }' at getSymbolAtLocation. The merged export's valueDeclaration is the namespace",
+      "6.0.3": "identical throw at the same query; the same valueDeclaration"
+    },
+    "reversedRoots": {
+      "5.9.3": "no throw; valueDeclaration is the JavaScript expando; site type 'typeof Inner' (pair: 'typeof I'); diagnostic TS2433 on the namespace file",
+      "6.0.3": "same as 5.9.3"
+    }
+  },
+  "commandLine": {
+    "method": "tsc -p with allowJs, declaration and emitDeclarationOnly over the six fixture files, sorted and reversed; the inferred type compared is the consumer's emitted declaration",
+    "5.9.3": { "sorted": "exit 1, Debug Failure (same assertion), no declarations emitted", "reversed": "exit 2, TS2433; `declare const one: { new (): {}; readonly value: 2; }`" },
+    "6.0.3": { "sorted": "exit 1, same assertion, no declarations emitted", "reversed": "exit 2, TS2433; same declarations as 5.9.3" },
+    "7.0.2": { "sorted": "exit 2, `panic: Unhandled case in getTypeOfVariableOrParameterOrPropertyWorker: KindModuleDeclaration`, no declarations emitted", "reversed": "exit 2, TS2433; `declare const one: { new (): {}; }`, which drops the namespace member `value` that 5.9.3 and 6.0.3 infer" }
+  },
+  "conclusion": "No available stable compiler avoids the failure. 6.0.3 and 7.0.2 both fail on the same unhandled case at the product's root order, and 7.0.2 would also need a different API. In the order that does not throw, 7.0.2 infers a different type than 5.9.3, so not throwing would not mean the same analysis. The failure depends on root order: it happens when a cross-file namespace becomes the value declaration of a merged export that also has the Property flag.",
+  "preflight": {
+    "script": "preflight-merged-exports.mjs",
+    "predicate": "symbol.flags & (Variable | Property) and symbol.valueDeclaration.kind == ModuleDeclaration, checked over every script global and, transitively, the export tables of the global value symbols",
+    "readsOnly": "symbol flags, declaration kinds and symbol tables, all fixed by binding and the global merge done in getTypeChecker. It asks no type question",
+    "results": [
+      { "input": "fixture, sorted", "typescript": "5.9.3", "flagged": "Outer.Inner (module: decl-namespace.ts; property: decl-expando.js)", "compilerThrows": true },
+      { "input": "fixture, sorted", "typescript": "6.0.3", "flagged": "Outer.Inner (same origins)", "compilerThrows": true },
+      { "input": "fixture, reversed", "typescript": "5.9.3", "flagged": "none", "compilerThrows": false },
+      { "input": "fixture without decl-expando.js", "typescript": "5.9.3", "flagged": "none", "compilerThrows": false },
+      { "input": "minimal pinned pair, sorted", "typescript": "5.9.3", "flagged": "Outer.Inner (module: type-space/input.ts; property: typeFromPropertyAssignment6.1.normal.js)", "compilerThrows": true },
+      { "input": "SWC subset, 137 files without syntax errors, sorted", "typescript": "5.9.3", "flagged": "Outer.Inner only: 3 namespace-origin files (ts-resolver/namespace-bindings/*) and 14 property-origin files (tsc-references and swc_ecma_parser/tests/tsc typeFromPropertyAssignment*, plus interface-namespace-merge)", "compilerThrows": true, "symbolsVisited": 214, "walkMs": 2, "checkerMs": 1601 }
+    ],
+    "conservativeUseCharacterized": {
+      "status": "characterized only, not implemented or wired",
+      "where": "index.ts compile/buildOnce, after getTypeChecker and before failNonReturning and warmProgram",
+      "shape": "When the predicate flags a symbol, the cause is attributed to its cross-file declaring origins and not to whichever consumer queries it first. The origin files fail with a named compiler-limit reason, and the program is rebuilt once on a fresh host and freshly parsed files (C-52). Under C-13 and C-52, their global names are then expected to count as failed-file names, so consumer links that reach Outer.* would be withheld with the failed-file cause rather than given a target. This expectation is not measured here. The predicate runs again after each rebuild, so the rebuilds are bounded by the number of distinct flagged merged exports, not by the number of consumers.",
+      "costOnSwcSubset": "projected, not measured: one rebuild instead of 26; outcomes change for 17 origin files (newly failed) and for the consumers (analysable with withheld links instead of failed)",
+      "openDecisions": [
+        "which origin side fails: both sides (shown above) or only the property-origin side",
+        "the name of the reason in the failure contract and the support matrix"
+      ],
+      "unaffectedFiles": "Files that neither declare nor reach a flagged export keep exact outcomes; the fixture control is clean in every run."
+    }
+  }
+}
