@@ -1,0 +1,44 @@
+{
+  "pin": {
+    "id": "babel/babel",
+    "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+    "file": ".yarn/releases/yarn-4.17.0.cjs",
+    "fileSha256": "ea2af31ee4a6535e8559e3e1a6e34cb716112c9bed86edea71c3a5b36d472265"
+  },
+  "baseline": {
+    "commit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+    "releaseSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943"
+  },
+  "candidate": {
+    "commit": "41669f89",
+    "releaseSha256": "8913c2f36076d25ffd0a33b11f8f57f963975d80dd4cd3afb0848de1cc3ba911",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "method": "Read the tracked Yarn release at the exact Babel pin. Index the file alone through indexProject on both builds. Compare the graph stores read-only by written site and target identity, including source hashes, targets, candidate sets and notes.",
+  "isolatedGraph": {
+    "sites": 51608,
+    "baselineResolved": 6277,
+    "candidateResolved": 13442,
+    "sitesRecovered": 7165,
+    "sitesAddedOrRemoved": 0,
+    "resolvedOrLibraryOutcomesWithdrawn": 0,
+    "definiteTargetsChanged": 0,
+    "otherSiteChanges": 0,
+    "baselineNormalizedLinksSha256": "f6dba115d406e885bf79342cfa6e60bde42c7525d0653e76cc3463b555953d56",
+    "candidateNormalizedLinksSha256": "f10af851654260a52b22975d10cd7a2ad07e95da2eda5bfb01c9e9be070d2851",
+    "comparisonSha256": "c342f02a1bd0fb3aaddd7fb564c82daa6fced6f53795b3dec6b858784d1b6b60"
+  },
+  "tests": {
+    "regressionFailsOnBaseline": true,
+    "candidateFocusedAndResolutionChecksPassed": 192
+  },
+  "fullPinReplay": {
+    "sourceOnly": "started",
+    "installed": "started",
+    "wallLimitMinutes": 180,
+    "scored": false
+  },
+  "scope": "The isolated file verifies a resolution change and supplies no corpus score. The paired runs include every file and the normal installed declarations."
+}
