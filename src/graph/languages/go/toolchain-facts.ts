@@ -8,7 +8,6 @@
  * Helper offsets are bytes; graph ranges are UTF-16 code units.
  */
 import type { Json, LinkDraft } from "../../types.js";
-import type { ToolchainFact, ToolchainPair } from "./resolve.js";
 
 /** Byte offset → UTF-16 offset, for one file's text. */
 function converter(text: string): (byte: number) => number {
@@ -27,6 +26,36 @@ function converter(text: string): (byte: number) => number {
   return (byte) => (byte >= 0 && byte <= bytes.length ? table[byte]! : -1);
 }
 
+/**
+ * A toolchain fact on a link, written by `analyze` (below) and read by the
+ * resolver (toolchain-route.ts; resolve.ts for library targets).
+ */
+export interface ToolchainFact {
+  /** Call category (go/types), e.g. func, method, iface, typeparam, conversion. */
+  c?: string;
+  /** Declaration of the callee or used object in the project: file, UTF-16 offset, name. */
+  at?: [string, number, string];
+  /** A standard-library or dependency object: package path and name. */
+  ext?: string;
+  /** A builtin (universe) object. */
+  b?: true;
+  /** Interface call: the project methods it can reach (verified implementer set). */
+  d?: [string, number, string][];
+  /** Interface call: implementers outside the project among the loaded packages. */
+  x?: number;
+  /** Import: the imported package's directory in the project (main module or vendor/). */
+  dir?: string;
+  /**
+   * A standard-library or dependency object as go/types selected it: the
+   * declaring package's path, the symbol (`Name`, or `Owner.Name` for a
+   * field or concrete method with its declaring named type; absent when the
+   * owner is not a named type of that package, or for an interface method),
+   * and whether the package is in GOROOT (`std`) or a dependency (`dep`).
+   */
+  l?: [string, string | null, "std" | "dep"];
+}
+/** A toolchain `implements` pair on the type's file: type offset, interface file, offset, how. */
+export type ToolchainPair = [number, string, number, "value" | "pointer"];
 export interface ToolchainFacts {
   goVersion: string;
   configuration: string;
