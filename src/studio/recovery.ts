@@ -10,7 +10,6 @@ import {
   realpath,
   stat,
   chmod,
-  writeFile,
   readFile,
   lstat,
 } from "node:fs/promises";
