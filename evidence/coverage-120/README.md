@@ -647,6 +647,17 @@ extraction overflow was logged before the diagnostic cap. The trace
 identifies where to add file-level progress events. It is outside the
 coverage score.
 
+The file trace reached Babel's 17,336-root inferred program. Its failed-file
+dependence walk stopped while scanning seeds in the 14,146-file rebuilt
+program. Extraction reported the stop as a stack overflow in the Yarn
+release plugin, losing the location where the walk needed to resume.
+Preserving that location reduces the regression fixture from 11 compiler
+programs to four. The triggering `consume` call keeps its control target,
+and the member whose dependence remains unknown is withheld.
+The updated fixture fails on `5ec8e2a8` and passes on `835701a2`.
+The installed-pin comparison is a separate attempt.
+[Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
+
 An installed Rollup replay on `bbca1870` finishes cold and warm and
 reproduces its earlier aggregate of 77,124 credited links across 133,578
 sites. Two generated parser fixtures account for 19,650 of its 25,957
@@ -751,6 +762,13 @@ The combined Polars diagnostic stopped at the 12.5-million-evaluation
 bound after 688,458 post-export roots. Peak RSS was 4,142,080 KiB. Its
 result remains outside the coverage score.
 [Bounded Polars replay](integrated-rust-memo-candidates.json)
+
+A fresh analysis request from Polars pin `3894d7fa` on `bbca1870`
+contains 2,387 Rust files, 49 context records and 662,236 parsed links.
+Node 24.21.0 used its default 4,496,293,888-byte heap limit. The request is
+261,520,990 bytes with SHA-256
+`6c17579732bb48124bc499c197f4ca01c34c4a7fedc7d87af308ee32916ca28c`.
+This capture stops at the worker entry point and supplies no graph score.
 
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache

@@ -151,7 +151,25 @@
     "rustc": "1.98.1 (48a229cea)",
     "mode": "Scratch-only locked offline Cargo check with the same native inputs and an explicit RUSTC_BOOTSTRAP setting.",
     "tikvAllocAllTargetsExit": 0,
-    "workspaceCheck": "Started after the allocator check succeeded. This configuration is diagnostic."
+    "workspaceCheck": {
+      "exit": 101,
+      "observedWallSeconds": 197.31,
+      "failure": "TiKV's src/server/tablet_snap.rs:102 uses BorrowedBuf with only a lifetime parameter. Rust 1.98.1 requires a second generic parameter (E0107)."
+    }
+  },
+  "preBorrowedBufChangeNightlyDiagnostic": {
+    "toolchain": "nightly-2026-05-24",
+    "rustc": "1.98.0-nightly (23a3312d9)",
+    "cargo": "1.98.0-nightly (4d1f98451)",
+    "rustAnalyzer": "1.98.0-nightly (23a3312)",
+    "analyzerSha256": "eef5859bc1ad35813d94b93363e3c359f458f9f62a039f5665d8a189ca72cd8f",
+    "selection": "This nightly predates a62ea44da, which removed the default BorrowedBuf element type.",
+    "tikvAllocAllTargetsExit": 0,
+    "workspaceCheck": {
+      "mode": "workspace, all targets, locked and offline",
+      "exit": 0,
+      "observedWallSeconds": 224.01
+    }
   },
   "scored": false,
   "followUp": "The production replay with rust-analyzer 1.98.1 finished the cold graph with route state partial: ten unproved build scripts, one unbuilt proc macro and zero upgraded links. The warm attempt was still in progress. The partial result cannot replace the source-only fallback."
