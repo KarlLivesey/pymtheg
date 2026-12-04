@@ -133,7 +133,7 @@ export function linkNotes(
     const split = linkId.lastIndexOf("\u0000");
     const path = linkId.slice(0, split);
     let group = output.get(path);
-    if (!group) output.set(path, (group = new Map()));
+    if (!group) output.set(path, (group = new Map<number, LinkNote>()));
     const index = Number(linkId.slice(split + 1));
     let item = group.get(index);
     if (!item) group.set(index, (item = {}));
