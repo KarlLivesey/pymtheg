@@ -449,7 +449,7 @@ export class GoResolver {
         !(distinct.length === 1 && definite) &&
         this.failedFiles.size
       ) {
-        let cause: string[] = [];
+        let cause: string[];
         try {
           cause = this.involvedCause(link);
         } catch {
@@ -2355,7 +2355,7 @@ export class GoResolver {
     // configuration: search each choice of variant separately (choosing only
     // when a variant set is reached), and agree only on what they all find.
     const results: Selection[] = [];
-    const pending: Map<string, number>[] = [new Map()];
+    const pending: Map<string, number>[] = [new Map<string, number>()];
     let runs = 0;
     let result: Selection | undefined;
     while (pending.length) {
@@ -3728,7 +3728,7 @@ export class GoResolver {
       );
     // Members come from the static interface's (possible) implementers. Without it,
     // the declaring interfaces' implementers are a superset, so the set is open.
-    const sources = exact ? staticTypes! : this.ownersOf(specs);
+    const sources = exact ? staticTypes : this.ownersOf(specs);
     // Layer 1: a type in a declaration-lossy package may be a member. An
     // interface with only exported methods can be implemented from any package
     // (a third package may convert); one sealed by an unexported method only
@@ -3761,7 +3761,7 @@ export class GoResolver {
     // reaches the interface is said by `unseen` (declarations-may-be-unseen),
     // not by claiming outside implementers.
     const sealedOnly =
-      exact && !found.open && staticTypes!.every((type) => this.sealed(type));
+      exact && !found.open && staticTypes.every((type) => this.sealed(type));
     return {
       ids: [...specs, ...found.targets].map((symbol) => symbol.id),
       definite: false,
@@ -4084,7 +4084,7 @@ function push(
   symbol: GraphSymbol,
 ): void {
   let group = map.get(outer);
-  if (!group) map.set(outer, (group = new Map()));
+  if (!group) map.set(outer, (group = new Map<string, GraphSymbol[]>()));
   const list = group.get(inner);
   if (list) list.push(symbol);
   else group.set(inner, [symbol]);

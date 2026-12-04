@@ -211,7 +211,9 @@ function readBundlerConfig(
       const value: unknown = JSON.parse(text);
       if (value && typeof value === "object")
         topLevel.set(name, { json: value as Record<string, unknown> });
-    } catch {}
+    } catch {
+      // Unparseable JSON binds no name.
+    }
   };
   if (!path.endsWith(".json"))
     for (const statement of source.statements) {
@@ -572,7 +574,7 @@ export function entryConventions(
         typeof base[key] === "object" &&
         typeof own[key] === "object"
       )
-        merged[key] = { ...(base[key] as object), ...(own[key] as object) };
+        merged[key] = { ...base[key], ...own[key] };
     delete merged.extends;
     return merged;
   }

@@ -16,10 +16,11 @@ export function sourcePlanningIssues(
   options: { inspectedFiles?: ReadonlySet<string>; maxIssues?: number } = {},
 ): z.infer<typeof workIssueSchema>[] {
   const issues: z.infer<typeof workIssueSchema>[] = [];
-  const entries =
+  const entries = new Map<string, SourceCatalogue["entries"][number]>(
     "unavailable" in current
-      ? new Map()
-      : new Map(current.entries.map((entry) => [entry.id, entry]));
+      ? []
+      : current.entries.map((entry) => [entry.id, entry]),
+  );
   const seenIssues = new Set<string>();
   const within = (id: string) =>
     !options.inspectedFiles ||

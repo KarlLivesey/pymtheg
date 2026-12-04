@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: MIT
+import { posix } from "node:path";
+import ts from "typescript";
+import { compare } from "../../index.js";
+import type { ContextFile, GraphFile } from "../../types.js";
+import type { ProjectGroup } from "./project.js";
+import type { SnapshotAccess, VirtualFileSystem } from "./project-files.js";
+import {
+  CONTEXT_PATTERNS,
+  fromVirtual,
+  hasNodeModulesSegment,
+  isContextPath,
+  relativeSpecifier,
+  toVirtual,
+  underDirectory,
+} from "./project-paths.js";
+
+export const INFERRED: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  jsx: ts.JsxEmit.Preserve,
+  allowJs: true,
+  allowImportingTsExtensions: true,
+  resolveJsonModule: false,
+};
+
+/** Options the snapshot analysis always overrides; recorded in the change note. */
+export function forced(options: ts.CompilerOptions): ts.CompilerOptions {
+  const result: ts.CompilerOptions = {
+    ...options,
+    allowJs: true,
+    noEmit: true,
+    skipLibCheck: true,
+    // The host still excludes installed node_modules. Explicit local type
+    // roots can supply declarations from the captured snapshot.
+    ...(!options.types && !options.typeRoots ? { types: [] } : {}),
+    maxNodeModuleJsDepth: 0,
+  };
+  for (const key of [
+    "composite",
+    "incremental",
+    "tsBuildInfoFile",
+    "plugins",
+    "declarationDir",
+    "outDir",
+    "outFile",
+    "rootDir",
+    "build",
+  ])
+    delete result[key];
+  return result;
+}
+
+export const configPreference = (path: string) => {
+  const base = posix.basename(path);
+  return base === "tsconfig.json" ? 0 : base === "jsconfig.json" ? 1 : 2;
+};
+const isConfig = (path: string) => {
+  const base = posix.basename(path);
+  return /^(tsconfig|jsconfig).*\.json$/.test(base);
+};
+const isRelativeReference = (value: string) =>
+  relativeSpecifier(value) || value.startsWith("/");
+
+/** Virtual paths must not turn a host path outside the checkout into a
+ * captured input or output by normalizing it against the virtual `/`. */
+function scopedConfigPath(config: string, from: string, value: unknown) {
+  if (
+    typeof value !== "string" ||
+    posix.isAbsolute(value) ||
+    value.includes("\\") ||
+    /^[A-Za-z]:/.test(value)
+  )
+    return false;
+  const checkout = "/__checkout__";
+  const token = "${configDir}";
+  const path =
+    value === token || value.startsWith(token + "/")
+      ? posix.resolve(
+          checkout,
+          posix.dirname(config),
+          "." + value.slice(token.length),
+        )
+      : posix.resolve(checkout, posix.dirname(from), value);
+  return path === checkout || path.startsWith(checkout + "/");
+}
+
+function scopedEmitOptions(
+  config: string,
+  from: string,
+  object: Record<string, unknown>,
+) {
+  const options = object.compilerOptions as Record<string, unknown> | undefined;
+  const inputs = [object.files, object.include].flatMap((field) =>
+    Array.isArray(field) ? (field as unknown[]) : [],
+  );
+  const values = [
+    options?.outDir,
+    options?.outFile,
+    options?.rootDir,
+    options?.declarationDir,
+    ...inputs,
+  ];
+  return values.every(
+    (value) => value === undefined || scopedConfigPath(config, from, value),
+  );
+}
+
+/**
+ * Reads every captured TypeScript and JavaScript config into a project group:
+ * its options, limitations, notes or failure, and the files it claims.
+ */
+export function readConfigs(
+  files: readonly GraphFile[],
+  contexts: readonly ContextFile[],
+  fs: VirtualFileSystem,
+  access: SnapshotAccess,
+) {
+  const { parseHost, configRead } = access;
+  const groups: ProjectGroup[] = [];
+  // Reference redirects reuse the parsed snapshot config across programs.
+  const parsedConfigs = new Map<string, ts.ParsedCommandLine>();
+  const emitConfigs = new Map<string, ts.ParsedCommandLine>();
+  /** Configs whose settings are incomplete or unknown: a base that was not
+   * read, or a config that failed (C-46 review 4). */
+  const incompleteConfigs = new Set<string>();
+  const claimed = new Map<string, ProjectGroup[]>();
+  const claim = (path: string, group: ProjectGroup) => {
+    const list = claimed.get(path) ?? [];
+    if (!list.includes(group)) list.push(group);
+    claimed.set(path, list);
+  };
+  const unreadable: ProjectGroup[] = [];
+  // Configs another config extends, and configs a project reference names:
+  // together they decide which configs are only shared bases (below).
+  const extended = new Set<string>();
+  const referenced = new Set<string>();
+  const configs = contexts
+    .filter((file) => isConfig(file.path))
+    .sort((a, b) => compare(a.path, b.path));
+  const syntaxError = (source: ts.TsConfigSourceFile) => {
+    const diagnostics = (
+      source as ts.TsConfigSourceFile & {
+        parseDiagnostics?: readonly ts.Diagnostic[];
+      }
+    ).parseDiagnostics;
+    return diagnostics?.length
+      ? ts.flattenDiagnosticMessageText(diagnostics[0]!.messageText, " ")
+      : undefined;
+  };
+  for (const config of configs) {
+    const group: ProjectGroup = {
+      config: config.path,
+      options: forced(INFERRED),
+      roots: [],
+      limitations: [],
+      notes: [],
+    };
+    groups.push(group);
+    const fail = (message: string) => {
+      group.failure ??= message;
+    };
+    const source = ts.parseJsonText(toVirtual(config.path), config.text);
+    const syntax = syntaxError(source);
+    const raw = syntax
+      ? undefined
+      : (ts.convertToObject(source, []) as unknown);
+    if (syntax) fail(`Unreadable TypeScript config ${config.path}: ${syntax}`);
+    else if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+      fail(`Unreadable TypeScript config ${config.path}: not an object`);
+    const object = (
+      raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
+    ) as Record<string, unknown>;
+    let emitPathsScoped = scopedEmitOptions(config.path, config.path, object);
+    // `files`, `include` and `exclude` must be arrays of strings.
+    const badSelection = (["files", "include", "exclude"] as const).find(
+      (key) =>
+        key in object &&
+        !(
+          Array.isArray(object[key]) &&
+          (object[key] as unknown[]).every((item) => typeof item === "string")
+        ),
+    );
+    if (badSelection)
+      fail(
+        `TypeScript config ${config.path} has an invalid "${badSelection}" (expected an array of strings)`,
+      );
+    /** Malformed JSON, a non-object root or an invalid selection: its own file selection cannot be read. */
+    const selectionUnreadable =
+      !!syntax || object !== raw || badSelection !== undefined;
+    group.explicitSelection = "files" in object || "include" in object;
+    // Follow the extends chain ourselves first so missing bases are classified, not ignored.
+    const pending: [string, unknown][] = [[config.path, object.extends]];
+    const seen = new Set<string>();
+    while (pending.length && !group.failure) {
+      const [from, value] = pending.pop()!;
+      for (const base of (Array.isArray(value)
+        ? value
+        : value === undefined
+          ? []
+          : [value]) as unknown[]) {
+        if (typeof base !== "string") {
+          fail(`TypeScript config ${from} has an invalid extends value`);
+          break;
+        }
+        const outside = (detail: string) =>
+          group.limitations.push(
+            `${from} extends "${base}" ${detail}; node_modules is never captured, so those settings are missing`,
+          );
+        if (!isRelativeReference(base)) {
+          emitPathsScoped = false;
+          outside("from an external package");
+          continue;
+        }
+        emitPathsScoped &&= scopedConfigPath(config.path, from, base);
+        let target = posix.normalize(
+          posix.join(posix.dirname(toVirtual(from)), base),
+        );
+        if (hasNodeModulesSegment(target)) {
+          outside("inside node_modules");
+          continue;
+        }
+        if (!fs.fileExists(target) && fs.fileExists(target + ".json"))
+          target += ".json";
+        const path = fromVirtual(target);
+        const context = contexts.find((file) => file.path === path);
+        if (!context && path !== undefined && !isContextPath(path)) {
+          // Context patterns are static: a base outside them is never captured,
+          // so it may exist. Its settings are missing, which is a limitation.
+          group.limitations.push(
+            `${from} extends "${base}", which is not captured as project context (only ${CONTEXT_PATTERNS.join(", ")} are); its settings are missing`,
+          );
+          continue;
+        }
+        if (!context) {
+          fail(
+            `TypeScript config ${from} extends "${base}", which is missing from the snapshot`,
+          );
+          break;
+        }
+        if (seen.has(context.path)) continue;
+        seen.add(context.path);
+        extended.add(context.path);
+        const baseSource = ts.parseJsonText(
+          toVirtual(context.path),
+          context.text,
+        );
+        const baseSyntax = syntaxError(baseSource);
+        if (baseSyntax) {
+          fail(
+            `TypeScript config ${from} extends ${context.path}, which is unreadable: ${baseSyntax}`,
+          );
+          break;
+        }
+        const parsed = ts.convertToObject(baseSource, []) as unknown;
+        if (
+          parsed === null ||
+          typeof parsed !== "object" ||
+          Array.isArray(parsed)
+        ) {
+          fail(
+            `TypeScript config ${from} extends ${context.path}, which is unreadable: not an object`,
+          );
+          break;
+        }
+        const baseConfig = parsed as Record<string, unknown>;
+        emitPathsScoped &&= scopedEmitOptions(
+          config.path,
+          context.path,
+          baseConfig,
+        );
+        pending.push([context.path, baseConfig.extends]);
+      }
+    }
+    // Missing references are recorded without adding roots outside the snapshot.
+    for (const reference of Array.isArray(object.references)
+      ? object.references
+      : []) {
+      const value =
+        reference && typeof reference === "object"
+          ? (reference as { path?: unknown }).path
+          : undefined;
+      if (typeof value !== "string") {
+        group.notes.push(`${config.path}: invalid project reference (ignored)`);
+        continue;
+      }
+      emitPathsScoped &&= scopedConfigPath(config.path, config.path, value);
+      const target = posix.normalize(
+        posix.join(posix.dirname(toVirtual(config.path)), value),
+      );
+      const named = fromVirtual(
+        fs.fileExists(target) ? target : posix.join(target, "tsconfig.json"),
+      );
+      if (named !== undefined) referenced.add(named);
+      if (
+        !fs.fileExists(target) &&
+        !fs.fileExists(posix.join(target, "tsconfig.json"))
+      )
+        group.notes.push(
+          `${config.path}: references "${value}", which is missing from the snapshot`,
+        );
+    }
+    if (!syntax) {
+      configRead.installed = false;
+      const jsconfig = posix.basename(config.path).startsWith("jsconfig");
+      const parsed = ts.parseJsonSourceFileConfigFileContent(
+        source,
+        parseHost,
+        posix.dirname(toVirtual(config.path)),
+        jsconfig
+          ? {
+              allowJs: true,
+              allowSyntheticDefaultImports: true,
+              skipLibCheck: true,
+            }
+          : {},
+        toVirtual(config.path),
+      );
+      if (!group.failure) {
+        // A base reached by package name was read. Its settings are complete
+        // unless it was unreadable (6053/5083), its root is not an object
+        // (5092, C-60: `[]` or `55`), or its JSON has syntax errors (1xxx
+        // diagnostics in another file): then the compiler drops what it
+        // cannot read, and the marker stays.
+        if (
+          configRead.installed &&
+          !parsed.errors.some(
+            ({ code, file }) =>
+              code === 6053 ||
+              code === 5083 ||
+              code === 5092 ||
+              (code >= 1000 &&
+                code < 2000 &&
+                file !== undefined &&
+                file.fileName !== toVirtual(config.path)),
+          )
+        )
+          group.limitations = group.limitations.filter(
+            (note) =>
+              !note.endsWith(
+                "node_modules is never captured, so those settings are missing",
+              ),
+          );
+        if (!group.limitations.length) {
+          parsedConfigs.set(toVirtual(config.path), parsed);
+          if (emitPathsScoped) emitConfigs.set(toVirtual(config.path), parsed);
+        } else incompleteConfigs.add(toVirtual(config.path));
+        group.notes.push(
+          ...parsed.errors
+            // 18003: "No inputs were found" is a normal state for solution-style configs.
+            // 6053/5083: unreadable extends, already a limitation above.
+            .filter(
+              (error) =>
+                error.code !== 18003 &&
+                error.code !== 6053 &&
+                error.code !== 5083,
+            )
+            .map(
+              (error) =>
+                `${config.path}: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`,
+            ),
+        );
+        group.options = forced(parsed.options);
+        group.explicitTypes = parsed.options.types !== undefined;
+        if (!group.limitations.length)
+          for (const output of [
+            parsed.options.outDir,
+            parsed.options.declarationDir,
+          ])
+            if (output && output !== posix.dirname(toVirtual(config.path)))
+              fs.outputs.add(output);
+        if (parsed.projectReferences?.length)
+          group.references = parsed.projectReferences.filter((reference) =>
+            fs.fileExists(ts.resolveProjectReferencePath(reference)),
+          );
+      }
+      // A broken config still claims whatever its own file list names. A config
+      // whose selection cannot be read claims nothing here: the compiler would
+      // hand back its default input list (every file), so only the guarded
+      // directory fallback below applies.
+      if (!selectionUnreadable)
+        for (const name of parsed.fileNames) {
+          const path = fromVirtual(name);
+          if (path !== undefined) claim(path, group);
+        }
+    }
+    // A config that failed (a missing relative base, a JSON syntax error in
+    // it or a base) has unknown settings too (C-46 review 4).
+    if (group.failure) incompleteConfigs.add(toVirtual(config.path));
+    // Its own file selection cannot be read: it could own anything below its
+    // directory (decided after every config, see below).
+    if (group.failure && selectionUnreadable) unreadable.push(group);
+  }
+  // Never fall back onto files that a healthy config in the same directory
+  // explicitly selects with its own `files`/`include`.
+  for (const group of unreadable) {
+    const directory = posix.dirname(group.config!);
+    for (const file of files)
+      if (
+        underDirectory(file.path, directory) &&
+        !(claimed.get(file.path) ?? []).some(
+          (other) =>
+            !other.failure &&
+            other.explicitSelection &&
+            posix.dirname(other.config!) === directory,
+        )
+      )
+        claim(file.path, group);
+  }
+  return {
+    groups,
+    parsedConfigs,
+    emitConfigs,
+    incompleteConfigs,
+    claimed,
+    extended,
+    referenced,
+  };
+}

@@ -18,7 +18,6 @@ import {
   isScaffoldBodyMode,
   isOutputMode,
   defaultScaffoldBodyMode,
-  isOutputTarget,
 } from "../shared/outputs.js";
 import {
   createServer,
@@ -80,7 +79,7 @@ async function body(
 ): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of req) {
+  for await (const chunk of req as AsyncIterable<Buffer | string>) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
     if (size > maxBytes) throw new StudioError(413, "Request exceeds 8 MiB");
