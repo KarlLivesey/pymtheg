@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: MIT
+import type { DatabaseSync } from "node:sqlite";
+import { compare, validateResult } from "./identity.js";
+import { count } from "./work.js";
+import type {
+  ContextFile,
+  FailedFile,
+  GraphFile,
+  GraphSymbol,
+  Json,
+  ResolutionFile,
+} from "./types.js";
+
+/**
+ * C-55: the UTF-8 bytes of the stored JSON each decoded value came from (records,
+ * a file's symbols, projection rows), so a reader that keeps them can count
+ * their size without encoding them again.
+ */
+const storedSizes = new WeakMap<object, number>();
+export const storedSize = (value: object): number | undefined =>
+  storedSizes.get(value);
+
+/**
+ * Every read decodes a fresh, independent record. Decoded files are never
+ * kept: a whole-graph cache held every source text and parse result for
+ * the life of the store (C-2).
+ */
+export function decodeFile(body: string): GraphFile {
+  count("store.fileRecordsDecoded");
+  const bytes = Buffer.byteLength(body);
+  count("store.fileRecordBytesDecoded", bytes);
+  const file = JSON.parse(body) as GraphFile;
+  storedSizes.set(file, bytes);
+  return file;
+}
+
+/** The stored record of one file, decoded. */
+export function readFile(
+  db: DatabaseSync,
+  path: string,
+): GraphFile | undefined {
+  const row = db.prepare("SELECT body FROM graph_files WHERE path=?").get(path);
+  return row ? decodeFile(row.body as string) : undefined;
+}
+
+/** A clean context file (manifest or lockfile) in the snapshot. */
+export function cleanContext(db: DatabaseSync, path: string): boolean {
+  return (
+    db
+      .prepare(
+        "SELECT json_extract(body,'$.status') AS status FROM graph_contexts WHERE path=?",
+      )
+      .get(path)?.status === "clean"
+  );
+}
+
+export function validateFile(file: GraphFile): void {
+  if (
+    !file.path ||
+    file.path.startsWith("/") ||
+    file.path.includes("\\") ||
+    file.path.split("/").some((part) => !part || part === "." || part === "..")
+  )
+    throw Error("Expected project-relative POSIX path");
+  validateResult(file.text, file.result);
+}
+
+export function resolutionFiles(
+  db: DatabaseSync,
+  linkKinds: readonly string[],
+  paths?: readonly string[],
+): ResolutionFile[] {
+  return db
+    .prepare(
+      `SELECT path,status,body ->> '$.module' AS module,
+      body -> '$.result.data' AS facts,body -> '$.result.diagnostics' AS diagnostics,
+      (SELECT json_group_array(json(value) ORDER BY key)
+       FROM json_each(f.body,'$.result.links')
+       WHERE value ->> '$.kind' IN (SELECT value FROM json_each(?))) AS links
+      FROM graph_files f ${paths ? "WHERE path IN (SELECT value FROM json_each(?))" : ""} ORDER BY path`,
+    )
+    .all(
+      JSON.stringify(linkKinds),
+      ...(paths ? [JSON.stringify([...new Set(paths)])] : []),
+    )
+    .map((row) => {
+      const diagnostics = row.diagnostics as string;
+      const links = row.links as string;
+      const facts = typeof row.facts === "string" ? row.facts : undefined;
+      const bytes =
+        Buffer.byteLength(diagnostics) +
+        Buffer.byteLength(links) +
+        Buffer.byteLength(facts ?? "");
+      count("store.resolutionFileProjectionRows");
+      count("store.resolutionFileProjectionBytes", bytes);
+      const projected: ResolutionFile = {
+        path: row.path as string,
+        module: row.module as string,
+        result: {
+          status: row.status as ResolutionFile["result"]["status"],
+          diagnostics: JSON.parse(
+            diagnostics,
+          ) as ResolutionFile["result"]["diagnostics"],
+          links: JSON.parse(links) as ResolutionFile["result"]["links"],
+          ...(facts === undefined
+            ? {}
+            : {
+                data: JSON.parse(facts) as Json,
+              }),
+        },
+      };
+      storedSizes.set(projected, bytes);
+      return projected;
+    });
+}
+/** Path, module and status of every stored file, without decoding records. */
+export function fileSummaries(db: DatabaseSync): {
+  path: string;
+  module: string;
+  status: GraphFile["result"]["status"];
+  hash: string;
+  version: string;
+}[] {
+  return db
+    .prepare(
+      `SELECT path,status,json_extract(body,'$.module') AS module,
+          json_extract(body,'$.hash') AS hash,json_extract(body,'$.version') AS version
+        FROM graph_files ORDER BY path`,
+    )
+    .all()
+    .map((row) => ({
+      path: row.path as string,
+      module: row.module as string,
+      status: row.status as GraphFile["result"]["status"],
+      hash: row.hash as string,
+      version: row.version as string,
+    }))
+    .sort((a, b) => compare(a.path, b.path));
+}
+export function isParseFailure(db: DatabaseSync, path: string): boolean {
+  return !!db
+    .prepare(
+      `SELECT p.path FROM graph_parse_failures p JOIN graph_files f ON f.path=p.path
+        WHERE p.path=? AND f.status='failed'
+        AND p.hash=json_extract(f.body,'$.hash')
+        AND p.module=json_extract(f.body,'$.module')
+        AND p.version=json_extract(f.body,'$.version')
+        AND coalesce(json_extract(f.body,'$.result.failureKind'),'content')='content'`,
+    )
+    .get(path);
+}
+export function failedFiles(db: DatabaseSync): FailedFile[] {
+  return db
+    .prepare("SELECT body FROM graph_files WHERE status='failed' ORDER BY path")
+    .all()
+    .map((row) => {
+      const file = decodeFile(row.body as string);
+      const first = file.result.diagnostics[0]!;
+      return {
+        path: file.path,
+        language: file.module,
+        reason: first.message,
+        ...(first.range === undefined ? {} : { range: first.range }),
+      };
+    })
+    .sort((a, b) => compare(a.path, b.path));
+}
+/** Each path's symbols, as `findSymbols({ file })` returns them. */
+export function symbolsOfFiles(
+  db: DatabaseSync,
+  paths: readonly string[],
+): Map<string, GraphSymbol[]> {
+  const select = db.prepare(
+    "SELECT body FROM graph_symbols WHERE file=? ORDER BY id",
+  );
+  return new Map(
+    [...new Set(paths)].map((path) => {
+      let bytes = 0;
+      const symbols = select.all(path).map((row) => {
+        bytes += Buffer.byteLength(row.body as string);
+        return JSON.parse(row.body as string) as GraphSymbol;
+      });
+      storedSizes.set(symbols, bytes);
+      return [path, symbols];
+    }),
+  );
+}
+/** Command preflight reads metadata without returning source text or parse facts. */
+export function fileInventory(db: DatabaseSync, path?: string) {
+  return db
+    .prepare(
+      `SELECT path,status,json_extract(body,'$.hash') AS hash,
+      json_extract(body,'$.module') AS module,json_extract(body,'$.version') AS version,
+      json_extract(body,'$.result.failureKind') AS failureKind,
+      json_extract(body,'$.result.diagnostics[0]') AS diagnostic
+      FROM graph_files ${path === undefined ? "" : "WHERE path=?"} ORDER BY path`,
+    )
+    .all(...(path === undefined ? [] : [path]))
+    .map((row) => ({
+      path: row.path as string,
+      hash: row.hash as string,
+      module: row.module as string,
+      version: row.version as string,
+      status: row.status as GraphFile["result"]["status"],
+      failureKind: row.failureKind as string | null,
+      diagnostic:
+        row.diagnostic === null
+          ? null
+          : (JSON.parse(
+              row.diagnostic as string,
+            ) as GraphFile["result"]["diagnostics"][number]),
+      cacheable:
+        row.status === "failed" && isParseFailure(db, row.path as string),
+    }));
+}
+export function contextInventory(db: DatabaseSync) {
+  return db
+    .prepare(
+      `SELECT path,json_extract(body,'$.hash') AS hash,
+      json_extract(body,'$.status') AS status,json_extract(body,'$.diagnostics[0]') AS diagnostic,
+      json_extract(body,'$.dependency') AS dependency
+      FROM graph_contexts ORDER BY path`,
+    )
+    .all()
+    .map((row) => ({
+      path: row.path as string,
+      hash: row.hash as string,
+      status: row.status as ContextFile["status"],
+      ...(typeof row.dependency === "string" && {
+        dependency: JSON.parse(row.dependency) as NonNullable<
+          ContextFile["dependency"]
+        >,
+      }),
+      diagnostic:
+        row.diagnostic === null
+          ? null
+          : (JSON.parse(
+              row.diagnostic as string,
+            ) as ContextFile["diagnostics"][number]),
+    }));
+}
+export function fileSnapshot(
+  db: DatabaseSync,
+  path: string,
+): { text: string; hash: string } | undefined {
+  const row = db
+    .prepare(
+      "SELECT json_extract(body,'$.text') AS text,json_extract(body,'$.hash') AS hash FROM graph_files WHERE path=?",
+    )
+    .get(path);
+  return row
+    ? { text: row.text as string, hash: row.hash as string }
+    : undefined;
+}
