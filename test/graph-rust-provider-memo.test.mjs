@@ -94,6 +94,20 @@ test("Rust memo variants share one budget and evict the oldest other key", () =>
 
 const registry = new LanguageRegistry([rust]);
 
+test("one Rust memo key stays within the shared variant budget", () => {
+  const memo = new LookupMemo({ keys: 2, variants: 1, keyVariants: 2 });
+  for (const result of ["first", "second"]) {
+    const trace = new LookupTrace();
+    trace.required.add(result);
+    memo.set("glob", { trace, result, cut: true });
+  }
+  assert.equal(memo.get("glob", new Set(["first"]), new Map()), undefined);
+  assert.equal(
+    memo.get("glob", new Set(["second"]), new Map())?.result,
+    "second",
+  );
+});
+
 test("Rust lookups through a module's mutually dependent globs reuse cycle variants", async () => {
   // Each glob path may be named by another glob, so the eight glob lookups
   // form one cycle and each stores up to 2^7 cut-ancestor variants. A fixed
