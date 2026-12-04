@@ -4,6 +4,9 @@ export type DocumentLink =
   | { kind: "document"; path: string; fragment: string }
   | { kind: "external"; href: string }
   | { kind: "unavailable"; reason: string };
+/** True when the path holds a backslash or a C0 control character (U+0000–U+001F). */
+const hasBackslashOrControl = (text: string) =>
+  [...text].some((c) => c === "\\" || c.charCodeAt(0) < 0x20);
 export function documentLink(
   current: string,
   href: string,
@@ -31,7 +34,7 @@ export function documentLink(
   } catch {
     return unavailable("This link contains an invalid encoded address");
   }
-  if (/[\\\u0000-\u001f]/.test(target) || target.includes("?"))
+  if (hasBackslashOrControl(target) || target.includes("?"))
     return unavailable("This link is not a retained document path");
   const parts = target.startsWith("/") ? [] : current.split("/").slice(0, -1);
   if (!target) parts.push(current.split("/").at(-1)!);

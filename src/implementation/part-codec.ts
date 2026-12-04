@@ -246,7 +246,7 @@ export function decodePart(value: unknown): unknown {
         ...(targetKind === null ? {} : { targetKind: string(targetKind) }),
         ...(importTarget == null
           ? {}
-          : { importTarget: JSON.parse(string(importTarget)) }),
+          : { importTarget: JSON.parse(string(importTarget)) as unknown }),
         resolution: to === null ? "unresolved" : "resolved",
         span: span(start, end),
       }),

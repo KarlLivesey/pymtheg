@@ -21,6 +21,7 @@ import type {
   GraphLibrary,
   GraphLink,
   GraphSymbol,
+  Json,
   SymbolQuery,
   SymbolReference,
   ValidatedAnalysis,
@@ -469,20 +470,27 @@ export class SqliteGraphStore implements GraphStorage {
   async writeBatch<T>(action: () => Promise<T>): Promise<T> {
     if (this.batching) return await action();
     this.batching = true;
-    let failed = false;
+    let result: T;
     try {
-      return await action();
+      result = await action();
     } catch (error) {
-      failed = true;
+      this.endBatch(true);
       throw error;
-    } finally {
-      this.batching = false;
-      if (this.batchOpen !== undefined)
-        try {
-          this.commitTransaction();
-        } catch (error) {
-          if (!failed) throw error;
-        }
+    }
+    this.endBatch(false);
+    return result;
+  }
+  /**
+   * Ends `writeBatch`, committing the open batch. A commit error is thrown
+   * only when the action succeeded, so it never replaces the action's own.
+   */
+  private endBatch(actionFailed: boolean): void {
+    this.batching = false;
+    if (this.batchOpen === undefined) return;
+    try {
+      this.commitTransaction();
+    } catch (error) {
+      if (!actionFailed) throw error;
     }
   }
   /**
@@ -858,7 +866,11 @@ export class SqliteGraphStore implements GraphStorage {
               diagnostics,
             ) as ResolutionFile["result"]["diagnostics"],
             links: JSON.parse(links) as ResolutionFile["result"]["links"],
-            ...(facts === undefined ? {} : { data: JSON.parse(facts) }),
+            ...(facts === undefined
+              ? {}
+              : {
+                  data: JSON.parse(facts) as Json,
+                }),
           },
         };
         storedSizes.set(projected, bytes);
@@ -1204,7 +1216,7 @@ export class SqliteGraphStore implements GraphStorage {
               > & { role: string })[])
             : [];
           const libraries = stored.map(
-            ({ role: _role, symbol, version, versionSource, ...item }) =>
+            ({ symbol, version, versionSource, ...item }) =>
               ({
                 id: item.id,
                 ecosystem: item.ecosystem,
@@ -2370,7 +2382,7 @@ function countStatements(
     count("store.sqlStatements");
     return exec(sql);
   };
-  db.prepare = ((sql: string, ...rest: unknown[]) => {
+  db.prepare = (sql: string, ...rest: unknown[]) => {
     const statement = (prepare as (...args: unknown[]) => StatementSync)(
       sql,
       ...rest,
@@ -2396,7 +2408,7 @@ function countStatements(
             };
     }
     return statement;
-  }) as DatabaseSync["prepare"];
+  };
   return db;
 }
 
