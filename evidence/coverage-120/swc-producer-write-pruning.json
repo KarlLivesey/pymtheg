@@ -19,5 +19,29 @@
     "sites": 360,
     "normalizedOutcomesSha256": "ba9021aae0cea6988a360826f5a744eadf3f2d62d56ca3582c0e6193d8368e98",
     "comparison": "The baseline with intrinsic miss caching and pruning disabled and the final build give identical JSON after removing elapsed seconds and sorting keys. This subset excludes both wrap-contracts bundles."
+  },
+  "boundedBundleProbe": {
+    "pathsSha256": "5eefcd7433026397b40c2df64b344789545d09339d5094a0081f9dad6e8da058",
+    "files": 43,
+    "completedWriteChecks": 20000,
+    "topLevelLookupsEntered": 1,
+    "baseline": {
+      "dynamicWriteReceiverReads": 7805925,
+      "producerReads": 14288126,
+      "cycleOrDepthCuts": 35993,
+      "observedWallSeconds": 50.22
+    },
+    "trial": {
+      "dynamicWriteReceiverReads": 4715426,
+      "producerReads": 11197627,
+      "cycleOrDepthCuts": 35993,
+      "observedWallSeconds": 48.8
+    },
+    "comparison": "The paired instrumented copies stop at the same number of write checks, inside the first producer lookup. The baseline disables pruning only. The recorded time is an observation from the shared server. Both modes also reached a separate 720-second wall limit before the planned 400-lookup cutoff, with no completed analysis export."
+  },
+  "focusedTests": {
+    "passed": 305,
+    "failed": 0,
+    "suites": ["producer memo", "resolution", "literal members", "program readers", "reindex"]
   }
 }
