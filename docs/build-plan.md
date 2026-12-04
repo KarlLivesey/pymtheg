@@ -1,30 +1,32 @@
 # Pymtheg build plan
 
-Written 10 November 2026. This says **how** the work in
-the mega plan (kept privately) gets built. It is the manager's working reference.
-Building has not started and does not start until Karl says so.
+Written 10 November 2026. This is the manager's working reference for building
+and merging Pymtheg changes.
 
 ## 1. Roles
 
 | Role | Who | Does | Does not |
 |---|---|---|---|
-| Manager and coach | The lead session (Claude Fable 5.2) | Cuts chunks, writes briefs, assigns builders and reviewers, guards file ownership, keeps the ledger in section 9, merges passing pull requests, unblocks and coaches builders, reports to Karl | Write feature code |
-| Builder | Claude Opus 5.5 at medium effort, or Sol (GPT-6.1 Sol) at medium effort | Builds one chunk in its own worktree, proves it, opens a pull request | Touch files outside the chunk's owned paths; merge; start other agents |
-| Reviewers | Two per pull request: one Sol 6.1 (medium) and one Opus 5.5 at high effort, working independently | Each reviews the pull request against its brief and returns pass or changes needed; it is merged only when both pass | Change the branch; widen the scope; score or polish |
+| Manager and coach | The lead session | Cuts chunks, writes briefs, assigns builders and reviewers, guards file ownership, keeps the ledger in section 9, merges passing pull requests, unblocks and coaches builders, reports to Karl | Write feature code |
+| Builder | Claude Opus 5.5 on the Claude provider at high effort | Builds one chunk in its own worktree, verifies it, opens a pull request | Touch files outside the chunk's owned paths; merge; start other agents |
+| Reviewers | Two per pull request: GPT-6.2 Sol on Codex and Claude Opus 5.5 on the Claude provider, both at high effort | Independently review the exact head against its brief and return pass or changes needed | Change the branch; widen the scope; score or polish |
 | Owner | Karl | Decides scope, answers escalations, can stop anything | — |
 
-Confirmed available on this machine: `claude-opus-5-5` (effort `medium`) and
-`gpt-6.1-sol` (reasoning effort `medium`). The repository has a private GitHub
-remote (`KarlLivesey/pymtheg`) and `gh` is signed in, so pull requests work.
+Set `effort: "high"` for `claude-opus-5-5` and
+`reasoningEffort: "high"` for `gpt-6.2-sol`. Verify the returned provider,
+model, and effort when each assignment starts.
 
 ## 2. The loop for one chunk
 
-1. **Cut.** The manager writes the chunk brief (section 4) and records it in the ledger with its owned paths.
+1. **Cut.** The manager writes the chunk brief (section 4) and records it in the ledger with its owned paths. A PR taking more than an hour is too large. Split it into independently verifiable and mergeable pieces that can finish in minutes. Run independent pieces in parallel.
 2. **Assign.** A builder is started in a fresh worktree branched from the current `origin/main`.
 3. **Build.** The builder works in small loops under `AGENTS.md`, runs the checks in section 6, and opens a pull request when it is satisfied the "done when" is met.
-4. **Review.** The manager assigns two independent reviewers, one Sol 6.1 and one Opus 5.5 at high effort (Karl, 11 November 2026). Each builds and tests a disposable checkout of the branch and returns **pass** or **changes needed** with specific findings. Both must pass.
+4. **Review.** The manager assigns GPT-6.2 Sol and Claude Opus 5.5 at high effort as independent reviewers. Each builds and tests a disposable checkout of the exact head and returns **pass** or **changes needed** with specific findings. Both must pass.
 5. **Fix.** Blocking findings go back to the same builder. Each re-check is a new pair of review assignments, repeated until both pass.
-6. **Merge.** When both reviewers pass with checks green, the manager merges the pull request on GitHub with a normal merge, deletes the branch, updates the ledger, and tells builders with open chunks to rebase.
+6. **Merge.** When both reviewers pass and checks are green, the manager confirms the reviewed head is still current, merges into main, verifies the merge on GitHub, updates the ledger, and reconciles dependent branches.
+
+Keep at most one open work PR per active builder. When the backlog exceeds
+that limit, review and merge existing work before opening more PRs.
 
 Limits that prevent the old review loop returning:
 
@@ -96,20 +98,19 @@ Every brief is self-contained, because the builder knows nothing else.
 - **Standing rules:** follow `AGENTS.md`; correctness must not depend on machine speed; an incomplete or unsupported analysis is never a pass; no browser use; no further agents; unique scratch directories, never a shared `/tmp` path.
 - **Hand-back:** open a pull request against `main` and end with the pull request URL, head commit and check results.
 
-Size guide: one chunk has one "done when", is roughly half a day of work, and
-aims for under about 400 changed lines outside tests. Anything larger is cut again.
+Give each chunk one "done when". Cut work into independently verifiable
+pieces that finish in minutes. Split a PR that takes more than an hour.
 
 ## 5. Model assignment
 
-- Builders alternate between Opus 5.5 medium and Sol 6.1 medium so both are exercised.
-- Every pull request gets two reviews, one Sol 6.1 and one Opus 5.5 high, whichever model built it.
-- Chunks that continue the same area go to the same model where practical, since it already knows that code's shape.
-- At most **four** builders run at once. That is a ceiling, not a target: a wave uses only as many as it has genuinely disjoint chunks for.
+- Assign every implementation chunk to Claude Opus 5.5 on the Claude provider at high effort.
+- Assign GPT-6.2 Sol on Codex and Claude Opus 5.5 on the Claude provider to review each exact head independently at high effort.
+- Run independent reviews in parallel. Use the available builder slots for disjoint work and keep at most one open work PR per active builder.
 
 ## 6. Checks
 
-There is no CI in the repository, so checks run locally, by the builder before
-the pull request and again by the reviewer.
+The builder verifies the chunk on the pinned dev server before opening the
+pull request. Reviewers verify the exact head on the pinned dev server.
 
 | Check | Command | When |
 |---|---|---|
@@ -130,7 +131,7 @@ Settled with Karl on 10 November 2026:
 2. The planning documents (the mega plan, since kept privately; this file; and the TLC baseline under `evidence/builtin-checker/`) are committed to `main`, so every worktree starts with them.
 3. Pull requests are merged on GitHub with a normal merge, not a squash.
 
-4. At most four builders at once, as a ceiling and not a target.
+4. The original wave used a four-builder ceiling. Follow the current assignment rules in section 5.
 5. Trial models and scope files are copied to the git-ignored `evidence/project-fit/trial-models/` for use as regression inputs. They are local to this machine and are not committed.
 6. The manager decides almost everything itself and reports briefly (section 10).
 

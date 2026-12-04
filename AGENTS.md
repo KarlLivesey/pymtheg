@@ -19,6 +19,21 @@
   one assigned chunk, push its branch and open a pull request. Reviewers review
   one pull request and do not change its branch. The manager merges passing pull
   requests into main. Builders and reviewers do not start further agents.
+- The manager splits substantial work into independently mergeable chunks and
+  runs them in parallel. A PR taking more than an hour is too large. Cut pieces
+  that can finish in minutes, with verification for each piece.
+- Claude Opus 5.5 on the Claude provider with `effort: "high"` is the only
+  implementation model. Review each exact head independently with GPT-6.2 Sol
+  on Codex with `reasoningEffort: "high"` and Claude Opus 5.5 on the Claude
+  provider with `effort: "high"`. Verify the provider, model, and effort
+  when each delegate starts.
+- Build and verify every chunk, merge it when the checks and both reviews pass
+  on the current head, and take the next chunk. Keep other chunks moving while
+  a build, review, or replay runs.
+- Keep at most one open work PR per active builder. If the backlog exceeds
+  that limit, review and merge existing work before opening more PRs.
+- During active work, give Karl a brief progress update about every five seconds.
+  Include what is running, what changed, or what is blocking progress.
 - Heavy work runs on the dev server, not on the workstation (Karl, 15 November
   2026): dependency installs, builds, the test suite, compiler checks
   (`go`, `cargo`, `rustc`), grammar builds and corpus indexing. From the
