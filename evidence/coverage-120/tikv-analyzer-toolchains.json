@@ -267,6 +267,13 @@
           "path-type-unverified": 25242,
           "item-under-opaque-attribute": 13863
         }
+      },
+      "pairedTargetAudit": {
+        "method": "Compare both warm stores read-only. Match site multiplicities by file, kind, origin, source key, range and written target name. Compare checkout targets by declaration identity and ordinal, and library targets by ecosystem, unit and symbol.",
+        "siteSymmetricDifference": 0,
+        "sourceOnlyCheckoutTargetRowsPreserved": 135745,
+        "sourceOnlyLibraryTargetRowsPreserved": 27879,
+        "sourceOnlyTargetRowsWithdrawnOrChanged": 0
       }
     }
   },

@@ -803,7 +803,9 @@ build credits 428,330 of 634,507 Rust links (67.51%), up from 163,558
 The trusted run reports `used` cold and warm. Its 3.335-second warm pass
 reuses the toolchain result and all 1,324 files. The largest remaining miss
 groups are unverified receivers (88,316), possible shadowing by opaque
-items (63,320) and unverified paths (25,242). An attribute census found
+items (63,320) and unverified paths (25,242). The two warm stores have the
+same Rust link sites, and the trusted run preserves every source-only
+checkout and library target identity. An attribute census found
 151,490 open rows with analyzer offers withheld for expansion. Of those,
 63,957 have one written native `#[test]` attribute and its SCIP moniker.
 This count describes candidates for compiler proof.
