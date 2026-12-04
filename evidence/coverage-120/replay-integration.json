@@ -167,6 +167,35 @@
       "exportSha256": "6f1c98fc4fe83e8de0998826a927d367dcd6ace92e592f526f6016081f01922b"
     }
   },
+  "sameBuildEffectReplay": {
+    "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+    "lockfileSha256": "723413a6b884c7c8b4321281a0f2f580dff1d6114c92f187a4d1cb59d3b8a438",
+    "trackedInputsCleanInBothRuns": true,
+    "sitesPerPass": 752671,
+    "failedFilesPerPass": 0,
+    "warmFilesReusedPerPass": 2395,
+    "sourceOnly": {
+      "level2": 648511,
+      "libraryModuleCredit": 1275,
+      "credited": 649786,
+      "denoImportUnverified": 53061,
+      "coldWallSeconds": 1942.954,
+      "warmWallSeconds": 2.16,
+      "coldPeakRssKiB": 4220396,
+      "exportSha256": "07c13978a73735ab0a953b79538940484b52724706426484a359a414fffd5c6d"
+    },
+    "installed": {
+      "manager": "pnpm",
+      "level2": 716506,
+      "libraryModuleCredit": 1259,
+      "credited": 717765,
+      "denoImportUnverified": 4676,
+      "coldWallSeconds": 1520.017,
+      "warmWallSeconds": 2.723,
+      "coldPeakRssKiB": 4433792,
+      "exportSha256": "f4cd338a4c7504d154634f7b523e3069b0e2e64ce84007792b978aac6d28d8c3"
+    }
+  },
   "sameBuildGoPairedReceipt": "go-paired-replay.json",
   "sameBuildRustReplays": {
     "embassy-rs/embassy": {
