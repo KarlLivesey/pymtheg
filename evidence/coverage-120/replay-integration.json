@@ -260,5 +260,21 @@
       }
     }
   },
+  "incompleteAttempts": {
+    "swc-project/swc": {
+      "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+      "mode": "source-only",
+      "outcome": "crashed",
+      "stage": "cold",
+      "exitCode": 3,
+      "wallSeconds": 2951.14,
+      "peakRssKiB": 5421384,
+      "lastProgress": "graph analyze typescript: 0/50158",
+      "failure": "Worker terminated due to reaching memory limit: JS heap out of memory",
+      "runSha256": "956f01d671cd5f12dcb34b2f2a615f09955bdcec8625d9e4fa13703a9ba9829c",
+      "exportSha256": "c8d15c1c6a6861cecdb9f8c396edd1aca5aa25fcc32c93463c6c793b537f409a",
+      "scored": false
+    }
+  },
   "scope": "Candidate integration for same-build replays. The selected tests exercise the combined implementation. Full fixed-corpus verification is outstanding."
 }
