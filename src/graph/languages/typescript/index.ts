@@ -32,6 +32,10 @@ import {
 } from "./extract.js";
 import { nonReturningFlow } from "./flow.js";
 import { libraryKey, libraryReader } from "./library.js";
+import {
+  conflictingNamespaceFiles,
+  observeCompilerSymbol,
+} from "./merged-namespace.js";
 import type { ProjectGroup, ProjectModel } from "./project.js";
 import { freshNames, type Renamed, uncertainMessage } from "./rename.js";
 import {
@@ -272,7 +276,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `80+typescript-${ts.version}`;
+const MODULE_VERSION = `81+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -670,11 +674,29 @@ function openSession(
     // A file whose flow analysis would not return (flow.ts) fails before
     // any checker query reaches it, and the program is built without it.
     if (failNonReturning(compiled.program)) return undefined;
-    const failedWarm = warmProgram(compiled.program, compiled.checker);
+    const [failedWarm, symbol] = observeCompilerSymbol(() =>
+      warmProgram(compiled.program, compiled.checker),
+    );
     if (failedWarm === undefined) return compiled;
     // The compiler threw while checking this file: the checker is
     // untrustworthy; the file fails and the program is built without it.
     if (!failedWarm.limit) {
+      const namespaceFiles =
+        symbol &&
+        conflictingNamespaceFiles(
+          symbol,
+          failedWarm.message.slice(COMPILER_FAILURE.length + 2),
+          compiled.program,
+          captured,
+        );
+      if (namespaceFiles) {
+        for (const path of namespaceFiles)
+          failCompiler(
+            path,
+            `${COMPILER_FAILURE}: a JavaScript property assignment and a TypeScript namespace in different scripts declare the same global member`,
+          );
+        return undefined;
+      }
       const blamed = failedWarm.blame;
       failCompiler(
         blamed !== undefined && captured.has(blamed) ? blamed : failedWarm.path,
