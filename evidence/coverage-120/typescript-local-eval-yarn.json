@@ -55,9 +55,45 @@
       "exportSha256": "bd948df027253edacc2cca940bacb14246a18b68f33f2865fff52269a399246f",
       "comparisonSha256": "888521fa3fff4e440cd225de8999fc07febb45771c621b9cae3bca5baf0f73f2"
     },
-    "installed": "started",
+    "installed": {
+      "outcome": "finished",
+      "graphs": "incomplete",
+      "graphExitCodePerPass": 2,
+      "install": {
+        "manager": "yarn",
+        "version": "4.17.0",
+        "status": "installed",
+        "lockfileSha256": "ffb277d15c841701f36fe24d8a7faafd13eb05920bd2d6ff106c66b3f91c13fb"
+      },
+      "trackedInputsClean": true,
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "sites": 252767,
+      "level2": 136091,
+      "libraryModuleCredit": 987,
+      "credited": 137078,
+      "percent": 54.231,
+      "gainOverSourceOnly": 1234,
+      "gainOverPriorInstalledScore": 7180,
+      "coldWallSeconds": 3449.521,
+      "warmWallSeconds": 37.029,
+      "warmReused": 18242,
+      "runSha256": "dbfd4becc859b2a993eb1172f86a1842ebc37606db2e3abb0e60987e031dc0d9",
+      "exportSha256": "e6c09065782207e7914ca3f69c5e33e53c7c9d8102b179f9466330d996465167"
+    },
+    "pairedModeAudit": {
+      "storedSourceFiles": 19195,
+      "fileHashesSha256": "9dc88a3192c46395dd766d1da7e5aedb6591c9a96e620c117f88d80c4a257958",
+      "sitesAddedOrRemoved": 0,
+      "sourceOnlyNormalizedLinksSha256": "7c30addeeced1c298cc2286dc21fd3b6764962504d7048503a1e83f269481b14",
+      "installedNormalizedLinksSha256": "2835ba8898ef28132d63407275c598cd4dea2611dfb8918fa1be9c22258df0db",
+      "gainedDefiniteOutcomes": 1855,
+      "withdrawnDefiniteOutcomes": 603,
+      "retargetedDefiniteOutcomes": 3187,
+      "comparisonSha256": "7c1b309cb4cf7d87438d864d1cc05a1244c1d98bd5faa699b839316dd03e9606"
+    },
     "wallLimitMinutes": 180,
-    "pairedScored": false
+    "pairedScored": true
   },
   "scope": "The isolated file verifies a resolution change and supplies no corpus score. The paired runs include every file and the normal installed declarations."
 }
