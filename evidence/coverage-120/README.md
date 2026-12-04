@@ -829,6 +829,13 @@ more resolved-to-unresolved transitions than the earlier isolated Babel
 candidate had against the same source-only graph.
 [Paired Babel receipt](integrated-checkpoint-babel.json)
 
+The local-call draft tracks direct `eval` by enclosing function. On the
+tracked Yarn release within Babel, an isolated replay resolves 7,165
+previously unresolved calls across the same 51,608 sites. Every earlier
+target and all other site outcomes match. The same-build full Babel
+replays cover source-only and installed declarations.
+[Local-call draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/126)
+
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
 warm with zero failed files. Its 163,558 credited Rust links across
 634,507 sites match the earlier Rust memo-only subtotal. The warm pass
@@ -884,6 +891,14 @@ SHA-256 `7923d85b1ce02230b0349981c5c85e9ca433add7d845d416a33fd4fec44de0ad`.
 The direct replay supplies no graph score. The matching trusted offline
 sweep uses that nightly and a copy of the locked dependency cache.
 [Early trace fix](https://github.com/KarlLivesey/pymtheg/pull/124)
+
+At the early `panic` lookup in the Polars parquet tests, a second draft
+groups memo variants by one required ancestor. On a matched diagnostic
+prefix of 500,000 evaluations, the prototype reduced variant checks from
+58,342,491 to 26,578,786. Memo hits, misses, insertions and evictions
+matched. The bounded comparison supplies no graph score. A separate
+source-only sweep measures completion on the full pin.
+[Memo draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/127)
 
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache
