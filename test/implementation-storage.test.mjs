@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import test from "node:test";
+// Retained code versions: storage, compression limits and legacy parts.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,13 +15,11 @@ import {
   readImplementation,
 } from "../dist/implementation/workspace.js";
 import { ArchitectureStore } from "../dist/architecture/store.js";
-import {
-  documentCountsWithinLimits,
-  isObservationPart,
-} from "../dist/architecture/limits.js";
+import { isObservationPart } from "../dist/architecture/limits.js";
 import { hash } from "../dist/shared/identity.js";
 import { documentSetHash } from "../dist/architecture/history.js";
 import { deflateRawSync } from "node:zlib";
+import { decodePart } from "../dist/implementation/part-codec.js";
 
 const observe = (a, label = "First") =>
   observeTypescript(
@@ -128,27 +127,6 @@ test("file parts round-trip exact graph order; labels and local edits reuse unch
   manifest.order.edges.pop();
   omitted[0].text = JSON.stringify(manifest);
   assert.throws(() => decodeObservation(omitted), /omits/);
-});
-
-test("code parts have an independent bounded document budget", () => {
-  const docs = Array.from({ length: 4096 }, (_, i) => ({
-    path: `notes/${i}.md`,
-  }));
-  const parts = Array.from({ length: 10000 }, (_, i) => ({
-    path: `.pymtheg-code-parts/${hash(String(i))}.json`,
-  }));
-  assert.equal(documentCountsWithinLimits([...docs, ...parts]), true);
-  assert.equal(
-    documentCountsWithinLimits([...docs, ...parts, { path: "extra.md" }]),
-    false,
-  );
-  assert.equal(
-    documentCountsWithinLimits([
-      ...parts,
-      { path: `.pymtheg-code-parts/${hash("extra")}.json` },
-    ]),
-    false,
-  );
 });
 
 test("retained parts deduplicate repeated captures and survive portable history and scope removal", async () => {
@@ -298,4 +276,175 @@ test("bundle previews reject valid-checksum corrupt observations before saving",
     await service.close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+const version = { label: "Budget", gitCommit: null, dirty: true };
+const file = (path, text) => ({ path, text, hash: hash(text) });
+test("one expensive file degrades explicitly while other declarations and relationships survive", () => {
+  const graph = observeTypescript(
+    [
+      file(
+        "a-large.ts",
+        Array.from(
+          { length: 200 },
+          (_, i) => `export function f${i}(){return ${i};}`,
+        ).join("\n"),
+      ),
+      file(
+        "z-small.ts",
+        "export function ready(){return true;} export function run(){return ready();}",
+      ),
+    ],
+    version,
+    { fileVisitBudget: 100 },
+  );
+  assert.equal(graph.coverage.declarations, "partial");
+  assert.ok(
+    graph.limitations.some((l) =>
+      /1 of 2 files.*narrower source scope.*a-large.ts/.test(l),
+    ),
+  );
+  assert.equal(
+    graph.files.find((f) => f.path === "a-large.ts").coverage.declarations,
+    "partial",
+  );
+  assert.equal(
+    graph.files.find((f) => f.path === "z-small.ts").coverage.declarations,
+    "complete",
+  );
+  assert.ok(graph.nodes.some((n) => n.name === "ready"));
+  assert.ok(
+    graph.edges.some(
+      (e) => e.kind === "calls" && e.targetName === "ready" && e.to,
+    ),
+  );
+  assert.ok(!graph.nodes.some((n) => n.name === "f0"));
+  assert.match(
+    graph.diagnostics.find((d) => d.span.file === "a-large.ts").message,
+    /2 files.*source bytes.*narrower/,
+  );
+  assert.deepEqual(decodeObservation(observationDocuments(graph)), graph);
+});
+test("dictionary storage validates references and reads legacy file parts", () => {
+  const graph = observeTypescript(
+    [
+      file(
+        "a.ts",
+        "export function ready(){return true;} export function run(){return ready();}",
+      ),
+    ],
+    version,
+  );
+  const docs = observationDocuments(graph),
+    part = JSON.parse(docs[1].text);
+  assert.equal(part.schema, "pymtheg.observed-file/v4");
+  const corrupted = structuredClone(docs);
+  part.nodes[0][0] = part.strings.length;
+  corrupted[1].text = JSON.stringify(part);
+  const manifest = JSON.parse(corrupted[0].text);
+  manifest.parts[0].hash = hash(corrupted[1].text);
+  corrupted[0].text = JSON.stringify(manifest);
+  assert.throws(() => decodeObservation(corrupted), /dictionary reference/);
+  const legacy = structuredClone(docs);
+  legacy[1].text = JSON.stringify({
+    schema: "pymtheg.observed-file/v1",
+    file: graph.files[0],
+    nodes: graph.nodes,
+    edges: graph.edges,
+    diagnostics: graph.diagnostics,
+  });
+  const old = JSON.parse(legacy[0].text);
+  old.parts[0].hash = hash(legacy[1].text);
+  legacy[0].text = JSON.stringify(old);
+  assert.deepEqual(decodeObservation(legacy), graph);
+});
+
+test("v4 derived declaration hashes preserve legacy v2 parts and non-derived provider hashes", () => {
+  const graph = observeTypescript(
+    [file("a.ts", "export function f(){return 1}")],
+    version,
+  );
+  const docs = observationDocuments(graph),
+    part = JSON.parse(docs[1].text);
+  const legacy = structuredClone(part);
+  legacy.schema = "pymtheg.observed-file/v2";
+  for (let i = 0; i < legacy.nodes.length; i++)
+    if (legacy.nodes[i][7] === null) {
+      legacy.nodes[i][7] = legacy.strings.length;
+      legacy.strings.push(graph.nodes[i].declarationHash);
+    }
+  for (const edge of legacy.edges) edge.length = 7;
+  const replace = (value) => {
+    const changed = structuredClone(docs);
+    changed[1].text = JSON.stringify(value);
+    const manifest = JSON.parse(changed[0].text);
+    manifest.parts[0].hash = hash(changed[1].text);
+    changed[0].text = JSON.stringify(manifest);
+    return changed;
+  };
+  assert.deepEqual(decodeObservation(replace(legacy)), graph);
+  const custom = structuredClone(graph);
+  custom.nodes[0].declarationHash = hash(
+    "Provider-specific declaration identity",
+  );
+  assert.deepEqual(decodeObservation(observationDocuments(custom)), custom);
+});
+
+test("large code parts compress portably with bounded, single-layer expansion", () => {
+  const source = file(
+    "large.ts",
+    "//" + "x".repeat(300000) + "\nexport function f() { return 1; }",
+  );
+  const graph = observeTypescript([source], version);
+  const documents = observationDocuments(graph);
+  const packed = JSON.parse(documents[1].text);
+  assert.equal(packed.schema, "pymtheg.observed-file/v3");
+  assert.ok(documents[1].text.length < 10000);
+  assert.deepEqual(decodeObservation(documents), graph);
+  assert.throws(
+    () => decodePart({ ...packed, bytes: packed.bytes + 1 }),
+    /size/,
+  );
+  const nested = Buffer.from(JSON.stringify(packed));
+  assert.throws(
+    () =>
+      decodePart({
+        ...packed,
+        bytes: nested.length,
+        content: deflateRawSync(nested).toString("base64"),
+      }),
+    /nested compression/,
+  );
+  const bomb = deflateRawSync(Buffer.alloc(16 * 1024 * 1024 + 1));
+  assert.throws(
+    () => decodePart({ ...packed, bytes: 1, content: bomb.toString("base64") }),
+    /larger|length|size|buffer/i,
+  );
+});
+
+test("compressed code versions reject aggregate expansion before decompressing any part", () => {
+  const graph = observeTypescript(
+    Array.from({ length: 5 }, (_, i) =>
+      file(`f${i}.ts`, `export function f${i}() { return ${i}; }`),
+    ),
+    version,
+  );
+  const documents = observationDocuments(graph);
+  const manifest = JSON.parse(documents[0].text);
+  for (const document of documents.slice(1)) {
+    document.text = JSON.stringify({
+      schema: "pymtheg.observed-file/v3",
+      encoding: "deflate-raw-base64",
+      bytes: 16 * 1024 * 1024,
+      content: "eA==",
+    });
+    manifest.parts.find((ref) => ref.path === document.path).hash = hash(
+      document.text,
+    );
+  }
+  documents[0].text = JSON.stringify(manifest);
+  assert.throws(
+    () => decodeObservation(documents),
+    /64 MiB.*no parts were decompressed/,
+  );
 });
