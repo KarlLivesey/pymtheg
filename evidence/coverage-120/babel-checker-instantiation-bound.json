@@ -11,7 +11,7 @@
   "observationHook": "A scratch --import hook logged bound stops and checker calls of at least 20,000 instantiations. Diagnostic runs changed only the bound constant in a scratch runtime copy.",
   "comparison": "Link-by-link with evidence/coverage-120/compare-effect-links.py from the evidence branch: same sites, outcomes, targets, library targets, candidates and notes.",
   "final": {
-    "head": "see pull request",
+    "runtimeBuiltFrom": "237c614e; later commits add only the reader registration, comments and evidence",
     "cold": {
       "exitCode": 2,
       "status": "incomplete",
@@ -552,5 +552,18 @@
     ],
     "unverifiedTail": "pnpm/pnpm reached the 3600 s wall with no stop; its remaining work was not observed."
   },
-  "outsideScope": "Microsoft TypeScript was not run."
+  "outsideScope": "Microsoft TypeScript was not run.",
+  "tests": {
+    "head": "4b760828",
+    "unit": {
+      "tests": 4041,
+      "pass": 4040,
+      "fail": 1,
+      "failing": "graph-core-scaling: first/repeat work is linear (decoded files 0 !== 400); fails identically on the base 2a9df1c2"
+    },
+    "sweepScripts": {
+      "tests": 59,
+      "pass": 59
+    }
+  }
 }
