@@ -481,7 +481,7 @@ export function findingPresenter(report: Report) {
         why: "Cancellation can follow any earlier step, including a path that has already completed cleanup. This handler must work from every state it can encounter.",
         nextStep:
           transition && transition[1] === transition[2]
-            ? `This path is already in ${transition![1]}. If cleanup can safely do nothing in that state, explicitly allow ${transition![1]} -> ${transition![2]} in the lifecycle. Otherwise change the handler to match the real API; do not assume repeated cleanup is harmless.`
+            ? `This path is already in ${transition[1]}. If cleanup can safely do nothing in that state, explicitly allow ${transition[1]} -> ${transition[2]} in the lifecycle. Otherwise change the handler to match the real API; do not assume repeated cleanup is harmless.`
             : "Inspect the reachable state in this finding and the related lifecycle. Make cancellation cleanup valid from that state, or change the preceding path. Do not assume cleanup can be repeated safely.",
       };
     }

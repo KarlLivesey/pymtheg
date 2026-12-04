@@ -183,7 +183,7 @@ export async function gitCommitFromFiles(
   signal?: AbortSignal,
 ): Promise<string | null> {
   let dir = resolve(start);
-  let gitDir: string | null = null;
+  let gitDir: string;
   for (;;) {
     const candidate = join(dir, ".git");
     signal?.throwIfAborted();

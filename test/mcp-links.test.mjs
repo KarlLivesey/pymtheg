@@ -2,14 +2,7 @@
 import "./isolated-config.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  mkdtemp,
-  writeFile,
-  rm,
-  rename,
-  mkdir,
-  readFile,
-} from "node:fs/promises";
+import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";

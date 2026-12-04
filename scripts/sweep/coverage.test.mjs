@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,7 +48,7 @@ test("the committed sweep and TypeScript refresh regenerate the coverage plan by
       [rank, { staticAnswer, itemAnswer, note, ...(standardLibrary && { standardLibrary }) }])), labels);
   } finally {
     for (const path of [plan, attempts, itemChanges]) {
-      try { unlinkSync(path); } catch (error) { if (error.code !== "ENOENT") throw error; }
+      rmSync(path, { force: true });
     }
     rmdirSync(scratch);
   }

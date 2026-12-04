@@ -4,7 +4,7 @@
 // source file every piece of emitted JavaScript comes from. Code that maps to
 // no source was written by the build tool itself (helpers, wrappers).
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";

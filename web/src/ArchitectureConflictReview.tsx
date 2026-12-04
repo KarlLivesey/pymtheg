@@ -68,7 +68,7 @@ export function ArchitectureConflictReview({
         return itemIndex === undefined
           ? (items.find((item) => item.id === recordId) ?? null)
           : items[itemIndex]?.id === recordId
-            ? items[itemIndex]!
+            ? items[itemIndex]
             : null;
       }
       // A positional target identifies a duplicate only within its original document.
