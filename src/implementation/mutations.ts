@@ -11,10 +11,7 @@ export function instanceClassForThis(
     if (ts.isFunctionLike(node) || ts.isPropertyDeclaration(node)) {
       const owner = node.parent;
       return ts.isClassLike(owner) &&
-        !(
-          ts.getCombinedModifierFlags(node as ts.Declaration) &
-          ts.ModifierFlags.Static
-        )
+        !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static)
         ? owner
         : undefined;
     }
@@ -264,9 +261,7 @@ export function codeMutations(
       // A class decorator can replace its constructor; member decorators can
       // replace the member and expose the containing prototype to arbitrary code.
       if (ts.canHaveDecorators(node) && ts.getDecorators(node)?.length) {
-        const symbol = symbolAt(
-          "name" in node && node.name ? (node.name as ts.Node) : node,
-        );
+        const symbol = symbolAt("name" in node && node.name ? node.name : node);
         if (symbol) mark(symbol);
         if (ts.isClassDeclaration(node)) escapes.push(node.name ?? node);
         else {
@@ -661,7 +656,7 @@ export function codeMutations(
       if (!symbol) continue;
       const consumers = flows.get(symbol) ?? [];
       consumers.push({
-        argument: call.arguments[index]!,
+        argument: call.arguments[index],
         site: call,
         owner,
         via: fn,

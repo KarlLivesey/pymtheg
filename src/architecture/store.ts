@@ -54,7 +54,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { hash } from "../shared/identity.js";
-import { resolve, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import {
   architectureIndexVersion,
@@ -64,6 +64,8 @@ import {
   type ArchitectureDocument,
   type ArchitectureIndex,
 } from "./model.js";
+/** Stored index JSON: a full index at the current version, or a rebuild marker. */
+type StoredIndexRecord = { indexVersion?: number; contentHash?: string };
 const checkpointStorageBytes = (
   label: string,
   source: string,
@@ -102,9 +104,11 @@ export class ArchitectureStore {
   ) {
     const dir = storageDirectory(root, "planning", !options.readOnly);
     if (!options.readOnly)
-      await mkdir(dir, { mode: 0o700, recursive: false }).catch((e) => {
-        if (e.code !== "EEXIST") throw e;
-      });
+      await mkdir(dir, { mode: 0o700, recursive: false }).catch(
+        (e: NodeJS.ErrnoException) => {
+          if (e.code !== "EEXIST") throw e;
+        },
+      );
     if ((await realpath(dir)) !== dir)
       throw Error("Architecture storage cannot be a symbolic link");
     if (!options.readOnly) await chmod(dir, 0o700);
@@ -384,8 +388,8 @@ export class ArchitectureStore {
         throw Error("Use project-relative shared document paths");
     const supplied = prepared ?? indexArchitecture(documents);
     let snapshotId = supplied.snapshotHash ?? supplied.id;
-    const { snapshotHash: discarded, ...snapshotFields } = supplied;
-    const index = { ...snapshotFields, id: snapshotId };
+    const index = { ...supplied, id: snapshotId };
+    delete index.snapshotHash;
     // The source documents are authoritative. Persist a tiny rebuild marker,
     // not another multi-megabyte derived projection for every small edit.
     const hashes = new Map(index.documents.map((d) => [d.path, d.hash]));
@@ -457,7 +461,7 @@ export class ArchitectureStore {
           existing ? 0 : Buffer.byteLength(projectionMarker),
         ) +
         checkpointStorageBytes(label, source, created, id, snapshotId) +
-        Buffer.byteLength(id + (active ?? ""));
+        Buffer.byteLength(id + String(active ?? ""));
       if (this.retainedBytes() + additional > architectureLimits.retainedBytes)
         throw Error(
           "Architecture retained-content limit reached (512 MiB). Existing revisions remain readable and exportable; nothing was deleted.",
@@ -617,8 +621,12 @@ export class ArchitectureStore {
         const record = acknowledgementSchema.parse(
           JSON.parse(String(row.record)),
         );
-        const { additionalWithdrawals: _extra, ...summary } = record;
-        return { ...summary, withdrawalCount: withdrawalEvents(record).length };
+        const summary = {
+          ...record,
+          withdrawalCount: withdrawalEvents(record).length,
+        };
+        delete summary.additionalWithdrawals;
+        return summary;
       });
     return {
       items,
@@ -878,7 +886,7 @@ export class ArchitectureStore {
     if (!record) return null;
     const cached = this.cache.get(record.chosen);
     if (cached) return structuredClone(cached);
-    const raw = JSON.parse(record.json);
+    const raw = JSON.parse(record.json) as StoredIndexRecord;
     const index =
       raw.indexVersion === architectureIndexVersion
         ? indexSchema.parse(raw)
@@ -913,7 +921,7 @@ export class ArchitectureStore {
     if (!record) return null;
     const cached = this.cache.get(record.chosen);
     if (cached) return structuredClone(cached);
-    const raw = JSON.parse(record.json);
+    const raw = JSON.parse(record.json) as StoredIndexRecord;
     const index =
       raw.indexVersion === architectureIndexVersion
         ? indexSchema.parse(raw)
@@ -1129,7 +1137,7 @@ export class ArchitectureStore {
         this.db
           .prepare("SELECT checkpoint,against FROM checkpoint_reviews")
           .all()
-          .map((row) => row.checkpoint + ":" + row.against),
+          .map((row) => String(row.checkpoint) + ":" + String(row.against)),
       );
       let reviewBytes = 0;
       for (const checkpoint of archive.revisions)
@@ -1449,7 +1457,7 @@ export class ArchitectureStore {
       row
         ? {
             version: row.version,
-            draft: row.json ? JSON.parse(String(row.json)) : null,
+            draft: row.json ? (JSON.parse(String(row.json)) as unknown) : null,
           }
         : { version: 0, draft: null },
     );
