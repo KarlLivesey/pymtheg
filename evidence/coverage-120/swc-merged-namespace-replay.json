@@ -60,5 +60,31 @@
     "exportSha256": "e70075af88329e58d85a682047013444cc8346cc4aa3df619957e2f328a4b9d6",
     "scored": false
   },
+  "instrumentedColdFollowUp": {
+    "state": "graph-written-with-file-failures",
+    "method": "Source-only index of the exact pin with tracing added to the candidate's compiled TypeScript entry point and failed-file dependence walk.",
+    "instrumentationFiles": {
+      "index": "77b304401b980d018a4806050334f24712cee8dc2facb5608f7cccf2b4172f99",
+      "taint": "2530011c548c7434a94af811012e94c3d88a52419daa11cea9cda255af39cd79"
+    },
+    "heapSizeLimitBytes": 4496293888,
+    "sampledPeakRssBytes": 4892209152,
+    "lastTraceElapsedMs": 4468245,
+    "lastSampledCumulativeExtractions": 93500,
+    "failedFileWalksAtBudget": 2,
+    "finalGraph": {
+      "exitCode": 2,
+      "status": "incomplete",
+      "files": 51681,
+      "symbols": 340015,
+      "links": 1398880,
+      "failedTypeScriptFiles": 3271,
+      "partialFiles": 30
+    },
+    "graphReportSha256": "6c312c1c9f5c3badaf944f1b5d2ac2e19ab6b0aefd1b7ccd78ffdd3c7c28fd34",
+    "traceSha256": "811f995be89e85f256a23436fd0f5ef15b9e46e234314f0a7857f55a7807e411",
+    "warm": null,
+    "scored": false
+  },
   "scope": "The subset excludes the two minified wrap-contracts bundles. The full pin includes them. The fixture and subset supply no corpus score."
 }
