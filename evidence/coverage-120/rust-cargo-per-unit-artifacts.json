@@ -122,5 +122,41 @@
     "disagreements": 18,
     "scope": "Single-pin result on the first per-unit proof. The later Cargo identity correction is under review in PR 113."
   },
-  "scope": "Real offline CLI fixtures and two exact-pin Bevy attempts. Per-unit replay results belong to the candidate and build named at the top of this receipt."
+  "integratedBevyReplay": {
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "buildCommit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+    "releaseDigestScheme": "graph-runtime-v2",
+    "releaseSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+    "node": "v24.21.0",
+    "heapBytes": 4496293888,
+    "sourceOnly": {
+      "outcome": "finished",
+      "runSha256": "d7301d731224c6576cd3f7af5675e0d7d99cc688c419d50d80186fb7c35c6d1e",
+      "exportSha256": "7ceab1c2f96df00081b5e6bc33bc50ff897a720408001f615f84727d5fea27f8",
+      "cold": { "wallSeconds": 1711.446, "peakRssKiB": 5156588, "exitCode": 0 },
+      "warm": {
+        "wallSeconds": 1.811,
+        "peakRssKiB": 183288,
+        "exitCode": 0,
+        "unchanged": 2043
+      },
+      "rustLinks": {
+        "links": 600546,
+        "level2": 193070,
+        "libraryModuleLinks": 0,
+        "percent": 32.1491
+      },
+      "checkoutMatchesPin": true,
+      "trackedFilesChanged": 0
+    },
+    "trustedPreparation": {
+      "cargo": "1.100.1",
+      "trackedCargoLock": false,
+      "firstPreparation": "The locked fetch stopped before indexing because the pin has no Cargo.lock.",
+      "retry": "Fetch dependencies in a disposable copy, then verify that its generated lockfile works offline. The sweep checks out the unchanged pin and uses the prepared Cargo cache.",
+      "generatedLockSha256": "bf97803832e595d3f92f2e76de662b5221b6a341c64c6b26cd32fa1fa55d381b"
+    },
+    "trustedOffline": { "state": "started", "scored": false }
+  },
+  "scope": "Real offline CLI fixtures and exact-pin Bevy attempts. Per-unit replay results belong to the candidate and build recorded for each attempt."
 }

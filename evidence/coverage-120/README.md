@@ -114,6 +114,13 @@ result uses the first Cargo proof. The later identity correction is under
 review. [Cargo artifact evidence](rust-cargo-per-unit-artifacts.json) ·
 [Cargo identity correction](https://github.com/KarlLivesey/pymtheg/pull/113)
 
+On the later integrated checkpoint `1c18ccf4`, Bevy source-only
+finishes cold and warm at 193,070 of 600,546 Level 2 Rust links (32.15%).
+Warm reuses all 2,043 files. The same-build trusted replay is in progress.
+The pin has no tracked lockfile. A disposable fetch prepared its offline
+Cargo cache, and the sweep keeps the checkout at the recorded pin.
+[Integrated Bevy receipt](rust-cargo-per-unit-artifacts.json)
+
 The later Polars and TiKV source-only attempts reached their 120-minute
 limits in cold Rust analysis and Rust resolution, respectively. Neither
 published a graph report. [Wall-limit receipts](rust-large-layout-wall-limits.json)
