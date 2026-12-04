@@ -118,7 +118,7 @@ export class LinkDecider {
     }
     const { toolchain: _withdrawn, ...data } = d;
     void _withdrawn;
-    link.data = { ...data, toolchainOutcome: "kept:source-only" } as Json;
+    link.data = { ...data, toolchainOutcome: "kept:source-only" };
     return link;
   }
   /** Clear open facts only after the stored target accepts the offer. */
@@ -180,7 +180,7 @@ export class LinkDecider {
             : "library:not-applied";
     const { toolchainLibrary: _offer, ...data } = d;
     void _offer;
-    link.data = { ...data, toolchainOutcome: outcome } as Json;
+    link.data = { ...data, toolchainOutcome: outcome };
     return link;
   }
   private explainOpenLink(link: GraphLink): GraphLink {
@@ -195,6 +195,7 @@ export class LinkDecider {
     ) {
       if (d?.uncertainty === reason) {
         const { uncertainty: _previous, ...data } = d;
+        void _previous;
         link.data = data;
       }
     } else if (!d?.uncertainty && !d?.reason) {
