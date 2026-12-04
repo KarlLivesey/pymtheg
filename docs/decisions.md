@@ -4432,6 +4432,13 @@ a unit matching both proves neither, even when both versions built,
 because nothing in the target directory tells their units apart. The
 route stays partial: no upgrades and no cache.
 
+The build script's artifact names follow the Cargo target name. For
+example, `build/main.rs` produces a `build-script-main` target and a
+`build_script_main` dependency in the run fingerprint. Match that dependency
+to the compiled script's success hash, and prove its target name and source
+root against Cargo metadata. Real Cargo coverage exercises the custom name
+through a successful build, a failed rebuild with old output and recovery.
+
 The compiled root is the first file in rustc's dep-info. The evidence:
 
 - rustc 1.98.1's `write_out_deps` writes the source map's real, local

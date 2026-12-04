@@ -89,11 +89,12 @@ function successFingerprint(path: string) {
  * their success hashes. Cargo records each dependency's fingerprint as a
  * 64-bit integer whose little-endian bytes are the dependency's hash file.
  */
-function scriptBuildHashes(json: string) {
+function scriptBuildHashes(json: string, crate: string) {
   const hashes = new Set<string>();
-  for (const [, value] of json.matchAll(
-    /\[\s*\d+\s*,\s*"build_script_build"\s*,\s*(?:true|false)\s*,\s*(\d+)\s*\]/g,
+  for (const [, dependency, value] of json.matchAll(
+    /\[\s*\d+\s*,\s*"([^"\\]+)"\s*,\s*(?:true|false)\s*,\s*(\d+)\s*\]/g,
   )) {
+    if (dependency !== crate) continue;
     const number = BigInt(value!);
     if (number >= 1n << 64n) continue;
     const bytes = Buffer.alloc(8);
@@ -142,6 +143,7 @@ function depInfoRoot(path: string) {
 interface ProvenUnit {
   package: string;
   root: string;
+  crate: string;
 }
 
 /** The artifacts Cargo proved complete in the run's profiles, in either layout. */
@@ -149,11 +151,11 @@ interface CargoArtifacts {
   /** Every build-script stdout present, proved or not: their declared inputs. */
   outputs: { name: string; output: string }[];
   /** Build scripts that ran to success, with the compiled scripts they ran. */
-  runs: { package: string; builds: Set<string> }[];
+  runs: { package: string; crate: string; builds: Set<string> }[];
   /** Build scripts that compiled, by success hash. */
   compiled: (ProvenUnit & { hash: string })[];
   /** Proc-macro libraries that compiled. */
-  macros: (ProvenUnit & { crate: string })[];
+  macros: ProvenUnit[];
 }
 
 /** A proc-macro library's file name for its crate and Cargo hash. */
@@ -204,24 +206,39 @@ export async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
     hash: string,
     fingerprints: string,
     output: string,
-    scriptDepInfo: string[],
+    scriptOutput: { dir: string; unhashed?: true },
     libraries: string,
   ) => {
-    const run = successFingerprint(
-      join(fingerprints, "run-build-script-build-script-build"),
-    );
-    if (run && regularFile(output))
-      found.runs.push({ package: pkg, builds: scriptBuildHashes(run.json) });
-    const build = successFingerprint(
-      join(fingerprints, "build-script-build-script-build"),
-    );
-    const buildRoot =
-      build &&
-      scriptDepInfo.map(depInfoRoot).find((root) => root !== undefined);
-    if (build && buildRoot)
-      found.compiled.push({ package: pkg, hash: build.hash, root: buildRoot });
+    const compiledPrefix = "build-script-";
+    const runPrefix = "run-build-script-";
     for (const file of files(fingerprints)) {
-      if (!file.startsWith("lib-") || file.endsWith(".json")) continue;
+      if (file.endsWith(".json")) continue;
+      if (file.startsWith(runPrefix)) {
+        const run = successFingerprint(join(fingerprints, file));
+        if (run && regularFile(output)) {
+          const crate = file.slice(runPrefix.length).replace(/-/g, "_");
+          found.runs.push({
+            package: pkg,
+            crate,
+            builds: scriptBuildHashes(run.json, crate),
+          });
+        }
+        continue;
+      }
+      if (file.startsWith(compiledPrefix)) {
+        const build = successFingerprint(join(fingerprints, file));
+        if (!build) continue;
+        const crate = file.slice(compiledPrefix.length).replace(/-/g, "_");
+        const root =
+          (scriptOutput.unhashed
+            ? depInfoRoot(join(scriptOutput.dir, `${crate}.d`))
+            : undefined) ??
+          depInfoRoot(join(scriptOutput.dir, `${crate}-${hash}.d`));
+        if (root)
+          found.compiled.push({ package: pkg, crate, hash: build.hash, root });
+        continue;
+      }
+      if (!file.startsWith("lib-")) continue;
       const crate = file.slice(4).replace(/-/g, "_");
       if (!macroLibrary(libraries, crate, hash)) continue;
       if (!successFingerprint(join(fingerprints, file))) continue;
@@ -250,10 +267,7 @@ export async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
           hash,
           join(dir, "fingerprint"),
           stdout,
-          [
-            join(out, "build_script_build.d"),
-            join(out, `build_script_build-${hash}.d`),
-          ],
+          { dir: out, unhashed: true },
           out,
         );
       }
@@ -268,7 +282,7 @@ export async function cargoArtifacts(target: string): Promise<CargoArtifacts> {
         hash,
         join(fingerprints, dir),
         join(build, dir, "output"),
-        [join(build, dir, `build_script_build-${hash}.d`)],
+        { dir: join(build, dir) },
         join(profile, "deps"),
       );
     }
@@ -317,15 +331,12 @@ export async function unfinished(target: string, units: ExpectedUnits) {
     compiled: compiledRoot(unit.src),
   }));
   /** The one expected unit of `kind` a proven unit stands for, if exactly one. */
-  const owner = (
-    kind: ExpectedUnit["kind"],
-    proven: ProvenUnit & { crate?: string },
-  ) => {
+  const owner = (kind: ExpectedUnit["kind"], proven: ProvenUnit) => {
     const matches = expected.filter(
       ({ unit, compiled }) =>
         unit.kind === kind &&
         unit.package === proven.package &&
-        (proven.crate === undefined || unit.crate === proven.crate) &&
+        unit.crate === proven.crate &&
         compiled(proven.root),
     );
     return matches.length === 1 ? matches[0]!.unit : undefined;
@@ -350,7 +361,9 @@ export async function unfinished(target: string, units: ExpectedUnits) {
         .map((hash) => scriptOf.get(hash))
         .filter(
           (unit): unit is ExpectedUnit =>
-            unit != null && unit.package === run.package,
+            unit != null &&
+            unit.package === run.package &&
+            unit.crate === run.crate,
         ),
     );
     if (reached.size === 1) proved.add([...reached][0]!);
