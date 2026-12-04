@@ -8,12 +8,7 @@ import { decodeUtf8 } from "../shared/text.js";
 import { hash } from "../shared/identity.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { checkoutTrust, findWorkspace } from "../project/workspace.js";
-import { runProcess } from "../backends/process.js";
-import {
-  readObservedGraph,
-  type ObservedGraph,
-  type ObservedSource,
-} from "./schema.js";
+import type { ObservedGraph, ObservedSource } from "./schema.js";
 import { implementationSourcePath } from "./files.js";
 import { partitionSources, combinePartitions } from "./partitions.js";
 import {

@@ -321,8 +321,7 @@ export class GoExtractor {
     // caller.
     for (const { link, binding } of this.localCalls) {
       const data = link.data as { [key: string]: Json };
-      if (binding.parameter && binding.name)
-        data.localParameter = binding.name as unknown as Json;
+      if (binding.parameter && binding.name) data.localParameter = binding.name;
       else if (
         binding.name &&
         singleLiteral(binding) &&
@@ -332,7 +331,7 @@ export class GoExtractor {
           this.byKey.get(link.sourceKey ?? "")?.kind ?? "",
         )
       )
-        data.localBinding = binding.name as unknown as Json;
+        data.localBinding = binding.name;
     }
     // Live local bindings become plain JSON only now that every write has been seen.
     for (const link of this.links) {
@@ -349,7 +348,7 @@ export class GoExtractor {
     if (this.fact.goarch !== undefined) fileData.goarch = this.fact.goarch;
     // Only now is every anonymous struct's identity known.
     for (const item of [...this.symbols, ...this.links])
-      if (item.data) item.data = this.anonymous(item.data) as typeof item.data;
+      if (item.data) item.data = this.anonymous(item.data);
   }
 
   /** A `//go:build` line was seen: it alone is the constraint, as in Go. */
@@ -434,7 +433,7 @@ export class GoExtractor {
     }
   }
   private scoped(action: () => void, initial?: Map<string, Desc>): void {
-    this.scopes.push(initial ?? new Map());
+    this.scopes.push(initial ?? new Map<string, Desc>());
     try {
       action();
     } finally {
@@ -1211,7 +1210,7 @@ export class GoExtractor {
           const term = of(type);
           if (names.length)
             for (const name of names)
-              fields.push({ n: name!.text, t: term, g: tag });
+              fields.push({ n: name.text, t: term, g: tag });
           else {
             // Embedded: the field name is the type name (without qualifier).
             const pointer = declaration.children.some(
@@ -2096,7 +2095,7 @@ export class GoExtractor {
           Number(item.slice(PENDING.length)),
         );
         if (identity !== undefined) out[key] = identity;
-      } else out[key] = this.anonymous(item as Json);
+      } else out[key] = this.anonymous(item);
     }
     return out;
   }

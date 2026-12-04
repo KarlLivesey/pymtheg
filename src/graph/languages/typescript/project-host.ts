@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: MIT
+import { posix } from "node:path";
+import ts from "typescript";
+import type { DependencyInputs } from "../../dependency-inputs.js";
+import type { denoImports } from "./deno.js";
+import type { workspaceLinks } from "./workspace.js";
+import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
+import type { HostVariant, ProjectGroup } from "./project.js";
+import type { SnapshotAccess, VirtualFileSystem } from "./project-files.js";
+import { grouped, LIB_ROOT, libFile, toVirtual } from "./project-paths.js";
+import { installResolvers } from "./project-resolution.js";
+import {
+  heritageErrors,
+  syntaxFailure,
+  type SyntaxFailure,
+} from "./project-syntax.js";
+
+/** Checkout source a program has loaded, and the files it refused. */
+export interface ProgramLoad {
+  characters: number;
+  names: Set<string>;
+  refused: Map<string, string>;
+}
+
+/** The model state every compiler host reads and records into. */
+export interface HostState {
+  fs: VirtualFileSystem;
+  access: SnapshotAccess;
+  dependencies: DependencyInputs | undefined;
+  deno: ReturnType<typeof denoImports>;
+  denoSelfExport: (
+    literal: ts.StringLiteralLike,
+    from: string,
+  ) => string | undefined;
+  workspace: ReturnType<typeof workspaceLinks>;
+  entries: ReturnType<typeof workspaceEntries>;
+  parsedConfigs: Map<string, ts.ParsedCommandLine>;
+  originals: ReadonlyMap<string, string>;
+  programBudget: { characters: number };
+  budgets: Map<
+    ProjectGroup,
+    { bytes: number; names: Set<string>; limited: boolean }
+  >;
+  loadOf: (group: ProjectGroup) => ProgramLoad;
+  parseFailures: Map<string, string>;
+  syntaxFailures: Map<string, SyntaxFailure>;
+  caches: WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>;
+  asked: WeakMap<ts.CompilerHost, Set<string>>;
+  redirects: WeakMap<ts.CompilerHost, Map<ts.ResolvedModuleFull, UnbuiltEntry>>;
+}
+
+/** A compiler host over the snapshot; a variant replaces some files' text. */
+export function createHost(
+  state: HostState,
+  group: ProjectGroup,
+  variant?: HostVariant,
+): ts.CompilerHost {
+  const {
+    fs,
+    dependencies,
+    parsedConfigs,
+    entries,
+    originals,
+    programBudget,
+    budgets,
+    loadOf,
+    parseFailures,
+    syntaxFailures,
+    caches,
+    asked,
+  } = state;
+  const {
+    real,
+    fileExists,
+    readFile,
+    directoryExists,
+    declarationPath,
+    dependencyPath,
+    parseHost,
+  } = state.access;
+  const load = loadOf(group);
+  const budget = budgets.get(group) ?? {
+    bytes: 0,
+    names: new Set<string>(),
+    limited: false,
+  };
+  budgets.set(group, budget);
+  const sources = new Map<string, ts.SourceFile>();
+  const failures = variant?.failures ?? parseFailures;
+  const shared = variant?.sharedSources;
+  const requested = new Set<string>();
+  const created: ts.CompilerHost & {
+    useSourceOfProjectReferenceRedirect: () => boolean;
+  } = {
+    useSourceOfProjectReferenceRedirect: () => true,
+    getSourceFile(name, languageVersion) {
+      if (name.startsWith(LIB_ROOT + "/")) return libFile(name);
+      const path = real(name);
+      const override = variant?.texts.get(path.slice(1));
+      const captured = override ?? fs.files.get(path);
+      if (captured === undefined && dependencies && declarationPath(name)) {
+        const cached = sources.get(name) ?? shared?.get(name);
+        if (cached) return cached;
+        if (budget.limited) return undefined;
+        const text = dependencies.read(dependencyPath(name));
+        if (text === undefined) return undefined;
+        if (!budget.names.has(path)) {
+          budget.names.add(path);
+          budget.bytes += Buffer.byteLength(text);
+          if (budget.bytes > 32 * 1024 * 1024 || budget.names.size > 8_000) {
+            budget.limited = true;
+            return undefined;
+          }
+        }
+        const source = ts.createSourceFile(name, text, languageVersion, true);
+        if (
+          (source as ts.SourceFile & { parseDiagnostics?: unknown[] })
+            .parseDiagnostics?.length
+        )
+          return undefined;
+        sources.set(name, source);
+        return source;
+      }
+      const text = captured;
+      if (text === undefined) return undefined;
+      // A file the parser or binder could not handle, or with a syntax
+      // error, stays out of every program: it is absent, not empty.
+      if (failures.has(path.slice(1))) {
+        requested.add(path.slice(1));
+        return undefined;
+      }
+      // The program's budget counts every checkout file it loads, in the
+      // order the compiler asks for them; installed declarations have
+      // their own budget (above).
+      {
+        const relative = path.slice(1);
+        const size = originals.get(relative)?.length;
+        if (size !== undefined && !load.names.has(relative)) {
+          if (
+            load.refused.has(relative) ||
+            load.characters + size > programBudget.characters
+          ) {
+            if (!load.refused.has(relative))
+              load.refused.set(
+                relative,
+                `Not analysed here: the TypeScript program of ${group.config ?? "the files no tsconfig or jsconfig includes"} would load more than ${grouped(programBudget.characters)} characters of checkout source with this file (${grouped(size)} characters); files past that bound, in the order the compiler loads them, are left out of it`,
+              );
+            requested.add(relative);
+            return undefined;
+          }
+          load.characters += size;
+          load.names.add(relative);
+        }
+      }
+      // An unchanged file reuses the base host's parse (and binding).
+      let file =
+        sources.get(path) ??
+        (override === undefined ? shared?.get(path) : undefined);
+      if (!file) {
+        // Each file parses in its own guard: a parser stack overflow (e.g.
+        // thousands of nested parentheses) fails that file only.
+        try {
+          file = ts.createSourceFile(path, text, languageVersion, true);
+        } catch (error) {
+          failures.set(
+            path.slice(1),
+            error instanceof RangeError && /call stack/i.test(error.message)
+              ? "The TypeScript parser exhausted its stack on this file"
+              : `The TypeScript parser threw on this file: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          requested.add(path.slice(1));
+          return undefined;
+        }
+        // A file that cannot be read is not valid code: it has failed.
+        const relative = path.slice(1);
+        const errors =
+          ((file as ts.SourceFile & { parseDiagnostics?: unknown[] })
+            .parseDiagnostics?.length ?? 0) > 0 ||
+          heritageErrors(file).length > 0;
+        const failure = errors
+          ? syntaxFailure(relative, originals.get(relative) ?? text)
+          : undefined;
+        if (failure) {
+          syntaxFailures.set(relative, failure);
+          failures.set(
+            relative,
+            "This file has a syntax error: it is not valid code",
+          );
+          requested.add(relative);
+          return undefined;
+        }
+      }
+      sources.set(path, file);
+      return file;
+    },
+    getDefaultLibLocation: () => LIB_ROOT,
+    getDefaultLibFileName: (options) =>
+      `${LIB_ROOT}/${ts.getDefaultLibFileName(options)}`,
+    writeFile() {
+      throw Error("The snapshot compiler host never writes");
+    },
+    getCurrentDirectory: () =>
+      group.config ? posix.dirname(toVirtual(group.config)) : "/",
+    getCanonicalFileName: (name) => name,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n",
+    fileExists: (name) =>
+      name.startsWith(LIB_ROOT + "/")
+        ? libFile(name) !== undefined
+        : fileExists(name),
+    readFile: (name) =>
+      name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
+    directoryExists: (name) => name === LIB_ROOT || directoryExists(name),
+    getDirectories: (name) => {
+      const captured = fs.entries(fs.real(name)).directories;
+      const installed = dependencies?.directories(dependencyPath(name)) ?? [];
+      return installed.length
+        ? [...new Set([...captured, ...installed])]
+        : captured;
+    },
+    readDirectory: (...args) => [...parseHost.readDirectory(...args)],
+    getParsedCommandLine(name) {
+      const parsed = parsedConfigs.get(fs.real(name));
+      return parsed && entries.forReference(parsed);
+    },
+    realpath: real,
+  };
+  installResolvers(state, created, group, variant);
+  caches.set(created, sources);
+  asked.set(created, requested);
+  return created;
+}
