@@ -3718,6 +3718,10 @@ reproduced by a single-file compiler program. The check tries both
 decorator settings and retains the stored results and their retryability.
 It requires the current analyzer version, an unchanged file hash, and
 unchanged source, config and installed declaration inputs elsewhere.
+Every other stored result must pass the scoped analysis's completeness
+check: a compiler limit, a stack overflow diagnostic or another failure
+than the file's own syntax errors takes the full analysis, because a cold
+index might not reproduce it.
 
 Every place where the module, producing one file's result, reads other
 files other than through the checker is marked in the code and registered

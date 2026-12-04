@@ -1476,6 +1476,22 @@ export function typescriptModule(
           )
         );
       }
+      /** A complete stored result with the programs that loaded it. */
+      function stored(result: ParseResult): boolean {
+        return (
+          complete(result) &&
+          Array.isArray((result.data as { loadedBy?: unknown }).loadedBy)
+        );
+      }
+      /** A failure for the file's own syntax errors (stored as invalid code). */
+      function invalid(result: ParseResult): boolean {
+        return (
+          result.status === "failed" &&
+          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
+            ?.analyzer === MODULE_VERSION &&
+          (result.data as { invalid?: unknown }).invalid === true
+        );
+      }
       function taintLimited(result: ParseResult): boolean {
         return result.links.some((link) => {
           const data = link.data as
@@ -1563,9 +1579,6 @@ export function typescriptModule(
         const previous = previousFiles.get(path);
         if (!previous || !files.some((file) => file.path === path))
           return declined("no previous facts");
-        const stored = (result: ParseResult) =>
-          complete(result) &&
-          Array.isArray((result.data as { loadedBy?: unknown }).loadedBy);
         // Structural judgements and dependence graph queries each share
         // memo entries and a program budget (C-47, C-52).
         if (
@@ -1577,11 +1590,6 @@ export function typescriptModule(
         // Another file may have failed for its own syntax errors (stored
         // as invalid code): the programs this analysis builds must then not
         // load it (checked there). Any other failure: no scoped analysis.
-        const invalid = (result: ParseResult) =>
-          result.status === "failed" &&
-          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
-            ?.analyzer === MODULE_VERSION &&
-          (result.data as { invalid?: unknown }).invalid === true;
         if (
           !stored(previous.result) ||
           // The edited file itself was not renamed for the compiler (rename.ts).
@@ -1676,16 +1684,23 @@ export function typescriptModule(
       function retriedOnly(
         retried: readonly GraphFile[],
       ): ScopedAnalysis | undefined {
+        // Every kept result must be one a cold index gives again: a compiler
+        // limit, for one, may not recur, as for a scoped analysis.
+        const retriedPaths = new Set(retried.map((old) => old.path));
+        if (
+          files.some(
+            (file) =>
+              !retriedPaths.has(file.path) &&
+              !stored(file.result) &&
+              !invalid(file.result),
+          )
+        )
+          return declined("a stored result it cannot stand on");
         let model: ReturnType<typeof buildModel> | undefined;
         const again: AnalyzedFile[] = [];
         for (const old of retried) {
           const { result } = old;
-          const { analyzer, invalid } = dataOf(old);
-          if (
-            analyzer === MODULE_VERSION &&
-            invalid === true &&
-            reproducesJavaScriptFailure(old)
-          ) {
+          if (invalid(result) && reproducesJavaScriptFailure(old)) {
             again.push({ path: old.path, result });
             continue;
           }

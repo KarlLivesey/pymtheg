@@ -11,6 +11,7 @@ import {
 } from "../dist/graph/index.js";
 import typescript, {
   statistics,
+  typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
@@ -67,6 +68,74 @@ test("an unchanged index rechecks JavaScript syntax without rebuilding its proje
     await coldEquals("config-edited");
   } finally {
     store.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("an unchanged index with a JavaScript syntax check does not keep a passed compiler limit", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "graph-syntax-retry-limit-"));
+  const root = join(folder, "checkout");
+  mkdirSync(join(root, "fixtures"), { recursive: true });
+  const write = (name, text) => writeFileSync(join(root, name), text);
+  let overflow = true;
+  const registry = new LanguageRegistry([
+    typescriptModule({
+      // Only the first index's checker runs out of stack at `task()`.
+      checkerFault(method, node) {
+        if (
+          overflow &&
+          node?.getSourceFile().fileName.endsWith("/main.ts") &&
+          node.getText() === "task"
+        )
+          throw new RangeError("Maximum call stack size exceeded");
+      },
+    }),
+  ]);
+  const graph = join(folder, "incremental.sqlite");
+  const store = new SqliteGraphStore(graph);
+  const database = join(folder, "cold.sqlite");
+  const cold = new SqliteGraphStore(database, store.projectId);
+  const taskCall = (graphStore) => {
+    const link = graphStore
+      .links()
+      .find((item) => item.file === "main.ts" && item.kind === "calls");
+    return {
+      resolution: link.resolution,
+      reason: link.data?.reason ?? null,
+      target: link.targetId && graphStore.getSymbol(link.targetId).file,
+    };
+  };
+  try {
+    write("tsconfig.json", JSON.stringify({ compilerOptions: { types: [] } }));
+    write("lib.ts", "export function task() {}\n");
+    write("main.ts", 'import { task } from "./lib";\ntask();\n');
+    write(
+      "fixtures/jsconfig.json",
+      JSON.stringify({ compilerOptions: { types: [] } }),
+    );
+    write("fixtures/broken.js", "type Token = number;\n");
+    const first = await indexProject(root, registry, store);
+    assert.deepEqual(first.failed, ["fixtures/broken.js"]);
+    assert.deepEqual(taskCall(store), {
+      resolution: "unresolved",
+      reason: "compiler-limit",
+      target: null,
+    });
+
+    overflow = false;
+    const warm = await indexProject(root, registry, store);
+    assert.deepEqual(warm.failed, ["fixtures/broken.js"]);
+    assert.deepEqual(taskCall(store), {
+      resolution: "resolved",
+      reason: null,
+      target: "lib.ts",
+    });
+    const fresh = await indexProject(root, registry, cold);
+    assert.deepEqual(fresh.failed, ["fixtures/broken.js"]);
+    assert.deepEqual(compareRows(storeRows(graph), storeRows(database)), []);
+  } finally {
+    store.close();
+    cold.close();
     rmSync(folder, { recursive: true, force: true });
   }
 });
