@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: MIT
+// Local bindings during Go extraction: live while the file is walked, then
+// finalized to plain descriptions once every write is seen.
+import type { Desc } from "./model.js";
+import type { Node } from "web-tree-sitter";
+
+/** A local variable during extraction: its declared value and every later write. */
+export interface Binding {
+  d: Desc;
+  writes: Desc[];
+  /** Some write is not knowable (address taken, op-assignment, range/receive `=`). */
+  opaque: boolean;
+  /** The declaring identifier: its name and span. */
+  name?: { name: string; start: number; end: number };
+  /** A parameter, result or receiver of the enclosing function or literal. */
+  parameter?: boolean;
+  /** Declared with a value (not a zero value); `literal` when it is a func literal. */
+  initialized?: boolean;
+  literal?: boolean;
+  /**
+   * Declared with a named type (`var h HF`): its methods can write it
+   * through an implicit `&h` the extractor does not see.
+   */
+  namedType?: boolean;
+  /** For each write, whether it assigns a func literal. */
+  literalWrites: boolean[];
+}
+/** Facts of a declaration, for local calls (see `localCalls`). */
+export interface Declared {
+  at?: Node;
+  parameter?: boolean;
+  initialized?: boolean;
+  literal?: boolean;
+  namedType?: boolean;
+}
+
+/** Replaces live bindings with plain descriptions. Cycles and deep chains become `local`. */
+export function finalize(desc: Desc, stack: Binding[] = []): Desc {
+  const next = (item: Desc) => finalize(item, stack);
+  switch (desc.k) {
+    case "ref": {
+      const binding = desc.b as Binding;
+      if (stack.includes(binding) || stack.length > 6) return { k: "local" };
+      const inner = [...stack, binding];
+      const d = finalize(binding.d, inner);
+      if (!binding.writes.length && !binding.opaque) return d;
+      if (binding.opaque) return { k: "var", d };
+      return {
+        k: "var",
+        d,
+        alts: [d, ...binding.writes.map((write) => finalize(write, inner))],
+      };
+    }
+    case "sel":
+      return { k: "sel", x: next(desc.x), n: desc.n };
+    case "inst":
+      return { k: "inst", x: next(desc.x) };
+    case "local":
+      return desc.m || desc.f
+        ? {
+            k: "local",
+            ...(desc.m ? { m: desc.m.map(next) } : {}),
+            ...(desc.f
+              ? {
+                  f: desc.f.map((field) => ({
+                    n: field.n,
+                    d: next(field.d),
+                  })),
+                }
+              : {}),
+            ...(desc.sym !== undefined ? { sym: desc.sym } : {}),
+          }
+        : desc;
+    case "unknown":
+      return desc.m ? { ...desc, m: desc.m.map(next) } : desc;
+    case "call":
+      return {
+        k: "call",
+        f: next(desc.f),
+        i: desc.i,
+        ...(desc.b ? { b: next(desc.b) } : {}),
+      };
+    case "elem":
+    case "key":
+      return { k: desc.k, x: next(desc.x) };
+    case "cont":
+      return {
+        k: "cont",
+        e: next(desc.e),
+        ...(desc.key ? { key: next(desc.key) } : {}),
+        ...(desc.ch ? { ch: true } : {}),
+      };
+    case "func":
+      return { k: "func", r: desc.r.map(next) };
+    case "var":
+      return desc.alts
+        ? { k: "var", d: next(desc.d), alts: desc.alts.map(next) }
+        : { k: "var", d: next(desc.d) };
+    default:
+      return desc;
+  }
+}
+/** The innermost operand of a selector/call chain, looking through bindings. */
+export function rootKind(desc: Desc, depth = 0): string {
+  if (depth > 12) return "unknown";
+  if (desc.k === "ref") return rootKind((desc.b as Binding).d, depth + 1);
+  if (desc.k === "sel" || desc.k === "elem" || desc.k === "key")
+    return rootKind(desc.x, depth + 1);
+  if (desc.k === "call") return rootKind(desc.f, depth + 1);
+  // An anonymous struct value: its members resolve through its own symbol.
+  if (desc.k === "local" && desc.sym !== undefined) return "struct";
+  return desc.k;
+}
+
+/**
+ * A binding that can hold only one func literal: declared with it and never
+ * written, or declared without a value and written exactly once, with a func
+ * literal. A write the extractor cannot see (address taken, op-assignment)
+ * proves nothing, and neither does a binding of a named type, whose methods
+ * can write it.
+ */
+export function singleLiteral(binding: Binding): boolean {
+  // A named func type has methods, and a method call writes through `&h`.
+  if (binding.opaque || binding.namedType) return false;
+  if (binding.initialized)
+    return !!binding.literal && binding.writes.length === 0;
+  return binding.writes.length === 1 && binding.literalWrites[0] === true;
+}
