@@ -1,0 +1,788 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "node": "v24.21.0",
+  "heap": "default",
+  "wallSecondsEach": 300,
+  "variantsPerKey": 16,
+  "input": {
+    "files": 5172,
+    "contexts": 149,
+    "parsedLinks": 1323949,
+    "sha256": "81ce3a3609e8823e29552085191c2b89377ddd10ce6854440055b98e6ec7f4d5"
+  },
+  "reference": {
+    "configuredLimit": 575000,
+    "exit": 0,
+    "elapsedSeconds": 44,
+    "status": "find-limit",
+    "completedPrefix": {
+      "roots": 234,
+      "sha256": "87f66792acfaba413913f5b96447d5f3ae1e0221953da1c798d946119a56bbef"
+    },
+    "cutoff": {
+      "calls": 575000,
+      "stage": "post-export-decisions",
+      "part": "impl-owner-map",
+      "activeRoot": {
+        "part": "impl-owner-map",
+        "ordinal": 235,
+        "raw": "ResolutionObserver",
+        "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+        "scope": "",
+        "namespace": "type",
+        "allowGlobs": true,
+        "entries": 372,
+        "globBases": 363,
+        "helperDepth": 0,
+        "expansions": 0
+      },
+      "helperAbsence": {
+        "tried": 2124,
+        "skipped": 2098,
+        "serde": 1479,
+        "counterexamples": 0,
+        "presence": 707
+      },
+      "completedImplOwners": 234
+    },
+    "commonPrefix": {
+      "roots": 234,
+      "identical": true,
+      "changed": 0,
+      "priorComplete": 63,
+      "changedPriorComplete": 0,
+      "priorUniqueComplete": 59,
+      "changedPriorUniqueComplete": 0,
+      "becameComplete": 0,
+      "changedCandidateSummaries": 0,
+      "examples": []
+    }
+  },
+  "singleRoot": {
+    "configuredLimit": 6000000,
+    "exit": 0,
+    "elapsedSeconds": 103,
+    "status": "find-limit",
+    "completedPrefix": {
+      "roots": 234,
+      "sha256": "87f66792acfaba413913f5b96447d5f3ae1e0221953da1c798d946119a56bbef"
+    },
+    "cutoff": {
+      "calls": 6000000,
+      "stage": "post-export-decisions",
+      "part": "impl-owner-map",
+      "activeRoot": {
+        "part": "impl-owner-map",
+        "ordinal": 235,
+        "raw": "ResolutionObserver",
+        "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+        "scope": "",
+        "namespace": "type",
+        "allowGlobs": true,
+        "entries": 5425420,
+        "globBases": 5017262,
+        "helperDepth": 0,
+        "expansions": 0
+      },
+      "helperAbsence": {
+        "tried": 2124,
+        "skipped": 2098,
+        "serde": 1479,
+        "counterexamples": 0,
+        "presence": 707
+      },
+      "completedImplOwners": 234
+    },
+    "exemption": {
+      "probe": "c96-paired-exemption",
+      "file": "pnpm/crates/package-manager/src/lib.rs",
+      "manifest": "pnpm/crates/package-manager/Cargo.toml",
+      "sha256": "c825926794239bf33e6beefec645738806a548b3d51a8011e5bf7f95fe0d35ca",
+      "registration": "#[register_tool(perfectionist)]",
+      "conditions": ["dylint_lib=\"perfectionist\""],
+      "offset": 171,
+      "originsSuppressed": 1,
+      "symbolPresenceRecords": 66,
+      "owner": {
+        "probe": "c96-paired-owner",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "owners": 1
+      }
+    },
+    "commonPrefix": {
+      "roots": 234,
+      "identical": true,
+      "changed": 0,
+      "priorComplete": 63,
+      "changedPriorComplete": 0,
+      "priorUniqueComplete": 59,
+      "changedPriorUniqueComplete": 0,
+      "becameComplete": 0,
+      "changedCandidateSummaries": 0,
+      "examples": []
+    }
+  },
+  "allMatchingRoots": {
+    "configuredLimit": 6000000,
+    "exit": 0,
+    "elapsedSeconds": 247,
+    "status": "completed",
+    "completedPrefix": {
+      "roots": 234,
+      "sha256": "6db19876e6411d7e273fcd5137df590312e14db1ff9cfec2b44df5db756482c4"
+    },
+    "resolvedFormerCutoff": {
+      "probe": "c96-paired-former-cutoff",
+      "row": {
+        "key": [
+          "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+          "",
+          "ResolutionObserver",
+          "type"
+        ],
+        "result": "722ad445975474a96d70939297bafa0ee867db9fa3204212be64ed7b3a853b94",
+        "complete": false,
+        "reason": "opaque-item-may-shadow-name; item-under-opaque-attribute; opaque-item-may-shadow-name",
+        "candidates": [
+          [
+            "pnpm/crates/package-manager/src/resolution_observer.rs",
+            "ResolutionObserver",
+            "trait"
+          ]
+        ],
+        "symbols": 1
+      },
+      "entries": 156,
+      "globBases": 75
+    },
+    "completedWorker": [
+      {
+        "calls": 5817957,
+        "stages": {
+          "initial-setup": {
+            "calls": 0,
+            "globBases": 0,
+            "activeCycles": 0
+          },
+          "standard-provenance": {
+            "calls": 101389,
+            "globBases": 15943,
+            "activeCycles": 7389
+          },
+          "opacity-accumulation": {
+            "calls": 41760,
+            "globBases": 7099,
+            "activeCycles": 3209
+          },
+          "helper-stabilization": {
+            "calls": 15,
+            "globBases": 1,
+            "activeCycles": 0
+          },
+          "captured-exports": {
+            "calls": 0,
+            "globBases": 0,
+            "activeCycles": 0
+          },
+          "post-export-decisions": {
+            "calls": 5674793,
+            "globBases": 1214261,
+            "activeCycles": 2578
+          }
+        },
+        "postExport": {
+          "presence": {
+            "roots": 13,
+            "complete": 13,
+            "entries": 15,
+            "globBases": 1
+          },
+          "impl-owner-map": {
+            "roots": 10578,
+            "complete": 10578,
+            "entries": 15565,
+            "globBases": 901
+          },
+          "remaining-setup": {
+            "roots": 41706,
+            "complete": 41706,
+            "entries": 61135,
+            "globBases": 700
+          },
+          "link-decisions": {
+            "roots": 2175877,
+            "complete": 2175877,
+            "entries": 5598078,
+            "globBases": 1212659
+          }
+        }
+      }
+    ],
+    "exemption": {
+      "probe": "c96-paired-exemption",
+      "admitted": [
+        {
+          "file": "pnpm/crates/cargo-resolver/src/lib.rs",
+          "sha256": "056bfae1b84a148113b138dbe085ba4fdd2260ca9f74848d6a7ac609660cb747",
+          "manifest": "pnpm/crates/cargo-resolver/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 163,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 12
+        },
+        {
+          "file": "pnpm/crates/cli/src/lib.rs",
+          "sha256": "c1d19790076558fb14c93e73b4a98e055239a35f76d932634c030b410670e76c",
+          "manifest": "pnpm/crates/cli/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 161,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 59
+        },
+        {
+          "file": "pnpm/crates/config/src/lib.rs",
+          "sha256": "fc5ce5775fa90b4ac30c43b8753e814f1df46d08c53381f0d8fcc5e5116147bb",
+          "manifest": "pnpm/crates/config/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 55
+        },
+        {
+          "file": "pnpm/crates/default-reporter/src/lib.rs",
+          "sha256": "dccb3467e45a0b95e09e1bce06b8902fe702a8634fd8249793f23b8cdad8ae94",
+          "manifest": "pnpm/crates/default-reporter/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 961,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 74
+        },
+        {
+          "file": "pnpm/crates/deps-inspection-peers/src/lib.rs",
+          "sha256": "535a91ce9293071cbe21a61fa80fff4b7f02c6f4db9d5a60d03c1ba8ad96cffa",
+          "manifest": "pnpm/crates/deps-inspection-peers/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 31
+        },
+        {
+          "file": "pnpm/crates/deps-inspection/src/lib.rs",
+          "sha256": "dde6a4276a8a665d8b6e86f806e29daff92d274ffc1dc6ff116c866a1b829ccb",
+          "manifest": "pnpm/crates/deps-inspection/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 22
+        },
+        {
+          "file": "pnpm/crates/deps-restorer/src/lib.rs",
+          "sha256": "2bf454db99ff88f9fa39700ea0269edbbf95af53bb1af8f70409c42300f7b3e7",
+          "manifest": "pnpm/crates/deps-restorer/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 64
+        },
+        {
+          "file": "pnpm/crates/fs-packlist/src/lib.rs",
+          "sha256": "c568a6d730ae3869e4beab46a3babb90dc067b77a5e46b44c5994f73f124588a",
+          "manifest": "pnpm/crates/fs-packlist/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 675,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 24
+        },
+        {
+          "file": "pnpm/crates/fs/src/lib.rs",
+          "sha256": "cabbf935afc311e1d725d972f19b2a5d27d8873755ef8d0285064ebe94a5c8d3",
+          "manifest": "pnpm/crates/fs/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 41
+        },
+        {
+          "file": "pnpm/crates/git-fetcher/src/lib.rs",
+          "sha256": "de918179dd6be57b53e446691bb1261c0c0c71a5878a08203dd99f3bff79a8b0",
+          "manifest": "pnpm/crates/git-fetcher/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 816,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 11
+        },
+        {
+          "file": "pnpm/crates/github-actions/src/lib.rs",
+          "sha256": "31ec5b741f6326b1e964a47c769a205aef1297a29f0c6e07593ff96075de1a3e",
+          "manifest": "pnpm/crates/github-actions/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 216,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 26
+        },
+        {
+          "file": "pnpm/crates/lockfile-preferred-versions/src/lib.rs",
+          "sha256": "ff0bfd26adee68e8cdda5c4a8b2a0eeb5e915430154e44e790fccea877ff4169",
+          "manifest": "pnpm/crates/lockfile-preferred-versions/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 13
+        },
+        {
+          "file": "pnpm/crates/lockfile/src/lib.rs",
+          "sha256": "30941c50ba4c791c92aba1e35fb4318fd0f492d9c36492a3e5947cf5329d8b47",
+          "manifest": "pnpm/crates/lockfile/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 73
+        },
+        {
+          "file": "pnpm/crates/modules-yaml/src/lib.rs",
+          "sha256": "46da73ca2c9017656e2efc341a916817de8f4f44c570746eece510ea1bce5b50",
+          "manifest": "pnpm/crates/modules-yaml/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 51
+        },
+        {
+          "file": "pnpm/crates/napi/src/lib.rs",
+          "sha256": "fb07b5c3b4bab6779e22bf8686c61dd22e14d480fa1390373002086c29c7c8c4",
+          "manifest": "pnpm/crates/napi/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 202,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 17
+        },
+        {
+          "file": "pnpm/crates/package-is-installable/src/lib.rs",
+          "sha256": "350b661e105bbaafefa3832f3f2c5d404b74ac4f0a68974c2c30a7d4ac63c11a",
+          "manifest": "pnpm/crates/package-is-installable/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 179,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 8
+        },
+        {
+          "file": "pnpm/crates/package-manager/src/lib.rs",
+          "sha256": "c825926794239bf33e6beefec645738806a548b3d51a8011e5bf7f95fe0d35ca",
+          "manifest": "pnpm/crates/package-manager/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 171,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 66
+        },
+        {
+          "file": "pnpm/crates/package-manifest/src/lib.rs",
+          "sha256": "70547f2ae45c98defa94bbd34ef3ae5a0965fc3711a1abbdfd3f57213708ec80",
+          "manifest": "pnpm/crates/package-manifest/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 53
+        },
+        {
+          "file": "pnpm/crates/pnpr-client/src/lib.rs",
+          "sha256": "de35fbdfd5cff4b90bf90886030cb62041752ee234484606b5a4f8c5203abde2",
+          "manifest": "pnpm/crates/pnpr-client/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 1294,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 60
+        },
+        {
+          "file": "pnpm/crates/publish/src/lib.rs",
+          "sha256": "c3cfbd4f630996f81b05904df9502aed3bf208927280ba84acd5315426f48f69",
+          "manifest": "pnpm/crates/publish/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 20
+        },
+        {
+          "file": "pnpm/crates/python-installer/src/lib.rs",
+          "sha256": "e39a25156eeef3e0f658edcfc2977c8a2118a7c91eec5d3fdc6ddf6ac8b306ee",
+          "manifest": "pnpm/crates/python-installer/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 42
+        },
+        {
+          "file": "pnpm/crates/python-resolver/src/lib.rs",
+          "sha256": "faba452611318ac1098de7628be8ce89e4fa0a19cf7b1c7dbd19d858c62021aa",
+          "manifest": "pnpm/crates/python-resolver/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 853,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 9
+        },
+        {
+          "file": "pnpm/crates/registry/src/lib.rs",
+          "sha256": "3447a281ce57a6ace79e034423811982961db5c0fc657b04b09630b952d27d6d",
+          "manifest": "pnpm/crates/registry/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 161,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 16
+        },
+        {
+          "file": "pnpm/crates/release-record/src/lib.rs",
+          "sha256": "689d0067c77fc3a3cfa66284ec5f16d03459c196030258844a376e2541963d20",
+          "manifest": "pnpm/crates/release-record/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 11
+        },
+        {
+          "file": "pnpm/crates/reporter/src/lib.rs",
+          "sha256": "a4d644dc6e49d38f45b4c4079716f5ebb8f7cac9d2b6deb0677e6247f74b72e1",
+          "manifest": "pnpm/crates/reporter/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 589,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 101
+        },
+        {
+          "file": "pnpm/crates/resolving-deps-resolver/src/lib.rs",
+          "sha256": "54323a44844af6b502b30523e6ae2f5a6f2e638fabfa23f4ceb2f7974694fbb3",
+          "manifest": "pnpm/crates/resolving-deps-resolver/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 19
+        },
+        {
+          "file": "pnpm/crates/tarball/src/lib.rs",
+          "sha256": "5c16dda0f0f75374231a30251792666c88c0260dd089c2523c57f85f9d49f0f9",
+          "manifest": "pnpm/crates/tarball/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 48
+        },
+        {
+          "file": "pnpm/crates/testing-utils-registry/src/lib.rs",
+          "sha256": "523250ddd29f39f1f0f8839049e653c57a6fbec7f271c1bf56031d1e8733b335",
+          "manifest": "pnpm/crates/testing-utils-registry/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 225,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 4
+        },
+        {
+          "file": "pnpm/crates/testing-utils/src/lib.rs",
+          "sha256": "ddd2fdc3f54b10598517b68dfae34c97e3ef43b53b3e05b6c3cc7f1d2b026716",
+          "manifest": "pnpm/crates/testing-utils/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 202,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 20
+        },
+        {
+          "file": "pnpm/crates/transparency-log/src/lib.rs",
+          "sha256": "74d9bf6ff157a539797a9525a0c0e80458c4e7dd81ca83479d5208126ded8998",
+          "manifest": "pnpm/crates/transparency-log/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 7
+        },
+        {
+          "file": "pnpm/crates/workspace-manifest-writer/src/lib.rs",
+          "sha256": "54ef0784083748e6008887269bf9189eec0eda911a7da796bd9daf8b8daa1a80",
+          "manifest": "pnpm/crates/workspace-manifest-writer/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 45
+        },
+        {
+          "file": "pnpm/crates/workspace-projects-graph/src/lib.rs",
+          "sha256": "31210f75ff6098d6c86e5aad72adcb6b6e7d547841caa506da6397ac6d0589ce",
+          "manifest": "pnpm/crates/workspace-projects-graph/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 5
+        },
+        {
+          "file": "pnpm/crates/workspace-state/src/lib.rs",
+          "sha256": "dea3835360650da8f4af4cfc189586091b3b4383cd66a040db1aa27923c265fb",
+          "manifest": "pnpm/crates/workspace-state/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 47
+        },
+        {
+          "file": "pnpm/tasks/cargo-equivalence/src/main.rs",
+          "sha256": "ee511667e4f16c14a33e0210fb96f55bdda44d73c8d473b4eb75a72b8ce19025",
+          "manifest": "pnpm/tasks/cargo-equivalence/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 10
+        },
+        {
+          "file": "pnpm/tasks/crate-layers/src/main.rs",
+          "sha256": "aa9bb407db71574609ac33636d00243dfbf47f07032726a0eee352f7fb26324f",
+          "manifest": "pnpm/tasks/crate-layers/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 58
+        },
+        {
+          "file": "pnpm/tasks/ecosystem-e2e/src/main.rs",
+          "sha256": "d525e887b541182888e155a7273700ba6e4737de80e2a14734a465c3da05c037",
+          "manifest": "pnpm/tasks/ecosystem-e2e/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 12
+        },
+        {
+          "file": "pnpm/tasks/integrated-benchmark/src/main.rs",
+          "sha256": "f80225affd0734611dc09023668dcac6c9d7fc1259d0f22eb658348c4c73c9ad",
+          "manifest": "pnpm/tasks/integrated-benchmark/Cargo.toml",
+          "registration": "#[register_tool(perfectionist)]",
+          "conditions": ["dylint_lib=\"perfectionist\""],
+          "offset": 109,
+          "originsSuppressed": 1,
+          "symbolPresenceRecords": 23
+        }
+      ],
+      "withheld": [],
+      "owner": {
+        "probe": "c96-paired-owner",
+        "owners": 37
+      }
+    },
+    "commonPrefix": {
+      "roots": 234,
+      "identical": false,
+      "changed": 147,
+      "priorComplete": 63,
+      "changedPriorComplete": 0,
+      "priorUniqueComplete": 59,
+      "changedPriorUniqueComplete": 0,
+      "becameComplete": 137,
+      "changedCandidateSummaries": 0,
+      "examples": [
+        {
+          "ordinal": 80,
+          "reference": {
+            "key": [
+              "pnpm/crates/cargo-resolver/src/discovery.rs",
+              "",
+              "IndexDiscovery",
+              "type"
+            ],
+            "result": "772ad63ed55340b678f2a7436b536d3d3ab00fb610e5ab2e2db644daccc26f41",
+            "complete": false,
+            "reason": "item-under-opaque-attribute",
+            "candidates": [
+              [
+                "pnpm/crates/cargo-resolver/src/discovery.rs",
+                "IndexDiscovery",
+                "struct"
+              ]
+            ],
+            "symbols": 1
+          },
+          "variant": {
+            "key": [
+              "pnpm/crates/cargo-resolver/src/discovery.rs",
+              "",
+              "IndexDiscovery",
+              "type"
+            ],
+            "result": "a68c203d086c9a44c434eaae1adcae6c05a79e191c7ca1c50becfc1225eec3e7",
+            "complete": true,
+            "reason": "",
+            "candidates": [
+              [
+                "pnpm/crates/cargo-resolver/src/discovery.rs",
+                "IndexDiscovery",
+                "struct"
+              ]
+            ],
+            "symbols": 1
+          }
+        },
+        {
+          "ordinal": 81,
+          "reference": {
+            "key": [
+              "pnpm/crates/cargo-resolver/src/discovery.rs",
+              "",
+              "IndexDiscovery",
+              "type"
+            ],
+            "result": "772ad63ed55340b678f2a7436b536d3d3ab00fb610e5ab2e2db644daccc26f41",
+            "complete": false,
+            "reason": "item-under-opaque-attribute",
+            "candidates": [
+              [
+                "pnpm/crates/cargo-resolver/src/discovery.rs",
+                "IndexDiscovery",
+                "struct"
+              ]
+            ],
+            "symbols": 1
+          },
+          "variant": {
+            "key": [
+              "pnpm/crates/cargo-resolver/src/discovery.rs",
+              "",
+              "IndexDiscovery",
+              "type"
+            ],
+            "result": "a68c203d086c9a44c434eaae1adcae6c05a79e191c7ca1c50becfc1225eec3e7",
+            "complete": true,
+            "reason": "",
+            "candidates": [
+              [
+                "pnpm/crates/cargo-resolver/src/discovery.rs",
+                "IndexDiscovery",
+                "struct"
+              ]
+            ],
+            "symbols": 1
+          }
+        },
+        {
+          "ordinal": 82,
+          "reference": {
+            "key": [
+              "pnpm/crates/cargo-resolver/src/features.rs",
+              "",
+              "FeatureActivations",
+              "type"
+            ],
+            "result": "108abdec7d4ac369a2e16c2b81663f9d4218aa2b1674493c3eeefbf232935cb0",
+            "complete": false,
+            "reason": "item-under-opaque-attribute",
+            "candidates": [
+              [
+                "pnpm/crates/cargo-resolver/src/features.rs",
+                "FeatureActivations",
+                "struct"
+              ]
+            ],
+            "symbols": 1
+          },
+          "variant": {
+            "key": [
+              "pnpm/crates/cargo-resolver/src/features.rs",
+              "",
+              "FeatureActivations",
+              "type"
+            ],
+            "result": "929fc471545c9605de15cc29700ba4fd57a22bd63474b2c550f5c153a10e9b1a",
+            "complete": true,
+            "reason": "",
+            "candidates": [
+              [
+                "pnpm/crates/cargo-resolver/src/features.rs",
+                "FeatureActivations",
+                "struct"
+              ]
+            ],
+            "symbols": 1
+          }
+        }
+      ]
+    }
+  },
+  "movedCycle": {
+    "originalBase": {
+      "file": "pnpm/crates/package-manager/src/lib.rs",
+      "name": "add",
+      "depth": 6,
+      "namespace": "type",
+      "inputComplete": false,
+      "inputReason": "item-under-opaque-attribute",
+      "bindings": [["add", "module"]],
+      "placeOpacity": ["register_tool"],
+      "bound": false,
+      "complete": false,
+      "reason": "item-under-opaque-attribute",
+      "opaqueAttributes": ["register_tool"]
+    },
+    "repairedBase": {
+      "file": "pnpm/crates/package-manager/src/lib.rs",
+      "name": "add",
+      "depth": 6,
+      "namespace": "type",
+      "inputComplete": true,
+      "inputReason": "",
+      "bindings": [["add", "module"]],
+      "placeOpacity": [],
+      "bound": true,
+      "complete": true,
+      "reason": "",
+      "opaqueAttributes": []
+    },
+    "downstreamBase": {
+      "file": "pnpm/crates/deps-restorer/src/lib.rs",
+      "name": "build_graph",
+      "depth": 7,
+      "namespace": "type",
+      "inputComplete": false,
+      "inputReason": "item-under-opaque-attribute",
+      "bindings": [["build_graph", "module"]],
+      "placeOpacity": ["register_tool"],
+      "bound": false,
+      "complete": false,
+      "reason": "item-under-opaque-attribute",
+      "opaqueAttributes": ["register_tool"]
+    },
+    "downstreamGuard": {
+      "calls": 161861,
+      "outcomes": {
+        "active-cycle": 161860
+      }
+    }
+  }
+}

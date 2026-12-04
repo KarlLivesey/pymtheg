@@ -2565,6 +2565,12 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+**C-86, standard-library slices.** A complete, verified `core` or `alloc`
+SCIP descriptor for an inherent `[T]` method under `slice` supplies the
+declaring path `slice::[T]::method`. The compiler marker establishes the
+standard-library unit. Incomplete descriptions and other structural owners
+provide no slice proof. [Change note](changes/C-86.md)
+
 ### D25: declared compiler inputs belong to the machine's trust answer
 
 **Decided (manager, C-109 assignment, 1 December 2026):** prepared contents
@@ -4110,6 +4116,16 @@ targets main finds); a fresh budget per cached lookup that still counts
 expression steps (it lost golang/tools' cursor candidates). **Changes:**
 the Go module version is 34; stored links change on the Go pins as listed
 in the note, with no correct target lost. See [C-67](changes/C-67.md).
+
+### Flat Go string concatenations preserve extraction depth (C-70)
+
+The extractor walks a flat left-associative chain with string literal right
+operands iteratively. It visits operands in source order and applies the
+existing 500-level guard to nested expressions. Go module 36 refreshes
+stored parse results, including failures from the earlier walk. The
+SeaweedFS comparison preserves existing definite target identities and
+records the package host moves as recovered files become available.
+[C-70](changes/C-70.md)
 
 ### An index session keeps Go's implements decisions (C-56)
 

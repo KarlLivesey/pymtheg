@@ -1,0 +1,86 @@
+[
+  {
+    "name": "crate-library",
+    "proof": true,
+    "exempt": true,
+    "opaque": [],
+    "unchanged": 2
+  },
+  {
+    "name": "crate-binary",
+    "proof": true,
+    "exempt": true,
+    "opaque": [],
+    "unchanged": 1
+  },
+  {
+    "name": "qualified",
+    "proof": false,
+    "exempt": false,
+    "opaque": ["attrs::register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "malformed",
+    "proof": false,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "different-guard",
+    "proof": false,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "different-paired-guard",
+    "proof": false,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "missing-pair",
+    "proof": false,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "named-competitor",
+    "proof": false,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "feature-alias",
+    "proof": true,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "macro-use",
+    "proof": true,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "unverified-target",
+    "proof": true,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 1
+  },
+  {
+    "name": "non-root",
+    "proof": true,
+    "exempt": false,
+    "opaque": ["register_tool"],
+    "unchanged": 2
+  }
+]

@@ -1,0 +1,1510 @@
+{
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "7656e3c74e0cc2bda34fe451d0c6a66bb5539ad92b67e24b120cf1ac8ca02172",
+    "node": "v24.21.0"
+  },
+  "bareBuild": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "7656e3c74e0cc2bda34fe451d0c6a66bb5539ad92b67e24b120cf1ac8ca02172",
+    "node": "v24.21.0"
+  },
+  "bare": {
+    "pins": 35,
+    "links": 3457705,
+    "level2": 1299906,
+    "assumed": 62452,
+    "seen": 0,
+    "moduleLinks": 0,
+    "gapTo90": 1812029
+  },
+  "paired": {
+    "pins": 35,
+    "links": 3457705,
+    "level2": 2226544,
+    "assumed": 62452,
+    "seen": 806637,
+    "moduleLinks": 0,
+    "gapTo90": 885391
+  },
+  "used": {
+    "pins": 29,
+    "links": 2510955,
+    "level2": 1894009,
+    "assumed": 55252,
+    "seen": 806637,
+    "moduleLinks": 0,
+    "gapTo90": 365851
+  },
+  "matched": {
+    "bare": {
+      "pins": 29,
+      "links": 2510955,
+      "level2": 967371,
+      "assumed": 55252,
+      "seen": 0,
+      "moduleLinks": 0,
+      "gapTo90": 1292489
+    },
+    "toolchain": {
+      "pins": 29,
+      "links": 2510955,
+      "level2": 1894009,
+      "assumed": 55252,
+      "seen": 806637,
+      "moduleLinks": 0,
+      "gapTo90": 365851
+    }
+  },
+  "warmBlockers": [
+    {
+      "reason": "receiver-type-unverified",
+      "links": 247932,
+      "pins": 29
+    },
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "links": 160189,
+      "pins": 29
+    },
+    {
+      "reason": "path-type-unverified",
+      "links": 55036,
+      "pins": 29
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "links": 31829,
+      "pins": 12
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "links": 23285,
+      "pins": 28
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "links": 19426,
+      "pins": 6
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "links": 16784,
+      "pins": 20
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "links": 12941,
+      "pins": 26
+    },
+    {
+      "reason": "failed-file-unseen-declarations",
+      "links": 6839,
+      "pins": 2
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "links": 6108,
+      "pins": 23
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "links": 5813,
+      "pins": 27
+    },
+    {
+      "reason": "glob-import-has-no-single-symbol",
+      "links": 4568,
+      "pins": 29
+    },
+    {
+      "reason": "trait-dispatch",
+      "links": 4108,
+      "pins": 27
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "links": 3113,
+      "pins": 24
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "links": 3028,
+      "pins": 21
+    },
+    {
+      "reason": "module-layout-unverified",
+      "links": 1869,
+      "pins": 4
+    },
+    {
+      "reason": "later-probe-step",
+      "links": 1666,
+      "pins": 23
+    },
+    {
+      "reason": "macro-body-name-unverified",
+      "links": 1650,
+      "pins": 18
+    },
+    {
+      "reason": "macro-expansion-unverified",
+      "links": 1482,
+      "pins": 13
+    },
+    {
+      "reason": "macro-argument-unverified",
+      "links": 1476,
+      "pins": 19
+    },
+    {
+      "reason": "dependency-presence-unverified",
+      "links": 1222,
+      "pins": 19
+    },
+    {
+      "reason": "import-export-namespace-unverified",
+      "links": 903,
+      "pins": 29
+    },
+    {
+      "reason": "import-cycle-unverified",
+      "links": 827,
+      "pins": 17
+    },
+    {
+      "reason": "analysis-resolution-disagreement",
+      "links": 641,
+      "pins": 3
+    },
+    {
+      "reason": "self-target-unverified",
+      "links": 625,
+      "pins": 24
+    },
+    {
+      "reason": "associated-member-lookup-unverified",
+      "links": 596,
+      "pins": 23
+    },
+    {
+      "reason": "local-pattern-binding-unverified",
+      "links": 448,
+      "pins": 17
+    },
+    {
+      "reason": "namespace-position-unverified",
+      "links": 394,
+      "pins": 24
+    },
+    {
+      "reason": "edition-unverified",
+      "links": 376,
+      "pins": 1
+    },
+    {
+      "reason": "associated-owner-unverified",
+      "links": 357,
+      "pins": 20
+    },
+    {
+      "reason": "conditional module path lacks captured alternatives",
+      "links": 330,
+      "pins": 4
+    },
+    {
+      "reason": "whole-crate-import",
+      "links": 271,
+      "pins": 27
+    },
+    {
+      "reason": "name-binding-unverified",
+      "links": 251,
+      "pins": 22
+    },
+    {
+      "reason": "multiple-checkout-candidates",
+      "links": 236,
+      "pins": 17
+    },
+    {
+      "reason": "library-site-or-placement-unverified",
+      "links": 137,
+      "pins": 13
+    },
+    {
+      "reason": "Simultaneous namespace bindings cannot be represented as one-of",
+      "links": 56,
+      "pins": 12
+    },
+    {
+      "reason": "invalid-code",
+      "links": 49,
+      "pins": 2
+    },
+    {
+      "reason": "library-path-unverified",
+      "links": 47,
+      "pins": 9
+    },
+    {
+      "reason": "macro-repetition-unverified",
+      "links": 22,
+      "pins": 2
+    },
+    {
+      "reason": "shared-core-prelude-binding-unavailable",
+      "links": 10,
+      "pins": 1
+    },
+    {
+      "reason": "cfg-condition-unverified",
+      "links": 3,
+      "pins": 1
+    },
+    {
+      "reason": "conditional-binding-may-shadow-name",
+      "links": 2,
+      "pins": 2
+    },
+    {
+      "reason": "macro-facade-source-unverified",
+      "links": 1,
+      "pins": 1
+    }
+  ],
+  "pairedBlockers": [
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "links": 422025,
+      "pins": 33
+    },
+    {
+      "reason": "receiver-type-unverified",
+      "links": 421738,
+      "pins": 33
+    },
+    {
+      "reason": "path-type-unverified",
+      "links": 96197,
+      "pins": 33
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "links": 48293,
+      "pins": 32
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "links": 43667,
+      "pins": 23
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "links": 32095,
+      "pins": 14
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "links": 24992,
+      "pins": 9
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "links": 23756,
+      "pins": 27
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "links": 19098,
+      "pins": 30
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "links": 13038,
+      "pins": 31
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "links": 11645,
+      "pins": 28
+    },
+    {
+      "reason": "trait-dispatch",
+      "links": 9550,
+      "pins": 31
+    },
+    {
+      "reason": "module-layout-unverified",
+      "links": 7211,
+      "pins": 5
+    },
+    {
+      "reason": "glob-import-has-no-single-symbol",
+      "links": 6956,
+      "pins": 33
+    },
+    {
+      "reason": "failed-file-unseen-declarations",
+      "links": 6839,
+      "pins": 2
+    },
+    {
+      "reason": "later-probe-step",
+      "links": 6513,
+      "pins": 26
+    },
+    {
+      "reason": "import-export-namespace-unverified",
+      "links": 5898,
+      "pins": 33
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "links": 5837,
+      "pins": 25
+    },
+    {
+      "reason": "associated-member-lookup-unverified",
+      "links": 3009,
+      "pins": 27
+    },
+    {
+      "reason": "macro-argument-unverified",
+      "links": 2923,
+      "pins": 23
+    },
+    {
+      "reason": "multiple-checkout-candidates",
+      "links": 2747,
+      "pins": 21
+    },
+    {
+      "reason": "dependency-presence-unverified",
+      "links": 2604,
+      "pins": 23
+    },
+    {
+      "reason": "macro-body-name-unverified",
+      "links": 2468,
+      "pins": 21
+    },
+    {
+      "reason": "library-site-or-placement-unverified",
+      "links": 1870,
+      "pins": 15
+    },
+    {
+      "reason": "macro-expansion-unverified",
+      "links": 1572,
+      "pins": 15
+    },
+    {
+      "reason": "import-cycle-unverified",
+      "links": 1538,
+      "pins": 21
+    },
+    {
+      "reason": "namespace-position-unverified",
+      "links": 1404,
+      "pins": 28
+    },
+    {
+      "reason": "associated-owner-unverified",
+      "links": 1171,
+      "pins": 23
+    },
+    {
+      "reason": "conditional module path lacks captured alternatives",
+      "links": 1098,
+      "pins": 5
+    },
+    {
+      "reason": "self-target-unverified",
+      "links": 862,
+      "pins": 28
+    },
+    {
+      "reason": "analysis-resolution-disagreement",
+      "links": 650,
+      "pins": 5
+    },
+    {
+      "reason": "local-pattern-binding-unverified",
+      "links": 605,
+      "pins": 20
+    },
+    {
+      "reason": "edition-unverified",
+      "links": 376,
+      "pins": 1
+    },
+    {
+      "reason": "name-binding-unverified",
+      "links": 358,
+      "pins": 26
+    },
+    {
+      "reason": "whole-crate-import",
+      "links": 305,
+      "pins": 31
+    },
+    {
+      "reason": "Simultaneous namespace bindings cannot be represented as one-of",
+      "links": 70,
+      "pins": 13
+    },
+    {
+      "reason": "library-path-unverified",
+      "links": 51,
+      "pins": 11
+    },
+    {
+      "reason": "invalid-code",
+      "links": 49,
+      "pins": 2
+    },
+    {
+      "reason": "macro-applicability-unverified",
+      "links": 31,
+      "pins": 1
+    },
+    {
+      "reason": "macro-repetition-unverified",
+      "links": 22,
+      "pins": 2
+    },
+    {
+      "reason": "shared-core-prelude-binding-unavailable",
+      "links": 10,
+      "pins": 1
+    },
+    {
+      "reason": "conditional-binding-may-shadow-name",
+      "links": 9,
+      "pins": 4
+    },
+    {
+      "reason": "competing-library-import",
+      "links": 6,
+      "pins": 1
+    },
+    {
+      "reason": "cfg-condition-unverified",
+      "links": 3,
+      "pins": 1
+    },
+    {
+      "reason": "macro-facade-source-unverified",
+      "links": 1,
+      "pins": 1
+    },
+    {
+      "reason": "pattern-target-unverified",
+      "links": 1,
+      "pins": 1
+    }
+  ],
+  "attempts": [
+    {
+      "id": "swc-project/swc",
+      "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+      "outcome": "wall-limit",
+      "wallSeconds": 3610.018,
+      "stage": "cold",
+      "used": false,
+      "bare": null,
+      "toolchain": null,
+      "bareOutcome": "wall-limit",
+      "bareStage": "cold",
+      "scoredFrom": null
+    },
+    {
+      "id": "embassy-rs/embassy",
+      "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+      "outcome": "finished",
+      "wallSeconds": 2876.282,
+      "cold": "unavailable",
+      "warm": "unavailable",
+      "used": false,
+      "bare": {
+        "links": 515469,
+        "level2": 176642,
+        "assumed": 325,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 515469,
+        "level2": 176642,
+        "assumed": 325,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 1,
+      "bareFailedFiles": 1,
+      "scoredFrom": "bare"
+    },
+    {
+      "id": "DioxusLabs/dioxus",
+      "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+      "outcome": "finished",
+      "wallSeconds": 1952.534,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 150404,
+        "level2": 73313,
+        "assumed": 3668,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 150404,
+        "level2": 133132,
+        "assumed": 3668,
+        "seen": 54900,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "tauri-apps/tauri",
+      "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+      "outcome": "finished",
+      "wallSeconds": 701.139,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 88113,
+        "level2": 42587,
+        "assumed": 3401,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 88113,
+        "level2": 72495,
+        "assumed": 3401,
+        "seen": 28059,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 9,
+      "bareFailedFiles": 9,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "helix-editor/helix",
+      "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+      "outcome": "finished",
+      "wallSeconds": 510.209,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 90583,
+        "level2": 40673,
+        "assumed": 2481,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 90583,
+        "level2": 78158,
+        "assumed": 2481,
+        "seen": 33197,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "actix/actix-web",
+      "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+      "outcome": "finished",
+      "wallSeconds": 423.048,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 86640,
+        "level2": 36229,
+        "assumed": 3111,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 86640,
+        "level2": 55836,
+        "assumed": 3111,
+        "seen": 17150,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "ratatui/ratatui",
+      "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+      "outcome": "finished",
+      "wallSeconds": 331.637,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 60424,
+        "level2": 25892,
+        "assumed": 1793,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 60424,
+        "level2": 48247,
+        "assumed": 1793,
+        "seen": 19524,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "rustls/rustls",
+      "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+      "outcome": "finished",
+      "wallSeconds": 428.391,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 70802,
+        "level2": 23739,
+        "assumed": 307,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 70802,
+        "level2": 51567,
+        "assumed": 307,
+        "seen": 22578,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "clap-rs/clap",
+      "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+      "outcome": "finished",
+      "wallSeconds": 210.565,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 60489,
+        "level2": 20480,
+        "assumed": 41,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 60489,
+        "level2": 51343,
+        "assumed": 41,
+        "seen": 17550,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "cberner/redb",
+      "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+      "outcome": "finished",
+      "wallSeconds": 305.764,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 73731,
+        "level2": 35237,
+        "assumed": 110,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 73731,
+        "level2": 60445,
+        "assumed": 110,
+        "seen": 22782,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "tree-sitter/tree-sitter",
+      "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+      "outcome": "finished",
+      "wallSeconds": 197.132,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 54645,
+        "level2": 25212,
+        "assumed": 2914,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 54645,
+        "level2": 46001,
+        "assumed": 2914,
+        "seen": 19721,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "BurntSushi/ripgrep",
+      "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+      "outcome": "finished",
+      "wallSeconds": 110.2,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 39819,
+        "level2": 26307,
+        "assumed": 1,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 39819,
+        "level2": 35907,
+        "assumed": 1,
+        "seen": 5398,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "tokio-rs/axum",
+      "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+      "outcome": "finished",
+      "wallSeconds": 161.108,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 41067,
+        "level2": 16583,
+        "assumed": 1144,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 41067,
+        "level2": 22489,
+        "assumed": 1144,
+        "seen": 5531,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "crossbeam-rs/crossbeam",
+      "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+      "outcome": "finished",
+      "wallSeconds": 113.859,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 34081,
+        "level2": 19165,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 34081,
+        "level2": 28213,
+        "assumed": 0,
+        "seen": 7355,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "serde-rs/serde",
+      "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+      "outcome": "finished",
+      "wallSeconds": 131.484,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 30714,
+        "level2": 8301,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 30714,
+        "level2": 24443,
+        "assumed": 0,
+        "seen": 15400,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "alacritty/alacritty",
+      "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+      "outcome": "finished",
+      "wallSeconds": 129.987,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 31393,
+        "level2": 15477,
+        "assumed": 252,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 31393,
+        "level2": 25943,
+        "assumed": 252,
+        "seen": 9603,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "RustCrypto/hashes",
+      "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+      "outcome": "finished",
+      "wallSeconds": 110.342,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 12911,
+        "level2": 6414,
+        "assumed": 301,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 12911,
+        "level2": 9333,
+        "assumed": 301,
+        "seen": 2233,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "rust-lang/mdBook",
+      "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+      "outcome": "finished",
+      "wallSeconds": 104.38,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 13866,
+        "level2": 7263,
+        "assumed": 404,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 13866,
+        "level2": 12584,
+        "assumed": 404,
+        "seen": 4161,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 2,
+      "bareFailedFiles": 2,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "fjall-rs/fjall",
+      "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+      "outcome": "finished",
+      "wallSeconds": 62.163,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 13361,
+        "level2": 6072,
+        "assumed": 97,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 13361,
+        "level2": 7802,
+        "assumed": 97,
+        "seen": 1402,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "rust-embedded/cortex-m",
+      "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+      "outcome": "finished",
+      "wallSeconds": 49.688,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 5531,
+        "level2": 3347,
+        "assumed": 7,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 5531,
+        "level2": 4293,
+        "assumed": 7,
+        "seen": 817,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "wasmerio/wasmer",
+      "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+      "outcome": "finished",
+      "wallSeconds": 984.691,
+      "cold": "unavailable",
+      "warm": "unavailable",
+      "used": false,
+      "bare": {
+        "links": 308561,
+        "level2": 110698,
+        "assumed": 3600,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 308561,
+        "level2": 110698,
+        "assumed": 3600,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "bare"
+    },
+    {
+      "id": "pola-rs/polars",
+      "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.704,
+      "stage": "cold",
+      "used": false,
+      "bare": null,
+      "toolchain": null,
+      "bareOutcome": "wall-limit",
+      "bareStage": "cold",
+      "scoredFrom": null
+    },
+    {
+      "id": "tikv/tikv",
+      "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+      "outcome": "wall-limit",
+      "wallSeconds": 3603.813,
+      "stage": "warm",
+      "cold": "partial",
+      "used": false,
+      "bare": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": null,
+      "bareOutcome": "finished",
+      "failedFiles": 1324,
+      "bareFailedFiles": 1324,
+      "scoredFrom": "bare"
+    },
+    {
+      "id": "apache/arrow-rs",
+      "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.025,
+      "stage": "cold",
+      "used": false,
+      "bare": null,
+      "toolchain": null,
+      "bareOutcome": "wall-limit",
+      "bareStage": "cold",
+      "scoredFrom": null
+    },
+    {
+      "id": "nix-rust/nix",
+      "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+      "outcome": "wall-limit",
+      "wallSeconds": 3600.271,
+      "stage": "warm",
+      "cold": "used",
+      "used": false,
+      "bare": {
+        "links": 28690,
+        "level2": 6573,
+        "assumed": 8,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": null,
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "bare"
+    },
+    {
+      "id": "bytecodealliance/rustix",
+      "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+      "outcome": "wall-limit",
+      "wallSeconds": 3600.364,
+      "stage": "cold",
+      "used": false,
+      "bare": null,
+      "toolchain": null,
+      "bareOutcome": "wall-limit",
+      "bareStage": "cold",
+      "scoredFrom": null
+    },
+    {
+      "id": "smol-rs/async-executor",
+      "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+      "outcome": "finished",
+      "wallSeconds": 43.982,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 1742,
+        "level2": 650,
+        "assumed": 20,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 1742,
+        "level2": 1559,
+        "assumed": 20,
+        "seen": 869,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "EmbarkStudios/cargo-deny",
+      "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+      "outcome": "finished",
+      "wallSeconds": 90.961,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 19379,
+        "level2": 6582,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 19379,
+        "level2": 15839,
+        "assumed": 0,
+        "seen": 8498,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "nushell/nushell",
+      "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+      "outcome": "finished",
+      "wallSeconds": 1839.064,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 453203,
+        "level2": 160033,
+        "assumed": 2735,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 453203,
+        "level2": 341834,
+        "assumed": 2735,
+        "seen": 162040,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 2,
+      "bareFailedFiles": 2,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "starship/starship",
+      "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+      "outcome": "finished",
+      "wallSeconds": 261.182,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 46103,
+        "level2": 15955,
+        "assumed": 56,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 46103,
+        "level2": 27214,
+        "assumed": 56,
+        "seen": 9927,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "jj-vcs/jj",
+      "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+      "outcome": "finished",
+      "wallSeconds": 691.101,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 223552,
+        "level2": 75330,
+        "assumed": 17483,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 223552,
+        "level2": 180851,
+        "assumed": 17483,
+        "seen": 86884,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "hyperium/hyper",
+      "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+      "outcome": "finished",
+      "wallSeconds": 385.295,
+      "cold": "stale",
+      "warm": "stale",
+      "used": false,
+      "bare": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 0,
+        "level2": 0,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 99,
+      "bareFailedFiles": 99,
+      "scoredFrom": "bare"
+    },
+    {
+      "id": "tower-rs/tower",
+      "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+      "outcome": "finished",
+      "wallSeconds": 54.286,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 14207,
+        "level2": 8046,
+        "assumed": 102,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 14207,
+        "level2": 8628,
+        "assumed": 102,
+        "seen": 369,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "rayon-rs/rayon",
+      "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+      "outcome": "finished",
+      "wallSeconds": 121.496,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 36133,
+        "level2": 22354,
+        "assumed": 155,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 36133,
+        "level2": 32020,
+        "assumed": 155,
+        "seen": 5116,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "Peternator7/strum",
+      "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+      "outcome": "finished",
+      "wallSeconds": 47.205,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 4861,
+        "level2": 2295,
+        "assumed": 15,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 4861,
+        "level2": 4307,
+        "assumed": 15,
+        "seen": 1955,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "bevyengine/bevy",
+      "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+      "outcome": "wall-limit",
+      "wallSeconds": 3601.048,
+      "stage": "cold",
+      "used": false,
+      "bare": null,
+      "toolchain": null,
+      "bareOutcome": "wall-limit",
+      "bareStage": "cold",
+      "scoredFrom": null
+    },
+    {
+      "id": "meilisearch/meilisearch",
+      "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+      "outcome": "finished",
+      "wallSeconds": 990.267,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 243760,
+        "level2": 96616,
+        "assumed": 9205,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 243760,
+        "level2": 169909,
+        "assumed": 9205,
+        "seen": 63324,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "vectordotdev/vector",
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "outcome": "finished",
+      "wallSeconds": 2103.238,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 420367,
+        "level2": 115870,
+        "assumed": 5068,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 420367,
+        "level2": 268046,
+        "assumed": 5068,
+        "seen": 141167,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 4,
+      "bareFailedFiles": 4,
+      "scoredFrom": "rust-toolchain"
+    },
+    {
+      "id": "awslabs/mountpoint-s3",
+      "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+      "outcome": "finished",
+      "wallSeconds": 276.536,
+      "cold": "partial",
+      "warm": "partial",
+      "used": false,
+      "bare": {
+        "links": 94030,
+        "level2": 38622,
+        "assumed": 3267,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 94030,
+        "level2": 38622,
+        "assumed": 3267,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "bare"
+    },
+    {
+      "id": "fish-shell/fish-shell",
+      "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+      "outcome": "finished",
+      "wallSeconds": 337.244,
+      "cold": "used",
+      "warm": "used",
+      "used": true,
+      "bare": {
+        "links": 89074,
+        "level2": 31349,
+        "assumed": 381,
+        "seen": 0,
+        "moduleLinks": 0
+      },
+      "toolchain": {
+        "links": 89074,
+        "level2": 75571,
+        "assumed": 381,
+        "seen": 39127,
+        "moduleLinks": 0
+      },
+      "bareOutcome": "finished",
+      "failedFiles": 0,
+      "bareFailedFiles": 0,
+      "scoredFrom": "rust-toolchain"
+    }
+  ]
+}

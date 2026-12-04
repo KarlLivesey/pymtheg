@@ -1,0 +1,59 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "head": "745dba81b55180269131163719abfacf2df3dcf6",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "8aaa3bad3abebf1c91c50ac9de4ee31223955b41396f0754678cfd4368c3212c",
+    "node": "v24.21.0"
+  },
+  "defaultNodeHeap": true,
+  "concurrentModes": true,
+  "modes": [
+    {
+      "mode": "source-only (default)",
+      "outcome": "finished",
+      "wallSeconds": 1209.789,
+      "limitSeconds": 3600,
+      "rust": {
+        "links": 1325299,
+        "level2": 629989,
+        "assumed": 60376,
+        "seen": 0
+      },
+      "failedFiles": 0,
+      "partialFiles": 1,
+      "warmUnchanged": 5469,
+      "warmAnalyzed": 0,
+      "warmIndexed": 0,
+      "admittedRegistrationRoots": 42
+    },
+    {
+      "mode": "installed",
+      "outcome": "finished",
+      "wallSeconds": 1237.168,
+      "limitSeconds": 3600,
+      "install": {
+        "manager": "pnpm",
+        "version": "12.25.1",
+        "status": "installed"
+      },
+      "rust": {
+        "links": 1325299,
+        "level2": 629989,
+        "assumed": 60376,
+        "seen": 0
+      },
+      "failedFiles": 0,
+      "partialFiles": 1,
+      "warmUnchanged": 5469,
+      "warmAnalyzed": 0,
+      "warmIndexed": 0,
+      "admittedRegistrationRoots": 42
+    }
+  ],
+  "normalizedStoredLinks": 1343923,
+  "normalizedLinkSha256": "6f755b19aa4d018acc338906b57be3f692834d8e80a6e9bef094ac6f2b87715c",
+  "matchesHistoricalReplayDigest": true,
+  "historicalProductHead": "e86caf76ca67efe3c45b66284dea23da8af54649"
+}

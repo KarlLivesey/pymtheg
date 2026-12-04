@@ -1,0 +1,54 @@
+{
+  "embassy": {
+    "repository": "embassy-rs/embassy",
+    "pin": "41d7b34f69fa530d30439516dced774eedebcd02",
+    "method": "Read the tracked Cargo manifests and configurations at the exact pin. Assign each tracked Rust file to its closest manifest, and count the nearest explicit build target above the manifest directory.",
+    "rootManifest": false,
+    "cargoManifests": 175,
+    "manifestsWithWorkspaceTable": 4,
+    "trackedRustFiles": 2514,
+    "filesWithoutManifest": 0,
+    "filesWithoutTrackedBuildTarget": 1081,
+    "filesWithTrackedBuildTarget": {
+      "thumbv7em-none-eabi": 305,
+      "thumbv7em-none-eabihf": 199,
+      "thumbv6m-none-eabi": 237,
+      "thumbv8m.main-none-eabihf": 650,
+      "thumbv7m-none-eabi": 32,
+      "armv8r-none-eabihf": 4,
+      "riscv32emc-unknown-none-elf": 2,
+      "riscv64imac-unknown-none-elf": 2,
+      "riscv32imac-unknown-none-elf": 2
+    },
+    "scope": "This counts written target settings. An unset target does not establish a usable host build. The frozen fallback remains source-only."
+  },
+  "nix": {
+    "repository": "nix-rust/nix",
+    "pin": "d160098658225be1dc9242b5d009e8ac361089ea",
+    "buildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null,
+    "mode": "rust-toolchain",
+    "preparation": "Use the captured manifest and offline Cargo registry closure.",
+    "cold": {
+      "status": "ok",
+      "exit": 0,
+      "toolchainState": "used",
+      "analyzed": 119,
+      "failed": 0,
+      "partial": 0,
+      "links": 28690,
+      "resolved": 8231,
+      "library": 6332,
+      "wallSeconds": 2052.235
+    },
+    "warm": {
+      "status": "wall-limit",
+      "exit": 124,
+      "lastProgress": "graph resolve rust: 0/119",
+      "wallSeconds": 1546.61
+    },
+    "attemptWallLimitSeconds": 3600,
+    "selectedForFrozenScore": false
+  }
+}

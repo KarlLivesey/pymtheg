@@ -1,0 +1,35 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "994560263e66909501cb41f27dae2e86989b18d2a75b9cef52d107168fc764fd",
+    "node": "v24.21.0"
+  },
+  "mode": "source-only (default)",
+  "repos": [
+    {
+      "id": "pola-rs/polars",
+      "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+      "outcome": "wall-limit",
+      "limitSeconds": 7200,
+      "wallSeconds": 7200.868,
+      "peakRssKiB": 2737324,
+      "failedStage": "cold",
+      "failedExit": 124,
+      "lastPhase": "Rust analysis"
+    },
+    {
+      "id": "tikv/tikv",
+      "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+      "outcome": "wall-limit",
+      "limitSeconds": 7200,
+      "wallSeconds": 7202.139,
+      "peakRssKiB": 5296800,
+      "failedStage": "cold",
+      "failedExit": 124,
+      "lastPhase": "Rust resolution"
+    }
+  ],
+  "nodeOptions": null,
+  "scope": "Two independent source-only attempts at the fixed pins, with a 120-minute cap. Neither produced a cold graph report. Neither contributes a score."
+}

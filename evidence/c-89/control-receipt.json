@@ -1,0 +1,12 @@
+{
+  "complete": true,
+  "compared": {
+    "graph_files": 102,
+    "graph_symbols": 4392,
+    "graph_contexts": 14,
+    "graph_links": 39819,
+    "graph_candidates": 24,
+    "graph_library_targets": 8159,
+    "graph_parse_failures": 0
+  }
+}

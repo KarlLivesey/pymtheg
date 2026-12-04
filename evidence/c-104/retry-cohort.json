@@ -1,0 +1,28 @@
+{
+  "stock": {
+    "node": "v24.21.0",
+    "module": "58+typescript-5.9.3",
+    "files": 219,
+    "filesSha256": "4e5182e92a67b81365592b8bb7867b9e8640d5bbeb5d2f5e37611e4ce1667b7a",
+    "outcomesSha256": "fa50d39f1cf9fd0f45589d08e91989fa735d18eef682368339a1fa10c9fa144e",
+    "counts": {
+      "clean": 0,
+      "partial": 0,
+      "failed": 219,
+      "identicalDiagnostics": 219
+    }
+  },
+  "nameGuard": {
+    "node": "v24.21.0",
+    "module": "58+typescript-5.9.3",
+    "files": 219,
+    "filesSha256": "4e5182e92a67b81365592b8bb7867b9e8640d5bbeb5d2f5e37611e4ce1667b7a",
+    "outcomesSha256": "d4b66dcf2c5fbfd94050fa204c3030fa5d2bcc71931eb4e1d2b986543514c81b",
+    "counts": {
+      "clean": 217,
+      "partial": 0,
+      "failed": 2,
+      "identicalDiagnostics": 2
+    }
+  }
+}

@@ -1,0 +1,1242 @@
+{
+  "id": "BurntSushi/ripgrep",
+  "pin": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "build": "f75caca8990e76aaca7e4ead392cbd616c784290",
+  "implementation": "5400d54ae3c6e99c96ba62654cff34dba99155d4",
+  "routeState": "used",
+  "scipSha256": "0a39e0303dc2d3a33edb7af8123e00175502663b0a17cb68ff602259160eb741",
+  "receiptSha256": "1abe22db26a7104d974c735ac49802552c8f61e7de8d82f55ed938d01754c834",
+  "databaseSha256": "aeaa3af8976067f1ec28529e2de2f3026c45e264df8a5cfcff2d33657d774afe",
+  "rawDocuments": 100,
+  "withheldFiles": [],
+  "partial": [],
+  "totalFirstReceiverBlockedCalls": 1604,
+  "audited": 1604,
+  "joinCounts": {
+    "unapplied:library-blanket": 648,
+    "none:trait-declaration": 588,
+    "unapplied:generated": 97,
+    "none:no-occurrence-at-site": 72,
+    "none:file-not-indexed": 18,
+    "answer": 106,
+    "library": 75
+  },
+  "publicationCounts": {
+    "no-offer-record": 1423,
+    "withheld:opaque-expansion": 106,
+    "library:withheld:opaque-expansion": 75
+  },
+  "descriptorCounts": {
+    "method:typeparam": 926,
+    "method:type": 588,
+    "none": 90
+  },
+  "sourceSnapshotSha256": "e09f797eab7ac03e4c36fe758c9e4e48460996ed74e998a16a286d54ef65ea9b",
+  "failedFiles": [],
+  "categories": {
+    "trait-impl-owner-unproven": 265,
+    "none:trait-declaration": 588,
+    "inherent-slice-owner": 381,
+    "unapplied:generated": 97,
+    "inherent-pointer-owner": 1,
+    "none:no-occurrence-at-site": 72,
+    "inherent-dyn-object-owner": 1,
+    "none:file-not-indexed": 18,
+    "answer": 106,
+    "library": 75
+  },
+  "gates": {
+    "trait-impl-owner-unproven | no-opaque-or-conditional-set": 265,
+    "none:trait-declaration | no-opaque-or-conditional-set": 585,
+    "inherent-slice-owner | no-opaque-or-conditional-set": 379,
+    "unapplied:generated | no-opaque-or-conditional-set": 97,
+    "inherent-pointer-owner | no-opaque-or-conditional-set": 1,
+    "none:no-occurrence-at-site | no-opaque-or-conditional-set": 72,
+    "inherent-dyn-object-owner | no-opaque-or-conditional-set": 1,
+    "none:file-not-indexed | no-opaque-or-conditional-set": 18,
+    "answer | opaque": 106,
+    "library | opaque": 75,
+    "none:trait-declaration | opaque": 3,
+    "inherent-slice-owner | opaque": 2
+  },
+  "spanAccounting": {
+    "absentNameSite": 0,
+    "absentOccurrence": 72,
+    "unindexedFile": 18,
+    "ambiguousSymbols": 0,
+    "definitionCollision": 0
+  },
+  "examples": {
+    "trait-impl-owner-unproven": [
+      {
+        "owner": "set_git_revision_hash",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "build.rs",
+        "range": {
+          "start": 1658,
+          "end": 1714
+        },
+        "name": "String::from_utf8_lossy(&output.stdout).trim().to_string",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 1705,
+          "e": 1714
+        },
+        "symbols": [
+          "rust-analyzer cargo alloc https://github.com/rust-lang/rust/library/alloc string/impl#[T][ToString]to_string()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "p",
+              "p": "String::from_utf8_lossy",
+              "s": "set_git_revision_hash::$block0",
+              "pa": "[]",
+              "c": 1,
+              "cm": 1,
+              "ia": "[]"
+            },
+            "n": "trim",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "T",
+          "trait": "ToString"
+        },
+        "category": "trait-impl-owner-unproven"
+      },
+      {
+        "owner": "impl DecompressionMatcherBuilder::try_associate",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 4845,
+          "end": 4859
+        },
+        "name": "glob.to_string",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 4850,
+          "e": 4859
+        },
+        "symbols": [
+          "rust-analyzer cargo alloc https://github.com/rust-lang/rust/library/alloc string/impl#[T][ToString]to_string()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "str"
+        },
+        "implOwner": {
+          "self": "T",
+          "trait": "ToString"
+        },
+        "category": "trait-impl-owner-unproven"
+      },
+      {
+        "owner": "impl io::Read for DecompressionReader::read",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 15198,
+          "end": 15206
+        },
+        "name": "rdr.read",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 15202,
+          "e": 15206
+        },
+        "symbols": [
+          "rust-analyzer cargo std https://github.com/rust-lang/rust/library/std fs/impl#[File][Read]read()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "pattern-binding"
+        },
+        "implOwner": {
+          "self": "File",
+          "trait": "Read"
+        },
+        "category": "trait-impl-owner-unproven"
+      }
+    ],
+    "none:trait-declaration": [
+      {
+        "owner": "impl DecompressionMatcherBuilder::build",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 1738,
+          "end": 1759
+        },
+        "name": "defaults.iter().chain",
+        "join": "none:trait-declaration",
+        "span": {
+          "s": 1754,
+          "e": 1759
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core iter/traits/iterator/Iterator#chain()."
+        ],
+        "descriptor": "method:type",
+        "definitionCount": 0,
+        "libraryPath": "iter::traits::iterator::Iterator::chain",
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "control-flow"
+        },
+        "category": "none:trait-declaration"
+      },
+      {
+        "owner": "impl DecompressionMatcherBuilder::try_associate",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 4910,
+          "end": 4924
+        },
+        "name": "program.as_ref",
+        "join": "none:trait-declaration",
+        "span": {
+          "s": 4918,
+          "e": 4924
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core convert/AsRef#as_ref()."
+        ],
+        "descriptor": "method:type",
+        "definitionCount": 0,
+        "libraryPath": "convert::AsRef::as_ref",
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "P"
+        },
+        "category": "none:trait-declaration"
+      },
+      {
+        "owner": "impl DecompressionMatcherBuilder::try_associate",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 4962,
+          "end": 5021
+        },
+        "name": "args.into_iter().map(|a| a.as_ref().to_os_string()).collect",
+        "join": "none:trait-declaration",
+        "span": {
+          "s": 5014,
+          "e": 5021
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core iter/traits/iterator/Iterator#collect()."
+        ],
+        "descriptor": "method:type",
+        "definitionCount": 0,
+        "libraryPath": "iter::traits::iterator::Iterator::collect",
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "m",
+              "e": {
+                "k": "type",
+                "t": "I",
+                "s": "impl DecompressionMatcherBuilder",
+                "a": "[]",
+                "b": "owned",
+                "mu": false,
+                "g": "P,I,A"
+              },
+              "n": "into_iter",
+              "c": 0,
+              "cm": 0,
+              "g": "P,I,A"
+            },
+            "n": "map",
+            "c": 1,
+            "cm": 1,
+            "g": "P,I,A"
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "none:trait-declaration"
+      }
+    ],
+    "inherent-slice-owner": [
+      {
+        "owner": "impl DecompressionMatcherBuilder::build",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 1738,
+          "end": 1751
+        },
+        "name": "defaults.iter",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 1747,
+          "e": 1751
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core slice/impl#[`[T]`]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "control-flow"
+        },
+        "implOwner": {
+          "self": "[T]",
+          "trait": ""
+        },
+        "category": "inherent-slice-owner"
+      },
+      {
+        "owner": "default_decompression_commands::add",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 19489,
+          "end": 19515
+        },
+        "name": "args\n                .iter",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 19511,
+          "e": 19515
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core slice/impl#[`[T]`]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "annotation-shape"
+        },
+        "implOwner": {
+          "self": "[T]",
+          "trait": ""
+        },
+        "category": "inherent-slice-owner"
+      },
+      {
+        "owner": "tests::b",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/escape.rs",
+        "range": {
+          "start": 2549,
+          "end": 2561
+        },
+        "name": "bytes.to_vec",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 2555,
+          "e": 2561
+        },
+        "symbols": [
+          "rust-analyzer cargo alloc https://github.com/rust-lang/rust/library/alloc slice/impl#[`[T]`]to_vec()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "annotation-shape"
+        },
+        "implOwner": {
+          "self": "[T]",
+          "trait": ""
+        },
+        "category": "inherent-slice-owner"
+      }
+    ],
+    "unapplied:generated": [
+      {
+        "owner": "impl DecompressionMatcherBuilder::build",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/decompress.rs",
+        "range": {
+          "start": 2000,
+          "end": 2016
+        },
+        "name": "decomp_cmd.clone",
+        "join": "unapplied:generated",
+        "span": {
+          "s": 2011,
+          "e": 2016
+        },
+        "symbols": [
+          "rust-analyzer cargo grep-cli 0.1.12 decompress/impl#[DecompressionCommand][Clone]clone()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "iterator-item"
+        },
+        "category": "unapplied:generated"
+      },
+      {
+        "owner": "impl HiArgs::from_low_args",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/core/flags/hiargs.rs",
+        "range": {
+          "start": 6638,
+          "end": 6665
+        },
+        "name": "low.context_separator.clone",
+        "join": "unapplied:generated",
+        "span": {
+          "s": 6660,
+          "e": 6665
+        },
+        "symbols": [
+          "rust-analyzer cargo ripgrep 15.2.0 flags/lowargs/impl#[ContextSeparator][Clone]clone()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "type",
+              "t": "LowArgs",
+              "s": "impl HiArgs",
+              "a": "[]",
+              "b": "owned",
+              "mu": true
+            },
+            "n": "context_separator"
+          }
+        },
+        "category": "unapplied:generated"
+      },
+      {
+        "owner": "impl HiArgs::path_printer_builder",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/core/flags/hiargs.rs",
+        "range": {
+          "start": 21032,
+          "end": 21049
+        },
+        "name": "self.colors.clone",
+        "join": "unapplied:generated",
+        "span": {
+          "s": 21044,
+          "e": 21049
+        },
+        "symbols": [
+          "rust-analyzer cargo grep-printer 0.3.1 color/impl#[ColorSpecs][Clone]clone()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "type",
+              "t": "HiArgs",
+              "a": "[]",
+              "b": "shared",
+              "mu": true
+            },
+            "n": "colors"
+          }
+        },
+        "category": "unapplied:generated"
+      }
+    ],
+    "inherent-pointer-owner": [
+      {
+        "owner": "gethostname",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/hostname.rs",
+        "range": {
+          "start": 2213,
+          "end": 2234
+        },
+        "name": "buf.as_mut_ptr().cast",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 2230,
+          "e": 2234
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core ptr/mut_ptr/impl#[`*mut T`]cast()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "macro"
+        },
+        "implOwner": {
+          "self": "*mut T",
+          "trait": ""
+        },
+        "category": "inherent-pointer-owner"
+      }
+    ],
+    "none:no-occurrence-at-site": [
+      {
+        "owner": "is_readable_stdin::imp",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/lib.rs",
+        "range": {
+          "start": 9080,
+          "end": 9091
+        },
+        "name": "typ.is_disk",
+        "join": "none:no-occurrence-at-site",
+        "span": {
+          "s": 9084,
+          "e": 9091
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "control-flow"
+        },
+        "category": "none:no-occurrence-at-site"
+      },
+      {
+        "owner": "is_readable_stdin::imp",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/cli/src/lib.rs",
+        "range": {
+          "start": 9117,
+          "end": 9128
+        },
+        "name": "typ.is_pipe",
+        "join": "none:no-occurrence-at-site",
+        "span": {
+          "s": 9121,
+          "e": 9128
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "control-flow"
+        },
+        "category": "none:no-occurrence-at-site"
+      },
+      {
+        "owner": "tests::error",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/core/flags/config.rs",
+        "range": {
+          "start": 4575,
+          "end": 4658
+        },
+        "name": "parse_reader(\n            &b\"\\\nquux\nfoo\\xFFbar\nbaz\n\"[..],\n        )\n        .unwrap",
+        "join": "none:no-occurrence-at-site",
+        "span": {
+          "s": 4652,
+          "e": 4658
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "p",
+            "p": "parse_reader",
+            "s": "tests::error",
+            "pa": "[]",
+            "c": 1,
+            "cm": 1,
+            "ia": "[]"
+          },
+          "typing": {
+            "outside": "anyhow::Result<(Vec<OsString>,Vec<anyhow::Error>)>"
+          }
+        },
+        "category": "none:no-occurrence-at-site"
+      }
+    ],
+    "inherent-dyn-object-owner": [
+      {
+        "owner": "main",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/core/main.rs",
+        "range": {
+          "start": 2257,
+          "end": 2275
+        },
+        "name": "cause.downcast_ref",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 2263,
+          "e": 2275
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core error/impl#[`dyn Error + 'static`]downcast_ref()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "iterator-item"
+        },
+        "implOwner": {
+          "self": "dyn Error + 'static",
+          "trait": ""
+        },
+        "category": "inherent-dyn-object-owner"
+      }
+    ],
+    "none:file-not-indexed": [
+      {
+        "owner": "impl Serialize for Glob::serialize",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/globset/src/serde_impl.rs",
+        "range": {
+          "start": 295,
+          "end": 319
+        },
+        "name": "serializer.serialize_str",
+        "join": "none:file-not-indexed",
+        "span": {
+          "s": 306,
+          "e": 319
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "S"
+        },
+        "category": "none:file-not-indexed"
+      },
+      {
+        "owner": "impl<'de> Visitor<'de> for GlobVisitor::expecting",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/globset/src/serde_impl.rs",
+        "range": {
+          "start": 542,
+          "end": 561
+        },
+        "name": "formatter.write_str",
+        "join": "none:file-not-indexed",
+        "span": {
+          "s": 552,
+          "e": 561
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "std::fmt::Formatter"
+        },
+        "category": "none:file-not-indexed"
+      },
+      {
+        "owner": "impl<'de> Visitor<'de> for GlobVisitor::visit_str",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "crates/globset/src/serde_impl.rs",
+        "range": {
+          "start": 690,
+          "end": 710
+        },
+        "name": "Glob::new(v).map_err",
+        "join": "none:file-not-indexed",
+        "span": {
+          "s": 703,
+          "e": 710
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "p",
+            "p": "Glob::new",
+            "s": "impl<'de> Visitor<'de> for GlobVisitor::visit_str",
+            "pa": "[]",
+            "c": 1,
+            "cm": 1,
+            "g": "E",
+            "it": "GlobVisitor",
+            "ik": "item:363",
+            "ia": "[]"
+          }
+        },
+        "category": "none:file-not-indexed"
+      }
+    ],
+    "answer": [
+      {
+        "owner": "walk_unfiltered_parallel_12",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "crates/ignore/benches/workloads.rs",
+        "range": {
+          "start": 6096,
+          "end": 6120
+        },
+        "name": "builder.standard_filters",
+        "join": "answer",
+        "span": {
+          "s": 6104,
+          "e": 6120
+        },
+        "symbols": [
+          "rust-analyzer cargo ignore 0.4.34 walk/impl#[WalkBuilder]standard_filters()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 1,
+        "libraryPath": "walk::WalkBuilder::standard_filters",
+        "joinedCheckout": true,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "p",
+              "p": "Workspace::new",
+              "s": "walk_unfiltered_parallel_12",
+              "pa": "[]",
+              "c": 4,
+              "cm": 4,
+              "ia": "[]",
+              "im": true
+            },
+            "n": "builder",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "answer"
+      },
+      {
+        "owner": "walk_explicit_files",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "crates/ignore/benches/workloads.rs",
+        "range": {
+          "start": 6510,
+          "end": 6579
+        },
+        "name": "builder.current_dir(&ws.root).hidden(false).git_global(false).threads",
+        "join": "answer",
+        "span": {
+          "s": 6572,
+          "e": 6579
+        },
+        "symbols": [
+          "rust-analyzer cargo ignore 0.4.34 walk/impl#[WalkBuilder]threads()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 1,
+        "libraryPath": "walk::WalkBuilder::threads",
+        "joinedCheckout": true,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "m",
+              "e": {
+                "k": "m",
+                "e": {
+                  "k": "p",
+                  "p": "WalkBuilder::from_iter",
+                  "s": "walk_explicit_files",
+                  "pa": "[]",
+                  "c": 1,
+                  "cm": 1,
+                  "ia": "[]"
+                },
+                "n": "current_dir",
+                "c": 1,
+                "cm": 1
+              },
+              "n": "hidden",
+              "c": 1,
+              "cm": 1
+            },
+            "n": "git_global",
+            "c": 1,
+            "cm": 1
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "category": "answer"
+      },
+      {
+        "owner": "walk_explicit_files",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "crates/ignore/benches/workloads.rs",
+        "range": {
+          "start": 6510,
+          "end": 6564
+        },
+        "name": "builder.current_dir(&ws.root).hidden(false).git_global",
+        "join": "answer",
+        "span": {
+          "s": 6554,
+          "e": 6564
+        },
+        "symbols": [
+          "rust-analyzer cargo ignore 0.4.34 walk/impl#[WalkBuilder]git_global()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 1,
+        "libraryPath": "walk::WalkBuilder::git_global",
+        "joinedCheckout": true,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "m",
+              "e": {
+                "k": "p",
+                "p": "WalkBuilder::from_iter",
+                "s": "walk_explicit_files",
+                "pa": "[]",
+                "c": 1,
+                "cm": 1,
+                "ia": "[]"
+              },
+              "n": "current_dir",
+              "c": 1,
+              "cm": 1
+            },
+            "n": "hidden",
+            "c": 1,
+            "cm": 1
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "category": "answer"
+      }
+    ],
+    "library": [
+      {
+        "owner": "walk_unfiltered_parallel_12",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "crates/ignore/benches/workloads.rs",
+        "range": {
+          "start": 6219,
+          "end": 6225
+        },
+        "name": "b.iter",
+        "join": "library",
+        "span": {
+          "s": 6221,
+          "e": 6225
+        },
+        "symbols": [
+          "rust-analyzer cargo test https://github.com/rust-lang/rust/library/test bench/impl#[Bencher]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "libraryPath": "bench::Bencher::iter",
+        "joinedCheckout": false,
+        "joinedLibrary": {
+          "ecosystem": "rust-std",
+          "unit": "test",
+          "symbol": "bench::Bencher::iter",
+          "scipVersion": "https://github.com/rust-lang/rust/library/test"
+        },
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "library:withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "library:withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; namespace-binding-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "test::Bencher"
+        },
+        "category": "library"
+      },
+      {
+        "owner": "walk_explicit_files",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "crates/ignore/benches/workloads.rs",
+        "range": {
+          "start": 6474,
+          "end": 6486
+        },
+        "name": "ws.root.join",
+        "join": "library",
+        "span": {
+          "s": 6482,
+          "e": 6486
+        },
+        "symbols": [
+          "rust-analyzer cargo std https://github.com/rust-lang/rust/library/std path/impl#[Path]join()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "libraryPath": "path::Path::join",
+        "joinedCheckout": false,
+        "joinedLibrary": {
+          "ecosystem": "rust-std",
+          "unit": "std",
+          "symbol": "path::Path::join",
+          "scipVersion": "https://github.com/rust-lang/rust/library/std"
+        },
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "library:withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "library:withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "p",
+              "p": "Workspace::new",
+              "s": "walk_explicit_files",
+              "pa": "[]",
+              "c": 4,
+              "cm": 4,
+              "ia": "[]",
+              "im": true
+            },
+            "n": "root"
+          }
+        },
+        "category": "library"
+      },
+      {
+        "owner": "walk_explicit_files",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "crates/ignore/benches/workloads.rs",
+        "range": {
+          "start": 6589,
+          "end": 6595
+        },
+        "name": "b.iter",
+        "join": "library",
+        "span": {
+          "s": 6591,
+          "e": 6595
+        },
+        "symbols": [
+          "rust-analyzer cargo test https://github.com/rust-lang/rust/library/test bench/impl#[Bencher]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "libraryPath": "bench::Bencher::iter",
+        "joinedCheckout": false,
+        "joinedLibrary": {
+          "ecosystem": "rust-std",
+          "unit": "test",
+          "symbol": "bench::Bencher::iter",
+          "scipVersion": "https://github.com/rust-lang/rust/library/test"
+        },
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "library:withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "library:withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; namespace-binding-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "test::Bencher"
+        },
+        "category": "library"
+      }
+    ]
+  }
+}

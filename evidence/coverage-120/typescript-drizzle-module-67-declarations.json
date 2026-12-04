@@ -1,0 +1,30 @@
+{
+  "repository": "drizzle-team/drizzle-orm",
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "build": {
+    "commit": "b3e84951",
+    "sha256": "5486972ba9e1b2cea1f516e269059142be01095ef4a7e04834a6ef5825caf211",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "baselineGraphSha256": "c29ab6f89ac3db22e7cf9c13c2f226a482d121c7fd2077acd47f3e13dcbcec7b",
+  "preparedGraphSha256": "0bbe5804b0c917df8702a1475972fe0f84edeab057a628ce122db7b3eda009e1",
+  "sourceFiles": 972,
+  "graphSites": 189060,
+  "priorDefiniteTargetsPreserved": 129506,
+  "priorTargetsWithdrawnOrRetargeted": 0,
+  "additionalDefiniteTargets": 51738,
+  "preparedCold": {
+    "analyzed": 972,
+    "unchanged": 0,
+    "failedCount": 0,
+    "partialCount": 0
+  },
+  "preparedWarm": {
+    "analyzed": 0,
+    "unchanged": 972,
+    "failedCount": 0,
+    "partialCount": 0
+  },
+  "scope": "Matched installed baseline and signed declaration preparation on the integrated module-67 build. This is a separate prepared replay."
+}

@@ -1,0 +1,73 @@
+{
+  "node": "v24.21.0",
+  "heapLimitBytes": 4496293888,
+  "stages": [
+    {
+      "name": "open",
+      "heapMiB": 16
+    },
+    {
+      "name": "resolver-symbols",
+      "heapMiB": 307,
+      "count": 499965
+    },
+    {
+      "name": "resolver-input",
+      "heapMiB": 2158,
+      "count": 850861
+    },
+    {
+      "name": "decisions",
+      "heapMiB": 2305,
+      "count": 713262
+    },
+    {
+      "name": "validation-symbols",
+      "heapMiB": 2606,
+      "count": 499965
+    },
+    {
+      "name": "current",
+      "heapMiB": 2563,
+      "count": 850861
+    },
+    {
+      "name": "validated",
+      "heapMiB": 2904,
+      "count": 850861
+    }
+  ],
+  "current": {
+    "sha256": "b4de5e11c5ff4032030ab94716855dd10a4e8661ae7d34345d1c26a12ed18210",
+    "counts": {
+      "resolved": 674513,
+      "unresolved": 137599,
+      "library": 21871,
+      "ambiguous": 16878
+    }
+  },
+  "desired": {
+    "sha256": "b4de5e11c5ff4032030ab94716855dd10a4e8661ae7d34345d1c26a12ed18210",
+    "counts": {
+      "resolved": 674513,
+      "unresolved": 137599,
+      "library": 21871,
+      "ambiguous": 16878
+    }
+  },
+  "baselinePeakRssKiB": 4676652,
+  "candidatePeakRssKiB": 3360604,
+  "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "baselineCommit": "166712568c210d69e530a63ddeda9b66f99ecabb",
+  "buildSha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "nodeOptions": null,
+  "baselineExit": 134,
+  "candidateExit": 0,
+  "focusedTests": {
+    "passed": 131,
+    "failed": 0,
+    "skipped": 0
+  },
+  "scope": "Default-heap replay of TypeScript resolution and validation on a read-only copy of the interrupted module-69 source-only store. The earlier reader failed while loading existing links for validation. The candidate compared every reconstructed outcome with the saved rows. This does not establish a finished index or score."
+}

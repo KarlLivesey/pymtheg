@@ -1,0 +1,159 @@
+{
+  "concrete": {
+    "class": "concrete inherent",
+    "receipt": true,
+    "failures": [],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::make"
+  },
+  "imported": {
+    "class": "concrete inherent",
+    "receipt": true,
+    "failures": [],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::make"
+  },
+  "namesake": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "anchor-mismatch"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::shared"
+  },
+  "namesake_matched": {
+    "class": "concrete inherent",
+    "receipt": true,
+    "failures": [],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::shared"
+  },
+  "trait_only": {
+    "class": "trait selection",
+    "receipt": false,
+    "failures": [
+      "not-concrete-inherent",
+      "anchor-mismatch"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::Named::shared"
+  },
+  "trait_qualified": {
+    "class": "not a type-relative call",
+    "receipt": false
+  },
+  "trait_path": {
+    "class": "not a type-relative call",
+    "receipt": false
+  },
+  "generic_receiver": {
+    "class": "trait selection",
+    "receipt": false,
+    "failures": [
+      "not-concrete-inherent",
+      "owner-not-builtin-test",
+      "owner-expansion-stack",
+      "test-registration"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::Named::shared"
+  },
+  "generic_impl": {
+    "class": "concrete inherent",
+    "receipt": true,
+    "failures": [],
+    "genericImpl": true,
+    "compilerTarget": "inherent_cases::{impl#3}::new"
+  },
+  "written_arguments": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "written-type-arguments"
+    ],
+    "genericImpl": true,
+    "compilerTarget": "inherent_cases::{impl#3}::new"
+  },
+  "alias": {
+    "class": "inherent, through a type alias",
+    "receipt": false,
+    "failures": [
+      "not-concrete-inherent"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::make"
+  },
+  "generated": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "target-generated"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#5}::made"
+  },
+  "conditional": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "cfg-alternative"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#4}::gated"
+  },
+  "conditional_two": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "anchor-ambiguous"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#4}::gated"
+  },
+  "absent": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "anchor-absent"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::make"
+  },
+  "standard": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "additional-macro"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::make"
+  },
+  "repeated": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "path-not-unique",
+      "segment-not-unique",
+      "additional-macro"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "inherent_cases::{impl#0}::make"
+  },
+  "cross_crate": {
+    "class": "concrete inherent",
+    "receipt": true,
+    "failures": [],
+    "genericImpl": false,
+    "compilerTarget": "helpers::{impl#0}::build"
+  },
+  "cross_generated": {
+    "class": "concrete inherent",
+    "receipt": false,
+    "failures": [
+      "target-definition-unproven"
+    ],
+    "genericImpl": false,
+    "compilerTarget": "helpers::{impl#1}::kept"
+  }
+}

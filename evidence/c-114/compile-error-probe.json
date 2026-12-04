@@ -1,0 +1,258 @@
+{
+  "input": "09879bd8f10c03bd68fc92c3811d087aefba875671699b1100c0714fa59f98fd",
+  "resolver": "92a9b733270fbb637e773b441cc64aa2a97574ec4939f6608d2d913e86965439",
+  "stop": {
+    "stage": "post-export-decisions",
+    "entriesBeforeLookup": 6938196,
+    "recordedFindEntries": 320,
+    "query": {
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "scope": "__macro_exports::auto_register",
+      "raw": "compile_error",
+      "ns": "macro",
+      "ancestors": 0
+    },
+    "libraryLookup": false,
+    "macroIdentityFlavor": null
+  },
+  "firstCalls": [
+    {
+      "raw": "compile_error",
+      "scope": "__macro_exports::auto_register",
+      "ns": "macro",
+      "depth": 0,
+      "activeImport": null,
+      "parent": null
+    },
+    {
+      "raw": "super",
+      "scope": "__macro_exports::auto_register",
+      "ns": "type",
+      "depth": 1,
+      "activeImport": "super",
+      "parent": "compile_error"
+    },
+    {
+      "raw": "__automatic_type_registration_impl",
+      "scope": "__macro_exports::auto_register",
+      "ns": "type",
+      "depth": 1,
+      "activeImport": "__automatic_type_registration_impl",
+      "parent": "compile_error"
+    },
+    {
+      "raw": "super",
+      "scope": "__macro_exports::auto_register",
+      "ns": "type",
+      "depth": 2,
+      "activeImport": "super",
+      "parent": "__automatic_type_registration_impl"
+    },
+    {
+      "raw": "__automatic_type_registration_impl",
+      "scope": "__macro_exports::auto_register",
+      "ns": "type",
+      "depth": 2,
+      "activeImport": "__automatic_type_registration_impl",
+      "parent": "__automatic_type_registration_impl"
+    },
+    {
+      "raw": "error",
+      "scope": "",
+      "ns": "type",
+      "depth": 2,
+      "activeImport": "error",
+      "parent": "__automatic_type_registration_impl"
+    },
+    {
+      "raw": "error",
+      "scope": "",
+      "ns": "type",
+      "depth": 3,
+      "activeImport": "error",
+      "parent": "error"
+    },
+    {
+      "raw": "fields",
+      "scope": "",
+      "ns": "type",
+      "depth": 3,
+      "activeImport": "fields",
+      "parent": "error"
+    },
+    {
+      "raw": "error",
+      "scope": "",
+      "ns": "type",
+      "depth": 4,
+      "activeImport": "error",
+      "parent": "fields"
+    },
+    {
+      "raw": "fields",
+      "scope": "",
+      "ns": "type",
+      "depth": 4,
+      "activeImport": "fields",
+      "parent": "fields"
+    }
+  ],
+  "firstScopes": [
+    {
+      "name": "compile_error",
+      "scope": "__macro_exports::auto_register",
+      "ns": "macro",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "",
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ]
+    },
+    {
+      "name": "__automatic_type_registration_impl",
+      "scope": "__macro_exports::auto_register",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "",
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")",
+        "feature=\"auto_register\""
+      ]
+    },
+    {
+      "name": "__automatic_type_registration_impl",
+      "scope": "__macro_exports",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "",
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")",
+        "feature=\"auto_register\""
+      ]
+    },
+    {
+      "name": "__automatic_type_registration_impl",
+      "scope": "",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "",
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")",
+        "feature=\"auto_register\""
+      ]
+    },
+    {
+      "name": "error",
+      "scope": "",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "",
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")",
+        "feature=\"auto_register\""
+      ]
+    },
+    {
+      "name": "fields",
+      "scope": "",
+      "ns": "type",
+      "declared": [],
+      "fallbackOnly": false,
+      "from": "",
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")",
+        "feature=\"auto_register\""
+      ]
+    }
+  ],
+  "firstGlobs": [
+    {
+      "name": "compile_error",
+      "ns": "macro",
+      "scope": "__macro_exports::auto_register",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "super::*",
+      "importScope": "__macro_exports::auto_register",
+      "from": "",
+      "parent": "compile_error",
+      "depth": 1
+    },
+    {
+      "name": "compile_error",
+      "ns": "macro",
+      "scope": "__macro_exports::auto_register",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "__automatic_type_registration_impl::*",
+      "importScope": "__macro_exports::auto_register",
+      "from": "",
+      "parent": "compile_error",
+      "depth": 1
+    },
+    {
+      "name": "__automatic_type_registration_impl",
+      "ns": "type",
+      "scope": "__macro_exports::auto_register",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "super::*",
+      "importScope": "__macro_exports::auto_register",
+      "from": "",
+      "parent": "__automatic_type_registration_impl",
+      "depth": 2
+    },
+    {
+      "name": "__automatic_type_registration_impl",
+      "ns": "type",
+      "scope": "__macro_exports::auto_register",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "__automatic_type_registration_impl::*",
+      "importScope": "__macro_exports::auto_register",
+      "from": "",
+      "parent": "__automatic_type_registration_impl",
+      "depth": 2
+    },
+    {
+      "name": "__automatic_type_registration_impl",
+      "ns": "type",
+      "scope": "",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "error::*",
+      "importScope": "",
+      "from": "",
+      "parent": "__automatic_type_registration_impl",
+      "depth": 2
+    },
+    {
+      "name": "error",
+      "ns": "type",
+      "scope": "",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "error::*",
+      "importScope": "",
+      "from": "",
+      "parent": "error",
+      "depth": 3
+    },
+    {
+      "name": "error",
+      "ns": "type",
+      "scope": "",
+      "file": "crates/bevy_reflect/src/lib.rs",
+      "target": "fields::*",
+      "importScope": "",
+      "from": "",
+      "parent": "error",
+      "depth": 3
+    }
+  ]
+}

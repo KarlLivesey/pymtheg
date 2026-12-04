@@ -1,0 +1,58 @@
+{
+  "build": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "rustix": {
+    "id": "bytecodealliance/rustix",
+    "pin": "4a563ad698b2c20ff848515821023d2265a788d0",
+    "primary": {
+      "outcome": "finished",
+      "state": "partial",
+      "reason": "The offline Cargo cache was missing rustc-std-workspace-core."
+    },
+    "preparation": {
+      "trackedRootLockfile": false,
+      "generatedLockSha256": "d22790e1c86ca2dbd7c40f4be3ea8e622492a8275f111b90e4ce1d52fca7d785",
+      "method": "Generate a lockfile in an archived copy of the pin. Fetch its locked registry closure into a fresh cache and verify offline Cargo metadata with networking unshared. The sweep checks out the original pin and uses the new cache without the generated lockfile in the tracked source."
+    },
+    "retry": {
+      "outcome": "finished",
+      "coldExit": 0,
+      "warmExit": 0,
+      "warmState": "used",
+      "warmReusedFiles": 461,
+      "exportSha256": "0ccdb927caaf60fd6afbd0080069ac0593d8d3f0c3c4da366b4ab943c49dec43",
+      "rustLinks": 68659,
+      "sourceOnlyLevel2": 27589,
+      "trustedLevel2": 28687,
+      "level2Gain": 1098,
+      "assumed": 190,
+      "seen": 933
+    },
+    "immutableAudit": {
+      "matchingSourceFileHashes": 461,
+      "allGraphSites": 68675,
+      "allGraphSiteDigest": "8f8d3b13b81a3d167b2abf6244825e626aadb7232d3489e3979ccb2fece1f9e8",
+      "addedOrRemovedSites": 0,
+      "priorDefiniteTargetsPreserved": 27606,
+      "priorDefiniteTargetsWithdrawnOrRetargeted": 0,
+      "sourceOnlyTargetDigest": "30f4395ca247390dfb380d28727a69d517e24a8d157aaf5383d080bddf5e02eb",
+      "trustedTargetDigest": "830a3c230d5a404e4c3cd5e4505284350e039da0881890d6d272a33d7ceddaf4"
+    }
+  },
+  "selectedRust": {
+    "scoredPins": 36,
+    "verifiedOfflinePins": 34,
+    "sourceOnlyFallbacks": ["embassy-rs/embassy", "nix-rust/nix"],
+    "links": 4069905,
+    "sourceOnlyLevel2": 1532423,
+    "pairedLevel2": 2837484,
+    "pairedSeen": 1134837,
+    "gapTo90": 825431,
+    "summarySha256": "e7eb1b5923bdd1e2f174954bb94c360e508cc92c57a7e66e3d25947c67ce6cdc",
+    "rustExportSha256": "80f6c6f1714dfdf63378ac04ce11c2b0f4335532c9d493fbfb5ea54665f3e63c"
+  }
+}

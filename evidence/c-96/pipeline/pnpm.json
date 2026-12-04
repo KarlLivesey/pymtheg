@@ -1,0 +1,386 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "modes": [
+    {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "8e1450f53bb77d5bd113b8614ef4fea5cf00da653d7fb99ed841e195385bf6d6",
+        "node": "v24.21.0"
+      },
+      "mode": "source-only (default)",
+      "outcome": "finished",
+      "scored": true,
+      "wallSeconds": 2630.814,
+      "peakRssKiB": 7446608,
+      "trackedSource": {
+        "files": {
+          "typescript": 35,
+          "go": 0,
+          "rust": 5172,
+          "javascript": 262
+        },
+        "lines": {
+          "typescript": 7838,
+          "go": 0,
+          "rust": 1431389,
+          "javascript": 18560
+        }
+      },
+      "cold": {
+        "wallSeconds": 2603.832,
+        "cpuSeconds": 1653.41,
+        "peakRssKiB": 7446608,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 3.529,
+        "cpuSeconds": 3.91,
+        "peakRssKiB": 188080,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 5469
+      },
+      "exactWarm": {
+        "totalsAgree": true,
+        "captured": 5469,
+        "unchanged": 5469,
+        "exactReuse": true,
+        "cold": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 5469,
+          "unchanged": 0,
+          "removed": 0,
+          "analyzed": 5469,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "full",
+              "note": "no previous index"
+            }
+          ],
+          "partialFiles": 1
+        },
+        "warm": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 0,
+          "unchanged": 5469,
+          "removed": 0,
+          "analyzed": 0,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "reused"
+            }
+          ],
+          "partialFiles": 1
+        }
+      },
+      "export": {
+        "counts": {
+          "go": {
+            "links": 0,
+            "level2": 0,
+            "assumed": 0,
+            "seen": 0
+          },
+          "rust": {
+            "links": 1325299,
+            "level2": 629884,
+            "assumed": 60366,
+            "seen": 0
+          },
+          "typescript": {
+            "links": 18624,
+            "level2": 14385,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        "failedFiles": 0
+      },
+      "failures": [],
+      "partialFiles": 1,
+      "fileRecords": [
+        {
+          "module": "rust",
+          "status": "clean",
+          "files": 5172
+        },
+        {
+          "module": "typescript",
+          "status": "clean",
+          "files": 296
+        },
+        {
+          "module": "typescript",
+          "status": "partial",
+          "files": 1
+        }
+      ],
+      "registrationRoots": {
+        "markers": 42,
+        "admitted": 42,
+        "underPnpm": 37,
+        "additional": [
+          {
+            "path": "pnpr/crates/auth/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/cargo/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/config/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pnpr/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pypi/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          }
+        ],
+        "withheld": []
+      },
+      "partialDiagnostics": [
+        {
+          "path": "pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs",
+          "diagnostics": [
+            "1 occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved"
+          ]
+        }
+      ]
+    },
+    {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "8e1450f53bb77d5bd113b8614ef4fea5cf00da653d7fb99ed841e195385bf6d6",
+        "node": "v24.21.0"
+      },
+      "mode": "installed",
+      "outcome": "finished",
+      "scored": true,
+      "wallSeconds": 2957.641,
+      "peakRssKiB": 7268188,
+      "trackedSource": {
+        "files": {
+          "typescript": 35,
+          "go": 0,
+          "rust": 5172,
+          "javascript": 262
+        },
+        "lines": {
+          "typescript": 7838,
+          "go": 0,
+          "rust": 1431389,
+          "javascript": 18560
+        }
+      },
+      "install": {
+        "status": "installed",
+        "manager": "pnpm",
+        "version": "12.25.1",
+        "exitCode": 0
+      },
+      "cold": {
+        "wallSeconds": 2889.924,
+        "cpuSeconds": 1760.13,
+        "peakRssKiB": 7268188,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 3.655,
+        "cpuSeconds": 4.07,
+        "peakRssKiB": 185936,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 5469
+      },
+      "exactWarm": {
+        "totalsAgree": true,
+        "captured": 5469,
+        "unchanged": 5469,
+        "exactReuse": true,
+        "cold": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 5469,
+          "unchanged": 0,
+          "removed": 0,
+          "analyzed": 5469,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "full",
+              "note": "no previous index"
+            }
+          ],
+          "partialFiles": 1
+        },
+        "warm": {
+          "complete": true,
+          "failedFiles": 0,
+          "errors": 0,
+          "analysisErrors": 0,
+          "resolutionErrors": 0,
+          "indexed": 0,
+          "unchanged": 5469,
+          "removed": 0,
+          "analyzed": 0,
+          "analysisPaths": [
+            {
+              "module": "typescript",
+              "path": "reused"
+            }
+          ],
+          "partialFiles": 1
+        }
+      },
+      "export": {
+        "counts": {
+          "go": {
+            "links": 0,
+            "level2": 0,
+            "assumed": 0,
+            "seen": 0
+          },
+          "rust": {
+            "links": 1325299,
+            "level2": 629884,
+            "assumed": 60366,
+            "seen": 0
+          },
+          "typescript": {
+            "links": 18624,
+            "level2": 14385,
+            "assumed": 0,
+            "seen": 0
+          }
+        },
+        "failedFiles": 0
+      },
+      "failures": [],
+      "partialFiles": 1,
+      "fileRecords": [
+        {
+          "module": "rust",
+          "status": "clean",
+          "files": 5172
+        },
+        {
+          "module": "typescript",
+          "status": "clean",
+          "files": 296
+        },
+        {
+          "module": "typescript",
+          "status": "partial",
+          "files": 1
+        }
+      ],
+      "registrationRoots": {
+        "markers": 42,
+        "admitted": 42,
+        "underPnpm": 37,
+        "additional": [
+          {
+            "path": "pnpr/crates/auth/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/cargo/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/config/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pnpr/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          },
+          {
+            "path": "pnpr/crates/pypi/src/lib.rs",
+            "unit": "crate",
+            "targetKind": "lib",
+            "edition": "2024",
+            "admitted": true
+          }
+        ],
+        "withheld": []
+      },
+      "partialDiagnostics": [
+        {
+          "path": "pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs",
+          "diagnostics": [
+            "1 occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "normalizedSha256": [
+      "3f6b4383473afcd57c3aac98ff12062091c6fea5a1808704fcdf8e9f92b8db15",
+      "3f6b4383473afcd57c3aac98ff12062091c6fea5a1808704fcdf8e9f92b8db15"
+    ],
+    "histogram": {
+      "typescript": {
+        "sourceRows": 18624,
+        "installedRows": 18624,
+        "equalRows": 18624
+      },
+      "rust": {
+        "sourceRows": 1325299,
+        "installedRows": 1325299,
+        "equalRows": 1325299
+      }
+    },
+    "examples": []
+  }
+}

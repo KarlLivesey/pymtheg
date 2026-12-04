@@ -1,0 +1,1 @@
+{"typescript":"5.9.3","order":"sorted","roots":7,"globalNames":7,"symbolsVisited":10,"checkerMs":169,"walkMs":1,"flagged":[{"path":"Outer.Inner","valueDeclaration":"decl-namespace.ts:ModuleDeclaration","namespaceSide":["decl-namespace.ts"],"propertySide":["decl-expando.js"],"otherDeclarations":[],"crossFile":true}]}

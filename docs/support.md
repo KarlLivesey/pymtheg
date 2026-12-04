@@ -325,6 +325,12 @@ toolchain route below. Claims `*.go`; context `go.mod` and
 `go.work`. One `package` symbol per directory and package clause, hosted in one
 file (its ID can change when files are added or removed).
 
+The extractor walks flat `+` chains iteratively when each step adds a raw or
+interpreted string literal on the right, including generated protobuf
+descriptors. Genuinely nested operands still use the
+500-level extraction limit. Go module 36 refreshes earlier parse records.
+[C-70](changes/C-70.md)
+
 - **Definite:** imports of packages in the importing file's module, a `go.work`
   module or a required module's local `replace` whose directory has a go.mod
   (also `=> ..` and `=> .`), when exactly one module provides the package and
@@ -1471,6 +1477,9 @@ and keep the open-link facts in the saved route-off data. Fields, crate
 roots and impls with unproved self types take no library answer. The
 impl limit includes blanket impls and bare trait-impl owners, whose SCIP
 descriptors cannot distinguish a concrete type from a type parameter.
+A complete standard-library SCIP descriptor can name an inherent `[T]`
+method as `slice::[T]::method` in its declaring `core` or `alloc` unit.
+[C-86](changes/C-86.md)
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
 withheld by gate, library answers), `partial` with the causes (offline

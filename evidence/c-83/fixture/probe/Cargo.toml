@@ -1,0 +1,10 @@
+[package]
+name = "attribute-witness"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+witness-attributes = { path = "../attributes" }
+
+[features]
+competing = []

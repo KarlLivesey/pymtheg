@@ -1,0 +1,495 @@
+{
+  "fullStoredSnapshotsEqual": true,
+  "cases": [
+    {
+      "modules": 5,
+      "reversed": false,
+      "shadow": false,
+      "proofs": [
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        },
+        {
+          "kind": "calls",
+          "targetName": "unknown",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "name-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "contains",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        },
+        {
+          "kind": "calls",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        }
+      ],
+      "reference": {
+        "allFindCalls": 10737,
+        "first": {
+          "calls": 3912,
+          "computed": 662,
+          "globBases": 1955,
+          "globBaseFinds": 1955,
+          "repeatedGlobGuards": 1945,
+          "activeCycleCuts": 1305,
+          "earlyHits": 0,
+          "earlyStores": 0,
+          "revisionClears": 0
+        }
+      },
+      "early": {
+        "allFindCalls": 8817,
+        "first": {
+          "calls": 1992,
+          "computed": 342,
+          "globBases": 995,
+          "globBaseFinds": 995,
+          "repeatedGlobGuards": 985,
+          "activeCycleCuts": 565,
+          "earlyHits": 100,
+          "earlyStores": 331,
+          "revisionClears": 1
+        }
+      }
+    },
+    {
+      "modules": 7,
+      "reversed": false,
+      "shadow": false,
+      "proofs": [
+        {
+          "kind": "calls",
+          "targetName": "unknown",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "name-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "calls",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "contains",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        }
+      ],
+      "reference": {
+        "allFindCalls": 519901,
+        "first": {
+          "calls": 219200,
+          "computed": 27414,
+          "globBases": 109599,
+          "globBaseFinds": 109599,
+          "repeatedGlobGuards": 109585,
+          "activeCycleCuts": 82201,
+          "earlyHits": 0,
+          "earlyStores": 0,
+          "revisionClears": 0
+        }
+      },
+      "early": {
+        "allFindCalls": 412381,
+        "first": {
+          "calls": 111680,
+          "computed": 13974,
+          "globBases": 55839,
+          "globBaseFinds": 55839,
+          "repeatedGlobGuards": 55825,
+          "activeCycleCuts": 37681,
+          "earlyHits": 4200,
+          "earlyStores": 13959,
+          "revisionClears": 1
+        }
+      }
+    },
+    {
+      "modules": 7,
+      "reversed": true,
+      "shadow": false,
+      "proofs": [
+        {
+          "kind": "calls",
+          "targetName": "unknown",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "name-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "calls",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        },
+        {
+          "kind": "contains",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        }
+      ],
+      "reference": {
+        "allFindCalls": 519901,
+        "first": {
+          "calls": 219200,
+          "computed": 27414,
+          "globBases": 109599,
+          "globBaseFinds": 109599,
+          "repeatedGlobGuards": 109585,
+          "activeCycleCuts": 82201,
+          "earlyHits": 0,
+          "earlyStores": 0,
+          "revisionClears": 0
+        }
+      },
+      "early": {
+        "allFindCalls": 412381,
+        "first": {
+          "calls": 111680,
+          "computed": 13974,
+          "globBases": 55839,
+          "globBaseFinds": 55839,
+          "repeatedGlobGuards": 55825,
+          "activeCycleCuts": 37681,
+          "earlyHits": 4200,
+          "earlyStores": 13959,
+          "revisionClears": 1
+        }
+      }
+    },
+    {
+      "modules": 7,
+      "reversed": false,
+      "shadow": true,
+      "proofs": [
+        {
+          "kind": "calls",
+          "targetName": "unknown",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "name-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "calls",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "contains",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "contains",
+          "targetName": "println",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "alternate::println",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "calls",
+          "targetName": "created",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "lexical-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "alternate::println",
+          "reason": null,
+          "library": null
+        }
+      ],
+      "reference": {
+        "allFindCalls": 519881,
+        "first": {
+          "calls": 219199,
+          "computed": 27413,
+          "globBases": 109599,
+          "globBaseFinds": 109599,
+          "repeatedGlobGuards": 109585,
+          "activeCycleCuts": 82201,
+          "earlyHits": 0,
+          "earlyStores": 0,
+          "revisionClears": 0
+        }
+      },
+      "early": {
+        "allFindCalls": 412361,
+        "first": {
+          "calls": 111679,
+          "computed": 13973,
+          "globBases": 55839,
+          "globBaseFinds": 55839,
+          "repeatedGlobGuards": 55825,
+          "activeCycleCuts": 37681,
+          "earlyHits": 4200,
+          "earlyStores": 13959,
+          "revisionClears": 1
+        }
+      }
+    },
+    {
+      "modules": 7,
+      "reversed": true,
+      "shadow": true,
+      "proofs": [
+        {
+          "kind": "calls",
+          "targetName": "unknown",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "name-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "calls",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "contains",
+          "targetName": "f0",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "a0::f0",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "contains",
+          "targetName": "println",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "alternate::println",
+          "reason": null,
+          "library": null
+        },
+        {
+          "kind": "calls",
+          "targetName": "created",
+          "resolution": "unresolved",
+          "provenance": [],
+          "target": null,
+          "reason": "lexical-binding-unverified",
+          "library": null
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "library",
+          "provenance": [],
+          "target": null,
+          "reason": null,
+          "library": "std"
+        },
+        {
+          "kind": "macros",
+          "targetName": "println",
+          "resolution": "resolved",
+          "provenance": [],
+          "target": "alternate::println",
+          "reason": null,
+          "library": null
+        }
+      ],
+      "reference": {
+        "allFindCalls": 519881,
+        "first": {
+          "calls": 219199,
+          "computed": 27413,
+          "globBases": 109599,
+          "globBaseFinds": 109599,
+          "repeatedGlobGuards": 109585,
+          "activeCycleCuts": 82201,
+          "earlyHits": 0,
+          "earlyStores": 0,
+          "revisionClears": 0
+        }
+      },
+      "early": {
+        "allFindCalls": 412361,
+        "first": {
+          "calls": 111679,
+          "computed": 13973,
+          "globBases": 55839,
+          "globBaseFinds": 55839,
+          "repeatedGlobGuards": 55825,
+          "activeCycleCuts": 37681,
+          "earlyHits": 4200,
+          "earlyStores": 13959,
+          "revisionClears": 1
+        }
+      }
+    }
+  ],
+  "sevenModuleStages": {
+    "reference": {
+      "initial-setup": {
+        "calls": 0,
+        "computed": 0
+      },
+      "standard-provenance": {
+        "calls": 219200,
+        "computed": 27414
+      },
+      "opacity-accumulation": {
+        "calls": 219200,
+        "computed": 27414
+      },
+      "helper-stabilization": {
+        "calls": 0,
+        "computed": 0
+      },
+      "captured-exports": {
+        "calls": 0,
+        "computed": 0
+      },
+      "post-export-decisions": {
+        "calls": 81501,
+        "computed": 10214
+      }
+    },
+    "early": {
+      "initial-setup": {
+        "calls": 0,
+        "computed": 0
+      },
+      "standard-provenance": {
+        "calls": 111680,
+        "computed": 13974
+      },
+      "opacity-accumulation": {
+        "calls": 219200,
+        "computed": 27414
+      },
+      "helper-stabilization": {
+        "calls": 0,
+        "computed": 0
+      },
+      "captured-exports": {
+        "calls": 0,
+        "computed": 0
+      },
+      "post-export-decisions": {
+        "calls": 81501,
+        "computed": 10214
+      }
+    }
+  }
+}

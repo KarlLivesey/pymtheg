@@ -1,0 +1,293 @@
+{
+  "results": {
+    "retained": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "witness-attributes",
+          "target": "keep",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "left::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [
+        {
+          "target": "left::chosen",
+          "span": [
+            17,
+            27,
+            17,
+            35
+          ],
+          "context": 0
+        }
+      ],
+      "expansion": {
+        "keys": [
+          "expansion",
+          "name"
+        ],
+        "name": "keep",
+        "chosenCalls": 1,
+        "replacementCalls": 0,
+        "expansionError": false
+      }
+    },
+    "rebound": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "witness-attributes",
+          "target": "rebind",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "right::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [
+        {
+          "target": "right::chosen",
+          "span": [
+            25,
+            27,
+            25,
+            35
+          ],
+          "context": 0
+        }
+      ],
+      "expansion": {
+        "keys": [
+          "expansion",
+          "name"
+        ],
+        "name": "rebind",
+        "chosenCalls": 1,
+        "replacementCalls": 0,
+        "expansionError": false
+      }
+    },
+    "removed": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "witness-attributes",
+          "target": "erase",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "left::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [],
+      "expansion": {
+        "keys": [
+          "expansion",
+          "name"
+        ],
+        "name": "erase",
+        "chosenCalls": 0,
+        "replacementCalls": 0,
+        "expansionError": false
+      }
+    },
+    "rewritten": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "witness-attributes",
+          "target": "rename",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "left::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [
+        {
+          "target": "replacement",
+          "span": [
+            39,
+            27,
+            39,
+            35
+          ],
+          "context": 0
+        }
+      ],
+      "expansion": {
+        "keys": [
+          "expansion",
+          "name"
+        ],
+        "name": "rename",
+        "chosenCalls": 0,
+        "replacementCalls": 1,
+        "expansionError": false
+      }
+    },
+    "duplicated": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "witness-attributes",
+          "target": "duplicate",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "left::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [
+        {
+          "target": "left::chosen",
+          "span": [
+            44,
+            27,
+            44,
+            35
+          ],
+          "context": 0
+        },
+        {
+          "target": "right::chosen",
+          "span": [
+            44,
+            27,
+            44,
+            35
+          ],
+          "context": 0
+        }
+      ],
+      "expansion": {
+        "keys": [
+          "expansion",
+          "name"
+        ],
+        "name": "duplicate",
+        "chosenCalls": 2,
+        "replacementCalls": 0,
+        "expansionError": false
+      }
+    },
+    "native": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "core",
+          "target": "macros::builtin::test",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "left::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [
+        {
+          "target": "left::chosen",
+          "span": [
+            51,
+            16,
+            51,
+            24
+          ],
+          "context": 0
+        }
+      ],
+      "expansion": null
+    },
+    "shadowed": {
+      "attr": [
+        {
+          "kind": "meta",
+          "crate": "witness-attributes",
+          "target": "erase",
+          "definition": false
+        }
+      ],
+      "writtenCall": [
+        {
+          "kind": "method",
+          "crate": "attribute-witness",
+          "target": "left::chosen",
+          "definition": false
+        }
+      ],
+      "thir": [],
+      "expansion": {
+        "keys": [
+          "expansion",
+          "name"
+        ],
+        "name": "erase",
+        "chosenCalls": 0,
+        "replacementCalls": 0,
+        "expansionError": false
+      }
+    }
+  },
+  "helper": {
+    "registeredName": [
+      {
+        "kind": "meta",
+        "crate": "witness-attributes",
+        "target": "receipt_helper",
+        "definition": false
+      }
+    ],
+    "writtenType": [
+      {
+        "kind": "type",
+        "crate": "attribute-witness",
+        "target": "FieldType",
+        "definition": false
+      }
+    ],
+    "lspExpansion": null,
+    "hygieneTableUsesAttrLabel": true
+  },
+  "nativeAbsentOutsideTestBuild": true,
+  "nativeOwnerNames": [
+    "run",
+    "run#1"
+  ],
+  "competingImportError": "E0252",
+  "cargoTests": [
+    "behavior",
+    "native::run"
+  ]
+}

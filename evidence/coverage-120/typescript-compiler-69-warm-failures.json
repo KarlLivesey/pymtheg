@@ -1,0 +1,74 @@
+{
+  "candidateCommit": "d211d306c90fade2407ad7599105e2ff743a16a5",
+  "nodeOptions": null,
+  "coldFailedFiles": 2205,
+  "coldPartialFiles": 568,
+  "coldLinksAllLanguages": 1336441,
+  "attempts": [
+    {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "56968f8a01687031c8106bb2108b633a758a4b8d5539733434a24dfeac5f6f64",
+        "node": "v24.21.0"
+      },
+      "mode": "source-only (default)",
+      "repos": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "crashed",
+          "cold": {
+            "wallSeconds": 2655.499,
+            "cpuSeconds": 3008.21,
+            "peakRssKiB": 4809664,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": null,
+          "failure": {
+            "stage": "warm",
+            "code": 3,
+            "lastProgress": "graph resolve typescript: 0/0",
+            "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+            "wallSeconds": 1987.159,
+            "peakRssKiB": 4831396
+          }
+        }
+      ]
+    },
+    {
+      "release": {
+        "package": "pymtheg@0.1.0",
+        "source": "local build",
+        "sha256": "56968f8a01687031c8106bb2108b633a758a4b8d5539733434a24dfeac5f6f64",
+        "node": "v24.21.0"
+      },
+      "mode": "installed",
+      "repos": [
+        {
+          "id": "microsoft/TypeScript",
+          "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+          "outcome": "crashed",
+          "cold": {
+            "wallSeconds": 2652.031,
+            "cpuSeconds": 3033.77,
+            "peakRssKiB": 4656684,
+            "exitCode": 2,
+            "status": "incomplete"
+          },
+          "warm": null,
+          "failure": {
+            "stage": "warm",
+            "code": 3,
+            "lastProgress": "graph resolve typescript: 0/0",
+            "message": "Worker terminated due to reaching memory limit: JS heap out of memory",
+            "wallSeconds": 2033.364,
+            "peakRssKiB": 4833928
+          }
+        }
+      ]
+    }
+  ],
+  "scope": "Both exact-pin cold indexes produced incomplete graphs. The warm attempts crashed at the default heap. Neither attempt supplies a paired score."
+}

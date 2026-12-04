@@ -1,0 +1,294 @@
+{
+  "id": "tikv/tikv",
+  "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+  "lockSha256": "465d6013eef79993ee7818f306c796a9ab8ae32bf5c93b9ffac6897d335a052d",
+  "scope": "Direct rust-analyzer SCIP diagnostics. The earlier offline cache lacked a locked cmake-rs revision. Cargo fetched the locked inputs once into scratch. Each analyzer ran with the same route configuration, a read-only source archive and cache seed, and an isolated network namespace. The lockfile matched the pin before and after.",
+  "configSha256": "2e12421877a8c513e2ec80d8b1f340911e9fb93c74d4677a5b59cb5c7150d1bc",
+  "cargoGraph": {
+    "packages": 722,
+    "workspaceMembers": 84,
+    "target": "x86_64-unknown-linux-gnu",
+    "normalizedSha256": "136e950fc0e3ed04be065f6f60ae3652d4c27894b88a576d5c1105043f361f8d",
+    "comparison": "Metadata agreed on package identities, workspace members, resolved edges, dependency kinds, target conditions, and features. Local package identities were normalized to source kind, name and version."
+  },
+  "attempts": [
+    {
+      "selection": "existing pinned server release",
+      "rustc": "1.98.1 (48a229cea)",
+      "rustAnalyzer": "1.98.1 (48a229c)",
+      "analyzerSha256": "25da0296e9aa8e538e6ee36675f48b0cd3896c5d1764a3a71a0e2438757f5640",
+      "exit": 0,
+      "observedWallSeconds": 659.23,
+      "scip": {
+        "bytes": 125071038,
+        "sha256": "6a1fb3bf954c15d4f9efe15594504b1ee61ad9f05400ad1a80116aa951d132e0",
+        "documents": 1293,
+        "occurrences": 1289776
+      }
+    },
+    {
+      "selection": "newer stable release in an isolated rustup directory",
+      "rustc": "1.100.1 (20ddd0171)",
+      "rustAnalyzer": "1.100.1 (20ddd01)",
+      "analyzerSha256": "e3bd044c273902cd167603d8df408a12851c420edaaa7ccb3de0f6867b3806c3",
+      "exit": 0,
+      "observedWallSeconds": 708.67,
+      "scip": {
+        "bytes": 124828533,
+        "sha256": "f8dc04024c0d00a374013b4e12beaa69753181af9f6d23b32b6b5bbb19c86136",
+        "documents": 1293,
+        "occurrences": 1289775
+      }
+    },
+    {
+      "selection": "nightly-2026-01-30 from TiKV's rust-toolchain.toml",
+      "rustc": "1.95.0-nightly (842bd5be2)",
+      "rustAnalyzer": "1.95.0-nightly (842bd5b)",
+      "analyzerSha256": "2d83f9de7612898511422e1f9684db13c27d5879ef35761dcdd4d3be670ee404",
+      "exit": 101,
+      "observedWallSeconds": 351.26,
+      "failure": "unexpected autoderef error in hir-ty/src/method_resolution/probe.rs:1555 while resolving await to poll",
+      "scip": null
+    }
+  ],
+  "stableArtifactAudit": {
+    "expectedUnits": 149,
+    "unprovedBuildScriptsInBoth": [
+      "crypto",
+      "grpcio-sys",
+      "hyper-openssl",
+      "librocksdb_sys",
+      "libtitan_sys",
+      "native-tls",
+      "openssl",
+      "openssl-sys",
+      "snappy-sys",
+      "typenum"
+    ],
+    "unprovedProcMacrosInBoth": ["tidb_query_codegen"],
+    "cargoCheckFindings": [
+      "The stable compiler rejected nightly feature attributes, including the tidb_query_codegen proc macro.",
+      "The vendored OpenSSL build could not load Perl's FindBin module.",
+      "CMake 4.3 rejected the compatibility floor requested by vendored gRPC and Snappy."
+    ]
+  },
+  "nativeCompatibilityDiagnostic": {
+    "perlVersion": "5.42.3",
+    "verifiedFedoraPerlRpms": 226,
+    "perlModuleControls": ["FindBin", "File::Compare", "IPC::Cmd"],
+    "cmakeVersion": "4.3.0",
+    "cmakePolicyMinimum": "3.5",
+    "gccVersion": "16.2.1",
+    "grpcHeader": "absl/strings/internal/str_format/extension.h",
+    "standaloneHeaderControlExit": 1,
+    "standaloneHeaderWithCstdintExit": 0,
+    "scope": "Both nightly checks moved beyond gRPC's CMake configuration and hit a missing uint8_t declaration in the vendored Abseil headers. The standalone check reproduced that failure under the same system C++ compiler and accepted the exact header with -include cstdint.",
+    "fullCstdintRetries": [
+      {
+        "toolchain": "nightly-2026-01-30",
+        "exit": 101,
+        "observedWallSeconds": 325.14,
+        "failure": "gRPC compiled past the Abseil header and failed when it could not find openssl/engine.h."
+      },
+      {
+        "toolchain": "nightly-2026-12-03",
+        "exit": 101,
+        "observedWallSeconds": 326.33,
+        "failure": "The same gRPC header was missing, and tikv_alloc was incompatible with this toolchain's test library API."
+      }
+    ],
+    "vendoredOpenSslControl": {
+      "version": "3.5.2",
+      "engineHeaderSha256": "9fd9863831c6871d927103abf61bd11a7ba3059ff8b0f8f1db03f0d83cde31e1",
+      "libsslSha256": "2b764a87801a0c2abb7359733fecf7164ec1e5ac063ae6fa62c0f1227d22787b",
+      "libcryptoSha256": "2c8af0b625d4872a56e0d861eacc8bcd382bf33d5316a2c5c3d834f8c3bca1e2",
+      "result": "A standalone CMake build selected the headers and static libraries from TiKV's lockfile-pinned openssl-src build. The linked binary called ENGINE_by_id and initialized SSL successfully."
+    },
+    "declaredNightlyWithVendoredOpenSsl": {
+      "toolchain": "nightly-2026-01-30",
+      "cargoCheck": {
+        "mode": "workspace, all targets, locked and offline",
+        "exit": 0,
+        "observedWallSeconds": 172.25,
+        "lockUnchanged": true
+      },
+      "scip": {
+        "exit": 101,
+        "observedWallSeconds": 161.28,
+        "failure": "The declared analyzer still panicked with an unexpected autoderef error while resolving await to poll, after the full Cargo check succeeded."
+      },
+      "artifactAudit": {
+        "expectedUnits": 149,
+        "unprovedBuildScripts": [
+          "openssl-sys",
+          "typenum"
+        ],
+        "unprovedProcMacros": [],
+        "finding": "Both metadata targets are named build-script-main and have success fingerprints. The prior route's artifact matcher only recognized the build-script-build target.",
+        "customTargetFix": {
+          "commit": "6b36fbc3",
+          "unprovedBuildScripts": [],
+          "unprovedProcMacros": [],
+          "verification": "Both matchers read the same target after the declared analyzer exited. The corrected matcher proves all 149 expected units. The custom-script regression fails with the previous matcher and passes on Cargo 1.98.1 in the legacy layout and Cargo 1.100.1 in the per-unit layout with rustc 1.98.1."
+        }
+      }
+    }
+  },
+  "mixedAnalyzerDiagnostic": {
+    "rustAnalyzer": "1.98.1 (48a229c)",
+    "cargoAndRustc": "nightly-2026-01-30",
+    "configuration": "Run the stable analyzer with the declared compiler, Cargo and proc-macro server. The source is read-only and the network isolated. The probe writes to copies of the prepared target and locked cache.",
+    "initialExit": 101,
+    "initialEnvironmentIssue": "The proc-macro server's temporary directory was read-only.",
+    "writableTemporaryDirectoryControl": {
+      "exit": 101,
+      "observedWallSeconds": 136.48,
+      "failure": "The analyzer panicked while inferring a closure's Fn, FnMut or FnOnce implementation. The temporary-directory error did not recur.",
+      "scip": null
+    }
+  },
+  "stableCompilerFeatureDiagnostic": {
+    "rustc": "1.98.1 (48a229cea)",
+    "mode": "Scratch-only locked offline Cargo check with the same native inputs and an explicit RUSTC_BOOTSTRAP setting.",
+    "tikvAllocAllTargetsExit": 0,
+    "workspaceCheck": {
+      "exit": 101,
+      "observedWallSeconds": 197.31,
+      "failure": "TiKV's src/server/tablet_snap.rs:102 uses BorrowedBuf with only a lifetime parameter. Rust 1.98.1 requires a second generic parameter (E0107)."
+    }
+  },
+  "preBorrowedBufChangeNightlyDiagnostic": {
+    "toolchain": "nightly-2026-05-24",
+    "rustc": "1.98.0-nightly (23a3312d9)",
+    "cargo": "1.98.0-nightly (4d1f98451)",
+    "rustAnalyzer": "1.98.0-nightly (23a3312)",
+    "analyzerSha256": "eef5859bc1ad35813d94b93363e3c359f458f9f62a039f5665d8a189ca72cd8f",
+    "selection": "This nightly predates a62ea44da, which removed the default BorrowedBuf element type.",
+    "tikvAllocAllTargetsExit": 0,
+    "workspaceCheck": {
+      "mode": "workspace, all targets, locked and offline",
+      "exit": 0,
+      "observedWallSeconds": 224.01
+    },
+    "scip": {
+      "exit": 0,
+      "observedWallSeconds": 619.77,
+      "peakRssKiB": 10374972,
+      "bytes": 125187622,
+      "sha256": "752661161f7a9752b6ca3db1747d19ae3b4025a656dddd36cb513816002db823",
+      "documents": 1293,
+      "occurrences": 1290271
+    },
+    "artifactAudit": {
+      "matcher": "6b36fbc3",
+      "expectedUnits": 149,
+      "unprovedBuildScripts": [],
+      "unprovedProcMacros": []
+    },
+    "productionReplay": {
+      "commit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+      "releaseDigestScheme": "graph-runtime-v2",
+      "releaseSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+      "node": "v24.21.0",
+      "heapBytes": 4496293888,
+      "setup": "The sweep uses the configured analyzer from an isolated toolchain and a copy of the locked Cargo cache. Its declared native inputs include the analyzer wrapper, verified Perl modules and lockfile-pinned OpenSSL headers and static libraries. The production route runs its artifact and proc-macro checks normally.",
+      "state": "finished",
+      "scored": true,
+      "scope": "Matched single-pin replay. Both checkouts matched the pin and their tracked files, including Cargo.lock, were unchanged after indexing.",
+      "sourceOnly": {
+        "runSha256": "e0a2d6a93e4e8bb3dc545dfeda4b7a40e49863dbe8639907f6db44367154526b",
+        "exportSha256": "9fc22c579208a11ba290285d3169f0f622e0417eca9ae71c3bd6f060dcc46069",
+        "cold": {
+          "wallSeconds": 720.88,
+          "peakRssKiB": 4339348,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 1.5,
+          "peakRssKiB": 193756,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1324
+        },
+        "failedFiles": 0,
+        "partialFiles": 0,
+        "rust": {
+          "links": 634507,
+          "level2": 163558,
+          "assumed": 3967,
+          "libraryModuleCredit": 0,
+          "percent": 25.7772
+        }
+      },
+      "trustedOffline": {
+        "runSha256": "1b4afdd9923357db763b47f19752270b64812b9e5cea4f33c1c1d5f7763bdf12",
+        "exportSha256": "5e921540813799c5c73ac72f08d609a6e2f6885050e611de95570c3fd4040719",
+        "cold": {
+          "wallSeconds": 2411.861,
+          "peakRssKiB": 10388684,
+          "exitCode": 0,
+          "status": "ok",
+          "route": "used",
+          "cached": false
+        },
+        "warm": {
+          "wallSeconds": 3.335,
+          "peakRssKiB": 231180,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1324,
+          "route": "used",
+          "cached": true,
+          "sameToolchainKey": true
+        },
+        "failedFiles": 0,
+        "partialFiles": 0,
+        "rust": {
+          "links": 634507,
+          "level2": 428330,
+          "assumed": 3967,
+          "level2Seen": 239640,
+          "libraryModuleCredit": 0,
+          "percent": 67.506
+        },
+        "route": {
+          "upgradedLinks": 118141,
+          "upgradedSeen": 105893,
+          "upgradedNoneSeen": 12248,
+          "confirmedLinks": 85265,
+          "disagreements": 4,
+          "withheld": { "opaque-expansion": 82051, "import-namespaces": 368 },
+          "libraryAnswers": 247136
+        },
+        "largestMissGroups": {
+          "receiver-type-unverified": 88316,
+          "opaque-item-may-shadow-name": 63320,
+          "path-type-unverified": 25242,
+          "item-under-opaque-attribute": 13863
+        }
+      },
+      "pairedTargetAudit": {
+        "method": "Compare both warm stores read-only. Match site multiplicities by file, kind, origin, source key, range and written target name. Compare checkout targets by declaration identity and ordinal, and library targets by ecosystem, unit and symbol.",
+        "siteSymmetricDifference": 0,
+        "sourceOnlyCheckoutTargetRowsPreserved": 135745,
+        "sourceOnlyLibraryTargetRowsPreserved": 27879,
+        "sourceOnlyTargetRowsWithdrawnOrChanged": 0
+      }
+    }
+  },
+  "stableProductionReplay": {
+    "buildCommit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+    "releaseSha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "rustAnalyzer": "1.98.1 (48a229c)",
+    "cold": { "state": "partial", "wallSeconds": 1833.735, "upgradedLinks": 0 },
+    "warm": { "state": "partial", "wallSeconds": 1746.234, "upgradedLinks": 0, "unchanged": 1324 },
+    "unprovedBuildScripts": 10,
+    "unprovedProcMacros": 1,
+    "rustLinks": 634507,
+    "level2": 163558,
+    "exportSha256": "454c05c79bd4b48dbaa983f390bcb96ffa6a3e9dfdbea158a434f055d428f6f8",
+    "pairedDisposition": "Use the finished source-only graph."
+  },
+  "scored": false
+}

@@ -1,0 +1,1015 @@
+{
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "externalPackageCalls": 24727,
+  "attribution": {
+    "absent-drizzle-dist": 24507,
+    "no-provider": 220
+  },
+  "directRecordedRequireAttribution": 115,
+  "danglingChildThenRoot": 11322,
+  "byDirectory": {
+    "drizzle-arktype": 549,
+    "drizzle-kit": 7260,
+    "drizzle-seed": 1886,
+    "drizzle-typebox": 536,
+    "drizzle-valibot": 536,
+    "drizzle-zod": 555,
+    "integration-tests": 13405
+  },
+  "bySpecifier": {
+    "drizzle-orm/mysql-core": 3517,
+    "drizzle-orm": 6729,
+    "drizzle-orm/pg-core": 7053,
+    "drizzle-orm/singlestore-core": 1809,
+    "drizzle-orm/sqlite-core": 4107,
+    "drizzle-orm/casing": 9,
+    "drizzle-orm/relations": 3,
+    "drizzle-orm/gel-core": 486,
+    "drizzle-orm/gel": 8,
+    "drizzle-orm/sql": 45,
+    "drizzle-orm/pglite": 29,
+    "drizzle-orm/mysql2": 130,
+    "drizzle-orm/mysql2/migrator": 4,
+    "drizzle-orm/node-postgres": 131,
+    "drizzle-orm/node-postgres/migrator": 9,
+    "drizzle-orm/better-sqlite3": 30,
+    "drizzle-orm/better-sqlite3/migrator": 2,
+    "drizzle-orm/postgres-js": 22,
+    "drizzle-orm/bun-sql": 1,
+    "drizzle-orm/neon": 5,
+    "drizzle-orm/bun-sqlite": 2,
+    "drizzle-orm/planetscale-serverless": 18,
+    "drizzle-orm/mysql-proxy": 1,
+    "drizzle-orm/tidb-serverless": 15,
+    "drizzle-orm/aws-data-api/pg": 1,
+    "drizzle-orm/aws-data-api/pg/migrator": 4,
+    "drizzle-orm/neon-http": 23,
+    "drizzle-orm/neon-http/migrator": 4,
+    "drizzle-orm/neon-serverless": 29,
+    "drizzle-orm/neon-serverless/migrator": 4,
+    "drizzle-orm/netlify-db": 3,
+    "drizzle-orm/netlify-db/migrator": 4,
+    "drizzle-orm/pg-proxy": 3,
+    "drizzle-orm/pg-proxy/migrator": 1,
+    "drizzle-orm/pglite/migrator": 1,
+    "drizzle-orm/postgres-js/migrator": 4,
+    "drizzle-orm/vercel-postgres": 32,
+    "drizzle-orm/vercel-postgres/migrator": 4,
+    "drizzle-orm/xata-http": 3,
+    "drizzle-orm/xata-http/migrator": 2,
+    "drizzle-orm/libsql": 113,
+    "drizzle-orm/singlestore": 73,
+    "drizzle-seed": 220,
+    "drizzle-orm/singlestore/migrator": 3,
+    "drizzle-orm/singlestore-core/expressions": 2,
+    "drizzle-orm/singlestore-proxy": 1,
+    "drizzle-orm/d1": 4,
+    "drizzle-orm/d1/migrator": 2,
+    "drizzle-orm/durable-sqlite": 1,
+    "drizzle-orm/durable-sqlite/migrator": 1,
+    "drizzle-orm/libsql/http": 1,
+    "drizzle-orm/libsql/migrator": 10,
+    "drizzle-orm/libsql/node": 1,
+    "drizzle-orm/libsql/sqlite3": 1,
+    "drizzle-orm/libsql/ws": 1,
+    "drizzle-orm/sql-js": 1,
+    "drizzle-orm/sql-js/migrator": 1,
+    "drizzle-orm/sqlite-proxy": 4
+  },
+  "requestedUniqueExportKeys": 57,
+  "requestedRoutes": [
+    {
+      "specifier": "drizzle-orm/mysql-core",
+      "calls": 3517,
+      "key": "./mysql-core",
+      "source": "drizzle-orm/src/mysql-core/index.ts",
+      "entry": "mysql-core/index",
+      "importTypes": "./mysql-core/index.d.ts",
+      "requireTypes": "./mysql-core/index.d.cts",
+      "importRuntime": "./mysql-core/index.js",
+      "requireRuntime": "./mysql-core/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm",
+      "calls": 6729,
+      "key": ".",
+      "source": "drizzle-orm/src/index.ts",
+      "entry": "index",
+      "importTypes": "./index.d.ts",
+      "requireTypes": "./index.d.cts",
+      "importRuntime": "./index.js",
+      "requireRuntime": "./index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/pg-core",
+      "calls": 7053,
+      "key": "./pg-core",
+      "source": "drizzle-orm/src/pg-core/index.ts",
+      "entry": "pg-core/index",
+      "importTypes": "./pg-core/index.d.ts",
+      "requireTypes": "./pg-core/index.d.cts",
+      "importRuntime": "./pg-core/index.js",
+      "requireRuntime": "./pg-core/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/singlestore-core",
+      "calls": 1809,
+      "key": "./singlestore-core",
+      "source": "drizzle-orm/src/singlestore-core/index.ts",
+      "entry": "singlestore-core/index",
+      "importTypes": "./singlestore-core/index.d.ts",
+      "requireTypes": "./singlestore-core/index.d.cts",
+      "importRuntime": "./singlestore-core/index.js",
+      "requireRuntime": "./singlestore-core/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/sqlite-core",
+      "calls": 4107,
+      "key": "./sqlite-core",
+      "source": "drizzle-orm/src/sqlite-core/index.ts",
+      "entry": "sqlite-core/index",
+      "importTypes": "./sqlite-core/index.d.ts",
+      "requireTypes": "./sqlite-core/index.d.cts",
+      "importRuntime": "./sqlite-core/index.js",
+      "requireRuntime": "./sqlite-core/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/casing",
+      "calls": 9,
+      "key": "./casing",
+      "source": "drizzle-orm/src/casing.ts",
+      "entry": "casing",
+      "importTypes": "./casing.d.ts",
+      "requireTypes": "./casing.d.cts",
+      "importRuntime": "./casing.js",
+      "requireRuntime": "./casing.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/relations",
+      "calls": 3,
+      "key": "./relations",
+      "source": "drizzle-orm/src/relations.ts",
+      "entry": "relations",
+      "importTypes": "./relations.d.ts",
+      "requireTypes": "./relations.d.cts",
+      "importRuntime": "./relations.js",
+      "requireRuntime": "./relations.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/gel-core",
+      "calls": 486,
+      "key": "./gel-core",
+      "source": "drizzle-orm/src/gel-core/index.ts",
+      "entry": "gel-core/index",
+      "importTypes": "./gel-core/index.d.ts",
+      "requireTypes": "./gel-core/index.d.cts",
+      "importRuntime": "./gel-core/index.js",
+      "requireRuntime": "./gel-core/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/gel",
+      "calls": 8,
+      "key": "./gel",
+      "source": "drizzle-orm/src/gel/index.ts",
+      "entry": "gel/index",
+      "importTypes": "./gel/index.d.ts",
+      "requireTypes": "./gel/index.d.cts",
+      "importRuntime": "./gel/index.js",
+      "requireRuntime": "./gel/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/sql",
+      "calls": 45,
+      "key": "./sql",
+      "source": "drizzle-orm/src/sql/index.ts",
+      "entry": "sql/index",
+      "importTypes": "./sql/index.d.ts",
+      "requireTypes": "./sql/index.d.cts",
+      "importRuntime": "./sql/index.js",
+      "requireRuntime": "./sql/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/pglite",
+      "calls": 29,
+      "key": "./pglite",
+      "source": "drizzle-orm/src/pglite/index.ts",
+      "entry": "pglite/index",
+      "importTypes": "./pglite/index.d.ts",
+      "requireTypes": "./pglite/index.d.cts",
+      "importRuntime": "./pglite/index.js",
+      "requireRuntime": "./pglite/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/mysql2",
+      "calls": 130,
+      "key": "./mysql2",
+      "source": "drizzle-orm/src/mysql2/index.ts",
+      "entry": "mysql2/index",
+      "importTypes": "./mysql2/index.d.ts",
+      "requireTypes": "./mysql2/index.d.cts",
+      "importRuntime": "./mysql2/index.js",
+      "requireRuntime": "./mysql2/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/mysql2/migrator",
+      "calls": 4,
+      "key": "./mysql2/migrator",
+      "source": "drizzle-orm/src/mysql2/migrator.ts",
+      "entry": "mysql2/migrator",
+      "importTypes": "./mysql2/migrator.d.ts",
+      "requireTypes": "./mysql2/migrator.d.cts",
+      "importRuntime": "./mysql2/migrator.js",
+      "requireRuntime": "./mysql2/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/node-postgres",
+      "calls": 131,
+      "key": "./node-postgres",
+      "source": "drizzle-orm/src/node-postgres/index.ts",
+      "entry": "node-postgres/index",
+      "importTypes": "./node-postgres/index.d.ts",
+      "requireTypes": "./node-postgres/index.d.cts",
+      "importRuntime": "./node-postgres/index.js",
+      "requireRuntime": "./node-postgres/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/node-postgres/migrator",
+      "calls": 9,
+      "key": "./node-postgres/migrator",
+      "source": "drizzle-orm/src/node-postgres/migrator.ts",
+      "entry": "node-postgres/migrator",
+      "importTypes": "./node-postgres/migrator.d.ts",
+      "requireTypes": "./node-postgres/migrator.d.cts",
+      "importRuntime": "./node-postgres/migrator.js",
+      "requireRuntime": "./node-postgres/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/better-sqlite3",
+      "calls": 30,
+      "key": "./better-sqlite3",
+      "source": "drizzle-orm/src/better-sqlite3/index.ts",
+      "entry": "better-sqlite3/index",
+      "importTypes": "./better-sqlite3/index.d.ts",
+      "requireTypes": "./better-sqlite3/index.d.cts",
+      "importRuntime": "./better-sqlite3/index.js",
+      "requireRuntime": "./better-sqlite3/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/better-sqlite3/migrator",
+      "calls": 2,
+      "key": "./better-sqlite3/migrator",
+      "source": "drizzle-orm/src/better-sqlite3/migrator.ts",
+      "entry": "better-sqlite3/migrator",
+      "importTypes": "./better-sqlite3/migrator.d.ts",
+      "requireTypes": "./better-sqlite3/migrator.d.cts",
+      "importRuntime": "./better-sqlite3/migrator.js",
+      "requireRuntime": "./better-sqlite3/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/postgres-js",
+      "calls": 22,
+      "key": "./postgres-js",
+      "source": "drizzle-orm/src/postgres-js/index.ts",
+      "entry": "postgres-js/index",
+      "importTypes": "./postgres-js/index.d.ts",
+      "requireTypes": "./postgres-js/index.d.cts",
+      "importRuntime": "./postgres-js/index.js",
+      "requireRuntime": "./postgres-js/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/bun-sql",
+      "calls": 1,
+      "key": "./bun-sql",
+      "source": "drizzle-orm/src/bun-sql/index.ts",
+      "entry": "bun-sql/index",
+      "importTypes": "./bun-sql/index.d.ts",
+      "requireTypes": "./bun-sql/index.d.cts",
+      "importRuntime": "./bun-sql/index.js",
+      "requireRuntime": "./bun-sql/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/neon",
+      "calls": 5,
+      "key": "./neon",
+      "source": "drizzle-orm/src/neon/index.ts",
+      "entry": "neon/index",
+      "importTypes": "./neon/index.d.ts",
+      "requireTypes": "./neon/index.d.cts",
+      "importRuntime": "./neon/index.js",
+      "requireRuntime": "./neon/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/bun-sqlite",
+      "calls": 2,
+      "key": "./bun-sqlite",
+      "source": "drizzle-orm/src/bun-sqlite/index.ts",
+      "entry": "bun-sqlite/index",
+      "importTypes": "./bun-sqlite/index.d.ts",
+      "requireTypes": "./bun-sqlite/index.d.cts",
+      "importRuntime": "./bun-sqlite/index.js",
+      "requireRuntime": "./bun-sqlite/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/planetscale-serverless",
+      "calls": 18,
+      "key": "./planetscale-serverless",
+      "source": "drizzle-orm/src/planetscale-serverless/index.ts",
+      "entry": "planetscale-serverless/index",
+      "importTypes": "./planetscale-serverless/index.d.ts",
+      "requireTypes": "./planetscale-serverless/index.d.cts",
+      "importRuntime": "./planetscale-serverless/index.js",
+      "requireRuntime": "./planetscale-serverless/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/mysql-proxy",
+      "calls": 1,
+      "key": "./mysql-proxy",
+      "source": "drizzle-orm/src/mysql-proxy/index.ts",
+      "entry": "mysql-proxy/index",
+      "importTypes": "./mysql-proxy/index.d.ts",
+      "requireTypes": "./mysql-proxy/index.d.cts",
+      "importRuntime": "./mysql-proxy/index.js",
+      "requireRuntime": "./mysql-proxy/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/tidb-serverless",
+      "calls": 15,
+      "key": "./tidb-serverless",
+      "source": "drizzle-orm/src/tidb-serverless/index.ts",
+      "entry": "tidb-serverless/index",
+      "importTypes": "./tidb-serverless/index.d.ts",
+      "requireTypes": "./tidb-serverless/index.d.cts",
+      "importRuntime": "./tidb-serverless/index.js",
+      "requireRuntime": "./tidb-serverless/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/aws-data-api/pg",
+      "calls": 1,
+      "key": "./aws-data-api/pg",
+      "source": "drizzle-orm/src/aws-data-api/pg/index.ts",
+      "entry": "aws-data-api/pg/index",
+      "importTypes": "./aws-data-api/pg/index.d.ts",
+      "requireTypes": "./aws-data-api/pg/index.d.cts",
+      "importRuntime": "./aws-data-api/pg/index.js",
+      "requireRuntime": "./aws-data-api/pg/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/aws-data-api/pg/migrator",
+      "calls": 4,
+      "key": "./aws-data-api/pg/migrator",
+      "source": "drizzle-orm/src/aws-data-api/pg/migrator.ts",
+      "entry": "aws-data-api/pg/migrator",
+      "importTypes": "./aws-data-api/pg/migrator.d.ts",
+      "requireTypes": "./aws-data-api/pg/migrator.d.cts",
+      "importRuntime": "./aws-data-api/pg/migrator.js",
+      "requireRuntime": "./aws-data-api/pg/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/neon-http",
+      "calls": 23,
+      "key": "./neon-http",
+      "source": "drizzle-orm/src/neon-http/index.ts",
+      "entry": "neon-http/index",
+      "importTypes": "./neon-http/index.d.ts",
+      "requireTypes": "./neon-http/index.d.cts",
+      "importRuntime": "./neon-http/index.js",
+      "requireRuntime": "./neon-http/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/neon-http/migrator",
+      "calls": 4,
+      "key": "./neon-http/migrator",
+      "source": "drizzle-orm/src/neon-http/migrator.ts",
+      "entry": "neon-http/migrator",
+      "importTypes": "./neon-http/migrator.d.ts",
+      "requireTypes": "./neon-http/migrator.d.cts",
+      "importRuntime": "./neon-http/migrator.js",
+      "requireRuntime": "./neon-http/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/neon-serverless",
+      "calls": 29,
+      "key": "./neon-serverless",
+      "source": "drizzle-orm/src/neon-serverless/index.ts",
+      "entry": "neon-serverless/index",
+      "importTypes": "./neon-serverless/index.d.ts",
+      "requireTypes": "./neon-serverless/index.d.cts",
+      "importRuntime": "./neon-serverless/index.js",
+      "requireRuntime": "./neon-serverless/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/neon-serverless/migrator",
+      "calls": 4,
+      "key": "./neon-serverless/migrator",
+      "source": "drizzle-orm/src/neon-serverless/migrator.ts",
+      "entry": "neon-serverless/migrator",
+      "importTypes": "./neon-serverless/migrator.d.ts",
+      "requireTypes": "./neon-serverless/migrator.d.cts",
+      "importRuntime": "./neon-serverless/migrator.js",
+      "requireRuntime": "./neon-serverless/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/netlify-db",
+      "calls": 3,
+      "key": "./netlify-db",
+      "source": "drizzle-orm/src/netlify-db/index.ts",
+      "entry": "netlify-db/index",
+      "importTypes": "./netlify-db/index.d.ts",
+      "requireTypes": "./netlify-db/index.d.cts",
+      "importRuntime": "./netlify-db/index.js",
+      "requireRuntime": "./netlify-db/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/netlify-db/migrator",
+      "calls": 4,
+      "key": "./netlify-db/migrator",
+      "source": "drizzle-orm/src/netlify-db/migrator.ts",
+      "entry": "netlify-db/migrator",
+      "importTypes": "./netlify-db/migrator.d.ts",
+      "requireTypes": "./netlify-db/migrator.d.cts",
+      "importRuntime": "./netlify-db/migrator.js",
+      "requireRuntime": "./netlify-db/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/pg-proxy",
+      "calls": 3,
+      "key": "./pg-proxy",
+      "source": "drizzle-orm/src/pg-proxy/index.ts",
+      "entry": "pg-proxy/index",
+      "importTypes": "./pg-proxy/index.d.ts",
+      "requireTypes": "./pg-proxy/index.d.cts",
+      "importRuntime": "./pg-proxy/index.js",
+      "requireRuntime": "./pg-proxy/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/pg-proxy/migrator",
+      "calls": 1,
+      "key": "./pg-proxy/migrator",
+      "source": "drizzle-orm/src/pg-proxy/migrator.ts",
+      "entry": "pg-proxy/migrator",
+      "importTypes": "./pg-proxy/migrator.d.ts",
+      "requireTypes": "./pg-proxy/migrator.d.cts",
+      "importRuntime": "./pg-proxy/migrator.js",
+      "requireRuntime": "./pg-proxy/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/pglite/migrator",
+      "calls": 1,
+      "key": "./pglite/migrator",
+      "source": "drizzle-orm/src/pglite/migrator.ts",
+      "entry": "pglite/migrator",
+      "importTypes": "./pglite/migrator.d.ts",
+      "requireTypes": "./pglite/migrator.d.cts",
+      "importRuntime": "./pglite/migrator.js",
+      "requireRuntime": "./pglite/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/postgres-js/migrator",
+      "calls": 4,
+      "key": "./postgres-js/migrator",
+      "source": "drizzle-orm/src/postgres-js/migrator.ts",
+      "entry": "postgres-js/migrator",
+      "importTypes": "./postgres-js/migrator.d.ts",
+      "requireTypes": "./postgres-js/migrator.d.cts",
+      "importRuntime": "./postgres-js/migrator.js",
+      "requireRuntime": "./postgres-js/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/vercel-postgres",
+      "calls": 32,
+      "key": "./vercel-postgres",
+      "source": "drizzle-orm/src/vercel-postgres/index.ts",
+      "entry": "vercel-postgres/index",
+      "importTypes": "./vercel-postgres/index.d.ts",
+      "requireTypes": "./vercel-postgres/index.d.cts",
+      "importRuntime": "./vercel-postgres/index.js",
+      "requireRuntime": "./vercel-postgres/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/vercel-postgres/migrator",
+      "calls": 4,
+      "key": "./vercel-postgres/migrator",
+      "source": "drizzle-orm/src/vercel-postgres/migrator.ts",
+      "entry": "vercel-postgres/migrator",
+      "importTypes": "./vercel-postgres/migrator.d.ts",
+      "requireTypes": "./vercel-postgres/migrator.d.cts",
+      "importRuntime": "./vercel-postgres/migrator.js",
+      "requireRuntime": "./vercel-postgres/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/xata-http",
+      "calls": 3,
+      "key": "./xata-http",
+      "source": "drizzle-orm/src/xata-http/index.ts",
+      "entry": "xata-http/index",
+      "importTypes": "./xata-http/index.d.ts",
+      "requireTypes": "./xata-http/index.d.cts",
+      "importRuntime": "./xata-http/index.js",
+      "requireRuntime": "./xata-http/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/xata-http/migrator",
+      "calls": 2,
+      "key": "./xata-http/migrator",
+      "source": "drizzle-orm/src/xata-http/migrator.ts",
+      "entry": "xata-http/migrator",
+      "importTypes": "./xata-http/migrator.d.ts",
+      "requireTypes": "./xata-http/migrator.d.cts",
+      "importRuntime": "./xata-http/migrator.js",
+      "requireRuntime": "./xata-http/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/libsql",
+      "calls": 113,
+      "key": "./libsql",
+      "source": "drizzle-orm/src/libsql/index.ts",
+      "entry": "libsql/index",
+      "importTypes": "./libsql/index.d.ts",
+      "requireTypes": "./libsql/index.d.cts",
+      "importRuntime": "./libsql/index.js",
+      "requireRuntime": "./libsql/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/singlestore",
+      "calls": 73,
+      "key": "./singlestore",
+      "source": "drizzle-orm/src/singlestore/index.ts",
+      "entry": "singlestore/index",
+      "importTypes": "./singlestore/index.d.ts",
+      "requireTypes": "./singlestore/index.d.cts",
+      "importRuntime": "./singlestore/index.js",
+      "requireRuntime": "./singlestore/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/singlestore/migrator",
+      "calls": 3,
+      "key": "./singlestore/migrator",
+      "source": "drizzle-orm/src/singlestore/migrator.ts",
+      "entry": "singlestore/migrator",
+      "importTypes": "./singlestore/migrator.d.ts",
+      "requireTypes": "./singlestore/migrator.d.cts",
+      "importRuntime": "./singlestore/migrator.js",
+      "requireRuntime": "./singlestore/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/singlestore-core/expressions",
+      "calls": 2,
+      "key": "./singlestore-core/expressions",
+      "source": "drizzle-orm/src/singlestore-core/expressions.ts",
+      "entry": "singlestore-core/expressions",
+      "importTypes": "./singlestore-core/expressions.d.ts",
+      "requireTypes": "./singlestore-core/expressions.d.cts",
+      "importRuntime": "./singlestore-core/expressions.js",
+      "requireRuntime": "./singlestore-core/expressions.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/singlestore-proxy",
+      "calls": 1,
+      "key": "./singlestore-proxy",
+      "source": "drizzle-orm/src/singlestore-proxy/index.ts",
+      "entry": "singlestore-proxy/index",
+      "importTypes": "./singlestore-proxy/index.d.ts",
+      "requireTypes": "./singlestore-proxy/index.d.cts",
+      "importRuntime": "./singlestore-proxy/index.js",
+      "requireRuntime": "./singlestore-proxy/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/d1",
+      "calls": 4,
+      "key": "./d1",
+      "source": "drizzle-orm/src/d1/index.ts",
+      "entry": "d1/index",
+      "importTypes": "./d1/index.d.ts",
+      "requireTypes": "./d1/index.d.cts",
+      "importRuntime": "./d1/index.js",
+      "requireRuntime": "./d1/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/d1/migrator",
+      "calls": 2,
+      "key": "./d1/migrator",
+      "source": "drizzle-orm/src/d1/migrator.ts",
+      "entry": "d1/migrator",
+      "importTypes": "./d1/migrator.d.ts",
+      "requireTypes": "./d1/migrator.d.cts",
+      "importRuntime": "./d1/migrator.js",
+      "requireRuntime": "./d1/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/durable-sqlite",
+      "calls": 1,
+      "key": "./durable-sqlite",
+      "source": "drizzle-orm/src/durable-sqlite/index.ts",
+      "entry": "durable-sqlite/index",
+      "importTypes": "./durable-sqlite/index.d.ts",
+      "requireTypes": "./durable-sqlite/index.d.cts",
+      "importRuntime": "./durable-sqlite/index.js",
+      "requireRuntime": "./durable-sqlite/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/durable-sqlite/migrator",
+      "calls": 1,
+      "key": "./durable-sqlite/migrator",
+      "source": "drizzle-orm/src/durable-sqlite/migrator.ts",
+      "entry": "durable-sqlite/migrator",
+      "importTypes": "./durable-sqlite/migrator.d.ts",
+      "requireTypes": "./durable-sqlite/migrator.d.cts",
+      "importRuntime": "./durable-sqlite/migrator.js",
+      "requireRuntime": "./durable-sqlite/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/libsql/http",
+      "calls": 1,
+      "key": "./libsql/http",
+      "source": "drizzle-orm/src/libsql/http/index.ts",
+      "entry": "libsql/http/index",
+      "importTypes": "./libsql/http/index.d.ts",
+      "requireTypes": "./libsql/http/index.d.cts",
+      "importRuntime": "./libsql/http/index.js",
+      "requireRuntime": "./libsql/http/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/libsql/migrator",
+      "calls": 10,
+      "key": "./libsql/migrator",
+      "source": "drizzle-orm/src/libsql/migrator.ts",
+      "entry": "libsql/migrator",
+      "importTypes": "./libsql/migrator.d.ts",
+      "requireTypes": "./libsql/migrator.d.cts",
+      "importRuntime": "./libsql/migrator.js",
+      "requireRuntime": "./libsql/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/libsql/node",
+      "calls": 1,
+      "key": "./libsql/node",
+      "source": "drizzle-orm/src/libsql/node/index.ts",
+      "entry": "libsql/node/index",
+      "importTypes": "./libsql/node/index.d.ts",
+      "requireTypes": "./libsql/node/index.d.cts",
+      "importRuntime": "./libsql/node/index.js",
+      "requireRuntime": "./libsql/node/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/libsql/sqlite3",
+      "calls": 1,
+      "key": "./libsql/sqlite3",
+      "source": "drizzle-orm/src/libsql/sqlite3/index.ts",
+      "entry": "libsql/sqlite3/index",
+      "importTypes": "./libsql/sqlite3/index.d.ts",
+      "requireTypes": "./libsql/sqlite3/index.d.cts",
+      "importRuntime": "./libsql/sqlite3/index.js",
+      "requireRuntime": "./libsql/sqlite3/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/libsql/ws",
+      "calls": 1,
+      "key": "./libsql/ws",
+      "source": "drizzle-orm/src/libsql/ws/index.ts",
+      "entry": "libsql/ws/index",
+      "importTypes": "./libsql/ws/index.d.ts",
+      "requireTypes": "./libsql/ws/index.d.cts",
+      "importRuntime": "./libsql/ws/index.js",
+      "requireRuntime": "./libsql/ws/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/sql-js",
+      "calls": 1,
+      "key": "./sql-js",
+      "source": "drizzle-orm/src/sql-js/index.ts",
+      "entry": "sql-js/index",
+      "importTypes": "./sql-js/index.d.ts",
+      "requireTypes": "./sql-js/index.d.cts",
+      "importRuntime": "./sql-js/index.js",
+      "requireRuntime": "./sql-js/index.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/sql-js/migrator",
+      "calls": 1,
+      "key": "./sql-js/migrator",
+      "source": "drizzle-orm/src/sql-js/migrator.ts",
+      "entry": "sql-js/migrator",
+      "importTypes": "./sql-js/migrator.d.ts",
+      "requireTypes": "./sql-js/migrator.d.cts",
+      "importRuntime": "./sql-js/migrator.js",
+      "requireRuntime": "./sql-js/migrator.cjs"
+    },
+    {
+      "specifier": "drizzle-orm/sqlite-proxy",
+      "calls": 4,
+      "key": "./sqlite-proxy",
+      "source": "drizzle-orm/src/sqlite-proxy/index.ts",
+      "entry": "sqlite-proxy/index",
+      "importTypes": "./sqlite-proxy/index.d.ts",
+      "requireTypes": "./sqlite-proxy/index.d.cts",
+      "importRuntime": "./sqlite-proxy/index.js",
+      "requireRuntime": "./sqlite-proxy/index.cjs"
+    }
+  ],
+  "requestedCollidingKeys": 0,
+  "exports": {
+    "sourceEntries": 448,
+    "exportKeys": 447,
+    "collisions": [
+      {
+        "key": "./pg-core/utils",
+        "entries": [
+          {
+            "source": "drizzle-orm/src/pg-core/utils.ts",
+            "entry": "pg-core/utils",
+            "importTypes": "./pg-core/utils.d.ts",
+            "requireTypes": "./pg-core/utils.d.cts",
+            "importRuntime": "./pg-core/utils.js",
+            "requireRuntime": "./pg-core/utils.cjs"
+          },
+          {
+            "source": "drizzle-orm/src/pg-core/utils/index.ts",
+            "entry": "pg-core/utils/index",
+            "importTypes": "./pg-core/utils/index.d.ts",
+            "requireTypes": "./pg-core/utils/index.d.cts",
+            "importRuntime": "./pg-core/utils/index.js",
+            "requireRuntime": "./pg-core/utils/index.cjs"
+          }
+        ]
+      }
+    ],
+    "declarationInputFiles": [],
+    "internalNodes": 616,
+    "internalFiles": 232,
+    "mapSha256": "7886f144ba279ccec76da49327dc6cb17eb8421efb82004b7ee75a6c87bd4f00"
+  },
+  "sourceDiagnostic": {
+    "diagnostic": true,
+    "facade": "captured-source export map; no generated files",
+    "sourceCompilerConfig": "drizzle-orm/tsconfig.json",
+    "stripInternal": true,
+    "roots": 448,
+    "loaded": 496,
+    "calls": 24507,
+    "counts": {
+      "one-source-body": 23182,
+      "declaration-only": 901,
+      "multiple-source-bodies": 269,
+      "missing-chain-member": 67,
+      "opaque-type": 88
+    },
+    "internalBodyOffers": 50,
+    "oneBodyWithUnmarkedEntryAndDeclaration": 23125,
+    "actualProductionTargetGains": 0
+  },
+  "sourceExamples": [
+    {
+      "specifier": "drizzle-orm",
+      "imported": "sql",
+      "steps": [],
+      "calls": 4019,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/sql/sql.ts",
+          "start": 13106,
+          "end": 13508,
+          "kind": "FunctionDeclaration",
+          "name": "sql",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm",
+      "imported": "eq",
+      "steps": [],
+      "calls": 1062,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/sql/expressions/conditions.ts",
+          "start": 1343,
+          "end": 1462,
+          "kind": "VariableDeclaration",
+          "name": "eq",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/pg-core",
+      "imported": "integer",
+      "steps": [],
+      "calls": 895,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/pg-core/columns/integer.ts",
+          "start": 1629,
+          "end": 1713,
+          "kind": "FunctionDeclaration",
+          "name": "integer",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/pg-core",
+      "imported": "pgTable",
+      "steps": [],
+      "calls": 840,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/pg-core/table.ts",
+          "start": 7151,
+          "end": 7273,
+          "kind": "VariableDeclaration",
+          "name": "pgTable",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/sqlite-core",
+      "imported": "text",
+      "steps": [],
+      "calls": 671,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/sqlite-core/columns/text.ts",
+          "start": 4652,
+          "end": 4940,
+          "kind": "FunctionDeclaration",
+          "name": "text",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/sqlite-core",
+      "imported": "sqliteTable",
+      "steps": [],
+      "calls": 574,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/sqlite-core/table.ts",
+          "start": 6456,
+          "end": 6573,
+          "kind": "VariableDeclaration",
+          "name": "sqliteTable",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/pg-core",
+      "imported": "text",
+      "steps": [],
+      "calls": 569,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/pg-core/columns/text.ts",
+          "start": 2135,
+          "end": 2331,
+          "kind": "FunctionDeclaration",
+          "name": "text",
+          "body": true,
+          "internal": false
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/mysql-core",
+      "imported": "int",
+      "steps": [],
+      "calls": 521,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/mysql-core/columns/int.ts",
+          "start": 2020,
+          "end": 2207,
+          "kind": "FunctionDeclaration",
+          "name": "int",
+          "body": true,
+          "internal": false
+        }
+      ]
+    }
+  ],
+  "internalExamples": [
+    {
+      "specifier": "drizzle-orm/singlestore-core",
+      "imported": "int",
+      "steps": [
+        "call",
+        "member:generatedAlwaysAs"
+      ],
+      "calls": 17,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/singlestore-core/columns/common.ts",
+          "start": 1832,
+          "end": 2049,
+          "kind": "MethodDeclaration",
+          "name": "generatedAlwaysAs",
+          "body": true,
+          "internal": true
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/singlestore-core",
+      "imported": "text",
+      "steps": [
+        "call",
+        "member:generatedAlwaysAs"
+      ],
+      "calls": 27,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/singlestore-core/columns/common.ts",
+          "start": 1832,
+          "end": 2049,
+          "kind": "MethodDeclaration",
+          "name": "generatedAlwaysAs",
+          "body": true,
+          "internal": true
+        }
+      ]
+    },
+    {
+      "specifier": "drizzle-orm/singlestore-core",
+      "imported": "text",
+      "steps": [
+        "call",
+        "member:notNull",
+        "call",
+        "member:generatedAlwaysAs"
+      ],
+      "calls": 6,
+      "declarations": [
+        {
+          "file": "drizzle-orm/src/singlestore-core/columns/common.ts",
+          "start": 1832,
+          "end": 2049,
+          "kind": "MethodDeclaration",
+          "name": "generatedAlwaysAs",
+          "body": true,
+          "internal": true
+        }
+      ]
+    }
+  ],
+  "scorer": {
+    "go": {
+      "links": 0,
+      "level2": 0,
+      "assumed": 0,
+      "seen": 0
+    },
+    "rust": {
+      "links": 0,
+      "level2": 0,
+      "assumed": 0,
+      "seen": 0
+    },
+    "typescript": {
+      "links": 188916,
+      "level2": 128221,
+      "assumed": 0,
+      "seen": 0
+    }
+  },
+  "sourceInventorySha256": "ba8578ff91a63ccb5112bed97b9136f9cb484eeec803455d73c269f6615dcb5b",
+  "contextInventorySha256": "ec3bef072c178e37f1f2b888bb1fc80bf812fd1f4ab2373faba806e9c5951423",
+  "controls": [
+    {
+      "compiler": "5.9.3",
+      "providerControlsPassed": true,
+      "lexicalShadowingAndWrongImportPassed": true,
+      "collisionRejected": true,
+      "declarationStripping": {
+        "sourceHasHidden": true,
+        "runtimeHasHidden": true,
+        "declarationHasHidden": false,
+        "declarationHasVisible": true,
+        "publicOverloadSignaturesSurvive": 2,
+        "emitDiagnostics": []
+      }
+    },
+    {
+      "compiler": "5.6.3",
+      "providerControlsPassed": true,
+      "lexicalShadowingAndWrongImportPassed": true,
+      "collisionRejected": true,
+      "declarationStripping": {
+        "sourceHasHidden": true,
+        "runtimeHasHidden": true,
+        "declarationHasHidden": false,
+        "declarationHasVisible": true,
+        "publicOverloadSignaturesSurvive": 2,
+        "emitDiagnostics": []
+      }
+    }
+  ],
+  "actualGraphChanges": 0
+}
