@@ -71,10 +71,13 @@ test("MCP and Studio resolve an initialized project from a nested directory and 
   let agent, studio;
   try {
     await mkdir(join(root, "src"));
-    agent = await AgentWorkspace.open(join(root, "src"));
     // An already open MCP workspace sees a later init.
-    assert.equal((await agent.project()).workspace, null);
+    const open = await AgentWorkspace.open(root);
+    assert.equal((await open.project()).workspace, null);
     const initialized = await initializeWorkspace(root, "A new design");
+    assert.equal((await open.project()).workspace.id, initialized.workspace.id);
+    await open.close();
+    agent = await AgentWorkspace.open(join(root, "src"));
     const info = await agent.project();
     assert.equal(info.root, root);
     assert.equal(info.workspace.id, initialized.workspace.id);

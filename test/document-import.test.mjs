@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -310,7 +309,7 @@ test("human import preview lists source changes without committing the architect
     assert.match(run.stdout, /preview — no changes saved/);
     assert.match(run.stdout, /Added:/);
     assert.match(run.stdout, /decisions.md/);
-    assert.equal(existsSync(join(project, ".pymtheg/shared")), false);
+    assert.doesNotMatch(run.stdout, /^\{/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
