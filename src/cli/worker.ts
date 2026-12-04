@@ -13,6 +13,7 @@ try {
     related,
     sourcePolicy,
     additionalEntries,
+    sourceContracts,
   } = workerData as {
     file: string;
     buffers?: Record<string, string>;
@@ -21,6 +22,7 @@ try {
     related?: boolean;
     sourcePolicy?: import("../shared/source-policy.js").SourcePolicy;
     additionalEntries?: string[];
+    sourceContracts?: boolean;
   };
   const options = {
     ...(additionalEntries ? { additionalEntries } : {}),
@@ -35,9 +37,7 @@ try {
     (message) => parentPort!.postMessage(message),
     options,
   );
-  const catalogue = workerData.sourceContracts
-    ? sourceCatalogue(r.ir, root!)
-    : undefined;
+  const catalogue = sourceContracts ? sourceCatalogue(r.ir, root!) : undefined;
   parentPort!.postMessage({
     kind: "done",
     value: { ...r, sourceCatalogue: catalogue },

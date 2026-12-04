@@ -117,6 +117,14 @@ export function formatGraph(response: GraphResponse): string {
     }
   };
   if (data) {
+    // The scalar fields the graph queries report (graph/command-queries.ts).
+    const query = data as {
+      countBound?: number;
+      certainty?: string | null;
+      depth?: number;
+      maxNodes?: number;
+      maxEdges?: number;
+    };
     if (data.inputs)
       for (const input of data.inputs as {
         input: string;
@@ -150,9 +158,9 @@ export function formatGraph(response: GraphResponse): string {
       );
       if (data.classCounts)
         lines.push(
-          data.countBound === undefined
+          query.countBound === undefined
             ? `Call classes (returned): ${quote(data.classCounts)}`
-            : `Call classes (totals${data.countsTruncated ? `; possible callers counted up to ${String(data.countBound)}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
+            : `Call classes (totals${data.countsTruncated ? `; possible callers counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
         );
       for (const item of (data.possibleCallers ?? []) as {
         symbol?: DisplaySymbol;
@@ -192,11 +200,11 @@ export function formatGraph(response: GraphResponse): string {
         );
     if (data.found !== undefined)
       lines.push(
-        `Call path: ${data.found ? data.certainty : "not found within bounds"}`,
+        `Call path: ${data.found ? query.certainty : "not found within bounds"}`,
       );
-    if (data.depth !== undefined)
+    if (query.depth !== undefined)
       lines.push(
-        `Bounds: depth ${data.depth}, maximum ${data.maxNodes} nodes and ${data.maxEdges} edges; truncated ${response.truncated}`,
+        `Bounds: depth ${query.depth}, maximum ${query.maxNodes} nodes and ${query.maxEdges} edges; truncated ${response.truncated}`,
       );
     if (data.observedLinks && !(data.links as unknown[])?.length) {
       lines.push("Observed links (not a proven path):");
