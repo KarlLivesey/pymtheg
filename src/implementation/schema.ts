@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
-import { hash } from "../shared/identity.js";
+import { libraryEvidence } from "../graph/identity.js";
+import type { LibraryEvidence } from "../graph/types.js";
+import {
+  ObservedGraphV2Validator,
+  validateObservedGraphProvenance,
+  validateObservedGraphV2Header,
+} from "./schema-provenance.js";
 
 const relativePath = z
   .string()
@@ -21,19 +27,58 @@ const span = z
     end: z.number().int().nonnegative(),
   })
   .strict();
+const versionSchema = z
+  .object({
+    label: z.string(),
+    gitCommit: z.string().nullable(),
+    // D22: unknown when Git was not asked (an untrusted folder) or failed.
+    dirty: z.union([z.boolean(), z.literal("unknown")]),
+  })
+  .strict();
+const omittedFile = z
+  .object({
+    path: relativePath,
+    bytes: z.number().int().nonnegative(),
+    reason: z.string().max(1000),
+  })
+  .strict();
+const nodeKindsV1 = [
+  "module",
+  "binding",
+  "function",
+  "method",
+  "class",
+  "interface",
+  "type",
+] as const;
+const bodyCategory = z.enum([
+  "declaration-only",
+  "empty",
+  "fail-fast",
+  "present",
+  "unparsed",
+]);
+const edgeKindsV1 = [
+  "contains",
+  "imports",
+  "calls",
+  "uses-type",
+  "references",
+  "written-by",
+] as const;
+const diagnostic = z
+  .object({
+    span,
+    severity: z.enum(["error", "warning"]),
+    message: z.string(),
+  })
+  .strict();
 export const observedGraphSchema = z
   .object({
     schema: z.literal("pymtheg.observed-graph/v1"),
     snapshotId: digest,
     projectId: z.string().nullable(),
-    version: z
-      .object({
-        label: z.string(),
-        gitCommit: z.string().nullable(),
-        // D22: unknown when Git was not asked (an untrusted folder) or failed.
-        dirty: z.union([z.boolean(), z.literal("unknown")]),
-      })
-      .strict(),
+    version: versionSchema,
     reader: z.object({ id: z.string(), version: z.string() }).strict(),
     dependencyModel: z.enum(["lexical-v1", "lexical-v2"]).optional(),
     moduleObjectAliases: z
@@ -155,18 +200,7 @@ export const observedGraphSchema = z
           .strict(),
       )
       .max(10000),
-    omittedFiles: z
-      .array(
-        z
-          .object({
-            path: relativePath,
-            bytes: z.number().int().nonnegative(),
-            reason: z.string().max(1000),
-          })
-          .strict(),
-      )
-      .max(10000)
-      .optional(),
+    omittedFiles: z.array(omittedFile).max(10000).optional(),
     nodes: z
       .array(
         z
@@ -175,25 +209,11 @@ export const observedGraphSchema = z
             name: z.string(),
             qualifiedName: z.string(),
             moduleScoped: z.boolean().optional(),
-            kind: z.enum([
-              "module",
-              "binding",
-              "function",
-              "method",
-              "class",
-              "interface",
-              "type",
-            ]),
+            kind: z.enum(nodeKindsV1),
             span,
             signature: z.string(),
             declarationHash: digest,
-            body: z.enum([
-              "declaration-only",
-              "empty",
-              "fail-fast",
-              "present",
-              "unparsed",
-            ]),
+            body: bodyCategory,
             bodyHash: digest.nullable(),
           })
           .strict(),
@@ -206,14 +226,7 @@ export const observedGraphSchema = z
             from: z.string(),
             to: z.string().nullable(),
             targetName: z.string(),
-            kind: z.enum([
-              "contains",
-              "imports",
-              "calls",
-              "uses-type",
-              "references",
-              "written-by",
-            ]),
+            kind: z.enum(edgeKindsV1),
             resolution: z.enum(["resolved", "unresolved"]),
             targetKind: z
               .enum([
@@ -233,15 +246,7 @@ export const observedGraphSchema = z
           .strict(),
       )
       .max(1000000),
-    diagnostics: z.array(
-      z
-        .object({
-          span,
-          severity: z.enum(["error", "warning"]),
-          message: z.string(),
-        })
-        .strict(),
-    ),
+    diagnostics: z.array(diagnostic),
     completeness: z.enum(["complete", "partial"]),
     coverage: z
       .object({
@@ -260,120 +265,174 @@ export interface ObservedSource {
   hash: string;
 }
 
+export { validateObservedGraphProvenance };
+export {
+  observedNodeId,
+  parseObservedNodeId,
+  type ObservedGraphV2Totals,
+  type ObservedNodeIdParts,
+} from "./schema-provenance.js";
 export function readObservedGraph(value: unknown): ObservedGraph {
   return validateObservedGraphProvenance(observedGraphSchema.parse(value));
 }
 
-/** Internal assembly boundary: metadata and each file part must already have
- * passed their schemas. Avoid cloning every validated node/edge a second time. */
-export function validateObservedGraphProvenance(
-  graph: ObservedGraph,
-): ObservedGraph {
-  if (
-    graph.files.length > 10000 ||
-    graph.nodes.length > 100000 ||
-    graph.edges.length > 1000000
-  )
-    throw Error(
-      "Observed graph exceeds the file, declaration or relationship count bound",
-    );
-  const files = new Map(graph.files.map((file) => [file.path, file]));
-  const nodes = new Set(graph.nodes.map((node) => node.id));
-  if (files.size !== graph.files.length || nodes.size !== graph.nodes.length)
-    throw Error("Observed graph contains duplicate file or node identities");
-  const kinds = new Map(graph.nodes.map((n) => [n.id, n.kind]));
-  for (const forward of graph.inheritanceForwards ?? [])
-    if (!files.has(forward.file))
-      throw Error(
-        "Observed graph has invalid inheritance forwarding provenance",
-      );
-  for (const origin of graph.inheritanceOrigins ?? [])
-    if (
-      !["class", "binding", "module"].includes(kinds.get(origin.owner) ?? "") ||
-      (origin.base !== null && kinds.get(origin.base) !== "class") ||
-      (origin.base === null && !origin.importTarget)
-    )
-      throw Error("Observed graph has invalid inheritance provenance");
-  const omissions = new Set<string>();
-  for (const omitted of graph.omittedFiles ?? []) {
-    if (
-      files.has(omitted.path) ||
-      omissions.has(omitted.path) ||
-      graph.coverage.declarations === "complete"
-    )
-      throw Error(
-        "Omitted code must have a distinct identity and partial declaration coverage",
-      );
-    omissions.add(omitted.path);
+// Observed graph v2 (OBS-0): a projection of the code graph, stored and
+// checked one file part at a time. It has no whole-graph count or byte cap;
+// every bound below is per item.
+const languageId = z.enum(["go", "rust"]);
+const declarationCoverage = z.enum(["complete", "partial"]);
+const coverageV2 = z
+  .object({
+    declarations: declarationCoverage,
+    relationships: z.enum(["complete", "complete-with-assumptions", "partial"]),
+    targets: z.enum(["complete", "partial"]),
+  })
+  .strict();
+const label = z.string().min(1).max(256);
+const graphKind = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9_-]*$/);
+const nodeId = z.string().max(8192);
+export const targetAvailabilities = [
+  "observed",
+  "outside-selection",
+  "omitted",
+  "unmapped-kind",
+] as const;
+const availability = z.enum(targetAvailabilities);
+/** The graph's library target (`LibraryTarget`); `libraryTarget` checks it. */
+const libraryTargetSchema = z
+  .object({
+    ecosystem: z.string(),
+    unit: z.string(),
+    symbol: z.string().optional(),
+    version: z.string().optional(),
+    versionSource: z.string().optional(),
+    evidence: z.enum(
+      Object.keys(libraryEvidence) as [LibraryEvidence, ...LibraryEvidence[]],
+    ),
+  })
+  .strict();
+const candidate = z.union([
+  z.object({ id: nodeId, availability }).strict(),
+  z.object({ library: libraryTargetSchema }).strict(),
+]);
+
+export const observedGraphV2HeaderSchema = z
+  .object({
+    schema: z.literal("pymtheg.observed-graph/v2"),
+    snapshotId: digest,
+    projectId: z.string().nullable(),
+    version: versionSchema,
+    reader: z
+      .object({
+        id: z.string(),
+        version: z.string(),
+        /** Per language: which route decided its links. */
+        route: z.partialRecord(languageId, z.enum(["default", "toolchain"])),
+      })
+      .strict(),
+    /** The selection; omitted files are in it but have no part. */
+    scope: z
+      .object({ files: z.array(relativePath), discoveryComplete: z.boolean() })
+      .strict(),
+    omittedFiles: z.array(omittedFile).optional(),
+    completeness: z.enum(["complete", "partial"]),
+    coverage: coverageV2,
+    limitations: z.array(z.string()),
+    staleFiles: z.array(relativePath).default([]),
+  })
+  .strict();
+export type ObservedGraphV2Header = z.infer<typeof observedGraphV2HeaderSchema>;
+
+const nodeV2 = z
+  .object({
+    /** `lang:path#languageKind:identity[@ordinal]`; see `observedNodeId`. */
+    id: nodeId,
+    name: z.string(),
+    qualifiedName: z.string(),
+    kind: z.enum([...nodeKindsV1, "field", "macro", "impl"]),
+    language: languageId,
+    languageKind: graphKind,
+    /** More than one node in this file has this graph kind and identity. */
+    sharedIdentity: z.boolean(),
+    span,
+    signature: z.string(),
+    declarationHash: digest,
+    body: bodyCategory,
+    bodyHash: digest.nullable(),
+  })
+  .strict();
+const edgeV2 = z
+  .object({
+    from: nodeId,
+    /** Set exactly when `resolution` is `resolved`. */
+    to: nodeId.nullable(),
+    availability: availability.optional(),
+    targetName: z.string(),
+    kind: z.enum([...edgeKindsV1, "implements", "uses-macro"]),
+    graphKind,
+    resolution: z.enum([
+      "resolved",
+      "library",
+      "ambiguous",
+      "unresolved",
+      "failed",
+    ]),
+    library: libraryTargetSchema.optional(),
+    candidates: z
+      .object({
+        /** The first 16 candidates; `count` is the true size of the set. */
+        items: z.array(candidate).min(1).max(16),
+        count: z.number().int().min(2),
+        closure: z.enum(["open", "closed"]),
+        reasons: z.array(label).max(16),
+      })
+      .strict()
+      .optional(),
+    failedFiles: z.array(relativePath).min(1).optional(),
+    assumptions: z.array(label).min(1).max(16).optional(),
+    span,
+  })
+  .strict();
+export const observedPartV2Schema = z
+  .object({
+    file: z
+      .object({
+        path: relativePath,
+        hash: digest,
+        bytes: z.number().int().nonnegative(),
+        text: z.string().optional(),
+        status: z.enum(["clean", "partial", "failed"]),
+        coverage: coverageV2,
+      })
+      .strict(),
+    nodes: z.array(nodeV2),
+    edges: z.array(edgeV2),
+    diagnostics: z.array(diagnostic),
+  })
+  .strict();
+export type ObservedPartV2 = z.infer<typeof observedPartV2Schema>;
+
+export function readObservedGraphV2Header(
+  value: unknown,
+): ObservedGraphV2Header {
+  return validateObservedGraphV2Header(
+    observedGraphV2HeaderSchema.parse(value),
+  );
+}
+
+/**
+ * Checks a v2 observation part by part: each part is parsed and checked
+ * alone against the header, and only per-file facts and counters are kept,
+ * so memory follows the largest part, not the project.
+ */
+export class ObservedGraphV2Reader extends ObservedGraphV2Validator {
+  constructor(header: unknown) {
+    super(readObservedGraphV2Header(header));
   }
-  const checkSpan = (location: ObservedGraph["nodes"][number]["span"]) => {
-    const file = files.get(location.file);
-    if (
-      !file ||
-      location.end < location.start ||
-      (file.text !== undefined && location.end > file.text.length)
-    )
-      throw Error("Observed graph has invalid source provenance");
-  };
-  const exportKeys = new Set<string>();
-  for (const alias of graph.moduleObjectAliases ?? [])
-    if (!files.has(alias.file))
-      throw Error("Observed graph has invalid module-object alias provenance");
-  for (const id of graph.originIndependentTargets ?? [])
-    if (!nodes.has(id))
-      throw Error("Observed graph has invalid lexical-call provenance");
-  for (const file of [
-    ...(graph.commonjsFiles ?? []),
-    ...(graph.opaqueExportFiles ?? []),
-  ])
-    if (!files.has(file))
-      throw Error("Observed graph has invalid CommonJS provenance");
-  for (const alias of graph.moduleMemberAliases ?? [])
-    if (!files.has(alias.file))
-      throw Error("Observed graph has invalid member alias provenance");
-  for (const write of graph.importedWrites ?? [])
-    if (!nodes.has(write.writer))
-      throw Error("Observed graph has invalid imported write provenance");
-    else checkSpan(write.span);
-  for (const entry of graph.exports ?? []) {
-    const key = entry.file + "\0" + entry.name;
-    if (
-      !files.has(entry.file) ||
-      !nodes.has(entry.nodeId) ||
-      exportKeys.has(key)
-    )
-      throw Error("Observed graph has invalid or duplicate export provenance");
-    exportKeys.add(key);
+  readPart(value: unknown): ObservedPartV2 {
+    return this.validatePart(observedPartV2Schema.parse(value));
   }
-  graph.nodes.forEach((node) => checkSpan(node.span));
-  graph.edges.forEach((edge) => checkSpan(edge.span));
-  graph.diagnostics.forEach((item) => checkSpan(item.span));
-  for (const file of graph.files)
-    if (
-      file.text !== undefined &&
-      (Buffer.byteLength(file.text) !== file.bytes ||
-        hash(file.text) !== file.hash)
-    )
-      throw Error("Observed source hash or byte count does not match its text");
-  if (
-    graph.completeness === "complete" &&
-    (graph.coverage.declarations !== "complete" ||
-      graph.coverage.relationships !== "complete")
-  )
-    throw Error(
-      "Incomplete coverage cannot be reported as a complete observed graph",
-    );
-  if (
-    graph.coverage.relationships === "complete" &&
-    graph.edges.some((edge) => edge.resolution === "unresolved")
-  )
-    throw Error("Unresolved relationships cannot be reported as complete");
-  for (const edge of graph.edges)
-    if (
-      !nodes.has(edge.from) ||
-      (edge.to !== null && !nodes.has(edge.to)) ||
-      (edge.resolution === "resolved") !== (edge.to !== null)
-    )
-      throw Error("Observed graph contains an invalid edge");
-  return graph;
 }
