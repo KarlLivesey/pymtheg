@@ -52,5 +52,25 @@
     },
     "exactReplaysStarted": ["swc-project/swc", "drizzle-team/drizzle-orm"]
   },
+  "exactDrizzleControl": {
+    "id": "drizzle-team/drizzle-orm",
+    "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+    "comparison": "Cold and warm source-only indexing on both builds. Normalized checkout references and compared file results, symbols, links and each link's candidates and library targets.",
+    "baselineReleaseSha256": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+    "candidateReleaseSha256": "30aa691bca8a41cb12be9dcc1ead27768718e323d87353f24fdf351fe5eba275",
+    "unchangedWarmFiles": 972,
+    "files": {
+      "count": 972,
+      "sha256": "7ee75557adaf3e52dbb7a971bf36bd3d8aa43d32d853cb8cb0fe74139f9a326b"
+    },
+    "symbols": {
+      "count": 20066,
+      "sha256": "bd8fb5f882e499b97034a1a8fe64a8dd7062610e3fe8718cf4c44db52afb39da"
+    },
+    "links": {
+      "count": 189060,
+      "sha256": "36573a05f0ac4f7c196edb499f7be9a06a6c376f7200c8149c9df398df90460a"
+    }
+  },
   "scope": "Stored-result memory observation. The ordinary full-pin cold and warm measurement is separate."
 }
