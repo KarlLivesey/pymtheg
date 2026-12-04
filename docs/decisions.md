@@ -4418,7 +4418,8 @@ hold the crate's library. Its success fingerprint must be valid, and the
 root rustc compiled must be that package's crate root. A build-script run
 must have valid success evidence. Its fingerprint must name, as a
 little-endian 64-bit dependency hash, a successfully compiled script of the
-same package whose compiled root is that package's `build.rs`. So the
+same package and target name whose compiled root is that package's
+build script. So the
 following cannot stand in for the expected unit:
 
 - another package's macro with the same crate name;
