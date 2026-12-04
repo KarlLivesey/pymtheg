@@ -139,6 +139,34 @@
       }
     }
   },
+  "sameBuildBabelReplay": {
+    "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+    "lockfileSha256": "ffb277d15c841701f36fe24d8a7faafd13eb05920bd2d6ff106c66b3f91c13fb",
+    "trackedInputsCleanInBothRuns": true,
+    "outcome": "finished",
+    "graphStatus": "incomplete",
+    "failedFilesPerPass": 4247,
+    "warmFilesReusedPerPass": 18242,
+    "sitesPerPass": 252767,
+    "sourceOnly": {
+      "level2": 135036,
+      "libraryModuleCredit": 808,
+      "credited": 135844,
+      "coldWallSeconds": 1065.472,
+      "warmWallSeconds": 34.152,
+      "coldPeakRssKiB": 3671652,
+      "exportSha256": "ea165300037031406e8c9ef5bb028267a9b44bfb0eef1243bb3a854216150b7f"
+    },
+    "installed": {
+      "level2": 136091,
+      "libraryModuleCredit": 987,
+      "credited": 137078,
+      "coldWallSeconds": 3727.86,
+      "warmWallSeconds": 34.3,
+      "coldPeakRssKiB": 4160660,
+      "exportSha256": "6f1c98fc4fe83e8de0998826a927d367dcd6ace92e592f526f6016081f01922b"
+    }
+  },
   "sameBuildGoSourceCompanion": {
     "finishedPins": 40,
     "fixedManifest": "sweep/repos-120.json",
