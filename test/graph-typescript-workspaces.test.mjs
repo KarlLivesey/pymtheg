@@ -10,7 +10,8 @@ const libraryTarget = (link) => {
     `${link.targetName} ${JSON.stringify(link.data)}`,
   );
   assert.equal(link.libraries.length, 1);
-  const { id, ...target } = link.libraries[0];
+  const target = { ...link.libraries[0] };
+  delete target.id;
   return target;
 };
 

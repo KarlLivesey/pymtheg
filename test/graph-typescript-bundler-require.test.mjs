@@ -204,10 +204,3 @@ test("failed and invalid targets get their own reasons, never not-a-module", asy
 });
 
 // ----- Round 9: the differential analysis (untrusted.ts) -----
-
-const FLAG = "no-unseen-declarations";
-const flagged = (graph, link, target, what) => {
-  assert.equal(link.resolution, "resolved", what);
-  assert.equal(graph.target(link), target, what);
-  assert.ok(link.data.assumes?.includes(FLAG), `${what}: flagged`);
-};
