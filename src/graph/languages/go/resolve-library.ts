@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: MIT
+import type { GraphLink, LibraryTarget } from "../../types.js";
+import { type LibraryOrigin, libraryOrigin } from "./gomod.js";
+import { BUILTIN_FUNCTIONS, type Desc, type TypeRef } from "./model.js";
+import { conventionalName, plausibleNames } from "./import-names.js";
+import {
+  exported,
+  externalValue,
+  type FileInfo,
+  isTypeSymbol,
+  staticDesc,
+  type TypeValue,
+} from "./resolver-types.js";
+import type { ToolchainFact } from "./toolchain-facts.js";
+import { denote } from "./resolve-denote.js";
+import { importTargets, lookupName } from "./resolve-scope.js";
+import { sameType, valueType } from "./resolve-typeof.js";
+import type { GoResolver } from "./resolve.js";
+
+/** The library an import path names from this file's directory (see libraryOrigin). */
+export function originOf(
+  r: GoResolver,
+  info: FileInfo,
+  path: string,
+): LibraryOrigin | undefined {
+  const key = `${info.directory}\u0000${path}`;
+  let found = r.originMemo.get(key);
+  if (found === undefined) {
+    found = testdataProvides(r, info.directory, path)
+      ? null
+      : (libraryOrigin(r.layout, info.directory, path, (directory) =>
+          r.vendorRoots.has(directory),
+        ) ?? null);
+    r.originMemo.set(key, found);
+  }
+  return found ?? undefined;
+}
+
+/**
+ * A file under a `testdata` directory whose tree supplies the imported
+ * package itself (`testdata/src/<path>`, the GOPATH layout test harnesses
+ * load, such as golang/tools' fake `fmt`): checkout code, never a library.
+ */
+export function testdataProvides(
+  r: GoResolver,
+  directory: string,
+  path: string,
+): boolean {
+  const parts = directory.split("/");
+  for (let index = parts.length - 1; index >= 0; index--)
+    if (
+      parts[index] === "testdata" &&
+      r.fileDirectories.has(
+        [...parts.slice(0, index + 1), "src", path].join("/"),
+      )
+    )
+      return true;
+  return false;
+}
+
+/**
+ * The library packages a qualifier written in `info` may bind: the
+ * qualifier is no package-level or local declaration (locals are bound at
+ * parse), every import of the file that can declare it names a package
+ * outside the checkout, and none of them is checkout code. An explicit
+ * import name binds itself; a standard-library package's name is its last
+ * path element (before a `/vN` suffix); an unnamed dependency import binds
+ * the package clause of a package the checkout does not hold, which may be
+ * any of the path's plausible names (`plausibleNames`). One such import:
+ * the target; several: a candidate set of their units.
+ */
+export function libraryImport(
+  r: GoResolver,
+
+  qualifier: string,
+  info: FileInfo,
+): { path: string; origin: LibraryOrigin }[] | undefined {
+  const entity = lookupName(r, qualifier, info.path);
+  if (!(entity.e === "none" || (entity.e === "pkg" && !entity.pkgs.length)))
+    return undefined;
+  const bound: { path: string; origin: LibraryOrigin }[] = [];
+  for (const item of info.fact.imports) {
+    if (item.alias === "." || item.alias === "_") continue;
+    let names: string[];
+    let origin: LibraryOrigin | undefined;
+    if (item.alias !== undefined) names = [item.alias];
+    else {
+      const { pkgs } = importTargets(r, info, item.path);
+      origin = pkgs.length ? undefined : originOf(r, info, item.path);
+      names = pkgs.length
+        ? pkgs.map((pkg) => pkg.name)
+        : origin?.ecosystem === "go-std"
+          ? [conventionalName(item.path)]
+          : plausibleNames(item.path);
+    }
+    if (!names.includes(qualifier)) continue;
+    origin ??= originOf(r, info, item.path);
+    const entry = info.imports.get(qualifier);
+    // A binder that is or may be checkout code: not a library at all.
+    if (
+      !origin ||
+      importTargets(r, info, item.path).pkgs.length ||
+      (entry && entry.path === item.path && (entry.uncertain || entry.failed))
+    )
+      return undefined;
+    if (!bound.some((other) => other.path === item.path))
+      bound.push({ path: item.path, origin });
+  }
+  return bound.length ? bound : undefined;
+}
+
+export function libraryTarget(
+  r: GoResolver,
+
+  origin: LibraryOrigin,
+  unit: string,
+  symbol: string | undefined,
+  evidence: LibraryTarget["evidence"],
+): LibraryTarget {
+  return {
+    ecosystem: origin.ecosystem,
+    unit,
+    ...(symbol === undefined ? {} : { symbol }),
+    ...(origin.version !== undefined && origin.versionSource !== undefined
+      ? { version: origin.version, versionSource: origin.versionSource }
+      : {}),
+    evidence,
+  };
+}
+
+/**
+ * What the source proves about a link into a library: an import's unit
+ * (`import-path`); a builtin call no declaration shadows
+ * (`declared-builtin`, unit `builtin`); or an exported name selected from
+ * a library package's qualifier, as a call, value or type
+ * (`import-binding`). A member selected on a value of a library type is
+ * not: its declaring owner may be promoted from an embedded type, which
+ * only the library's source shows.
+ */
+export function libraryOf(
+  r: GoResolver,
+
+  link: GraphLink,
+): LibraryTarget | LibraryTarget[] | undefined {
+  const info = r.files.get(link.file);
+  if (!info) return undefined;
+  const data = (link.data ?? {}) as {
+    expr?: Desc;
+    t?: TypeRef;
+    path?: string;
+    builtinName?: boolean;
+  };
+  if (link.kind === "imports") {
+    if (!data.path) return undefined;
+    const origin = originOf(r, info, data.path);
+    return origin
+      ? libraryTarget(r, origin, data.path, undefined, "import-path")
+      : undefined;
+  }
+  if (
+    link.kind === "calls" &&
+    data.builtinName &&
+    data.expr?.k === "name" &&
+    data.expr.n === link.targetName &&
+    BUILTIN_FUNCTIONS.has(link.targetName) &&
+    r.builtins.has(link.id)
+  )
+    return libraryTarget(
+      r,
+      { ecosystem: "go-std" },
+      "builtin",
+      link.targetName,
+      "declared-builtin",
+    );
+  if (!["calls", "references", "embeds"].includes(link.kind)) return undefined;
+  let qualifier: string;
+  let name: string;
+  if (data.t) {
+    if (!data.t.q || data.t.l !== undefined) return undefined;
+    qualifier = data.t.q;
+    name = data.t.n;
+  } else if (data.expr) {
+    const expr = data.expr.k === "inst" ? data.expr.x : data.expr;
+    if (expr.k !== "sel" || expr.x.k !== "name") return undefined;
+    qualifier = expr.x.n;
+    name = expr.n;
+  } else return undefined;
+  // Another package's unexported name is not accessible.
+  if (!exported(name)) return undefined;
+  const bound = libraryImport(r, qualifier, info);
+  if (!bound) return undefined;
+  const targets = bound.map((item) =>
+    libraryTarget(r, item.origin, item.path, name, "import-binding"),
+  );
+  return targets.length === 1 ? targets[0]! : targets;
+}
+
+/**
+ * A member selected on a value whose type is outside the checkout and
+ * comes from a library package (`buf.Write` on a `bytes.Buffer`, a field
+ * of `os.Stdout`, a method on a library call's result): unresolved, with
+ * its reason.
+ */
+export function libraryMember(r: GoResolver, link: GraphLink): boolean {
+  let desc = (link.data as { expr?: Desc } | undefined)?.expr;
+  if (desc?.k === "inst") desc = desc.x;
+  if (desc?.k !== "sel") return false;
+  const info = r.files.get(link.file);
+  if (!info) return false;
+  const base = denote(r, staticDesc(desc.x), link.file, 0);
+  let type: TypeValue | undefined;
+  if (base.e === "value") type = base.type;
+  else if (base.e === "external") type = externalValue(base);
+  else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
+    type = sameType(
+      r,
+      base.syms.map((symbol) => valueType(r, symbol, 1)),
+    );
+  if (type?.kind !== "external") return false;
+  const name = type.name.replace(/(\(\))+$/, "");
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && !!originOf(r, info, name.slice(0, dot));
+}
+
+/**
+ * The toolchain route's library target (W3-L facts, C-14): a builtin, or
+ * the standard-library or dependency object go/types selected. A member
+ * gets `declaring-owner` with the declaring named type go/types reports
+ * (after promotion); an interface method (dispatch) or a member without a
+ * named owner gets none.
+ */
+export function toolchainLibrary(
+  r: GoResolver,
+  link: GraphLink,
+): LibraryTarget | undefined {
+  const data = link.data as
+    | { tc?: ToolchainFact; builtinName?: boolean }
+    | undefined;
+  const fact = data?.tc;
+  if (!fact) return undefined;
+  // A method of the predeclared `error` interface (C-17): its owner.
+  if (fact.b && fact.l?.[0] === "builtin" && fact.l[1]?.includes("."))
+    return libraryTarget(
+      r,
+      { ecosystem: "go-std" },
+      "builtin",
+      fact.l[1],
+      "declaring-owner",
+    );
+  if (fact.b)
+    return link.kind === "calls" &&
+      data?.builtinName &&
+      BUILTIN_FUNCTIONS.has(link.targetName)
+      ? libraryTarget(
+          r,
+          { ecosystem: "go-std" },
+          "builtin",
+          link.targetName,
+          "declared-builtin",
+        )
+      : undefined;
+  // A method of a standard-library interface is its static callee (C-17):
+  // the interface that declares it. Other interfaces' methods are dispatch.
+  if (
+    !fact.l ||
+    (fact.c === "iface" && fact.l[2] !== "std") ||
+    fact.c === "typeparam"
+  )
+    return undefined;
+  const [unit, symbol, cls] = fact.l;
+  if (!symbol || !unit) return undefined;
+  const info = r.files.get(link.file);
+  const origin: LibraryOrigin =
+    cls === "std"
+      ? { ecosystem: "go-std" }
+      : ((info && originOf(r, info, unit)) ?? { ecosystem: "go" });
+  if (origin.ecosystem !== (cls === "std" ? "go-std" : "go")) return undefined;
+  return libraryTarget(
+    r,
+    origin,
+    unit,
+    symbol,
+    symbol.includes(".") ? "declaring-owner" : "import-binding",
+  );
+}
