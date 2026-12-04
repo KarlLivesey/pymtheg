@@ -83,6 +83,8 @@ export function fingerprintText(
     if (whole(symbol)) continue;
     keepSpan(symbol.range);
     keep(itemOffset(symbol.key));
+    for (const anchor of Object.values(record(record(symbol.data).directTest)))
+      keep(anchor);
   }
   for (const { link } of links) {
     const facts = record(link.data);
@@ -175,7 +177,16 @@ export function fingerprintText(
       ...(whole(symbol)
         ? ["whole-file", "whole-file"]
         : [rank(symbol.range.start), rank(symbol.range.end)]),
-      symbol.data ?? null,
+      record(symbol.data).directTest
+        ? {
+            ...record(symbol.data),
+            directTest: Object.fromEntries(
+              Object.entries(record(record(symbol.data).directTest)).map(
+                ([key, anchor]) => [key, rank(anchor)],
+              ),
+            ),
+          }
+        : (symbol.data ?? null),
     ]),
     links.map(({ link }) => [
       link.kind,

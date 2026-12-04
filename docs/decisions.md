@@ -2442,6 +2442,19 @@ configuration it states. **Rules out:** presenting a route answer as holding
 in a configuration other than the one it records; dropping the route-off
 data of a decided link. See [C-43](changes/C-43.md).
 
+**Builtin test bodies.** The trusted route may use its ordinary call join
+inside a function whose only opacity comes from its own direct `#[test]`.
+The source parser captures the attribute, name and body boundaries. The
+SCIP document must uniquely identify the standard builtin on the attribute
+and the function definition at its written name. Stacked or nested
+attributes, unresolved module placement, and calls inside macro arguments
+keep the guard. Other enclosing opaque items still withhold an answer and
+the normal target checks still apply. The compiler controls show why a
+definition match alone cannot certify a call inside a test. The route also
+rejects sites whose written cfg predicates are unsatisfiable. SCIP may
+report references at those sites even though compilation removes them.
+[Native controls](../evidence/coverage-120/rust-scip-test-attribute.md)
+
 **C-75 scope.** A rootless trusted checkout can select one captured nested
 manifest for a standalone, dependency-free host binary with default features.
 Cargo and the unique SCIP document verify the binary's identity. Answers name

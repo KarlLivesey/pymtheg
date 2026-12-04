@@ -42,6 +42,7 @@ export interface RouteAnswers {
   /** Per file, per parsed link index: the checkout symbol id. */
   answers: Map<string, Map<number, string>>;
   localAnswers: JoinOutcome["localAnswers"];
+  builtinTestBodies: JoinOutcome["builtinTestBodies"];
   /** Per file, per parsed link index: the library answer (D24). */
   libraryAnswers: Map<string, Map<number, LibraryAnswer>>;
   /** Design B: each answered link's trace, and each function's. */
@@ -329,6 +330,7 @@ async function route(
   return {
     answers: joined.answers,
     localAnswers: joined.localAnswers,
+    builtinTestBodies: joined.builtinTestBodies,
     libraryAnswers,
     traces: joined.traces,
     functionTraces: joined.functionTraces,

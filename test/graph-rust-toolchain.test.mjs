@@ -4918,6 +4918,119 @@ test("Sol review item 2: a site inside an item under an attribute macro the rout
   assert.equal(decided["withheld:opaque-expansion"], 1);
 });
 
+test("only direct builtin tests with exact definitions lift their own call guard", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    const body =
+      "let things: Vec<a::Thing> = Vec::new(); things.iter().for_each(|t| t.go());";
+    const testAttr =
+      "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core macros/builtin/test:";
+    const fixtures = [
+      { name: "direct", prefix: "#[test]", method: body },
+      {
+        name: "inactive",
+        prefix: "#[cfg(any())]\n#[test]",
+        method: body,
+        noDefinition: true,
+      },
+      {
+        name: "no_definition",
+        prefix: "#[test]",
+        method: body,
+        noDefinition: true,
+      },
+      { name: "rewritten", prefix: "#[replace]\n#[test]", method: body },
+      {
+        name: "shadowed",
+        prefix: "#[test]",
+        method: body,
+        nameOfAttr: sym("test:"),
+      },
+      {
+        name: "nested_cfg",
+        prefix: "#[test]",
+        method: body.replace("things.iter()", "#[cfg(any())] things.iter()"),
+      },
+      {
+        name: "inside_macro",
+        prefix: "#[test]",
+        method: body.replace("t.go()", "identity!(t.go())"),
+      },
+      {
+        name: "enclosed",
+        prefix: "#[replace]\nmod wrapped {\n#[test]",
+        method: body,
+        suffix: "\n}",
+      },
+    ];
+    const text = [
+      "pub mod a;",
+      "use a::test;",
+      ...fixtures.map(
+        ({ name, prefix, method, suffix }) =>
+          `${prefix}\nfn ${name}() { ${method} }${suffix ?? ""}`,
+      ),
+    ].join("\n");
+    writeProject(project, {
+      ...GATES,
+      "src/lib.rs": text,
+      "src/a.rs": GATES["src/a.rs"] + "\npub mod test {}\n",
+    });
+    const scip = join(root, "answer.scip");
+    const lib = fixtures.flatMap(({ name, noDefinition, nameOfAttr }, i) => [
+      [...at(text, "#[test]", "test", i), nameOfAttr ?? testAttr, false],
+      ...(noDefinition
+        ? []
+        : [[...at(text, `fn ${name}()`, name), sym(`${name}().`), true]]),
+      [...at(text, "t.go()", "go", i), GO, false],
+    ]);
+    writeFileSync(
+      scip,
+      encodeScip({
+        "src/lib.rs": lib,
+        "src/a.rs": [[...at(GATES["src/a.rs"], "pub fn go", "go"), GO, true]],
+      }),
+    );
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+    });
+    const dump = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(dump.state.state, "used");
+    const links = dump.links
+      .filter(
+        (l) =>
+          l.file === "src/lib.rs" &&
+          l.kind === "calls" &&
+          l.targetName === "t.go",
+      )
+      .sort((a, b) => a.range.start - b.range.start);
+    assert.equal(links.length, fixtures.length);
+    assert.equal(links[0].targetSymbol?.name, "go", JSON.stringify(links[0]));
+    assert.ok(links[0].data.toolchain, JSON.stringify(links[0]));
+    for (const [i, site] of links.entries()) {
+      if (i === 0) continue;
+      const name = fixtures[i].name;
+      assert.equal(
+        site.data.toolchain,
+        undefined,
+        JSON.stringify({ name, site }),
+      );
+      const expected =
+        name === "inactive" || name === "nested_cfg"
+          ? "withheld:impossible-cfg"
+          : "withheld:opaque-expansion";
+      assert.equal(
+        site.data.toolchainOutcome,
+        expected,
+        JSON.stringify({ name, site }),
+      );
+    }
+  });
+});
+
 test("Sol review item 4: a manifest edited while the route runs never reaches it; the run reads what the index captured", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");

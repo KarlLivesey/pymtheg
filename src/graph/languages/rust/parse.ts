@@ -743,6 +743,35 @@ async function createHelper(): Promise<Helper> {
         attributeCache.set(n.id, result);
         return result;
       }
+      /** Capture anchors for a lone, directly written test attribute. */
+      function directTest(n: Node, name: Node) {
+        const [attribute, ...others] = attributesOn(n);
+        const body = field(n, "body");
+        if (
+          !attribute ||
+          others.length ||
+          !body ||
+          attribute.type !== "attribute_item"
+        )
+          return undefined;
+        const test = meta(attribute);
+        if (
+          test.name !== "test" ||
+          test.args ||
+          test.value ||
+          text.slice(test.start, test.start + 4) !== "test" ||
+          n
+            .descendantsOfType(["attribute_item", "inner_attribute_item"])
+            .some((nested) => nested.id !== attribute.id)
+        )
+          return undefined;
+        return {
+          attributeStart: test.start,
+          nameStart: name.startIndex,
+          nameEnd: name.endIndex,
+          bodyStart: body.startIndex,
+        };
+      }
       /** All attribute consumers share cfg_attr/unsafe expansion and viability. */
       function effectiveAttributes(n: Node) {
         return attributesOn(n).flatMap((a) => applications(meta(a), n));
@@ -2578,6 +2607,10 @@ async function createHelper(): Promise<Helper> {
                 : kind;
             const attributeNodes = attributesOn(n);
             const attrs = attributeNodes.map((a) => a.text);
+            const test =
+              actualKind === "function" && nameNode
+                ? directTest(n, nameNode)
+                : undefined;
             activeConditions = conditions;
             result.symbols.push({
               key,
@@ -2590,6 +2623,7 @@ async function createHelper(): Promise<Helper> {
                 moduleScope,
                 conditions,
                 ...attributeContext(n),
+                ...(test ? { directTest: test } : {}),
                 ...(transformations.length
                   ? {
                       procMacroKinds: transformations.map((p) => p.kind),
