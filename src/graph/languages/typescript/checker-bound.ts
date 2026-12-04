@@ -18,9 +18,28 @@ export const boundStatistics = {
   largestCall: 0,
 };
 
-/** The stop's message; it reads as a stack limit (`/call stack/`). */
-const STOP =
-  "The TypeScript checker reached its type instantiation bound for one call; handled as a call stack limit";
+/** A failed-file walk can keep only this location when rebuilding its checker. */
+export interface CheckerStopSite {
+  position: number;
+  key: string;
+}
+
+/** Also identified as a stack limit by the warm-up's existing retry. */
+export class CheckerInstantiationLimit extends RangeError {
+  constructor(readonly site: CheckerStopSite | undefined) {
+    super(
+      "The TypeScript checker reached its type instantiation bound for one call; handled as a call stack limit",
+    );
+  }
+}
+
+interface Phase {
+  bound: number;
+  locate: (() => CheckerStopSite | undefined) | undefined;
+  stopped?: CheckerInstantiationLimit;
+}
+
+let phase: Phase | undefined;
 
 /** The checker's own running count (an internal method of TypeChecker). */
 interface Counted {
@@ -52,8 +71,11 @@ function installBound() {
         active.checker === checker &&
         active.checker.getInstantiationCount() > active.until
       ) {
+        if (phase?.stopped) throw phase.stopped;
         boundStatistics.stops++;
-        throw new RangeError(STOP);
+        const stop = new CheckerInstantiationLimit(phase?.locate?.());
+        if (phase) phase.stopped = stop;
+        throw stop;
       }
       super(checker, flags);
     }
@@ -93,25 +115,37 @@ export function setCallBound(checker: ts.TypeChecker, instantiations: number) {
   boundFor.set(checker, instantiations);
 }
 
-/** The per-call bound of the bounded phase in progress, if any. */
-let phaseBound: number | undefined;
-
 /**
  * Runs `run`, a phase whose checker calls are each bounded: the warm-up
  * and the failed-file dependence walk (taint.ts). Both treat a stack limit
  * conservatively already. Extraction lookups are never bounded.
  */
-export function boundedPhase<T>(checker: ts.TypeChecker, run: () => T): T {
-  const outer = phaseBound;
-  phaseBound = boundFor.get(checker) ?? QUERY_INSTANTIATIONS;
+export function boundedPhase<T>(
+  checker: ts.TypeChecker,
+  run: () => T,
+  locate?: () => CheckerStopSite | undefined,
+): T {
+  const outer = phase;
+  const current: Phase = {
+    bound: boundFor.get(checker) ?? QUERY_INSTANTIATIONS,
+    locate,
+  };
+  phase = current;
   try {
-    return run();
+    const result = run();
+    // The walk may absorb a stack limit. The checker still needs a rebuild.
+    if (current.stopped) throw current.stopped;
+    return result;
+  } catch (error) {
+    throw current.stopped ?? error;
   } finally {
-    phaseBound = outer;
+    phase = outer;
   }
 }
 
 /** Runs one call on the compiler's own `checker`, bounded inside a phase. */
 export function checkerCall<T>(checker: ts.TypeChecker, call: () => T): T {
-  return phaseBound === undefined ? call() : bounded(checker, phaseBound, call);
+  if (!phase) return call();
+  if (phase.stopped) throw phase.stopped;
+  return bounded(checker, phase.bound, call);
 }
