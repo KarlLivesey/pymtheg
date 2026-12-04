@@ -1,0 +1,240 @@
+{
+  "buildCommit": "97ec3d8bce34bd61c47870c444e40e2ddce5568e",
+  "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+  "scope": "Rust links on exact Rust pins. A finished, warm-used trusted result replaces its source-only companion.",
+  "receipts": {
+    "source": {
+      "rust-ordinary-source": "a89b6511286d8b902edc97ea7f5249121a20b9ef9682c0d8b545bed9c0a784fe",
+      "companion-source": "d79315c8721a06f067e774453050efef503b53ea2df8fdb3787cc7e344e3d719",
+      "embassy-source": "76f2c81f3e87336f0cb33a27d6771785aaab06fb23863c7e108073c4ec8cc80a",
+      "tikv-native-paired": "9b9a7f7816d33535a5c4770dba38022b0dc161de8d1b673446985b7dcfcea269"
+    },
+    "trusted": {
+      "rust-ordinary-trusted": "fb01ffe2fc6af3377cc27029348a5cfa10f6fc16c4cc084eea6a35375c3aa061",
+      "rust-ordinary-prepared": "c1f3e237ee6eca30755189952645b6605f36bd95e593269b6cb2a58422c763f7",
+      "tauri-native-inputs": "8c01276ace811d029436c18df4c1d647d98f0c4e7936f98226db0242533573e3",
+      "tikv-native-paired": "4a0b690d339615cdb2f951fd978bf78cdff59617f2b513351bcc809ab3d297fe",
+      "bevy-native-trusted": "cf1620fcc332d9be7630535c78b36d22d7a221827037c4742647d7873e25c824"
+    }
+  },
+  "missingPins": [
+    {
+      "id": "swc-project/swc",
+      "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a"
+    },
+    {
+      "id": "pola-rs/polars",
+      "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28"
+    }
+  ],
+  "finishedSourcePins": 38,
+  "selectedTrustedPins": 17,
+  "trustedPins": [
+    "BurntSushi/ripgrep",
+    "RustCrypto/hashes",
+    "actix/actix-web",
+    "bevyengine/bevy",
+    "cberner/redb",
+    "clap-rs/clap",
+    "crossbeam-rs/crossbeam",
+    "fjall-rs/fjall",
+    "helix-editor/helix",
+    "ratatui/ratatui",
+    "rust-embedded/cortex-m",
+    "rustls/rustls",
+    "serde-rs/serde",
+    "tauri-apps/tauri",
+    "tikv/tikv",
+    "tokio-rs/axum",
+    "tree-sitter/tree-sitter"
+  ],
+  "trustedCohortSource": {
+    "links": 1997964,
+    "level2": 693679,
+    "assumed": 23937,
+    "seen": 0,
+    "libraryModuleCredit": 0,
+    "credited": 693679,
+    "missingTo90": 1104489
+  },
+  "trustedCohortOffline": {
+    "links": 1997964,
+    "level2": 1555328,
+    "assumed": 23937,
+    "seen": 771904,
+    "libraryModuleCredit": 0,
+    "credited": 1555328,
+    "missingTo90": 242840
+  },
+  "pairedFinishedPins": {
+    "links": 5304958,
+    "level2": 2752318,
+    "assumed": 81469,
+    "seen": 771904,
+    "libraryModuleCredit": 0,
+    "credited": 2752318,
+    "missingTo90": 2022145
+  },
+  "largestTrustedDeficits": [
+    {
+      "id": "tikv/tikv",
+      "links": 634507,
+      "level2": 428330
+    },
+    {
+      "id": "bevyengine/bevy",
+      "links": 600546,
+      "level2": 521014
+    },
+    {
+      "id": "actix/actix-web",
+      "links": 86640,
+      "level2": 56327
+    },
+    {
+      "id": "tokio-rs/axum",
+      "links": 41067,
+      "level2": 22574
+    },
+    {
+      "id": "rustls/rustls",
+      "links": 70802,
+      "level2": 52956
+    },
+    {
+      "id": "tauri-apps/tauri",
+      "links": 88113,
+      "level2": 74248
+    },
+    {
+      "id": "cberner/redb",
+      "links": 73731,
+      "level2": 61291
+    },
+    {
+      "id": "ratatui/ratatui",
+      "links": 60424,
+      "level2": 48753
+    },
+    {
+      "id": "helix-editor/helix",
+      "links": 90583,
+      "level2": 79446
+    },
+    {
+      "id": "clap-rs/clap",
+      "links": 60489,
+      "level2": 51841
+    },
+    {
+      "id": "tree-sitter/tree-sitter",
+      "links": 54645,
+      "level2": 47289
+    },
+    {
+      "id": "serde-rs/serde",
+      "links": 30714,
+      "level2": 24612
+    }
+  ],
+  "topTrustedMisses": [
+    {
+      "reason": "receiver-type-unverified",
+      "count": 179553
+    },
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "count": 130210
+    },
+    {
+      "reason": "path-type-unverified",
+      "count": 46186
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "count": 20077
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "count": 15625
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 13232
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "count": 5368
+    },
+    {
+      "reason": "glob-import-has-no-single-symbol",
+      "count": 4509
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "count": 3516
+    },
+    {
+      "reason": "trait-dispatch",
+      "count": 3217
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "count": 2818
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "count": 2739
+    }
+  ],
+  "topPairedMisses": [
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "count": 969224
+    },
+    {
+      "reason": "receiver-type-unverified",
+      "count": 864561
+    },
+    {
+      "reason": "path-type-unverified",
+      "count": 223279
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "count": 79570
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 59402
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "count": 46386
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "count": 45910
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "count": 38119
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "count": 30194
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "count": 29533
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "count": 28340
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "count": 26728
+    }
+  ]
+}

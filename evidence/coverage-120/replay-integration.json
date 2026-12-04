@@ -123,7 +123,13 @@
         "changedLibraryTargetRecords": 10890,
         "comparisonSha256": "3b121f2f046071c415220745de50ab4636ffb751eb40d451f1c73ec471a898cb",
         "targetIdentityComparison": {
-          "libraryIdentityFields": ["role", "kind", "ecosystem", "unit", "symbol"],
+          "libraryIdentityFields": [
+            "role",
+            "kind",
+            "ecosystem",
+            "unit",
+            "symbol"
+          ],
           "retargetedDefiniteOutcomes": 0,
           "comparisonSha256": "4e92ae0443080fa781f594824c42312e18aeb2dce542cffe7bbd44d3c6832756"
         }
@@ -333,7 +339,93 @@
         "inputFingerprint": "b8e0d21e47f37756b91058a74a1ff32d8100ef8efd5dcb9c3a418317067c9610"
       }
     ],
-    "scope": "Dependency fetches ran in disposable copies. Offline measurements use the prepared caches and the exact recorded Git link trees. This preparation does not supply a coverage score."
+    "scope": "Dependency fetches ran in disposable copies. Offline measurements use the prepared caches and the exact recorded Git link trees. This preparation does not supply a coverage score.",
+    "trustedReplayAttempts": {
+      "awslabs/mountpoint-s3": {
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "exportSha256": "c4ac3d02c400976d8c10f69223e89af6eb48d4079254a3951a25ec0be8202850",
+        "outcome": "finished",
+        "toolchainState": "partial",
+        "reason": "build script of mountpoint-s3-fuser did not finish",
+        "verifiedGitlinks": 12,
+        "inputFingerprint": "b8e0d21e47f37756b91058a74a1ff32d8100ef8efd5dcb9c3a418317067c9610",
+        "pkgConfigDigest": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765",
+        "cold": {
+          "wallSeconds": 594.597,
+          "cpuSeconds": 1316.77,
+          "peakRssKiB": 4065052,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 597.892,
+          "cpuSeconds": 1255.92,
+          "peakRssKiB": 4073540,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 361
+        },
+        "warmToolchainState": "partial",
+        "warmToolchainCached": false,
+        "warmToolchainSameKey": true
+      },
+      "wasmerio/wasmer": {
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "exportSha256": "87a387a895334105a4a10b15fd174c54013d1ca5e9523d2da205479ca262c893",
+        "outcome": "finished",
+        "toolchainState": "partial",
+        "reason": "build script of alloca did not finish (and 152 more)",
+        "verifiedGitlinks": 3,
+        "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+        "pkgConfigDigest": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765",
+        "cold": {
+          "wallSeconds": 1346.369,
+          "cpuSeconds": 1324.56,
+          "peakRssKiB": 6289100,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 1173.675,
+          "cpuSeconds": 1225.6,
+          "peakRssKiB": 6280824,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1212
+        },
+        "warmToolchainState": "partial",
+        "warmToolchainCached": false,
+        "warmToolchainSameKey": true
+      },
+      "tauri-apps/tauri": {
+        "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+        "exportSha256": "8c01276ace811d029436c18df4c1d647d98f0c4e7936f98226db0242533573e3",
+        "outcome": "finished",
+        "toolchainState": "used",
+        "verifiedGitlinks": 0,
+        "inputFingerprint": "1aa557e715c56d0ab96490a2b721763f114e89eb53e994ae05573cb1019709b8",
+        "nativeDigest": "522c1c3523ebd31216b8be356f6afb6649e253d4f4191b03802595b92d19a222",
+        "pkgConfigDigest": "ae1b904728c029dcee30f372fe12a7a7a42c84802eefc82635eefcab365b8cd9",
+        "cold": {
+          "wallSeconds": 576.998,
+          "cpuSeconds": 1037.73,
+          "peakRssKiB": 5317336,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 6.312,
+          "cpuSeconds": 6.32,
+          "peakRssKiB": 282552,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 418
+        },
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true
+      }
+    }
   },
   "incompleteAttempts": {
     "swc-project/swc": {
