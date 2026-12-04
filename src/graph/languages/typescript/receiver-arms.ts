@@ -1037,7 +1037,7 @@ export function receiverArms(
         if (
           ts.isClassLike(owner) &&
           (ts.isClassStaticBlockDeclaration(at) ||
-            ts.getCombinedModifierFlags(at as ts.Declaration) &
+            ts.getCombinedModifierFlags(at) &
               ts.ModifierFlags.Static)
         )
           return undefined;
@@ -1787,7 +1787,12 @@ export function receiverArms(
           reexports.set(target, list);
           continue;
         }
-        const files = importers.get(target) ?? new Map();
+        const files =
+          importers.get(target) ??
+          new Map<
+            ts.SourceFile,
+            (ts.ImportDeclaration | ts.ImportEqualsDeclaration)[]
+          >();
         const list = files.get(other) ?? [];
         list.push(item as ts.ImportDeclaration | ts.ImportEqualsDeclaration);
         files.set(other, list);
@@ -2450,7 +2455,7 @@ export function receiverArms(
     const before = cuts;
     const outer = reach;
     reach = depth;
-    let height = 1;
+    let height: number;
     let result: boolean;
     try {
       const value = skipValue(expression);
@@ -2943,7 +2948,7 @@ export function receiverArms(
             continue;
           }
           if (member.flags & ts.SymbolFlags.Optional) always = false;
-          collected.push(property_(arm, name, at));
+          collected.push(property([arm], name, at));
         }
         if (always) return merge(collected);
         continue;
@@ -2964,7 +2969,7 @@ export function receiverArms(
         );
         return merge(collected);
       }
-      let own = checker.getSymbolAtLocation(property.name!);
+      let own = checker.getSymbolAtLocation(property.name);
       if (ts.isShorthandPropertyAssignment(property))
         own = checker.getShorthandAssignmentValueSymbol(property) ?? own;
       if (
@@ -2975,7 +2980,7 @@ export function receiverArms(
       ) {
         const value = declarationArms(property);
         collected.push(
-          value === WRITTEN ? [{ type: typeAt(property.name!) }] : value,
+          value === WRITTEN ? [{ type: typeAt(property.name) }] : value,
         );
       } else
         collected.push([
@@ -3001,12 +3006,6 @@ export function receiverArms(
     if (type.isUnionOrIntersection()) return type.types.some(open);
     const apparent = checker.getApparentType(type);
     return checker.getIndexInfosOfType(apparent).length > 0;
-  }
-
-  /** A member of one (non-literal) arm, as `property` reads it. */
-  function property_(arm: Arm, name: string, at: ts.Node): Arms {
-    const { literal: _literal, ...plain } = arm;
-    return property([plain], name, at);
   }
 
   /**
