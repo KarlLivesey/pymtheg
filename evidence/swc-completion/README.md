@@ -151,3 +151,46 @@ and asks no type question.
 A conservative use is characterized in the receipt but not implemented:
 attribute the failure to the flagged origins, then rebuild once. The open
 decisions are listed there.
+
+## Follow-up: declaration-blame variants
+
+Receipt: [blame-experiment.json](blame-experiment.json). This is an unscored
+experiment on TypeScript 5.9.3. The inferred program stays sorted, at the
+default heap.
+
+The preflight flags `Outer.Inner`, and
+[blame-run.mjs](blame-run.mjs) fails the chosen declarers through the
+module's existing `syntaxFault` test hook. They take the existing
+compiler-failure category with a merged-export reason. The next build uses
+a fresh host. [blame-compare.mjs](blame-compare.mjs) compares per-site
+analysis outcomes, and [blame-matrix.sh](blame-matrix.sh) runs one input
+end to end.
+
+| Input | Variant | Programs | Newly failed | Recovered | Affected bindings | Blockers |
+|---|---|---|---|---|---|---|
+| Fixture `merged-global-links` | baseline | 4 | – | – | 3 consumers fail | – |
+| | property side | 2 | 1 | 3 | 2 withheld; `make` bound, as in the controls | 0 |
+| | namespace side | 2 | 1 | 3 | all withheld (`make`: no-symbol) | 0 |
+| | both sides | 2 | 2 | 3 | all withheld | 0 |
+| 41 pinned files | baseline | 25 | – | – | 24 consumers fail | – |
+| | property side | 2 | 4 | 15 | 28 withheld, 0 bound | 0 |
+| | namespace side | 2 | 3 | 24 | 38 withheld, 0 bound | 0 |
+| | both sides | 2 | 7 | 15 | 28 withheld, 0 bound | 0 |
+
+No variant leaves the assertion behind. No definite target changed at any
+site analysed in both runs, and the unrelated controls are unchanged. The
+other site changes are `Outer` candidate sets, which grow as recovered
+scripts rejoin C-13's common scope; the namespace variant also moves one
+`Outer.i.messages` site from no-symbol to invalid-code (see
+`otherSiteChanges` in the receipt). Both controls stay unflagged, with one program: the order
+control (namespace first) and the no-collision control (expando removed).
+
+**Recommendation:** fail the namespace side. It fails the fewest files,
+recovers the most, withholds every affected binding, and blames the
+declaration where TypeScript itself reports TS2433.
+
+**Next cost:** every variant recovers the two minified `wrap-contracts`
+bundles. That exposes a pre-existing object-producer walk
+(`mayWrite`/`readRaw`) that ran for more than 50 minutes. The bundles are
+left out of the 41-file set for that reason; see `bundleCost` in the
+receipt.

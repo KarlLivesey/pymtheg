@@ -1,0 +1,13 @@
+crates/swc/tests/tsc-references/typeFromPropertyAssignment13.1.normal.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment13.2.minified.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment14.1.normal.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment14.2.minified.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment16.1.normal.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment16.2.minified.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment24.1.normal.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment24.2.minified.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment4.2.minified.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment6.1.normal.js
+crates/swc/tests/tsc-references/typeFromPropertyAssignment6.2.minified.js
+crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment2.ts
+crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment3.ts
