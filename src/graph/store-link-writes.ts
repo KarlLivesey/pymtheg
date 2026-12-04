@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+import type { StatementSync } from "node:sqlite";
+import type { fileFacts } from "./identity.js";
+import { count } from "./work.js";
+import type { GraphFile, GraphLink } from "./types.js";
+
+/** A write operation's statements, each prepared once (see `writer`). */
+export type Sql = (sql: string) => StatementSync;
+
+/** Compare one persisted row at a time: never allocate a module-sized JSON string. */
+export function sameLinks(
+  a: readonly GraphLink[],
+  b: readonly GraphLink[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((link, i) => JSON.stringify(link) === JSON.stringify(b[i]))
+  );
+}
+/** One link's rows: the link, its candidates and its library targets. */
+export function insertLinkRows(link: GraphLink, sql: Sql): void {
+  count("store.linkRowsInserted");
+  sql("INSERT INTO graph_links VALUES (?,?,?,?,?,?,?,?,?)").run(
+    link.id,
+    link.file,
+    link.sourceId,
+    link.targetId,
+    link.kind,
+    JSON.stringify(link),
+    link.module,
+    link.origin,
+    link.resolution,
+  );
+  for (const candidate of link.candidates)
+    sql("INSERT INTO graph_candidates VALUES (?,?,?)").run(
+      link.id,
+      candidate.id,
+      link.kind,
+    );
+  insertLibraries(link, sql);
+}
+export function insertLibraries(link: GraphLink, sql: Sql): void {
+  for (const library of link.libraries ?? [])
+    sql("INSERT INTO graph_library_targets VALUES (?,?,?,?,?,?,?,?,?,?)").run(
+      link.id,
+      library.id,
+      link.resolution === "library" ? "target" : "candidate",
+      link.kind,
+      library.ecosystem,
+      library.unit,
+      library.symbol ?? null,
+      library.version ?? null,
+      library.versionSource ?? null,
+      library.evidence,
+    );
+}
+/**
+ * One file's rows (the record, its parse-failure marker, symbols and links),
+ * written inside the store's transaction; `insertLink` writes one link's rows.
+ */
+export function writeFileRows(
+  file: GraphFile,
+  facts: ReturnType<typeof fileFacts>,
+  parseFailure: boolean,
+  sql: Sql,
+  insertLink: (link: GraphLink) => void,
+): void {
+  count(
+    "store.linkRowsDeleted",
+    Number(sql("DELETE FROM graph_links WHERE file=?").run(file.path).changes),
+  );
+  sql(
+    "INSERT INTO graph_files VALUES (?,?,?) ON CONFLICT(path) DO UPDATE SET body=excluded.body,status=excluded.status",
+  ).run(file.path, JSON.stringify(file), file.result.status);
+  sql("DELETE FROM graph_parse_failures WHERE path=?").run(file.path);
+  if (
+    parseFailure &&
+    file.result.status === "failed" &&
+    file.result.failureKind !== "transient"
+  )
+    sql(
+      "INSERT INTO graph_parse_failures (path,hash,module,version) VALUES (?,?,?,?)",
+    ).run(file.path, file.hash, file.module, file.version);
+  const insert = sql(
+    "INSERT INTO graph_symbols VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,body=excluded.body",
+  );
+  for (const symbol of facts.symbols)
+    insert.run(
+      symbol.id,
+      file.path,
+      symbol.name,
+      symbol.kind,
+      JSON.stringify(symbol),
+    );
+  const retained = new Set(facts.symbols.map((symbol) => symbol.id));
+  for (const row of sql("SELECT id FROM graph_symbols WHERE file=?").all(
+    file.path,
+  ))
+    if (!retained.has(row.id as string))
+      sql("DELETE FROM graph_symbols WHERE id=?").run(row.id!);
+  if (file.result.status === "failed")
+    for (const symbol of facts.symbols) {
+      sql("UPDATE graph_links SET target=NULL WHERE target=?").run(symbol.id);
+      sql("DELETE FROM graph_candidates WHERE symbol=?").run(symbol.id);
+    }
+  for (const link of facts.links) insertLink(link);
+}
+/** Rewrites the targets, candidates and library targets of the links of
+ * `desired` that differ from `current`, each link in one `write` step. */
+export function writeTargets(
+  current: readonly GraphLink[],
+  desired: readonly GraphLink[],
+  sql: Sql,
+  write: (step: () => void) => void,
+): void {
+  const byId = new Map(current.map((link) => [link.id, link]));
+  for (const link of desired)
+    write(() => {
+      const before = byId.get(link.id);
+      if (before && before.data !== link.data)
+        sql("UPDATE graph_links SET body=? WHERE id=?").run(
+          JSON.stringify(link),
+          link.id,
+        );
+      // An unresolved link has no target rows. The library insert triggers
+      // the class update, so there are no old relationships to clear.
+      if (
+        before?.resolution === "unresolved" &&
+        link.resolution === "library"
+      ) {
+        insertLibraries(link, sql);
+        return;
+      }
+      if (
+        before?.targetId === link.targetId &&
+        JSON.stringify(before.candidates.map((item) => item.id)) ===
+          JSON.stringify(link.candidates.map((item) => item.id)) &&
+        before.resolution === link.resolution &&
+        JSON.stringify(before.libraries ?? []) ===
+          JSON.stringify(link.libraries ?? [])
+      )
+        return;
+      count("store.linkTargetsRewritten");
+      sql("UPDATE graph_links SET target=? WHERE id=?").run(
+        link.targetId,
+        link.id,
+      );
+      sql("DELETE FROM graph_candidates WHERE link=?").run(link.id);
+      for (const candidate of link.candidates)
+        sql("INSERT INTO graph_candidates VALUES (?,?,?)").run(
+          link.id,
+          candidate.id,
+          link.kind,
+        );
+      if (before?.libraries || link.libraries) {
+        sql("DELETE FROM graph_library_targets WHERE link=?").run(link.id);
+        insertLibraries(link, sql);
+      }
+    });
+}
+/** Writes only the rows of `desired` that differ from `current`, each
+ * change in one `write` step; `insertLink` writes one link's rows. */
+export function writeAnalysisRows(
+  current: readonly GraphLink[],
+  desired: readonly GraphLink[],
+  sql: Sql,
+  write: (step: () => void) => void,
+  insertLink: (link: GraphLink) => void,
+): void {
+  const wanted = new Map(desired.map((link) => [link.id, link]));
+  const previous = new Map(current.map((link) => [link.id, link]));
+  for (const link of current)
+    if (
+      link.origin === "analysis" &&
+      (!wanted.has(link.id) ||
+        JSON.stringify(link) !== JSON.stringify(wanted.get(link.id)))
+    )
+      write(() => {
+        count("store.linkRowsDeleted");
+        sql("DELETE FROM graph_links WHERE id=?").run(link.id);
+      });
+  for (const link of desired)
+    if (
+      link.origin === "analysis" &&
+      JSON.stringify(previous.get(link.id)) !== JSON.stringify(link)
+    )
+      write(() => insertLink(link));
+  writeTargets(
+    current,
+    desired.filter((link) => link.origin === "parse"),
+    sql,
+    write,
+  );
+}
