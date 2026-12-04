@@ -6352,6 +6352,35 @@ test("failed and invalid targets get their own reasons, never not-a-module", asy
   );
 });
 
+test("a member exported through an alias keeps its failed file cause", async () => {
+  await project(
+    {
+      "broken.js":
+        "export default function member(x: string): string { return x; }",
+      "accessibility.js":
+        'import member from "./broken"; export default { member };',
+      "use.js":
+        'import accessibility from "./accessibility"; accessibility.member();',
+    },
+    async (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, ["broken.js"]);
+      const call = graph.store
+        .links()
+        .find(
+          (link) =>
+            link.file === "use.js" &&
+            link.targetName === "accessibility.member" &&
+            link.kind === "calls",
+        );
+      assert.ok(call);
+      assert.equal(call.resolution, "unresolved");
+      assert.equal(call.data.reason, "invalid-code");
+      assert.equal(call.data.cause.file, "broken.js");
+    },
+  );
+});
+
 // ----- Round 9: the differential analysis (untrusted.ts) -----
 
 /**
