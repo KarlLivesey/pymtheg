@@ -10,7 +10,6 @@ import {
   type Name,
 } from "./rename-scope.js";
 
-
 /**
  * Same-length renaming of locally bound module-system names in JavaScript.
  *

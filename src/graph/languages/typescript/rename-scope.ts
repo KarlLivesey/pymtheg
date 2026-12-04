@@ -8,8 +8,13 @@ import ts from "typescript";
 export const NAMES = ["require", "module", "exports"] as const;
 export type Name = (typeof NAMES)[number];
 /** All parameters of Node's CommonJS wrapper function that matter here. */
-export const WRAPPER_PARAMS = new Set<string>([...NAMES, "__filename", "__dirname"]);
-export const LEXICAL = ts.NodeFlags.Let | ts.NodeFlags.Const | ts.NodeFlags.Using;
+export const WRAPPER_PARAMS = new Set<string>([
+  ...NAMES,
+  "__filename",
+  "__dirname",
+]);
+export const LEXICAL =
+  ts.NodeFlags.Let | ts.NodeFlags.Const | ts.NodeFlags.Using;
 
 export interface Binding {
   /** The declaring node; absent for the module system's own binding. */
@@ -38,7 +43,9 @@ const unlabel = (statement: ts.Statement): ts.Statement => {
   return current;
 };
 /** The declaration list a variable binding (simple or destructured) belongs to. */
-export const listOf = (node: ts.Node): ts.VariableDeclarationList | undefined => {
+export const listOf = (
+  node: ts.Node,
+): ts.VariableDeclarationList | undefined => {
   let current: ts.Node = node;
   while (
     ts.isBindingElement(current) ||
@@ -55,7 +62,6 @@ export const isConstBinding = (node: ts.Node) =>
   !!((listOf(node)?.flags ?? 0) & ts.NodeFlags.Const);
 export const contains = (outer: ts.Node, inner: ts.Node) =>
   inner.pos >= outer.pos && inner.end <= outer.end;
-
 
 /** The resolution operations `classify` uses over one parsed file. */
 export interface Scope {
