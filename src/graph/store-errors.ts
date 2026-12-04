@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Another graph index run started on the same store and took it over (C-22):
+ * this run stopped before writing anything more.
+ */
+export class GraphIndexTakenOver extends Error {
+  /** As MCP and other callers present it: another writer, retry later. */
+  readonly code = "concurrent-update";
+  readonly retryable = true;
+  readonly action: string =
+    "Wait for the other graph index run to finish, then retry if its result is not complete. No complete answer is claimed.";
+  constructor() {
+    super(
+      "Another graph index run started on this store and took it over (or the store changed while this run was reading it); this run stopped without writing more. Run `pymtheg graph index` again if the other run did not finish.",
+    );
+    this.name = "GraphIndexTakenOver";
+  }
+}
+
+/**
+ * C-62: what the run captured (its walk, or a file it would write) is no
+ * longer what is on disk when it would first publish: another run may have
+ * found the newer tree current, so this run writes nothing.
+ */
+export class GraphIndexStale extends GraphIndexTakenOver {
+  // The files changed while indexing; there may be no other run (Opus review).
+  override readonly action =
+    "The project's files changed while indexing; run the index again.";
+  constructor() {
+    super();
+    this.message =
+      "The project changed after this graph index run read it. The run stopped before writing graph rows. Run `pymtheg graph index` again.";
+    this.name = "GraphIndexStale";
+  }
+}
