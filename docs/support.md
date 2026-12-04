@@ -1105,7 +1105,13 @@ positions. Project configuration files continue to use UTF-8.
   (`incomplete-config`; a package preset such as `@tsconfig/node20` leaves
   most cross-file links unresolved; [C-60](changes/C-60.md)), compiler
   stack limits on some lookups, or `require`/`module`/`exports` uses that cannot
-  be decided statically.
+  be decided statically. A warm-up query or a failed-file dependence walk
+  query past 400,000 type instantiations discards that checker. The
+  failed-file walk retries with the stopped occurrence treated as unknown.
+  When the stopped query reads a destructuring pattern's type or its shared
+  initializer, each binding that uses that result inherits the unknown
+  dependence.
+  Extraction lookups have no such bound.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
   False expression.") fails alone, with the compiler's message as the reason,
@@ -1306,9 +1312,13 @@ file ran the receiver walk in a program that loads the edited file,
 reuse requires the same syntax tree and token text and a file that did
 not use the shared receiver walk cache.
 A broken config elsewhere,
-retried on every index, does not block it. The same file tree produces the
-same graph after a fresh or incremental index. The index report names the
-path taken and why a scoped analysis was declined. Seeded edits scoped
+retried on every index, does not block it. On an unchanged checkout, the
+module can recheck a retried JavaScript file's complete set of syntax
+diagnostics in isolation and reuse the stored project analysis. A config
+or dependency change, or a stored compiler limit, still triggers the full
+analysis. The same file tree
+produces the same graph after a fresh or incremental index. The index
+report names the path taken and why a scoped analysis was declined. Seeded edits scoped
 49–65% on the original C-38 branch. The zustand replay scoped 2 of 30
 real single-file commits on that branch. [C-38](changes/C-38.md)
 

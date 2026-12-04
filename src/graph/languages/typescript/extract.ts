@@ -6,6 +6,7 @@ import {
   isDynamicImportCallee,
 } from "./import-syntax.js";
 import { count } from "../../work.js";
+import { CheckerInstantiationLimit } from "./checker-bound.js";
 import {
   competingTestNames,
   globalTypeAvailability,
@@ -289,8 +290,11 @@ function checkingDeclarations(program: ts.Program): NodeDiagnostics {
   }
   return known;
 }
+// The session retries an instantiation stop at its failed-file walk site.
 const isLimit = (error: unknown) =>
-  error instanceof RangeError && /call stack/i.test(error.message);
+  error instanceof RangeError &&
+  !(error instanceof CheckerInstantiationLimit) &&
+  /call stack/i.test(error.message);
 /** Thrown when the checker overflows: retry with `key` in RenameContext.skip. */
 export class CheckerLimit extends Error {
   constructor(readonly key: string) {

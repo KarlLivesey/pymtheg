@@ -371,6 +371,13 @@ export const PROGRAM_READERS: Record<
     declines:
       "a loading program reads a nonquiet failure, reaches a taint limit, or reads a failed file and the edit changes syntax; also the edited file uses the structural judge or a dependence graph",
   },
+  "instantiation-bound": {
+    where: "checker-bound.ts boundFor",
+    reads: "the per-call instantiation bound a test sets for a checker",
+    feeds:
+      "where warm-up and failed-file walk calls stop (warm-up and failed-file-walk cover the outcomes)",
+    outside: "a number per checker; it reads no file",
+  },
   "taint-observation": {
     where: "taint.ts walk diagnostics",
     reads: "the program's captured files for size and failure counts",
