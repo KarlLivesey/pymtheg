@@ -302,6 +302,7 @@
       }
     }
   },
+  "sameBuildRustSourceCheckpoint": "rust-source-38-checkpoint.json",
   "rustOfflinePreparation": {
     "ordinaryOfflineMetadata": {
       "ready": 33,
