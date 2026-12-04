@@ -48,8 +48,16 @@
     "candidateComparisonSha256": "813e291e1e26b006130809e06ea95c7617e60df8c4083bdbb49920da244db990"
   },
   "fullPinSourceOnly": {
-    "state": "started",
+    "state": "crashed",
     "wallLimitMinutes": 150,
+    "failedStage": "cold",
+    "exitCode": 3,
+    "wallSeconds": 2338.142,
+    "peakRssKiB": 5157404,
+    "lastProgress": "graph analyze typescript: 0/50158",
+    "failure": "Worker terminated due to reaching memory limit: JS heap out of memory",
+    "runSha256": "77ad4f8c6354fc880cce00dac18b13bba909c5585f496979f95d25193b6e4053",
+    "exportSha256": "e70075af88329e58d85a682047013444cc8346cc4aa3df619957e2f328a4b9d6",
     "scored": false
   },
   "scope": "The subset excludes the two minified wrap-contracts bundles. The full pin includes them. The fixture and subset supply no corpus score."
