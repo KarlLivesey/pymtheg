@@ -12,8 +12,12 @@
 // The walk reads only symbol flags, declaration kinds and symbol tables,
 // which binding and the global merge have already fixed. It asks no type
 // question, so the checker's state is the same afterwards. For each flagged
-// symbol it prints the declaring files by origin: the files that give it the
-// value module and the files that give it the property or variable.
+// symbol it prints the declaring files by side: the namespace side
+// (ModuleDeclaration) and the property side (the assignment and variable-like
+// declarations that give it Property or Variable). Other declarations, such
+// as interfaces, belong to neither side. With OUT=file, the result is also
+// written there as JSON.
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 const [tsDir, root, ...paths] = process.argv.slice(2);
@@ -39,6 +43,21 @@ const checker = program.getTypeChecker();
 const checkerMs = Number(process.hrtime.bigint() - started) / 1e6;
 const fileOf = (node) => relative(root, node.getSourceFile().fileName);
 
+const propertyKinds = new Set(
+  [
+    "PropertyAccessExpression",
+    "ElementAccessExpression",
+    "Identifier",
+    "BinaryExpression",
+    "PropertyDeclaration",
+    "PropertySignature",
+    "PropertyAssignment",
+    "ShorthandPropertyAssignment",
+    "VariableDeclaration",
+    "BindingElement",
+    "Parameter",
+  ].map((name) => ts.SyntaxKind[name]),
+);
 const poisoned = (symbol) =>
   !!(symbol.flags & (ts.SymbolFlags.Variable | ts.SymbolFlags.Property)) &&
   symbol.valueDeclaration?.kind === ts.SyntaxKind.ModuleDeclaration;
@@ -53,16 +72,23 @@ const walk = (symbol, path) => {
   visited++;
   if (poisoned(symbol)) {
     const declarations = symbol.declarations ?? [];
-    const moduleFiles = new Set();
-    const propertyFiles = new Set();
+    const namespaceSide = new Set();
+    const propertySide = new Set();
+    const other = new Set();
     for (const declaration of declarations)
-      (ts.isModuleDeclaration(declaration) ? moduleFiles : propertyFiles).add(fileOf(declaration));
+      (ts.isModuleDeclaration(declaration)
+        ? namespaceSide
+        : propertyKinds.has(declaration.kind)
+          ? propertySide
+          : other
+      ).add(fileOf(declaration));
     flagged.push({
       path: path.join("."),
       valueDeclaration: `${fileOf(symbol.valueDeclaration)}:ModuleDeclaration`,
-      valueModuleOrigins: [...moduleFiles].sort(),
-      propertyOrVariableOrigins: [...propertyFiles].sort(),
-      crossFile: [...propertyFiles].some((file) => !moduleFiles.has(file)),
+      namespaceSide: [...namespaceSide].sort(),
+      propertySide: [...propertySide].sort(),
+      otherDeclarations: [...other].sort(),
+      crossFile: [...propertySide].some((file) => !namespaceSide.has(file)),
     });
   }
   // Only value containers carry exports a property access can reach.
@@ -79,19 +105,15 @@ for (const name of [...globalNames].sort()) {
   if (symbol) walk(checker.getMergedSymbol(symbol), [name]);
 }
 const walkMs = Number(process.hrtime.bigint() - walkStarted) / 1e6;
-console.log(
-  JSON.stringify(
-    {
-      typescript: ts.version,
-      order: process.env.ORDER ?? "sorted",
-      roots: roots.length,
-      globalNames: globalNames.size,
-      symbolsVisited: visited,
-      checkerMs: Math.round(checkerMs),
-      walkMs: Math.round(walkMs),
-      flagged,
-    },
-    null,
-    1,
-  ),
-);
+const result = {
+  typescript: ts.version,
+  order: process.env.ORDER ?? "sorted",
+  roots: roots.length,
+  globalNames: globalNames.size,
+  symbolsVisited: visited,
+  checkerMs: Math.round(checkerMs),
+  walkMs: Math.round(walkMs),
+  flagged,
+};
+console.log(JSON.stringify(result, null, 1));
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(result));
