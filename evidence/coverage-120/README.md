@@ -660,7 +660,9 @@ all 125 other focused TypeScript checks. With the classifier correction,
 the installed diagnostic preserves the first stop as a seed in
 `packages/babel-helper-create-class-features-plugin/src/fields.ts`
 at UTF-16 offset 13,420. It restarts from a fresh checker. The diagnostic
-has yet to finish its graph.
+later reached its 24-minute cap after 17 stops, with no published graph.
+Several stops were in different parts of the same `fields.ts` file.
+The production installed replay on the new checkpoint is separate.
 [Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
 
 An installed Rollup replay on `bbca1870` finishes cold and warm and
@@ -755,7 +757,9 @@ that header. With those inputs, the declared nightly passed the locked,
 offline workspace check. Its analyzer still panicked while resolving
 `await`. A correction to the artifact matcher recognizes
 `build-script-main` for `openssl-sys` and `typenum` and proves all 149
-expected units from that exact Cargo target. Both results are diagnostics.
+expected units from that exact Cargo target. All 105 route tests and
+11 artifact tests passed on Cargo and rustc 1.98.1. The native check,
+SCIP panic and artifact audit are diagnostics.
 [Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json) · [Cargo proof correction](https://github.com/KarlLivesey/pymtheg/pull/113)
 
 The May 24 nightly predates Rust's incompatible `BorrowedBuf` change. It
