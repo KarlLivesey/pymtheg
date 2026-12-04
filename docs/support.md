@@ -1425,7 +1425,8 @@ so those are not proof. Each expected unit is matched by its package, crate
 and source. A proc macro needs its library, a success fingerprint, and the
 package's crate root as the first file of its dep-info (the root rustc
 compiled). A build script needs a successful run linked to that package's
-compiled script, whose compiled root is its `build.rs`. None of these
+compiled script. The script target name and compiled root must match
+Cargo metadata, including custom paths such as `build/main.rs`. None of these
 count:
 
 - another package's macro with the same crate name;

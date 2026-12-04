@@ -492,8 +492,8 @@ test(
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "pm", "other"]\nresolver = "2"\n',
         "app/Cargo.toml":
-          '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\npm = { path = "../pm" }\n',
-        "app/build.rs":
+          '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\nbuild = "build/main.rs"\n[dependencies]\npm = { path = "../pm" }\n',
+        "app/build/main.rs":
           'fn main() {\n  println!("cargo:rerun-if-env-changed=PYM_FAIL_SCRIPT");\n  if std::env::var_os("PYM_FAIL_SCRIPT").is_some() { panic!("planted failure"); }\n}\n',
         "app/src/main.rs": "pm_macros::nothing!();\nfn main() {}\n",
         // A proc macro whose crate name another package also uses.
@@ -528,7 +528,7 @@ test(
         [
           "macro other pm_macros",
           "macro pm pm_macros",
-          "script app build_script_build",
+          "script app build_script_main",
         ],
       );
       // `other` is only checked as a member, so only pm's library is expected here.
