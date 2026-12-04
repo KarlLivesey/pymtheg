@@ -13,6 +13,7 @@ import rust from "../dist/graph/languages/rust/index.js";
 import {
   LookupMemo,
   LookupTrace,
+  earlyLookupTraceLimit,
   lookupDepth,
   lookupInvalidationWindow,
   lookupTraceLimit,
@@ -162,6 +163,16 @@ test("Rust lookup traces stay reusable up to the trace limit", () => {
   parent.absorb(child(lookupTraceLimit, 1));
   assert.equal(parent.valid, false);
   assert.equal(parent.fits(), false);
+
+  const early = new LookupTrace(earlyLookupTraceLimit);
+  early.absorb(child(0, lookupTraceLimit + 1));
+  assert.equal(early.fits(), true);
+  memo.set("early", { trace: early, result: "kept", cut: true });
+  assert.equal(memo.get("early", new Set(), expansions)?.result, "kept");
+  assert.equal(
+    memo.get("early", new Set([`guard-${lookupTraceLimit}`]), expansions),
+    undefined,
+  );
 });
 
 const registry = new LanguageRegistry([rust]);

@@ -65,6 +65,7 @@ import {
 import {
   LookupMemo,
   LookupTrace,
+  earlyLookupTraceLimit,
   lookupDepth,
   type ImportExpansion,
 } from "./lookup-memo.js";
@@ -3584,7 +3585,10 @@ export function resolveRust(
     const revision = lookupRevision;
     const cutsBefore = cycleCuts;
     const next = new Set(seen).add(guard);
-    const trace = state === undefined ? undefined : new LookupTrace();
+    const trace =
+      state === undefined
+        ? undefined
+        : new LookupTrace(earlyLookupEpoch ? earlyLookupTraceLimit : undefined);
     if (!trace && outer) outer.trace.valid = false;
     activeLookup = trace
       ? { trace, seen: next, expansion: undefined }

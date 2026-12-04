@@ -7,6 +7,10 @@
 // cfg-gated glob cycles revisit one module under many condition sets need
 // traces beyond a few hundred tests to reuse answers at all.
 export const lookupTraceLimit = 4_096;
+// The early macro lookups can visit longer re-export cycles. Their memo is
+// cleared before lookup facts become final, so the larger traces stay in that
+// phase. The Polars provenance trace exceeded 8,192 recorded tests.
+export const earlyLookupTraceLimit = 16_384;
 const noSuffixes: readonly (readonly [string, number])[] = [];
 export const lookupDepth = 128;
 export type ImportExpansion = { key: string; length: number };
@@ -19,6 +23,8 @@ export class LookupTrace {
   depth = 0;
   valid = true;
 
+  constructor(private readonly limit = lookupTraceLimit) {}
+
   fits(): boolean {
     return (
       this.valid &&
@@ -26,7 +32,7 @@ export class LookupTrace {
         this.excluded.size +
         (this.suffixes?.size ?? 0) +
         (this.shorterSuffixes?.size ?? 0) <=
-        lookupTraceLimit
+        this.limit
     );
   }
 
