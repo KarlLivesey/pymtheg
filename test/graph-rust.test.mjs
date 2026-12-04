@@ -331,7 +331,10 @@ test("Rust Cargo context changes re-resolve cached sources and workspace depende
     assert.equal(external.resolution, "library");
     assert.equal(external.targetId, null);
     assert.deepEqual(
-      external.libraries.map(({ id, ...target }) => target),
+      external.libraries.map(({ ...target }) => {
+        delete target.id;
+        return target;
+      }),
       [
         {
           ecosystem: "cargo",

@@ -2,7 +2,7 @@
 import { useDraftState, type DraftEdit } from "./useDraftUpdate";
 import { ProjectTypeContext } from "./ProjectTypeSearch";
 import { declarationTypeReferences } from "../../src/studio/declaration-references";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { z } from "zod";
 import { api } from "./api";
 import { RecipeFields } from "./RecipeForm";
@@ -67,7 +67,7 @@ export function DeclarationEditor({
   recoverySaved: boolean;
   loadError?: string | undefined;
 }) {
-  const resumed = useRef(!!initialDraft);
+  const [resumed] = useState(!!initialDraft);
   const [declaration, setDeclaration, readDeclaration] =
     useDraftState<NewDeclaration | null>(initialDraft?.declaration ?? null);
   const [importedTypes, setImportedTypes] = useState(
@@ -90,17 +90,20 @@ export function DeclarationEditor({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      generation.current++;
     };
   }, []);
-  useEffect(() => {
-    generation.current++;
+  // Another checked run, file or lifecycle discards the loaded context.
+  const loadedFor = `${runId}\u0000${file}\u0000${resourceName}`;
+  const [shownFor, setShownFor] = useState(loadedFor);
+  if (shownFor !== loadedFor) {
+    setShownFor(loadedFor);
     setContext(null);
     setPreview(null);
     setError("");
     setBusy(false);
-    if (!runId) return;
-    const abort = new AbortController();
+  }
+  // Loads the context; an unfinished lifecycle form keeps its own baseline.
+  const load = useEffectEvent((runId: string, abort: AbortController) => {
     void api(
       "declaration",
       editingResource
@@ -151,6 +154,12 @@ export function DeclarationEditor({
       .catch((error) => {
         if (!abort.signal.aborted) setError(String(error));
       });
+  });
+  useEffect(() => {
+    generation.current++;
+    if (!runId) return;
+    const abort = new AbortController();
+    load(runId, abort);
     return () => abort.abort();
   }, [runId, file, resourceName]);
   function change(
@@ -342,7 +351,7 @@ export function DeclarationEditor({
               Close
             </button>
           </div>
-          {resumed.current && (
+          {resumed && (
             <p className="message">
               Resumed your unfinished declaration for {file}. Review it against
               the current source before applying it.

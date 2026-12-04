@@ -25,16 +25,19 @@ export function LinkedTargetComparison({
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
-  const [records, setRecords] = useState<{
-    before: TargetRecord | null;
-    after: TargetRecord | null;
-  }>();
-  const [error, setError] = useState("");
+  // The comparison shown belongs to the request that loaded it.
+  const request = [target, beforeTarget, before, after].join("\u0000");
+  const [loaded, setLoaded] = useState<{
+    request: string;
+    records?: { before: TargetRecord | null; after: TargetRecord | null };
+    error: string;
+  } | null>(null);
+  const current = loaded?.request === request ? loaded : null;
+  const records = current?.records,
+    error = current?.error ?? "";
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setRecords(undefined);
-    setError("");
     const load = async (revision: string | undefined, id: string) => {
       if (!revision) return null;
       try {
@@ -56,13 +59,15 @@ export function LinkedTargetComparison({
       load(after, target),
     ])
       .then(([before, after]) => {
-        if (!controller.signal.aborted) setRecords({ before, after });
+        if (!controller.signal.aborted)
+          setLoaded({ request, records: { before, after }, error: "" });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(String(error));
+        if (!controller.signal.aborted)
+          setLoaded({ request, error: String(error) });
       });
     return () => controller.abort();
-  }, [open, target, beforeTarget, before, after]);
+  }, [open, target, beforeTarget, before, after, request]);
   const show = (record: TargetRecord | null, previous: boolean) => {
     if (!record)
       return (
@@ -104,7 +109,12 @@ export function LinkedTargetComparison({
   return (
     <details
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        // Reopening reloads the comparison from scratch.
+        if (!next) setLoaded(null);
+        setOpen(next);
+      }}
       className="linked-target-comparison"
     >
       <summary>Compare linked target with {label}</summary>

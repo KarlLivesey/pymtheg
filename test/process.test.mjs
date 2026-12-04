@@ -4,7 +4,7 @@ import { within, processState, killFixtureGroups } from "./process-safety.mjs";
 import { controlledClock as manualClock } from "./controlled-clock.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcess as productionRunProcess } from "../dist/backends/process.js";
