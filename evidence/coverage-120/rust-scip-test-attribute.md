@@ -67,3 +67,17 @@ The two negative cases with a built-in identity show that the exact SCIP
 attribute and call spans can both exist after compiler selection discards
 the written body. They block using those spans alone to lift the guard.
 The diagnostic adds zero credits and changes no scoring or route rules.
+
+## Candidate checks
+
+Build `e6cc2bca` passed 112 Rust toolchain tests and 26 Rust incremental
+index comparisons. The focused test fails on the integrated baseline,
+which withholds the ordinary direct test call. The candidate still
+withholds the cases with missing definitions, rewriting attributes, and
+macro arguments. A statically impossible cfg is withheld even when SCIP
+reports a matching callee, including outside an opaque item.
+
+An early TiKV candidate launch selected Node v22.23.1 through the
+toolchain path. It was stopped and excluded. The replacement launch
+checks Node v24.21.0 and the 4,496,293,888-byte default heap before starting.
+The full output and corpus score are separate.
