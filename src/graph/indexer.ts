@@ -72,6 +72,8 @@ export interface IndexOptions {
    */
   toolchains?: Readonly<Record<string, Json>>;
   rustManifest?: string;
+  /** C-109: this machine's declared Rust compiler inputs. */
+  rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
   toolchainDirectory?: string;
   /** The environment a toolchain is located from (default process.env). */
@@ -567,6 +569,9 @@ export async function indexProject(
               setting,
               ...(module.id === "rust" && options.rustManifest !== undefined
                 ? { rustManifest: options.rustManifest }
+                : {}),
+              ...(module.id === "rust" && options.rustInputs !== undefined
+                ? { rustInputs: options.rustInputs }
                 : {}),
               workDir:
                 options.toolchainDirectory ?? toolchainWorkDirectory(root),

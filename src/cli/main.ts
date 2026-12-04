@@ -156,9 +156,13 @@ try {
     ).observeCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
     // D22: the user's trust answers, kept outside every checkout.
-    const { listTrust, revokeTrust, trustFile } = await import(
-      "../project/local-trust.js"
-    );
+    const {
+      insideCheckout,
+      listTrust,
+      revokeTrust,
+      trustFile,
+      writeRustInputs,
+    } = await import("../project/local-trust.js");
     // --format takes a value (text or json); every other argument is positional.
     const rest: string[] = [];
     for (let i = 1; i < args.length; i++)
@@ -177,6 +181,41 @@ try {
           ? `Removed the trust answer for ${target}. The next init asks again; until then no build tool runs on it.\n`
           : `No trust answer is recorded for ${target}.\n`,
       );
+    } else if (rest[0] === "--rust-inputs") {
+      // C-109: this machine's declaration of prepared Rust compiler inputs
+      // for one trusted checkout, copied from a file outside it; `none`
+      // removes it. Nothing committed can declare them.
+      if (rest.length < 2 || rest.length > 3)
+        throw Error("Usage: pymtheg trust --rust-inputs FILE|none [DIRECTORY]");
+      const target = resolve(rest[2] ?? ".");
+      const { realpath, readFile } = await import("node:fs/promises");
+      const root = await realpath(target);
+      if (rest[1] === "none") {
+        await writeRustInputs(root, undefined);
+        process.stdout.write(
+          `Removed the declared Rust compiler inputs for ${root}.\n`,
+        );
+      } else {
+        const file = await realpath(resolve(rest[1]!));
+        if (await insideCheckout(file, root))
+          throw Error(
+            "The Rust compiler inputs declaration must lie outside the checkout.",
+          );
+        const { rustInputs } = await import("../shared/config.js");
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(await readFile(file, "utf8"));
+        } catch {
+          throw Error(`${file} is not a readable JSON declaration`);
+        }
+        const declared = rustInputs(parsed);
+        await writeRustInputs(root, declared);
+        process.stdout.write(
+          wantsJson
+            ? json({ root, rustInputs: declared })
+            : `Recorded ${declared.gitlinks.length} declared Git link input(s)${declared.native ? " and native inputs" : ""} for ${root}. The Rust route verifies them before each use.\n`,
+        );
+      }
     } else if (rest.length === 0 || rest[0] === "--list") {
       const answers = await listTrust();
       if (wantsJson) process.stdout.write(json({ file: trustFile(), answers }));
@@ -187,7 +226,7 @@ try {
             ...(answers.length
               ? answers.map(
                   (a) =>
-                    `  ${a.trust === "trusted" ? "trusted    " : "source only"}  ${a.root}`,
+                    `  ${a.trust === "trusted" ? "trusted    " : "source only"}  ${a.root}${a.rustInputs ? `  (Rust inputs: ${a.rustInputs.gitlinks.length} Git link(s)${a.rustInputs.native ? ", native" : ""})` : ""}`,
                 )
               : ["  none"]),
             "",
@@ -195,7 +234,7 @@ try {
         );
     } else
       throw Error(
-        "Usage: pymtheg trust [--list] | pymtheg trust --revoke [DIRECTORY]",
+        "Usage: pymtheg trust [--list] | pymtheg trust --revoke [DIRECTORY] | pymtheg trust --rust-inputs FILE|none [DIRECTORY]",
       );
   } else if (args[0] === "init") {
     const { askTrust } = await import("../project/trust.js");
