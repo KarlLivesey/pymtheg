@@ -55,10 +55,6 @@ test("one merged namespace assertion fails its declarer and keeps the consumers"
     "e-run.js": "var ran = new Outer.Inner().run();",
     "f-control.ts": "function control() { return 3; }",
     "g-control-use.ts": "const value = control();",
-    // The compiler never reads this second merge. It has the same member
-    // name and declaration shape as the merge that makes the checker assert.
-    "h-other-expando.js": assignment.replaceAll("Outer", "Other"),
-    "i-other-namespace.ts": namespace.replaceAll("Outer", "Other"),
   });
   assert.equal(result.programs, 2);
   const failures = [...result.files].filter(
@@ -84,6 +80,26 @@ test("one merged namespace assertion fails its declarer and keeps the consumers"
   );
   assert.equal(control.resolution, "resolved");
   assert.equal(result.symbols.get(control.targetId).file, "f-control.ts");
+});
+
+test("the same member name in a different merge does not identify the warm-up failure", async () => {
+  const result = await index({
+    "a-expando.js": assignment,
+    "b-namespace.ts": namespace,
+    "c-new.ts": "const instance = new Outer.Inner();",
+    "d-other-expando.js": assignment.replaceAll("Outer", "Other"),
+    "e-other-namespace.ts": namespace.replaceAll("Outer", "Other"),
+  });
+  assert.equal(result.programs, 3);
+  assert.equal(result.files.get("b-namespace.ts").status, "failed");
+  assert.equal(result.files.get("c-new.ts").status, "clean");
+  // This second merge is queried only in extraction, where the existing
+  // per-file exception handling still applies.
+  assert.match(
+    result.files.get("d-other-expando.js").diagnostics[0].message,
+    /Unhandled declaration kind! ModuleDeclaration/,
+  );
+  assert.equal(result.files.get("e-other-namespace.ts").status, "clean");
 });
 
 test("ordinary namespaces and a merge bound with the assignment last remain readable", async () => {
