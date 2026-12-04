@@ -216,12 +216,20 @@ the decision ledger and support matrix.
   assumption, to builtin `panic` or std `todo!`, `unimplemented!` or
   `panic!`; a possibly shadowed name is `present`; a macro-rewritten item is
   `unparsed`. `present` proves only that a body exists.
-- When a bound node is not found, a link made under a different reader
-  family (TypeScript, including its partitioned fallback, is one family), or
-  whose bound observation is gone, is `unknown`, never `missing`, on both
-  comparison paths. A node that shares its identity with another in the same
-  file (several Go `init`s) keeps a link only when its declaration and body
-  hashes match.
+- Binding continuity, on both comparison paths, in order:
+  - A link whose bound observation is gone is `unknown`, even when the
+    current ID matches.
+  - A synthetic TS `binding-write` node whose capture mode (full or
+    partitioned) changed is `unknown, relink`.
+  - Where several declarations in one file share an identity (several Go
+    `init`s, or Rust `cfg` alternatives of one `fn`), ordinals are
+    position-based. A found node keeps its link only when its declaration
+    and body hashes match. A missing node is `missing` only when no
+    declaration of that identity is left in a covered file. Otherwise both
+    cases are `unknown, relink`.
+  - Only when the node lookup fails does a different reader family give
+    `unknown, relink`. TypeScript, including its partitioned fallback, is
+    one family.
 - Each observation records its route: the default source-only read, or the
   trusted toolchain route.
 - Graph-projected (v2) observations have no whole-graph file, node, edge or

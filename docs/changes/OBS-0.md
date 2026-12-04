@@ -122,12 +122,22 @@ the graph's own `symbol:<digest>` ID (`identity.ts:35`) is not exposed in
 observations. `%`, `#` and `@` inside `path` or `identity` are
 percent-encoded so the ID splits unambiguously.
 
-Ordinals are local to one snapshot. Go allows several `func init()` in one
-file, all with identity `init` (`src/graph/languages/go/extract.ts:632`).
-Inserting a new `init` before an existing one gives the new declaration the
-old one's ID. So a node whose `(path, kind, identity)` group has more than
-one member carries `sharedIdentity: true`, and an ID match is not enough
-evidence of continuity for it (see Binding continuity).
+Ordinals are local to one snapshot. The graph numbers them by position
+within each `(kind, identity)` group (`identity.ts:19-36`), so adding or
+removing an earlier member renumbers the rest. Two cases real code writes:
+
+- Go allows several `func init()` in one file, all with identity `init`
+  (`src/graph/languages/go/extract.ts:632`).
+- Rust gives `#[cfg(unix)] fn f()` and `#[cfg(windows)] fn f()` the same
+  identity, because identity is scope plus name
+  (`src/graph/languages/rust/parse.ts:2547-2550`).
+
+After such an edit, a binding to `f@1` finds no node although the
+declaration still exists. A binding to `f` (ordinal 0) finds a node that may
+be a different declaration. So a node whose `(path, kind, identity)` group
+has more than one member carries `sharedIdentity: true`. For such a node an
+ID match is not evidence of continuity, and an ID miss is not evidence of
+absence (see Binding continuity).
 
 ## Node kinds
 
@@ -252,7 +262,7 @@ The same five v1 categories (`schema.ts:190-196`), with these rules.
 | ------------------ | -------------------------------------------------------------------------------------------- |
 | `declaration-only` | No body: a Go function without a body, a Rust `function_signature_item`, and every non-callable node. |
 | `empty`            | A body with no statements and, in Rust, no tail expression (comments allowed). `fn f() -> u32 { 42 }` is `present`. |
-| `fail-fast`        | The body's only content is a stub call: the only statement, or in Rust the tail expression of an otherwise empty block (`{ todo!() }`). The call must **provably** resolve, with no assumption, to a stub: Go builtin `panic` (the graph's `go-std` `builtin` target with `declared-builtin` evidence, `go/resolve.ts:1168-1182`), or Rust `todo!`, `unimplemented!` or `panic!` resolved as a `rust-std` library macro (`std` or `core`, `src/graph/languages/rust/library.ts:25`, `rust/resolve.ts:3306`). |
+| `fail-fast`        | The body's only content is a stub call: the only statement, or in Rust the tail expression of an otherwise empty block (`{ todo!() }`). The call must **provably** resolve, with no assumption, to a stub: Go builtin `panic` (the graph's `go-std` `builtin` target with `declared-builtin` evidence, `go/resolve.ts:1168-1182`), or Rust `todo!`, `unimplemented!` or `panic!` resolved as a `rust-std` library macro (`std` or `core`, `src/graph/languages/rust/library.ts:25`; the implicit prelude for an unqualified `todo!` is at `rust/resolve.ts:7033-7036`). |
 | `present`          | Any other body, including a stub call whose name could be shadowed, is unresolved, or resolves only under an assumption. |
 | `unparsed`         | The file failed, or a macro rewrites the item (for example a procedural-macro attribute, `parse.ts:2571-2586`). |
 
@@ -271,33 +281,55 @@ A binding records `observationId` but not the reader
 (`workspace.ts:35-49`). Node IDs differ between readers, so a binding made
 under one reader family finds no node under another. Today that compares as
 absent in a covered file on both comparison paths: the gap list
-(`workspace.ts:500-512`) and the link comparison (`src/implementation/comparison.ts:63-77`).
+(`workspace.ts:500-512`) and the link comparison
+(`src/implementation/comparison.ts:63-77`).
 
 **Reader families.** The reader family is the reader ID without its
 version. TypeScript is one family, `typescript-ast`
-(`src/implementation/typescript.ts:2816`), and that family also covers the
-partitioned reader ID `typescript-ast-partitioned`. That fallback runs automatically when a whole capture cannot
+(`src/implementation/typescript.ts:2816`). The family also covers the
+partitioned reader ID `typescript-ast-partitioned` (set at
+`src/implementation/partitions.ts:555`). The partitioned reader is the
+automatic fallback when a whole capture cannot run
 (`src/implementation/capture.ts:151-168`). It runs the same reader on each
 partition and joins the results through `combinePartitions`
-(`src/implementation/partitions.ts:34-38`, `partitions.ts:70`), so node IDs
-are identical. The partitioned reader ID is set at `partitions.ts:555`. The
-graph reader is a second family.
+(`partitions.ts:34-38`, `partitions.ts:70`), so declaration node IDs are the
+same in both capture modes. Synthetic `binding-write` nodes are the
+exception. Their IDs use an ordinal counted per capture for each written
+binding (`typescript.ts:1434-1436`). Writes to the same imported binding
+from two files can be `@0` and `@1` in a full capture, but both `@0` in
+separate partitions. The graph reader is a second family.
 
-**Rules**, applied on both comparison paths:
+**What a binding records.** New bindings record their reader family and
+whether their node had `sharedIdentity`. For old bindings, the comparison
+reads both from the bound observation (its `reader`, and the bound node's
+group in it).
 
-- A binding whose node is found compares as today.
-- The relink rule applies only when the bound node is not found. If the
-  binding's reader family differs from the current observation's, the
-  binding is `unknown` with the reason "made under a different reader;
-  relink", never `missing`.
-- If the bound observation cannot be found, so its reader cannot be
-  recovered, the binding is `unknown`, never `missing`.
-- For a node with `sharedIdentity` (see Node identity), the same ID is not
-  continuity evidence. It counts as the same declaration only when both its
-  declaration hash and body hash equal the binding's (`workspace.ts:42-43`).
-  Otherwise the binding is `unknown, relink`.
-- New bindings record their reader family. For old bindings, the comparison
-  reads it from the bound observation's `reader`.
+**Rules.** Both comparison paths apply them in this order, and the first
+that applies decides:
+
+1. **Bound observation gone.** If the bound observation cannot be found, the
+   binding is `unknown`, never `missing`, even when the current ID matches.
+2. **Synthetic TS node across capture modes.** If the bound node is a
+   synthetic `binding-write` node and the capture mode (full or
+   partitioned) differs between the bound and current observations, its
+   continuity is unproven. The binding is `unknown, relink`, even when the
+   ID matches.
+3. **Shared identity.** This applies if the bound node had `sharedIdentity`,
+   or its ID carries `@ordinal`, or the current node with that ID has
+   `sharedIdentity`.
+   - **Found:** the binding holds only if the node's declaration hash and
+     body hash both equal the binding's (`workspace.ts:42-43`). Otherwise
+     it is `unknown, relink`.
+   - **Not found, same reader family:** it is `missing` only when no node
+     of that `(path, kind, identity)` group is left and the file is covered.
+     Otherwise it is `unknown, relink`.
+4. **Node found:** the binding compares as today.
+5. **Node not found, different reader family:** the binding is `unknown`,
+   with the reason "made under a different reader; relink", never
+   `missing`. Reader-family relinking applies only when the node lookup
+   fails.
+6. **Node not found, same reader family:** today's rule. It is `missing` in
+   covered scope, otherwise `unknown`.
 
 ## Route
 
@@ -383,7 +415,7 @@ the code graph already indexes (Vector, TiKV, microsoft/TypeScript).
 | ------ | --------------------------------------------------------------------------------------- |
 | OBS-1  | Observed graph v2 schema and validator beside v1, with no whole-graph count cap; a test validates a synthetic v2 graph above 100,000 nodes. |
 | OBS-2  | Part codec v5 with explicit resolution, and v2 part storage written and read one part at a time, including history export and import beyond today's archive and revision caps; older parts still decode. |
-| OBS-3a | Binding continuity on both comparison paths: reader family recorded, relink rule, unrecoverable reader, `sharedIdentity` hash check. |
+| OBS-3a | Binding continuity on both comparison paths (`workspace.ts:500-512`, `comparison.ts:63-77`), with the six rules in order: missing bound observation, synthetic TS nodes across capture modes, shared identity (hash check when found, group check when not found), and reader family. New bindings record their reader family and `sharedIdentity`; old ones read both from the bound observation. |
 | OBS-3b | Gap comparison for v2 certainty: library, ambiguous, failed and unavailable targets never become `missing`. |
 | OBS-4  | Go body facts in the Go module's parse output.                                          |
 | OBS-5  | Rust body facts, including macro-generated items and macro-affected coverage.           |
