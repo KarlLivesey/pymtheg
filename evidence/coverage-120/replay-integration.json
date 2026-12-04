@@ -140,6 +140,22 @@
     }
   },
   "sameBuildRustReplays": {
+    "bevyengine/bevy": {
+      "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+      "sourceOnly": {
+        "outcome": "finished",
+        "trackedInputsClean": true,
+        "failedFiles": 0,
+        "sites": 600546,
+        "level2": 193070,
+        "assumed": 3805,
+        "coldWallSeconds": 2267.902,
+        "warmWallSeconds": 1.989,
+        "warmFilesReused": 2043,
+        "companionExportSha256": "d79315c8721a06f067e774453050efef503b53ea2df8fdb3787cc7e344e3d719"
+      },
+      "trustedOffline": "started after the locked offline Cargo check passed with the declared native inputs"
+    },
     "tikv/tikv": {
       "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
       "lockfileSha256": "465d6013eef79993ee7818f306c796a9ab8ae32bf5c93b9ffac6897d335a052d",
