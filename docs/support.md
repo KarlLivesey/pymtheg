@@ -304,7 +304,8 @@ deep-copied. For a storage backend that does not declare it,
 the indexer deep-copies the module's input as before. The SQLite store keeps
 no decoded file between reads and indexing holds no whole-graph copy from one
 module to the next, so memory follows the largest single phase rather than the
-number of copies.
+number of copies. That phase still holds whole-project inputs and results:
+`test/graph-memory-scaling.test.mjs` counts them at 50 and 500 files (M0).
 Source: [W2-M](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-M.md),
 [C-2](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-2.md).
 
