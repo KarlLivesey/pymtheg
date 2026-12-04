@@ -17,10 +17,13 @@ export const cargoSuccess = (
 });
 /**
  * A rustc dep-info file: the root first, then the other files it read
- * (modules, `include_str!` inputs), as rustc writes them.
+ * (modules, `include_str!` inputs), as rustc writes them, escaping only
+ * spaces.
  */
-const depInfo = (output, files) =>
-  `${output}: ${files.join(" ")}\n\n${files.map((file) => `${file}:\n`).join("")}`;
+const depInfo = (output, files) => {
+  const escaped = files.map((file) => file.replaceAll(" ", "\\ "));
+  return `${output}: ${escaped.join(" ")}\n\n${escaped.map((file) => `${file}:\n`).join("")}`;
+};
 /**
  * A build script Cargo compiled and ran to success, as profile-relative
  * files, in the per-unit (`unit`) or legacy layout. `src` is the script's
