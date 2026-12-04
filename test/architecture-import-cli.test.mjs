@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+// Importing design folders with `pymtheg import-architecture`.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { StudioService } from "../dist/studio/service.js";
+import { ArchitectureStore } from "../dist/architecture/store.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+
+const signal = new AbortController().signal;
+const planPath = "architecture/plan.json";
+async function inRoot(run) {
+  const root = await mkdtemp(join(tmpdir(), "pym-import-studio-")),
+    open = [];
+  try {
+    await run(root, (path = root) => {
+      const app = new StudioService(path);
+      open.push(app);
+      return app;
+    });
+  } finally {
+    for (const app of open) await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+const textOf = async (app, revision, path) =>
+  (await app.architectureDocument(revision, path)).text;
+const head = async (app) => (await app.architectureOverview()).index;
+const cli = (...args) => {
+  const result = spawnSync(
+    process.execPath,
+    [resolve("dist/cli/main.js"), "import-architecture", ...args],
+    { encoding: "utf8" },
+  );
+  assert.ifError(result.error);
+  return { ...result, json: () => JSON.parse(result.stdout) };
+};
+
+test("CLI imports keep separate sources apart and follow a moved source by its ID", () =>
+  inRoot(async (root) => {
+    const into = join(root, "workspace");
+    for (const path of ["requirements", "decisions", "workspace"])
+      await mkdir(join(root, path));
+    await writeFile(join(root, "requirements", "req.md"), "# Requirements");
+    await writeFile(join(root, "decisions", "adr.md"), "# Decisions");
+    let first;
+    for (const name of ["requirements", "decisions", "requirements"]) {
+      const label = first ? [] : ["--source-name", "Service design"];
+      const r = cli(join(root, name), "--into", into, "--name", name, ...label);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.equal(r.json().committed, true);
+      assert.deepEqual(r.json().newlyBrokenAuthoredLinks, []);
+      first ??= r.json();
+    }
+    const sourceId = first.changes.sources[0].id,
+      original = join(root, "requirements"),
+      moved = join(root, "moved");
+    const unchanged = cli(original, "--into", into).json();
+    assert.deepEqual([unchanged.unchanged, unchanged.committed], [true, false]);
+    assert.notEqual(
+      cli(original, "--into", into, "--name", "Explicit checkpoint").json()
+        .revision,
+      unchanged.revision,
+      "an explicit name records a new version",
+    );
+    await rename(original, moved);
+    const ambiguous = cli(moved, "--into", into);
+    assert.equal(ambiguous.status, 3);
+    assert.match(ambiguous.stderr, /may have moved/);
+    assert.match(ambiguous.stderr, /--source-id/);
+    await writeFile(join(moved, "req.md"), "Changed after move");
+    const refreshed = cli(moved, "--into", into, "--source-id", sourceId);
+    assert.equal(refreshed.status, 0, refreshed.stderr);
+    assert.equal(
+      refreshed.json().changes.sources.find((s) => s.id === sourceId).label,
+      "Service design",
+    );
+    assert.equal(
+      cli(moved, "--into", into).json().revision,
+      refreshed.json().revision,
+    );
+    const store = await ArchitectureStore.open(into, { readOnly: true });
+    try {
+      assert.equal(
+        store.document(store.read().id, "req.md").text,
+        "Changed after move",
+      );
+    } finally {
+      store.close();
+    }
+  }));
+
+test("CLI refresh keeps native plans and needs consent to break their links", () =>
+  inRoot(async (root, studio) => {
+    const source = join(root, "source"),
+      workspace = join(root, "workspace");
+    await mkdir(source);
+    await mkdir(workspace);
+    await writeFile(
+      join(source, "old.md"),
+      "## R01 Stable requirement\nKeep work.",
+    );
+    await writeFile(join(source, "api.md"), "v1");
+    assert.equal(cli(source, "--into", workspace, "--name", "First").status, 0);
+    const app = studio(workspace),
+      index = await head(app);
+    await app.savePlanItem(
+      index.id,
+      {
+        ...newPlanItem("D1"),
+        title: "Keep this link",
+        owner: "team",
+        kind: "decision",
+        links: [
+          {
+            kind: "depends-on",
+            target: index.entities.find((e) => e.kind === "heading").id,
+          },
+        ],
+      },
+      "Plan",
+      signal,
+    );
+    await app.close();
+    await rm(join(source, "old.md"));
+    await writeFile(join(source, "api.md"), "v2");
+    const preview = cli(source, "--into", workspace, "--preview");
+    assert.equal(preview.status, 2, preview.stdout + preview.stderr);
+    assert.equal(
+      preview.json().newlyBrokenAuthoredLinks[0].name,
+      "Keep this link",
+    );
+    const refused = cli(source, "--into", workspace, "--name", "Unreviewed");
+    assert.deepEqual([refused.status, refused.json().committed], [2, false]);
+    const committed = cli(
+      source,
+      "--into",
+      workspace,
+      "--name",
+      "Reviewed",
+      "--allow-broken-links",
+    );
+    assert.equal(committed.status, 2);
+    const result = committed.json();
+    assert.equal(result.committed, true);
+    assert.equal(result.newlyBrokenAuthoredLinks[0].id, "plan:D1");
+    assert.ok(result.changes.keptNative.includes(planPath));
+    const after = studio(workspace),
+      state = await head(after);
+    assert.ok(state.entities.some((e) => e.id === "plan:D1"));
+    assert.equal(await textOf(after, state.id, "api.md"), "v2");
+  }));
