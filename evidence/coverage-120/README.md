@@ -790,6 +790,17 @@ Node 24.21.0 used its default 4,496,293,888-byte heap limit. The request is
 `6c17579732bb48124bc499c197f4ca01c34c4a7fedc7d87af308ee32916ca28c`.
 This capture stops at the worker entry point and supplies no graph score.
 
+At two million full lookup evaluations on that request, the existing
+memo reached 39,039 evaluated root lookups. A scratch control that
+retained entries across guard changes reached 151,488. The guard-aware
+trial reached 151,453. The two busiest glob heads in Polars's
+`frame/mod.rs` fell from roughly 44,000 evaluations each to 4,352 in the
+guard-aware trial. The trials use the previous instrumented resolver
+with the import-head rule. The new draft keeps only the guard
+invalidation change. It passes 43 focused checks and is being compared
+with the unmodified build on the Vector pin. The bounded runs are
+unscored. [Guard invalidation draft](https://github.com/KarlLivesey/pymtheg/pull/124)
+
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache
 trial each hit the 45-minute diagnostic limit. The cache reduced repeated
