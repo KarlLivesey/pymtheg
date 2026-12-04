@@ -587,7 +587,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   attribute may replace the item; `item-under-opaque-attribute`, target kept as a
   would-be target), and so are `use` and `mod` declarations under one. Links
   written **inside** such an item (for example the body of a `#[tokio::main]`
-  function) are resolved as written.
+  function) are resolved as written. Rust's builtin `test_runner` selects a
+  custom harness runner. Written declarations and module paths stay visible.
+  Qualified attribute paths still use ordinary macro resolution.
 - **Macros:** a macro invoked as a statement of a block, or as the block's
   tail, withholds links in that block, including nested blocks and closures
   inside it (`opaque-item-may-shadow-name`), unless it is proved unable to
@@ -845,9 +847,12 @@ Recovered JavaScript handles shadowed `require`, `module` and `exports` as
 ordinary JavaScript does. Where input sections share a global scope, an
 answer gets no definite target when another section could merge with its
 target or reopen a namespace or enum that the lookup passes through. The
-harness uses the same delimiters for inputs and emitted output, so every
-source section participates in that check. A repeated declaration in
-emitted output can also cause recovery to withhold a target.
+harness uses the same delimiters for inputs and emitted output. A
+single-file TypeScript case can establish separate scopes when its
+captured authored test matches the full input and the compiler reproduces
+the full JavaScript output. With a written declaration option, the
+compiler must also reproduce the full declaration output under the same
+options. Otherwise every source section participates in the shared-scope check.
 
 TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
 a byte-order mark. The graph keeps original-byte hashes and UTF-16 source
@@ -1550,11 +1555,11 @@ and keep the open-link facts in the saved route-off data. Fields, crate
 roots and impls with unproved self types take no library answer. Bare
 trait-impl descriptors spell a concrete self type and a type parameter in
 the same form, so the descriptor alone cannot prove the owner.
-The trusted route recognises three standard-library implementations when the
-compiler commit, analyzer version and two installed `rust-src` file hashes
-match either verified toolchain, Rust 1.98.1 or 1.99.0. Exact descriptors
-name the bodies of the blanket `Into` and `ToString` implementations and
-`String`'s `Clone` implementation.
+The trusted route can name the bodies of the blanket `Into` and `ToString`
+implementations and `String`'s `Clone` implementation on Rust 1.98.1,
+1.99.0 and nightly-2026-05-24. The May nightly can also name
+`str`'s `ToOwned` implementation. Each answer requires the exact compiler
+commit, analyzer version, installed `rust-src` file hash and descriptor.
 These offers pass the same expansion, candidate and source-only target checks.
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,

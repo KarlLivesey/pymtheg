@@ -2617,6 +2617,13 @@ builtin-looking attribute or standard macro name as possibly replaced. **Known
 limit:** a counterexample to either assumption can give a wrong definite link; both
 are pinned in known-limit tests, and D17's toolchain route is the exact answer.
 
+**Custom Rust test harness.** The bare builtin `test_runner` chooses the
+harness runner without changing the written declarations. A native compiler
+control executes the written test and reports E0659 for an imported proc
+macro competing for the bare name. A qualified attribute still selects its
+macro from the named crate and keeps its opacity and written macro link.
+[Compiler controls](../evidence/coverage-120/rust-custom-test-runner.md)
+
 ### Own builds of tree-sitter grammars
 
 **Decided (manager, plan from the W2-P investigation):** where a grammar rejects
@@ -4393,6 +4400,11 @@ Rust 1.98.1. Each compiler and analyzer pair has its own declaring-source
 hashes. The join still requires the exact recorded descriptor and applies
 the existing expansion and target checks.
 
+The nightly-2026-05-24 compiler used for the TiKV pin has its own hashes
+for those declaring files. It also supplies an exact descriptor for
+`str`'s `ToOwned` method and a hash of its declaring file. Each source
+file independently proves the descriptors it supplies.
+
 ### Calls of functions returned by a constant factory
 
 A constant synchronous arrow or non-generator function expression can give
@@ -4556,12 +4568,22 @@ The harness writes input and output sections with the same delimiters and
 can shorten both paths to basenames. An authored `a.js` or `a.d.ts` can
 follow `a.ts` in the inputs. The lookup proof therefore treats every
 source section in the transcript as a possible contributor to the shared
-scope. This can withhold a target when an actual output repeats an input
-declaration. Lexical and unaugmented module targets keep their ordinary
-proof.
+scope unless it can prove the output boundary. For a baseline that
+identifies a captured single-file TypeScript test in the corresponding
+harness layout, compare its whole input and independently reproduce its
+whole JavaScript output. A test with `declaration: true` must also have a
+declaration section with the matching filename. The isolated declaration
+transpiler must reproduce it under the same options used to verify the
+JavaScript. Any error diagnostic or mismatching output leaves the
+shared-scope check in effect. The comparison allows the harness's line
+endings and separator lines, and only recognized scalar compiler metadata
+is removed from the authored case. Each section has its own graph
+identities and positions. Lexical and unaugmented module targets keep their
+ordinary proof.
 
 A recovered transcript still fails for every program. Scoped re-indexing
-treats it as the invalid file it was recovered from.
+treats it as the invalid file it was recovered from and declines when the
+candidate authored test changes, appears or disappears.
 
 ### UTF-16 TypeScript and JavaScript sources
 

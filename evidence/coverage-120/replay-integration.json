@@ -123,7 +123,13 @@
         "changedLibraryTargetRecords": 10890,
         "comparisonSha256": "3b121f2f046071c415220745de50ab4636ffb751eb40d451f1c73ec471a898cb",
         "targetIdentityComparison": {
-          "libraryIdentityFields": ["role", "kind", "ecosystem", "unit", "symbol"],
+          "libraryIdentityFields": [
+            "role",
+            "kind",
+            "ecosystem",
+            "unit",
+            "symbol"
+          ],
           "retargetedDefiniteOutcomes": 0,
           "comparisonSha256": "4e92ae0443080fa781f594824c42312e18aeb2dce542cffe7bbd44d3c6832756"
         }
@@ -167,22 +173,36 @@
       "exportSha256": "6f1c98fc4fe83e8de0998826a927d367dcd6ace92e592f526f6016081f01922b"
     }
   },
-  "sameBuildGoSourceCompanion": {
-    "finishedPins": 40,
-    "fixedManifest": "sweep/repos-120.json",
-    "sites": 5810060,
-    "level2": 5163616,
-    "libraryModuleCredit": 107852,
-    "credited": 5271468,
-    "assumed": 0,
-    "partiallyIndexedPins": [
-      "gohugoio/hugo",
-      "golang/tools",
-      "samber/lo",
-      "seaweedfs/seaweedfs"
-    ],
-    "exportSha256": "cf76251d3cceb21e62f20fb5e42f0229b45fe6e14eaa5f73e6c43f0e2d1971e4"
+  "sameBuildEffectReplay": {
+    "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+    "lockfileSha256": "723413a6b884c7c8b4321281a0f2f580dff1d6114c92f187a4d1cb59d3b8a438",
+    "trackedInputsCleanInBothRuns": true,
+    "sitesPerPass": 752671,
+    "failedFilesPerPass": 0,
+    "warmFilesReusedPerPass": 2395,
+    "sourceOnly": {
+      "level2": 648511,
+      "libraryModuleCredit": 1275,
+      "credited": 649786,
+      "denoImportUnverified": 53061,
+      "coldWallSeconds": 1942.954,
+      "warmWallSeconds": 2.16,
+      "coldPeakRssKiB": 4220396,
+      "exportSha256": "07c13978a73735ab0a953b79538940484b52724706426484a359a414fffd5c6d"
+    },
+    "installed": {
+      "manager": "pnpm",
+      "level2": 716506,
+      "libraryModuleCredit": 1259,
+      "credited": 717765,
+      "denoImportUnverified": 4676,
+      "coldWallSeconds": 1520.017,
+      "warmWallSeconds": 2.723,
+      "coldPeakRssKiB": 4433792,
+      "exportSha256": "f4cd338a4c7504d154634f7b523e3069b0e2e64ce84007792b978aac6d28d8c3"
+    }
   },
+  "sameBuildGoPairedReceipt": "go-paired-replay.json",
   "sameBuildRustReplays": {
     "embassy-rs/embassy": {
       "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
@@ -288,7 +308,320 @@
       }
     }
   },
+  "sameBuildRustSourceCheckpoint": "rust-source-38-checkpoint.json",
+  "rustOfflinePreparation": {
+    "ordinaryOfflineMetadata": {
+      "ready": 33,
+      "separateGitlinkPreparation": [
+        {
+          "id": "awslabs/mountpoint-s3",
+          "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+          "status": "offline-metadata-unavailable"
+        },
+        {
+          "id": "wasmerio/wasmer",
+          "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+          "status": "offline-metadata-unavailable"
+        }
+      ]
+    },
+    "declaredGitlinks": [
+      {
+        "id": "wasmerio/wasmer",
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "count": 3,
+        "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37"
+      },
+      {
+        "id": "awslabs/mountpoint-s3",
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "count": 12,
+        "inputFingerprint": "b8e0d21e47f37756b91058a74a1ff32d8100ef8efd5dcb9c3a418317067c9610"
+      }
+    ],
+    "scope": "Dependency fetches ran in disposable copies. Offline measurements use the prepared caches and the exact recorded Git link trees. This preparation does not supply a coverage score.",
+    "trustedReplayAttempts": {
+      "awslabs/mountpoint-s3": {
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "exportSha256": "c4ac3d02c400976d8c10f69223e89af6eb48d4079254a3951a25ec0be8202850",
+        "outcome": "finished",
+        "toolchainState": "partial",
+        "reason": "build script of mountpoint-s3-fuser did not finish",
+        "verifiedGitlinks": 12,
+        "inputFingerprint": "b8e0d21e47f37756b91058a74a1ff32d8100ef8efd5dcb9c3a418317067c9610",
+        "pkgConfigDigest": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765",
+        "cold": {
+          "wallSeconds": 594.597,
+          "cpuSeconds": 1316.77,
+          "peakRssKiB": 4065052,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 597.892,
+          "cpuSeconds": 1255.92,
+          "peakRssKiB": 4073540,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 361
+        },
+        "warmToolchainState": "partial",
+        "warmToolchainCached": false,
+        "warmToolchainSameKey": true
+      },
+      "wasmerio/wasmer": {
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "exportSha256": "87a387a895334105a4a10b15fd174c54013d1ca5e9523d2da205479ca262c893",
+        "outcome": "finished",
+        "toolchainState": "partial",
+        "reason": "build script of alloca did not finish (and 152 more)",
+        "verifiedGitlinks": 3,
+        "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+        "pkgConfigDigest": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765",
+        "cold": {
+          "wallSeconds": 1346.369,
+          "cpuSeconds": 1324.56,
+          "peakRssKiB": 6289100,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 1173.675,
+          "cpuSeconds": 1225.6,
+          "peakRssKiB": 6280824,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1212
+        },
+        "warmToolchainState": "partial",
+        "warmToolchainCached": false,
+        "warmToolchainSameKey": true
+      },
+      "tauri-apps/tauri": {
+        "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+        "exportSha256": "8c01276ace811d029436c18df4c1d647d98f0c4e7936f98226db0242533573e3",
+        "outcome": "finished",
+        "toolchainState": "used",
+        "verifiedGitlinks": 0,
+        "inputFingerprint": "1aa557e715c56d0ab96490a2b721763f114e89eb53e994ae05573cb1019709b8",
+        "nativeDigest": "522c1c3523ebd31216b8be356f6afb6649e253d4f4191b03802595b92d19a222",
+        "pkgConfigDigest": "ae1b904728c029dcee30f372fe12a7a7a42c84802eefc82635eefcab365b8cd9",
+        "cold": {
+          "wallSeconds": 576.998,
+          "cpuSeconds": 1037.73,
+          "peakRssKiB": 5317336,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 6.312,
+          "cpuSeconds": 6.32,
+          "peakRssKiB": 282552,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 418
+        },
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true
+      }
+    },
+    "trustedNativeRetries": {
+      "awslabs/mountpoint-s3": {
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "exportSha256": "4c509651b02c1c2e23d05617cb0bad7e23fb0dc4a00bef25966b10ab85db71e7",
+        "outcome": "finished",
+        "toolchainState": "used",
+        "verifiedGitlinks": 12,
+        "inputFingerprint": "927e5651e1a5d43b1cd9098d9ae984ddd577140477268985b935f37e47843ebe",
+        "nativeDigest": "118bb89e0eeb247783adcde563f32ec7ad75dc47233915b273a7dec005d2b6f6",
+        "pkgConfigDigest": "6bdb2bfbb1343f7da14b2a17b5a90e42c8fa06674ecf80e1f8d34119aaf970d8",
+        "fuseVersion": "3.18.3",
+        "packages": [
+          {
+            "name": "fuse3-devel-3.18.3-1.fc44.x86_64.rpm",
+            "sha256": "7dc14901ce9b1d37f34eff866dba2bbd2ba81f29d864c0e23f1f055329bb8233"
+          },
+          {
+            "name": "fuse3-libs-3.18.3-1.fc44.x86_64.rpm",
+            "sha256": "b6948d267a2edee02b410b8884507082f41e7f022ef5a06b8be862a448ea8f35"
+          }
+        ],
+        "signatureVerifiedPackages": 2,
+        "cold": {
+          "wallSeconds": 559.574,
+          "cpuSeconds": 1317.08,
+          "peakRssKiB": 4066544,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 34.163,
+          "cpuSeconds": 14.74,
+          "peakRssKiB": 262668,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 361
+        },
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true,
+        "score": {
+          "links": 94030,
+          "level2": 60988,
+          "assumed": 3267,
+          "seen": 20264
+        }
+      },
+      "alacritty/alacritty": {
+        "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+        "exportSha256": "1d9bd5b86e722112cd7bb4d95171cb8351cc290a3cef025de2be9e3cee14faf1",
+        "outcome": "finished",
+        "nativeDigest": "522c1c3523ebd31216b8be356f6afb6649e253d4f4191b03802595b92d19a222",
+        "pkgConfigDigest": "ae1b904728c029dcee30f372fe12a7a7a42c84802eefc82635eefcab365b8cd9",
+        "inputFingerprint": "1aa557e715c56d0ab96490a2b721763f114e89eb53e994ae05573cb1019709b8",
+        "cold": {
+          "wallSeconds": 161.197,
+          "cpuSeconds": 194.14,
+          "peakRssKiB": 1728508,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 4.982,
+          "cpuSeconds": 6.050000000000001,
+          "peakRssKiB": 278728,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 88
+        },
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true,
+        "score": {
+          "links": 31393,
+          "level2": 26347,
+          "assumed": 770,
+          "seen": 9446
+        },
+        "preparation": "Reuse the signed desktop SDK inputs verified for the Tauri replay."
+      },
+      "wasmerio/wasmer": {
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "exportSha256": "31850783b177e1ac1dc674eedf7fdae8a8ecda0b70be90e7054d4913127bf9c0",
+        "outcome": "finished",
+        "reason": "build script of wasmer-c-api did not finish",
+        "analyzer": "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+        "cold": {
+          "wallSeconds": 1370.284,
+          "cpuSeconds": 2158.33,
+          "peakRssKiB": 8181284,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 1044.579,
+          "cpuSeconds": 1792.73,
+          "peakRssKiB": 8188868,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1212
+        },
+        "warmToolchainState": "partial",
+        "warmToolchainCached": false,
+        "warmToolchainSameKey": true,
+        "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+        "score": {
+          "links": 308561,
+          "level2": 111648,
+          "assumed": 4478,
+          "seen": 0
+        },
+        "preparation": "Use the exact Rust 1.99.0 toolchain and the pinned Git links.",
+        "scope": "The trusted route supplies no coverage credit from this attempt."
+      }
+    }
+  },
+  "preparedRustRetries": {
+    "wasmerio/wasmer": {
+      "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+      "preparation": "Fetch all locked target dependencies in the isolated Cargo cache. Offline metadata for wasmer-c-api then resolves with mach2 0.7.0.",
+      "analyzer": "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+      "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+      "runSha256": "d25e5beaabda8a5f921394fbc06d1c81465d4e439fd1b7f7c22c57c7227f562e",
+      "exportSha256": "c31fb8b120e38822e5f35e2ff40db5fb7cd2a2178c6ff525d589dcea99f9686d",
+      "outcome": "finished",
+      "cold": {
+        "wallSeconds": 1222.356,
+        "cpuSeconds": 1959.65,
+        "peakRssKiB": 8182588,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 3.861,
+        "cpuSeconds": 4.41,
+        "peakRssKiB": 276920,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 1212
+      },
+      "warmToolchainState": "used",
+      "warmToolchainCached": true,
+      "warmToolchainSameKey": true,
+      "score": {
+        "links": 308561,
+        "level2": 254837,
+        "assumed": 4478,
+        "seen": 130787
+      }
+    },
+    "vectordotdev/vector": {
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "preparation": "Supply verified Fedora protobuf and Perl files through the declared compiler input paths. The same locked pin passes the offline Rust 1.98.1 workspace and all-targets Cargo check.",
+      "analyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+      "inputFingerprint": "d39605d2c186566836d9e3574fff0d534adff7af1ce5a0ef4acd640507d6c8b9",
+      "nativeDigest": "aa28181f71b7c4bac909d415e674a635ec9e9c9f90ddc8ed3a2aeb8a154e7adf",
+      "pkgConfigDigest": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765",
+      "runSha256": "a4e69bc55e3285f19a3afbcf2b3bd08c2dcf79f4df748a3955661d09df11b85a",
+      "exportSha256": "70ea42412dc2e6a88569e47e339b7e32d0dd3f731886f38644c0145e9e674a19",
+      "outcome": "finished",
+      "cold": {
+        "wallSeconds": 1379.236,
+        "cpuSeconds": 3016.83,
+        "peakRssKiB": 12671516,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 2.169,
+        "cpuSeconds": 2.7199999999999998,
+        "peakRssKiB": 195600,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 1605
+      },
+      "warmToolchainState": "used",
+      "score": {
+        "links": 421902,
+        "level2": 274535,
+        "assumed": 5279,
+        "seen": 146748
+      }
+    }
+  },
   "incompleteAttempts": {
+    "vectordotdev/vector": {
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "runSha256": "42fc443bd0cca58a0d723fb8a85e5f9452cfcdd8057fdaffcf967e67e7c52120",
+      "exportSha256": "181c72727ed89adad4086429a1a0238e57bcd031d755aea1e19c609e1fc1f53b",
+      "mode": "rust-toolchain",
+      "outcome": "finished",
+      "warmToolchainState": "partial",
+      "failedBuildScripts": 17,
+      "reason": "build script of curl-sys did not finish (and 16 more)",
+      "scored": false
+    },
     "swc-project/swc": {
       "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
       "mode": "source-only",

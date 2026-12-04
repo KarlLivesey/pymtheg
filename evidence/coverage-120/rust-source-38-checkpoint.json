@@ -1,0 +1,316 @@
+{
+  "scope": "Source-only checkpoint for 38 exact Rust pins. The two listed pins are outside this checkpoint. Trusted coverage uses separate verified receipts.",
+  "buildCommit": "97ec3d8bce34bd61c47870c444e40e2ddce5568e",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0"
+  },
+  "finished": 38,
+  "totals": {
+    "links": 5304958,
+    "level2": 1890669,
+    "assumed": 81469,
+    "seen": 0,
+    "libraryModuleCredit": 0,
+    "credited": 1890669
+  },
+  "missing": [
+    {
+      "id": "swc-project/swc",
+      "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a"
+    },
+    {
+      "id": "pola-rs/polars",
+      "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28"
+    }
+  ],
+  "top": [
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "count": 1372864
+    },
+    {
+      "reason": "receiver-type-unverified",
+      "count": 1129075
+    },
+    {
+      "reason": "path-type-unverified",
+      "count": 282037
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "count": 90937
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 82969
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "count": 49694
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "count": 49051
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "count": 45700
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "count": 42174
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "count": 41298
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "count": 40895
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "count": 38119
+    }
+  ],
+  "pinsByUncredited": [
+    {
+      "id": "tikv/tikv",
+      "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+      "links": 634507,
+      "level2": 163558
+    },
+    {
+      "id": "bevyengine/bevy",
+      "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+      "links": 600546,
+      "level2": 193070
+    },
+    {
+      "id": "apache/arrow-rs",
+      "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+      "links": 511934,
+      "level2": 174642
+    },
+    {
+      "id": "embassy-rs/embassy",
+      "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+      "links": 516430,
+      "level2": 196503
+    },
+    {
+      "id": "vectordotdev/vector",
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "links": 421902,
+      "level2": 116566
+    },
+    {
+      "id": "nushell/nushell",
+      "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+      "links": 453386,
+      "level2": 160304
+    },
+    {
+      "id": "wasmerio/wasmer",
+      "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+      "links": 308561,
+      "level2": 111648
+    },
+    {
+      "id": "jj-vcs/jj",
+      "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+      "links": 223552,
+      "level2": 75369
+    },
+    {
+      "id": "meilisearch/meilisearch",
+      "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+      "links": 243760,
+      "level2": 96669
+    },
+    {
+      "id": "DioxusLabs/dioxus",
+      "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+      "links": 150404,
+      "level2": 73744
+    },
+    {
+      "id": "fish-shell/fish-shell",
+      "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+      "links": 89074,
+      "level2": 31383
+    },
+    {
+      "id": "awslabs/mountpoint-s3",
+      "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+      "links": 94030,
+      "level2": 38658
+    },
+    {
+      "id": "actix/actix-web",
+      "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+      "links": 86640,
+      "level2": 36259
+    },
+    {
+      "id": "helix-editor/helix",
+      "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+      "links": 90583,
+      "level2": 40682
+    },
+    {
+      "id": "rustls/rustls",
+      "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+      "links": 70802,
+      "level2": 23761
+    },
+    {
+      "id": "tauri-apps/tauri",
+      "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+      "links": 88113,
+      "level2": 42625
+    },
+    {
+      "id": "bytecodealliance/rustix",
+      "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+      "links": 68659,
+      "level2": 27635
+    },
+    {
+      "id": "clap-rs/clap",
+      "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+      "links": 60489,
+      "level2": 20491
+    },
+    {
+      "id": "cberner/redb",
+      "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+      "links": 73731,
+      "level2": 35343
+    },
+    {
+      "id": "ratatui/ratatui",
+      "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+      "links": 60424,
+      "level2": 26224
+    },
+    {
+      "id": "starship/starship",
+      "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+      "links": 46103,
+      "level2": 15958
+    },
+    {
+      "id": "tree-sitter/tree-sitter",
+      "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+      "links": 54645,
+      "level2": 25240
+    },
+    {
+      "id": "tokio-rs/axum",
+      "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+      "links": 41067,
+      "level2": 16589
+    },
+    {
+      "id": "serde-rs/serde",
+      "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+      "links": 30714,
+      "level2": 8301
+    },
+    {
+      "id": "nix-rust/nix",
+      "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+      "links": 28690,
+      "level2": 6573
+    },
+    {
+      "id": "hyperium/hyper",
+      "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+      "links": 28928,
+      "level2": 7943
+    },
+    {
+      "id": "alacritty/alacritty",
+      "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+      "links": 31393,
+      "level2": 16018
+    },
+    {
+      "id": "crossbeam-rs/crossbeam",
+      "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+      "links": 34081,
+      "level2": 19165
+    },
+    {
+      "id": "rayon-rs/rayon",
+      "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+      "links": 36133,
+      "level2": 22374
+    },
+    {
+      "id": "BurntSushi/ripgrep",
+      "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+      "links": 39819,
+      "level2": 26519
+    },
+    {
+      "id": "EmbarkStudios/cargo-deny",
+      "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+      "links": 19379,
+      "level2": 6589
+    },
+    {
+      "id": "fjall-rs/fjall",
+      "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+      "links": 13361,
+      "level2": 6075
+    },
+    {
+      "id": "rust-lang/mdBook",
+      "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+      "links": 13866,
+      "level2": 7266
+    },
+    {
+      "id": "RustCrypto/hashes",
+      "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+      "links": 12911,
+      "level2": 6419
+    },
+    {
+      "id": "tower-rs/tower",
+      "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+      "links": 14207,
+      "level2": 8203
+    },
+    {
+      "id": "Peternator7/strum",
+      "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+      "links": 4861,
+      "level2": 2295
+    },
+    {
+      "id": "rust-embedded/cortex-m",
+      "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+      "links": 5531,
+      "level2": 3358
+    },
+    {
+      "id": "smol-rs/async-executor",
+      "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+      "links": 1742,
+      "level2": 650
+    }
+  ],
+  "receipts": {
+    "ordinary": "a89b6511286d8b902edc97ea7f5249121a20b9ef9682c0d8b545bed9c0a784fe",
+    "companions": "d79315c8721a06f067e774453050efef503b53ea2df8fdb3787cc7e344e3d719",
+    "embassy": "76f2c81f3e87336f0cb33a27d6771785aaab06fb23863c7e108073c4ec8cc80a",
+    "tikv": "9b9a7f7816d33535a5c4770dba38022b0dc161de8d1b673446985b7dcfcea269"
+  }
+}

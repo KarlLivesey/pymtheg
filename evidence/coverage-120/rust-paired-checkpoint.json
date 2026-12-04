@@ -1,0 +1,264 @@
+{
+  "buildCommit": "97ec3d8bce34bd61c47870c444e40e2ddce5568e",
+  "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+  "scope": "Rust links on exact Rust pins. A finished, warm-used trusted result replaces its source-only companion.",
+  "receipts": {
+    "source": {
+      "rust-ordinary-source": "a89b6511286d8b902edc97ea7f5249121a20b9ef9682c0d8b545bed9c0a784fe",
+      "companion-source": "d79315c8721a06f067e774453050efef503b53ea2df8fdb3787cc7e344e3d719",
+      "embassy-source": "76f2c81f3e87336f0cb33a27d6771785aaab06fb23863c7e108073c4ec8cc80a",
+      "tikv-native-paired": "9b9a7f7816d33535a5c4770dba38022b0dc161de8d1b673446985b7dcfcea269"
+    },
+    "trusted": {
+      "rust-ordinary-trusted": "f04ee546ef89662236052bc4f3e0fe8095cc072b0d62e8fd3e53108f5cee191c",
+      "rust-ordinary-prepared": "83b804caed3948f511cff5f35f94439e6cbc4d41f460f5941a07d02ad35db5ec",
+      "tauri-native-inputs": "8c01276ace811d029436c18df4c1d647d98f0c4e7936f98226db0242533573e3",
+      "rust-desktop-native": "db9b5c2218368b423eec2cee5cee44807cf05674b9b19e2e47dbb59bc00d94f6",
+      "mountpoint-fuse-native": "4c509651b02c1c2e23d05617cb0bad7e23fb0dc4a00bef25966b10ab85db71e7",
+      "tikv-native-paired": "4a0b690d339615cdb2f951fd978bf78cdff59617f2b513351bcc809ab3d297fe",
+      "bevy-native-trusted": "cf1620fcc332d9be7630535c78b36d22d7a221827037c4742647d7873e25c824",
+      "vector-offline-native-replay": "70ea42412dc2e6a88569e47e339b7e32d0dd3f731886f38644c0145e9e674a19",
+      "wasmer-all-target-dependencies": "c31fb8b120e38822e5f35e2ff40db5fb7cd2a2178c6ff525d589dcea99f9686d"
+    }
+  },
+  "missingPins": [
+    {
+      "id": "swc-project/swc",
+      "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a"
+    },
+    {
+      "id": "pola-rs/polars",
+      "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28"
+    }
+  ],
+  "finishedSourcePins": 38,
+  "selectedTrustedPins": 37,
+  "trustedPins": [
+    "BurntSushi/ripgrep",
+    "DioxusLabs/dioxus",
+    "EmbarkStudios/cargo-deny",
+    "Peternator7/strum",
+    "RustCrypto/hashes",
+    "actix/actix-web",
+    "alacritty/alacritty",
+    "apache/arrow-rs",
+    "awslabs/mountpoint-s3",
+    "bevyengine/bevy",
+    "bytecodealliance/rustix",
+    "cberner/redb",
+    "clap-rs/clap",
+    "crossbeam-rs/crossbeam",
+    "fish-shell/fish-shell",
+    "fjall-rs/fjall",
+    "helix-editor/helix",
+    "hyperium/hyper",
+    "jj-vcs/jj",
+    "meilisearch/meilisearch",
+    "nix-rust/nix",
+    "nushell/nushell",
+    "ratatui/ratatui",
+    "rayon-rs/rayon",
+    "rust-embedded/cortex-m",
+    "rust-lang/mdBook",
+    "rustls/rustls",
+    "serde-rs/serde",
+    "smol-rs/async-executor",
+    "starship/starship",
+    "tauri-apps/tauri",
+    "tikv/tikv",
+    "tokio-rs/axum",
+    "tower-rs/tower",
+    "tree-sitter/tree-sitter",
+    "vectordotdev/vector",
+    "wasmerio/wasmer"
+  ],
+  "trustedCohortSource": {
+    "links": 4788528,
+    "level2": 1694166,
+    "assumed": 78190,
+    "seen": 0,
+    "libraryModuleCredit": 0,
+    "credited": 1694166,
+    "missingTo90": 2615510
+  },
+  "trustedCohortOffline": {
+    "links": 4788528,
+    "level2": 3624834,
+    "assumed": 78190,
+    "seen": 1708258,
+    "libraryModuleCredit": 0,
+    "credited": 3624834,
+    "missingTo90": 684842
+  },
+  "pairedFinishedPins": {
+    "links": 5304958,
+    "level2": 3821337,
+    "assumed": 81469,
+    "seen": 1708258,
+    "libraryModuleCredit": 0,
+    "credited": 3821337,
+    "missingTo90": 953126
+  },
+  "largestTrustedDeficits": [
+    {
+      "id": "tikv/tikv",
+      "links": 634507,
+      "level2": 428330
+    },
+    {
+      "id": "vectordotdev/vector",
+      "links": 421902,
+      "level2": 274535
+    },
+    {
+      "id": "apache/arrow-rs",
+      "links": 511934,
+      "level2": 374676
+    },
+    {
+      "id": "nushell/nushell",
+      "links": 453386,
+      "level2": 351333
+    },
+    {
+      "id": "bevyengine/bevy",
+      "links": 600546,
+      "level2": 521014
+    },
+    {
+      "id": "meilisearch/meilisearch",
+      "links": 243760,
+      "level2": 172631
+    },
+    {
+      "id": "wasmerio/wasmer",
+      "links": 308561,
+      "level2": 254837
+    },
+    {
+      "id": "jj-vcs/jj",
+      "links": 223552,
+      "level2": 183351
+    },
+    {
+      "id": "bytecodealliance/rustix",
+      "links": 68659,
+      "level2": 28732
+    },
+    {
+      "id": "awslabs/mountpoint-s3",
+      "links": 94030,
+      "level2": 60988
+    },
+    {
+      "id": "actix/actix-web",
+      "links": 86640,
+      "level2": 56327
+    },
+    {
+      "id": "starship/starship",
+      "links": 46103,
+      "level2": 27584
+    }
+  ],
+  "topTrustedMisses": [
+    {
+      "reason": "receiver-type-unverified",
+      "count": 431599
+    },
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "count": 336680
+    },
+    {
+      "reason": "path-type-unverified",
+      "count": 121285
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "count": 43234
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 40737
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "count": 37893
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "count": 33793
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "count": 28361
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "count": 16644
+    },
+    {
+      "reason": "glob-import-has-no-single-symbol",
+      "count": 11140
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "count": 9452
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "count": 8856
+    }
+  ],
+  "topPairedMisses": [
+    {
+      "reason": "receiver-type-unverified",
+      "count": 525151
+    },
+    {
+      "reason": "opaque-item-may-shadow-name",
+      "count": 483348
+    },
+    {
+      "reason": "path-type-unverified",
+      "count": 142312
+    },
+    {
+      "reason": "lexical-binding-unverified",
+      "count": 62994
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 40850
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "count": 38119
+    },
+    {
+      "reason": "item-under-opaque-attribute",
+      "count": 36474
+    },
+    {
+      "reason": "macro-use-exports-unverified",
+      "count": 30965
+    },
+    {
+      "reason": "conditional-name-may-be-absent",
+      "count": 21019
+    },
+    {
+      "reason": "inherent-applicability-unverified",
+      "count": 14041
+    },
+    {
+      "reason": "namespace-binding-unverified",
+      "count": 13699
+    },
+    {
+      "reason": "glob-import-has-no-single-symbol",
+      "count": 12371
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "da679ca740a7a8ae167d4e87dc54ed2a5cb8e4f30d53e75b3afee9449d9317ce",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "commit": "f8f9bc6ae78d92d92b713b21814f8a7e50bbe93f",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "score": {
+    "source-only": {
+      "base": {
+        "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 5398.62,
+          "cpuSeconds": 3206.27,
+          "peakRssKiB": 4876740,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 1983.648,
+          "cpuSeconds": 2386.94,
+          "peakRssKiB": 4718796,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 653955,
+        "assumed": 216666,
+        "seen": 0,
+        "libraryModuleCredit": 291,
+        "credited": 654246
+      },
+      "candidate": {
+        "release": "da679ca740a7a8ae167d4e87dc54ed2a5cb8e4f30d53e75b3afee9449d9317ce",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 2647.719,
+          "cpuSeconds": 2667.89,
+          "peakRssKiB": 4960080,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 1625.023,
+          "cpuSeconds": 2091,
+          "peakRssKiB": 4709404,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 679940,
+        "assumed": 216666,
+        "seen": 0,
+        "libraryModuleCredit": 291,
+        "credited": 680231,
+        "outcome": "finished"
+      }
+    },
+    "installed": {
+      "base": {
+        "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 5294.998,
+          "cpuSeconds": 3232.73,
+          "peakRssKiB": 4892248,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 2110.73,
+          "cpuSeconds": 2538.43,
+          "peakRssKiB": 4895552,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 655490,
+        "assumed": 216653,
+        "seen": 0,
+        "merged": 144,
+        "libraryModuleCredit": 288,
+        "credited": 655778
+      },
+      "candidate": {
+        "release": "da679ca740a7a8ae167d4e87dc54ed2a5cb8e4f30d53e75b3afee9449d9317ce",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 2734.46,
+          "cpuSeconds": 2702.81,
+          "peakRssKiB": 4838568,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 1693.53,
+          "cpuSeconds": 2203.35,
+          "peakRssKiB": 4853756,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 681475,
+        "assumed": 216653,
+        "seen": 0,
+        "merged": 144,
+        "libraryModuleCredit": 288,
+        "credited": 681763,
+        "outcome": "finished",
+        "installState": "installed"
+      }
+    }
+  },
+  "audit": {
+    "source-only": {
+      "filesWithLinks": 24746,
+      "sitePopulationDifferences": 0,
+      "existingDefiniteWithdrawn": 0,
+      "existingDefiniteRetargeted": 0,
+      "gainedDefinite": 25985,
+      "gainedFromSharedScope": 25985
+    },
+    "installed": {
+      "filesWithLinks": 24746,
+      "sitePopulationDifferences": 0,
+      "existingDefiniteWithdrawn": 0,
+      "existingDefiniteRetargeted": 0,
+      "gainedDefinite": 25985,
+      "gainedFromSharedScope": 25985
+    }
+  },
+  "method": "Match persisted TypeScript link sites by path, kind, written name and span. Compare multisets of definite checkout and named library targets at each site. Count gains from the baseline shared-scope guard separately."
+}

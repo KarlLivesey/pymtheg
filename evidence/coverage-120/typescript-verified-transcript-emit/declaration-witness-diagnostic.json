@@ -1,0 +1,53 @@
+{
+  "release": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "groups": [
+    {
+      "reason": "declaration check declined",
+      "files": 161,
+      "links": 9881
+    },
+    {
+      "reason": "exact JavaScript and declaration bytes",
+      "files": 65,
+      "links": 6742
+    },
+    {
+      "reason": "unsupported source directives",
+      "files": 73,
+      "links": 2417
+    },
+    {
+      "reason": "JavaScript bytes differ",
+      "files": 4,
+      "links": 666
+    },
+    {
+      "reason": "source body differs",
+      "files": 17,
+      "links": 149
+    },
+    {
+      "reason": "declaration option is not proved",
+      "files": 2,
+      "links": 35
+    },
+    {
+      "reason": "declaration bytes differ",
+      "files": 1,
+      "links": 4
+    }
+  ],
+  "examples": [
+    "tsc/testdata/baselines/reference/compiler/aliasInaccessibleModule.js",
+    "tsc/testdata/baselines/reference/compiler/aliasInaccessibleModule2.js",
+    "tsc/testdata/baselines/reference/compiler/circularAccessorAnnotations.js",
+    "tsc/testdata/baselines/reference/compiler/circularInstantiationExpression.js",
+    "tsc/testdata/baselines/reference/compiler/constructSignatureWithInferReturnType.js",
+    "tsc/testdata/baselines/reference/compiler/cyclicModuleImport.js",
+    "tsc/testdata/baselines/reference/compiler/declFileAliasUseBeforeDeclaration2.js",
+    "tsc/testdata/baselines/reference/compiler/declFileForFunctionTypeAsTypeParameter.js"
+  ],
+  "scope": "Read-only probe of installed Microsoft TypeScript links still carrying compiler-baseline-shared-scope after the single-output witness.",
+  "method": "Select three sections with exact names for one authored TS input, its JS output and its declaration output. Verify the captured input against the checkout test after reading its scalar options. Try the two established option sets and require both the JavaScript and isolated declaration transpilers to reproduce their sections. This inventory records currently withheld sites, with zero additional coverage credit."
+}

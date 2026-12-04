@@ -1,0 +1,112 @@
+{
+  "buildCommit": "97ec3d8bce34bd61c47870c444e40e2ddce5568e",
+  "heapSizeLimitBytes": 4496293888,
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0"
+  },
+  "manifest": "sweep/repos-120.json",
+  "sourceOnly": {
+    "pins": 40,
+    "links": 5810060,
+    "level2": 5163616,
+    "assumed": 0,
+    "seen": 0,
+    "libraryModuleCredit": 107852,
+    "credited": 5271468,
+    "partiallyIndexedPins": [
+      "gohugoio/hugo",
+      "golang/tools",
+      "samber/lo",
+      "seaweedfs/seaweedfs"
+    ]
+  },
+  "trustedOffline": {
+    "pins": 40,
+    "links": 5809812,
+    "level2": 5221687,
+    "assumed": 0,
+    "seen": 0,
+    "libraryModuleCredit": 107852,
+    "credited": 5329539
+  },
+  "readyOnInitialAttempt": 38,
+  "preparedPins": [
+    {
+      "id": "grpc/grpc-go",
+      "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+      "warmToolchainState": "used",
+      "offlineModulePreparation": [
+        {
+          "path": "go.mod",
+          "sha256": "aad6a4d8ccaa211643d8800c2563ec2a9f24db9436e1ec4e2c948407ca276e98"
+        },
+        {
+          "path": "go.sum",
+          "sha256": "a1d38052c64991a6629259b411bc9168c250f753d6b44f0d5f4560a47e1a5dbd"
+        }
+      ],
+      "initialState": "unavailable",
+      "sourceOnly": {
+        "pins": 1,
+        "links": 241436,
+        "level2": 208823,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 5797,
+        "credited": 214620
+      },
+      "trustedOffline": {
+        "pins": 1,
+        "links": 241436,
+        "level2": 224065,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 5797,
+        "credited": 229862
+      }
+    },
+    {
+      "id": "open-telemetry/opentelemetry-go",
+      "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+      "warmToolchainState": "used",
+      "offlineModulePreparation": [
+        {
+          "path": "go.mod",
+          "sha256": "9503b118ef0433d17fcb2c23e35c964128d5f95352ce060e4ec81e411fc27c4d"
+        },
+        {
+          "path": "go.sum",
+          "sha256": "8f72b73b5739839bc6a6b7a435698826f73d36573c56358deab49dafafd2d139"
+        }
+      ],
+      "initialState": "unavailable",
+      "sourceOnly": {
+        "pins": 1,
+        "links": 605325,
+        "level2": 547827,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 3787,
+        "credited": 551614
+      },
+      "trustedOffline": {
+        "pins": 1,
+        "links": 605317,
+        "level2": 547897,
+        "assumed": 0,
+        "seen": 0,
+        "libraryModuleCredit": 3787,
+        "credited": 551684
+      }
+    }
+  ],
+  "exports": {
+    "sourceOnly": "cf76251d3cceb21e62f20fb5e42f0229b45fe6e14eaa5f73e6c43f0e2d1971e4",
+    "initialTrusted": "02ff9f2c5edbcda76161cd93d1cd91a9573585e22c586de1a0f34e2bb501cf5e",
+    "preparedTrusted": "948eec05ab0ebfd4ee1508e19b048ada6a418c362c6507baf24559c5fb5126e0"
+  }
+}

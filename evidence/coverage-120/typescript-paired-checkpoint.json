@@ -1,0 +1,169 @@
+{
+  "buildCommit": "97ec3d8bce34bd61c47870c444e40e2ddce5568e",
+  "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+  "scope": "TypeScript and JavaScript links on exact TypeScript pins. The comparable cohort requires both a source-only graph and a recorded installed-mode attempt. Source-only fallbacks keep the source graph.",
+  "receipts": {
+    "source": {
+      "typescript-ordinary-paired/source-only/scored.json": "d4fb44e7d52ac72de5ccf8b60d2953793e9621e042706a2c8b9f301a177a91d5",
+      "companion-source/export.json": "d79315c8721a06f067e774453050efef503b53ea2df8fdb3787cc7e344e3d719",
+      "babel-paired/source-only/scored.json": "ea165300037031406e8c9ef5bb028267a9b44bfb0eef1243bb3a854216150b7f",
+      "microsoft-typescript-paired/source-only/scored.json": "d5991ef5b54212200d600391fb9c68044a59959b683538680033968946612331"
+    },
+    "installed": {
+      "typescript-ordinary-paired/installed/scored.json": "98c768c4a1f97e5e15ebb5ccb9ffc52628068508e7bd0452c53a13f54983e27c",
+      "prepared-typescript/drizzle-verified-installed-scored.json": "1475ad16483545fff549f3f6537b9bcb53d49eedcbb31eaa52e93e8991ce10dc",
+      "prepared-typescript/mui-verified-installed-scored.json": "1e7a2a0aca6cbc5a42a1009e3f230e1abea1da86c07b8cba8e0697c4b4d5d343",
+      "babel-paired/installed/scored.json": "6f1c98fc4fe83e8de0998826a927d367dcd6ace92e592f526f6016081f01922b",
+      "microsoft-typescript-paired/installed/scored.json": "6fa6128c5d0ed3f111d0dfc9ab729572cce200653326cbaf3c8f8d7a5c5f180d"
+    }
+  },
+  "missingPins": [],
+  "finishedSourcePins": 40,
+  "pairedPins": 40,
+  "fallbacks": [
+    {
+      "id": "denoland/fresh",
+      "outcome": "install-unavailable",
+      "installReason": "missing-manifest"
+    }
+  ],
+  "availableSource": {
+    "links": 5730140,
+    "level2": 4039747,
+    "assumed": 401905,
+    "seen": 0,
+    "libraryModuleCredit": 105338,
+    "credited": 4145085,
+    "missingTo90": 1012041
+  },
+  "pairedSource": {
+    "links": 5730140,
+    "level2": 4039747,
+    "assumed": 401905,
+    "seen": 0,
+    "libraryModuleCredit": 105338,
+    "credited": 4145085,
+    "missingTo90": 1012041
+  },
+  "pairedInstalled": {
+    "links": 5730140,
+    "level2": 4775306,
+    "assumed": 422719,
+    "seen": 0,
+    "libraryModuleCredit": 108901,
+    "credited": 4884207,
+    "missingTo90": 272919
+  },
+  "largestDeficits": [
+    {
+      "id": "microsoft/TypeScript",
+      "links": 857598,
+      "credited": 655778
+    },
+    {
+      "id": "babel/babel",
+      "links": 252767,
+      "credited": 137078
+    },
+    {
+      "id": "mui/material-ui",
+      "links": 479965,
+      "credited": 417471
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "links": 189060,
+      "credited": 129470
+    },
+    {
+      "id": "rollup/rollup",
+      "links": 133578,
+      "credited": 77124
+    },
+    {
+      "id": "storybookjs/storybook",
+      "links": 439932,
+      "credited": 391434
+    },
+    {
+      "id": "effect-ts/effect",
+      "links": 752671,
+      "credited": 717765
+    },
+    {
+      "id": "ionic-team/ionic-framework",
+      "links": 118880,
+      "credited": 87911
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "links": 116156,
+      "credited": 98106
+    },
+    {
+      "id": "dexie/Dexie.js",
+      "links": 36449,
+      "credited": 21343
+    },
+    {
+      "id": "TanStack/query",
+      "links": 148294,
+      "credited": 133398
+    },
+    {
+      "id": "vercel/turborepo",
+      "links": 53453,
+      "credited": 40944
+    }
+  ],
+  "topPairedMisses": [
+    {
+      "reason": "no-symbol",
+      "count": 168732
+    },
+    {
+      "reason": "local",
+      "count": 154199
+    },
+    {
+      "reason": "external",
+      "count": 124742
+    },
+    {
+      "reason": "external-package",
+      "count": 85538
+    },
+    {
+      "reason": "any-receiver",
+      "count": 57315
+    },
+    {
+      "reason": "compiler-baseline-shared-scope",
+      "count": 46408
+    },
+    {
+      "reason": "(candidate set)",
+      "count": 44765
+    },
+    {
+      "reason": "invalid-code",
+      "count": 32627
+    },
+    {
+      "reason": "missing-module",
+      "count": 31386
+    },
+    {
+      "reason": "(unit only)",
+      "count": 22001
+    },
+    {
+      "reason": "receiver-unverified",
+      "count": 18512
+    },
+    {
+      "reason": "workspace-entry-unavailable",
+      "count": 15613
+    }
+  ]
+}

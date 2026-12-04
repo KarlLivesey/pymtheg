@@ -646,6 +646,7 @@ test("round 11 true builtin classification is pinned independently", () => {
     "repr",
     "should_panic",
     "target_feature",
+    "test_runner",
     "track_caller",
     "type_length_limit",
     "used",
@@ -666,6 +667,26 @@ test("round 11 true builtin classification is pinned independently", () => {
     "rust_analyzer::skip",
   ])
     assert.equal(attributeEffect(name, true), "opaque", name);
+});
+test("the crate test runner leaves written modules and definitions present", async () => {
+  const g = await graph({
+    "src/lib.rs": `#![feature(custom_test_frameworks)]
+#![test_runner(run)]
+mod helpers;
+fn run(tests: &[&dyn Fn()]) { tests[0](); }
+fn case() { helpers::help(); }
+`,
+    "src/helpers.rs": "pub fn help() {}",
+  });
+  g.one("helpers::help", "help");
+});
+test("a qualified macro with a test_runner crate head stays opaque", async () => {
+  const g = await graph(
+    lib("#[test_runner::rewrite] pub fn h() {} fn run() { h(); }"),
+  );
+  g.unverified("h", "h");
+  const link = g.links.find((l) => l.targetName === "test_runner::rewrite");
+  assert.equal(link?.kind, "macros");
 });
 test("round 11 contradictory nested cfg_attr payload is inert", async () => {
   const g = await graph(
