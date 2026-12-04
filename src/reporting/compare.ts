@@ -2,6 +2,8 @@
 import type { AnalysisResult, Report } from "./report.js";
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
+const text = (v: unknown, fallback: string): string =>
+  typeof v === "string" ? v : fallback;
 const stable = (v: unknown): string =>
   JSON.stringify(v, (_, value: unknown) =>
     typeof value === "bigint"
@@ -45,9 +47,9 @@ export function compareCost(current: AnalysisResult, previous: AnalysisResult) {
   return {
     comparable: reasons.length === 0,
     reasons,
-    metric: String(a.metric ?? "work"),
-    currentExpression: String(a.expression ?? "?"),
-    previousExpression: String(b.expression ?? "?"),
+    metric: text(a.metric, "work"),
+    currentExpression: text(a.expression, "?"),
+    previousExpression: text(b.expression, "?"),
     currentMaximum: av === null ? null : String(av),
     previousMaximum: bv === null ? null : String(bv),
     difference:

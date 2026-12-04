@@ -78,6 +78,7 @@ export async function emitPlugin(
     if ((error as NodeJS.ErrnoException).code === "ENOENT")
       throw Error(
         `Emitter plugin file was not found: ${resolve(path)}. Check --plugin or choose --target typescript, rust or go without a plugin.`,
+        { cause: error },
       );
     throw error;
   }
@@ -117,7 +118,9 @@ export async function emitPlugin(
             )
             .join("; ")
         : "expected one valid JSON response. stdout is reserved for the protocol; use console.error for plugin logging";
-    throw Error("Emitter plugin returned malformed output: " + detail);
+    throw Error("Emitter plugin returned malformed output: " + detail, {
+      cause: error,
+    });
   }
   if (checked.target !== target)
     throw Error(
