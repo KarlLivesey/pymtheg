@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT
+import { posix } from "node:path";
+import ts from "typescript";
+import { denoImportSyntax } from "./deno.js";
+import type { OutputProof, UnbuiltEntry } from "./workspace-entries.js";
+import type { HostVariant, ProjectGroup } from "./project.js";
+import type { HostState } from "./project-host.js";
+import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
+
+/** A lookup through a workspace package link, as a path in its target. */
+export function workspaceOutput(
+  lookup: string,
+  route: { link: string; target: string },
+) {
+  if (lookup.startsWith(route.link + "/"))
+    return posix.join(route.target, lookup.slice(route.link.length));
+  if (lookup.startsWith(route.target === "/" ? "/" : route.target + "/"))
+    return lookup;
+  return undefined;
+}
+
+/**
+ * Module and type reference resolution for a host: Deno import maps, checkout
+ * package identities, and unbuilt workspace entries recovered from source.
+ */
+export function installResolvers(
+  state: HostState,
+  created: ts.CompilerHost,
+  group: ProjectGroup,
+  variant: HostVariant | undefined,
+): void {
+  const {
+    fs,
+    dependencies,
+    deno,
+    denoSelfExport,
+    entries,
+    redirects,
+    workspace,
+  } = state;
+  const { real, fileExists, dependencyPath, physicalWorkspace } = state.access;
+  const workspaceRecovery = entries.available && !group.limitations.length;
+  const checkoutPackageIds =
+    workspace.links.size > 0 || dependencies !== undefined;
+  // TypeScript uses (name, version, subpath, peers) to redirect duplicate
+  // package files to a single SourceFile. Two checkout packages can share
+  // that ID but contain different text and declarations. The resolved
+  // snapshot path already supplies the identity of a checkout file.
+  const checkoutIdentity = <
+    T extends ts.ResolvedModuleFull | ts.ResolvedTypeReferenceDirective,
+  >(
+    resolved: T | undefined,
+  ): T | undefined =>
+    resolved?.packageId &&
+    resolved.resolvedFileName &&
+    fs.files.has(real(resolved.resolvedFileName))
+      ? { ...resolved, packageId: undefined }
+      : resolved;
+  if (deno.active || workspaceRecovery || checkoutPackageIds) {
+    const cache = ts.createModuleResolutionCache(
+      created.getCurrentDirectory(),
+      (name) => name,
+      group.options,
+    );
+    if (!deno.active) created.getModuleResolutionCache = () => cache;
+    created.resolveModuleNameLiterals = (
+      literals,
+      containingFile,
+      redirected,
+      options,
+      source,
+    ) =>
+      literals.map((literal) => {
+        const from = fromVirtual(containingFile);
+        const selected = deno.select(literal.text, from ?? ".");
+        if (selected === undefined) {
+          const target =
+            from === undefined ? undefined : denoSelfExport(literal, from);
+          if (target !== undefined)
+            return {
+              resolvedModule: {
+                resolvedFileName: toVirtual(target),
+                isExternalLibraryImport: false,
+                extension: posix.extname(target),
+              },
+            };
+          if (
+            from === undefined ||
+            !dependencies ||
+            !denoImportSyntax(literal) ||
+            options.customConditions?.length ||
+            redirected?.commandLine.options.customConditions?.length ||
+            ts.getModeForUsageLocation(source, literal, options) !==
+              ts.ModuleKind.ESNext
+          )
+            return { resolvedModule: undefined };
+          const installed = deno.installedTypeExport(literal.text, from);
+          if (
+            !installed ||
+            !dependencies.fileExists(installed.runtime) ||
+            dependencies.realpath(installed.runtime) !== installed.runtime
+          )
+            return { resolvedModule: undefined };
+          const result = ts.resolveModuleName(
+            literal.text,
+            containingFile,
+            options,
+            created,
+            undefined,
+            redirected,
+            ts.ModuleKind.ESNext,
+          );
+          const declaration = result.resolvedModule?.resolvedFileName;
+          return declaration && real(declaration) === toVirtual(installed.types)
+            ? result
+            : { resolvedModule: undefined };
+        }
+        const importingOptions = redirected?.commandLine.options ?? options;
+        const mode = ts.getModeForUsageLocation(
+          source,
+          literal,
+          deno.active ? options : importingOptions,
+        );
+        const resolution = ts.resolveModuleName(
+          selected,
+          containingFile,
+          options,
+          created,
+          deno.active ? undefined : cache,
+          redirected,
+          mode,
+        );
+        const resolvedModule = checkoutIdentity(resolution.resolvedModule);
+        const result =
+          resolvedModule === resolution.resolvedModule
+            ? resolution
+            : { ...resolution, resolvedModule };
+        // The checker uses this flag to diagnose a TypeScript extension in
+        // the written literal. A map can supply an extension the literal lacks.
+        if (
+          selected !== literal.text &&
+          result.resolvedModule?.resolvedUsingTsExtension
+        )
+          result.resolvedModule.resolvedUsingTsExtension = false;
+        if (!workspaceRecovery || selected !== literal.text) return result;
+        const resolved = result.resolvedModule;
+        if (
+          resolved &&
+          (fileExists(resolved.resolvedFileName) || !group.references?.length)
+        )
+          return result;
+        if (from === undefined) return result;
+        const route = fs.workspaceRoute(selected, from, physicalWorkspace);
+        if (!route) return result;
+        const lookups = (
+          result as ts.ResolvedModuleWithFailedLookupLocations & {
+            failedLookupLocations?: readonly string[];
+          }
+        ).failedLookupLocations;
+        const redirect = (proof: UnbuiltEntry): ts.ResolvedModuleFull => {
+          const target: ts.ResolvedModuleFull = {
+            resolvedFileName: toVirtual(proof.source),
+            isExternalLibraryImport: false,
+            extension: posix.extname(proof.source),
+          };
+          let notes = redirects.get(created);
+          if (!notes)
+            redirects.set(
+              created,
+              (notes = new Map<ts.ResolvedModuleFull, UnbuiltEntry>()),
+            );
+          notes.set(target, proof);
+          return target;
+        };
+        if (resolved) {
+          const output = workspaceOutput(resolved.resolvedFileName, route);
+          if (!output) return result;
+          const proof = entries.proof(route.target, output, true);
+          if (proof === "conflicting")
+            return {
+              ...result,
+              resolvedModule: undefined,
+              failedLookupLocations: [
+                resolved.resolvedFileName,
+                ...(lookups ?? []),
+              ],
+            };
+          // Native references already give the checker its source program.
+          // Only the plain-build proof earns new unbuilt-entry provenance.
+          if (!proof) return result;
+          return {
+            ...result,
+            resolvedModule: redirect({
+              ...proof,
+              proof: "project-reference",
+            }),
+          };
+        }
+        if (
+          matchesPathAlias(selected, Object.keys(importingOptions.paths ?? {}))
+        )
+          return result;
+        const candidates = new Map<string, OutputProof>();
+        const missingOutput = (lookup: string) => {
+          // Only failed probes through the selected package link, never a
+          // missing paths alias or an unrelated relative import.
+          if (!lookup.startsWith(route.link + "/")) return undefined;
+          if (
+            route.installed &&
+            dependencies?.realpath(dependencyPath(lookup)) !== undefined
+          )
+            return undefined;
+          return workspaceOutput(lookup, route);
+        };
+        for (const lookup of lookups ?? []) {
+          const output = missingOutput(lookup);
+          if (!output) continue;
+          const proof = entries.proof(
+            route.target,
+            output,
+            variant?.plainWorkspaceEntries === true,
+          );
+          if (proof !== undefined) candidates.set(lookup, proof);
+        }
+        if (
+          ![...candidates.values()].some((proof) => typeof proof === "object")
+        )
+          return result;
+        // Expose missing explicit entries to the retry even when we have no
+        // source for them. A later condition cannot displace the selected
+        // declaration entry merely because the latter has no proof.
+        // A source-extension probe (`.ts`, `.tsx`) of a proven declaration
+        // candidate's own stem is the compiler trying extensions on one
+        // pattern target (`./dist/*` with `api/Page.js`), not another
+        // entry (C-46): it must not take that candidate's place.
+        const stem = (path: string) =>
+          path.replace(/\.(?:d\.)?[cm]?[jt]sx?$/, "");
+        const proven = new Set(
+          [...candidates]
+            .filter(([, proof]) => typeof proof === "object")
+            .map(([lookup]) => stem(lookup)),
+        );
+        for (const lookup of lookups ?? []) {
+          if (candidates.has(lookup)) continue;
+          if (
+            proven.has(stem(lookup)) &&
+            /\.[cm]?tsx?$/.test(lookup) &&
+            !/\.d\.[cm]?ts$/.test(lookup)
+          )
+            continue;
+          const output = missingOutput(lookup);
+          if (output && entries.explicitEntry(route.target, output))
+            candidates.set(lookup, false);
+        }
+        const directories = new Set<string>();
+        for (const lookup of candidates.keys()) {
+          for (
+            let dir = posix.dirname(lookup);
+            dir !== route.link;
+            dir = posix.dirname(dir)
+          )
+            directories.add(dir);
+        }
+        // Let TypeScript choose the entry and condition in the original
+        // mode. The overlay is scoped to this lookup and has no file bodies.
+        const retry = ts.resolveModuleName(
+          selected,
+          containingFile,
+          options,
+          {
+            ...created,
+            fileExists: (name) =>
+              candidates.has(name) || created.fileExists(name),
+            directoryExists: (name) =>
+              directories.has(name) || created.directoryExists!(name),
+            realpath: (name) =>
+              candidates.has(name) ? name : created.realpath!(name),
+          },
+          undefined,
+          redirected,
+          mode,
+        );
+        const chosen = retry.resolvedModule;
+        const proof = chosen && candidates.get(chosen.resolvedFileName);
+        if (!chosen || !proof || typeof proof !== "object") return result;
+        return { ...retry, resolvedModule: redirect(proof) };
+      });
+    if (checkoutPackageIds) {
+      const typeCache = ts.createTypeReferenceDirectiveResolutionCache(
+        created.getCurrentDirectory(),
+        (name) => created.getCanonicalFileName(name),
+        undefined,
+        cache.getPackageJsonInfoCache(),
+      );
+      const defaultMode = (
+        ts as typeof ts & {
+          getDefaultResolutionModeForFileWorker: (
+            file: ts.SourceFile,
+            options: ts.CompilerOptions,
+          ) => ts.ResolutionMode;
+        }
+      ).getDefaultResolutionModeForFileWorker;
+      created.resolveTypeReferenceDirectiveReferences = (
+        references,
+        containingFile,
+        redirected,
+        options,
+        source,
+      ) =>
+        references.map((reference) => {
+          const mode = ts.getModeForFileReference(
+            reference,
+            source &&
+              defaultMode(source, redirected?.commandLine.options ?? options),
+          );
+          const resolution = ts.resolveTypeReferenceDirective(
+            typeof reference === "string" ? reference : reference.fileName,
+            containingFile,
+            options,
+            created,
+            redirected,
+            typeCache,
+            mode,
+          );
+          const resolvedTypeReferenceDirective = checkoutIdentity(
+            resolution.resolvedTypeReferenceDirective,
+          );
+          return resolvedTypeReferenceDirective ===
+            resolution.resolvedTypeReferenceDirective
+            ? resolution
+            : { ...resolution, resolvedTypeReferenceDirective };
+        });
+    }
+  }
+}

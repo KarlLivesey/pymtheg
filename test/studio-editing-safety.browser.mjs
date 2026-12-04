@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 // Readiness and actual content determine correctness, never machine speed.
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";

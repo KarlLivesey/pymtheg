@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 // Entire controller must run through pc-tools headless.
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Wait for observed UI state; the outer helper owns the resource budget.

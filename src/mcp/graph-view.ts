@@ -30,13 +30,28 @@ const assumptionDescriptions = new Map([
   [wrappedEmitAssumption, wrappedEmitAssumptionText],
 ]);
 
-const record = (v: unknown): Record<string, any> =>
+const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, any>)
+    ? (v as Record<string, unknown>)
     : {};
-const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** The text of a projected fact: scalars as printed, absent facts empty. */
+const factText = (v: unknown): string => {
+  switch (typeof v) {
+    case "string":
+      return v;
+    case "number":
+    case "boolean":
+    case "bigint":
+      return String(v);
+    case "object":
+      return v === null ? "" : JSON.stringify(v);
+    default:
+      return "";
+  }
+};
 const clip = (v: unknown, size = 200) => {
-  const text = String(v ?? "");
+  const text = factText(v);
   let end = size;
   if (
     end > 0 &&
@@ -119,7 +134,7 @@ export class GraphView {
           detailRef: l.id,
         };
         this.linkRows.set(l.id, row);
-        for (const c of list(l.candidates))
+        for (const c of list(l.candidates).map(record))
           this.tables.candidates!.push({
             link: l.id,
             symbol: symbol(c.symbol) ?? c.id,
@@ -155,7 +170,7 @@ export class GraphView {
       answer.push({ type: "match", ref: symbol(s) });
     for (const s of list(data.symbols))
       answer.push({ type: "symbol", ref: symbol(s) });
-    for (const input of list(data.inputs)) {
+    for (const input of list(data.inputs).map(record)) {
       for (const s of list(input.matches))
         answer.push({
           type: "selection",
@@ -186,14 +201,14 @@ export class GraphView {
       }
     }
     for (const s of list(record(data.possiblePath).symbols)) symbol(s);
-    for (const c of list(data.callers))
+    for (const c of list(data.callers).map(record))
       answer.push({
         type: "impact",
         ref: symbol(c.symbol),
         certainty: c.certainty,
         distance: c.distance,
       });
-    for (const group of list(data.possibleCallers)) {
+    for (const group of list(data.possibleCallers).map(record)) {
       const frontier = group.symbol
         ? symbol(group.symbol)
         : symbol(data.symbol);
@@ -204,7 +219,11 @@ export class GraphView {
           classCounts: group.classCounts,
           truncated: group.truncated,
         });
-      for (const l of group.links ?? [group]) {
+      const links =
+        group.links === undefined || group.links === null
+          ? [group]
+          : list(group.links).map(record);
+      for (const l of links) {
         const row = link(l);
         if (row)
           this.tables.possible_callers!.push({
@@ -223,7 +242,7 @@ export class GraphView {
       record(data.symbol).file,
       record(data.from).file,
       record(data.to).file,
-      ...list(data.inputs).map((i) => i.input),
+      ...list(data.inputs).map((i) => record(i).input),
     ].filter((v): v is string => typeof v === "string");
     const priority = (path: string) => {
       const index = requested.findIndex(
@@ -273,21 +292,23 @@ export class GraphView {
       pick.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]),
     );
     if (data.inputs)
-      query.inputs = list(data.inputs).map((input) => ({
-        input: clip(input.input),
-        matches: list(input.matches).length,
-        truncated: input.truncated,
-        totalAtLeast: input.totalAtLeast,
-        ...(list(input.nearMatches).length
-          ? {
-              nearMatches: list(input.nearMatches).map((s) =>
-                clip(record(s).identity),
-              ),
-              nearMatchMeaning:
-                "Nothing was selected. These symbols have a similar name; select one by its qualifiedName or ref.",
-            }
-          : {}),
-      }));
+      query.inputs = list(data.inputs)
+        .map(record)
+        .map((input) => ({
+          input: clip(input.input),
+          matches: list(input.matches).length,
+          truncated: input.truncated,
+          totalAtLeast: input.totalAtLeast,
+          ...(list(input.nearMatches).length
+            ? {
+                nearMatches: list(input.nearMatches).map((s) =>
+                  clip(record(s).identity),
+                ),
+                nearMatchMeaning:
+                  "Nothing was selected. These symbols have a similar name; select one by its qualifiedName or ref.",
+              }
+            : {}),
+        }));
     if (data.possiblePath)
       query.possiblePath = {
         certainty: record(data.possiblePath).certainty,
@@ -376,10 +397,13 @@ export class GraphView {
     this.details.set(ref, JSON.stringify(value));
     return ref;
   }
-  private location(s: Record<string, any>) {
+  private location(s: Record<string, unknown>) {
     return {
       file: s.file,
-      at: typeof s.line === "number" ? `${s.file}:${s.line}:${s.column}` : null,
+      at:
+        typeof s.line === "number"
+          ? `${factText(s.file)}:${s.line}:${factText(s.column)}`
+          : null,
       line: s.line,
       column: s.column,
       endLine: s.endLine,
@@ -401,10 +425,10 @@ export class GraphView {
       "conditions",
       "cause",
     ]) {
-      if (data[field] === undefined) continue;
-      for (const v of Array.isArray(data[field])
-        ? data[field]
-        : [data[field]]) {
+      const value = data[field];
+      if (value === undefined) continue;
+      const values: unknown[] = Array.isArray(value) ? value : [value];
+      for (const v of values) {
         const key = JSON.stringify([field, v]);
         let code = this.reasonCodes.get(key);
         if (!code) {

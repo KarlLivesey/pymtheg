@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { displayValue } from "./display";
 import {
   recipes,
   recipeSource,
@@ -26,7 +27,12 @@ export function RecipeCoach({
 }) {
   const [options, setOptions] = useState(draft.options),
     [error, setError] = useState("");
-  useEffect(() => setOptions(draft.options), [draft]);
+  // A new draft from the editor replaces the coach's unsaved options.
+  const [shownDraft, setShownDraft] = useState(draft);
+  if (shownDraft !== draft) {
+    setShownDraft(draft);
+    setOptions(draft.options);
+  }
   const recipe = recipes.find((r) => r.id === draft.id)!;
   const costResult = report?.results.find(
     (r) =>
@@ -39,7 +45,9 @@ export function RecipeCoach({
       ? count.maximum
       : null;
   const maximum =
-    rawMaximum === null || rawMaximum === undefined ? null : String(rawMaximum);
+    rawMaximum === null || rawMaximum === undefined
+      ? null
+      : displayValue(rawMaximum);
   const budgetKnown =
     current &&
     ((costResult?.completion === "complete" &&

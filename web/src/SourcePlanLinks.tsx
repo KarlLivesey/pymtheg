@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { sourceFileName } from "../../src/shared/identity-values";
-import { useEffect, useState, useRef, useCallback } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { z } from "zod";
 import type { PlanItem } from "../../src/architecture/schema";
 import {
@@ -38,8 +45,11 @@ export function SourcePlanLinks({
     },
     [],
   );
+  // Asynchronous handlers continue from the latest committed item.
   const itemRef = useRef(item);
-  itemRef.current = item;
+  useLayoutEffect(() => {
+    itemRef.current = item;
+  });
   const [selecting, setSelecting] = useState(false);
   const readChoice = async (
     snapshotId: string,
@@ -57,11 +67,14 @@ export function SourcePlanLinks({
   const [finderOpen, setFinderOpen] = useState(
     () => !item.links.some((link) => link.target.startsWith("source:")),
   );
-  useEffect(() => {
+  // Another plan item opens the finder only when it has no source links.
+  const [finderItem, setFinderItem] = useState(item.id);
+  if (finderItem !== item.id) {
+    setFinderItem(item.id);
     setFinderOpen(
       !item.links.some((link) => link.target.startsWith("source:")),
     );
-  }, [item.id]);
+  }
   const [scopeFile, setScopeFile] = useState("");
   const [repairTarget, setRepairTarget] = useState<string | null>(null);
   const [replacement, setReplacement] = useState<string | null>(null);
@@ -73,12 +86,20 @@ export function SourcePlanLinks({
     file: "",
     browseAll: false,
   });
-  const [loading, setLoading] = useState(true),
+  // A listing request is loading until it settles; a later error replaces
+  // the settled outcome until the next request.
+  const [settled, setSettled] = useState<typeof request | null>(null),
     [error, setError] = useState("");
+  const loading = settled !== request;
+  const [errorFor, setErrorFor] = useState(request);
+  if (errorFor !== request) {
+    setErrorFor(request);
+    setError("");
+  }
+  const reportChange = useEffectEvent(onChange);
   useEffect(() => {
     const cancel = new AbortController();
-    setLoading(true);
-    setError("");
+    const item = itemRef.current;
     const params = new URLSearchParams({
       q: request.query,
       offset: String(request.offset),
@@ -99,7 +120,7 @@ export function SourcePlanLinks({
         ),
       );
     void api(
-      "architecture/source-contracts?" + params,
+      "architecture/source-contracts?" + params.toString(),
       undefined,
       cancel.signal,
     )
@@ -125,7 +146,7 @@ export function SourcePlanLinks({
             ),
           );
           if (!cancel.signal.aborted)
-            onChange({
+            reportChange({
               ...itemRef.current,
               sourceSelections: {
                 ...itemRef.current.sourceSelections,
@@ -141,7 +162,7 @@ export function SourcePlanLinks({
         if (!cancel.signal.aborted) setError(String(e));
       })
       .finally(() => {
-        if (!cancel.signal.aborted) setLoading(false);
+        if (!cancel.signal.aborted) setSettled(request);
       });
     return () => cancel.abort();
   }, [request]);
@@ -541,14 +562,36 @@ function SourcePlanLink({
     | ((id: string, snapshotId: string, available: boolean | null) => void)
     | undefined;
 }) {
-  const [detail, setDetail] = useState<Detail | null>(null),
-    [error, setError] = useState("");
+  // The detail shown belongs to the inputs that loaded it.
+  const inputs = [
+    id,
+    page.snapshotId,
+    revision,
+    item.sourceExpectations,
+    item.sourceHashes,
+  ];
+  const [loaded, setLoaded] = useState<{
+    inputs: unknown[];
+    detail: Detail | null;
+    error: string;
+  } | null>(null);
+  const current =
+    loaded && loaded.inputs.every((value, i) => value === inputs[i])
+      ? loaded
+      : null;
+  const detail = current?.detail ?? null,
+    error = current?.error ?? "";
   const [inspecting, setInspecting] = useState<string | null>(null);
   const changes = detail?.changedDependencies ?? [];
   useEffect(() => {
     const cancel = new AbortController();
-    setDetail(null);
-    setError("");
+    const inputs = [
+      id,
+      page.snapshotId,
+      revision,
+      item.sourceExpectations,
+      item.sourceHashes,
+    ];
     onReviewableChange?.(id, page.snapshotId, null);
     void api(
       "architecture/source-contract",
@@ -563,7 +606,7 @@ function SourcePlanLink({
     )
       .then((value) => {
         const next = sourceContractDetailSchema.parse(value);
-        setDetail(next);
+        setLoaded({ inputs, detail: next, error: "" });
         onReviewableChange?.(
           id,
           page.snapshotId,
@@ -572,7 +615,7 @@ function SourcePlanLink({
       })
       .catch((e) => {
         if (!cancel.signal.aborted) {
-          setError(String(e));
+          setLoaded({ inputs, detail: null, error: String(e) });
           onReviewableChange?.(id, page.snapshotId, false);
         }
       });
