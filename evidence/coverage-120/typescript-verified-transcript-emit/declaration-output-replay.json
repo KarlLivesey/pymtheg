@@ -1,0 +1,83 @@
+{
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "da679ca740a7a8ae167d4e87dc54ed2a5cb8e4f30d53e75b3afee9449d9317ce",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "commit": "f8f9bc6ae78d92d92b713b21814f8a7e50bbe93f",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "input": {
+    "id": "microsoft/TypeScript",
+    "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "sourceBuild": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+    "mode": "installed"
+  },
+  "replay": {
+    "stats": {
+      "storedFiles": 1209,
+      "storedWithheld": 27032,
+      "filesReproducingStoredCount": 1209,
+      "filesWithGains": 65,
+      "newlyDefinite": 6742,
+      "newlyAmbiguous": 0,
+      "unchangedReasonsWithRestoredCandidates": 4
+    },
+    "comparedLinksSha256": "7176aee3de2c29d1027f918c0a18d1e8e851a09c5614a72c291bccfd412792fd",
+    "examples": [
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/aliasInaccessibleModule.js",
+        "gained": 2
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/aliasInaccessibleModule2.js",
+        "gained": 4
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/circularAccessorAnnotations.js",
+        "gained": 6
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/circularInstantiationExpression.js",
+        "gained": 7
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/constructSignatureWithInferReturnType.js",
+        "gained": 4
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/cyclicModuleImport.js",
+        "gained": 12
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/declFileAliasUseBeforeDeclaration2.js",
+        "gained": 4
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/declFileForFunctionTypeAsTypeParameter.js",
+        "gained": 5
+      }
+    ]
+  },
+  "checks": {
+    "coreBuild": "passed",
+    "focusedTestsPassed": 40,
+    "negativeControl": "The added matching-output control fails on the JavaScript-only witness build.",
+    "format": "passed",
+    "changedFileLint": "passed"
+  },
+  "fullPin": {
+    "modes": [
+      "source-only",
+      "installed"
+    ],
+    "state": "finished",
+    "receipt": "whole-pin-final.json"
+  },
+  "supersededLaunch": {
+    "release": "7ab491532450513a0abc91bdced747264a84e872fde7a7d140cafb38e784f89d",
+    "state": "stopped before either mode finished",
+    "reason": "Measure the lint-clean product revision."
+  }
+}
