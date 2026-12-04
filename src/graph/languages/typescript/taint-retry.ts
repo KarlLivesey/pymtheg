@@ -12,7 +12,7 @@ const checkerSites = new WeakMap<ts.TypeChecker, Sites>();
 
 export function rememberTaintStop(session: object, stop: CheckerStopSite) {
   let sites = stops.get(session);
-  if (!sites) stops.set(session, (sites = new Map()));
+  if (!sites) stops.set(session, (sites = new Map<number, Set<string>>()));
   let at = sites.get(stop.position);
   if (!at) sites.set(stop.position, (at = new Set()));
   if (at.has(stop.key)) return false;
