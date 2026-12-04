@@ -1090,6 +1090,9 @@ positions. Project configuration files continue to use UTF-8.
   be decided statically. A warm-up query or a failed-file dependence walk
   query past 400,000 type instantiations discards that checker. The
   failed-file walk retries with the stopped occurrence treated as unknown.
+  When the stopped query reads a destructuring pattern's type or its shared
+  initializer, each binding that uses that result inherits the unknown
+  dependence.
   Extraction lookups have no such bound.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
