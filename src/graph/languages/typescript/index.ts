@@ -42,6 +42,7 @@ import {
   receiverSurface,
   wholeFileSurface,
 } from "./scoped.js";
+import { diagnosticSet, reproducesJavaScriptFailure } from "./syntax-retry.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
 import { rememberTaintStop, setTaintRetrySites } from "./taint-retry.js";
 import {
@@ -1475,6 +1476,22 @@ export function typescriptModule(
           )
         );
       }
+      /** A complete stored result with the programs that loaded it. */
+      function stored(result: ParseResult): boolean {
+        return (
+          complete(result) &&
+          Array.isArray((result.data as { loadedBy?: unknown }).loadedBy)
+        );
+      }
+      /** A failure for the file's own syntax errors (stored as invalid code). */
+      function invalid(result: ParseResult): boolean {
+        return (
+          result.status === "failed" &&
+          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
+            ?.analyzer === MODULE_VERSION &&
+          (result.data as { invalid?: unknown }).invalid === true
+        );
+      }
       function taintLimited(result: ParseResult): boolean {
         return result.links.some((link) => {
           const data = link.data as
@@ -1562,9 +1579,6 @@ export function typescriptModule(
         const previous = previousFiles.get(path);
         if (!previous || !files.some((file) => file.path === path))
           return declined("no previous facts");
-        const stored = (result: ParseResult) =>
-          complete(result) &&
-          Array.isArray((result.data as { loadedBy?: unknown }).loadedBy);
         // Structural judgements and dependence graph queries each share
         // memo entries and a program budget (C-47, C-52).
         if (
@@ -1576,11 +1590,6 @@ export function typescriptModule(
         // Another file may have failed for its own syntax errors (stored
         // as invalid code): the programs this analysis builds must then not
         // load it (checked there). Any other failure: no scoped analysis.
-        const invalid = (result: ParseResult) =>
-          result.status === "failed" &&
-          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
-            ?.analyzer === MODULE_VERSION &&
-          (result.data as { invalid?: unknown }).invalid === true;
         if (
           !stored(previous.result) ||
           // The edited file itself was not renamed for the compiler (rename.ts).
@@ -1675,24 +1684,41 @@ export function typescriptModule(
       function retriedOnly(
         retried: readonly GraphFile[],
       ): ScopedAnalysis | undefined {
-        // This path can only reproduce the single diagnostic from a failed
-        // config. Richer failures still take the full analysis.
+        // Every kept result must be one a cold index gives again: a compiler
+        // limit, for one, may not recur, as for a scoped analysis. A failure
+        // certified as content (its whole diagnostic set reproduced from the
+        // file alone, as a tied config's merged failure is) recurs, and
+        // nothing is extracted again here for it to change.
+        const retriedPaths = new Set(retried.map((old) => old.path));
         if (
-          retried.some(({ result }) => {
-            const message = result.diagnostics[0]?.message;
-            return (
-              message === undefined ||
-              JSON.stringify(result) !== JSON.stringify(failed(message))
-            );
-          })
+          files.some(
+            (file) =>
+              !retriedPaths.has(file.path) &&
+              !stored(file.result) &&
+              !invalid(file.result) &&
+              !(
+                file.result.status === "failed" &&
+                file.result.failureKind === "content"
+              ),
+          )
         )
-          return declined("a retried failure");
-        const model = buildModel();
+          return declined("a stored result it cannot stand on");
+        let model: ReturnType<typeof buildModel> | undefined;
         const again: AnalyzedFile[] = [];
         for (const old of retried) {
-          const message = model.failures.get(old.path);
-          const result = message === undefined ? undefined : failed(message);
-          if (!result || JSON.stringify(result) !== JSON.stringify(old.result))
+          const { result } = old;
+          if (invalid(result) && reproducesJavaScriptFailure(old)) {
+            again.push({ path: old.path, result });
+            continue;
+          }
+          const message = result.diagnostics[0]?.message;
+          if (
+            message === undefined ||
+            JSON.stringify(result) !== JSON.stringify(failed(message))
+          )
+            return declined("a retried failure");
+          model ??= buildModel();
+          if (model.failures.get(old.path) !== message)
             return declined("a retried failure");
           again.push({ path: old.path, result });
         }
@@ -2739,10 +2765,6 @@ export function typescriptModule(
         // exceptions and diagnostics added by a Program remain retryable. Compare
         // the whole diagnostic set: a local syntax error must not hide another,
         // context-dependent failure. Tied configs may order diagnostics differently.
-        const diagnosticSet = (diagnostics: readonly Diagnostic[]) =>
-          JSON.stringify(
-            diagnostics.map((item) => JSON.stringify(item)).sort(),
-          );
         for (const item of results) {
           if (
             item.result.status !== "failed" ||
