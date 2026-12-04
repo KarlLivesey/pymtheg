@@ -1,0 +1,4786 @@
+{
+ "files": [
+  {
+   "path": "broken/broken.go",
+   "status": "failed",
+   "diagnostics": [
+    {
+     "message": "syntax error in lines 3–6: unexpected end of file",
+     "range": {
+      "start": 16,
+      "end": 58
+     }
+    }
+   ],
+   "data": null
+  },
+  {
+   "path": "cmd/app/main.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [
+      {
+       "path": "fmt"
+      },
+      {
+       "path": "example.com/shapes/geom",
+       "alias": "g"
+      },
+      {
+       "path": "example.com/shapes/geom/internal/calc"
+      },
+      {
+       "path": "example.com/shapes/internal/store",
+       "alias": "."
+      }
+     ],
+     "test": false,
+     "package": "main",
+     "packageRange": {
+      "start": 8,
+      "end": 12
+     },
+     "predeclared": [
+      {
+       "n": "string",
+       "k": "type",
+       "s": 191,
+       "e": 197,
+       "src": "method:166:(printer).Println"
+      },
+      {
+       "n": "int",
+       "k": "type",
+       "s": 424,
+       "e": 427,
+       "src": "function:203:main"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 429,
+       "e": 435,
+       "src": "function:203:main"
+      },
+      {
+       "n": "int",
+       "k": "type",
+       "s": 439,
+       "e": 442,
+       "src": "function:203:main"
+      },
+      {
+       "n": "int",
+       "k": "type",
+       "s": 469,
+       "e": 472,
+       "src": "function:203:main"
+      },
+      {
+       "n": "nil",
+       "k": "value",
+       "s": 526,
+       "e": 529,
+       "src": "function:203:main"
+      },
+      {
+       "n": "int",
+       "k": "type",
+       "s": 557,
+       "e": 560,
+       "src": "function:545:show"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 562,
+       "e": 568,
+       "src": "function:545:show"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 635,
+       "e": 641,
+       "src": "function:595:describe"
+      }
+     ]
+    },
+    "surface": {
+     "global": "6c5d72a8618cc4f6938eca81d47bc6626925e4707c05511275d24e586d878b04",
+     "functions": "dd8359c710b3f7256b4e422523f614059a3e518459f72f82e003bb45ec771e87"
+    }
+   }
+  },
+  {
+   "path": "geom/area.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [
+      {
+       "path": "fmt"
+      }
+     ],
+     "test": false,
+     "package": "geom",
+     "packageRange": {
+      "start": 66,
+      "end": 70
+     },
+     "predeclared": [
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 173,
+       "e": 180,
+       "src": "method:166:Shape.Area"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 189,
+       "e": 195,
+       "src": "method:182:Shape.Name"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 223,
+       "e": 230,
+       "src": "field:221:Circle.R"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 257,
+       "e": 264,
+       "src": "method:234:(Circle).Area"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 322,
+       "e": 328,
+       "src": "method:299:(Circle).Name"
+      }
+     ]
+    },
+    "surface": {
+     "global": "d041dbc483126bfa9861748dbbe00bb29b89ad436761cd7e9749a1ce4cf2db23",
+     "functions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+   }
+  },
+  {
+   "path": "geom/geom_ext_test.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [
+      {
+       "path": "testing"
+      },
+      {
+       "path": "example.com/shapes/geom"
+      }
+     ],
+     "test": true,
+     "package": "geom_test",
+     "packageRange": {
+      "start": 8,
+      "end": 17
+     }
+    },
+    "surface": {
+     "global": "0ec74869014e953d107d370fcb7d3f5417db731156bd12a52213b4139945eb2e",
+     "functions": "a1c00d72f4879410e82c7679b49edc7522260837ffe065c8874390fae74ed696"
+    }
+   }
+  },
+  {
+   "path": "geom/geom_test.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [],
+     "test": true,
+     "package": "geom",
+     "packageRange": {
+      "start": 8,
+      "end": 12
+     },
+     "predeclared": [
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 36,
+       "e": 43,
+       "src": "function:14:helperForTests"
+      }
+     ]
+    },
+    "surface": {
+     "global": "3d9e5c9e4190d1da256bed13ac270b217782aea47ebc77f94c53ed23ce95dcad",
+     "functions": "57627abda4e2379aa8f860b8120cfd21241ec57276585df0714345c81a95a22a"
+    }
+   }
+  },
+  {
+   "path": "geom/internal/calc/calc.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [],
+     "test": false,
+     "package": "calc",
+     "packageRange": {
+      "start": 8,
+      "end": 12
+     },
+     "predeclared": [
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 28,
+       "e": 35,
+       "src": "function:14:Double"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 37,
+       "e": 44,
+       "src": "function:14:Double"
+      }
+     ]
+    },
+    "surface": {
+     "global": "7e288ff1525c199798deadf016209ee87d33a0e1ac4a40c0114d8ad4a3d5fb03",
+     "functions": "4d0239cbe326f9846392cfb4b537e66f3ae64ba69c1272bd8024df0fdf4716c9"
+    }
+   }
+  },
+  {
+   "path": "geom/platform_linux.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [],
+     "test": false,
+     "goos": "linux",
+     "build": "linux",
+     "package": "geom",
+     "packageRange": {
+      "start": 26,
+      "end": 30
+     },
+     "predeclared": [
+      {
+       "n": "string",
+       "k": "type",
+       "s": 48,
+       "e": 54,
+       "src": "function:32:platform"
+      }
+     ]
+    },
+    "surface": {
+     "global": "159d5af6505d34d952add78b6a635252d734c8b7bed5403968bf35b62a729023",
+     "functions": "93d2da69828677e94028d4f700d2d3a75d1a5faa7b6bb44afdccaee1253c5ed1"
+    }
+   }
+  },
+  {
+   "path": "geom/platform_windows.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [],
+     "test": false,
+     "goos": "windows",
+     "package": "geom",
+     "packageRange": {
+      "start": 8,
+      "end": 12
+     },
+     "predeclared": [
+      {
+       "n": "string",
+       "k": "type",
+       "s": 30,
+       "e": 36,
+       "src": "function:14:platform"
+      }
+     ]
+    },
+    "surface": {
+     "global": "843d423c4aedfb5cd278dfb183e1d5e4a79757b07cfd970fa0fb41560d107af6",
+     "functions": "93d2da69828677e94028d4f700d2d3a75d1a5faa7b6bb44afdccaee1253c5ed1"
+    }
+   }
+  },
+  {
+   "path": "geom/square.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [],
+     "test": false,
+     "package": "geom",
+     "packageRange": {
+      "start": 8,
+      "end": 12
+     },
+     "predeclared": [
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 41,
+       "e": 48,
+       "src": "field:36:Square.Side"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 76,
+       "e": 83,
+       "src": "method:52:(*Square).Area"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 143,
+       "e": 149,
+       "src": "method:119:(*Square).Name"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 193,
+       "e": 200,
+       "src": "function:173:NewSquare"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 327,
+       "e": 333,
+       "src": "field:321:Labeled.Label"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 466,
+       "e": 473,
+       "src": "method:442:(Canvas).Draw"
+      }
+     ]
+    },
+    "surface": {
+     "global": "52d1ba75fc60656e5eedbc8b457df0bd90e7f9774bef69b815e2b32fc2b572ff",
+     "functions": "4e5ddb6050c1793921a30a2a9b64bb8acb74cd375a5a0d2f8c2bc7f5be239b24"
+    }
+   }
+  },
+  {
+   "path": "geom/util.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [
+      {
+       "path": "example.com/shapes/geom/internal/calc"
+      }
+     ],
+     "test": false,
+     "package": "geom",
+     "packageRange": {
+      "start": 8,
+      "end": 12
+     },
+     "predeclared": [
+      {
+       "n": "string",
+       "k": "type",
+       "s": 94,
+       "e": 100,
+       "src": "var:83:registry"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 115,
+       "e": 122,
+       "src": "function:102:scale"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 124,
+       "e": 131,
+       "src": "function:102:scale"
+      },
+      {
+       "n": "float64",
+       "k": "type",
+       "s": 191,
+       "e": 198,
+       "src": "function:163:Total"
+      },
+      {
+       "n": "any",
+       "k": "type",
+       "s": 325,
+       "e": 328,
+       "src": "function:314:Map"
+      },
+      {
+       "n": "any",
+       "k": "type",
+       "s": 332,
+       "e": 335,
+       "src": "function:314:Map"
+      },
+      {
+       "n": "any",
+       "k": "type",
+       "s": 475,
+       "e": 478,
+       "src": "struct:467:Stack"
+      }
+     ]
+    },
+    "surface": {
+     "global": "33d873e28c4f4757d56428b6759fc512e4f999d2855a534ab6010114f9df5d71",
+     "functions": "3a8c74bfc48f41b5647b08861c02635317875809cfe14df63aa7c540b326d311"
+    }
+   }
+  },
+  {
+   "path": "internal/store/store.go",
+   "status": "clean",
+   "diagnostics": [],
+   "data": {
+    "go": {
+     "imports": [],
+     "test": false,
+     "package": "store",
+     "packageRange": {
+      "start": 8,
+      "end": 13
+     },
+     "predeclared": [
+      {
+       "n": "string",
+       "k": "type",
+       "s": 60,
+       "e": 66,
+       "src": "method:36:(*Store).Name"
+      },
+      {
+       "n": "string",
+       "k": "type",
+       "s": 103,
+       "e": 109,
+       "src": "function:87:Save"
+      },
+      {
+       "n": "error",
+       "k": "type",
+       "s": 111,
+       "e": 116,
+       "src": "function:87:Save"
+      },
+      {
+       "n": "nil",
+       "k": "value",
+       "s": 126,
+       "e": 129,
+       "src": "function:87:Save"
+      }
+     ]
+    },
+    "surface": {
+     "global": "7d1a2237cb7e79bc7d705976204fe3625615f3d4bbdfbcaff604f7028ec08f8d",
+     "functions": "1b749490789a161c37520914e2a10cfc4811f72b686e0f793dafd506c14bb27e"
+    }
+   }
+  }
+ ],
+ "symbols": [
+  {
+   "file": "cmd/app/main.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "main.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 727
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "main"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "key": "package",
+   "kind": "package",
+   "identity": "main",
+   "ordinal": 0,
+   "range": {
+    "start": 8,
+    "end": 12
+   },
+   "status": "clean",
+   "data": {
+    "directory": "cmd/app",
+    "importPath": "example.com/shapes/cmd/app"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "key": "struct:148:printer",
+   "kind": "struct",
+   "identity": "printer",
+   "ordinal": 0,
+   "range": {
+    "start": 148,
+    "end": 164
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "cmd/app/main.go",
+   "key": "method:166:(printer).Println",
+   "kind": "method",
+   "identity": "(printer).Println",
+   "ordinal": 0,
+   "range": {
+    "start": 166,
+    "end": 201
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "printer",
+    "pointer": false,
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "key": "function:203:main",
+   "kind": "function",
+   "identity": "main",
+   "ordinal": 0,
+   "range": {
+    "start": 203,
+    "end": 543
+   },
+   "status": "clean",
+   "data": {
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "key": "function:545:show",
+   "kind": "function",
+   "identity": "show",
+   "ordinal": 0,
+   "range": {
+    "start": 545,
+    "end": 593
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "n",
+       "n": "int",
+       "p": true
+      }
+     ],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "key": "function:595:describe",
+   "kind": "function",
+   "identity": "describe",
+   "ordinal": 0,
+   "range": {
+    "start": 595,
+    "end": 726
+   },
+   "status": "clean",
+   "data": {
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "sl",
+       "e": {
+        "k": "if",
+        "m": [
+         {
+          "n": "Name",
+          "s": {
+           "k": "fn",
+           "p": [],
+           "r": [
+            {
+             "k": "n",
+             "n": "string",
+             "p": true
+            }
+           ]
+          }
+         }
+        ],
+        "e": []
+       }
+      }
+     ],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "area.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 461
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "geom"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "package",
+   "kind": "package",
+   "identity": "geom",
+   "ordinal": 0,
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "status": "clean",
+   "data": {
+    "directory": "geom",
+    "importPath": "example.com/shapes/geom"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "interface:147:Shape",
+   "kind": "interface",
+   "identity": "Shape",
+   "ordinal": 0,
+   "range": {
+    "start": 147,
+    "end": 197
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "geom/area.go",
+   "key": "method:166:Shape.Area",
+   "kind": "method",
+   "identity": "Shape.Area",
+   "ordinal": 0,
+   "range": {
+    "start": 166,
+    "end": 180
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Shape",
+    "interface": true,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "method:182:Shape.Name",
+   "kind": "method",
+   "identity": "Shape.Name",
+   "ordinal": 0,
+   "range": {
+    "start": 182,
+    "end": 195
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Shape",
+    "interface": true,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "struct:204:Circle",
+   "kind": "struct",
+   "identity": "Circle",
+   "ordinal": 0,
+   "range": {
+    "start": 204,
+    "end": 232
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "geom/area.go",
+   "key": "field:221:Circle.R",
+   "kind": "field",
+   "identity": "Circle.R",
+   "ordinal": 0,
+   "range": {
+    "start": 221,
+    "end": 230
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Circle",
+    "t": {
+     "q": "",
+     "n": "float64"
+    },
+    "v": {
+     "k": "val",
+     "t": {
+      "q": "",
+      "n": "float64"
+     }
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "method:234:(Circle).Area",
+   "kind": "method",
+   "identity": "(Circle).Area",
+   "ordinal": 0,
+   "range": {
+    "start": 234,
+    "end": 297
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Circle",
+    "pointer": false,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "method:299:(Circle).Name",
+   "kind": "method",
+   "identity": "(Circle).Name",
+   "ordinal": 0,
+   "range": {
+    "start": 299,
+    "end": 360
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Circle",
+    "pointer": false,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "function:362:init",
+   "kind": "function",
+   "identity": "init",
+   "ordinal": 0,
+   "range": {
+    "start": 362,
+    "end": 410
+   },
+   "status": "clean",
+   "data": {
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "key": "function:412:init",
+   "kind": "function",
+   "identity": "init",
+   "ordinal": 1,
+   "range": {
+    "start": 412,
+    "end": 460
+   },
+   "status": "clean",
+   "data": {
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "geom_ext_test.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 163
+   },
+   "status": "clean",
+   "data": {
+    "test": true,
+    "package": "geom_test"
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "key": "package",
+   "kind": "package",
+   "identity": "geom_test",
+   "ordinal": 0,
+   "range": {
+    "start": 8,
+    "end": 17
+   },
+   "status": "clean",
+   "data": {
+    "directory": "geom"
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "key": "function:70:TestTotal",
+   "kind": "function",
+   "identity": "TestTotal",
+   "ordinal": 0,
+   "range": {
+    "start": 70,
+    "end": 162
+   },
+   "status": "clean",
+   "data": {
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "ptr",
+       "e": {
+        "k": "n",
+        "q": "testing",
+        "n": "T"
+       }
+      }
+     ],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "geom/geom_test.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "geom_test.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 64
+   },
+   "status": "clean",
+   "data": {
+    "test": true,
+    "package": "geom"
+   }
+  },
+  {
+   "file": "geom/geom_test.go",
+   "key": "function:14:helperForTests",
+   "kind": "function",
+   "identity": "helperForTests",
+   "ordinal": 0,
+   "range": {
+    "start": 14,
+    "end": 63
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/internal/calc/calc.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "calc.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 62
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "calc"
+   }
+  },
+  {
+   "file": "geom/internal/calc/calc.go",
+   "key": "package",
+   "kind": "package",
+   "identity": "calc",
+   "ordinal": 0,
+   "range": {
+    "start": 8,
+    "end": 12
+   },
+   "status": "clean",
+   "data": {
+    "directory": "geom/internal/calc",
+    "importPath": "example.com/shapes/geom/internal/calc"
+   }
+  },
+  {
+   "file": "geom/internal/calc/calc.go",
+   "key": "function:14:Double",
+   "kind": "function",
+   "identity": "Double",
+   "ordinal": 0,
+   "range": {
+    "start": 14,
+    "end": 61
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/platform_linux.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "platform_linux.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 74
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "geom",
+    "build": "linux",
+    "goos": "linux"
+   }
+  },
+  {
+   "file": "geom/platform_linux.go",
+   "key": "function:32:platform",
+   "kind": "function",
+   "identity": "platform",
+   "ordinal": 0,
+   "range": {
+    "start": 32,
+    "end": 73
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/platform_windows.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "platform_windows.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 58
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "geom",
+    "goos": "windows"
+   }
+  },
+  {
+   "file": "geom/platform_windows.go",
+   "key": "function:14:platform",
+   "kind": "function",
+   "identity": "platform",
+   "ordinal": 0,
+   "range": {
+    "start": 14,
+    "end": 57
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "square.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 500
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "geom"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "struct:19:Square",
+   "kind": "struct",
+   "identity": "Square",
+   "ordinal": 0,
+   "range": {
+    "start": 19,
+    "end": 50
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "geom/square.go",
+   "key": "field:36:Square.Side",
+   "kind": "field",
+   "identity": "Square.Side",
+   "ordinal": 0,
+   "range": {
+    "start": 36,
+    "end": 48
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Square",
+    "t": {
+     "q": "",
+     "n": "float64"
+    },
+    "v": {
+     "k": "val",
+     "t": {
+      "q": "",
+      "n": "float64"
+     }
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "method:52:(*Square).Area",
+   "kind": "method",
+   "identity": "(*Square).Area",
+   "ordinal": 0,
+   "range": {
+    "start": 52,
+    "end": 117
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Square",
+    "pointer": true,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "method:119:(*Square).Name",
+   "kind": "method",
+   "identity": "(*Square).Name",
+   "ordinal": 0,
+   "range": {
+    "start": 119,
+    "end": 171
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Square",
+    "pointer": true,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "function:173:NewSquare",
+   "kind": "function",
+   "identity": "NewSquare",
+   "ordinal": 0,
+   "range": {
+    "start": 173,
+    "end": 240
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "n": "Square"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ],
+     "r": [
+      {
+       "k": "ptr",
+       "e": {
+        "k": "n",
+        "n": "Square"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "struct:295:Labeled",
+   "kind": "struct",
+   "identity": "Labeled",
+   "ordinal": 0,
+   "range": {
+    "start": 295,
+    "end": 335
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "geom/square.go",
+   "key": "field:313:Labeled.Circle",
+   "kind": "field",
+   "identity": "Labeled.Circle",
+   "ordinal": 0,
+   "range": {
+    "start": 313,
+    "end": 319
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Labeled",
+    "t": {
+     "n": "Circle"
+    },
+    "embedded": true,
+    "pointer": false
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "field:321:Labeled.Label",
+   "kind": "field",
+   "identity": "Labeled.Label",
+   "ordinal": 0,
+   "range": {
+    "start": 321,
+    "end": 333
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Labeled",
+    "t": {
+     "q": "",
+     "n": "string"
+    },
+    "v": {
+     "k": "val",
+     "t": {
+      "q": "",
+      "n": "string"
+     }
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "struct:409:Canvas",
+   "kind": "struct",
+   "identity": "Canvas",
+   "ordinal": 0,
+   "range": {
+    "start": 409,
+    "end": 440
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "geom/square.go",
+   "key": "field:426:Canvas.main",
+   "kind": "field",
+   "identity": "Canvas.main",
+   "ordinal": 0,
+   "range": {
+    "start": 426,
+    "end": 438
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Canvas",
+    "t": {
+     "n": "Square"
+    },
+    "v": {
+     "k": "val",
+     "t": {
+      "n": "Square"
+     }
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "key": "method:442:(Canvas).Draw",
+   "kind": "method",
+   "identity": "(Canvas).Draw",
+   "ordinal": 0,
+   "range": {
+    "start": 442,
+    "end": 499
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Canvas",
+    "pointer": false,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "util.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 565
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "geom"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "const:68:Pi",
+   "kind": "const",
+   "identity": "Pi",
+   "ordinal": 0,
+   "range": {
+    "start": 68,
+    "end": 77
+   },
+   "status": "clean",
+   "data": {
+    "d": {
+     "k": "unknown"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "var:83:registry",
+   "kind": "var",
+   "identity": "registry",
+   "ordinal": 0,
+   "range": {
+    "start": 83,
+    "end": 100
+   },
+   "status": "clean",
+   "data": {
+    "d": {
+     "k": "cont",
+     "e": {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "function:102:scale",
+   "kind": "function",
+   "identity": "scale",
+   "ordinal": 0,
+   "range": {
+    "start": 102,
+    "end": 161
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "function:163:Total",
+   "kind": "function",
+   "identity": "Total",
+   "ordinal": 0,
+   "range": {
+    "start": 163,
+    "end": 312
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "float64"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "sl",
+       "e": {
+        "k": "n",
+        "n": "Shape"
+       }
+      }
+     ],
+     "r": [
+      {
+       "k": "n",
+       "n": "float64",
+       "p": true
+      }
+     ],
+     "v": true
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "function:314:Map",
+   "kind": "function",
+   "identity": "Map",
+   "ordinal": 0,
+   "range": {
+    "start": 314,
+    "end": 460
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "cont",
+      "e": {
+       "k": "tval"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "sl",
+       "e": {
+        "k": "u"
+       }
+      },
+      {
+       "k": "fn",
+       "p": [
+        {
+         "k": "u"
+        }
+       ],
+       "r": [
+        {
+         "k": "u"
+        }
+       ]
+      }
+     ],
+     "r": [
+      {
+       "k": "sl",
+       "e": {
+        "k": "u"
+       }
+      }
+     ]
+    },
+    "generic": true
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "struct:467:Stack",
+   "kind": "struct",
+   "identity": "Stack",
+   "ordinal": 0,
+   "range": {
+    "start": 467,
+    "end": 501
+   },
+   "status": "clean",
+   "data": {
+    "generic": true
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "field:490:Stack.items",
+   "kind": "field",
+   "identity": "Stack.items",
+   "ordinal": 0,
+   "range": {
+    "start": 490,
+    "end": 499
+   },
+   "status": "clean",
+   "data": {
+    "owner": "Stack",
+    "v": {
+     "k": "cont",
+     "e": {
+      "k": "tval"
+     }
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "key": "method:503:(*Stack).Push",
+   "kind": "method",
+   "identity": "(*Stack).Push",
+   "ordinal": 0,
+   "range": {
+    "start": 503,
+    "end": 564
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Stack",
+    "pointer": true,
+    "results": [],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "u"
+      }
+     ],
+     "r": []
+    }
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "key": "file",
+   "kind": "file",
+   "identity": "store.go",
+   "ordinal": 0,
+   "range": {
+    "start": 0,
+    "end": 132
+   },
+   "status": "clean",
+   "data": {
+    "test": false,
+    "package": "store"
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "key": "package",
+   "kind": "package",
+   "identity": "store",
+   "ordinal": 0,
+   "range": {
+    "start": 8,
+    "end": 13
+   },
+   "status": "clean",
+   "data": {
+    "directory": "internal/store",
+    "importPath": "example.com/shapes/internal/store"
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "key": "struct:20:Store",
+   "kind": "struct",
+   "identity": "Store",
+   "ordinal": 0,
+   "range": {
+    "start": 20,
+    "end": 34
+   },
+   "status": "clean",
+   "data": {}
+  },
+  {
+   "file": "internal/store/store.go",
+   "key": "method:36:(*Store).Name",
+   "kind": "method",
+   "identity": "(*Store).Name",
+   "ordinal": 0,
+   "range": {
+    "start": 36,
+    "end": 85
+   },
+   "status": "clean",
+   "data": {
+    "receiver": "Store",
+    "pointer": true,
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "string"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [],
+     "r": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "key": "function:87:Save",
+   "kind": "function",
+   "identity": "Save",
+   "ordinal": 0,
+   "range": {
+    "start": 87,
+    "end": 131
+   },
+   "status": "clean",
+   "data": {
+    "results": [
+     {
+      "k": "val",
+      "t": {
+       "q": "",
+       "n": "error"
+      }
+     }
+    ],
+    "sig": {
+     "k": "fn",
+     "p": [
+      {
+       "k": "n",
+       "n": "string",
+       "p": true
+      }
+     ],
+     "r": [
+      {
+       "k": "n",
+       "n": "error",
+       "p": true
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "links": [
+  {
+   "file": "cmd/app/main.go",
+   "kind": "contains",
+   "targetName": "main.go",
+   "range": {
+    "start": 8,
+    "end": 12
+   },
+   "source": "cmd/app/main.go:package:main",
+   "target": "cmd/app/main.go:file:main.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "imports",
+   "targetName": "fmt",
+   "range": {
+    "start": 24,
+    "end": 29
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "fmt",
+     "evidence": "import-path"
+    }
+   ],
+   "data": {
+    "path": "fmt"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "imports",
+   "targetName": "example.com/shapes/geom",
+   "range": {
+    "start": 32,
+    "end": 59
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "geom/area.go:package:geom",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "path": "example.com/shapes/geom",
+    "alias": "g"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "imports",
+   "targetName": "example.com/shapes/geom/internal/calc",
+   "range": {
+    "start": 61,
+    "end": 100
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "path": "example.com/shapes/geom/internal/calc"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "imports",
+   "targetName": "example.com/shapes/internal/store",
+   "range": {
+    "start": 102,
+    "end": 139
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "internal/store/store.go:package:store",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "path": "example.com/shapes/internal/store",
+    "alias": "."
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "contains",
+   "targetName": "printer",
+   "range": {
+    "start": 148,
+    "end": 164
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "cmd/app/main.go:struct:printer",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:148:printer"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "contains",
+   "targetName": "(printer).Println",
+   "range": {
+    "start": 166,
+    "end": 201
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "cmd/app/main.go:method:(printer).Println",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:166:(printer).Println"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "receiver",
+   "targetName": "printer",
+   "range": {
+    "start": 172,
+    "end": 179
+   },
+   "source": "cmd/app/main.go:method:(printer).Println",
+   "target": "cmd/app/main.go:struct:printer",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "printer"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "contains",
+   "targetName": "main",
+   "range": {
+    "start": 203,
+    "end": 543
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "cmd/app/main.go:function:main",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:203:main"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "g.NewSquare",
+   "range": {
+    "start": 224,
+    "end": 235
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/square.go:function:NewSquare",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "g"
+     },
+     "n": "NewSquare"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "fmt.Println",
+   "range": {
+    "start": 240,
+    "end": 251
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "fmt",
+     "symbol": "Println",
+     "evidence": "import-binding"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "fmt"
+     },
+     "n": "Println"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "sq.Area",
+   "range": {
+    "start": 252,
+    "end": 259
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/square.go:method:(*Square).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "call",
+      "f": {
+       "k": "sel",
+       "x": {
+        "k": "name",
+        "n": "g"
+       },
+       "n": "NewSquare"
+      },
+      "i": 0
+     },
+     "n": "Area"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "g.Circle",
+   "range": {
+    "start": 270,
+    "end": 278
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/area.go:struct:Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "q": "g",
+     "n": "Circle"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "c.Name",
+   "range": {
+    "start": 284,
+    "end": 290
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/area.go:method:(Circle).Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "g",
+       "n": "Circle"
+      }
+     },
+     "n": "Name"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "Save",
+   "range": {
+    "start": 298,
+    "end": 302
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "internal/store/store.go:function:Save",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "Save"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "(*g.Square).Area",
+   "range": {
+    "start": 317,
+    "end": 333
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/square.go:method:(*Square).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "sel",
+      "x": {
+       "k": "name",
+       "n": "g"
+      },
+      "n": "Square"
+     },
+     "n": "Area"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "g.Square",
+   "range": {
+    "start": 319,
+    "end": 327
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "g"
+     },
+     "n": "Square"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "area",
+   "range": {
+    "start": 339,
+    "end": 343
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/square.go:method:(*Square).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "sel",
+      "x": {
+       "k": "name",
+       "n": "g"
+      },
+      "n": "Square"
+     },
+     "n": "Area"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "c.Name",
+   "range": {
+    "start": 357,
+    "end": 363
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/area.go:method:(Circle).Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "g",
+       "n": "Circle"
+      }
+     },
+     "n": "Name"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "name",
+   "range": {
+    "start": 369,
+    "end": 373
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/area.go:method:(Circle).Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "g",
+       "n": "Circle"
+      }
+     },
+     "n": "Name"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "g.Shape",
+   "range": {
+    "start": 383,
+    "end": 390
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/area.go:interface:Shape",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "q": "g",
+     "n": "Shape"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "s.Name",
+   "range": {
+    "start": 400,
+    "end": 406
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": null,
+   "resolution": "ambiguous",
+   "candidates": [
+    "geom/area.go:method:(Circle).Name",
+    "geom/area.go:method:Shape.Name",
+    "geom/square.go:method:(*Square).Name"
+   ],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "g",
+       "n": "Shape"
+      }
+     },
+     "n": "Name"
+    },
+    "open": {
+     "reason": "external-implementers-possible",
+     "reasons": [
+      "external-implementers-possible",
+      "structural-match-unverified",
+      "declarations-may-be-unseen"
+     ]
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "g.Map",
+   "range": {
+    "start": 418,
+    "end": 423
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/util.go:function:Map",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "g"
+     },
+     "n": "Map"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "show",
+   "range": {
+    "start": 447,
+    "end": 451
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "cmd/app/main.go:function:show",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "show"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "g.Stack",
+   "range": {
+    "start": 461,
+    "end": 468
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/util.go:struct:Stack",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "q": "g",
+     "n": "Stack"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "st.Push",
+   "range": {
+    "start": 477,
+    "end": 484
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "geom/util.go:method:(*Stack).Push",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "g",
+       "n": "Stack"
+      }
+     },
+     "n": "Push"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "len",
+   "range": {
+    "start": 485,
+    "end": 488
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "len",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "len"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "calc.Double",
+   "range": {
+    "start": 501,
+    "end": 512
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "calc"
+     },
+     "n": "Double"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "describe",
+   "range": {
+    "start": 517,
+    "end": 525
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": "cmd/app/main.go:function:describe",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "describe"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "missing",
+   "range": {
+    "start": 532,
+    "end": 539
+   },
+   "source": "cmd/app/main.go:function:main",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "missing"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "contains",
+   "targetName": "show",
+   "range": {
+    "start": 545,
+    "end": 593
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "cmd/app/main.go:function:show",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:545:show"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "fmt.Sprint",
+   "range": {
+    "start": 578,
+    "end": 588
+   },
+   "source": "cmd/app/main.go:function:show",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "fmt",
+     "symbol": "Sprint",
+     "evidence": "import-binding"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "fmt"
+     },
+     "n": "Sprint"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "contains",
+   "targetName": "describe",
+   "range": {
+    "start": 595,
+    "end": 726
+   },
+   "source": "cmd/app/main.go:file:main.go",
+   "target": "cmd/app/main.go:function:describe",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:595:describe"
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "references",
+   "targetName": "printer",
+   "range": {
+    "start": 655,
+    "end": 662
+   },
+   "source": "cmd/app/main.go:function:describe",
+   "target": "cmd/app/main.go:struct:printer",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "printer"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "fmt.Println",
+   "range": {
+    "start": 697,
+    "end": 708
+   },
+   "source": "cmd/app/main.go:function:describe",
+   "target": "cmd/app/main.go:method:(printer).Println",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "printer"
+      }
+     },
+     "n": "Println"
+    }
+   }
+  },
+  {
+   "file": "cmd/app/main.go",
+   "kind": "calls",
+   "targetName": "item.Name",
+   "range": {
+    "start": 709,
+    "end": 718
+   },
+   "source": "cmd/app/main.go:function:describe",
+   "target": null,
+   "resolution": "ambiguous",
+   "candidates": [
+    "geom/area.go:method:(Circle).Name",
+    "geom/square.go:method:(*Square).Name",
+    "internal/store/store.go:method:(*Store).Name"
+   ],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "elem",
+      "x": {
+       "k": "cont",
+       "e": {
+        "k": "local",
+        "f": [
+         {
+          "n": "Name",
+          "d": {
+           "k": "func",
+           "r": [
+            {
+             "k": "val",
+             "t": {
+              "q": "",
+              "n": "string"
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     },
+     "n": "Name"
+    },
+    "open": {
+     "reason": "receiver-type-unknown",
+     "reasons": [
+      "receiver-type-unknown",
+      "declarations-may-be-unseen"
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "area.go",
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "source": "geom/area.go:package:geom",
+   "target": "geom/area.go:file:area.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "geom_test.go",
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "source": "geom/area.go:package:geom",
+   "target": "geom/geom_test.go:file:geom_test.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "platform_linux.go",
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "source": "geom/area.go:package:geom",
+   "target": "geom/platform_linux.go:file:platform_linux.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "platform_windows.go",
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "source": "geom/area.go:package:geom",
+   "target": "geom/platform_windows.go:file:platform_windows.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "square.go",
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "source": "geom/area.go:package:geom",
+   "target": "geom/square.go:file:square.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "util.go",
+   "range": {
+    "start": 66,
+    "end": 70
+   },
+   "source": "geom/area.go:package:geom",
+   "target": "geom/util.go:file:util.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "imports",
+   "targetName": "fmt",
+   "range": {
+    "start": 79,
+    "end": 84
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "fmt",
+     "evidence": "import-path"
+    }
+   ],
+   "data": {
+    "path": "fmt"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "Shape",
+   "range": {
+    "start": 147,
+    "end": 197
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": "geom/area.go:interface:Shape",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "interface:147:Shape"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "Shape.Area",
+   "range": {
+    "start": 166,
+    "end": 180
+   },
+   "source": "geom/area.go:interface:Shape",
+   "target": "geom/area.go:method:Shape.Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:166:Shape.Area"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "Shape.Name",
+   "range": {
+    "start": 182,
+    "end": 195
+   },
+   "source": "geom/area.go:interface:Shape",
+   "target": "geom/area.go:method:Shape.Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:182:Shape.Name"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "Circle",
+   "range": {
+    "start": 204,
+    "end": 232
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": "geom/area.go:struct:Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:204:Circle"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "implements",
+   "targetName": "Shape",
+   "range": {
+    "start": 204,
+    "end": 232
+   },
+   "source": "geom/area.go:struct:Circle",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "pointerReceiver": false,
+    "structural": true,
+    "unverified": "structural-match-unverified",
+    "interfaceId": "symbol:562f28088b2087783b62048a9cbb375c11ff1f4a251ebc038ff06dcd284a53cb",
+    "identity": "identical"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "Circle.R",
+   "range": {
+    "start": 221,
+    "end": 230
+   },
+   "source": "geom/area.go:struct:Circle",
+   "target": "geom/area.go:field:Circle.R",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "field:221:Circle.R"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "(Circle).Area",
+   "range": {
+    "start": 234,
+    "end": 297
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": "geom/area.go:method:(Circle).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:234:(Circle).Area"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "receiver",
+   "targetName": "Circle",
+   "range": {
+    "start": 242,
+    "end": 248
+   },
+   "source": "geom/area.go:method:(Circle).Area",
+   "target": "geom/area.go:struct:Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Circle"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "calls",
+   "targetName": "scale",
+   "range": {
+    "start": 274,
+    "end": 279
+   },
+   "source": "geom/area.go:method:(Circle).Area",
+   "target": "geom/util.go:function:scale",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "scale"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "c.R",
+   "range": {
+    "start": 280,
+    "end": 283
+   },
+   "source": "geom/area.go:method:(Circle).Area",
+   "target": "geom/area.go:field:Circle.R",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Circle"
+      }
+     },
+     "n": "R"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "c.R",
+   "range": {
+    "start": 286,
+    "end": 289
+   },
+   "source": "geom/area.go:method:(Circle).Area",
+   "target": "geom/area.go:field:Circle.R",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Circle"
+      }
+     },
+     "n": "R"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "Pi",
+   "range": {
+    "start": 292,
+    "end": 294
+   },
+   "source": "geom/area.go:method:(Circle).Area",
+   "target": "geom/util.go:const:Pi",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "Pi"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "(Circle).Name",
+   "range": {
+    "start": 299,
+    "end": 360
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": "geom/area.go:method:(Circle).Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:299:(Circle).Name"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "receiver",
+   "targetName": "Circle",
+   "range": {
+    "start": 307,
+    "end": 313
+   },
+   "source": "geom/area.go:method:(Circle).Name",
+   "target": "geom/area.go:struct:Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Circle"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "calls",
+   "targetName": "fmt.Sprint",
+   "range": {
+    "start": 338,
+    "end": 348
+   },
+   "source": "geom/area.go:method:(Circle).Name",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "fmt",
+     "symbol": "Sprint",
+     "evidence": "import-binding"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "fmt"
+     },
+     "n": "Sprint"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "init",
+   "range": {
+    "start": 362,
+    "end": 410
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": "geom/area.go:function:init",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:362:init"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "registry",
+   "range": {
+    "start": 376,
+    "end": 384
+   },
+   "source": "geom/area.go:function:init",
+   "target": "geom/util.go:var:registry",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "registry"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "calls",
+   "targetName": "append",
+   "range": {
+    "start": 387,
+    "end": 393
+   },
+   "source": "geom/area.go:function:init",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "append",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "append"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "registry",
+   "range": {
+    "start": 394,
+    "end": 402
+   },
+   "source": "geom/area.go:function:init",
+   "target": "geom/util.go:var:registry",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "registry"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "contains",
+   "targetName": "init",
+   "range": {
+    "start": 412,
+    "end": 460
+   },
+   "source": "geom/area.go:file:area.go",
+   "target": "geom/area.go:function:init",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:412:init"
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "registry",
+   "range": {
+    "start": 426,
+    "end": 434
+   },
+   "source": "geom/area.go:function:init",
+   "target": "geom/util.go:var:registry",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "registry"
+    }
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "calls",
+   "targetName": "append",
+   "range": {
+    "start": 437,
+    "end": 443
+   },
+   "source": "geom/area.go:function:init",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "append",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "append"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "geom/area.go",
+   "kind": "references",
+   "targetName": "registry",
+   "range": {
+    "start": 444,
+    "end": 452
+   },
+   "source": "geom/area.go:function:init",
+   "target": "geom/util.go:var:registry",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "registry"
+    }
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "contains",
+   "targetName": "geom_ext_test.go",
+   "range": {
+    "start": 8,
+    "end": 17
+   },
+   "source": "geom/geom_ext_test.go:package:geom_test",
+   "target": "geom/geom_ext_test.go:file:geom_ext_test.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "imports",
+   "targetName": "testing",
+   "range": {
+    "start": 29,
+    "end": 38
+   },
+   "source": "geom/geom_ext_test.go:file:geom_ext_test.go",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "testing",
+     "evidence": "import-path"
+    }
+   ],
+   "data": {
+    "path": "testing"
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "imports",
+   "targetName": "example.com/shapes/geom",
+   "range": {
+    "start": 41,
+    "end": 66
+   },
+   "source": "geom/geom_ext_test.go:file:geom_ext_test.go",
+   "target": "geom/area.go:package:geom",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "path": "example.com/shapes/geom"
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "contains",
+   "targetName": "TestTotal",
+   "range": {
+    "start": 70,
+    "end": 162
+   },
+   "source": "geom/geom_ext_test.go:file:geom_ext_test.go",
+   "target": "geom/geom_ext_test.go:function:TestTotal",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:70:TestTotal"
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "references",
+   "targetName": "testing.T",
+   "range": {
+    "start": 88,
+    "end": 97
+   },
+   "source": "geom/geom_ext_test.go:function:TestTotal",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "testing",
+     "symbol": "T",
+     "evidence": "import-binding"
+    }
+   ],
+   "data": {
+    "t": {
+     "q": "testing",
+     "n": "T"
+    }
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "references",
+   "targetName": "geom.Circle",
+   "range": {
+    "start": 107,
+    "end": 118
+   },
+   "source": "geom/geom_ext_test.go:function:TestTotal",
+   "target": "geom/area.go:struct:Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "q": "geom",
+     "n": "Circle"
+    }
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "calls",
+   "targetName": "geom.Total",
+   "range": {
+    "start": 130,
+    "end": 140
+   },
+   "source": "geom/geom_ext_test.go:function:TestTotal",
+   "target": "geom/util.go:function:Total",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "geom"
+     },
+     "n": "Total"
+    }
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "calls",
+   "targetName": "t.Log",
+   "range": {
+    "start": 145,
+    "end": 150
+   },
+   "source": "geom/geom_ext_test.go:function:TestTotal",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "testing",
+     "symbol": "common.Log",
+     "evidence": "declaring-owner"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "testing",
+       "n": "T"
+      }
+     },
+     "n": "Log"
+    }
+   }
+  },
+  {
+   "file": "geom/geom_ext_test.go",
+   "kind": "calls",
+   "targetName": "c.Area",
+   "range": {
+    "start": 151,
+    "end": 157
+   },
+   "source": "geom/geom_ext_test.go:function:TestTotal",
+   "target": "geom/area.go:method:(Circle).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "q": "geom",
+       "n": "Circle"
+      }
+     },
+     "n": "Area"
+    }
+   }
+  },
+  {
+   "file": "geom/geom_test.go",
+   "kind": "contains",
+   "targetName": "helperForTests",
+   "range": {
+    "start": 14,
+    "end": 63
+   },
+   "source": "geom/geom_test.go:file:geom_test.go",
+   "target": "geom/geom_test.go:function:helperForTests",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:14:helperForTests"
+   }
+  },
+  {
+   "file": "geom/geom_test.go",
+   "kind": "calls",
+   "targetName": "scale",
+   "range": {
+    "start": 53,
+    "end": 58
+   },
+   "source": "geom/geom_test.go:function:helperForTests",
+   "target": "geom/util.go:function:scale",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "scale"
+    }
+   }
+  },
+  {
+   "file": "geom/internal/calc/calc.go",
+   "kind": "contains",
+   "targetName": "calc.go",
+   "range": {
+    "start": 8,
+    "end": 12
+   },
+   "source": "geom/internal/calc/calc.go:package:calc",
+   "target": "geom/internal/calc/calc.go:file:calc.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "geom/internal/calc/calc.go",
+   "kind": "contains",
+   "targetName": "Double",
+   "range": {
+    "start": 14,
+    "end": 61
+   },
+   "source": "geom/internal/calc/calc.go:file:calc.go",
+   "target": "geom/internal/calc/calc.go:function:Double",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:14:Double"
+   }
+  },
+  {
+   "file": "geom/platform_linux.go",
+   "kind": "contains",
+   "targetName": "platform",
+   "range": {
+    "start": 32,
+    "end": 73
+   },
+   "source": "geom/platform_linux.go:file:platform_linux.go",
+   "target": "geom/platform_linux.go:function:platform",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:32:platform"
+   }
+  },
+  {
+   "file": "geom/platform_windows.go",
+   "kind": "contains",
+   "targetName": "platform",
+   "range": {
+    "start": 14,
+    "end": 57
+   },
+   "source": "geom/platform_windows.go:file:platform_windows.go",
+   "target": "geom/platform_windows.go:function:platform",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:14:platform"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Square",
+   "range": {
+    "start": 19,
+    "end": 50
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:19:Square"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "implements",
+   "targetName": "Shape",
+   "range": {
+    "start": 19,
+    "end": 50
+   },
+   "source": "geom/square.go:struct:Square",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "pointerReceiver": true,
+    "structural": true,
+    "unverified": "structural-match-unverified",
+    "interfaceId": "symbol:562f28088b2087783b62048a9cbb375c11ff1f4a251ebc038ff06dcd284a53cb",
+    "identity": "identical"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Square.Side",
+   "range": {
+    "start": 36,
+    "end": 48
+   },
+   "source": "geom/square.go:struct:Square",
+   "target": "geom/square.go:field:Square.Side",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "field:36:Square.Side"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "(*Square).Area",
+   "range": {
+    "start": 52,
+    "end": 117
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:method:(*Square).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:52:(*Square).Area"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "receiver",
+   "targetName": "Square",
+   "range": {
+    "start": 61,
+    "end": 67
+   },
+   "source": "geom/square.go:method:(*Square).Area",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Square"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "calls",
+   "targetName": "scale",
+   "range": {
+    "start": 93,
+    "end": 98
+   },
+   "source": "geom/square.go:method:(*Square).Area",
+   "target": "geom/util.go:function:scale",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "scale"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "references",
+   "targetName": "s.Side",
+   "range": {
+    "start": 99,
+    "end": 105
+   },
+   "source": "geom/square.go:method:(*Square).Area",
+   "target": "geom/square.go:field:Square.Side",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Square"
+      }
+     },
+     "n": "Side"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "references",
+   "targetName": "s.Side",
+   "range": {
+    "start": 108,
+    "end": 114
+   },
+   "source": "geom/square.go:method:(*Square).Area",
+   "target": "geom/square.go:field:Square.Side",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Square"
+      }
+     },
+     "n": "Side"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "(*Square).Name",
+   "range": {
+    "start": 119,
+    "end": 171
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:method:(*Square).Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:119:(*Square).Name"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "receiver",
+   "targetName": "Square",
+   "range": {
+    "start": 128,
+    "end": 134
+   },
+   "source": "geom/square.go:method:(*Square).Name",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Square"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "calls",
+   "targetName": "platform",
+   "range": {
+    "start": 159,
+    "end": 167
+   },
+   "source": "geom/square.go:method:(*Square).Name",
+   "target": null,
+   "resolution": "ambiguous",
+   "candidates": [
+    "geom/platform_linux.go:function:platform",
+    "geom/platform_windows.go:function:platform"
+   ],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "platform"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "NewSquare",
+   "range": {
+    "start": 173,
+    "end": 240
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:function:NewSquare",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:173:NewSquare"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "references",
+   "targetName": "Square",
+   "range": {
+    "start": 203,
+    "end": 209
+   },
+   "source": "geom/square.go:function:NewSquare",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Square"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "references",
+   "targetName": "Square",
+   "range": {
+    "start": 220,
+    "end": 226
+   },
+   "source": "geom/square.go:function:NewSquare",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Square"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Labeled",
+   "range": {
+    "start": 295,
+    "end": 335
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:struct:Labeled",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:295:Labeled"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "implements",
+   "targetName": "Shape",
+   "range": {
+    "start": 295,
+    "end": 335
+   },
+   "source": "geom/square.go:struct:Labeled",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "pointerReceiver": false,
+    "structural": true,
+    "unverified": "structural-match-unverified",
+    "interfaceId": "symbol:562f28088b2087783b62048a9cbb375c11ff1f4a251ebc038ff06dcd284a53cb",
+    "identity": "identical"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Labeled.Circle",
+   "range": {
+    "start": 313,
+    "end": 319
+   },
+   "source": "geom/square.go:struct:Labeled",
+   "target": "geom/square.go:field:Labeled.Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "field:313:Labeled.Circle"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "embeds",
+   "targetName": "Circle",
+   "range": {
+    "start": 313,
+    "end": 319
+   },
+   "source": "geom/square.go:struct:Labeled",
+   "target": "geom/area.go:struct:Circle",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Circle"
+    },
+    "pointer": false
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Labeled.Label",
+   "range": {
+    "start": 321,
+    "end": 333
+   },
+   "source": "geom/square.go:struct:Labeled",
+   "target": "geom/square.go:field:Labeled.Label",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "field:321:Labeled.Label"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Canvas",
+   "range": {
+    "start": 409,
+    "end": 440
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:struct:Canvas",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:409:Canvas"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "Canvas.main",
+   "range": {
+    "start": 426,
+    "end": 438
+   },
+   "source": "geom/square.go:struct:Canvas",
+   "target": "geom/square.go:field:Canvas.main",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "field:426:Canvas.main"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "references",
+   "targetName": "Square",
+   "range": {
+    "start": 432,
+    "end": 438
+   },
+   "source": "geom/square.go:field:Canvas.main",
+   "target": "geom/square.go:struct:Square",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Square"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "contains",
+   "targetName": "(Canvas).Draw",
+   "range": {
+    "start": 442,
+    "end": 499
+   },
+   "source": "geom/square.go:file:square.go",
+   "target": "geom/square.go:method:(Canvas).Draw",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:442:(Canvas).Draw"
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "receiver",
+   "targetName": "Canvas",
+   "range": {
+    "start": 451,
+    "end": 457
+   },
+   "source": "geom/square.go:method:(Canvas).Draw",
+   "target": "geom/square.go:struct:Canvas",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Canvas"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "references",
+   "targetName": "cv.main",
+   "range": {
+    "start": 483,
+    "end": 490
+   },
+   "source": "geom/square.go:method:(Canvas).Draw",
+   "target": "geom/square.go:field:Canvas.main",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Canvas"
+      }
+     },
+     "n": "main"
+    }
+   }
+  },
+  {
+   "file": "geom/square.go",
+   "kind": "calls",
+   "targetName": "cv.main.Area",
+   "range": {
+    "start": 483,
+    "end": 495
+   },
+   "source": "geom/square.go:method:(Canvas).Draw",
+   "target": "geom/square.go:method:(*Square).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "sel",
+      "x": {
+       "k": "val",
+       "t": {
+        "n": "Canvas"
+       }
+      },
+      "n": "main"
+     },
+     "n": "Area"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "imports",
+   "targetName": "example.com/shapes/geom/internal/calc",
+   "range": {
+    "start": 21,
+    "end": 60
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/internal/calc/calc.go:package:calc",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "path": "example.com/shapes/geom/internal/calc"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "Pi",
+   "range": {
+    "start": 68,
+    "end": 77
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:const:Pi",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "const:68:Pi"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "registry",
+   "range": {
+    "start": 83,
+    "end": 100
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:var:registry",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "var:83:registry"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "scale",
+   "range": {
+    "start": 102,
+    "end": 161
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:function:scale",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:102:scale"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "calc.Double",
+   "range": {
+    "start": 141,
+    "end": 152
+   },
+   "source": "geom/util.go:function:scale",
+   "target": "geom/internal/calc/calc.go:function:Double",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "name",
+      "n": "calc"
+     },
+     "n": "Double"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "Total",
+   "range": {
+    "start": 163,
+    "end": 312
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:function:Total",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:163:Total"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "references",
+   "targetName": "Shape",
+   "range": {
+    "start": 184,
+    "end": 189
+   },
+   "source": "geom/util.go:function:Total",
+   "target": "geom/area.go:interface:Shape",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Shape"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "s.Area",
+   "range": {
+    "start": 250,
+    "end": 256
+   },
+   "source": "geom/util.go:function:Total",
+   "target": null,
+   "resolution": "ambiguous",
+   "candidates": [
+    "geom/area.go:method:(Circle).Area",
+    "geom/area.go:method:Shape.Area",
+    "geom/square.go:method:(*Square).Area"
+   ],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "elem",
+      "x": {
+       "k": "cont",
+       "e": {
+        "k": "val",
+        "t": {
+         "n": "Shape"
+        }
+       }
+      }
+     },
+     "n": "Area"
+    },
+    "open": {
+     "reason": "external-implementers-possible",
+     "reasons": [
+      "external-implementers-possible",
+      "structural-match-unverified",
+      "declarations-may-be-unseen"
+     ]
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "references",
+   "targetName": "Labeled",
+   "range": {
+    "start": 268,
+    "end": 275
+   },
+   "source": "geom/util.go:function:Total",
+   "target": "geom/square.go:struct:Labeled",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Labeled"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "l.Area",
+   "range": {
+    "start": 302,
+    "end": 308
+   },
+   "source": "geom/util.go:function:Total",
+   "target": "geom/area.go:method:(Circle).Area",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Labeled"
+      }
+     },
+     "n": "Area"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "Map",
+   "range": {
+    "start": 314,
+    "end": 460
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:function:Map",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:314:Map"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "make",
+   "range": {
+    "start": 372,
+    "end": 376
+   },
+   "source": "geom/util.go:function:Map",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "make",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "make"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "len",
+   "range": {
+    "start": 385,
+    "end": 388
+   },
+   "source": "geom/util.go:function:Map",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "len",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "len"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "append",
+   "range": {
+    "start": 426,
+    "end": 432
+   },
+   "source": "geom/util.go:function:Map",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "append",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "append"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "f",
+   "range": {
+    "start": 438,
+    "end": 439
+   },
+   "source": "geom/util.go:function:Map",
+   "target": null,
+   "resolution": "unresolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "func",
+     "r": [
+      {
+       "k": "tval"
+      }
+     ]
+    },
+    "localParameter": {
+     "name": "f",
+     "start": 345,
+     "end": 346
+    },
+    "reason": "local"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "Stack",
+   "range": {
+    "start": 467,
+    "end": 501
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:struct:Stack",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:467:Stack"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "Stack.items",
+   "range": {
+    "start": 490,
+    "end": 499
+   },
+   "source": "geom/util.go:struct:Stack",
+   "target": "geom/util.go:field:Stack.items",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "field:490:Stack.items"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "contains",
+   "targetName": "(*Stack).Push",
+   "range": {
+    "start": 503,
+    "end": 564
+   },
+   "source": "geom/util.go:file:util.go",
+   "target": "geom/util.go:method:(*Stack).Push",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:503:(*Stack).Push"
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "receiver",
+   "targetName": "Stack",
+   "range": {
+    "start": 512,
+    "end": 517
+   },
+   "source": "geom/util.go:method:(*Stack).Push",
+   "target": "geom/util.go:struct:Stack",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Stack"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "references",
+   "targetName": "s.items",
+   "range": {
+    "start": 534,
+    "end": 541
+   },
+   "source": "geom/util.go:method:(*Stack).Push",
+   "target": "geom/util.go:field:Stack.items",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Stack"
+      }
+     },
+     "n": "items"
+    }
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "calls",
+   "targetName": "append",
+   "range": {
+    "start": 544,
+    "end": 550
+   },
+   "source": "geom/util.go:method:(*Stack).Push",
+   "target": null,
+   "resolution": "library",
+   "candidates": [],
+   "libraries": [
+    {
+     "ecosystem": "go-std",
+     "unit": "builtin",
+     "symbol": "append",
+     "evidence": "declared-builtin"
+    }
+   ],
+   "data": {
+    "expr": {
+     "k": "name",
+     "n": "append"
+    },
+    "builtinName": true,
+    "builtin": true
+   }
+  },
+  {
+   "file": "geom/util.go",
+   "kind": "references",
+   "targetName": "s.items",
+   "range": {
+    "start": 551,
+    "end": 558
+   },
+   "source": "geom/util.go:method:(*Stack).Push",
+   "target": "geom/util.go:field:Stack.items",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "expr": {
+     "k": "sel",
+     "x": {
+      "k": "val",
+      "t": {
+       "n": "Stack"
+      }
+     },
+     "n": "items"
+    }
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "kind": "contains",
+   "targetName": "store.go",
+   "range": {
+    "start": 8,
+    "end": 13
+   },
+   "source": "internal/store/store.go:package:store",
+   "target": "internal/store/store.go:file:store.go",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": null
+  },
+  {
+   "file": "internal/store/store.go",
+   "kind": "contains",
+   "targetName": "Store",
+   "range": {
+    "start": 20,
+    "end": 34
+   },
+   "source": "internal/store/store.go:file:store.go",
+   "target": "internal/store/store.go:struct:Store",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "struct:20:Store"
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "kind": "contains",
+   "targetName": "(*Store).Name",
+   "range": {
+    "start": 36,
+    "end": 85
+   },
+   "source": "internal/store/store.go:file:store.go",
+   "target": "internal/store/store.go:method:(*Store).Name",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "method:36:(*Store).Name"
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "kind": "receiver",
+   "targetName": "Store",
+   "range": {
+    "start": 46,
+    "end": 51
+   },
+   "source": "internal/store/store.go:method:(*Store).Name",
+   "target": "internal/store/store.go:struct:Store",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "t": {
+     "n": "Store"
+    }
+   }
+  },
+  {
+   "file": "internal/store/store.go",
+   "kind": "contains",
+   "targetName": "Save",
+   "range": {
+    "start": 87,
+    "end": 131
+   },
+   "source": "internal/store/store.go:file:store.go",
+   "target": "internal/store/store.go:function:Save",
+   "resolution": "resolved",
+   "candidates": [],
+   "libraries": [],
+   "data": {
+    "child": "function:87:Save"
+   }
+  }
+ ]
+}

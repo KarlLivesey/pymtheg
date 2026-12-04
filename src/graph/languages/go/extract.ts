@@ -262,6 +262,13 @@ export class GoExtractor {
   readonly diagnostics: Diagnostic[] = [];
   readonly links: LinkDraft[] = [];
   readonly fact: FileFact;
+  /**
+   * Body facts of each function and method declaration, by symbol key
+   * (OBS-0, "Body categories"), so observation never reparses. They are kept
+   * out of symbol data: their offsets would change the position-independent
+   * surface and implements keys on every edit above a declaration.
+   */
+  readonly bodies: { [key: string]: Json } = {};
   private scopes: Map<string, Desc>[] = [];
   private byKey = new Map<string, SymbolDraft>();
   private owner = "file";
@@ -622,6 +629,52 @@ export class GoExtractor {
     }
   }
 
+  /**
+   * A declaration's body facts. `body.start` is the offset of the body's `{`,
+   * or the declaration's end when it has no body (an assembly-backed
+   * declaration). `failFastAt` is the range of the body's only statement when
+   * that is a call `panic("…not implemented…")` with a string literal
+   * argument; whether `panic` is the builtin is decided from the stored
+   * `calls` link starting at the same offset, never here.
+   */
+  private recordBody(key: string, node: Node): void {
+    this.bodies[key] = this.bodyFacts(node);
+  }
+  private bodyFacts(node: Node): { [key: string]: Json } {
+    const body = node.childForFieldName("body");
+    if (!body)
+      return { body: { kind: "declaration-only", start: node.endIndex } };
+    const statements = named(body)
+      .flatMap((child) =>
+        child.type === "statement_list" ? named(child) : [child],
+      )
+      .filter((child) => child.type !== "empty_statement");
+    const start = body.startIndex;
+    if (!statements.length) return { body: { kind: "empty", start } };
+    const only = statements.length === 1 ? statements[0]! : null;
+    const call =
+      only?.type === "expression_statement" ? only.namedChildren[0] : null;
+    const callee =
+      call?.type === "call_expression"
+        ? call.childForFieldName("function")
+        : null;
+    const args = named(call?.childForFieldName("arguments"));
+    const stub =
+      call &&
+      callee?.type === "identifier" &&
+      callee.text === "panic" &&
+      args.length === 1 &&
+      (args[0]!.type === "interpreted_string_literal" ||
+        args[0]!.type === "raw_string_literal") &&
+      args[0]!.text.toLowerCase().includes("not implemented");
+    return {
+      body: { kind: "present", start },
+      ...(stub
+        ? { failFastAt: { start: call.startIndex, end: call.endIndex } }
+        : {}),
+    };
+  }
+
   private functionDeclaration(node: Node): void {
     const name = fieldOf(node, "name");
     if (!name) return this.within("file", () => this.walk(node));
@@ -633,6 +686,7 @@ export class GoExtractor {
       ...this.signatureData(parameters, result, scope),
       ...(scope.size ? { generic: true } : {}),
     });
+    this.recordBody(key, node);
     this.contains("file", key, range(node));
     this.within(key, () =>
       this.scoped(() => {
@@ -680,6 +734,7 @@ export class GoExtractor {
       ...this.signatureData(parameters, result, scope),
       ...(typeParameters ? { generic: true } : {}),
     });
+    this.recordBody(key, node);
     this.contains("file", key, range(node));
     this.within(key, () =>
       this.scoped(() => {
