@@ -19,3 +19,7 @@ member through an alias. The candidate records the precise failed file.
 
 This experiment measures a package subset. The full SWC replay and corpus
 score are separate.
+
+On `d39b15e4`, all 193 TypeScript resolution and taint-retry tests passed.
+Changed-file formatting passed. The five unbound-method ESLint findings
+also occur on the parent at the same unchanged statements.
