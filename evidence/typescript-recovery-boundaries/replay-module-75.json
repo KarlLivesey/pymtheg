@@ -1,0 +1,167 @@
+{
+ "baseCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+ "previousCommit": "cce62062455691d4cf259da16c0507ccaa971121",
+ "moduleVersion": 75,
+ "node": "v24.21.0",
+ "heapLimitBytes": 4496293888,
+ "nodeOptions": null,
+ "inputSha256": "af3e34736c6e7023e421c130dec5ffc1b1f0cf13f5dea376e99bfcfabff0dce5",
+ "outcomeSha256": "ad8bb91e95775cf64ff1c5e85247c0c1aa54e81da1318c68ed64e8be99bb175b",
+ "buildSha256": {
+  "base": "a25588c4078b6257b03c5a45da897b16d1d1cb305d6f09d358948f78a6a29486",
+  "previous": "b4d4c4120044f1f99d263793e2c12c4bf0f82ee6d3a9cc4f6d1536a4a28cde9e",
+  "candidateBeforeFileSplit": "c4ec5148fd1aebbbc43ec5a830f8579c4493cb834ebcd500fae89368a4d016e0",
+  "candidate": "b82242ced33c0baf80accc3aecd4555fb8fff7fb19d19ccce16526e172dbb901"
+ },
+ "method": "replay.mjs runs recoverCompilerBaseline from two builds over the stored inputs. The outcome digest covers [path, candidate result] lines. The file split was checked by an identical outcome digest from the split build.",
+ "againstBase": {
+  "counts": {
+   "input": 12456,
+   "base": {
+    "recovered": 11022,
+    "clean": 10426,
+    "partial": 596,
+    "symbols": 223711,
+    "sites": 349416,
+    "definite": 276107,
+    "definiteNonContains": 101331
+   },
+   "candidate": {
+    "recovered": 11008,
+    "clean": 10410,
+    "partial": 598,
+    "symbols": 223600,
+    "sites": 349280,
+    "definite": 275620,
+    "definiteNonContains": 100928
+   }
+  },
+  "declined": {
+   "header": 5,
+   "command": 8,
+   "filename": 1
+  },
+  "examples": {
+   "header": [
+    "tsc/testdata/baselines/reference/compiler/errorSpanForUnclosedJsxTag.js",
+    "tsc/testdata/baselines/reference/conformance/jsxCheckJsxNoTypeArgumentsAllowed.js",
+    "tsc/testdata/baselines/reference/conformance/jsxInvalidEsprimaTestSuite.js",
+    "tsc/testdata/baselines/reference/conformance/jsxParsingError2.js",
+    "tsc/testdata/baselines/reference/conformance/tsxFragmentErrors.js"
+   ],
+   "command": [
+    "tsc/testdata/baselines/reference/tsbuild/contentMapperIdentity/content-mapper-identity-change-forces-rebuild.js",
+    "tsc/testdata/baselines/reference/tsc/contentMapperEmit/content-mapped-files-are-not-emitted.js",
+    "tsc/testdata/baselines/reference/tsc/contentMapperFailures/initialization-failure-reports-one-project-error.js",
+    "tsc/testdata/baselines/reference/tsc/contentMapperFailures/mapper-is-disabled-after-repeated-failures.js",
+    "tsc/testdata/baselines/reference/tsc/contentMapperFailures/transform-failure-reports-a-per-file-error.js"
+   ],
+   "filename": [
+    "tsc/testdata/tests/cases/conformance/jsx/jsxParsingError2.tsx"
+   ]
+  },
+  "gained": 0,
+  "identical": 10886,
+  "changed": 122,
+  "reasons": {
+   "compiler-baseline-shared-scope": 399,
+   "compiler-baseline-section-boundary": 949
+  }
+ },
+ "againstPrevious": {
+  "counts": {
+   "input": 12456,
+   "base": {
+    "recovered": 11013,
+    "clean": 10410,
+    "partial": 603,
+    "symbols": 223621,
+    "sites": 349304,
+    "definite": 275244,
+    "definiteNonContains": 100537
+   },
+   "candidate": {
+    "recovered": 11008,
+    "clean": 10410,
+    "partial": 598,
+    "symbols": 223600,
+    "sites": 349280,
+    "definite": 275620,
+    "definiteNonContains": 100928
+   }
+  },
+  "declined": {
+   "header": 4,
+   "filename": 1
+  },
+  "examples": {
+   "header": [
+    "tsc/testdata/baselines/reference/compiler/errorSpanForUnclosedJsxTag.js",
+    "tsc/testdata/baselines/reference/conformance/jsxCheckJsxNoTypeArgumentsAllowed.js",
+    "tsc/testdata/baselines/reference/conformance/jsxParsingError2.js",
+    "tsc/testdata/baselines/reference/conformance/tsxFragmentErrors.js"
+   ],
+   "filename": [
+    "tsc/testdata/tests/cases/conformance/jsx/jsxParsingError2.tsx"
+   ]
+  },
+  "gained": 0,
+  "identical": 10956,
+  "changed": 52,
+  "reasons": {
+   "compiler-baseline-shared-scope": 399,
+   "compiler-baseline-section-boundary": 949
+  },
+  "linkChanges": {
+   "shared extends": 44,
+   "shared calls": 16,
+   "shared exports": 77,
+   "changed references": 584,
+   "changed extends": 16,
+   "shared references": 69,
+   "changed calls": 2,
+   "shared implements": 6
+  },
+  "filesWithNewWithholding": 44,
+  "filesWithRestoredAnswers": 8,
+  "restored": [
+   [
+    "compiler/augmentExportEquals5.js",
+    3
+   ],
+   [
+    "compiler/complexRecursiveCollections.js",
+    589
+   ],
+   [
+    "compiler/underscoreTest1.js",
+    2
+   ],
+   [
+    "conformance/FunctionAndModuleWithSameNameAndCommonRoot.js",
+    1
+   ],
+   [
+    "conformance/TwoInternalModulesWithTheSameNameAndDifferentCommonRoot.js",
+    2
+   ],
+   [
+    "conformance/typeFromPrototypeAssignment4.js",
+    1
+   ],
+   [
+    "conformance/umd-augmentation-3.js",
+    2
+   ],
+   [
+    "conformance/umd-augmentation-4.js",
+    2
+   ]
+  ],
+  "verifiedTransitions": {
+   "definite -> compiler-baseline-shared-scope": 212,
+   "compiler-baseline-shared-scope -> definite (same target)": 601,
+   "local with target -> local without target": 1
+  }
+ }
+}

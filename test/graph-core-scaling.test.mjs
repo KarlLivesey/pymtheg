@@ -102,16 +102,34 @@ async function measure(store, run) {
         return value;
       },
   );
+  // Rows a streamed statement yields, counted as they are read. Closing the
+  // wrapper early closes the statement's own iterator.
+  const countedRows = (iterator) => {
+    const wrapped = {
+      next(...values) {
+        const result = iterator.next(...values);
+        if (!result.done) counts.rows++;
+        return result;
+      },
+      [Symbol.iterator]() {
+        return this;
+      },
+    };
+    if (iterator.return) wrapped.return = iterator.return.bind(iterator);
+    if (iterator.throw) wrapped.throw = iterator.throw.bind(iterator);
+    return wrapped;
+  };
   replace(
     store.db,
     "prepare",
     () =>
       function (sql) {
         const statement = nativePrepare(sql);
-        for (const name of ["all", "get", "run"]) {
+        for (const name of ["all", "get", "iterate", "run"]) {
           const original = statement[name].bind(statement);
           statement[name] = (...args) => {
             const result = original(...args);
+            if (name === "iterate") return countedRows(result);
             if (name === "all") counts.rows += result.length;
             if (name === "get" && result !== undefined) counts.rows++;
             if (name === "run" && result.changes)

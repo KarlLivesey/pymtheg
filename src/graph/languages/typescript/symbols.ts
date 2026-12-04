@@ -690,7 +690,7 @@ export function setKeyNames(
 ): void {
   if (!fileKeys.has(file)) keyNames.set(file, restore);
 }
-function keysOf(file: ts.SourceFile): Map<ts.Node, string> {
+export function keysOf(file: ts.SourceFile): ReadonlyMap<ts.Node, string> {
   const known = fileKeys.get(file);
   if (known) return known;
   const groups = new Map<string, { node: ts.Node; range: SourceRange }[]>();

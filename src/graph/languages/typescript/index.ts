@@ -26,7 +26,7 @@ import {
 import { nonReturningFlow } from "./flow.js";
 import { libraryKey, libraryReader } from "./library.js";
 import type { ProjectGroup, ProjectModel } from "./project.js";
-import { freshNames, type Renamed } from "./rename.js";
+import { freshNames, type Renamed, uncertainMessage } from "./rename.js";
 import {
   checkerSurface,
   moveTargets,
@@ -262,7 +262,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `72+typescript-${ts.version}`;
+const MODULE_VERSION = `76+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -1383,17 +1383,17 @@ export function typescriptModule(
         if (known !== undefined) return known;
         const file = files.find((item) => item.path === path);
         const failure =
-          file?.result.status === "failed" &&
-          (file.result.data as { invalid?: unknown } | undefined)?.invalid ===
-            true
+          file && failedAsInvalid(file.result)
             ? syntaxFailure(path, file.text)
             : undefined;
         const named = JSON.stringify(path);
+        // A recovered transcript's own links name its own sections.
         const answer =
           !!failure &&
           !failure.names.length &&
           resultLinks().every(
             ({ item, links }) =>
+              item.path === path ||
               !links.includes(named) ||
               item.result.links.every(
                 (link) =>
@@ -1461,6 +1461,17 @@ export function typescriptModule(
               "compiler-limit",
           )
         );
+      }
+      /**
+       * A file every program fails for its own syntax errors: stored as
+       * invalid code, or a compiler transcript recovered from that failure
+       * (compiler-baseline.ts), whose sections no program loads.
+       */
+      function failedAsInvalid(result: ParseResult): boolean {
+        const data = result.data as
+          | { analyzer?: unknown; invalid?: unknown }
+          | undefined;
+        return data?.analyzer === MODULE_VERSION && data.invalid === true;
       }
       function taintLimited(result: ParseResult): boolean {
         return result.links.some((link) => {
@@ -1563,11 +1574,6 @@ export function typescriptModule(
         // Another file may have failed for its own syntax errors (stored
         // as invalid code): the programs this analysis builds must then not
         // load it (checked there). Any other failure: no scoped analysis.
-        const invalid = (result: ParseResult) =>
-          result.status === "failed" &&
-          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
-            ?.analyzer === MODULE_VERSION &&
-          (result.data as { invalid?: unknown }).invalid === true;
         if (
           !stored(previous.result) ||
           // The edited file itself was not renamed for the compiler (rename.ts).
@@ -1584,7 +1590,7 @@ export function typescriptModule(
               file.path !== path &&
               !retried.some((old) => old.path === file.path) &&
               !stored(file.result) &&
-              !invalid(file.result),
+              !failedAsInvalid(file.result),
           )
         )
           return declined("a stored result it cannot stand on");
@@ -1597,7 +1603,9 @@ export function typescriptModule(
               ?.loadedBy ?? []
           ).some((name) => loaders.has(name));
         const failedInPrograms = files.filter(
-          (file) => file.result.status === "failed" && inLoadingProgram(file),
+          (file) =>
+            (file.result.status === "failed" || failedAsInvalid(file.result)) &&
+            inLoadingProgram(file),
         );
         if (failedInPrograms.some((file) => !quiet(file.path)))
           return declined("a loading program reads a failed file");
@@ -2450,9 +2458,7 @@ export function typescriptModule(
                 }),
               );
               if (renamed?.uncertain.length)
-                diagnostics.push({
-                  message: `${renamed.uncertain.length} occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved`,
-                });
+                diagnostics.push({ message: uncertainMessage(renamed) });
               analysed.push([
                 path,
                 extractWith(normal, path, data, diagnostics, renamed),
