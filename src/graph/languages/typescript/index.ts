@@ -1680,7 +1680,12 @@ export function typescriptModule(
         const again: AnalyzedFile[] = [];
         for (const old of retried) {
           const { result } = old;
-          if (failedAsInvalid(result) && reproducesJavaScriptFailure(old)) {
+          const { analyzer, invalid } = dataOf(old);
+          if (
+            analyzer === MODULE_VERSION &&
+            invalid === true &&
+            reproducesJavaScriptFailure(old)
+          ) {
             again.push({ path: old.path, result });
             continue;
           }
