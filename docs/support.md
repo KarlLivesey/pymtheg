@@ -1104,7 +1104,11 @@ positions. Project configuration files continue to use UTF-8.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
   False expression.") fails alone, with the compiler's message as the reason,
-  and its program is rebuilt without it. Rebuilds within the session use
+  and its program is rebuilt without it. If the warm-up assertion identifies
+  a common script member declared by both a JavaScript property assignment
+  and a TypeScript namespace in different files, the captured namespace
+  files fail together. Links into the failed files use the same failed-file
+  rules. Rebuilds within the session use
   fresh hosts and parsed project files to avoid accumulating merged script
   declarations. After 100 such files a program's remaining files fail with
   that reason. A project (a config's files, or the
