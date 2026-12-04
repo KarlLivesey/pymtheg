@@ -1,0 +1,24 @@
+{
+  "pin": "mui/material-ui@63c1adaf0e2713bf772f07356c568441f310ad46",
+  "mode": "installed",
+  "command": "node scripts/sweep/run.mjs --manifest PIN --installed --local-build BUILD; node scripts/sweep/coverage-export.mjs --refresh",
+  "base": {
+    "commit": "f9fee4a7",
+    "buildSha256": "c566c2f9c6759aad1700274bd40e5cfb9fe2d9f162b7b39145f40a764cad177e",
+    "typescript": { "links": 479866, "level2": 352141, "merged": 911 },
+    "cold": { "wallSeconds": 1651.252, "peakRssKiB": 4311100, "exitCode": 2 }
+  },
+  "candidate": {
+    "commit": "9fe9e6d1",
+    "buildSha256": "690bad6d64f8b37a8d1b56d601a16937b71dafef7a2c847b4c5553c0bf5aecd8",
+    "typescript": { "links": 479866, "level2": 366617, "merged": 911 },
+    "cold": { "wallSeconds": 1618.166, "peakRssKiB": 4372436, "exitCode": 2 }
+  },
+  "bothGraphs": {
+    "files": { "clean": 28584, "failed": 1 },
+    "parseFailures": ["packages/mui-icons-material/templateSvgIcon.js"],
+    "symbols": 117190,
+    "candidates": 186
+  },
+  "note": "Both runs ran concurrently on the shared dev server; times and memory are observations."
+}

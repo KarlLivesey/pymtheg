@@ -337,3 +337,65 @@ open; the observed declaration permits the closed namespace target. The pinned
 core build and all 75 focused tests pass with no skips. This is a local parked
 checkpoint, not a corpus-accepted or pushed product candidate. PR #101 remains a
 draft at blocked head `23cc909d`; no runtime-provider scope was added.
+
+## Installed-namespace proof (head after main f9fee4a7)
+
+This head replaces the parked checkpoint's provider-key assumption. Distinct
+resolved providers were treated as distinct objects, but a package can return
+another package's namespace object (`module.exports = require("runtime")`),
+and a checkout barrel can too. The rule is now narrower and directed:
+
+- Only a receiver bound to an installed package's declared namespace (an
+  external library in the program's own module cache, no `export =`), or a
+  plain initializer chain from one, can take a target. Checkout namespaces
+  stay open.
+- Every loader value whose object another module decides joins one sharing
+  class: declared or unresolved packages, a static member read from one,
+  and checkout code that rebinds `module.exports`. Any exposing use of a
+  class member, or such a value passed on without a binding, withholds every
+  namespace in the class.
+- A plain call of a loader value passes no reference, so Babel's
+  runtime-only `interopRequireDefault` helper no longer blocks its file.
+- A checkout JavaScript provider that never rebinds `module.exports` keeps its
+  own object (program reader `fresh-exports`, surface: every token). An
+  installed package is assumed not to return a checkout module's object.
+
+The proof lives in `src/graph/languages/typescript/detached-namespace.ts`.
+All 96 focused tests pass. Fourteen new Node-executed negative witnesses
+cover declared and unresolved re-exports, member holders, helpers given the
+namespace, an interop wildcard of a second loader and checkout barrels.
+With the sharing class disabled in the built output, 10 of them fail; the
+other four are already caught by direct-argument, same-provider and typed
+module-identity rules. Four positive controls and the real Material UI file
+`packages/mui-icons-material/lib/ViewQuiltTwoTone.js` keep their targets.
+
+### Installed Material UI replay
+
+Both graphs come from `scripts/sweep/run.mjs --installed` on pin
+`63c1adaf0e2713bf772f07356c568441f310ad46` (pnpm 12.21.0, scripts off),
+one with main `f9fee4a7` and one with this head's product code, then
+`coverage-export.mjs --refresh` (`installed-level2.json`).
+
+| Graph     | Links   | Level 2 | D23 merged | Failed files |
+| --------- | ------: | ------: | ---------: | -----------: |
+| Main      | 479,866 | 352,141 |        911 | 1            |
+| This head | 479,866 | 366,617 |        911 | 1            |
+
+`installed-compare.mjs` matches every link by file, kind and written range
+(`installed-compare.json`): no site appears or disappears, no definite link
+changes, and exactly 14,476 rows move from unresolved `no-symbol` to a React
+library target (14,471 `jsx`, 5 `jsxs`) in 10,611 files. The script checks
+all 14,476 against the pinned source: each is `(0, receiver.member)`, its
+receiver is bound once by `require("react/jsx-runtime")` and never written,
+and the stored symbol is that member. Twenty sites drawn at seed 88 are
+listed in the receipt; three (`Face5.js:29`, `PaletteTwoTone.js:28`,
+`HotelTwoTone.js:19`) were read by hand against their `require` lines.
+Symbols, candidates and the one syntax failure
+(`packages/mui-icons-material/templateSvgIcon.js`) are identical.
+
+The superseded heads recovered 14,861 sites. The 385 fewer are the calls in
+files that also pass `require("react")` to `interopRequireWildcard`: that
+helper receives a declared package object which may share the JSX runtime's
+namespace, so those files stay open. Cold index observations, with both
+runs concurrent on the shared server: main 1,651 s and 4,311,100 KiB peak,
+this head 1,618 s and 4,372,436 KiB.

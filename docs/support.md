@@ -960,6 +960,14 @@ and never yields a version pin.
   full name in `graph uses` to distinguish members in different files.
   [Library links](changes/C-11.md) · [Members and test globals](changes/C-16.md) ·
   [Installed declarations](changes/C-20.md) · [Installed ownership](changes/C-23.md)
+- **Detached member calls ([C-88](changes/C-88.md)):** compiled CommonJS output
+  such as `(0, _jsxRuntime.jsx)(…)` takes the member's library target when the
+  receiver holds an installed package's declared namespace, bound by a static
+  `require` or namespace import and plain aliases of it. Nothing in the file
+  that may be the same object (another loader value, an unresolved helper, a
+  checkout module that rebinds `module.exports`) may be written, used as a
+  receiver, passed on or otherwise exposed; plain calls of a loader value are
+  allowed. Checkout namespaces and every other receiver stay unresolved.
 - **Candidates:** several checkout or library targets for one callee (union
   receivers, merged declarations, duplicate JavaScript functions). Missing
   selected Node types can leave both DOM and Node targets possible for a shared

@@ -1,0 +1,158 @@
+{
+  "links": {
+    "base": 479866,
+    "candidate": 479866
+  },
+  "resolutions": {
+    "base": {
+      "library": 158328,
+      "resolved": 247604,
+      "ambiguous": 1108,
+      "unresolved": 72826
+    },
+    "candidate": {
+      "library": 172804,
+      "resolved": 247604,
+      "ambiguous": 1108,
+      "unresolved": 58350
+    }
+  },
+  "onlyBase": 0,
+  "onlyCandidate": 0,
+  "transitions": {
+    "unresolved/no-symbol -> library/null react:jsx": 14471,
+    "unresolved/no-symbol -> library/null react:jsxs": 5
+  },
+  "lostDefinite": 0,
+  "gainedDefinite": 14476,
+  "gainedFiles": 10611,
+  "verified": {
+    "checked": 14476,
+    "specifiers": {
+      "react/jsx-runtime react:jsx": 14471,
+      "react/jsx-runtime react:jsxs": 5
+    }
+  },
+  "sample": [
+    {
+      "file": "packages/mui-icons-material/lib/HotelTwoTone.js",
+      "line": 19,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/NumbersSharp.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/DoneAll.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/Forward10Sharp.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/LocalFloristOutlined.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/ViewCozyTwoTone.js",
+      "line": 16,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/LocalPrintshopOutlined.js",
+      "line": 13,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/SubtitlesOutlined.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/PaletteTwoTone.js",
+      "line": 28,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/FireExtinguisherSharp.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/GestureTwoTone.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/TurnSharpLeftTwoTone.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/DirectionsWalk.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/SpellcheckSharp.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/Face5.js",
+      "line": 29,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/BroadcastOnHomeTwoTone.js",
+      "line": 16,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/FontDownloadOffRounded.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/DesignServicesRounded.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/SellSharp.js",
+      "line": 11,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    },
+    {
+      "file": "packages/mui-icons-material/lib/CircleNotificationsTwoTone.js",
+      "line": 14,
+      "written": "(0, _jsxRuntime.jsx)",
+      "target": "react:jsx"
+    }
+  ]
+}
