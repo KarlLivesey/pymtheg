@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+/** Shared records beside checkpoints: the active pointer, the recovery draft and code links. */
+import type { DatabaseSync as Database } from "node:sqlite";
+import { sharedProjectPath } from "../storage/paths.js";
+import type { RecordedHistory } from "../storage/recorded-history.js";
+import {
+  architectureDraftSchema,
+  architectureDraftViewSchema,
+} from "./draft.js";
+import { architectureLimits } from "./limits.js";
+
+export function activeRevisionId(db: Database): string | null {
+  const active = db
+    .prepare("SELECT value FROM meta WHERE key='active'")
+    .get()?.value;
+  return typeof active === "string" ? active : null;
+}
+
+export function readDraft(db: Database) {
+  if (
+    !db
+      .prepare("SELECT name FROM sqlite_master WHERE name='authoring_draft'")
+      .get()
+  )
+    return { version: 0, draft: null };
+  const row = db
+    .prepare("SELECT version,json FROM authoring_draft WHERE key='active'")
+    .get();
+  return architectureDraftViewSchema.parse(
+    row
+      ? {
+          version: row.version,
+          draft: row.json ? (JSON.parse(String(row.json)) as unknown) : null,
+        }
+      : { version: 0, draft: null },
+  );
+}
+
+export function saveDraft(
+  db: Database,
+  recorded: RecordedHistory,
+  projectRoot: string,
+  expectedVersion: number,
+  raw: unknown,
+) {
+  const draft = architectureDraftSchema.nullable().parse(raw);
+  if (draft?.kind === "document")
+    draft.document.path = sharedProjectPath(projectRoot, draft.document.path);
+  if (draft?.kind === "plan" && draft.target)
+    draft.target.document = sharedProjectPath(
+      projectRoot,
+      draft.target.document,
+    );
+  const text = JSON.stringify(draft);
+  if (Buffer.byteLength(text) > architectureLimits.documentBytes)
+    throw Error("Architecture draft exceeds 16 MiB");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const current = readDraft(db);
+    if (current.version !== expectedVersion)
+      throw Error(
+        "An architecture draft was changed in another session. Your local text is preserved; reload to review the other draft before replacing it.",
+      );
+    db.prepare(
+      "INSERT INTO authoring_draft VALUES('active',?,?) ON CONFLICT(key) DO UPDATE SET version=excluded.version,json=excluded.json",
+    ).run(expectedVersion + 1, text);
+    if (JSON.stringify(current.draft) !== text)
+      recorded.record(
+        "architecture-draft",
+        "active",
+        draft,
+        activeRevisionId(db),
+      );
+    db.exec("COMMIT");
+    return { version: expectedVersion + 1, draft };
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** Stored code links (R1-D). Older or read-only stores without the table have none. */
+export function codeLinkRows(db: Database): {
+  id: string;
+  key: string;
+  body: string;
+  removed: boolean;
+}[] {
+  if (
+    !db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get()
+  )
+    return [];
+  return db
+    .prepare("SELECT id,key,body,removed FROM code_links ORDER BY rowid")
+    .all()
+    .map((row) => ({
+      id: String(row.id),
+      key: String(row.key),
+      body: String(row.body),
+      removed: Number(row.removed) === 1,
+    }));
+}
+
+/** Adds, updates (value) or removes (null) the active code link under `key`, with a
+ * recorded change in the same transaction. Re-adding a removed key gets a new
+ * UUID with a `previous` reference (recorded-history rule). `onlyIfAbsent`
+ * returns the existing active link instead of updating it. */
+export function writeCodeLink(
+  db: Database,
+  recorded: RecordedHistory,
+  key: string,
+  value: Record<string, unknown> | null,
+  onlyIfAbsent = false,
+): { id: string; changed: boolean } {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const active = db
+      .prepare("SELECT id,body FROM code_links WHERE key=? AND removed=0")
+      .get(key);
+    if (value === null && !active) throw Error("No active code link " + key);
+    if (
+      active &&
+      (onlyIfAbsent || (value && JSON.stringify(value) === active.body))
+    ) {
+      db.exec("COMMIT");
+      return { id: String(active.id), changed: false };
+    }
+    recorded.record("code-link", key, value, activeRevisionId(db));
+    let id: string;
+    if (value === null) {
+      id = String(active!.id);
+      db.prepare("UPDATE code_links SET removed=1 WHERE id=?").run(id);
+    } else {
+      id = String(
+        db
+          .prepare(
+            "SELECT id FROM shared_record_ids WHERE kind='code-link' AND key=?",
+          )
+          .get(key)!.id,
+      );
+      db.prepare(
+        "INSERT INTO code_links(id,key,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,removed=0",
+      ).run(id, key, JSON.stringify(value));
+    }
+    db.exec("COMMIT");
+    return { id, changed: true };
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
