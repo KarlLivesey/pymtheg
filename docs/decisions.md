@@ -4015,8 +4015,10 @@ Named TypeScript aliases and interfaces declared in function and block
 scopes have their own graph symbols. Their keys use the existing syntactic
 scope identity. The checker supplies the reference's declaration and the
 lexical scope check withholds an anchor for incompatible duplicates, including
-across the clauses of a switch. Interface merges keep all candidate
-declarations. Member extraction inside local type declarations retains the
+across the clauses of a switch. A type reference to a name with an
+incompatible duplicate in its block, a function's type parameters included,
+is unresolved (`duplicate-local-type`) whichever declaration the checker
+returns. Interface merges keep all candidate declarations. Member extraction inside local type declarations retains the
 C-41 boundary.
 
 ### C-66 Unverified receiver walks withhold TypeScript class members

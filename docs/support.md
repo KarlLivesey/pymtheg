@@ -924,7 +924,9 @@ positions. Project configuration files continue to use UTF-8.
 - **Local type declarations:** named aliases and interfaces in function
   and block scopes have scoped graph symbols. Type references use the
   compiler's lexical binding. A merged interface keeps its candidate
-  declarations. A conflicting name can leave a reference unresolved.
+  declarations. A type reference to a name declared incompatibly twice in one
+  block, or as a type parameter and in the function body, is unresolved
+  (`duplicate-local-type`).
 - **Type-literal members:** members of a written type literal are
   symbols, including nested union, intersection, array, tuple and
   type-argument positions, a named parameter's written type, and inside a
