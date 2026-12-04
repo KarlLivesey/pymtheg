@@ -1139,11 +1139,6 @@
       "count": 2
     }
   },
-  "test/graph-rust-round14.test.mjs": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "test/graph-rust-round15.test.mjs": {
     "no-unused-vars": {
       "count": 1
@@ -1154,19 +1149,9 @@
       "count": 1
     }
   },
-  "test/graph-rust-round17.test.mjs": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "test/graph-rust-toolchain-integrity.test.mjs": {
     "no-unused-vars": {
       "count": 1
-    }
-  },
-  "test/graph-rust-toolchain.test.mjs": {
-    "no-unused-vars": {
-      "count": 5
     }
   },
   "test/graph-rust.test.mjs": {
