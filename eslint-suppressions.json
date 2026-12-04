@@ -1086,11 +1086,6 @@
       "count": 6
     }
   },
-  "test/flow-lowering-pure.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/flow.integration.mjs": {
     "no-unused-vars": {
       "count": 1
@@ -1101,33 +1096,9 @@
       "count": 1
     }
   },
-  "test/graph-go-review3.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/graph-go-toolchain.test.mjs": {
     "no-unused-vars": {
       "count": 1
-    }
-  },
-<<<<<<< HEAD
-  "test/graph-library-targets.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-reindex-equality.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-=======
-  "test/graph-rust-round11.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 2
->>>>>>> origin/main
     }
   },
   "test/graph-rust-round14.test.mjs": {
@@ -1161,11 +1132,6 @@
     }
   },
   "test/graph-typescript-installed.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-typescript-resolution.test.mjs": {
     "no-unused-vars": {
       "count": 1
     }
@@ -1236,23 +1202,8 @@
       "count": 1
     }
   },
-  "test/source-review-authority.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/source-root-review.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/state-range.test.mjs": {
     "no-regex-spaces": {
-      "count": 1
-    }
-  },
-  "test/storage-v4.test.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },
