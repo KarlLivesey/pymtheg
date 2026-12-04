@@ -674,7 +674,9 @@ regression uses a fresh checker and verifies that all affected siblings
 have unknown dependence while an unrelated declaration stays clear.
 Both controls fail when their handled stop is absent. All 127 focused
 checks pass on `b40bd0b7`. The read-only installed comparison runs with
-those changes in the integrated diagnostic.
+those changes in the integrated diagnostic. A separate warm-up policy
+control reached its 40-minute cap after 42 dependence-walk stops and
+published no graph.
 [Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
 
 An installed Rollup replay on `bbca1870` finishes cold and warm and
