@@ -11,7 +11,7 @@
     },
     "trusted": {
       "rust-ordinary-trusted": "f04ee546ef89662236052bc4f3e0fe8095cc072b0d62e8fd3e53108f5cee191c",
-      "rust-ordinary-prepared": "0fe788295f9247e0fe35a0f4de2c8127a665d21ee2ee675466e7d9beb74655d4",
+      "rust-ordinary-prepared": "fb3afc686d7e09adf04b367427d7bb8ae0391c977c12ea544f419d0050b85257",
       "tauri-native-inputs": "8c01276ace811d029436c18df4c1d647d98f0c4e7936f98226db0242533573e3",
       "rust-desktop-native": "db9b5c2218368b423eec2cee5cee44807cf05674b9b19e2e47dbb59bc00d94f6",
       "mountpoint-fuse-native": "4c509651b02c1c2e23d05617cb0bad7e23fb0dc4a00bef25966b10ab85db71e7",
@@ -30,11 +30,12 @@
     }
   ],
   "finishedSourcePins": 38,
-  "selectedTrustedPins": 30,
+  "selectedTrustedPins": 34,
   "trustedPins": [
     "BurntSushi/ripgrep",
     "DioxusLabs/dioxus",
     "EmbarkStudios/cargo-deny",
+    "Peternator7/strum",
     "RustCrypto/hashes",
     "actix/actix-web",
     "alacritty/alacritty",
@@ -45,10 +46,13 @@
     "cberner/redb",
     "clap-rs/clap",
     "crossbeam-rs/crossbeam",
+    "fish-shell/fish-shell",
     "fjall-rs/fjall",
     "helix-editor/helix",
     "hyperium/hyper",
+    "jj-vcs/jj",
     "nix-rust/nix",
+    "nushell/nushell",
     "ratatui/ratatui",
     "rayon-rs/rayon",
     "rust-embedded/cortex-m",
@@ -64,31 +68,31 @@
     "tree-sitter/tree-sitter"
   ],
   "trustedCohortSource": {
-    "links": 3043432,
-    "level2": 1099932,
-    "assumed": 38614,
+    "links": 3814305,
+    "level2": 1369283,
+    "assumed": 59228,
     "seen": 0,
     "libraryModuleCredit": 0,
-    "credited": 1099932,
-    "missingTo90": 1639157
+    "credited": 1369283,
+    "missingTo90": 2063592
   },
   "trustedCohortOffline": {
-    "links": 3043432,
-    "level2": 2307163,
-    "assumed": 38614,
-    "seen": 1064677,
+    "links": 3814305,
+    "level2": 2922831,
+    "assumed": 59228,
+    "seen": 1365007,
     "libraryModuleCredit": 0,
-    "credited": 2307163,
-    "missingTo90": 431926
+    "credited": 2922831,
+    "missingTo90": 510044
   },
   "pairedFinishedPins": {
     "links": 5304958,
-    "level2": 3097900,
+    "level2": 3444217,
     "assumed": 81469,
-    "seen": 1064677,
+    "seen": 1365007,
     "libraryModuleCredit": 0,
-    "credited": 3097900,
-    "missingTo90": 1676563
+    "credited": 3444217,
+    "missingTo90": 1330246
   },
   "largestTrustedDeficits": [
     {
@@ -102,9 +106,19 @@
       "level2": 374676
     },
     {
+      "id": "nushell/nushell",
+      "links": 453386,
+      "level2": 351333
+    },
+    {
       "id": "bevyengine/bevy",
       "links": 600546,
       "level2": 521014
+    },
+    {
+      "id": "jj-vcs/jj",
+      "links": 223552,
+      "level2": 183351
     },
     {
       "id": "bytecodealliance/rustix",
@@ -140,84 +154,74 @@
       "id": "rustls/rustls",
       "links": 70802,
       "level2": 52956
-    },
-    {
-      "id": "DioxusLabs/dioxus",
-      "links": 150404,
-      "level2": 136162
-    },
-    {
-      "id": "nix-rust/nix",
-      "links": 28690,
-      "level2": 14587
     }
   ],
   "topTrustedMisses": [
     {
       "reason": "receiver-type-unverified",
-      "count": 279498
+      "count": 342835
     },
     {
       "reason": "opaque-item-may-shadow-name",
-      "count": 214967
+      "count": 265952
     },
     {
       "reason": "path-type-unverified",
-      "count": 81154
-    },
-    {
-      "reason": "crate-placement-unavailable",
-      "count": 28896
+      "count": 93524
     },
     {
       "reason": "lexical-binding-unverified",
-      "count": 28552
+      "count": 35601
+    },
+    {
+      "reason": "crate-placement-unavailable",
+      "count": 29365
     },
     {
       "reason": "item-under-opaque-attribute",
-      "count": 23788
+      "count": 25420
     },
     {
       "reason": "conditional-name-may-be-absent",
-      "count": 16035
-    },
-    {
-      "reason": "glob-import-has-no-single-symbol",
-      "count": 6890
-    },
-    {
-      "reason": "macro-arm-unverified",
-      "count": 6698
-    },
-    {
-      "reason": "namespace/import/alias structure is unknown",
-      "count": 6410
+      "count": 16158
     },
     {
       "reason": "macro-use-exports-unverified",
-      "count": 6053
+      "count": 16016
     },
     {
-      "reason": "inherent-applicability-unverified",
-      "count": 5582
+      "reason": "glob-import-has-no-single-symbol",
+      "count": 9216
+    },
+    {
+      "reason": "namespace/import/alias structure is unknown",
+      "count": 7378
+    },
+    {
+      "reason": "macro-arm-unverified",
+      "count": 7196
+    },
+    {
+      "reason": "trait-dispatch",
+      "count": 6334
     }
   ],
   "topPairedMisses": [
     {
       "reason": "opaque-item-may-shadow-name",
-      "count": 833970
+      "count": 667220
     },
     {
       "reason": "receiver-type-unverified",
-      "count": 744041
+      "count": 628514
     },
     {
       "reason": "path-type-unverified",
-      "count": 188437
+      "count": 164137
     },
     {
       "reason": "lexical-binding-unverified",
-      "count": 75965
+      "count": 67997
     },
     {
       "reason": "crate-placement-unavailable",
@@ -225,11 +229,11 @@
     },
     {
       "reason": "item-under-opaque-attribute",
-      "count": 45214
+      "count": 43614
     },
     {
       "reason": "macro-use-exports-unverified",
-      "count": 44992
+      "count": 41312
     },
     {
       "reason": "macro-arm-unverified",
@@ -237,19 +241,19 @@
     },
     {
       "reason": "conditional-name-may-be-absent",
-      "count": 28889
-    },
-    {
-      "reason": "namespace-binding-unverified",
-      "count": 23599
+      "count": 24898
     },
     {
       "reason": "inherent-applicability-unverified",
-      "count": 20189
+      "count": 18604
     },
     {
-      "reason": "namespace/import/alias structure is unknown",
-      "count": 16065
+      "reason": "namespace-binding-unverified",
+      "count": 18491
+    },
+    {
+      "reason": "trait-dispatch",
+      "count": 13504
     }
   ]
 }
