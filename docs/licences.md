@@ -273,3 +273,4 @@ Used to build or test Pymtheg; npm does not install them for users of the packag
 |---|---|---|
 | @axe-core/playwright | 4.11.0 | MPL-2.0 |
 | axe-core | 4.11.4 | MPL-2.0 |
+| caniuse-lite | 1.0.30001826 | CC-BY-4.0 |
