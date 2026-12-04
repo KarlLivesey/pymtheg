@@ -78,6 +78,7 @@ function parser(): Promise<Helper> {
         result.data = {
           go: extractor.fact as unknown as Json,
           surface: surface(result, extractor.fact),
+          bodies: extractor.bodies,
         };
       },
     });
