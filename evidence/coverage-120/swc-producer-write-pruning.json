@@ -39,8 +39,18 @@
     },
     "comparison": "The paired instrumented copies stop at the same number of write checks, inside the first producer lookup. The baseline disables pruning only. The recorded time is an observation from the shared server. Both modes also reached a separate 720-second wall limit before the planned 400-lookup cutoff, with no completed analysis export."
   },
+  "transitiveOpaqueTrial": {
+    "completedWriteChecks": 20000,
+    "topLevelLookupsEntered": 1,
+    "dynamicWriteReceiverReads": 1193325,
+    "producerReads": 2102515,
+    "cycleOrDepthCuts": 35993,
+    "observedWallSeconds": 31.29,
+    "matchedSubsetDigestUnchanged": true,
+    "regression": "The chain fixture makes 200 dynamic receiver reads on the previous draft and 101 on this trial. A positive nested result or contextual cut still prevents memoizing the failure."
+  },
   "focusedTests": {
-    "passed": 305,
+    "passed": 306,
     "failed": 0,
     "suites": [
       "producer memo",

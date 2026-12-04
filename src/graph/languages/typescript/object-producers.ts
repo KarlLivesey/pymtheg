@@ -85,7 +85,7 @@ export function objectProducers(
   isWrite: (node: ts.Node) => number,
 ) {
   const cache = new WeakMap<ts.Node, Values | null>();
-  let reads = 0;
+  let contextualReads = 0;
   const active = new Set<ts.Node>();
   const returns = new WeakMap<Callable, ReturnValues>();
   let skippedOpenReceivers = 0;
@@ -200,14 +200,12 @@ export function objectProducers(
       if (!objects || objects.includes(object)) return true;
     }
     // A direct dynamic write can also add a key absent from the target's type.
-    // Account for pruned reads so that this traversal cannot turn a contextual
-    // miss into a cacheable leaf, and preserve depth cuts in the statistics.
-    reads += skippedOpenReceivers;
+    // Preserve depth-cut observations for receivers already proved opaque.
     if (depth >= MAX_DEPTH) producerStatistics.cuts += skippedOpenReceivers;
     for (const target of openProperties) {
       producerStatistics.openWriteReads++;
       if (read(target, depth)?.includes(object)) return true;
-      // Only intrinsic opaque results are cached as null. For a known key,
+      // Only stable opaque results are cached as null. For a known key,
       // the equally opaque receiver must still veto the member lookup.
       if (cache.get(target) === null && openProperties.delete(target))
         skippedOpenReceivers++;
@@ -229,20 +227,29 @@ export function objectProducers(
   }
 
   function readRaw(node: ts.Node, depth: number): Values | undefined {
-    reads++;
     if (depth >= MAX_DEPTH || active.has(node)) {
       producerStatistics.cuts++;
+      contextualReads++;
       return undefined;
     }
     const previous = cache.get(node);
-    if (previous !== undefined) return previous ?? undefined;
+    if (previous === null) return undefined;
+    if (previous !== undefined) {
+      contextualReads++;
+      return previous;
+    }
     active.add(node);
     try {
-      const before = reads;
+      const before = contextualReads;
       const result = collect(node, depth + 1);
-      // A failed leaf made no other producer read. Its syntax and binding
-      // give the same result in every lookup context.
-      if (result || reads === before) cache.set(node, result ?? null);
+      // A failed read that saw only stable opaque inputs cannot gain a value
+      // at another depth or outside a cycle. A value or a contextual miss
+      // may behave differently in those contexts, so keep that failure live.
+      if (!result && contextualReads === before) cache.set(node, null);
+      else if (result) {
+        cache.set(node, result);
+        contextualReads++;
+      }
       return result;
     } finally {
       active.delete(node);
