@@ -19,8 +19,10 @@ What it does today:
   (`simulate`: random runs where the same seed and limits give the same
   result), and follow each counterexample back to the design.
 - **Code graph** for TypeScript/JavaScript, Go and Rust: search, callers, callees,
-  paths between two symbols, and the impact of a change. Every call says how
-  certain it is.
+  paths between two symbols, and the impact of a change. A call points to the
+  function it calls; when the code could call more than one (an interface
+  method, a callback) it lists the possible targets, and when the code cannot
+  be read it is marked unknown. It never guesses.
 - **Requirement links** between requirements and code symbols. `link check`
   reports which links are still `ok` and which code has changed, moved or gone.
 - **MCP server** (`pymtheg mcp`) so a coding agent can check designs, read

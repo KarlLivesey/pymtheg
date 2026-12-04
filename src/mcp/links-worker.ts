@@ -6,8 +6,9 @@ import { parentPort, workerData } from "node:worker_threads";
 import * as library from "../architecture/code-links.js";
 import { makeLinkView } from "./links-view.js";
 import { useChildGroups } from "../backends/child-groups.js";
-/** A link library input or result, as the link view reads it. */
-type LinkRow = Parameters<typeof makeLinkView>[1];
+/** A link library result and input, as the link view reads them. */
+type LinkResult = Parameters<typeof makeLinkView>[1];
+type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;
 interface LinkWorkerData {
   action: string;
   input: Record<string, unknown>;
@@ -32,8 +33,8 @@ try {
   parentPort!.postMessage({ kind: "progress", phase: "starting", action });
   const result = await (
     functions[action as keyof typeof functions] as (
-      input: LinkRow,
-    ) => Promise<LinkRow>
+      input: LinkInput,
+    ) => Promise<LinkResult>
   )(input);
   const view = makeLinkView(action, result, input);
   // A mutation may already have committed: size errors must never claim rollback.

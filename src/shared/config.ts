@@ -265,7 +265,7 @@ export function machineScope(
     !object(scope) ||
     !object(scope.domains) ||
     !Array.isArray(scope.assumptions) ||
-    !scope.assumptions.every((a) => typeof a === "string")
+    !scope.assumptions.every((a): a is string => typeof a === "string")
   )
     throw Error(
       'Scope requires {domains: {state: "min..max" or "Bool"}, assumptions: string[]}',
@@ -281,7 +281,7 @@ export function machineScope(
     throw Error(
       "Scope domains must exactly match source domains; narrowing is never implicit",
     );
-  return scope.assumptions as string[];
+  return scope.assumptions;
 }
 /** Languages with a toolchain route. */
 export const toolchainRoutes = ["go", "rust"] as const;
