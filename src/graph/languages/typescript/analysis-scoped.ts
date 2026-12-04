@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: MIT
+// The scoped re-index (C-38): when only one file was edited and nothing
+// another file's analysis reads of it changed, only that file is extracted.
+import ts from "typescript";
+import type {
+  AnalyzedFile,
+  GraphFile,
+  Json,
+  ParseResult,
+  ScopedAnalysis,
+} from "../../types.js";
+import { producerStatistics } from "./object-producers.js";
+import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
+import { freshNames } from "./rename.js";
+import {
+  checkerSurface,
+  moveTargets,
+  rekey,
+  syntacticSurface,
+  receiverSurface,
+  wholeFileSurface,
+} from "./scoped.js";
+import { reproducesJavaScriptFailure } from "./syntax-retry.js";
+import {
+  type AnalyzeContext,
+  groupName,
+  MODULE_VERSION,
+  moduleKindOf,
+  sharedBudgetQueries,
+  statistics,
+  type TypeScriptModuleOptions,
+} from "./analysis-common.js";
+import { failed } from "./analysis-results.js";
+import type { Scope } from "./analysis-session.js";
+
+/** What a scoped attempt reads of the analysis it is part of. */
+export interface ScopedAttempt {
+  readonly context: AnalyzeContext;
+  readonly files: readonly GraphFile[];
+  readonly hooks: TypeScriptModuleOptions;
+  /** No previous index: nothing to stand on. */
+  readonly firstIndex: boolean;
+  /** Counts why a scoped analysis was not used. */
+  readonly declined: (reason: string) => undefined;
+  /** A failed file a loading program may read (see `analyze`). */
+  readonly quiet: (path: string) => boolean;
+  readonly buildModel: () => ProjectModel;
+  readonly run: (model: ProjectModel, scope: Scope) => AnalyzedFile[];
+}
+
+/**
+ * A stored result a scoped analysis can stand on: analysed by this
+ * version, not failed, and without a compiler limit (whose answers
+ * depend on what was asked before).
+ */
+export function complete(result: ParseResult): boolean {
+  const data = (result.data ?? {}) as {
+    analyzer?: unknown;
+    compilerBaseline?: unknown;
+  };
+  return (
+    result.status !== "failed" &&
+    data.analyzer === MODULE_VERSION &&
+    data.compilerBaseline === undefined &&
+    !result.diagnostics.some((item) =>
+      /exhausted its stack|overflowed/.test(item.message),
+    ) &&
+    !result.links.some(
+      (link) =>
+        (link.data as { reason?: unknown } | undefined)?.reason ===
+        "compiler-limit",
+    )
+  );
+}
+/** A complete stored result with the programs that loaded it. */
+export function stored(result: ParseResult): boolean {
+  return (
+    complete(result) &&
+    Array.isArray((result.data as { loadedBy?: unknown }).loadedBy)
+  );
+}
+/** A failure for the file's own syntax errors (stored as invalid code). */
+export function invalid(result: ParseResult): boolean {
+  return (
+    result.status === "failed" &&
+    (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
+      ?.analyzer === MODULE_VERSION &&
+    (result.data as { invalid?: unknown }).invalid === true
+  );
+}
+export function taintLimited(result: ParseResult): boolean {
+  return result.links.some((link) => {
+    const data = link.data as
+      | {
+          reason?: unknown;
+          byProject?: Record<string, { reason?: unknown }>;
+        }
+      | undefined;
+    return (
+      data?.reason === "taint-budget-exhausted" ||
+      Object.values(data?.byProject ?? {}).some(
+        (variant) => variant.reason === "taint-budget-exhausted",
+      )
+    );
+  });
+}
+/** The owning programs whose extraction walked a receiver in this file. */
+export function receiverWalkProjects(result: ParseResult): string[] {
+  const data = result.data as
+    | {
+        receiverWalk?: true;
+        project?: string | null;
+        projects?: (string | null)[];
+        byProject?: Record<string, { receiverWalk?: true }>;
+      }
+    | undefined;
+  if (data?.receiverWalk)
+    return (data.projects ?? [data.project]).map(
+      (project) => project ?? "(inferred)",
+    );
+  return Object.keys(data?.byProject ?? {}).filter(
+    (project) => data?.byProject?.[project]?.receiverWalk,
+  );
+}
+/**
+ * One edited file whose old and new syntactic surfaces match, in a
+ * project whose stored results are all complete (no failed file, no
+ * compiler limit): the only case a scoped analysis is tried for.
+ */
+export function scopedCandidate(attempt: ScopedAttempt):
+  | {
+      path: string;
+      previous: GraphFile;
+      retried: GraphFile[];
+      /** Nothing but retried failures changed: see `retriedOnly`. */
+      retriedOnly?: true;
+      sharedReceiverPrograms?: ReadonlySet<string>;
+      sameSyntax?: () => boolean;
+    }
+  | undefined {
+  const { context, files, hooks, firstIndex, declined, quiet } = attempt;
+  const previousFiles = context.previousFiles;
+  if (firstIndex) {
+    statistics.declined["no previous facts"] =
+      (statistics.declined["no previous facts"] ?? 0) + 1;
+    return undefined;
+  }
+  if (!previousFiles || context.changedContextFiles.length)
+    return declined("no previous facts");
+  // The core retries every failed file whose failure is not certified
+  // as its content (a broken config, for one) on every index: such a
+  // file with the same content as before is not an edit.
+  const byHash = new Map(files.map((file) => [file.path, file.hash]));
+  const retried = context.changedFiles
+    .map((changed) => previousFiles.get(changed))
+    .filter(
+      (old): old is GraphFile =>
+        old?.result.status === "failed" && old.hash === byHash.get(old.path),
+    );
+  const edited = context.changedFiles.filter(
+    (changed) => !retried.some((old) => old.path === changed),
+  );
+  if (!edited.length && retried.length)
+    return {
+      path: "",
+      previous: retried[0]!,
+      retried,
+      retriedOnly: true,
+    };
+  if (edited.length !== 1) return declined("not one edited file");
+  const path = edited[0]!;
+  const previous = previousFiles.get(path);
+  if (!previous || !files.some((file) => file.path === path))
+    return declined("no previous facts");
+  // Structural judgements and dependence graph queries each share
+  // memo entries and a program budget (C-47, C-52).
+  if (
+    JSON.stringify(previous.result.data)?.includes(
+      '"sharedDependenceBudget":true',
+    )
+  )
+    return declined("a shared dependence budget");
+  // Another file may have failed for its own syntax errors (stored
+  // as invalid code): the programs this analysis builds must then not
+  // load it (checked there). Any other failure: no scoped analysis.
+  if (
+    !stored(previous.result) ||
+    // The edited file itself was not renamed for the compiler (rename.ts).
+    (previous.result.data as { renamedForCompiler?: unknown })
+      .renamedForCompiler !== undefined ||
+    (previous.result.data as { dynamicScopeOccurrences?: unknown })
+      .dynamicScopeOccurrences !== undefined ||
+    // Nor did it read the program's object producers (see run).
+    JSON.stringify(previous.result.data).includes('"objectProducers":true') ||
+    files.some(
+      (file) =>
+        file.path !== path &&
+        !retried.some((old) => old.path === file.path) &&
+        !stored(file.result) &&
+        !invalid(file.result),
+    )
+  )
+    return declined("a stored result it cannot stand on");
+  const loaders = new Set(
+    (previous.result.data as { loadedBy: string[] }).loadedBy,
+  );
+  const inLoadingProgram = (file: GraphFile): boolean =>
+    (
+      (file.result.data as { loadedBy?: string[] } | undefined)?.loadedBy ?? []
+    ).some((name) => loaders.has(name));
+  const failedInPrograms = files.filter(
+    (file) => file.result.status === "failed" && inLoadingProgram(file),
+  );
+  if (failedInPrograms.some((file) => !quiet(file.path)))
+    return declined("a loading program reads a failed file");
+  if (
+    taintLimited(previous.result) ||
+    (failedInPrograms.length > 0 &&
+      files.some((file) => inLoadingProgram(file) && taintLimited(file.result)))
+  )
+    return declined("a loading program reached a taint limit");
+  const current = files.find((file) => file.path === path)!;
+  let equalSyntax: boolean | undefined;
+  const sameSyntax = () =>
+    (equalSyntax ??=
+      wholeFileSurface(path, previous.text) ===
+      wholeFileSurface(path, current.text));
+  const before = syntacticSurface(path, previous.text);
+  if (
+    !hooks.trustSurface &&
+    (before === undefined || before !== syntacticSurface(path, current.text))
+  )
+    return declined("syntactic surface");
+  // C-52's walk charges syntax even for a quiet failure. A body edit
+  // could exhaust a walk that an unedited file previously depended on.
+  if (failedInPrograms.length && !sameSyntax())
+    return declined("failed-file walk input");
+  // C-41 walks references in other files, even in statements the
+  // syntactic surface omits. Only programs with another file doing
+  // such a walk need the full token comparison.
+  const sharedReceiverPrograms = new Set<string>();
+  if (!hooks.trustSurface)
+    for (const file of files) {
+      if (file.path === path) continue;
+      for (const project of receiverWalkProjects(file.result))
+        if (loaders.has(project)) sharedReceiverPrograms.add(project);
+    }
+  if (sharedReceiverPrograms.size) {
+    if (
+      receiverSurface(path, previous.text) !==
+      receiverSurface(path, current.text)
+    )
+      return declined("receiver walk input");
+    // Receiver walks share memo entries that can affect the step
+    // budget. Extracting this file alone would change that order.
+    if (
+      receiverWalkProjects(previous.result).some((project) =>
+        sharedReceiverPrograms.has(project),
+      )
+    )
+      return declined("shared receiver walks");
+  }
+  return { path, previous, retried, sharedReceiverPrograms, sameSyntax };
+}
+/**
+ * Nothing changed but failed files the core retries on every index
+ * (a broken config's files): each comes out as its stored failure,
+ * and every other stored result came from a complete analysis of the
+ * same snapshot. Undefined when a retried failure would differ.
+ */
+export function retriedOnly(
+  attempt: ScopedAttempt,
+  retried: readonly GraphFile[],
+): ScopedAnalysis | undefined {
+  const { files, declined, buildModel } = attempt;
+  // Every kept result must be one a cold index gives again: a compiler
+  // limit, for one, may not recur, as for a scoped analysis. A failure
+  // certified as content (its whole diagnostic set reproduced from the
+  // file alone, as a tied config's merged failure is) recurs, and
+  // nothing is extracted again here for it to change.
+  const retriedPaths = new Set(retried.map((old) => old.path));
+  if (
+    files.some(
+      (file) =>
+        !retriedPaths.has(file.path) &&
+        !stored(file.result) &&
+        !invalid(file.result) &&
+        !(
+          file.result.status === "failed" &&
+          file.result.failureKind === "content"
+        ),
+    )
+  )
+    return declined("a stored result it cannot stand on");
+  let model: ReturnType<typeof buildModel> | undefined;
+  const again: AnalyzedFile[] = [];
+  for (const old of retried) {
+    const { result } = old;
+    if (invalid(result) && reproducesJavaScriptFailure(old)) {
+      again.push({ path: old.path, result });
+      continue;
+    }
+    const message = result.diagnostics[0]?.message;
+    if (
+      message === undefined ||
+      JSON.stringify(result) !== JSON.stringify(failed(message))
+    )
+      return declined("a retried failure");
+    model ??= buildModel();
+    if (model.failures.get(old.path) !== message)
+      return declined("a retried failure");
+    again.push({ path: old.path, result });
+  }
+  statistics.reused++;
+  return {
+    files: again,
+    resolutionFiles: again.map((entry) => entry.path),
+  };
+}
+/**
+ * Extracts only the edited file, in its own project, and keeps every
+ * other stored result, when nothing another file's analysis reads of
+ * it changed: its checker surface is the same before and after in
+ * every program that loads it (scoped.ts). Undefined otherwise.
+ */
+export function scopedAnalysis(
+  attempt: ScopedAttempt,
+  path: string,
+  previous: GraphFile,
+  retried: readonly GraphFile[],
+  sharedReceiverPrograms?: ReadonlySet<string>,
+  sameSyntax = () => false,
+): ScopedAnalysis | undefined {
+  const { files, hooks, declined, quiet, buildModel, run } = attempt;
+  const model = buildModel();
+  if (model.omitted.size || model.failures.has(path))
+    return declined("a failed config or project");
+  // A retried failure must come out as before: the failure its broken
+  // config or manifest gives (the full analysis's first results).
+  const again: AnalyzedFile[] = [];
+  for (const old of retried) {
+    const message = model.failures.get(old.path);
+    const result = message === undefined ? undefined : failed(message);
+    if (!result || JSON.stringify(result) !== JSON.stringify(old.result))
+      return declined("a retried failure");
+    again.push({ path: old.path, result });
+  }
+  if (model.renames.has(path)) return declined("renamed for the compiler");
+  // Fresh names come from every text: the old text must give the same.
+  const fresh = freshNames(
+    files.map((file) => (file.path === path ? previous.text : file.text)),
+  );
+  if (JSON.stringify(fresh) !== JSON.stringify(model.fresh))
+    return declined("fresh names");
+  const owners = model.groups.filter((group) =>
+    group.roots.includes(toVirtual(path)),
+  );
+  if (!owners.length) return declined("no owning project");
+  const byName = new Map<string, ProjectGroup | null>();
+  for (const group of model.groups)
+    byName.set(groupName(group), byName.has(groupName(group)) ? null : group);
+  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
+  const loaders = loadedBy.map((name) => byName.get(name));
+  if (
+    owners.some((owner) => !loadedBy.includes(groupName(owner))) ||
+    loaders.some((group) => !group)
+  )
+    return declined("loading programs unknown");
+  const scope: Scope = {
+    path,
+    sessions: new Map(),
+    broken: false,
+    sameSyntax,
+  };
+  // Failures the programs below find (a syntax error, a compiler
+  // exception) other than a quiet failed file: then no scoped result.
+  const failuresBefore = new Set(model.parseFailures.keys());
+  const lookupsBefore = producerStatistics.lookups;
+  const queriesBefore = sharedBudgetQueries();
+  const analysed = run(model, scope);
+  if (sharedBudgetQueries() !== queriesBefore)
+    return declined("a shared dependence budget");
+  // The edited file's lookups would fill the memo other files'
+  // lookups read in a full analysis, and their answers can depend on
+  // what was cached before (object-producers.ts).
+  if (producerStatistics.lookups !== lookupsBefore)
+    return declined("an object-producer lookup");
+  const item = analysed.find((entry) => entry.path === path);
+  if (
+    scope.broken ||
+    scope.sessions.size !== owners.length ||
+    analysed.length !== 1 ||
+    !item ||
+    !complete(item.result)
+  )
+    return declined("edited file's own analysis");
+  if (
+    receiverWalkProjects(item.result).some((project) =>
+      sharedReceiverPrograms?.has(project),
+    )
+  )
+    return declined("shared receiver walks");
+  if (taintLimited(item.result))
+    return declined("edited file reached a taint limit");
+  const virtual = toVirtual(path);
+  for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
+    const roots = group.roots;
+    // An owning project's extraction program: its files are reused.
+    const session = scope.sessions.get(group);
+    const host = session?.host ?? model.host(group);
+    const now = ts.createProgram({
+      rootNames: roots,
+      options: group.options,
+      host,
+      ...(session ? { oldProgram: session.program } : {}),
+      ...(group.references?.length
+        ? { projectReferences: group.references }
+        : {}),
+    });
+    const source = now.getSourceFile(virtual);
+    const requested = model.requested(host);
+    if (
+      !source ||
+      [...requested].some((asked) => !quiet(asked)) ||
+      (requested.size > 0 && !sameSyntax())
+    )
+      return declined("a loading program");
+    if (
+      [...(model.unbuiltEntries(host)?.values() ?? [])].some(
+        (entry) => entry.assumed,
+      )
+    )
+      return declined("a loading program uses an assumed workspace entry");
+    // The same program with the file's previous text.
+    const earlier: ts.CompilerHost = {
+      ...host,
+      getSourceFile: (name, version, onError, create) =>
+        // The host caches what it parsed, so the other files are the
+        // same objects (never a program's project-reference redirect).
+        name === virtual
+          ? ts.createSourceFile(name, previous.text, version, true)
+          : host.getSourceFile(name, version, onError, create),
+    };
+    const before = ts.createProgram({
+      rootNames: roots,
+      options: group.options,
+      host: earlier,
+      oldProgram: now,
+      ...(group.references?.length
+        ? { projectReferences: group.references }
+        : {}),
+    });
+    statistics.surfacePrograms += 2;
+    // program-reader: loaded-by (scoped.ts PROGRAM_READERS)
+    const beforeFiles = before.getSourceFiles();
+    const nowFiles = now.getSourceFiles();
+    if (
+      beforeFiles.length !== nowFiles.length ||
+      beforeFiles.some(
+        (file, index) => file.fileName !== nowFiles[index]?.fileName,
+      )
+    )
+      return declined("a loading program changed files");
+    let old: string | undefined;
+    let next: string | undefined;
+    try {
+      old = checkerSurface(before, before.getTypeChecker(), virtual);
+      next = checkerSurface(now, now.getTypeChecker(), virtual);
+    } catch {
+      return declined("checker threw");
+    }
+    if (old === undefined || old !== next) return declined("checker surface");
+    if (moduleKindOf(before.getSourceFile(virtual)) !== moduleKindOf(source))
+      return declined("module kind");
+  }
+  for (const failure of model.parseFailures.keys())
+    if (!failuresBefore.has(failure) && !quiet(failure))
+      return declined("new failures");
+  // Declarations of the file may have moved: other files' target
+  // facts follow them (the store's IDs are identity and ordinal).
+  const keys = rekey(previous.result.symbols, item.result.symbols);
+  if (!keys && !hooks.trustSurface) return declined("declarations do not pair");
+  const moved: AnalyzedFile[] = [];
+  for (const file of keys ? files : []) {
+    if (file.path === path) continue;
+    const next = moveTargets(file.result, path, keys!);
+    if (!next) return declined("unknown target key");
+    if (next !== file.result) moved.push({ path: file.path, result: next });
+  }
+  const digest = (previous.result.data as { failedFilesDigest?: string })
+    .failedFilesDigest;
+  const result: ParseResult = {
+    ...item.result,
+    data: {
+      ...(item.result.data as { [key: string]: Json }),
+      loadedBy,
+      ...(digest === undefined ? {} : { failedFilesDigest: digest }),
+    },
+  };
+  statistics.scoped++;
+  return {
+    files: [{ path, result }, ...moved, ...again],
+    resolutionFiles: [
+      path,
+      ...moved.map((entry) => entry.path),
+      ...again.map((entry) => entry.path),
+    ],
+  };
+}
