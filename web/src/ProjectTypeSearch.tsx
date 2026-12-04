@@ -29,14 +29,18 @@ export function ProjectTypeSearch({
     [busy, setBusy] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const [inventoryId, setInventoryId] = useState<string | undefined>();
-  useEffect(() => {
-    controller.current?.abort();
+  // A different design or file starts the search again.
+  const searched = `${context?.runId}\u0000${context?.file}`;
+  const [searchedFor, setSearchedFor] = useState(searched);
+  if (searchedFor !== searched) {
+    setSearchedFor(searched);
     setPage(null);
     setInventoryId(undefined);
     setBusy(false);
     setError("");
-    return () => controller.current?.abort();
-  }, [context?.runId, context?.file]);
+  }
+  // Abort the search for the previous design or file, or on unmount.
+  useEffect(() => () => controller.current?.abort(), [searched]);
   if (!context) return null;
   async function search(offset = 0, fresh = false) {
     if (!context?.runId) return;

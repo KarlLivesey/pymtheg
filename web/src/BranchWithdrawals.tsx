@@ -12,15 +12,20 @@ export function BranchWithdrawals({
 }) {
   const [open, setOpen] = useState(false),
     [offset, setOffset] = useState(0);
-  const [page, setPage] = useState<z.infer<typeof withdrawalPageSchema> | null>(
-      null,
-    ),
-    [error, setError] = useState("");
+  // A loaded page or error belongs to the request that produced it; a newer
+  // request shows the loading state until its own answer arrives.
+  const request = `${id}\u0000${count}\u0000${offset}`;
+  const [loaded, setLoaded] = useState<{
+    request: string;
+    page: z.infer<typeof withdrawalPageSchema> | null;
+    error: string;
+  } | null>(null);
+  const current = loaded?.request === request ? loaded : null;
+  const page = current?.page ?? null,
+    error = current?.error ?? "";
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setPage(null);
-    setError("");
     void api(
       `architecture/withdrawals?id=${encodeURIComponent(id)}&offset=${offset}`,
       undefined,
@@ -28,17 +33,27 @@ export function BranchWithdrawals({
     )
       .then((raw) => {
         if (!controller.signal.aborted)
-          setPage(withdrawalPageSchema.parse(raw));
+          setLoaded({
+            request,
+            page: withdrawalPageSchema.parse(raw),
+            error: "",
+          });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(String(error));
+        if (!controller.signal.aborted)
+          setLoaded({ request, page: null, error: String(error) });
       });
     return () => controller.abort();
-  }, [id, count, open, offset]);
+  }, [id, count, open, offset, request]);
   return (
     <details
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        // Reopening reloads the history from scratch.
+        if (!next) setLoaded(null);
+        setOpen(next);
+      }}
     >
       <summary>All withdrawal explanations ({count})</summary>
       <p>
