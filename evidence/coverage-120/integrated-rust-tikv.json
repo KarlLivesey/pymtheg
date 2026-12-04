@@ -134,5 +134,40 @@
       },
       "exportCountsAndMissInventoryEqual": true
     }
+  },
+  "serialScipTrial": {
+    "commit": "93cec011",
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "2b03e22589dedc4b68e876be8ec6c66d6ce3614c7d9976014b40460954eaa10d",
+      "digestScheme": "graph-runtime-v2",
+      "node": "v24.21.0"
+    },
+    "mode": "rust-toolchain",
+    "outcome": "finished",
+    "workers": 1,
+    "cold": {
+      "wallSeconds": 811.07,
+      "cpuSeconds": 772.4699999999999,
+      "peakRssKiB": 4560712,
+      "exitCode": 0,
+      "status": "ok",
+      "graphLinks": 634507,
+      "toolchainState": "unavailable"
+    },
+    "warm": {
+      "wallSeconds": 425.202,
+      "cpuSeconds": 503.63,
+      "peakRssKiB": 4280280,
+      "exitCode": 0,
+      "status": "ok",
+      "unchanged": 1324,
+      "graphLinks": 634507,
+      "toolchainState": "unavailable"
+    },
+    "analyzerExit": 101,
+    "analyzerPanic": "evaluation shouldn't be concurrent yet",
+    "score": "excluded"
   }
 }

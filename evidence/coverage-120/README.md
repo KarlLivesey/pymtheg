@@ -599,6 +599,18 @@ over the 39-pin draft's source-only fallback. That leaves at least 96,141
 credits to find at the observed denominator. Integrated verification is
 still pending. [Babel completion receipt](https://github.com/KarlLivesey/pymtheg/blob/af80b4daef29210a27ed2e5fd661c876d0610a1a/evidence/coverage-120/babel-checker-instantiation-bound.json)
 
+The compiled module-77 integration exposes a checker-state problem with
+the bound. A stock TypeScript 5.9.3 probe forces 30 queries to stop after
+1,000 instantiations each. A later unrelated expression has type `string`
+and a callable `run` in a fresh checker. After the stops, it has type `any`
+and no proven `run`. A scratch compiler with an observation-only getter
+also reports 60 outstanding instantiation frames after the same 30 stops.
+The warm-up rebuilds its checker after a stop. The failed-file dependence
+walk can continue on that checker, so the integration still needs a proof
+that extraction only uses an intact checker. The probe establishes the
+failure mechanism with a lower test bound. It supplies no corpus score.
+[Stock-compiler probe](babel-checker-state-probe.mjs)
+
 Both separate Microsoft TypeScript attempts on this draft hit the
 three-hour wall limit. Source-only completed cold with 1,433 failed and 597
 partial files, then entered full TypeScript analysis again on warm. Its
@@ -663,10 +675,21 @@ scores therefore use the source-only exports. The memo-only build credits
 import-head rule credits 175,601 of 634,651 (27.67%). Each figure is for
 TiKV alone. [Attempt receipts and export hashes](integrated-rust-tikv.json)
 
+An independent TiKV trial with one SCIP worker also completed both graph
+passes and hit the same rust-analyzer panic in both. It supplies no
+trusted result. [Single-worker trial](integrated-rust-tikv.json)
+
 The combined Polars diagnostic stopped at the 12.5-million-evaluation
 bound after 688,458 post-export roots. Peak RSS was 4,142,080 KiB. Its
 result remains outside the coverage score.
 [Bounded Polars replay](integrated-rust-memo-candidates.json)
+
+On the 43-file SWC declaration-blame subset that retains both
+`wrap-contracts` bundles, the control and intrinsic producer-miss cache
+trial each hit the 45-minute diagnostic limit. The cache reduced repeated
+checker reads from 100 to one in a focused opaque-receiver fixture, and
+the TypeScript resolution and re-index suites passed 266 checks. The
+subset results remain incomplete and unscored.
 
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
