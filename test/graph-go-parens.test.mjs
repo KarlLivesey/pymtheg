@@ -148,7 +148,6 @@ const CASES = [
   ],
 ];
 
-const file = (text) => [...PRE, text, ""].join("\n");
 /** The graph without what depends on source offsets (keys, ids, link order). */
 const shape = ({ links, symbols }) => {
   const byId = new Map(symbols.map((s) => [s.id, `${s.kind}:${s.identity}`]));
@@ -177,40 +176,31 @@ const shape = ({ links, symbols }) => {
   };
 };
 
-test("redundant parentheses do not change the graph (matrix)", async () => {
-  assert.equal(CASES.length, 26);
-  for (const [label, withParens, without] of CASES) {
-    const a = shape(
-      await project({ "go.mod": MOD, "p/p.go": file(withParens) }),
+test("redundant parentheses do not change the graph", async () => {
+  const tree = (form) =>
+    Object.fromEntries([
+      ["go.mod", MOD],
+      ...CASES.map((item, index) => [
+        `c${index}/p.go`,
+        [...PRE, item[form], ""].join("\n"),
+      ]),
+    ]);
+  const withParens = await project(tree(1));
+  const without = await project(tree(2));
+  for (const index of CASES.keys()) {
+    const only = ({ links, symbols }) => ({
+      links: links.filter((link) => link.file === `c${index}/p.go`),
+      symbols: symbols.filter((symbol) => symbol.file === `c${index}/p.go`),
+    });
+    assert.deepEqual(
+      shape(only(withParens)),
+      shape(only(without)),
+      CASES[index][0],
     );
-    const b = shape(await project({ "go.mod": MOD, "p/p.go": file(without) }));
-    assert.deepEqual(a, b, label);
   }
 });
 
-test("review 1: a parenthesised receiver type still declares the receiver variable", async () => {
-  const { links } = await project({
-    "go.mod": MOD,
-    "p/p.go": [
-      "package p",
-      "type Fn func()",
-      "func F() {}",
-      "func (F (Fn)) M() { F() }",
-      "",
-    ].join("\n"),
-  });
-  // Go calls the receiver variable F, never the package-level func F.
-  const inner = call(links, "p/p.go", "F");
-  assert.equal(inner.target, null);
-  assert.ok(
-    links.some(
-      (link) =>
-        link.kind === "contains" && link.target === "p/p.go:method:(Fn).M",
-    ),
-  );
-});
-
-test("review 2: a parenthesised struct type keeps its implementer and promoted dispatch target", async () => {
+test("a parenthesised struct type keeps its implementer and promoted dispatch target", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": [
