@@ -1,0 +1,77 @@
+{
+  "id": "tikv/tikv",
+  "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+  "lockSha256": "465d6013eef79993ee7818f306c796a9ab8ae32bf5c93b9ffac6897d335a052d",
+  "scope": "Direct rust-analyzer SCIP diagnostics. The earlier offline cache lacked a locked cmake-rs revision. Cargo fetched the locked inputs once into scratch. Each analyzer ran with the same route configuration, a read-only source archive and cache seed, and an isolated network namespace. The lockfile matched the pin before and after.",
+  "configSha256": "2e12421877a8c513e2ec80d8b1f340911e9fb93c74d4677a5b59cb5c7150d1bc",
+  "cargoGraph": {
+    "packages": 722,
+    "workspaceMembers": 84,
+    "target": "x86_64-unknown-linux-gnu",
+    "normalizedSha256": "136e950fc0e3ed04be065f6f60ae3652d4c27894b88a576d5c1105043f361f8d",
+    "comparison": "Metadata agreed on package identities, workspace members, resolved edges, dependency kinds, target conditions, and features. Local package identities were normalized to source kind, name and version."
+  },
+  "attempts": [
+    {
+      "selection": "existing pinned server release",
+      "rustc": "1.98.1 (48a229cea)",
+      "rustAnalyzer": "1.98.1 (48a229c)",
+      "analyzerSha256": "25da0296e9aa8e538e6ee36675f48b0cd3896c5d1764a3a71a0e2438757f5640",
+      "exit": 0,
+      "observedWallSeconds": 659.23,
+      "scip": {
+        "bytes": 125071038,
+        "sha256": "6a1fb3bf954c15d4f9efe15594504b1ee61ad9f05400ad1a80116aa951d132e0",
+        "documents": 1293,
+        "occurrences": 1289776
+      }
+    },
+    {
+      "selection": "newer stable release in an isolated rustup directory",
+      "rustc": "1.100.1 (20ddd0171)",
+      "rustAnalyzer": "1.100.1 (20ddd01)",
+      "analyzerSha256": "e3bd044c273902cd167603d8df408a12851c420edaaa7ccb3de0f6867b3806c3",
+      "exit": 0,
+      "observedWallSeconds": 708.67,
+      "scip": {
+        "bytes": 124828533,
+        "sha256": "f8dc04024c0d00a374013b4e12beaa69753181af9f6d23b32b6b5bbb19c86136",
+        "documents": 1293,
+        "occurrences": 1289775
+      }
+    },
+    {
+      "selection": "nightly-2026-01-30 from TiKV's rust-toolchain.toml",
+      "rustc": "1.95.0-nightly (842bd5be2)",
+      "rustAnalyzer": "1.95.0-nightly (842bd5b)",
+      "analyzerSha256": "2d83f9de7612898511422e1f9684db13c27d5879ef35761dcdd4d3be670ee404",
+      "exit": 101,
+      "observedWallSeconds": 351.26,
+      "failure": "unexpected autoderef error in hir-ty/src/method_resolution/probe.rs:1555 while resolving await to poll",
+      "scip": null
+    }
+  ],
+  "stableArtifactAudit": {
+    "expectedUnits": 149,
+    "unprovedBuildScriptsInBoth": [
+      "crypto",
+      "grpcio-sys",
+      "hyper-openssl",
+      "librocksdb_sys",
+      "libtitan_sys",
+      "native-tls",
+      "openssl",
+      "openssl-sys",
+      "snappy-sys",
+      "typenum"
+    ],
+    "unprovedProcMacrosInBoth": ["tidb_query_codegen"],
+    "cargoCheckFindings": [
+      "The stable compiler rejected nightly feature attributes, including the tidb_query_codegen proc macro.",
+      "The vendored OpenSSL build could not load Perl's FindBin module.",
+      "CMake 4.3 rejected the compatibility floor requested by vendored gRPC and Snappy."
+    ]
+  },
+  "scored": false,
+  "followUp": "The finished SCIP files allow a production-route replay. The missing Cargo artifacts still have to be proved before any trusted result can replace the source-only fallback."
+}

@@ -713,6 +713,15 @@ An independent TiKV trial with one SCIP worker also completed both graph
 passes and hit the same rust-analyzer panic in both. It supplies no
 trusted result. [Single-worker trial](integrated-rust-tikv.json)
 
+A locked scratch dependency cache let rust-analyzer 1.98.1 and 1.100.1
+finish direct TiKV SCIP generation. Both indexes decoded to 1,293
+documents. TiKV's declared nightly still panicked during method lookup.
+The stable indexes each lacked proof for ten build scripts and the
+`tidb_query_codegen` proc macro. A Cargo check identified nightly feature
+requirements, a missing Perl module for vendored OpenSSL and a CMake
+compatibility error. The direct diagnostics supply no coverage score.
+[Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json)
+
 The combined Polars diagnostic stopped at the 12.5-million-evaluation
 bound after 688,458 post-export roots. Peak RSS was 4,142,080 KiB. Its
 result remains outside the coverage score.
