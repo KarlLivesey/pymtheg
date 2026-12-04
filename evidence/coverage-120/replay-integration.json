@@ -505,6 +505,40 @@
           "seen": 9446
         },
         "preparation": "Reuse the signed desktop SDK inputs verified for the Tauri replay."
+      },
+      "wasmerio/wasmer": {
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "exportSha256": "31850783b177e1ac1dc674eedf7fdae8a8ecda0b70be90e7054d4913127bf9c0",
+        "outcome": "finished",
+        "reason": "build script of wasmer-c-api did not finish",
+        "analyzer": "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+        "cold": {
+          "wallSeconds": 1370.284,
+          "cpuSeconds": 2158.33,
+          "peakRssKiB": 8181284,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 1044.579,
+          "cpuSeconds": 1792.73,
+          "peakRssKiB": 8188868,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1212
+        },
+        "warmToolchainState": "partial",
+        "warmToolchainCached": false,
+        "warmToolchainSameKey": true,
+        "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+        "score": {
+          "links": 308561,
+          "level2": 111648,
+          "assumed": 4478,
+          "seen": 0
+        },
+        "preparation": "Use the exact Rust 1.99.0 toolchain and the pinned Git links.",
+        "scope": "The trusted route supplies no coverage credit from this attempt."
       }
     }
   },
