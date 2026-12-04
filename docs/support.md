@@ -1291,8 +1291,11 @@ file ran the receiver walk in a program that loads the edited file,
 reuse requires the same syntax tree and token text and a file that did
 not use the shared receiver walk cache.
 A broken config elsewhere,
-retried on every index, does not block it. The same file tree produces the
-same graph after a fresh or incremental index. The index report names the
+retried on every index, does not block it. On an unchanged checkout, the
+module can recheck a retried JavaScript file's complete set of syntax
+diagnostics in isolation and reuse the stored project analysis. A config
+or dependency change still triggers the full analysis. The same file tree
+produces the same graph after a fresh or incremental index. The index report names the
 path taken and why a scoped analysis was declined. Seeded edits scoped
 49–65% on the original C-38 branch. The zustand replay scoped 2 of 30
 real single-file commits on that branch. [C-38](changes/C-38.md)
