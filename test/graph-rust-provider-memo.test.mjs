@@ -17,9 +17,13 @@ import {
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
 
-test("Rust memo keeps 32 trace-checked variants and evicts the oldest", () => {
+test("Rust memo keeps a key's trace-checked variants and evicts the oldest", () => {
   const capacity = 32;
-  const memo = new LookupMemo();
+  const memo = new LookupMemo({
+    keys: 4,
+    variants: 4 * capacity,
+    keyVariants: capacity,
+  });
   const expansions = new Map([
     ["import", [2]],
     ["cut", [2]],
@@ -56,7 +60,103 @@ test("Rust memo keeps 32 trace-checked variants and evicts the oldest", () => {
   assert.equal(lookup(capacity), undefined);
 });
 
+test("Rust memo variants share one budget and evict the oldest other key", () => {
+  const memo = new LookupMemo({ keys: 8, variants: 6, keyVariants: 4 });
+  const seen = new Set();
+  const expansions = new Map();
+  const store = (key, result) => {
+    const trace = new LookupTrace();
+    trace.required.add(`${key}-${result}`);
+    memo.set(key, { trace, result, cut: true });
+  };
+  const lookup = (key, result) =>
+    memo.get(key, new Set([`${key}-${result}`]), expansions)?.result;
+  // One key may hold more than an even share of the budget.
+  for (let i = 0; i < 4; i++) store("cycle", i);
+  store("other", 0);
+  store("late", 0);
+  for (let i = 0; i < 4; i++) assert.equal(lookup("cycle", i), i);
+  assert.equal(lookup("other", 0), 0);
+  // Over budget, the earliest key goes; the key being written is kept.
+  store("late", 1);
+  assert.equal(lookup("cycle", 0), undefined);
+  assert.equal(lookup("other", 0), 0);
+  assert.equal(lookup("late", 0), 0);
+  assert.equal(lookup("late", 1), 1);
+  store("only", 0);
+  store("late", 2);
+  store("late", 3);
+  store("late", 4);
+  assert.equal(lookup("late", 0), undefined, "a key keeps its newest variants");
+  assert.equal(lookup("late", 4), 4);
+  assert.equal(memo.get("cycle", seen, expansions), undefined);
+});
+
 const registry = new LanguageRegistry([rust]);
+
+test("one Rust memo key stays within the shared variant budget", () => {
+  const memo = new LookupMemo({ keys: 2, variants: 1, keyVariants: 2 });
+  for (const result of ["first", "second"]) {
+    const trace = new LookupTrace();
+    trace.required.add(result);
+    memo.set("glob", { trace, result, cut: true });
+  }
+  assert.equal(memo.get("glob", new Set(["first"]), new Map()), undefined);
+  assert.equal(
+    memo.get("glob", new Set(["second"]), new Map())?.result,
+    "second",
+  );
+});
+
+test("Rust lookups through a module's mutually dependent globs reuse cycle variants", async () => {
+  // Each glob path may be named by another glob, so the eight glob lookups
+  // form one cycle and each stores up to 2^7 cut-ancestor variants. A fixed
+  // share of 32 per key made analysis count 1,006,100 cuts here.
+  const root = await mkdtemp(join(tmpdir(), "pym-rust-glob-cycle-"));
+  const crates = Array.from({ length: 8 }, (_, i) => `dep${i}`);
+  const store = new SqliteGraphStore(":memory:", "glob-cycle");
+  try {
+    await writeFile(
+      join(root, "Cargo.toml"),
+      [
+        "[package]",
+        'name = "fixture"',
+        'version = "0.1.0"',
+        'edition = "2021"',
+        "[lib]",
+        'path = "lib.rs"',
+        "[dependencies]",
+        ...crates.map((name) => `${name} = "1"`),
+      ].join("\n"),
+    );
+    await writeFile(
+      join(root, "lib.rs"),
+      [
+        ...crates.map((name) => `use ${name}::*;`),
+        "pub fn run() {",
+        ...Array.from({ length: 20 }, (_, i) => `    let _ = Item${i}::new();`),
+        "}",
+      ].join("\n"),
+    );
+    const cuts = () => [
+      graphWork.counts["analyze.rust.lookupCuts"] ?? 0,
+      graphWork.counts["resolve.rust.lookupCuts"] ?? 0,
+    ];
+    const before = cuts();
+    const report = await indexProject(root, registry, store);
+    assert.deepEqual(report.analysisErrors, []);
+    assert.deepEqual(report.resolutionErrors, []);
+    const [analysis, resolution] = cuts().map((after, i) => after - before[i]);
+    assert.ok(analysis > 0 && analysis < 20_000, `analysis cuts ${analysis}`);
+    assert.ok(
+      resolution > 0 && resolution < 40_000,
+      `resolution cuts ${resolution}`,
+    );
+  } finally {
+    store.close();
+    await rm(root, { force: true, recursive: true });
+  }
+});
 
 test("Rust standard macro keeps its source proof until a glob can supply the name", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-standard-provider-"));
