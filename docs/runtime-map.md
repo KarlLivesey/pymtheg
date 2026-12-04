@@ -1504,7 +1504,10 @@ reads `go.mod`/`go.work` as context and resolves Go's scoping, import and
 selector rules over the snapshot. Where the opt-in toolchain route left a
 go/types fact on a link (`toolchain-facts.ts`), `toolchain-route.ts`
 replaces the source-only decision for that configuration; `decision.ts` is
-what both routes decide. Rust (`parse.ts`, `resolve.ts`, `cargo.ts`,
+what both routes decide. `resolve.ts` keeps the scope and type engine; its
+value model is `resolver-types.ts`, Go type identity `type-identity.ts`, the
+failed-file backstop `failure-cause.ts`, `analyze`'s notes pass
+`link-notes.ts` and the names of unnamed imports `import-names.ts`. Rust (`parse.ts`, `resolve.ts`, `cargo.ts`,
 `toml.ts`, `cfg.ts`) reads `Cargo.toml` as context with its own TOML reader and
 resolves modules, imports, paths and first-step inherent dot calls. TypeScript
 (`project.ts`, `extract.ts`, `symbols.ts`, `rename.ts`, `taint.ts`, `judge.ts`) is

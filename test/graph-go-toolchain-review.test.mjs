@@ -32,7 +32,7 @@ import {
   indexProject,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
-import { linkNotes } from "../dist/graph/languages/go/resolve.js";
+import { linkNotes } from "../dist/graph/languages/go/link-notes.js";
 import { deepFreeze } from "../dist/graph/kept-input.js";
 import {
   installation,

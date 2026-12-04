@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+import type {
+  ContextFile,
+  GraphFile,
+  GraphSymbol,
+  GraphLink,
+} from "../../types.js";
+import { fileFacts } from "../../identity.js";
+import type { KeptState } from "../../session.js";
+import type { OpenReason } from "./decision.js";
+import { GoResolver } from "./resolve.js";
+import type { ToolchainNote } from "./toolchain-route.js";
+
+/** A link whose possible targets exceed the cap for its kind of decision. */
+export interface Overflow {
+  candidates: number;
+  cap: number;
+}
+/** Facts about a parsed link that only whole-project resolution can establish. */
+export interface LinkNote {
+  overflow?: Overflow;
+  /** The candidate set is open: it may omit the true target, for these reasons. */
+  open?: OpenReason[];
+  /** The call really is to a builtin (no package-level declaration shadows it). */
+  builtin?: true;
+  /** Failed (`invalid-code`): the code it needs is in these failed files. */
+  invalid?: string[];
+  /**
+   * Unresolved, with a member selected on a value of a library type: the
+   * member's declaring owner is not provable from the checkout (C-14).
+   */
+  library?: "library-member-unproven";
+  /** Unresolved: a call through a parameter, result or receiver (`local`). */
+  local?: true;
+  /** Decided by the toolchain route (see Decision.toolchain). */
+  toolchain?: ToolchainNote;
+}
+
+/**
+ * C-56a: a file's symbols as the notes pass names them: the ids the core
+ * gives stored symbols (kind, identity, and the ordinal among symbols that
+ * share both, by source order). C-56b: under the store's project id, so
+ * they are the ids the store gives them, and both builds of the global
+ * index name each declaration alike. The project id changes no output of
+ * the pass: its notes are keyed by file and link index, never by an id.
+ */
+export function notesSymbols(
+  projectId: string,
+  file: Pick<GraphFile, "path" | "module" | "result">,
+): GraphSymbol[] {
+  return fileFacts(projectId, file).symbols;
+}
+/**
+ * Runs the same resolution over the symbols' notes ids (`notesSymbols`, C-56a)
+ * to find links whose candidate sets exceed their cap. Used by `analyze`, the
+ * only phase that may write link data, so the reason is recorded on the link
+ * itself.
+ */
+/**
+ * Test seam (C-56b review): when set, receives the symbols each notes pass
+ * names, so a test can check through `analyze` that they carry the stored
+ * ids. Unset in production.
+ */
+export const notesProbe: {
+  symbols?: (symbols: readonly GraphSymbol[]) => void;
+} = {};
+export function linkNotes(
+  projectId: string,
+  moduleId: string,
+  files: readonly GraphFile[],
+  contextFiles: readonly ContextFile[],
+  resolutionFiles?: ReadonlySet<string>,
+  kept?: KeptState,
+): Map<string, Map<number, LinkNote>> {
+  const symbols: GraphSymbol[] = [];
+  const links: GraphLink[] = [];
+  // C-56a: the symbols are named as the store names them (kind, identity
+  // and ordinal; never a source offset), so moving code leaves ids as they
+  // were. A body edit keeps every id outside the edited declaration, with
+  // one exception: function-local types and anonymous structs are numbered
+  // within the enclosing declaration's identity, so a new one in the first
+  // of two `init` renumbers the second's. Inside the edited declaration, an
+  // anonymous struct inserted above another renumbers the later one. Link
+  // sources are keys of the same file's symbols.
+  const ids = new Map<string, string>();
+  const id = (path: string, key: string) => ids.get(`${path}\u0000${key}`)!;
+  for (const file of files) {
+    if (file.module !== moduleId || file.result.status === "failed") continue;
+    for (const symbol of notesSymbols(projectId, file)) {
+      ids.set(`${file.path}\u0000${symbol.key}`, symbol.id);
+      symbols.push(symbol);
+    }
+    if (resolutionFiles && !resolutionFiles.has(file.path)) continue;
+    file.result.links.forEach((link, index) =>
+      links.push({
+        ...link,
+        id: `${file.path}\u0000${index}`,
+        file: file.path,
+        module: moduleId,
+        origin: "parse",
+        sourceId:
+          link.sourceKey === null ? null : id(file.path, link.sourceKey),
+        targetId: null,
+        resolution: "unresolved",
+        candidates: [],
+        sourceStatus: file.result.status,
+        targetStatus: null,
+      }),
+    );
+  }
+  notesProbe.symbols?.(symbols);
+  const resolver = new GoResolver(moduleId, {
+    projectId,
+    files,
+    contextFiles,
+    symbols,
+    links,
+    ...(resolutionFiles ? { resolutionFiles } : {}),
+    // C-56: the notes build's own values (it is given only Go files, so its
+    // directory facts differ from the resolution build's).
+    ...(kept
+      ? {
+          kept: {
+            get: (name, key) => kept.get(`notes:${name}`, key),
+            set: (name, key, value) => kept.set(`notes:${name}`, key, value),
+          },
+        }
+      : {}),
+  });
+  resolver.run();
+  const output = new Map<string, Map<number, LinkNote>>();
+  const note = (linkId: string): LinkNote => {
+    const split = linkId.lastIndexOf("\u0000");
+    const path = linkId.slice(0, split);
+    let group = output.get(path);
+    if (!group) output.set(path, (group = new Map()));
+    const index = Number(linkId.slice(split + 1));
+    let item = group.get(index);
+    if (!item) group.set(index, (item = {}));
+    return item;
+  };
+  for (const [linkId, overflow] of resolver.overflow)
+    note(linkId).overflow = overflow;
+  for (const linkId of resolver.builtins) note(linkId).builtin = true;
+  for (const [linkId, reasons] of resolver.open) note(linkId).open = reasons;
+  for (const [linkId, files] of resolver.invalid) note(linkId).invalid = files;
+  for (const linkId of resolver.libraryMembers)
+    note(linkId).library = "library-member-unproven";
+  for (const linkId of resolver.locals) note(linkId).local = true;
+  for (const [linkId, decided] of resolver.toolchain)
+    note(linkId).toolchain = decided;
+  return output;
+}
