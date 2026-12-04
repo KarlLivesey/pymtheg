@@ -20,6 +20,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   watch,
   writeFileSync,
 } from "node:fs";
@@ -57,6 +58,7 @@ import { graphConfig, graphToolchains } from "../dist/shared/config.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { controlledClock } from "./controlled-clock.mjs";
+import { cargoMacro, cargoScript } from "./cargo-unit-fixtures.mjs";
 
 const FIXTURE = fileURLToPath(
   new URL("./fixtures/graph-rust-toolchain/basic", import.meta.url),
@@ -219,7 +221,7 @@ if (a[0] === "scip") {
   for (const [name, content] of Object.entries(b.targetProfileFiles ?? {})) {
     const file = path.join(process.env.CARGO_TARGET_DIR, b.triple ?? "", "debug", name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
+    fs.writeFileSync(file, content.replaceAll("@ROOT@", process.cwd()));
   }
   fs.copyFileSync(b.scip, a[a.indexOf("--output") + 1]);
   process.exit(0);
@@ -1433,12 +1435,12 @@ test("not partial: packages cargo metadata lists but the run never builds, a fin
         ],
         deps: [{ pkg: "pm 0.1.0", dep_kinds: [{ kind: null }] }],
       }),
-      buildOutputs: [
-        { dir: "gates-0123456789abcdef", output: false },
-        { dir: "gates-fedcba9876543210", output: true },
-      ],
-      fingerprints: [["pm-0123456789abcdef", "lib-pm"]],
-      deps: ["libpm-0123456789abcdef.so"],
+      // A stale copy that never finished beside the completed units.
+      buildOutputs: [{ dir: "gates-fedcba9876543210", output: false }],
+      targetProfileFiles: {
+        ...cargoScript("legacy", "gates", "@ROOT@/build.rs"),
+        ...cargoMacro("legacy", "pm", "pm", "/x/src/lib.rs"),
+      },
     });
     const dump = await index(project, root, {
       environment: environment(tools),
@@ -1447,76 +1449,247 @@ test("not partial: packages cargo metadata lists but the run never builds, a fin
   });
 });
 
-test("Cargo per-unit artifacts prove completed builds and retain script inputs", async () => {
+/**
+ * The gate project with a build script and a dependency on proc macro `pm`,
+ * at `versions`; with `scripts`, each pm version has a build script too.
+ * Version `i` keeps `src/lib.rs` and `build.rs` under `dir(i)`.
+ */
+function cargoUnitsMetadata(
+  versions = ["0.1.0"],
+  { scripts = false, dir = (i) => `/x${i}` } = {},
+) {
+  const pms = versions.map((version, i) => ({
+    id: `pm ${version}`,
+    name: "pm",
+    version,
+    targets: [
+      { kind: ["proc-macro"], name: "pm", src_path: `${dir(i)}/src/lib.rs` },
+      ...(scripts
+        ? [
+            {
+              kind: ["custom-build"],
+              name: "build-script-build",
+              src_path: `${dir(i)}/build.rs`,
+            },
+          ]
+        : []),
+    ],
+  }));
+  return metadata({
+    targets: [
+      {
+        kind: ["custom-build"],
+        name: "build-script-build",
+        src_path: "@ROOT@/build.rs",
+      },
+    ],
+    packages: pms,
+    nodes: pms.map(({ id }) => ({ id })),
+    deps: pms.map(({ id }) => ({ pkg: id, dep_kinds: [{ kind: null }] })),
+  });
+}
+
+test("Cargo artifacts prove completed builds in either layout and retain script inputs", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
     const scip = join(root, "answer.scip");
     writeFileSync(scip, gateScip());
-    const input = join(root, "external-input");
-    writeFileSync(input, "before");
-    const script = "build/gates/0123456789abcdef";
-    const macro = "build/pm/abcdef0123456789";
-    const scriptFingerprint = `${script}/fingerprint/run-build-script-build-script-build`;
-    const macroFingerprint = `${macro}/fingerprint/lib-pm`;
-    const files = {
-      [`${script}/run/stdout`]: `cargo:rerun-if-changed=${input}\n`,
-      [scriptFingerprint]: "0123456789abcdef",
-      [`${macro}/out/libpm-abcdef0123456789.so`]: "",
-      [macroFingerprint]: "0123456789abcdef",
-    };
-    for (const [label, missing, reason] of [
-      ["complete", null, null],
-      [
-        "unfinished-script",
-        scriptFingerprint,
-        "build script of gates did not finish",
-      ],
-      ["unbuilt-macro", macroFingerprint, "proc macro pm was not built"],
-    ]) {
-      const targetProfileFiles = { ...files };
-      if (missing) delete targetProfileFiles[missing];
-      const tools = fakeToolchain(join(root, label), {
+    for (const layout of ["unit", "legacy"]) {
+      const input = join(root, `external-input-${layout}`);
+      writeFileSync(input, "before");
+      const tools = fakeToolchain(join(root, layout), {
         scip,
-        targetProfileFiles,
-        metadata: metadata({
-          targets: [
-            {
-              kind: ["custom-build"],
-              name: "build-script-build",
-              src_path: "@ROOT@/build.rs",
-            },
-          ],
-          packages: [
-            {
-              id: "pm 0.1.0",
-              name: "pm",
-              targets: [
-                { kind: ["proc-macro"], name: "pm", src_path: "/x/src/lib.rs" },
-              ],
-            },
-          ],
-          nodes: [{ id: "pm 0.1.0" }],
-          deps: [{ pkg: "pm 0.1.0", dep_kinds: [{ kind: null }] }],
-        }),
+        targetProfileFiles: {
+          ...cargoScript(layout, "gates", "@ROOT@/build.rs", {
+            stdout: `cargo:rerun-if-changed=${input}\n`,
+          }),
+          ...cargoMacro(layout, "pm", "pm", "/x0/src/lib.rs"),
+        },
+        metadata: cargoUnitsMetadata(),
       });
       const opts = {
         environment: environment(tools),
-        toolchainDirectory: label,
+        toolchainDirectory: layout,
       };
       const first = await index(project, root, opts);
-      if (reason) {
-        assert.equal(first.state.state, "partial");
-        assert.equal(first.state.reason, reason);
-        assert.equal(first.state.upgradedLinks, 0);
-      } else {
-        assert.equal(first.state.state, "used", JSON.stringify(first.state));
-        assert.equal((await index(project, root, opts)).state.cached, true);
-        writeFileSync(input, "after with different bytes and size");
+      assert.equal(
+        first.state.state,
+        "used",
+        `${layout}: ${JSON.stringify(first.state)}`,
+      );
+      assert.equal((await index(project, root, opts)).state.cached, true);
+      // The script's declared input outside the checkout keys the cache.
+      writeFileSync(input, "after with different bytes and size");
+      assert.equal((await index(project, root, opts)).state.cached, false);
+      assert.equal(runs(tools), 2);
+    }
+  });
+});
+
+test("a failed Cargo rebuild's leftovers leave the route partial in either layout", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, GATES);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    for (const layout of ["unit", "legacy"]) {
+      const unit = layout === "unit";
+      const complete = {
+        ...cargoScript(layout, "gates", "@ROOT@/build.rs"),
+        ...cargoMacro(layout, "pm", "pm", "/x0/src/lib.rs"),
+      };
+      // Cargo empties the success hash before a rebuild; the old stdout,
+      // JSON and library stay.
+      for (const [label, emptied, reason] of [
+        [
+          "script",
+          unit
+            ? "build/gates/0123456789abcdef/fingerprint/run-build-script-build-script-build"
+            : ".fingerprint/gates-0123456789abcdef/run-build-script-build-script-build",
+          "build script of gates did not finish",
+        ],
+        [
+          "macro",
+          unit
+            ? "build/pm/abcdef0123456789/fingerprint/lib-pm"
+            : ".fingerprint/pm-abcdef0123456789/lib-pm",
+          "proc macro pm was not built",
+        ],
+      ]) {
+        const name = `${layout}-${label}`;
+        const tools = fakeToolchain(join(root, name), {
+          scip,
+          targetProfileFiles: { ...complete, [emptied]: "" },
+          metadata: cargoUnitsMetadata(),
+        });
+        const opts = {
+          environment: environment(tools),
+          toolchainDirectory: name,
+        };
+        const dump = await index(project, root, opts);
+        assert.equal(
+          dump.state.state,
+          "partial",
+          `${name}: ${JSON.stringify(dump.state)}`,
+        );
+        assert.equal(dump.state.reason, reason, name);
+        assert.equal(dump.state.upgradedLinks, 0);
         assert.equal((await index(project, root, opts)).state.cached, false);
-        assert.equal(runs(tools), 2);
       }
     }
+  });
+});
+
+test("a version that reads or shares another version's roots leaves the route partial in either layout", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, GATES);
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    // Two version folders whose roots are symlinks to one shared file.
+    writeProject(join(root, "roots"), {
+      "shared/src/lib.rs": "",
+      "shared/build.rs": "",
+    });
+    for (const i of [0, 1]) {
+      mkdirSync(join(root, "roots", `v${i}`, "src"), { recursive: true });
+      symlinkSync(
+        join(root, "roots/shared/src/lib.rs"),
+        join(root, "roots", `v${i}`, "src/lib.rs"),
+      );
+      symlinkSync(
+        join(root, "roots/shared/build.rs"),
+        join(root, "roots", `v${i}`, "build.rs"),
+      );
+    }
+    const own = (i) => `/x${i}`;
+    const shared = () => "/s";
+    const symlinked = (i) => join(root, "roots", `v${i}`);
+    const pm = (layout, i, dir, inputs = {}) => ({
+      ...cargoMacro(
+        layout,
+        "pm",
+        "pm",
+        `${dir(i)}/src/lib.rs`,
+        `a00000000000000${i}`,
+        inputs.macro,
+      ),
+      ...cargoScript(layout, "pm", `${dir(i)}/build.rs`, {
+        run: `b00000000000000${i}`,
+        compile: `c00000000000000${i}`,
+        built: `d00000000000000${i}`,
+        inputs: inputs.script,
+      }),
+    });
+    const missing = "build script of pm did not finish (and 1 more)";
+    for (const layout of ["unit", "legacy"])
+      for (const [label, dir, files, reason] of [
+        // Control: both versions compiled and ran their own roots.
+        ["both", own, { ...pm(layout, 0, own), ...pm(layout, 1, own) }, null],
+        // pm 0.2.0 failed; pm 0.1.0 read its roots with include_str!.
+        [
+          "include",
+          own,
+          pm(layout, 0, own, {
+            macro: ["/x0/src/../../x1/src/lib.rs"],
+            script: ["/x0/../x1/build.rs"],
+          }),
+          missing,
+        ],
+        // pm 0.2.0 failed; both versions name the same root files.
+        ["shared", shared, pm(layout, 0, shared), missing],
+        // pm 0.2.0 failed; their roots are symlinks to one file.
+        ["symlinked", symlinked, pm(layout, 0, symlinked), missing],
+        // Both succeeded, but one root cannot tell the units apart.
+        [
+          "shared-both",
+          shared,
+          { ...pm(layout, 0, shared), ...pm(layout, 1, shared) },
+          missing,
+        ],
+      ]) {
+        const name = `${layout}-${label}`;
+        const tools = fakeToolchain(join(root, name), {
+          scip,
+          targetProfileFiles: {
+            ...cargoScript(layout, "gates", "@ROOT@/build.rs"),
+            ...files,
+          },
+          metadata: cargoUnitsMetadata(["0.1.0", "0.2.0"], {
+            scripts: true,
+            dir,
+          }),
+        });
+        const opts = {
+          environment: environment(tools),
+          toolchainDirectory: name,
+        };
+        const dump = await index(project, root, opts);
+        if (!reason) {
+          assert.equal(
+            dump.state.state,
+            "used",
+            `${name}: ${JSON.stringify(dump.state)}`,
+          );
+          continue;
+        }
+        assert.equal(
+          dump.state.state,
+          "partial",
+          `${name}: ${JSON.stringify(dump.state)}`,
+        );
+        assert.equal(dump.state.reason, reason, name);
+        assert.equal(dump.state.upgradedLinks, 0);
+        assert.equal(
+          dump.links.some((l) => l.data?.toolchain),
+          false,
+        );
+        const warm = await index(project, root, opts);
+        assert.equal(warm.state.cached, false, name);
+        assert.equal(warm.state.upgradedLinks, 0, name);
+        assert.equal(runs(tools), 2, name);
+      }
   });
 });
 
@@ -2189,7 +2362,7 @@ test("review: [build] target is honoured and recorded; a list of targets, a targ
         ],
       }),
       // The build script's output lives under target/<triple>/debug.
-      buildOutputs: [{ dir: "gates-0123456789abcdef", output: true }],
+      targetProfileFiles: cargoScript("legacy", "gates", "@ROOT@/build.rs"),
     });
     const dump = await index(project, root, {
       environment: environment(tools),
@@ -2511,6 +2684,123 @@ test(
         false,
       );
     });
+  },
+);
+
+test(
+  "real rust-analyzer: a version that only reads a failed version's roots leaves the route partial and uncached",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "basic");
+      cpSync(FIXTURE, project, { recursive: true });
+      // Two versions of pm with build scripts, inside the checkout but not
+      // members. pm 0.1.0 compiles and reads pm 0.2.0's roots; pm 0.2.0
+      // fails to compile both.
+      const pm = (version, lib, build) => ({
+        [`pm${version}/Cargo.toml`]: `[package]\nname = "pm"\nversion = "0.${version}.0"\nedition = "2021"\nbuild = "build.rs"\n[lib]\nproc-macro = true\n`,
+        [`pm${version}/src/lib.rs`]: lib,
+        [`pm${version}/build.rs`]: build,
+      });
+      writeProject(project, {
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app", "macros"]\nexclude = ["pm1", "pm2"]\nresolver = "2"\n',
+        ...pm(
+          1,
+          'const _V2: &str = include_str!("../../pm2/src/lib.rs");\n#[proc_macro]\npub fn m(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }\n',
+          'const _V2: &str = include_str!("../pm2/build.rs");\nfn main() {}\n',
+        ),
+        ...pm(
+          2,
+          'compile_error!("planted pm 0.2.0 failure");\n',
+          'compile_error!("planted pm 0.2.0 build script failure");\nfn main() {}\n',
+        ),
+      });
+      writeFileSync(
+        join(project, "app/Cargo.toml"),
+        readFileSync(join(project, "app/Cargo.toml"), "utf8") +
+          'pm_one = { package = "pm", path = "../pm1" }\npm_two = { package = "pm", path = "../pm2" }\n',
+      );
+      const dump = await index(project, root, { environment: process.env });
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return;
+      assert.equal(dump.state.state, "partial", JSON.stringify(dump.state));
+      assert.match(dump.state.reason, /^build script of pm did not finish/);
+      assert.equal(dump.state.upgradedLinks, 0);
+      assert.equal(
+        dump.links.some((l) => l.data?.toolchain),
+        false,
+      );
+      const warm = await index(project, root, { environment: process.env });
+      assert.equal(warm.state.cached, false);
+      assert.equal(warm.state.upgradedLinks, 0);
+    });
+  },
+);
+
+test(
+  "real rust-analyzer: versions sharing a root, by path or symlink, leave the route partial and uncached when one fails",
+  needsAnalyzer,
+  async () => {
+    for (const variant of ["lexical", "symlinked"])
+      await scratch(async (root) => {
+        const project = join(root, "basic");
+        cpSync(FIXTURE, project, { recursive: true });
+        const manifest = (version, lib, build) =>
+          `[package]\nname = "pm"\nversion = "0.${version}.0"\nedition = "2021"\nbuild = "${build}"\n[lib]\nproc-macro = true\npath = "${lib}"\n`;
+        const paths =
+          variant === "lexical"
+            ? ["../shared/lib.rs", "../shared/build.rs"]
+            : ["src/lib.rs", "build.rs"];
+        writeProject(project, {
+          "Cargo.toml":
+            '[workspace]\nmembers = ["app", "macros"]\nexclude = ["pm1", "pm2"]\nresolver = "2"\n',
+          "shared/lib.rs":
+            "#[proc_macro]\npub fn m(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }\n",
+          // The shared script fails only for pm 0.2.0.
+          "shared/build.rs":
+            'fn main() {\n  if env!("CARGO_PKG_VERSION") == "0.2.0" { panic!("planted pm 0.2.0 failure"); }\n}\n',
+          "pm1/Cargo.toml": manifest(1, ...paths),
+          "pm2/Cargo.toml": manifest(2, ...paths),
+        });
+        if (variant === "symlinked")
+          for (const i of [1, 2]) {
+            mkdirSync(join(project, `pm${i}/src`));
+            symlinkSync(
+              "../../shared/lib.rs",
+              join(project, `pm${i}/src/lib.rs`),
+            );
+            symlinkSync("../shared/build.rs", join(project, `pm${i}/build.rs`));
+          }
+        writeFileSync(
+          join(project, "app/Cargo.toml"),
+          readFileSync(join(project, "app/Cargo.toml"), "utf8") +
+            'pm_one = { package = "pm", path = "../pm1" }\npm_two = { package = "pm", path = "../pm2" }\n',
+        );
+        const dump = await index(project, root, { environment: process.env });
+        if (
+          dump.state.state === "unavailable" &&
+          /rust-src/.test(dump.state.reason)
+        )
+          return;
+        assert.equal(
+          dump.state.state,
+          "partial",
+          `${variant}: ${JSON.stringify(dump.state)}`,
+        );
+        assert.match(dump.state.reason, /^build script of pm did not finish/);
+        assert.equal(dump.state.upgradedLinks, 0, variant);
+        assert.equal(
+          dump.links.some((l) => l.data?.toolchain),
+          false,
+        );
+        const warm = await index(project, root, { environment: process.env });
+        assert.equal(warm.state.cached, false, variant);
+        assert.equal(warm.state.upgradedLinks, 0, variant);
+      });
   },
 );
 
