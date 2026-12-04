@@ -1,0 +1,90 @@
+{
+  "pin": {
+    "id": "swc-project/swc",
+    "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a"
+  },
+  "baseline": {
+    "commit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+    "releaseSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943"
+  },
+  "candidate": {
+    "commit": "b4d21c267e3f9a5485640f4286ad9d3f74d08569",
+    "releaseSha256": "d6606c8f9264eb7c379c68cd5ecb3cea112b0febda2be965babe5d5be11b772d",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888,
+    "typescript": "5.9.3"
+  },
+  "method": "Run the production TypeScript module's analyze entry point with the normal project inventory and no fault injection. Compare the outcomes by written link site against the baseline. The focused indexProject tests also exercise a second merge whose member has the same name.",
+  "focused": {
+    "passed": 4,
+    "failed": 0,
+    "newRegressionsFailingOnBaseline": 2,
+    "ordinaryNamespaceControlPassesOnBaseline": true
+  },
+  "fixture": {
+    "baselinePrograms": 4,
+    "candidatePrograms": 2,
+    "filesNewlyFailed": 1,
+    "consumersRecovered": 3,
+    "definiteTargetsChangedOnCommonFiles": 0,
+    "recoveredAffectedLinksWithheld": {
+      "invalid-code": 2,
+      "no-symbol": 1
+    },
+    "candidateComparisonSha256": "b81b46ed3dac585273302400950e31407c04b756cc2e153b5d5c8440176d5b49"
+  },
+  "swcSubset": {
+    "files": 41,
+    "pathListSha256": "31d4ae0ffa44cd4cd61255a2e2387ff7c6b48af7a32fa6ae2c72ba5e56f593df",
+    "baselinePrograms": 25,
+    "candidatePrograms": 2,
+    "filesNewlyFailed": 3,
+    "consumersRecovered": 24,
+    "definiteTargetsChangedOnCommonFiles": 0,
+    "recoveredAffectedLinksWithheld": {
+      "invalid-code": 38
+    },
+    "candidateComparisonSha256": "813e291e1e26b006130809e06ea95c7617e60df8c4083bdbb49920da244db990"
+  },
+  "fullPinSourceOnly": {
+    "state": "crashed",
+    "wallLimitMinutes": 150,
+    "failedStage": "cold",
+    "exitCode": 3,
+    "wallSeconds": 2338.142,
+    "peakRssKiB": 5157404,
+    "lastProgress": "graph analyze typescript: 0/50158",
+    "failure": "Worker terminated due to reaching memory limit: JS heap out of memory",
+    "runSha256": "77ad4f8c6354fc880cce00dac18b13bba909c5585f496979f95d25193b6e4053",
+    "exportSha256": "e70075af88329e58d85a682047013444cc8346cc4aa3df619957e2f328a4b9d6",
+    "scored": false
+  },
+  "instrumentedColdFollowUp": {
+    "state": "graph-written-with-file-failures",
+    "method": "Source-only index of the exact pin with tracing added to the candidate's compiled TypeScript entry point and failed-file dependence walk.",
+    "instrumentationFiles": {
+      "index": "77b304401b980d018a4806050334f24712cee8dc2facb5608f7cccf2b4172f99",
+      "taint": "2530011c548c7434a94af811012e94c3d88a52419daa11cea9cda255af39cd79"
+    },
+    "heapSizeLimitBytes": 4496293888,
+    "sampledPeakRssBytes": 4892209152,
+    "lastTraceElapsedMs": 4468245,
+    "lastSampledCumulativeExtractions": 93500,
+    "failedFileWalksAtBudget": 2,
+    "finalGraph": {
+      "exitCode": 2,
+      "status": "incomplete",
+      "files": 51681,
+      "symbols": 340015,
+      "links": 1398880,
+      "failedTypeScriptFiles": 3271,
+      "partialFiles": 30
+    },
+    "graphReportSha256": "6c312c1c9f5c3badaf944f1b5d2ac2e19ab6b0aefd1b7ccd78ffdd3c7c28fd34",
+    "traceSha256": "811f995be89e85f256a23436fd0f5ef15b9e46e234314f0a7857f55a7807e411",
+    "warm": null,
+    "scored": false
+  },
+  "scope": "The subset excludes the two minified wrap-contracts bundles. The full pin includes them. The fixture and subset supply no corpus score."
+}

@@ -182,6 +182,8 @@ const WEAK_THROUGH_VALUE_ONLY = true;
 const WEAK_SIGNATURE_PARAMETERS = true;
 /** An unresolved name a failed file declares taints like a binding. */
 const UNREAD_NAMES = true;
+/** A script global a failed script also declares is tainted (scriptGlobalName). */
+const MERGED_SCRIPT_GLOBALS = true;
 /** A function literal counts by its signature only, not its body. */
 const SIGNATURE_ONLY = true;
 /** An import type of a failed module is a seed. */
@@ -408,6 +410,39 @@ function aliasDeclared(
   if (ts.isBinaryExpression(node) && isCommonJsExport(node.left))
     return checker.getSymbolAtLocation(node.left);
   return undefined;
+}
+
+/**
+ * The name a class, function, enum or variable declares at the top level of
+ * a script (the common global scope). A failed script that declares the
+ * same global name merges into it or duplicates it (a namespace adds static
+ * members and can declare the same member again), so its declarations and
+ * members are partly unseen.
+ */
+export function scriptGlobalName(node: ts.Node): string | undefined {
+  if (
+    !ts.isClassDeclaration(node) &&
+    !ts.isFunctionDeclaration(node) &&
+    !ts.isEnumDeclaration(node) &&
+    !(
+      ts.isVariableDeclaration(node) &&
+      ts.isVariableDeclarationList(node.parent) &&
+      ts.isVariableStatement(node.parent.parent)
+    )
+  )
+    return undefined;
+  const statement = ts.isVariableDeclaration(node) ? node.parent.parent : node;
+  const source = statement.parent as ts.SourceFile & {
+    externalModuleIndicator?: unknown;
+    commonJsModuleIndicator?: unknown;
+  };
+  if (
+    !ts.isSourceFile(source) ||
+    source.externalModuleIndicator ||
+    source.commonJsModuleIndicator
+  )
+    return undefined;
+  return node.name && ts.isIdentifier(node.name) ? node.name.text : undefined;
 }
 
 /** The symbol a declaration (or a CommonJS export assignment) defines. */
@@ -851,6 +886,17 @@ function computeTaint(
           if (causes.length && target) {
             add(seeds, target, causes);
             add(all, target, causes);
+          }
+        }
+        // A script global a failed script also declares: which members it
+        // has depends on that file (not a seed: the binding itself names a
+        // declaration that exists).
+        if (MERGED_SCRIPT_GLOBALS) {
+          const name = scriptGlobalName(node);
+          const files = name === undefined ? undefined : failedNames.get(name);
+          if (files?.length) {
+            const target = symbolOfDeclaration(node, checker);
+            if (target) add(all, target, files);
           }
         }
         if (

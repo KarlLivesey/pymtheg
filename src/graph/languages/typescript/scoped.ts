@@ -363,7 +363,7 @@ export const PROGRAM_READERS: Record<
   },
   "failed-file-walk": {
     where:
-      "taint.ts walk and checker state; extract.ts judges; judge.ts program budgets; index.ts failed-file summary",
+      "taint.ts walk and checker state; taint-retry.ts saved stops; extract.ts judges; judge.ts program budgets; index.ts failed-file summary",
     reads:
       "every valid file's declarations and what they refer to, toward failed files, and the program's unseen paths",
     feeds:

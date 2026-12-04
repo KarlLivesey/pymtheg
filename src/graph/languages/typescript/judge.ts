@@ -4,6 +4,7 @@ import { isDynamicImportCallee } from "./import-syntax.js";
 import {
   aliasChain,
   causesOfSymbol,
+  scriptGlobalName,
   taintUnknown,
   type Taint,
 } from "./taint.js";
@@ -1706,6 +1707,15 @@ export function createJudge(input: JudgeInput): Judge {
       return unread(node.text)
         ? failed(`name ${node.text} declared in the failed file`)
         : CLEAN;
+    // A script global the failed file also declares: its members are partly
+    // unseen, including members declared in a readable file.
+    if (
+      unread(symbol.name) &&
+      symbol.declarations.some(
+        (declaration) => scriptGlobalName(declaration) === symbol.name,
+      )
+    )
+      return failed(`global ${symbol.name} also declared in the failed file`);
     return valueOf(symbol, EMPTY, undefined, node);
   }
   function valueOf(

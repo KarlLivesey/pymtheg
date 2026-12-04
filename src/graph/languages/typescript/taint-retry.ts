@@ -8,6 +8,7 @@ type Sites = Map<number, Set<string>>;
 // A session rebuild preserves the snapshot's source positions. Remember
 // stops by traversal phase and syntax site, without keeping the old checker.
 const stops = new WeakMap<object, Sites>();
+// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
 const checkerSites = new WeakMap<ts.TypeChecker, Sites>();
 
 export function rememberTaintStop(session: object, stop: CheckerStopSite) {
