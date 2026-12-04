@@ -569,14 +569,6 @@
       "count": 1
     }
   },
-  "src/graph/languages/typescript/judge.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 6
-    },
-    "no-useless-assignment": {
-      "count": 2
-    }
-  },
   "src/graph/languages/typescript/library.ts": {
     "no-control-regex": {
       "count": 1
