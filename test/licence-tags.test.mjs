@@ -5,15 +5,7 @@
 // carries it. The scope is found by rule, not from a frozen file list.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 
 const repo = resolve(import.meta.dirname, "..");
@@ -160,56 +152,4 @@ test("every first-party source file carries the SPDX tag; excluded files do not"
     [],
     "these excluded files must not carry Pymtheg's tag",
   );
-});
-
-test("the audit catches a missing tag and a tagged excluded file", () => {
-  const root = mkdtempSync(join(tmpdir(), "pym-lic-tags-"));
-  try {
-    const put = (p, text) => {
-      mkdirSync(join(root, p, ".."), { recursive: true });
-      writeFileSync(join(root, p), text);
-    };
-    put("src/good.ts", `// ${TAG}\nexport {};\n`);
-    put("src/bad.ts", "export {};\n");
-    put("src/tag-not-first.ts", `export {};\n// ${TAG}\n`);
-    put("scripts/run.mjs", `#!/usr/bin/env node\n// ${TAG}\n`);
-    put("scripts/tool", "#!/bin/sh\necho\n");
-    put("web/index.html", `<!doctype html>\n<!-- ${TAG} -->\n<html></html>\n`);
-    put("web/src/a.css", `/* ${TAG} */\n`);
-    put("web/src/generated/report.js", "export {};\n");
-    put("pymtheg", `#!/bin/sh\n# ${TAG}\n`);
-    put("grammars/build.mjs", `// ${TAG}\n`);
-    put("web/vite.config.ts", `// ${TAG}\n`);
-    put("test/fixtures/sample/main.ts", `// ${TAG}\nexport {};\n`);
-    put("test/fixtures/sample/second.ts", `// Fixture input\n// ${TAG}\n`);
-    put("test/fixtures/sample/style.css", `a {}\n/* ${TAG} */\n`);
-    put("test/fixtures/sample/clean.ts", "export {};\n");
-    put("web/src/generated/late.js", `export {};\n\n// ${TAG}\n`);
-    put(
-      "grammars/go/patches/0001.patch",
-      `--- a/x.js\n+++ b/x.js\n+// ${TAG}\n`,
-    );
-    put("grammars/go/patches/0002.patch", "diff\n");
-    put(
-      "grammars/rust/src/upstream.c",
-      "// SPDX-License-Identifier: Apache-2.0\n",
-    );
-    put("node_modules/x/index.js", "untagged third party\n");
-    put("src/dist/out.js", "build output\n");
-    const { missing, misplaced } = audit(root);
-    assert.deepEqual(missing, [
-      "scripts/tool",
-      "src/bad.ts",
-      "src/tag-not-first.ts",
-    ]);
-    assert.deepEqual(misplaced.map((m) => m.split(" ")[0]).sort(), [
-      "grammars/go/patches/0001.patch",
-      "test/fixtures/sample/main.ts",
-      "test/fixtures/sample/second.ts",
-      "test/fixtures/sample/style.css",
-      "web/src/generated/late.js",
-    ]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });

@@ -1026,31 +1026,6 @@
       "count": 1
     }
   },
-  "test/architecture-readonly.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-rebase.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-search-page.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-shared-sources.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-source-relocation.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/assumed-guarantee-soundness.test.mjs": {
     "no-unused-vars": {
       "count": 4
@@ -1086,11 +1061,6 @@
       "count": 6
     }
   },
-  "test/flow-lowering-pure.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/flow.integration.mjs": {
     "no-unused-vars": {
       "count": 1
@@ -1101,57 +1071,14 @@
       "count": 1
     }
   },
-  "test/graph-command-completion.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-command.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-go-review3.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/graph-go-toolchain.test.mjs": {
     "no-unused-vars": {
       "count": 1
     }
   },
-  "test/graph-library-targets.test.mjs": {
+  "test/graph-rust-toolchain.test.mjs": {
     "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-reindex-equality.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-rust-round11.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 2
-    }
-  },
-  "test/graph-rust-round15.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-rust-round16.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-rust-toolchain-integrity.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
+      "count": 5
     }
   },
   "test/graph-rust.test.mjs": {
@@ -1174,35 +1101,12 @@
       "count": 1
     }
   },
-  "test/graph-typescript-resolution.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/implementation-comparison.test.mjs": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/implementation-inheritance.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/implementation-process.test.mjs": {
     "no-empty": {
       "count": 4
     },
     "no-unsafe-finally": {
       "count": 1
-    }
-  },
-  "test/mcp-graph-library.test.mjs": {
-    "no-unused-vars": {
-      "count": 13
     }
   },
   "test/mcp-links.test.mjs": {
@@ -1245,23 +1149,8 @@
       "count": 1
     }
   },
-  "test/source-review-authority.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/source-root-review.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/state-range.test.mjs": {
     "no-regex-spaces": {
-      "count": 1
-    }
-  },
-  "test/storage-v4.test.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },

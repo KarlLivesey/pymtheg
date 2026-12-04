@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: MIT
+// Shared design history across machines: checkpoint order, record
+// identities, attributed changes, branch reviews and withdrawals, and
+// exports that carry no machine-local paths.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { ArchitectureStore } from "../dist/architecture/store.js";
+import { branchReview } from "../dist/architecture/branches.js";
+import { validateHistory } from "../dist/architecture/history.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+import { openDatabase, storagePath } from "../dist/storage/local.js";
+import { sharedProjectPath } from "../dist/storage/paths.js";
+import { compareRecordedChanges } from "../dist/storage/recorded-history.js";
+import { localHistoryWriter } from "../dist/storage/writer.js";
+import { StudioService } from "../dist/studio/service.js";
+
+async function withRoot(run) {
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-history-"));
+  const stores = [];
+  const open = async (name, options) => {
+    const directory = name ? join(root, name) : root;
+    await mkdir(directory, { recursive: true });
+    const store = await ArchitectureStore.open(directory, options);
+    stores.push(store);
+    return store;
+  };
+  try {
+    await run(root, open);
+  } finally {
+    for (const store of stores)
+      try {
+        store.close();
+      } catch {
+        // Already closed by the test.
+      }
+    await rm(root, { recursive: true, force: true });
+  }
+}
+function writer(machine, author = "Alice") {
+  let time = "2040-01-01T00:00:00.000Z";
+  return {
+    origin: { machine, actor: `actor-${machine}`, author },
+    now: () => time,
+    setTime(value) {
+      time = value;
+    },
+  };
+}
+const plan = (title = "Requirement", linked = true) => [
+  {
+    path: "design/plan.json",
+    text: JSON.stringify({
+      schema: "pymtheg.plan/v1",
+      items: [
+        {
+          ...newPlanItem("R1"),
+          title,
+          links: linked ? [{ kind: "depends-on", target: "plan:D1" }] : [],
+        },
+        { ...newPlanItem("D1"), title: "Decision", kind: "decision" },
+      ],
+    }),
+  },
+];
+const design = (text) => [{ path: "design.md", text }];
+const entity = (records, name) =>
+  records.find(
+    (r) =>
+      r.kind === "entity" &&
+      r.hash !== null &&
+      JSON.parse(r.key)[1] === `plan:${name}`,
+  );
+const failNextReceipt = (root) => {
+  const db = openDatabase(storagePath(root, "planning"));
+  db.exec(
+    "CREATE TRIGGER reject_receipt BEFORE INSERT ON recorded_changes BEGIN SELECT RAISE(ABORT,'reject receipt'); END",
+  );
+  db.close();
+};
+
+test("two machines record distinct identities and one change order whatever their clocks", () =>
+  withRoot(async (root, open) => {
+    const wa = writer("machine-A"),
+      wb = writer("machine-B", "Bob");
+    const one = await open("a", { writer: wa });
+    const two = await open("b", { writer: wb });
+    one.save("A1", "local", plan());
+    two.save("B1", "local", plan());
+    wa.setTime("2000-01-01T00:00:00.000Z");
+    wb.setTime("1990-01-01T00:00:00.000Z");
+    one.save("A2", "local", plan("Changed A"));
+    two.save("B2", "local", plan("Changed B"));
+    const left = one.exportRecordedHistory(),
+      right = two.exportRecordedHistory();
+    const ids = [
+      ...left.records,
+      ...right.records,
+      ...left.changes,
+      ...right.changes,
+    ].map((r) => r.id);
+    assert.equal(new Set(ids).size, ids.length);
+    const combined = [...left.changes, ...right.changes].sort(
+      compareRecordedChanges,
+    );
+    assert.deepEqual(
+      [...right.changes, ...left.changes].sort(compareRecordedChanges),
+      combined,
+    );
+    assert.deepEqual(
+      combined.map((e) => [e.sequence, e.origin.author]),
+      [
+        [1, "Alice"],
+        [1, "Bob"],
+        [2, "Alice"],
+        [2, "Bob"],
+      ],
+    );
+  }));
+
+test("checkpoints keep their save order through equal or backward clocks, reopen and import", () =>
+  withRoot(async (root, open) => {
+    const savedISO = Date.prototype.toISOString;
+    const source = await open("source");
+    const ids = [];
+    try {
+      for (const [i, time] of [
+        "2030-01-01T00:00:00.000Z",
+        "2030-01-01T00:00:00.000Z",
+        "2029-01-01T00:00:00.000Z",
+      ].entries()) {
+        Date.prototype.toISOString = () => time;
+        ids.push(source.save(`save ${i}`, "clock", design(String(i % 2))).id);
+      }
+    } finally {
+      Date.prototype.toISOString = savedISO;
+    }
+    const destination = await open("destination");
+    destination.importHistory(source.exportHistory());
+    for (const store of [source, destination])
+      assert.deepEqual(
+        store.revisions().map((r) => r.id),
+        ids.toReversed(),
+      );
+    assert.equal(destination.read().id, ids.at(-1));
+    // Merged branches keep their parents; a cycle or a missing parent is refused.
+    const right = await open("right");
+    right.importHistory(source.exportHistory());
+    const r = right.save("right branch", "local", design("right"));
+    source.importHistory(right.exportHistory());
+    assert.equal(
+      source.revisions().find((rev) => rev.id === r.id).parentId,
+      ids.at(-1),
+    );
+    const corrupt = source.exportHistory();
+    corrupt.revisions.find((rev) => rev.id === ids[0]).parentId = r.id;
+    const empty = await open("empty");
+    assert.throws(() => empty.importHistory(corrupt), /cycle/);
+    const missing = source.exportHistory();
+    missing.revisions[0].parentId = "f".repeat(64);
+    assert.throws(() => empty.importHistory(missing), /missing parent/);
+    assert.equal(empty.read(), null);
+  }));
+
+test("record identities survive edits and reopen; removed and re-added records get linked new ones", () =>
+  withRoot(async (root, open) => {
+    let store = await open("", { writer: writer("machine-A") });
+    store.save("first", "local", plan());
+    const before = store.exportRecordedHistory();
+    const requirement = entity(before.records, "R1");
+    const link = before.records.find((r) => r.kind === "link");
+    store.save("edited", "local", plan("Edited"));
+    assert.equal(
+      entity(store.exportRecordedHistory().records, "R1").id,
+      requirement.id,
+    );
+    store.save("unlinked", "local", plan("Edited", false));
+    store.close();
+    store = await open("", { writer: writer("machine-B", "Bob") });
+    store.save("linked again", "local", plan());
+    const after = store.exportRecordedHistory();
+    assert.equal(entity(after.records, "R1").id, requirement.id);
+    assert.equal(after.records.find((r) => r.id === link.id).hash, null);
+    const readded = after.records.find(
+      (r) => r.kind === "link" && r.hash !== null,
+    );
+    assert.notEqual(readded.id, link.id);
+    assert.equal(readded.previous, link.id);
+    assert.deepEqual(after.changes[0], before.changes[0]);
+    assert.equal(after.changes.at(-1).origin.author, "Bob");
+    // A removed requirement key gets a new identity chained to the old one.
+    store.save(
+      "removed",
+      "local",
+      plan("x").map((d) => ({
+        ...d,
+        text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
+      })),
+    );
+    store.save("back", "local", plan("Another requirement"));
+    const back = entity(store.exportRecordedHistory().records, "R1");
+    assert.notEqual(back.id, requirement.id);
+    assert.equal(back.previous, requirement.id);
+  }));
+
+test("failed or unchanged saves record nothing", () =>
+  withRoot(async (root, open) => {
+    const store = await open("", { writer: writer("machine-A") });
+    store.save("first", "local", plan());
+    const draft = {
+      kind: "document",
+      baseRevision: "",
+      label: "draft",
+      document: { path: "draft.md", text: "unfinished" },
+    };
+    store.saveDraft(0, draft);
+    const before = store.exportRecordedHistory(),
+      revisions = store.revisions();
+    store.save("unchanged", "local", plan(), undefined, undefined, {
+      skipUnchanged: true,
+    });
+    store.saveDraft(1, draft);
+    assert.deepEqual(store.exportRecordedHistory(), before);
+    failNextReceipt(root);
+    assert.throws(
+      () => store.save("rejected", "local", plan("Must roll back")),
+      /reject receipt/,
+    );
+    assert.throws(
+      () => store.saveDraft(2, { ...draft, label: "Changed" }),
+      /reject receipt/,
+    );
+    assert.deepEqual(store.readDraft().draft, draft);
+    assert.deepEqual(store.exportRecordedHistory(), before);
+    assert.deepEqual(store.revisions(), revisions);
+  }));
+
+test("shared history and Studio recovery store project-relative paths only", () =>
+  withRoot(async (root, open) => {
+    const store = await open("", { writer: writer("machine-A") });
+    const revision = store.save("relative", join(root, "docs"), plan());
+    assert.equal(store.revisions()[0].source, "docs");
+    store.save("external", join(root, "..", "external"), plan());
+    assert.equal(
+      store.revisions()[0].source,
+      "External source (machine-local location omitted)",
+    );
+    const draft = {
+      kind: "document",
+      baseRevision: revision.id,
+      label: "draft",
+      document: { path: join(root, "design/draft.md"), text: "unfinished" },
+    };
+    store.saveDraft(0, draft);
+    assert.equal(store.readDraft().draft.document.path, "design/draft.md");
+    assert.throws(
+      () =>
+        store.saveDraft(1, {
+          ...draft,
+          document: { path: join(root, "..", "escape.md"), text: "no" },
+        }),
+      /Shared paths/,
+    );
+    assert.equal(
+      JSON.stringify(store.exportRecordedHistory()).includes(root),
+      false,
+    );
+    assert.throws(() => sharedProjectPath(root, root), /Shared paths/);
+    assert.equal(sharedProjectPath(root, ""), "");
+
+    const service = new StudioService(root);
+    await service.initializeRecovery();
+    try {
+      const context = {
+        file: join(root, "unsaved.pym"),
+        entry: "main",
+        tab: "source",
+        settings: {
+          seed: "42",
+          maxSteps: 6,
+          maxSamples: 10,
+          timeoutMs: 12000,
+          scope: "",
+        },
+      };
+      const saved = await service.saveRecovery(0, {
+        drafts: [{ path: context.file, text: "unfinished", baseHash: null }],
+        context,
+      });
+      assert.equal(saved.drafts[0].path, "unsaved.pym");
+      assert.equal(saved.context.file, "unsaved.pym");
+      await assert.rejects(
+        service.saveRecovery(1, {
+          drafts: [],
+          context: { ...context, file: join(root, "..", "escape.pym") },
+        }),
+        (error) => error.status === 400 && /Shared paths/.test(error.message),
+      );
+    } finally {
+      await service.close();
+    }
+  }));
+
+test("the recorded author comes from the account, then USER or LOGNAME, and a saved name wins", () =>
+  withRoot(async (root) => {
+    for (const [lookup, environment, expected] of [
+      [null, { USER: " CI author ", LOGNAME: "Other" }, "CI author"],
+      [null, { USER: " ", LOGNAME: "Build bot" }, "Build bot"],
+      [null, {}, "Unknown author"],
+      [" Named author ", { USER: "Other" }, "Named author"],
+    ]) {
+      const lookupAuthor = () => {
+        if (lookup === null) throw Error("uv_os_get_passwd returned ENOENT");
+        return lookup;
+      };
+      const directory = join(root, String(expected).replace(/ /g, "-"));
+      await mkdir(directory);
+      const first = localHistoryWriter(directory, {
+        lookupAuthor,
+        environment,
+      });
+      assert.equal(first.origin.author, expected);
+      await writeFile(
+        join(directory, ".pymtheg/local/writer.json"),
+        JSON.stringify({ ...first.origin, author: "Configured author" }),
+      );
+      assert.equal(
+        localHistoryWriter(directory, { lookupAuthor, environment }).origin
+          .author,
+        "Configured author",
+      );
+    }
+  }));
+
+test("history from before recorded changes is read without migration", () =>
+  withRoot(async (root, open) => {
+    let store = await open("", { writer: writer("machine-A") });
+    const revision = store.save("legacy", "old source", plan());
+    const legacyExport = store.exportHistory();
+    store.close();
+    const db = openDatabase(storagePath(root, "planning"));
+    db.exec("DROP TABLE recorded_changes; DROP TABLE shared_record_ids");
+    db.close();
+    store = await open("", { writer: writer("machine-B") });
+    assert.deepEqual(store.exportHistory(), legacyExport);
+    assert.equal(store.read().id, revision.id);
+    assert.deepEqual(store.exportRecordedHistory().changes, []);
+    store.save("new change", "local", plan("New title"));
+    assert.equal(store.exportRecordedHistory().changes.length, 1);
+  }));
+
+test("branch reviews and withdrawals travel with history, are attributed, and new remote work needs review", () =>
+  withRoot(async (root, open) => {
+    const a = await open("a", { writer: writer("machine-A") });
+    const b = await open("b", { writer: writer("machine-B", "Bob") });
+    const c = await open("c");
+    a.save("Base", "test", design("base"));
+    b.importHistory(a.exportHistory());
+    const local = a.save("Local", "test", design("local"));
+    const remote = b.save("Remote", "test", design("remote"));
+    a.importHistory(b.exportHistory());
+    const reviewed = (store) =>
+      branchReview(store.revisions(), local.id).find((r) => r.id === remote.id)
+        .reviewed;
+    assert.equal(reviewed(a), false);
+    assert.throws(
+      () => a.reviewBranch(remote.id, remote.id),
+      /current version changed/,
+    );
+    const changes = a.exportRecordedHistory().changes.length;
+    a.reviewBranch(remote.id, local.id, {
+      reviewer: "Alice",
+      reason: "Retain local durability requirement",
+    });
+    assert.equal(a.read().id, local.id, "a review is not a merge");
+    assert.equal(a.exportRecordedHistory().changes.length, changes + 1);
+    const archive = a.exportHistory();
+    c.importHistory(archive);
+    assert.equal(reviewed(c), true);
+    const record = c.revisions().find((r) => r.id === remote.id)
+      .reviewRecords[0];
+    assert.equal(record.reason, "Retain local durability requirement");
+    const bad = structuredClone(archive);
+    bad.revisions[0].reviewedAgainst = ["f".repeat(64)];
+    assert.throws(() => validateHistory(bad), /missing revision/);
+
+    // Withdrawals on two machines merge; a stale archive cannot revive the review.
+    a.withdrawBranchReview(record.id, local.id, {
+      reviewer: "Alice",
+      reason: "Durability changed",
+    });
+    c.withdrawBranchReview(record.id, local.id, {
+      reviewer: "Carol",
+      reason: "Availability changed",
+    });
+    a.importHistory(c.exportHistory());
+    a.importHistory(archive);
+    assert.equal(reviewed(a), false);
+    assert.deepEqual(
+      a
+        .withdrawalHistory(record.id, 0, 50)
+        .items.map((w) => w.reason)
+        .sort(),
+      ["Availability changed", "Durability changed"],
+    );
+    const ack = a
+      .exportRecordedHistory()
+      .records.filter((r) => r.kind === "acknowledgement");
+    assert.equal(ack.length, 1);
+
+    a.reviewBranch(remote.id, local.id, { reviewer: "Alice", reason: "ok" });
+    assert.equal(reviewed(a), true);
+    const newer = b.save("Remote follow-up", "test", design("more"));
+    a.importHistory(b.exportHistory());
+    assert.equal(
+      branchReview(a.revisions(), local.id).find((r) => r.id === newer.id)
+        .reviewed,
+      false,
+    );
+  }));

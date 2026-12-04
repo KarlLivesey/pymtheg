@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: MIT
+// The read_architecture MCP tool, through a real `pymtheg mcp` process.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, chmod, readFile, readdir, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { ArchitectureStore } from "../dist/architecture/store.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+import { sourceCatalogue } from "../dist/architecture/source-contracts.js";
+import { analyseFile } from "../dist/analysis/index.js";
+
+async function withMcp(root, run) {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [resolve("dist/cli/main.js"), "mcp", root],
+    stderr: "pipe",
+  });
+  let errors = "";
+  transport.stderr?.on("data", (b) => (errors += b));
+  const client = new Client({ name: "architecture-mcp-test", version: "1" });
+  await client.connect(transport);
+  try {
+    const raw = (args) =>
+      client.callTool({ name: "read_architecture", arguments: args });
+    await run({
+      raw,
+      read: async (args) => {
+        const response = await raw(args);
+        assert.equal(response.isError, undefined, JSON.stringify(response));
+        return (
+          response.structuredContent ?? JSON.parse(response.content[0].text)
+        );
+      },
+    });
+  } finally {
+    await client.close();
+  }
+  return errors;
+}
+async function inRoot(run) {
+  const root = await mkdtemp(join(tmpdir(), "pym-arch-mcp-"));
+  try {
+    await run(root);
+  } finally {
+    await chmod(join(root, ".pymtheg/shared"), 0o700).catch(() => {});
+    await chmod(join(root, ".pymtheg/shared/architecture.sqlite"), 0o600).catch(
+      () => {},
+    );
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("agents search every part of long records in a read-only store without changing it", () =>
+  inRoot(async (root) => {
+    const padding = "description ".repeat(9000),
+      sourceFile = join(root, "design.pym"),
+      sourceText = `flow unfinished() -> Unit { // ${padding}\n return unknown "source-body-needle"; }`;
+    const catalogue = sourceCatalogue(
+      analyseFile(sourceFile, () => {}, {
+        buffers: { [sourceFile]: sourceText },
+        root,
+      }).ir,
+      root,
+    );
+    const store = await ArchitectureStore.open(root);
+    const index = store.save("Large records", "test", [
+      {
+        path: "requirements.md",
+        text: "# R03 Durable plans\nKeep each accepted decision.\n",
+      },
+      {
+        path: "long.md",
+        text: "# Long section\n" + padding + "heading-tail-needle",
+      },
+      {
+        path: ".pymtheg-source-contracts.json",
+        text: JSON.stringify(catalogue),
+      },
+      {
+        path: "native-plan.json",
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            {
+              ...newPlanItem("P"),
+              title: "Large native plan",
+              detail: 'Use "quoted phrase" and C:\\design\\plan.',
+              evidence: "x".repeat(70000) + "native-tail-needle",
+            },
+          ],
+        }),
+      },
+      {
+        path: "catalogue.json",
+        text: JSON.stringify({
+          functions: [
+            {
+              id: "node.composeServices",
+              name: "composeServices",
+              owner: "node",
+              description: padding,
+              args: { config: "NodeConfig", lifetime: "NodeLifetime" },
+            },
+          ],
+          types: {
+            NodeConfig: { description: padding, lateField: "type-tail-needle" },
+          },
+          profiles: {
+            release: { description: padding, lateField: "profile-tail-needle" },
+          },
+        }),
+      },
+    ]);
+    store.close();
+    const dir = join(root, ".pymtheg/shared"),
+      file = join(dir, "architecture.sqlite");
+    const db = new DatabaseSync(file);
+    db.exec("PRAGMA journal_mode=WAL");
+    db.close();
+    await chmod(file, 0o444);
+    await chmod(dir, 0o555);
+    const bytes = await readFile(file),
+      files = await readdir(dir),
+      longHeading = index.entities.find((e) => e.name === "Long section").id;
+
+    const errors = await withMcp(root, async ({ read }) => {
+      const headings = await read({ section: "records", kind: "heading" });
+      assert.equal(headings.revision, index.id);
+      assert.ok(headings.items.some((e) => e.key === "R03"));
+      for (const [query, expected] of [
+        ["NodeLifetime", "function:node.composeServices"],
+        ['"quoted phrase"', "plan:P"],
+        ["C:\\design\\plan", "plan:P"],
+        ["type-tail-needle", "type:NodeConfig"],
+        ["profile-tail-needle", "profile:release"],
+        ["heading-tail-needle", longHeading],
+        ["native-tail-needle", "plan:P"],
+        ["source-body-needle", "source:design.pym#unfinished"],
+      ]) {
+        const result = await read({ section: "records", query });
+        assert.ok(
+          result.items.some((e) => e.id === expected),
+          query + JSON.stringify(result),
+        );
+        assert.ok(result.items.every((e) => !Object.hasOwn(e, "searchText")));
+      }
+      assert.equal(
+        (await read({ section: "records", query: "evidenceRevision" })).items
+          .length,
+        0,
+      );
+    });
+    assert.equal(errors, "");
+    assert.deepEqual(await readFile(file), bytes);
+    assert.deepEqual(await readdir(dir), files);
+  }));
+
+test("search pages stay pinned to their revision while the architecture changes", () =>
+  inRoot(async (root) => {
+    const documents = Array.from({ length: 125 }, (_, i) => ({
+      path: `doc${String(i).padStart(3, "0")}.md`,
+      text: "# Design\nSearchneedle " + i,
+    }));
+    let store = await ArchitectureStore.open(root);
+    const initial = store.save("Initial", "test", documents);
+    store.close();
+    await withMcp(root, async ({ read, raw }) => {
+      const query = { section: "search", query: "Searchneedle", limit: 7 };
+      const first = await read(query);
+      assert.deepEqual(
+        [first.revision, first.total, first.matches.length, first.nextOffset],
+        [initial.id, 125, 7, 7],
+      );
+      store = await ArchitectureStore.open(root);
+      store.save("New document", "test", [
+        ...documents,
+        { path: "aaa.md", text: "Searchneedle new" },
+      ]);
+      store.close();
+      const paths = first.matches.map((m) => m.path);
+      for (let offset = first.nextOffset; offset !== null; ) {
+        const page = await read({ ...query, revision: first.revision, offset });
+        assert.equal(page.total, 125);
+        paths.push(...page.matches.map((m) => m.path));
+        offset = page.nextOffset;
+      }
+      assert.equal(new Set(paths).size, 125);
+      assert.ok(!paths.includes("aaa.md"));
+      assert.equal(
+        (await raw({ ...query, offset: 7 })).isError,
+        true,
+        "a later page needs its revision",
+      );
+    });
+  }));

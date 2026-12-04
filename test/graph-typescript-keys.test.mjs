@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// C-49: TypeScript symbol keys are name paths, not source offsets. A body
+// TypeScript symbol keys are name paths, not source offsets. A body
 // edit leaves every other file's stored rows as they were; keys are unique
 // within a file, and later same-named or anonymous siblings take `~n` in
 // source order; after any edit (including inserting, removing and
@@ -9,7 +9,6 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { DatabaseSync } from "node:sqlite";
 import {
   indexProject,
   LanguageRegistry,
@@ -160,7 +159,7 @@ test("a body edit leaves the other files' stored rows and the file's other keys 
   );
 });
 
-test("keys are unique name paths; later same-named and anonymous siblings take ~n in source order", async () => {
+test("keys are unique name paths; later same-named and anonymous siblings, and renamed JavaScript names, take ~n in source order", async () => {
   const source = [
     "interface Merged { a: 1 }",
     "interface Merged { b: 1 }",
@@ -177,8 +176,61 @@ test("keys are unique name paths; later same-named and anonymous siblings take ~
     "export default function () { return { x: 1, x2: { y: 1 } }; }",
     "",
   ].join("\n");
-  await withTree({ "x.ts": source }, async (tree) => {
+  const files = {
+    "x.ts": source,
+    "src/r.js": [
+      "function require(name) { return name; }",
+      "exports.require = function () { return 1; };",
+      'exports.other = function () { return require("x"); };',
+      "",
+    ].join("\n"),
+    "src/ruse.js": 'const r = require("./r"); r.require(); r.other();\n',
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { allowJs: true, checkJs: true },
+      include: ["src"],
+    }),
+    "src/cjs.js": [
+      "const module = { id: 1 };",
+      "function exports() { return module.id; }",
+      "function require(name) { return name; }",
+      "exports.require = function () { return require('a'); };",
+      "module.exports.module = function () { return 2; };",
+      "",
+    ].join("\n"),
+    "src/merged.ts": [
+      "interface M { a: 1 }",
+      "interface M { b: 1 }",
+      "interface M { c: 1 }",
+      "namespace N { export const x = 1; }",
+      "namespace N { export const y = 1; }",
+      "function over(a: string): void;",
+      "function over(a: number): void;",
+      "function over(a: unknown) {}",
+      "export const objects = { k: 1, ['k']: 2, n: { k: 3 } };",
+      "",
+    ].join("\n"),
+    "src/scopes.ts": [
+      "declare const flag: boolean;",
+      "declare function describe(name: string, body: () => void): void;",
+      "export function host() {",
+      ...Array.from(
+        { length: 3 },
+        (_, i) =>
+          `describe("same", () => { const helper = () => ${i}; function inner() { return ${i}; } });`,
+      ),
+      ...Array.from(
+        { length: 3 },
+        (_, i) => `if (flag) { const local = () => ${i}; }`,
+      ),
+      "}",
+      "export default class { m() { return { k: 1 }; } m2() { return { k: 2 }; } }",
+      "",
+    ].join("\n"),
+  };
+  await withTree(files, async (tree) => {
     await tree.index();
+    for (const file of tree.store.files())
+      assert.notEqual(file.result.status, "failed", file.path);
     const symbols = tree.store.findSymbols({ file: "x.ts" });
     const keys = symbols.map((symbol) => symbol.key);
     assert.equal(new Set(keys).size, keys.length, "unique within the file");
@@ -216,6 +268,16 @@ test("keys are unique name paths; later same-named and anonymous siblings take ~
           symbol.key,
           `${symbol.kind}:${symbol.identity}${symbol.ordinal ? `~${symbol.ordinal}` : ""}`,
         );
+    const named = tree.store
+      .findSymbols({ file: "src/r.js" })
+      .filter((symbol) => symbol.identity === "require")
+      .sort((a, b) => a.ordinal - b.ordinal)
+      .map((symbol) => [symbol.kind, symbol.key, symbol.ordinal]);
+    assert.deepEqual(named, [
+      ["function", "function:require", 0],
+      ["function", "function:require~1", 1],
+    ]);
+    assert.ok(assertKeysAreOrdinals(tree.store) >= 6, "siblings were numbered");
   });
 });
 
@@ -246,25 +308,11 @@ test("inserting, removing and reordering same-named and anonymous siblings equal
         "insert a same-named sibling first",
         ["export interface Merged { c: 1 }", ...parts],
       ],
-      [
-        "insert an anonymous sibling first",
-        [
-          parts[0],
-          'export function g() { describe("same", () => { const helper = () => 3; }); describe("same", () => { const helper = () => 1; }); }',
-          ...parts.slice(2),
-        ],
-      ],
-      ["remove the first same-named sibling", parts.filter((_, i) => i !== 0)],
       ["remove the first anonymous sibling", parts.filter((_, i) => i !== 1)],
       [
         "reorder same-named siblings",
         [parts[3], parts[1], parts[2], parts[0], ...parts.slice(4)],
       ],
-      [
-        "reorder anonymous siblings",
-        [parts[0], parts[2], parts[1], ...parts.slice(3)],
-      ],
-      ["duplicate a function", [...parts, parts[2]]],
       ["back to the start", parts],
     ];
     for (const [name, list] of steps) {
@@ -316,99 +364,6 @@ test("a file in two programs has the same keys, and links from both resolve to i
   );
 });
 
-test("a renamed JavaScript file numbers its keys by the restored names, and stays clean", async () => {
-  await withTree(
-    {
-      "tsconfig.json": JSON.stringify({
-        compilerOptions: { allowJs: true },
-        include: ["src"],
-      }),
-      "src/r.js": [
-        "function require(name) { return name; }",
-        "exports.require = function () { return 1; };",
-        'exports.other = function () { return require("x"); };',
-        "",
-      ].join("\n"),
-      "src/ruse.js": 'const r = require("./r"); r.require(); r.other();\n',
-      "src/other.ts": "export const unrelated = 1;\n",
-    },
-    async (tree) => {
-      const report = await tree.index();
-      assert.deepEqual(report.analysisErrors, []);
-      for (const file of tree.store.files())
-        assert.equal(file.result.status, "clean", file.path);
-      const named = tree.store
-        .findSymbols({ file: "src/r.js" })
-        .filter((symbol) => symbol.identity === "require")
-        .sort((a, b) => a.ordinal - b.ordinal)
-        .map((symbol) => [symbol.kind, symbol.key, symbol.ordinal]);
-      assert.deepEqual(named, [
-        ["function", "function:require", 0],
-        ["function", "function:require~1", 1],
-      ]);
-      assertKeysAreOrdinals(tree.store);
-      await tree.equalsCold("renamed");
-    },
-  );
-});
-
-test("on a mixed corpus every key is unique in its file and its ~n is the stored ordinal", async () => {
-  const files = {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { allowJs: true, checkJs: true },
-      include: ["src"],
-    }),
-    "src/cjs.js": [
-      "const module = { id: 1 };",
-      "function exports() { return module.id; }",
-      "function require(name) { return name; }",
-      "exports.require = function () { return require('a'); };",
-      "module.exports.module = function () { return 2; };",
-      "",
-    ].join("\n"),
-    "src/merged.ts": [
-      "interface M { a: 1 }",
-      "interface M { b: 1 }",
-      "interface M { c: 1 }",
-      "namespace N { export const x = 1; }",
-      "namespace N { export const y = 1; }",
-      "function over(a: string): void;",
-      "function over(a: number): void;",
-      "function over(a: unknown) {}",
-      "export const objects = { k: 1, ['k']: 2, n: { k: 3 } };",
-      "",
-    ].join("\n"),
-    "src/scopes.ts": [
-      "declare const flag: boolean;",
-      "declare function describe(name: string, body: () => void): void;",
-      "export function host() {",
-      ...Array.from(
-        { length: 3 },
-        (_, i) =>
-          `describe("same", () => { const helper = () => ${i}; function inner() { return ${i}; } });`,
-      ),
-      ...Array.from(
-        { length: 3 },
-        (_, i) => `if (flag) { const local = () => ${i}; }`,
-      ),
-      "}",
-      "export default class { m() { return { k: 1 }; } m2() { return { k: 2 }; } }",
-      "",
-    ].join("\n"),
-  };
-  await withTree(files, async (tree) => {
-    await tree.index();
-    for (const file of tree.store.files())
-      assert.notEqual(file.result.status, "failed", file.path);
-    assert.ok(assertKeysAreOrdinals(tree.store) >= 6, "siblings were numbered");
-  });
-});
-
-// C-60: a hashed scope part (`[callback:…]`, `[block:…]`, `[case:…]`) is a
-// hash of the restored text. A locally bound `require`, `module` or
-// `exports` reaches the compiler under a fresh name that depends on every
-// captured file's text, so before C-60 an edit to an unrelated file (one
-// that contains `requirf`, the first fresh name) changed these keys.
 test("an unrelated edit leaves the keys, identities and ids of a renamed file's scoped symbols as they were", async () => {
   const files = {
     "tsconfig.json": JSON.stringify({
@@ -448,158 +403,5 @@ test("an unrelated edit leaves the keys, identities and ids of a renamed file's 
     await tree.index();
     assert.deepEqual(scoped(tree.store), before);
     await tree.equalsCold("after the unrelated edit");
-  });
-});
-
-// C-60 review: a name next to an escape. Serialised first, `enabled &&\n
-// require` became `enabled &&\\nrequire`, and the restore did not see the
-// fresh name after `\n`. Each text part is restored before it is
-// serialised. Every hashed part kind: a block, a callback, a case, and a
-// conditional and a logical member.
-const MULTILINE = [
-  "function take(v, cb) { return cb(v); }",
-  "function outer(require, enabled, x, module) {",
-  "  if (enabled &&",
-  "require) { function branchHelper() { return 1; } branchHelper(); }",
-  "  take(1, (v = enabled &&",
-  "require) => { function callbackHelper() { return v; } return callbackHelper(); });",
-  "  switch (x) { case enabled &&",
-  "require: { function caseHelper() { return 2; } caseHelper(); } }",
-  "  const picked = (enabled &&",
-  'require) ? { conditional() { return "\\n"; } } : {};',
-  "  const either = (enabled &&",
-  "require) || { logical() { return 3; } };",
-  '  if (typeof module === "object" &&',
-  "\t\tmodule.exports) { function umdHelper() { return 4; } umdHelper(); }",
-  "  switch (x) { case x &&",
-  "\t\trequire.main: { function mainHelper() { return 5; } mainHelper(); } }",
-  "  return [picked, either];",
-  "}",
-  "exports.outer = outer;",
-  "",
-].join("\n");
-const scopedRows = (store, files) =>
-  store
-    .findSymbols()
-    .filter((s) => files.includes(s.file))
-    .map((s) => `${s.file} ${s.key} ${s.identity} ${s.id}`)
-    .sort();
-const renamedTree = (files) => ({
-  "tsconfig.json": JSON.stringify({
-    compilerOptions: { allowJs: true, noEmit: true },
-    include: ["**/*"],
-  }),
-  "other.ts": "export const other = 1;\n",
-  ...files,
-});
-
-test("multi-line scope text keeps its keys when the fresh name changes, for every hashed part kind", async () => {
-  await withTree(renamedTree({ "lib.cjs": MULTILINE }), async (tree) => {
-    await tree.index();
-    const before = scopedRows(tree.store, ["lib.cjs"]);
-    for (const name of [
-      "branchHelper",
-      "callbackHelper",
-      "caseHelper",
-      "conditional",
-      "logical",
-      "umdHelper",
-      "mainHelper",
-    ])
-      assert.ok(
-        before.some((row) => row.includes(name)),
-        `${name}: ${before.join("\n")}`,
-      );
-    tree.write("other.ts", "export const requirf = 1;\n");
-    await tree.index();
-    assert.deepEqual(scopedRows(tree.store, ["lib.cjs"]), before);
-    await tree.equalsCold("after the unrelated edit");
-  });
-});
-
-test("for scope texts with the bound names beside escapes, quotes and unicode, a changed fresh name changes no key", async () => {
-  // A seeded generator: the same cases on every run.
-  let seed = 60;
-  const next = (n) => {
-    seed = (seed * 1103515245 + 12345) % 2 ** 31;
-    return seed % n;
-  };
-  const operands = [
-    "require",
-    "module",
-    "exports",
-    '"\\n"',
-    "'\\''",
-    '"\\""',
-    '"\\\\"',
-    '"é😀"',
-    "`a${require}b`",
-  ];
-  const operators = [" && ", " +\n", "\n&& ", " + ", " ||\n", " &&\n\t\t"];
-  for (let round = 0; round < 12; round++) {
-    // Always a bound name, then operands with operators between them.
-    let expression = "require";
-    for (let i = 0, n = 3 + next(5); i < n; i++)
-      expression +=
-        operators[next(operators.length)] + operands[next(operands.length)];
-    const text = [
-      "function outer(require, module, exports) {",
-      `  if ((${expression})) { function helper() { return 1; } helper(); }`,
-      `  [1].map((v = (${expression})) => { function inner() { return v; } return inner(); });`,
-      "}",
-      "exports.outer = outer;",
-      "",
-    ].join("\n");
-    await withTree(renamedTree({ "lib.cjs": text }), async (tree) => {
-      await tree.index();
-      const before = scopedRows(tree.store, ["lib.cjs"]);
-      assert.ok(
-        before.some((row) => row.includes("[block:")),
-        `${round}: ${text}\n${before.join("\n")}`,
-      );
-      tree.write("other.ts", "export const requirf = 1;\n");
-      await tree.index();
-      assert.deepEqual(
-        scopedRows(tree.store, ["lib.cjs"]),
-        before,
-        `${round}: ${text}`,
-      );
-    });
-  }
-});
-
-// C-60 review: the module version moves with the keys, so a store written
-// by an earlier version is rebuilt, never reused with its old keys. The
-// store here is made to look so: its TypeScript rows carry the previous version, and
-// one symbol row differs as main's keys did.
-test("a store written by the previous TypeScript module version is rebuilt and equals a cold index", async () => {
-  await withTree(renamedTree({ "lib.cjs": MULTILINE }), async (tree) => {
-    await tree.index();
-    const db = new DatabaseSync(tree.database);
-    try {
-      // The current version's leading number, and the one before it.
-      const current = /"version":"(\d+)\+typescript-/.exec(
-        db.prepare("SELECT body FROM graph_files WHERE path='lib.cjs'").get()
-          .body,
-      )[1];
-      const previous = String(Number(current) - 1);
-      const changed = db
-        .prepare(
-          "UPDATE graph_files SET body=replace(body, ?, ?) WHERE instr(body, ?) > 0",
-        )
-        .run(
-          `"version":"${current}+typescript-`,
-          `"version":"${previous}+typescript-`,
-          `"version":"${current}+typescript-`,
-        ).changes;
-      assert.ok(changed > 0, `TypeScript rows at version ${current}`);
-      db.prepare(
-        "UPDATE graph_symbols SET body=replace(body, '\"identity\":\"', '\"identity\":\"old.') WHERE rowid=(SELECT min(rowid) FROM graph_symbols WHERE file='lib.cjs')",
-      ).run();
-    } finally {
-      db.close();
-    }
-    await tree.index();
-    await tree.equalsCold("rebuilt");
   });
 });

@@ -8,6 +8,8 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { tryFlow } from "../dist/behaviour/trial.js";
 import { tryFlowInWorker } from "../dist/behaviour/trial-runner.js";
 import { recipeSource, defaultRecipeOptions } from "../dist/studio/recipes.js";
+
+// ---- trial
 async function withSource(source, run) {
   const root = await mkdtemp(join(tmpdir(), "pym-trial-"));
   try {
@@ -50,3 +52,43 @@ test("example execution preserves large integers and refuses to choose external 
     },
   );
 });
+
+// ---- trial-assumptions
+for (const returns of ["Unit", "Bool"])
+  test(`input trial retains abstract operation assumptions (${returns})`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "pym-trial-assumptions-"));
+    try {
+      const file = join(root, "main.pym");
+      await writeFile(
+        file,
+        `op fetch() -> ${returns} effects(remote.Store) atomic; flow main() -> Bool effects(remote.Store) { call fetch() as value; return true; }`,
+      );
+      const { ir, report } = analyseFile(file);
+      assert.deepEqual(
+        report.diagnostics.filter((x) => x.severity === "error"),
+        [],
+      );
+      const result = tryFlow(ir, "main", {});
+      assert.equal(
+        result.completion,
+        returns === "Unit" ? "complete" : "unsupported",
+      );
+      if (returns === "Unit") assert.equal(result.output, true);
+      assert.ok(
+        result.assumptions.some(
+          (x) =>
+            x.includes("#fetch") &&
+            x.includes("environment contracts") &&
+            x.includes("atomic"),
+        ),
+        JSON.stringify(result),
+      );
+      assert.ok(
+        result.assumptions.some((x) =>
+          x.includes("cancellation is not injected"),
+        ),
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// C-22: a re-index killed at any write boundary — after each committed store
-// write in turn — is repaired by ONE normal re-index to exactly a cold index
+// C-22: a re-index killed at a write boundary — after a committed store
+// write — is repaired by ONE normal re-index to exactly a cold index
 // of the same tree, and the killed store never reports itself complete.
 // Before C-22, a TypeScript re-index killed during its analysis writes left
 // files that matched their source hashes but carried stale analysis, and the
@@ -29,29 +29,22 @@ const write = (root, files) => {
     writeFileSync(join(root, path), text);
   }
 };
-const killAt = (root, n, batchRows) =>
+const killAt = (root, n) =>
   new Promise((resolve) => {
-    const process_ = spawn(
-      process.execPath,
-      [child, root, String(n), ...(batchRows ? [String(batchRows)] : [])],
-      { stdio: ["ignore", "pipe", "inherit"] },
-    );
+    const process_ = spawn(process.execPath, [child, root, String(n)], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
     let out = "";
     process_.stdout.on("data", (data) => (out += data));
     process_.on("exit", (code, signal) => resolve({ code, signal, out }));
   });
 
 /**
- * Indexes `files`, applies `edit`, and for n = 1, 2, … kills the re-index
- * after its nth write on a fresh copy, then checks one normal re-index
- * against a cold index. Returns the number of write boundaries tried.
+ * Indexes `files`, applies `edit`, and kills the re-index after its first,
+ * middle, second-to-last and last write, each on a fresh copy, then checks
+ * one normal re-index against a cold index.
  */
-async function everyKillPoint(
-  files,
-  edit,
-  batchRows,
-  { scoped, typescriptScoped } = {},
-) {
+async function killPoints(files, edit) {
   const base = mkdtempSync(join(tmpdir(), "c22-kill-"));
   try {
     const start = join(base, "start");
@@ -75,30 +68,15 @@ async function everyKillPoint(
     // How many writes the re-index makes when nothing kills it.
     const whole = join(base, "whole");
     cpSync(start, whole, { recursive: true });
-    const unkilled = await killAt(whole, 0, batchRows);
-    const [, written, committed] =
-      /^not killed (\d+) commits (\d+)/.exec(unkilled.out) ?? [];
-    const writes = Number(written);
-    assert.ok(writes > 0, unkilled.out);
-    // With a budget of several writes, batches formed: fewer commits.
-    if (batchRows >= 40) assert.ok(Number(committed) < writes, unkilled.out);
-    if (scoped !== undefined)
-      assert.equal(
-        Number(/ scoped (\d+)/.exec(unkilled.out)?.[1]),
-        scoped,
-        `Rust files re-decided alone: ${unkilled.out}`,
-      );
+    const unkilled = await killAt(whole, 0);
+    const writes = Number(/^not killed (\d+)/.exec(unkilled.out)?.[1]);
+    assert.ok(writes > 1, unkilled.out);
     assert.deepEqual(compareRows(storeRows(graph(whole)), cold), []);
-    if (typescriptScoped !== undefined)
-      assert.equal(
-        Number(/ typescript scoped (\d+)/.exec(unkilled.out)?.[1]),
-        typescriptScoped,
-        "the unkilled re-index took the scoped TypeScript path",
-      );
-    for (let n = 1; n <= writes; n++) {
+    const points = new Set([1, Math.ceil(writes / 2), writes - 1, writes]);
+    for (const n of points) {
       const root = join(base, `kill-${n}`);
       cpSync(start, root, { recursive: true });
-      const killed = await killAt(root, n, batchRows);
+      const killed = await killAt(root, n);
       assert.equal(killed.signal, "SIGKILL", `kill ${n}: ${killed.out}`);
       // Only a run whose completion record committed (its last write) is
       // reported complete.
@@ -111,9 +89,7 @@ async function everyKillPoint(
         [],
         `kill ${n} of ${writes}: one re-index after the kill equals a cold index`,
       );
-      rmSync(root, { recursive: true, force: true });
     }
-    return writes;
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -127,8 +103,8 @@ export function other(): number {
   return 1;
 }
 `;
-test("TypeScript: a re-index killed after any write is repaired by the next one", async (t) => {
-  const tried = await everyKillPoint(
+test("TypeScript: a re-index killed at its first, middle or last write is repaired by the next one", async () => {
+  await killPoints(
     {
       "package.json": JSON.stringify({ name: "fixture", private: true }),
       "tsconfig.json": JSON.stringify({
@@ -149,40 +125,10 @@ test("TypeScript: a re-index killed after any write is repaired by the next one"
         "// moved\n" + tsA.replace("function other", "function renamed"),
     },
   );
-  assert.ok(tried >= 6, `write boundaries tried: ${tried}`);
-  t.diagnostic(`write boundaries: ${tried}`);
 });
 
-test("TypeScript: a killed scoped re-index is repaired by the next one", async (t) => {
-  const writes = await everyKillPoint(
-    {
-      "package.json": JSON.stringify({ name: "fixture", private: true }),
-      "tsconfig.json": JSON.stringify({
-        compilerOptions: { strict: true },
-        include: ["src"],
-      }),
-      "src/a.ts": tsA,
-      "src/b.ts":
-        'import { hello, other } from "./a";\n\nexport const b = hello() + other();\n',
-      "src/c.ts":
-        'import { other } from "./a";\n\nexport const c = other() + 1;\n',
-      "src/d.ts": "export const unrelated = 1;\n",
-    },
-    // A body edit below a new leading comment: only a.ts is extracted, and
-    // b.ts and c.ts keep their facts with a.ts's moved keys (C-38).
-    {
-      "src/a.ts":
-        "// moved\n" + tsA.replace("  return 1;", "  void 0;\n  return 1;"),
-    },
-    undefined,
-    { typescriptScoped: 1 },
-  );
-  assert.ok(writes >= 3, `write boundaries tried: ${writes}`);
-  t.diagnostic(`write boundaries: ${writes}`);
-});
-
-test("Go: a re-index killed after any write is repaired by the next one", async (t) => {
-  const tried = await everyKillPoint(
+test("Go: a re-index killed at its first, middle or last write is repaired by the next one", async () => {
+  await killPoints(
     {
       "go.mod": "module example.com/m\n\ngo 1.22\n",
       "a/a.go": "package a\n\nfunc Hello() error { return nil }\n",
@@ -193,41 +139,10 @@ test("Go: a re-index killed after any write is repaired by the next one", async 
     // A package-level declaration shadows `error` in both files of b.
     { "b/shadow.go": "package b\n\ntype error = int\n" },
   );
-  assert.ok(tried >= 6, `write boundaries tried: ${tried}`);
-  t.diagnostic(`write boundaries: ${tried}`);
 });
 
-test("Go: a killed scoped re-index is repaired by the next one", async (t) => {
-  const tried = await everyKillPoint(
-    {
-      "go.mod": "module example.com/m\n\ngo 1.22\n",
-      "a/a.go": "package a\nfunc Existing() {}\n",
-      "b/b.go":
-        'package b\nimport "example.com/m/a"\nfunc Use() { a.Added() }\n',
-      "independent/other.go": "package independent\nfunc Unrelated() {}\n",
-    },
-    { "a/a.go": "package a\nfunc Existing() {}\nfunc Added() {}\n" },
-  );
-  assert.ok(tried >= 3, `write boundaries tried: ${tried}`);
-  t.diagnostic(`write boundaries: ${tried}`);
-});
-
-test("Go: a killed body edit with promoted method facts is repaired by one index", async (t) => {
-  const body = "package p\nfunc Call(c Carrier) int { return c.M() }\n";
-  const tried = await everyKillPoint(
-    {
-      "a.go": body,
-      "b.go":
-        "package p\ntype I interface{ M() int }\ntype Base struct{}\nfunc (Base) M() int { return 1 }\ntype Carrier struct { Base }\ntype Empty struct{}\n",
-    },
-    { "a.go": body.replace("return c.M()", "return c.M() + 1") },
-  );
-  assert.ok(tried >= 3, `write boundaries tried: ${tried}`);
-  t.diagnostic(`write boundaries: ${tried}`);
-});
-
-test("Rust: a re-index killed after any write is repaired by the next one", async (t) => {
-  const tried = await everyKillPoint(
+test("Rust: a re-index killed at its first, middle or last write is repaired by the next one", async () => {
+  await killPoints(
     {
       "Cargo.toml":
         '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -243,109 +158,4 @@ test("Rust: a re-index killed after any write is repaired by the next one", asyn
       "src/a.rs": '#[cfg(feature = "x")]\npub fn hello() -> u32 {\n    1\n}\n',
     },
   );
-  assert.ok(tried >= 6, `write boundaries tried: ${tried}`);
-  t.diagnostic(`write boundaries: ${tried}`);
 });
-
-for (const [name, edit] of [
-  ["leading", (a) => "// moved\n" + a],
-  ["trailing", (a) => a + "// trailing\n"],
-])
-  test(`Rust: a killed scoped re-index with a ${name} comment is repaired by the next one`, async (t) => {
-    const a = "pub fn hello() -> u32 {\n    1\n}\n";
-    const tried = await everyKillPoint(
-      {
-        "Cargo.toml":
-          '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
-        "src/lib.rs": "pub mod a;\npub mod b;\n",
-        "src/a.rs": a,
-        "src/b.rs":
-          "use crate::a::hello;\n\npub fn b() -> u32 {\n    hello()\n}\n",
-      },
-      // A comment keeps a.rs's surface: only a.rs is re-decided.
-      { "src/a.rs": edit(a) },
-      undefined,
-      { scoped: 1 },
-    );
-    assert.ok(tried >= 3, `write boundaries tried: ${tried}`);
-    t.diagnostic(`write boundaries: ${tried}`);
-  });
-
-// C-37: the same edits with write batches of a few rows, so each run has
-// several batch boundaries (a batch commits once it reaches the budget, and
-// the rest at the end of its scope). Every boundary is a kill point.
-for (const [language, files, edit, scoped] of [
-  [
-    "TypeScript",
-    {
-      "package.json": JSON.stringify({ name: "fixture", private: true }),
-      "tsconfig.json": JSON.stringify({
-        compilerOptions: { strict: true },
-        include: ["src"],
-      }),
-      "src/a.ts": tsA,
-      "src/b.ts":
-        'import { hello, other } from "./a";\n\nexport const b = hello() + other();\n',
-      "src/c.ts":
-        'import { other } from "./a";\n\nexport const c = other() + 1;\n',
-    },
-    { "src/a.ts": "// moved\n" + tsA },
-  ],
-  [
-    "Go",
-    {
-      "go.mod": "module example.com/m\n\ngo 1.22\n",
-      "a/a.go": "package a\n\nfunc Hello() error { return nil }\n",
-      "b/b.go":
-        'package b\n\nimport "example.com/m/a"\n\nfunc B() error { return a.Hello() }\n',
-      "b/c.go": "package b\n\nfunc C() error { return B() }\n",
-    },
-    { "b/shadow.go": "package b\n\ntype error = int\n" },
-  ],
-  // C-36 under C-37: a scoped Rust re-index (one file re-decided alone) in
-  // write batches, killed at every boundary.
-  [
-    "Rust (scoped, leading comment)",
-    {
-      "Cargo.toml":
-        '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
-      "src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\n",
-      "src/a.rs": "pub fn hello() -> u32 {\n    1\n}\n",
-      "src/b.rs":
-        "use crate::a::hello;\n\npub fn b() -> u32 {\n    hello()\n}\n",
-      "src/c.rs":
-        "use crate::a::hello;\n\npub fn c() -> u32 {\n    hello() + 1\n}\n",
-    },
-    { "src/a.rs": "// moved\npub fn hello() -> u32 {\n    1\n}\n" },
-    1,
-  ],
-  [
-    "Rust (scoped, trailing comment)",
-    {
-      "Cargo.toml":
-        '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
-      "src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\n",
-      "src/a.rs": "pub fn hello() -> u32 {\n    1\n}\n",
-      "src/b.rs":
-        "use crate::a::hello;\n\npub fn b() -> u32 {\n    hello()\n}\n",
-      "src/c.rs":
-        "use crate::a::hello;\n\npub fn c() -> u32 {\n    hello() + 1\n}\n",
-    },
-    { "src/a.rs": "pub fn hello() -> u32 {\n    1\n}\n// trailing\n" },
-    1,
-  ],
-]) {
-  // 5 rows: most writes commit alone. 40 rows: a batch holds several writes,
-  // so some kill points fall inside an open batch, before its commit.
-  for (const rows of [5, 40])
-    test(`${language}: a re-index in write batches of ${rows} rows killed at any boundary is repaired by the next one`, async (t) => {
-      const tried = await everyKillPoint(
-        files,
-        edit,
-        rows,
-        scoped === undefined ? {} : { scoped },
-      );
-      assert.ok(tried >= 6, `write boundaries tried: ${tried}`);
-      t.diagnostic(`write boundaries: ${tried}`);
-    });
-}

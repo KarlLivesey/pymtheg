@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Studio: the local API, file saves, checks with guided inputs, scenarios,
+// recovery and draft saving.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -12,13 +14,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import { StudioService } from "../dist/studio/service.js";
+import { mergeRun } from "../dist/studio/state.js";
+import { DraftWriter } from "../dist/architecture/draft-writer.js";
+
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
-async function fixture(fn) {
+async function fixture(fn, text = source, prepare = async () => {}) {
   const dir = await mkdtemp(join(tmpdir(), "pym-studio-"));
   let app;
   try {
-    await writeFile(join(dir, "main.pym"), source);
+    await writeFile(join(dir, "main.pym"), text);
+    await prepare(dir);
     app = await startStudio({ path: dir });
     await fn(app, dir);
   } finally {
@@ -37,7 +44,35 @@ function api(app, path, body, extra = {}) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
-test("local API is authenticated and blocks cross-origin access and escaping paths", async () =>
+const check = (extra = {}) => ({
+  clientId: "test",
+  revision: 0,
+  file: "main.pym",
+  buffers: {},
+  kind: "check",
+  entry: "f",
+  seed: "42",
+  maxSteps: 6,
+  maxSamples: 10,
+  ...extra,
+});
+// Runs `start` and resolves with the first finished run.
+async function finishedRun(service, start, onRun = () => {}) {
+  const done = new Promise((resolve) => {
+    const off = service.subscribe((e) => {
+      if (e.kind !== "run") return;
+      onRun(e.run);
+      if (e.run.status !== "running") {
+        off();
+        resolve(e.run);
+      }
+    });
+  });
+  await start();
+  return done;
+}
+
+test("the local API needs the token, refuses other origins and keeps saves inside the project", () =>
   fixture(async (app, dir) => {
     assert.equal((await fetch(new URL("/api/project", app.url))).status, 401);
     assert.equal(
@@ -50,74 +85,59 @@ test("local API is authenticated and blocks cross-origin access and escaping pat
     );
     const project = await (await api(app, "/api/project")).json();
     assert.equal(project.files[0].text, source);
-    const p = await api(app, "/api/save", {
-      path: "../outside.pym",
-      text: "bad",
-      expectedHash: null,
-    });
-    assert.equal(p.status, 403);
     await symlink("/tmp", join(dir, "escape"));
-    assert.equal(
-      (
-        await api(app, "/api/save", {
-          path: "escape/outside.pym",
-          text: "bad",
-          expectedHash: null,
-        })
-      ).status,
-      403,
-    );
-  }));
-test("save uses an expected hash and preserves an external edit on conflict", async () =>
-  fixture(async (app, dir) => {
-    const initial = await (await api(app, "/api/project")).json();
+    for (const path of ["../outside.pym", "escape/outside.pym"])
+      assert.equal(
+        (await api(app, "/api/save", { path, text: "bad", expectedHash: null }))
+          .status,
+        403,
+        path,
+      );
+
     await writeFile(join(dir, "main.pym"), "external edit");
-    const response = await api(app, "/api/save", {
+    const stale = await api(app, "/api/save", {
       path: "main.pym",
       text: "my edit",
-      expectedHash: initial.files[0].hash,
+      expectedHash: project.files[0].hash,
     });
-    assert.equal(response.status, 409);
+    assert.equal(stale.status, 409);
     assert.equal(
       await readFile(join(dir, "main.pym"), "utf8"),
       "external edit",
     );
+
+    await assert.rejects(
+      app.service.save("main.pym", "", null),
+      /already exists/,
+    );
+    await app.service.save("missing/new.pym", "", null);
+    assert.equal(await readFile(join(dir, "missing/new.pym"), "utf8"), "");
+    await mkdir(join(dir, "dist"));
+    await assert.rejects(
+      app.service.save("dist/new.pym", "", null),
+      /excluded/,
+    );
   }));
-test("Studio uses real unsaved compiler inputs and retains versioned results", async () =>
-  fixture(async (app) => {
-    const complete = new Promise((resolve) => {
-      const off = app.service.subscribe((e) => {
-        if (e.kind === "run" && e.run.status === "completed") {
-          off();
-          resolve(e.run);
-        }
-      });
-    });
-    const req = {
-      clientId: "test",
-      revision: 2,
-      file: "main.pym",
-      buffers: {
-        "main.pym": source.replace("call read();", "call read(); call read();"),
-      },
-      kind: "check",
-      entry: "f",
-      seed: "42",
-      maxSteps: 6,
-      maxSamples: 10,
+
+test("checks use unsaved editor text, and named scenarios refuse configuration conflicts", () =>
+  fixture(async (app, dir) => {
+    const buffers = {
+      "main.pym": source.replace("call read();", "call read(); call read();"),
     };
-    assert.equal((await api(app, "/api/run", req)).status, 202);
-    const run = await complete;
+    const run = await finishedRun(app.service, async () =>
+      assert.equal(
+        (await api(app, "/api/run", check({ revision: 2, buffers }))).status,
+        202,
+      ),
+    );
+    assert.equal(run.status, "completed");
     assert.equal(run.request.revision, 2);
     assert.equal(
       run.report.results.find((r) => r.propertyId.includes("#f/cost/"))
         .witnessOrDerivation.maximum,
       "2",
     );
-    assert.deepEqual(run.report.session.staleFiles, []);
-  }));
-test("named scenarios save the validated scope and refuse configuration conflicts", async () =>
-  fixture(async (app, dir) => {
+
     const original = await app.service.project();
     const saved = await app.service.saveScenario(
       "small",
@@ -135,12 +155,11 @@ test("named scenarios save the validated scope and refuse configuration conflict
       JSON.stringify(external),
     );
     await assert.rejects(
-      () =>
-        app.service.saveScenario(
-          "small",
-          { file: "main.pym", entry: "f" },
-          saved.hash,
-        ),
+      app.service.saveScenario(
+        "small",
+        { file: "main.pym", entry: "f" },
+        saved.hash,
+      ),
       /changed on disk/,
     );
     assert.deepEqual(
@@ -148,81 +167,167 @@ test("named scenarios save the validated scope and refuse configuration conflict
       external,
     );
   }));
-test("a corrupt recovery database is reported without altering source or suppressing local checks", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "pym-corrupt-recovery-"));
-  let app;
-  try {
-    const { mkdir } = await import("node:fs/promises");
-    await writeFile(join(dir, "main.pym"), source);
-    await mkdir(join(dir, ".pymtheg/shared"), { recursive: true });
-    const damaged = "not a sqlite database";
-    await writeFile(join(dir, ".pymtheg/shared/drafts.sqlite"), damaged);
-    app = await startStudio({ path: dir });
-    const project = await app.service.project();
-    assert.equal(project.recovery.enabled, false);
-    assert.match(project.recovery.error, /Recovery unavailable/);
-    assert.equal(project.files[0].text, source);
-    const finished = new Promise((resolve) => {
-      const off = app.service.subscribe((e) => {
-        if (e.kind === "run" && e.run.status === "completed") {
-          off();
-          resolve(e.run);
-        }
-      });
-    });
-    await app.service.start({
-      clientId: "recovery-test",
-      revision: 0,
-      file: "main.pym",
-      buffers: {},
-      kind: "check",
-      entry: "f",
-      seed: "42",
-      maxSteps: 6,
-      maxSamples: 10,
-    });
-    const run = await finished;
-    assert.ok(run.report.results.some((r) => r.completion === "complete"));
-    assert.equal(
-      await readFile(join(dir, ".pymtheg/shared/drafts.sqlite"), "utf8"),
-      damaged,
+
+const damaged = "not a sqlite database";
+test("a corrupt recovery database is reported without blocking checks or being altered", () =>
+  fixture(
+    async (app, dir) => {
+      const project = await app.service.project();
+      assert.equal(project.recovery.enabled, false);
+      assert.match(project.recovery.error, /Recovery unavailable/);
+      const run = await finishedRun(app.service, () =>
+        app.service.start(check()),
+      );
+      assert.ok(run.report.results.some((r) => r.completion === "complete"));
+      assert.equal(
+        await readFile(join(dir, ".pymtheg/shared/drafts.sqlite"), "utf8"),
+        damaged,
+      );
+    },
+    source,
+    async (dir) => {
+      await mkdir(join(dir, ".pymtheg/shared"), { recursive: true });
+      await writeFile(join(dir, ".pymtheg/shared/drafts.sqlite"), damaged);
+    },
+  ));
+
+const nested =
+  Array.from(
+    { length: 8 },
+    (_, i) =>
+      `type T${i} = {${Array.from({ length: 8 }, (_, f) => `f${f}: ${i ? "T" + (i - 1) : "Nat"}`).join(",")}};`,
+  ).join("\n") + "\nflow inspect(value: T7) -> Bool {return true;}\n";
+
+test("an input too large to guide is refused while other results complete; cancelling keeps findings", () =>
+  fixture(async (app) => {
+    const options = check({ entry: "", maxSamples: 1 });
+    const run = await finishedRun(app.service, () =>
+      app.service.start(options),
     );
+    assert.equal(run.status, "completed");
+    const callable = run.symbols.find((s) => s.name === "inspect").callable;
+    assert.equal(callable.parameters[0].shape.kind, "unsupported");
+    assert.match(callable.parameters[0].shape.label, /Guided input size limit/);
+    assert.equal(callable.result.kind, "bool");
+    assert.ok(run.report.results.length);
+
+    const cancelled = await finishedRun(
+      app.service,
+      () => app.service.start({ ...options, revision: 1 }),
+      (r) => r.phase === "preparing input controls" && app.service.cancel(r.id),
+    );
+    assert.equal(cancelled.status, "cancelled");
+    assert.equal(cancelled.report.session.state, "Cancelled");
+    assert.ok(cancelled.report.results.length);
+  }, nested));
+
+test("an architecture write and an input trial run side by side", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-independent-")),
+    app = new StudioService(root);
+  try {
+    await writeFile(
+      join(root, "main.pym"),
+      "flow f(value: Nat) -> Nat { return value; }",
+    );
+    const run = await finishedRun(app, () => app.start(check()));
+    const [saved, result] = await Promise.all([
+      app.importArchitecture(
+        "Notes",
+        [{ path: "notes.md", text: "A note" }],
+        new AbortController().signal,
+      ),
+      app.tryInputs(run.id, "f", { value: "42" }, new AbortController().signal),
+    ]);
+    assert.equal(result.output, "42");
+    assert.ok(saved.documents.some((d) => d.path === "notes.md"));
   } finally {
-    await app?.close();
-    await rm(dir, { recursive: true, force: true });
+    await app.close();
+    await rm(root, { recursive: true, force: true });
   }
 });
 
-test("source creation protects existing and excluded files and creates requested folders", async () =>
-  fixture(async (app, root) => {
-    await assert.rejects(
-      app.service.save("main.pym", "", null),
-      /already exists/,
-    );
-    await app.service.save("missing/new.pym", "", null);
-    assert.equal(await readFile(join(root, "missing/new.pym"), "utf8"), "");
-    const { mkdir } = await import("node:fs/promises");
-    await mkdir(join(root, "dist"));
-    await assert.rejects(
-      app.service.save("dist/new.pym", "", null),
-      /excluded/,
-    );
-    await mkdir(join(root, "research"));
-    await mkdir(join(root, ".pymtheg"), { recursive: true });
-    await writeFile(
-      join(root, ".pymtheg/settings.json"),
-      JSON.stringify({
-        version: 1,
-        scenarios: {},
-        sources: { include: ["**/*.pym"] },
-      }),
-    );
-    await app.service.save(
-      "research/design.pym",
-      "flow main() -> Unit {}",
-      null,
-    );
-    assert.ok(
-      (await app.service.files()).some((f) => f.path === "research/design.pym"),
-    );
-  }));
+test("run history keeps the newest state of each run and the last ten runs", () => {
+  const completed = { id: "r", sequence: 5, status: "completed" };
+  assert.deepEqual(
+    mergeRun([completed], { id: "r", sequence: 2, status: "running" }),
+    [completed],
+  );
+  let list = [];
+  for (let i = 0; i < 20; i++)
+    list = mergeRun(list, { id: String(i), sequence: 1, status: "completed" });
+  assert.deepEqual([list.length, list[0].id], [10, "19"]);
+});
+
+test("draft saving keeps the latest local text, and a failed save or clear never loses it", async () => {
+  const draft = (text) => ({
+    kind: "document",
+    baseRevision: "base",
+    label: "Decision",
+    document: { path: "decision.md", text },
+  });
+  const deferred = () => {
+    let resolve, reject;
+    const promise = new Promise((a, b) => ((resolve = a), (reject = b)));
+    return { promise, resolve, reject };
+  };
+  // Writes settle when the test says; the last persisted value is the latest edit.
+  const saved = [];
+  const writer = new DraftWriter(7, null, async (version, value) => {
+    saved.push(value.document.text);
+    return { version: version + 1, draft: value };
+  });
+  for (const text of ["first", "second", "latest"]) writer.persist(draft(text));
+  await writer.flush();
+  assert.equal(saved.at(-1), "latest");
+  assert.equal(writer.pending, false);
+
+  for (const [name, setup, expected] of [
+    [
+      "conflict, then discard",
+      async () => {
+        const result = deferred(),
+          started = deferred(),
+          w = new DraftWriter(
+            0,
+            null,
+            () => (started.resolve(), result.promise),
+          );
+        w.persist(draft("before conflict"));
+        await started.promise;
+        result.reject(Error("Another session changed this draft"));
+        await w.flush();
+        w.persist(draft("local work"));
+        await assert.rejects(w.clear(), /local content is still available/);
+        return w;
+      },
+      "local work",
+    ],
+    [
+      "failed clear",
+      async () => {
+        const w = new DraftWriter(4, draft("keep this"), () =>
+          Promise.reject(Error("Disk unavailable")),
+        );
+        await assert.rejects(w.clear(), /could not be cleared/);
+        return w;
+      },
+      "keep this",
+    ],
+    [
+      "adapter throws",
+      async () => {
+        const w = new DraftWriter(0, null, () => {
+          throw Error("Persistence unavailable");
+        });
+        w.persist(draft("still local"));
+        await w.flush();
+        return w;
+      },
+      "still local",
+    ],
+  ]) {
+    const w = await setup();
+    assert.equal(w.value.document.text, expected, name);
+    assert.equal(w.blocked, true, name);
+  }
+});

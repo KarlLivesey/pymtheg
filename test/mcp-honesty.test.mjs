@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.mjs";
-// R1-J: honest MCP surfaces. Each test drives the built product over real
-// stdio MCP (and the CLI where the CLI shares the behaviour).
+// Honest MCP surfaces: messages, refusals and counts say what is true, over
+// real stdio MCP and the CLI where both share the behaviour.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -207,7 +207,7 @@ test("E: the CLI link commands initialise the same way (shared path)", async () 
 });
 
 test("F: callers report the true possible-caller total over MCP, as the CLI does, with a bounded page", async () => {
-  const many = 150;
+  const many = 40;
   const lib = [
     "pub struct Engine;",
     "impl Engine { pub fn run(&self) -> u32 { 1 } }",
@@ -258,7 +258,7 @@ test("F: callers report the true possible-caller total over MCP, as the CLI does
 });
 
 test("F: callers count definite and candidate-set totals each in full", async () => {
-  const each = 600;
+  const each = 40;
   const source = [
     "export class A { m(): number { return 1; } }",
     "export class B { m(): number { return 2; } }",

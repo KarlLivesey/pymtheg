@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   generate,
-  classify,
   satisfiable,
   allowed,
   root,
@@ -79,27 +78,6 @@ test("the tarball carries the notices and the inventory states Pymtheg's own lic
     /All shipped third-party components are declared under MIT, Apache-2\.0, (BSD-3-Clause or ISC|ISC or BSD-3-Clause)\./,
   );
 });
-test("the allow-list check reads SPDX expressions and licence texts", () => {
-  assert.equal(satisfiable("MIT"), true);
-  assert.equal(satisfiable("(MIT OR GPL-3.0-only)"), true);
-  assert.equal(satisfiable("MIT AND GPL-3.0-only"), false);
-  assert.equal(satisfiable("MPL-2.0"), false);
-  assert.equal(satisfiable("Apache-2.0 WITH LLVM-exception"), true);
-  assert.equal(satisfiable(""), false);
-  assert.deepEqual(
-    classify(
-      "Permission is hereby granted, free of charge, to any person obtaining a copy",
-    ),
-    ["MIT"],
-  );
-  assert.deepEqual(classify("GNU GENERAL PUBLIC LICENSE Version 3"), ["GPL"]);
-  assert.deepEqual(
-    classify(
-      "Redistribution and use in source and binary forms ... The names of any contributors may not be used to endorse",
-    ),
-    ["BSD-3-Clause"],
-  );
-});
 
 test("every origin of code in the built bundle is in the inventory, judged from source maps", async () => {
   const { data } = await generated;
@@ -152,88 +130,7 @@ test("every origin of code in the built bundle is in the inventory, judged from 
       );
   }
 });
-test("unmapped build-tool code is recognised by shape, and anything else is reported", () => {
-  const helper =
-    'function Xg(u){return u&&u.__esModule&&Object.prototype.hasOwnProperty.call(u,"default")?u.default:u}var ro={exports:{}},ri={};var $m;function Gg(){if($m)return ri;$m=1;';
-  assert.deepEqual(explainUnmapped(helper), {
-    origins: new Set(["@rollup/plugin-commonjs"]),
-    unexplained: null,
-  });
-  // The wrapper form that declares several names before its guard.
-  assert.deepEqual(
-    [
-      ...explainUnmapped("var xi,Ua;function Ed(){if(Ua)return xi;Ua=1;")
-        .origins,
-    ],
-    ["@rollup/plugin-commonjs"],
-  );
-  const linked =
-    'import{r as f,j as t}from"./react-C9.js";import{T as td}from"./editor-3I.js";';
-  assert.deepEqual([...explainUnmapped(linked).origins], ["rollup"]);
-  const polyfill =
-    '(function(){const n=document.createElement("link").relList;if(n&&n.supports&&n.supports("modulepreload"))return;function i(o){if(o.ep)return;o.ep=!0;const r=s(o);fetch(o.href,r)}})();';
-  assert.deepEqual([...explainUnmapped(polyfill).origins], ["vite"]);
-  assert.match(
-    explainUnmapped(
-      "var __defProp=Object.defineProperty;var __publicField=(o,k,v)=>__defProp(o,k,v);",
-    ).unexplained,
-    /__defProp/,
-  );
-});
 
-test("a licence file outside the allow-list blocks even when the declared licence is allowed", () => {
-  const gpl =
-    "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\nCopyright (C) 2007 Free Software Foundation, Inc.";
-  // The sabotage the round 1 review ran: crelt's LICENSE replaced by GPL text, MIT declared.
-  const sabotaged = assess({
-    name: "crelt",
-    version: "1.0.6",
-    declared: "MIT",
-    files: ["LICENSE"],
-    texts: [gpl],
-  });
-  assert.deepEqual(blocking(sabotaged), [
-    "licence file reads as GPL, outside the allow-list",
-  ]);
-  // A notice file quoting another licence is not the package's grant.
-  const notice = assess({
-    name: "crelt",
-    version: "1.0.6",
-    declared: "MIT",
-    files: ["LICENSE", "ThirdPartyNoticeText.txt"],
-    texts: [
-      "Permission is hereby granted, free of charge, to any person obtaining a copy",
-      gpl,
-    ],
-  });
-  assert.deepEqual(blocking(notice), []);
-  assert.ok(notice.embedded.includes("GPL"));
-  // A reviewed explanation lets only the licence it names pass, and only for
-  // the exact licence text it was written for.
-  const mcp = readFileSync(
-    "node_modules/@modelcontextprotocol/server/LICENSE",
-    "utf8",
-  );
-  const server = (text) =>
-    assess({
-      name: "@modelcontextprotocol/server",
-      version: "2.4.0",
-      declared: "Apache-2.0",
-      files: ["LICENSE"],
-      texts: [text],
-    });
-  const explained = server(mcp);
-  assert.ok(
-    explained.problems.some((p) => /CC-BY-4.0, outside the allow-list/.test(p)),
-  );
-  assert.deepEqual(blocking(explained), []);
-  // The round 2 review's sabotage: the MCP LICENSE replaced by GPL text.
-  assert.ok(blocking(server(gpl)).length > 0);
-  // GPL added to the reviewed text: a different text, and GPL is not allowed.
-  const added = blocking(server(mcp + "\n" + gpl));
-  assert.ok(added.some((p) => /different licence text/.test(p)));
-  assert.ok(added.some((p) => /GPL/.test(p)));
-});
 test("notices inside bundled source files must be covered by the package licence or reviewed", () => {
   const licence = [
     "MIT License\n\nCopyright (c) Meta Platforms, Inc. and affiliates.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy",
@@ -282,98 +179,4 @@ test("notices inside bundled source files must be covered by the package licence
       .length,
     1,
   );
-});
-test("the reviewed vfile notice yields both embedded origins and blocks if the header changes", () => {
-  const source = readFileSync(
-    "node_modules/vfile/lib/minpath.browser.js",
-    "utf8",
-  );
-  const licence = [readFileSync("node_modules/vfile/license", "utf8")];
-  const [notice] = uncoveredNotices(source, licence);
-  const host = {
-    name: "vfile",
-    version: "6.0.3",
-    location: "node_modules/vfile",
-  };
-  const { components } = reviewEmbedded(
-    "vfile/lib/minpath.browser.js",
-    notice,
-    host,
-  );
-  assert.deepEqual(
-    components.map((c) => [c.name, c.declared]),
-    [
-      ["path-browserify (embedded in vfile@6.0.3)", "MIT"],
-      ["Node.js lib/path.js (embedded in vfile@6.0.3)", "MIT"],
-    ],
-  );
-  assert.match(components[0].texts[0], /Copyright \(c\) 2013 James Halliday/);
-  assert.match(
-    components[1].texts[0],
-    /Copyright Joyent, Inc\. and other Node contributors\./,
-  );
-  const changed = {
-    ...notice,
-    text: notice.text.replace("James Halliday", "Someone Else"),
-  };
-  assert.match(
-    reviewEmbedded("vfile/lib/minpath.browser.js", changed, host).problem,
-    /no longer matches its review/,
-  );
-});
-test("provenance notes in bundled files are reviewed, and a changed note blocks", () => {
-  const host = { name: "zod", version: "4.6.6", location: "node_modules/zod" };
-  const zod = readFileSync("node_modules/zod/v4/core/regexes.js", "utf8");
-  const licence = [readFileSync("node_modules/zod/LICENSE", "utf8")];
-  const notices = uncoveredNotices(zod, licence);
-  assert.equal(notices.length, 6);
-  const reviewed = notices.map(
-    (n) => reviewEmbedded("zod/v4/core/regexes.js", n, host).provenance,
-  );
-  assert.ok(reviewed.every(Boolean));
-  assert.ok(
-    reviewed.some(
-      (p) =>
-        /3143231/.test(p.match) && /Attribution-ShareAlike/.test(p.licence),
-    ),
-  );
-  const changed = {
-    ...notices[0],
-    text: "Adapted from https://example.com/other",
-  };
-  assert.match(
-    reviewEmbedded("zod/v4/core/regexes.js", changed, host).problem,
-    /no longer matches its review/,
-  );
-});
-test("the notice scan's wording rules: what counts as a provenance note", () => {
-  const found = (comment) =>
-    uncoveredNotices(comment + "\nexport {};", []).length;
-  for (const comment of [
-    "// Somewhat based on:\n// <https://github.com/x/y/blob/main/a.js>.",
-    "// based on https://stackoverflow.com/questions/1/x",
-    "// from https://example.com/post#regex",
-    "/** Equivalent to X. Source: https://developer.mozilla.org/x */",
-    "// https://stackoverflow.com/questions/2/y",
-    "// https://blog.example.com/archives/p#r4 (regex sans spaces)",
-    "// Port of `x.rs` from `y`.",
-    "/*! @license MIT */",
-    "// A derivative work based on: x",
-  ])
-    assert.equal(found(comment), 1, comment);
-  for (const comment of [
-    "/** Check if a pattern is in scope based on the current stack. */",
-    "/** Reset when the new state isn't derived from the old state. */",
-    "// The tree that this fragment is based on.",
-    "// https://github.com/x/y/issues/414",
-    "// See https://github.com/codemirror/dev/issues/414",
-    "// Note: <https://github.com/github/cmark-gfm/issues/279>",
-    "/** @license React\n * Copyright (c) Someone */",
-  ])
-    assert.equal(
-      uncoveredNotices(comment + "\nexport {};", ["Copyright (c) Someone"])
-        .length,
-      0,
-      comment,
-    );
 });

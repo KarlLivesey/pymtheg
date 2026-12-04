@@ -9,7 +9,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { documentLink } from "../dist/studio/document-links.js";
 
+// ---- document-reader
 test("retained Markdown reads as structured text without active HTML or image requests", async () => {
   const temp = await mkdtemp(join(tmpdir(), "pym-reader-test-"));
   try {
@@ -62,4 +64,43 @@ test("retained Markdown reads as structured text without active HTML or image re
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
+});
+
+// ---- document-links
+test("reader links preserve the selected collection and never invent filesystem navigation", () => {
+  const paths = new Set(["docs/intro.md", "design/choices.md", "docs/café.md"]);
+  assert.deepEqual(
+    documentLink("docs/intro.md", "../design/choices.md#durability", paths),
+    { kind: "document", path: "design/choices.md", fragment: "durability" },
+  );
+  assert.deepEqual(documentLink("docs/intro.md", "#inputs", paths), {
+    kind: "document",
+    path: "docs/intro.md",
+    fragment: "inputs",
+  });
+  assert.deepEqual(documentLink("docs/intro.md", "caf%C3%A9.md", paths), {
+    kind: "document",
+    path: "docs/café.md",
+    fragment: "",
+  });
+  for (const href of [
+    "../../secret.md",
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "//tracker.test/x",
+    "bad%",
+    "absent.md",
+    "..%2f..%2fetc/passwd",
+    "../design\\choices.md",
+  ])
+    assert.equal(
+      documentLink("docs/intro.md", href, paths).kind,
+      "unavailable",
+      href,
+    );
+  assert.deepEqual(
+    documentLink("docs/intro.md", "https://example.test/design", paths),
+    { kind: "external", href: "https://example.test/design" },
+  );
 });
