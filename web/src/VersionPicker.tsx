@@ -32,11 +32,17 @@ export function VersionPicker({
   const [page, setPage] = useState<z.infer<typeof versionCatalogSchema> | null>(
     null,
   );
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
+  const [retry, setRetry] = useState(0);
   const pin = useRef<{ key: string; hash: string } | null>(null);
   const key = JSON.stringify([query, category, refresh, retry]);
+  // The listing request; its outcome is shown only while it is current.
+  const request = JSON.stringify([key, offset, value]);
+  const [settled, setSettled] = useState<{
+    request: string;
+    error: string;
+  } | null>(null);
+  const busy = settled?.request !== request;
+  const error = settled?.request === request ? settled.error : "";
   useEffect(() => {
     const controller = new AbortController();
     const prior = pin.current?.key === key ? pin.current.hash : undefined;
@@ -48,8 +54,6 @@ export function VersionPicker({
     });
     if (value) params.set("selectedId", value);
     if (prior) params.set("catalogHash", prior);
-    setBusy(true);
-    setError("");
     void api(
       "implementation/versions?" + params.toString(),
       undefined,
@@ -60,15 +64,14 @@ export function VersionPicker({
         const result = versionCatalogSchema.parse(raw);
         pin.current = { key, hash: result.catalogHash };
         setPage(result);
+        setSettled({ request, error: "" });
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
+        if (!controller.signal.aborted)
+          setSettled({ request, error: String(e) });
       });
     return () => controller.abort();
-  }, [key, offset, value]);
+  }, [key, offset, value, query, category, request]);
   const selected =
     page?.selected?.id === value
       ? page.selected
