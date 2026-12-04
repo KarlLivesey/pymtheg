@@ -19,7 +19,8 @@ import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
 import { affectedFiles, surface } from "./incremental.js";
 import { GO_MODULE_VERSION, type FileFact } from "./model.js";
-import { linkNotes, resolveGo } from "./resolve.js";
+import { linkNotes } from "./link-notes.js";
+import { resolveGo } from "./resolve.js";
 import { installation, runHelper } from "./toolchain.js";
 import {
   factFor,
