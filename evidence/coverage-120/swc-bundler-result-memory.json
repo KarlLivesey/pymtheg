@@ -77,7 +77,7 @@
   },
   "scope": "Stored-result memory observation. The ordinary full-pin cold and warm measurement is separate.",
   "exactSwcReplay": {
-    "buildCommit": "0201017a",
+    "buildCommit": "af230fe6834915c84d0d20bc465ee33a00da18a5",
     "releaseSha256": "30aa691bca8a41cb12be9dcc1ead27768718e323d87353f24fdf351fe5eba275",
     "node": "v24.21.0",
     "heapSizeLimitBytes": 4496293888,
