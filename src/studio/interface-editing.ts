@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: MIT
+// Studio editors bound to one checked run's typed model: blocks, new
+// declarations, interfaces, data shapes, resources and operation contracts.
+import { relative, sep } from "node:path";
+import type { ProjectIR } from "../semantic/core.js";
+import { StudioError } from "./errors.js";
+import { describeBlocks } from "./block-model.js";
+import { declarationContext as authoringContext } from "./declaration-authoring.js";
+import {
+  describeOperationContract,
+  rewriteOperationContract,
+} from "./operation-contract.js";
+import {
+  describeResourceDefinition,
+  rewriteResourceDefinition,
+} from "./resource-authoring.js";
+import {
+  describeSignature,
+  describeInterfaceTypes,
+  describeTypeDefinition,
+  resumeSignature,
+  rewriteSignature,
+} from "./signature.js";
+import { readSignatureEdit, readInterfaceDraft } from "./interface-data.js";
+import { rewriteType } from "./type-edit.js";
+
+export async function blockDocument(
+  ir: ProjectIR | undefined,
+  resolvePath: (file: string) => Promise<string>,
+  file: string,
+) {
+  if (!ir)
+    throw new StudioError(409, "Check the current source to open its blocks.");
+  return describeBlocks(ir, await resolvePath(file));
+}
+export async function declarationContext(
+  ir: ProjectIR | undefined,
+  root: string,
+  resolvePath: (file: string) => Promise<string>,
+  file: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before adding a declaration.",
+    );
+  const context = authoringContext(ir, await resolvePath(file));
+  return {
+    ...context,
+    types: context.types.map((type) => ({
+      ...type,
+      file: relative(root, type.file).split(sep).join("/"),
+      symbolId:
+        relative(root, type.file).split(sep).join("/") + "#" + type.name,
+    })),
+  };
+}
+export function interfaceTypes(ir: ProjectIR | undefined, file: string) {
+  if (!ir)
+    throw new StudioError(409, "Check the source to load its available types.");
+  return {
+    types: describeInterfaceTypes(ir, file),
+    snapshotId: ir.snapshot.id,
+  };
+}
+export async function resourceContext(
+  ir: ProjectIR | undefined,
+  resolvePath: (file: string) => Promise<string>,
+  file: string,
+  name: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before editing its resource lifecycle.",
+    );
+  const path = await resolvePath(file);
+  const matches = ir.declarations.filter(
+    (d) => d.kind === "resource" && d.name === name && d.span.file === path,
+  );
+  if (matches.length !== 1)
+    throw new StudioError(
+      409,
+      "The resource was removed, renamed or is ambiguous. Your saved form is kept; restore the resource in Text or discard the form explicitly.",
+    );
+  return describeResourceDefinition(ir, matches[0]!.id);
+}
+export function operationContract(
+  ir: ProjectIR | undefined,
+  root: string,
+  symbolId: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before inspecting this operation contract.",
+    );
+  if (!["op", "flow"].includes(ir.symbols.get(symbolId)?.kind ?? "")) {
+    const split = symbolId.lastIndexOf("#");
+    const name = symbolId.slice(split + 1);
+    const file =
+      split >= 0
+        ? relative(root, symbolId.slice(0, split)).replaceAll("\\", "/")
+        : "this design";
+    throw new StudioError(
+      409,
+      `The operation ${name} is no longer available in ${file}; it may have been renamed or removed. Your saved form is kept. Download it before discarding, or restore the original operation in Text and check again.`,
+    );
+  }
+  return describeOperationContract(ir, symbolId);
+}
+export function previewOperationContract(
+  ir: ProjectIR | undefined,
+  root: string,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before editing this operation contract.",
+    );
+  const description = operationContract(ir, root, symbolId);
+  if (description.sourceHash !== sourceHash)
+    throw new StudioError(
+      409,
+      "The operation source changed. Check it before previewing.",
+    );
+  try {
+    return rewriteOperationContract(ir, symbolId, value, sourceHash);
+  } catch (error) {
+    throw new StudioError(
+      400,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+export function interfaceResource(ir: ProjectIR | undefined, symbolId: string) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before inspecting its resource lifecycle.",
+    );
+  return describeResourceDefinition(ir, symbolId);
+}
+export function previewResource(
+  ir: ProjectIR | undefined,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before editing its resource lifecycle.",
+    );
+  const description = describeResourceDefinition(ir, symbolId);
+  if (description.sourceHash !== sourceHash)
+    throw new StudioError(
+      409,
+      "The resource source changed. Check it again before previewing.",
+    );
+  try {
+    return rewriteResourceDefinition(ir, symbolId, value, sourceHash);
+  } catch (error) {
+    throw new StudioError(
+      400,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+export function interfaceType(ir: ProjectIR | undefined, symbolId: string) {
+  if (!ir)
+    throw new StudioError(409, "Check the current source to inspect its type.");
+  return describeTypeDefinition(ir, symbolId);
+}
+export function resumeInterface(ir: ProjectIR | undefined, value: unknown) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before resuming this interface.",
+    );
+  return resumeSignature(ir, readInterfaceDraft(value));
+}
+export function describeInterface(ir: ProjectIR | undefined, symbolId: string) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before editing its interface.",
+    );
+  return describeSignature(ir, symbolId);
+}
+export function previewInterface(
+  ir: ProjectIR | undefined,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before editing its interface.",
+    );
+  const description = describeSignature(ir, symbolId);
+  if (description.sourceHash !== sourceHash)
+    throw new StudioError(
+      409,
+      "The interface source changed. Check it again before applying this edit.",
+    );
+  try {
+    return rewriteSignature(ir, symbolId, readSignatureEdit(value), sourceHash);
+  } catch (error) {
+    throw new StudioError(
+      400,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+export function previewType(
+  ir: ProjectIR | undefined,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check the current source before editing its data shape.",
+    );
+  const description = describeTypeDefinition(ir, symbolId);
+  if (description.sourceHash !== sourceHash)
+    throw new StudioError(
+      409,
+      "The data shape belongs to a different source snapshot. Check it again before applying this edit.",
+    );
+  try {
+    return rewriteType(ir, symbolId, value, sourceHash);
+  } catch (error) {
+    throw new StudioError(
+      400,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
