@@ -472,6 +472,39 @@
           "assumed": 3267,
           "seen": 20264
         }
+      },
+      "alacritty/alacritty": {
+        "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+        "exportSha256": "1d9bd5b86e722112cd7bb4d95171cb8351cc290a3cef025de2be9e3cee14faf1",
+        "outcome": "finished",
+        "nativeDigest": "522c1c3523ebd31216b8be356f6afb6649e253d4f4191b03802595b92d19a222",
+        "pkgConfigDigest": "ae1b904728c029dcee30f372fe12a7a7a42c84802eefc82635eefcab365b8cd9",
+        "inputFingerprint": "1aa557e715c56d0ab96490a2b721763f114e89eb53e994ae05573cb1019709b8",
+        "cold": {
+          "wallSeconds": 161.197,
+          "cpuSeconds": 194.14,
+          "peakRssKiB": 1728508,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 4.982,
+          "cpuSeconds": 6.050000000000001,
+          "peakRssKiB": 278728,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 88
+        },
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true,
+        "score": {
+          "links": 31393,
+          "level2": 26347,
+          "assumed": 770,
+          "seen": 9446
+        },
+        "preparation": "Reuse the signed desktop SDK inputs verified for the Tauri replay."
       }
     }
   },
