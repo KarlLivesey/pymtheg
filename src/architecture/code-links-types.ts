@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+/** Shared data shapes and the error type of the code-link commands. */
+import type { GraphResponse } from "../graph/commands.js";
+import type { HistoryWriter } from "../storage/recorded-history.js";
+
+export const codeLinkSchema = "pymtheg.code-links/v1" as const;
+
+/** The graph's position-independent symbol identity, plus a file-local ordinal. */
+export interface CodeSymbolRef {
+  /** Graph language module: "go", "rust" or "typescript". */
+  language: string;
+  /** Project-relative POSIX path. */
+  path: string;
+  kind: string;
+  /** Scoped identity as the graph records it, e.g. `(*Repo).Load`, `impl Index::lookup`. */
+  identity: string;
+  name: string;
+  /** Position among same kind+identity symbols in the file (graph ordinal). */
+  ordinal: number;
+  /** A lexical scope can have indistinguishable siblings in the same file. */
+  scope?: { fileHash: string; count: number };
+}
+
+/** Whitespace-normalised source hashes of the symbol at link (or refresh) time. */
+export interface CodeFingerprint {
+  /** Text before the first `{` (the declaration head/signature). */
+  signature: string;
+  /** Text from the first `{` (the body); empty if none. */
+  body: string;
+  /** Outer attributes/directives attached above the symbol (Rust `#[...]`, Go
+   * `//go:`/`//export` lines); empty string when none. Absent on links made
+   * before attributes were fingerprinted (they read `changed` once). */
+  attributes?: string;
+}
+
+export interface StoredCodeLink {
+  /** Shared record UUID (stable; re-adding after removal gets a new one). */
+  id: string;
+  /** Planning record ID as the architecture projects it, e.g. `plan:R1`. */
+  record: string;
+  symbol: CodeSymbolRef;
+  fingerprint: CodeFingerprint;
+  /** Hints only; never used for identity. */
+  hint: { line: number; graphId: string };
+  /** Same-identity symbols in other files at link/refresh time (never move
+   * targets). `null`: not recorded or over the bound, so `moved` is never claimed. */
+  twins: { path: string; fingerprint: CodeFingerprint }[] | null;
+  /** Prior symbol references keyed by the receipt's content hash, not wall time. */
+  pathHistory?: Record<string, CodeSymbolRef>;
+  created: string;
+  refreshed: string | null;
+  note: string;
+  removed: boolean;
+}
+
+export type CodeLinkState =
+  | "ok"
+  | "changed"
+  | "moved"
+  | "ambiguous"
+  | "missing"
+  | "unverifiable";
+export interface SymbolSummary {
+  graphId: string;
+  language: string;
+  path: string;
+  kind: string;
+  identity: string;
+  name: string;
+  line: number | null;
+  /** Why a suggestion is offered (suggestions only; never applied). */
+  reason?: string;
+}
+
+export interface ResolvedCodeLink {
+  link: StoredCodeLink;
+  state: CodeLinkState;
+  /** The planning record still exists in the current architecture. */
+  recordPresent: boolean;
+  /** Current symbol for ok/changed/moved. */
+  current: SymbolSummary | null;
+  /** What differs from the recorded fingerprint/location. */
+  differs: ("attributes" | "signature" | "body" | "path")[];
+  /** For missing: candidates to relink by hand. Never applied automatically. */
+  suggestions: SymbolSummary[];
+  /** For unverifiable: the failed or partial file, always named. */
+  unverifiableFile: { path: string; reason: string } | null;
+  /** Failed/partial files that may hide the target (missing/moved assessments). */
+  mayBeHiddenBy: string[];
+  message: string;
+}
+
+export interface GraphSummary {
+  complete: boolean;
+  syncMode: string;
+  failedFiles: GraphResponse["failedFiles"];
+  staleFiles: string[];
+  warnings: string[];
+}
+
+export interface CodeLinkOptions {
+  /** Project directory (any directory inside it). Default: current directory. */
+  root?: string;
+  /** Skip syncing the graph with current files (answers may be stale). */
+  noSync?: boolean;
+  signal?: AbortSignal;
+  /** Tests inject a writer/clock; production uses `.pymtheg/local/writer.json`. */
+  writer?: HistoryWriter;
+}
+
+/** Machine-readable failure codes for wrappers (`error.code`). */
+export type CodeLinkErrorCode =
+  | "invalid-input"
+  | "link-not-found"
+  | "link-ambiguous"
+  | "ambiguous-selector"
+  | "selector-not-found"
+  | "locked"
+  | "graph-changed"
+  | "record-conflict";
+export class CodeLinkError extends Error {
+  constructor(
+    readonly code: CodeLinkErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CodeLinkError";
+  }
+}

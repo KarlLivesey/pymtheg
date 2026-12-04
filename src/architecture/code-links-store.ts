@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+/** Project root, planning store and stored-link access for the code-link commands. */
+import { lstat, realpath } from "node:fs/promises";
+import { findProjectRoot, storagePath } from "../storage/local.js";
+import { initializeBeforeWrite } from "../project/workspace.js";
+import type { HistoryWriter } from "../storage/recorded-history.js";
+import type { ArchitectureEntity } from "./schema.js";
+import { ArchitectureStore } from "./store.js";
+import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
+
+/** SQLite busy/locked after the store's bounded writer wait → `locked`. */
+export function lockError(error: unknown): unknown {
+  const e = error as { errcode?: number; message?: string };
+  if (
+    e &&
+    (e.errcode === 5 ||
+      e.errcode === 6 ||
+      /database is locked|SQLITE_BUSY/i.test(String(e.message)))
+  )
+    return new CodeLinkError(
+      "locked",
+      `A database stayed locked by another writer beyond the bounded wait; nothing was changed. Retry. (${String(e.message)})`,
+    );
+  return error;
+}
+
+export async function projectRoot(input = "."): Promise<string> {
+  const path = await realpath(input);
+  if (!(await lstat(path)).isDirectory())
+    throw new CodeLinkError(
+      "invalid-input",
+      "Project root must be a directory",
+    );
+  return findProjectRoot(path);
+}
+
+export async function planningExists(root: string) {
+  try {
+    return (await lstat(storagePath(root, "planning"))).isFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export async function withStore<T>(
+  root: string,
+  write: boolean,
+  writer: HistoryWriter | undefined,
+  use: (store: ArchitectureStore | null) => Promise<T> | T,
+): Promise<T> {
+  // A write that needs existing records or links (add, remove, refresh)
+  // cannot succeed without a planning store: it reports that and writes
+  // nothing, so a failed first write never initialises the project.
+  if (!(await planningExists(root))) return use(null);
+  if (write) await initializeBeforeWrite(root);
+  let store: ArchitectureStore;
+  try {
+    store = await ArchitectureStore.open(root, {
+      readOnly: !write,
+      ...(writer ? { writer } : {}),
+    });
+  } catch (error) {
+    throw lockError(error);
+  }
+  try {
+    return await use(store);
+  } catch (error) {
+    throw lockError(error);
+  } finally {
+    store.close();
+  }
+}
+
+export function planningRecords(store: ArchitectureStore | null) {
+  return (store?.read()?.entities ?? []).filter((e) => e.planning);
+}
+
+export function selectRecord(
+  records: ArchitectureEntity[],
+  input: string,
+):
+  | { ok: true; record: ArchitectureEntity }
+  | { ok: false; matches: ArchitectureEntity[] } {
+  const value = input.trim();
+  const id = value.startsWith("plan:") ? value : "plan:" + value;
+  let matches = records.filter((e) => e.id === id || e.id === value);
+  if (!matches.length) matches = records.filter((e) => e.key === value);
+  return matches.length === 1
+    ? { ok: true, record: matches[0]! }
+    : { ok: false, matches };
+}
+
+export function readLinks(
+  store: ArchitectureStore | null,
+  includeRemoved = false,
+) {
+  return (store?.codeLinkRows() ?? [])
+    .filter((row) => includeRemoved || !row.removed)
+    .map(
+      (row): StoredCodeLink => ({
+        ...(JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">),
+        id: row.id,
+        removed: row.removed,
+      }),
+    );
+}
+
+export function findLink(
+  links: StoredCodeLink[],
+  input: string,
+): StoredCodeLink {
+  const value = input.trim();
+  const found = links.filter(
+    (l) => l.id === value || (value.length >= 8 && l.id.startsWith(value)),
+  );
+  if (found.length !== 1)
+    throw new CodeLinkError(
+      found.length ? "link-ambiguous" : "link-not-found",
+      found.length
+        ? `Link ID prefix “${value}” matches ${found.length} links; give more characters.`
+        : `No active code link “${value}”. List links with “link list”.`,
+    );
+  return found[0]!;
+}
