@@ -1101,32 +1101,12 @@
       "count": 1
     }
   },
-  "test/graph-command-completion.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-command.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/graph-go-review3.test.mjs": {
     "no-unused-vars": {
       "count": 1
     }
   },
   "test/graph-go-toolchain.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-library-targets.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/graph-reindex-equality.test.mjs": {
     "no-unused-vars": {
       "count": 1
     }

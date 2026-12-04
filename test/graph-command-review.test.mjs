@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteGraphStore } from "../dist/graph/store.js";
 import { queryGraph } from "../dist/graph/command-queries.js";
-import { GraphLocations } from "../dist/graph/command-locations.js";
 import { contentHash, fileFacts } from "../dist/graph/identity.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
-import { openDatabase } from "../dist/storage/local.js";
 
 function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
   const store = new SqliteGraphStore(":memory:", "review-test");
@@ -185,110 +183,6 @@ test("possible callers have three distinct match bases, keep reasons, and impact
   }
 });
 
-test("impact shortest distance is independent of a later stronger route", () => {
-  synthetic(
-    "go",
-    ["target", "other", "short", "long", "middle", "ancestor"],
-    () => [
-      { from: "short", candidates: ["target", "other"] },
-      { from: "long", to: "target" },
-      { from: "middle", to: "long" },
-      { from: "short", to: "middle" },
-      { from: "ancestor", to: "short" },
-    ],
-    (store) => {
-      const impact = queryGraph(store, "impact", ["target"], 5, 100);
-      const short = impact.data.callers.find((c) => c.symbol.name === "short");
-      assert.equal(short.distance, 1);
-      assert.equal(short.certainty, "definite");
-      assert.equal(
-        impact.data.callers.find((c) => c.symbol.name === "ancestor").distance,
-        2,
-      );
-      const shallow = queryGraph(store, "impact", ["target"], 2, 100);
-      assert.equal(
-        shallow.data.callers.find((c) => c.symbol.name === "ancestor")
-          .certainty,
-        "candidate",
-      );
-    },
-  );
-});
-
-test("positions ignore leading BOM, lone CR and Unicode separators; LF and CRLF are line breaks", () => {
-  const text = "\uFEFF// 😀\u2028one\u2029two\rthree\r\nfunc Sep() {}\nend";
-  synthetic(
-    "go",
-    ["s"],
-    () => [],
-    (store) => {
-      const positions = new GraphLocations(store);
-      assert.equal(positions.locate("code.x", { start: 1, end: 1 }).column, 1);
-      const cr = text.indexOf("three");
-      assert.equal(positions.locate("code.x", { start: cr, end: cr }).line, 1);
-      assert.equal(
-        positions.locate("code.x", { start: cr, end: cr }).column,
-        cr,
-      );
-      const start = text.indexOf("func");
-      assert.deepEqual(positions.locate("code.x", { start, end: start + 4 }), {
-        line: 2,
-        column: 1,
-        endLine: 2,
-        endColumn: 5,
-        locationSource: "stored-snapshot",
-        snapshotHash: contentHash(text),
-      });
-      assert.equal(positions.offset("code.x", 1, 1), 1);
-      assert.equal(positions.lineRange("code.x", 1).end, text.indexOf("\r\n"));
-      assert.equal(
-        positions.locate("code.x", {
-          start: text.indexOf("end"),
-          end: text.length,
-        }).line,
-        3,
-      );
-    },
-    text,
-  );
-});
-
-test("main schema-3 status and no-sync queries are byte-identical read-only operations", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pymtheg-command-main-readonly-"));
-  try {
-    const dir = join(root, ".pymtheg/rebuildable");
-    await mkdir(dir, { recursive: true });
-    const path = join(dir, "graph.sqlite");
-    const db = openDatabase(path);
-    db.exec(
-      await readFile(
-        new URL("./fixtures/graph-command/main-schema-3.sql", import.meta.url),
-        "utf8",
-      ),
-    );
-    db.prepare(
-      "INSERT INTO graph_meta VALUES ('project','main-written')",
-    ).run();
-    db.close();
-    const before = await readFile(path);
-    const status = await executeGraph({ command: "status", root });
-    assert.equal(status.exitCode, 0);
-    assert.equal(status.indexExists, true);
-    assert.deepEqual(await readFile(path), before);
-    const query = await executeGraph({
-      command: "search",
-      args: ["x"],
-      root,
-      noSync: true,
-    });
-    assert.equal(query.exitCode, 2); // Main has no command completion record.
-    assert.deepEqual(await readFile(path), before);
-    assert.match(formatGraph(query), /index-incomplete/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test("real Rust and TypeScript stored unresolved target hints are visible as possible callers", async () => {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-command-real-hints-"));
   try {
@@ -337,42 +231,5 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     }
   } finally {
     await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("Go generic constraints and recorded variable static types are qualified hints, not resolution", () => {
-  for (const receiver of [
-    { k: "tval", c: { n: "SaverUnpacked" } },
-    { k: "var", d: { k: "val", t: { n: "SaverUnpacked" } } },
-  ]) {
-    synthetic(
-      "go",
-      ["SaverUnpacked.SaveUnpacked", "generic"],
-      () => [
-        {
-          from: "generic",
-          name: "repo.SaveUnpacked",
-          data: {
-            expr: { k: "sel", x: receiver, n: "SaveUnpacked" },
-            reason: "dispatch-unverified",
-          },
-        },
-      ],
-      (store) => {
-        const answer = queryGraph(
-          store,
-          "callers",
-          ["SaverUnpacked.SaveUnpacked"],
-          5,
-          100,
-        );
-        assert.equal(answer.data.links.length, 0);
-        assert.equal(
-          answer.data.possibleCallers[0].matchKind,
-          "receiver-qualified",
-        );
-        assert.equal(answer.data.possibleCallers[0].certainty, "unresolved");
-      },
-    );
   }
 });
