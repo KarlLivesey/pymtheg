@@ -123,13 +123,7 @@
         "changedLibraryTargetRecords": 10890,
         "comparisonSha256": "3b121f2f046071c415220745de50ab4636ffb751eb40d451f1c73ec471a898cb",
         "targetIdentityComparison": {
-          "libraryIdentityFields": [
-            "role",
-            "kind",
-            "ecosystem",
-            "unit",
-            "symbol"
-          ],
+          "libraryIdentityFields": ["role", "kind", "ecosystem", "unit", "symbol"],
           "retargetedDefiniteOutcomes": 0,
           "comparisonSha256": "4e92ae0443080fa781f594824c42312e18aeb2dce542cffe7bbd44d3c6832756"
         }
@@ -145,7 +139,38 @@
       }
     }
   },
+  "sameBuildGoSourceCompanion": {
+    "finishedPins": 40,
+    "fixedManifest": "sweep/repos-120.json",
+    "sites": 5810060,
+    "level2": 5163616,
+    "libraryModuleCredit": 107852,
+    "credited": 5271468,
+    "assumed": 0,
+    "partiallyIndexedPins": [
+      "gohugoio/hugo",
+      "golang/tools",
+      "samber/lo",
+      "seaweedfs/seaweedfs"
+    ],
+    "exportSha256": "cf76251d3cceb21e62f20fb5e42f0229b45fe6e14eaa5f73e6c43f0e2d1971e4"
+  },
   "sameBuildRustReplays": {
+    "embassy-rs/embassy": {
+      "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+      "sourceOnly": {
+        "outcome": "finished",
+        "failedFiles": 0,
+        "sites": 516430,
+        "level2": 196503,
+        "assumed": 3279,
+        "coldWallSeconds": 847.188,
+        "coldPeakRssKiB": 4415832,
+        "warmWallSeconds": 2.107,
+        "warmFilesReused": 2514,
+        "exportSha256": "76f2c81f3e87336f0cb33a27d6771785aaab06fb23863c7e108073c4ec8cc80a"
+      }
+    },
     "bevyengine/bevy": {
       "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
       "sourceOnly": {
