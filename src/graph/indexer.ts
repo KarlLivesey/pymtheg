@@ -240,6 +240,11 @@ export async function indexProject(
       report.unclaimed.push(path);
   }
   const captures = new Map<string, ContextFile>();
+  // C-85: captures whose complete bytes were read and hashed but could not be
+  // decoded, with the failure each was given. Decoding is deterministic, so
+  // the same bytes always fail the same way. A read error (no bytes, no hash)
+  // is never one of these.
+  const undecodable = new Map<string, string>();
   const contexts: ContextFile[] = [];
   for (const path of paths) {
     const claim = claims.get(path);
@@ -259,7 +264,9 @@ export async function indexProject(
       try {
         text = graphSourceDecoder(bytes, utf16).decode(bytes);
       } catch {
-        throw Error(sourceEncodingError(utf16));
+        const failed = sourceEncodingError(utf16);
+        undecodable.set(path, failed);
+        throw Error(failed);
       }
     } catch (error) {
       diagnostic = message(error);
@@ -335,6 +342,7 @@ export async function indexProject(
         unfinished,
         rebuild,
         reuse,
+        undecodable: undecodable.get(path),
       }),
     );
     if (previous.unchanged) {
@@ -960,7 +968,13 @@ async function previousParse(
         status: GraphFile["result"]["status"];
       }
     | undefined,
-  options: { unfinished: boolean; rebuild: boolean; reuse: boolean },
+  options: {
+    unfinished: boolean;
+    rebuild: boolean;
+    reuse: boolean;
+    /** The decoding failure this run gave the captured bytes, if any (C-85). */
+    undecodable: string | undefined;
+  },
 ): Promise<{ unchanged: boolean; file?: GraphFile }> {
   if (
     !options.unfinished &&
@@ -977,6 +991,29 @@ async function previousParse(
     old?.module === module.id && old.version === module.version;
   // Every record of an unfinished run is written again, including records
   // whose hashes already match the captured files.
+  // C-85: the same complete bytes that again fail to decode, stored by this
+  // module version as exactly the failure this run would write (no text, no
+  // facts), are unchanged, as a certified parse failure is. The file is still
+  // read and hashed on every run and its failure is still reported. A read
+  // error is never certified: it has no bytes and no hash.
+  if (
+    !options.unfinished &&
+    compatible &&
+    options.undecodable !== undefined &&
+    source.status === "failed" &&
+    source.hash !== "" &&
+    old.hash === source.hash &&
+    old.text === "" &&
+    JSON.stringify(old.result) === JSON.stringify(failure(options.undecodable))
+  ) {
+    if (
+      !options.rebuild ||
+      ((await store.findSymbols({ file: source.path })).length === 0 &&
+        (await store.analysisLinksAt?.(module.id, new Set([source.path])))
+          ?.length === 0)
+    )
+      return { unchanged: true };
+  }
   if (
     !options.unfinished &&
     compatible &&

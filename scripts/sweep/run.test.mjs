@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { checkoutStore, installation } from "./install.mjs";
-import { lineForOffset, linkShares, modeLanguage, processFailure, rustToolchainRecord, selectSearchSample, summarizeIndex } from "./run.mjs";
+import {
+  buildDigest, graphBuildDigestScheme, graphBuildInputs, lineForOffset, linkShares, localBuild, modeLanguage, processFailure,
+  requiredGraphBuildFiles, rustToolchainRecord, selectSearchSample, summarizeIndex,
+} from "./run.mjs";
 
 test("groups released diagnostics while retaining counts and concrete samples", async () => {
   const fixture = JSON.parse(await readFile(new URL("fixtures/index.json", import.meta.url), "utf8"));
@@ -104,4 +109,222 @@ test("C-109: --rust-inputs binds one selected Rust pin exactly to an absolute de
   assert.notEqual((await rustInputBindings([`o/r@${pin}=${file}`], repos, "rust")).digest, bound.digest);
   assert.deepEqual(rustToolchainRecord({ state: "used", cached: true, inputs: { gitlinks: [] } }, String).inputs, { gitlinks: [] });
   assert.equal(rustToolchainRecord({ state: "used" }, String).inputs, undefined);
+});
+
+// C-117: a minimal build with every graph runtime input of a packed package.
+const goFiles = ["src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+async function graphBuild() {
+  const root = await mkdtemp(join(tmpdir(), "pym-build-"));
+  const files = { "package.json": JSON.stringify({ name: "pymtheg", version: "0.1.0" }), "package-lock.json": "{}",
+    "dist/cli/main.js": "", "grammars/go/tree-sitter-go.wasm": "go", "grammars/rust/tree-sitter-rust.wasm": "rust",
+    [goFiles[0]]: "package main", [goFiles[1]]: "table" };
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(join(root, dirname(path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  }
+  return root;
+}
+
+// The directory digest before C-117, which had no scheme marker.
+async function earlierBuildDigest(root) {
+  const hash = createHash("sha256");
+  const capture = async (name) => {
+    if ((await stat(join(root, name))).isDirectory()) {
+      for (const child of (await readdir(join(root, name))).sort()) await capture(join(name, child));
+    } else {
+      const bytes = await readFile(join(root, name));
+      hash.update(JSON.stringify([name, bytes.length])).update(bytes);
+    }
+  };
+  for (const name of ["package.json", "package-lock.json", "dist", "grammars"]) await capture(name);
+  return hash.digest("hex");
+}
+
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+const lacks = (kind, ...names) => new RegExp(`^Error: ${kind} lacks graph runtime inputs: ${names.map(escaped).join(", ")}\\. `);
+
+test("C-117: a directory build's digest covers each Go runtime input and names any that are missing", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pym-scratch-"));
+  const complete = await localBuild(scratch, await graphBuild());
+  assert.deepEqual(complete.provenance, { package: "pymtheg@0.1.0", source: "local build", sha256: complete.sha256,
+    digestScheme: graphBuildDigestScheme, node: process.version });
+  // Each Go file on its own, from a fresh complete build.
+  for (const input of goFiles) {
+    const changed = await graphBuild();
+    await writeFile(join(changed, input), "changed");
+    assert.notEqual(await buildDigest(changed), complete.sha256, `${input} bytes are part of the identity`);
+    const missing = await graphBuild();
+    const earlier = await earlierBuildDigest(missing);
+    assert.notEqual(complete.sha256, earlier, "an earlier digest never names a new build");
+    await rm(join(missing, input));
+    assert.equal(await earlierBuildDigest(missing), earlier, `the earlier digest ignored ${input}`);
+    await assert.rejects(localBuild(scratch, missing), lacks("Build directory", input));
+  }
+  // The replay's shape: neither Go file.
+  const replay = await graphBuild();
+  await rm(join(replay, "src"), { recursive: true });
+  await assert.rejects(localBuild(scratch, replay), lacks("Build directory", ...goFiles));
+
+  // A required input that is a directory, or sits under a file, is missing too.
+  const odd = await graphBuild();
+  await rm(join(odd, "grammars/rust/tree-sitter-rust.wasm"));
+  await mkdir(join(odd, "grammars/rust/tree-sitter-rust.wasm"));
+  await rm(join(odd, "src/graph/languages/go/stdlib"), { recursive: true });
+  await writeFile(join(odd, "src/graph/languages/go/stdlib"), "");
+  await assert.rejects(buildDigest(odd), lacks("Build directory", "grammars/rust/tree-sitter-rust.wasm", goFiles[1]));
+
+  // An unpacked package directory has no lockfile and needs none.
+  const installed = await graphBuild();
+  await rm(join(installed, "package-lock.json"));
+  assert.match(await buildDigest(installed), /^[0-9a-f]{64}$/);
+
+  // The checkout after build:core stays a valid directory build.
+  const checkout = new URL("../../", import.meta.url);
+  if (await stat(new URL("dist/cli/main.js", checkout)).then(() => true, () => false)) {
+    const self = await localBuild(scratch, checkout.pathname);
+    assert.equal(self.provenance.digestScheme, graphBuildDigestScheme);
+  }
+});
+
+test("C-117: links in a directory build stay inside the build", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pym-scratch-"));
+  const plain = await buildDigest(await graphBuild());
+  // Confined controls: the build reached through a link, and a link to a directory inside it.
+  const real = await graphBuild();
+  const alias = join(await mkdtemp(join(tmpdir(), "pym-alias-")), "build");
+  await symlink(real, alias);
+  const throughAlias = await localBuild(scratch, alias);
+  assert.equal(throughAlias.sha256, plain);
+  assert.equal(throughAlias.entry, join(await realpath(real), "dist/cli/main.js"));
+  const confined = await graphBuild();
+  await rename(join(confined, "src"), join(confined, "vendored-src"));
+  await symlink(join(confined, "vendored-src"), join(confined, "src"));
+  assert.equal(await buildDigest(confined), plain);
+
+  // A parent of the Go inputs, or one of them, linked to another checkout that has them.
+  const other = await graphBuild();
+  for (const [link, reported] of [["src", goFiles[0]], ["src/graph", goFiles[0]], [goFiles[1], goFiles[1]]]) {
+    const build = await graphBuild();
+    await rm(join(build, link), { recursive: true });
+    await symlink(join(other, link), join(build, link));
+    await assert.rejects(localBuild(scratch, build), new RegExp(`^Error: Build path ${escaped(reported)} links outside the build directory$`));
+  }
+  // A linked grammar directory outside the build, and a directory that links back to its parent.
+  const grammars = await graphBuild();
+  await rm(join(grammars, "grammars"), { recursive: true });
+  await symlink(join(other, "grammars"), join(grammars, "grammars"));
+  await assert.rejects(buildDigest(grammars), /Build path grammars\/go\/tree-sitter-go\.wasm links outside the build directory/);
+  const loop = await graphBuild();
+  await symlink(join(loop, "grammars"), join(loop, "grammars/go/again"));
+  await assert.rejects(buildDigest(loop), /Build path grammars\/go\/again links back to a directory that contains it/);
+
+  // A tarball's installed root is held to the same rule.
+  const tarball = join(scratch, "linked.tgz");
+  await writeFile(tarball, "linked tarball bytes");
+  const prefix = join(scratch, "builds", createHash("sha256").update("linked tarball bytes").digest("hex"));
+  const unpacked = join(prefix, "node_modules/pymtheg");
+  await mkdir(join(prefix, "node_modules"), { recursive: true });
+  await writeFile(join(prefix, "package-lock.json"), "{}");
+  await cp(await graphBuild(), unpacked, { recursive: true });
+  await rm(join(unpacked, "src"), { recursive: true });
+  await symlink(join(other, "src"), join(unpacked, "src"));
+  await assert.rejects(localBuild(scratch, tarball), /Build path src\/graph\/languages\/go\/toolchain\/golinks\.go links outside/);
+});
+
+test("C-117: directory and tarball builds reject relocated compiled modules", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pym-scratch-"));
+  const build = await graphBuild();
+  const alias = join(build, "dist", "cli", "probe.mjs");
+  const alternate = join(build, "alternate");
+  await mkdir(join(alternate, "cli"), { recursive: true });
+  await writeFile(join(alternate, "table.txt"), "alternate");
+  await writeFile(join(alternate, "cli", "probe.mjs"),
+    'import { readFileSync } from "node:fs"; export default readFileSync(new URL("../table.txt", import.meta.url), "utf8");');
+  await symlink(join(alternate, "cli", "probe.mjs"), alias);
+  assert.equal((await import(pathToFileURL(alias))).default, "alternate");
+  await assert.rejects(localBuild(scratch, build), /Compiled build path dist\/cli\/probe\.mjs must not be a symbolic link/);
+
+  const tarball = join(scratch, "relocated.tgz");
+  await writeFile(tarball, "relocated tarball bytes");
+  const hash = createHash("sha256").update("relocated tarball bytes").digest("hex");
+  const prefix = join(scratch, "builds", hash);
+  await mkdir(join(prefix, "node_modules"), { recursive: true });
+  await writeFile(join(prefix, "package-lock.json"), "{}");
+  const installed = join(prefix, "node_modules", "pymtheg");
+  await cp(await graphBuild(), installed, { recursive: true });
+  await rename(join(installed, "dist"), join(installed, "relocated"));
+  await symlink("relocated", join(installed, "dist"));
+  await assert.rejects(localBuild(scratch, tarball), /Compiled build path dist must not be a symbolic link/);
+});
+
+test("C-117: a local tarball keeps its file digest and its installed root needs the same inputs", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pym-scratch-"));
+  const tarball = join(scratch, "candidate.tgz");
+  await writeFile(tarball, "tarball bytes");
+  const sha256 = createHash("sha256").update("tarball bytes").digest("hex");
+  // A prepared prefix stands in for the offline install, which localBuild then reuses.
+  const prefix = join(scratch, "builds", sha256);
+  const unpacked = join(prefix, "node_modules/pymtheg");
+  await mkdir(join(prefix, "node_modules"), { recursive: true });
+  await writeFile(join(prefix, "package-lock.json"), "{}");
+  await cp(await graphBuild(), unpacked, { recursive: true });
+  const packed = await localBuild(scratch, tarball);
+  assert.deepEqual(packed.provenance, { package: "pymtheg@0.1.0", source: "local tarball", sha256, node: process.version });
+  await rm(join(unpacked, goFiles[1]));
+  await assert.rejects(localBuild(scratch, tarball), lacks("Installed tarball", goFiles[1]));
+});
+
+// C-117: package files that source code reads from its compiled location
+// (dist/<path>.js) outside dist/. Each must be a build digest input, or be
+// one of these current non-graph reads by exactly this caller.
+const nonGraphReads = {
+  "mcp/server.ts": ["docs/agent-workflow.md", "docs/code-guide.md", "docs/grammar.md"],
+  "project/doctor.ts": ["dist-web/index.html"],
+  "studio/recovery.ts": ["docs/report.schema.json"],
+  "studio/server.ts": ["dist-web/", "docs/report.schema.json"],
+};
+function uncoveredPackageReads(sources) {
+  const reads = [];
+  for (const { path, text } of sources) {
+    for (const [, literal] of text.matchAll(/new URL\(\s*"((?:\.\.\/)+[^"]+)",\s*import\.meta\.url/g)) {
+      const packagePath = new URL(literal, `file:///package/dist/${path}`).pathname.slice("/package/".length);
+      if (!packagePath.startsWith("dist/")) reads.push({ caller: path, packagePath });
+    }
+  }
+  const covered = ({ caller, packagePath }) => nonGraphReads[caller]?.includes(packagePath) ||
+    graphBuildInputs.some((input) => packagePath === input || packagePath.startsWith(`${input}/`));
+  return { reads, uncovered: reads.filter((read) => !covered(read)).map(({ caller, packagePath }) => `${caller} -> ${packagePath}`) };
+}
+
+test("C-117: every package file the graph code reads from its own location is a shipped digest input", async () => {
+  const checkout = new URL("../../", import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("package.json", checkout), "utf8"));
+  const shipped = manifest.files.map((entry) => new RegExp(
+    `^${entry.replace(/[.+]/g, "\\$&").replace(/\*/g, "[^/]+")}${entry.endsWith("/") ? "" : "$"}`));
+  for (const path of requiredGraphBuildFiles.filter((path) => path !== "package.json")) {
+    assert.ok(shipped.some((pattern) => pattern.test(path)), `${path} is shipped`);
+  }
+  assert.ok(!graphBuildInputs.some((path) => path.startsWith("dist-web")), "Studio assets are not graph inputs");
+
+  const paths = (await readdir(new URL("src/", checkout), { recursive: true }))
+    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith(".d.ts"));
+  const sources = await Promise.all(paths.map(async (path) => ({ path, text: await readFile(new URL(`src/${path}`, checkout), "utf8") })));
+  const { reads, uncovered } = uncoveredPackageReads(sources);
+  assert.deepEqual(uncovered, []);
+  for (const path of requiredGraphBuildFiles.filter((path) => /^(?:src|grammars)\//.test(path))) {
+    assert.ok(reads.some(({ packagePath }) => packagePath === path), `${path} is read by the source`);
+  }
+  for (const [caller, exempt] of Object.entries(nonGraphReads)) {
+    for (const path of exempt) assert.ok(reads.some((read) => read.caller === caller && read.packagePath === path), `${caller} still reads ${path}`);
+  }
+
+  // A graph module, or any new caller, reading an exempt file is rejected.
+  const read = (path, literal) => ({ path, text: `const x = new URL(\n  "${literal}",\n  import.meta.url,\n);` });
+  assert.deepEqual(uncoveredPackageReads([
+    read("graph/report.ts", "../../docs/report.schema.json"),
+    read("graph/languages/go/extra.ts", "../../../../docs/grammar.md"),
+    read("cli/new.ts", "../../dist-web/index.html"),
+    read("mcp/server.ts", "../../docs/grammar.md"),
+    read("graph/languages/go/stdlib.ts", "../../../../src/graph/languages/go/stdlib/table.txt.gz"),
+  ]).uncovered, ["graph/report.ts -> docs/report.schema.json", "graph/languages/go/extra.ts -> docs/grammar.md", "cli/new.ts -> dist-web/index.html"]);
 });
