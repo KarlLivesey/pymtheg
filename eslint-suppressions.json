@@ -111,17 +111,6 @@
       "count": 2
     }
   },
-  "src/graph/languages/typescript/extract.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 4
-    }
-  },
   "src/language/project.ts": {
     "preserve-caught-error": {
       "count": 1
