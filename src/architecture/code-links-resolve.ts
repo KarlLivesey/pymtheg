@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MIT
+/** Computes each stored link's state against the current graph. */
+import type { GraphResponse } from "../graph/commands.js";
+import type { GraphSymbol } from "../graph/types.js";
+import type { ArchitectureEntity } from "./schema.js";
+import {
+  graphView,
+  openGraph,
+  sameIdentity,
+  scoped,
+  syncGraph,
+  type GraphView,
+} from "./code-links-graph.js";
+import type {
+  CodeLinkOptions,
+  ResolvedCodeLink,
+  StoredCodeLink,
+  SymbolSummary,
+} from "./code-links-types.js";
+
+export function resolveOne(
+  link: StoredCodeLink,
+  view: GraphView,
+  failed: GraphResponse["failedFiles"],
+  recordPresent: boolean,
+): ResolvedCodeLink {
+  const ref = link.symbol;
+  const base = {
+    link,
+    recordPresent,
+    current: null,
+    differs: [] as ResolvedCodeLink["differs"],
+    suggestions: [] as SymbolSummary[],
+    unverifiableFile: null,
+    mayBeHiddenBy: [] as string[],
+  };
+  const compare = (symbol: GraphSymbol) => {
+    const now = view.fingerprint(symbol);
+    const differs: ResolvedCodeLink["differs"] = [];
+    if ((now.attributes ?? "") !== (link.fingerprint.attributes ?? null))
+      differs.push("attributes");
+    if (now.signature !== link.fingerprint.signature) differs.push("signature");
+    if (now.body !== link.fingerprint.body) differs.push("body");
+    return differs;
+  };
+  const status = view.fileStatus(ref.path);
+  const inFile = view.inFile(ref.path);
+  const here = inFile.filter((s) => sameIdentity(s, ref));
+  const atPath =
+    here.length === 1 ? here[0] : here.find((s) => s.ordinal === ref.ordinal);
+  if (status && status.status === "failed")
+    return {
+      ...base,
+      state: "unverifiable",
+      unverifiableFile: { path: ref.path, reason: status.reason },
+      message: `File ${ref.path} failed to parse (${status.reason}); the link cannot be checked.`,
+    };
+  const related =
+    atPath || ref.language !== "typescript"
+      ? here
+      : inFile.filter(
+          (symbol) =>
+            scoped(symbol) &&
+            symbol.kind === ref.kind &&
+            symbol.name === ref.name,
+        );
+  if (
+    (ref.scope &&
+      related.length &&
+      (!atPath ||
+        !scoped(atPath) ||
+        ((ref.scope.count !== 1 || here.length !== 1) &&
+          view.fileHash(ref.path) !== ref.scope.fileHash))) ||
+    (!ref.scope && related.some(scoped))
+  )
+    return {
+      ...base,
+      state: "ambiguous",
+      suggestions: related.slice(0, 20).map((symbol) => view.summarize(symbol)),
+      message: `The scope of ${ref.identity} in ${ref.path} cannot be identified from the recorded link. Choose the intended declaration explicitly.`,
+    };
+  if (atPath) {
+    const differs = compare(atPath);
+    return {
+      ...base,
+      state: differs.length ? "changed" : "ok",
+      current: view.summarize(atPath),
+      differs,
+      message: differs.length
+        ? `Symbol ${ref.identity} changed (${differs.join(", ")}) since it was linked.`
+        : `Symbol ${ref.identity} found unchanged.`,
+    };
+  }
+  if (status && status.status === "partial")
+    return {
+      ...base,
+      state: "unverifiable",
+      unverifiableFile: { path: ref.path, reason: status.reason },
+      message: `File ${ref.path} parsed only partially (${status.reason}) and the symbol was not found in it; the link cannot be checked.`,
+    };
+  // Not at its recorded path. Continuity must be established, never assumed
+  // from a shared name: Go/TypeScript identities carry no package or file.
+  const hidden = failed
+    .filter((f) => f.language === ref.language || f.language === null)
+    .map((f) => f.path);
+  const named = view.named(ref.identity).filter((s) => sameIdentity(s, ref));
+  const elsewhere = named.filter((s) => s.file !== ref.path);
+  const partialHiding = [
+    ...new Set(
+      named
+        .map((s) => s.file)
+        .filter((p) => view.fileStatus(p)?.status === "partial"),
+    ),
+  ];
+  const mayBeHiddenBy = [...new Set([...hidden, ...partialHiding])].sort();
+  const suggestions: SymbolSummary[] = [];
+  // Rename in place: same kind, identical body text in the linked file.
+  if (link.fingerprint.body)
+    for (const s of view.inFile(ref.path))
+      if (
+        s.module === ref.language &&
+        s.kind === ref.kind &&
+        view.fingerprint(s).body === link.fingerprint.body
+      )
+        suggestions.push(
+          view.summarize(
+            s,
+            "same kind and identical body in the linked file (renamed?)",
+          ),
+        );
+  const twins = link.twins ?? null;
+  const twinPaths = new Set(twins?.map((t) => t.path) ?? []);
+  const equalText = (s: GraphSymbol) => compare(s).length === 0;
+  const fresh = elsewhere.filter((s) => !twinPaths.has(s.file));
+  const sameText = fresh.filter(equalText);
+  // Identical copies on record: occupancy of a path proves nothing about which
+  // copy moved, so a move is never claimed for such a link.
+  const identicalTwin = (twins ?? []).some(
+    (t) =>
+      t.fingerprint.signature === link.fingerprint.signature &&
+      t.fingerprint.body === link.fingerprint.body &&
+      (t.fingerprint.attributes ?? null) ===
+        (link.fingerprint.attributes ?? null),
+  );
+  const recordedFileGone = status === null;
+  if (
+    twins !== null &&
+    !identicalTwin &&
+    recordedFileGone &&
+    sameText.length === 1 &&
+    !mayBeHiddenBy.length
+  ) {
+    const moved = sameText[0]!;
+    return {
+      ...base,
+      state: "moved",
+      current: view.summarize(moved),
+      differs: ["path"],
+      suggestions,
+      message: `Symbol ${ref.identity} is now in ${moved.file} with identical text (${ref.path} no longer exists). Not verified until refreshed.`,
+    };
+  }
+  for (const s of elsewhere)
+    suggestions.push(
+      view.summarize(
+        s,
+        identicalTwin
+          ? "identical copies existed when the link was made; cannot tell which one moved"
+          : twinPaths.has(s.file)
+            ? "a different symbol with the same name already existed here when the link was made"
+            : !equalText(s)
+              ? "same name in another file, different text"
+              : !recordedFileGone
+                ? "identical text at another path, but the linked file still exists (rename or copy?)"
+                : twins === null
+                  ? "identical text at another path; this link has no record of same-name symbols at link time"
+                  : "identical text at another path; not unique",
+      ),
+    );
+  return {
+    ...base,
+    state: "missing",
+    suggestions: suggestions.slice(0, 20),
+    mayBeHiddenBy,
+    message: `Symbol ${ref.identity} (${ref.kind}) was not found${status ? ` in ${ref.path}` : `; ${ref.path} is no longer indexed`}.${suggestions.length ? " Suggestions are listed; relink explicitly if one is right." : ""}${mayBeHiddenBy.length ? ` Failed or partial files may hide it: ${mayBeHiddenBy.join(", ")}.` : ""}`,
+  };
+}
+
+/** Same-identity symbols in other files when a link is made or refreshed:
+ * they can never become its move target. `null` when over the bound. */
+export function recordTwins(
+  view: GraphView,
+  symbol: GraphSymbol,
+): StoredCodeLink["twins"] {
+  if (view.hasIncomplete(symbol.module)) return null;
+  const twins = view
+    .named(symbol.identity)
+    .filter(
+      (s) =>
+        s.module === symbol.module &&
+        s.kind === symbol.kind &&
+        s.identity === symbol.identity &&
+        s.file !== symbol.file,
+    );
+  if (twins.length > 1000) return null;
+  return twins
+    .map((s) => ({ path: s.file, fingerprint: view.fingerprint(s) }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+export async function resolveAll(
+  root: string,
+  links: StoredCodeLink[],
+  records: ArchitectureEntity[],
+  options: CodeLinkOptions,
+) {
+  const { summary } = await syncGraph(root, options);
+  const present = new Set(records.map((r) => r.id));
+  const graph = openGraph(root);
+  if (!graph)
+    return {
+      graph: summary,
+      resolved: links.map((link) => ({
+        link,
+        state: "missing" as const,
+        recordPresent: present.has(link.record),
+        current: null,
+        differs: [],
+        suggestions: [],
+        unverifiableFile: null,
+        mayBeHiddenBy: [],
+        message: "No code graph exists.",
+      })),
+    };
+  try {
+    return {
+      graph: summary,
+      resolved: graph.readCommandSnapshot(() => {
+        const view = graphView(graph, summary.failedFiles);
+        return links.map((link) =>
+          resolveOne(link, view, summary.failedFiles, present.has(link.record)),
+        );
+      }),
+    };
+  } finally {
+    graph.close();
+  }
+}
