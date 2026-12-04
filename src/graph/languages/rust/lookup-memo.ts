@@ -94,11 +94,14 @@ export const defaultLookupMemoLimits: LookupMemoLimits = {
 
 export class LookupMemo<T> {
   private readonly entries = new Map<string, Entry<T>[]>();
+  private readonly keyVariantLimit: number;
   private stored = 0;
 
   constructor(
     private readonly limits: LookupMemoLimits = defaultLookupMemoLimits,
-  ) {}
+  ) {
+    this.keyVariantLimit = Math.min(limits.keyVariants, limits.variants);
+  }
 
   get(key: string, seen: Set<string>, expansions: Map<string, number[]>) {
     return this.entries
@@ -107,8 +110,9 @@ export class LookupMemo<T> {
   }
 
   set(key: string, entry: Entry<T>) {
+    if (this.keyVariantLimit <= 0 || this.limits.keys <= 0) return;
     let variants = this.entries.get(key);
-    if (variants?.length === this.limits.keyVariants) {
+    if (variants?.length === this.keyVariantLimit) {
       variants.shift();
       this.stored--;
     }
