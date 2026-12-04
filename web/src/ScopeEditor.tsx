@@ -160,7 +160,7 @@ export function ValueInput({
       </div>
     );
   if (shape.kind === "list") {
-    const values = Array.isArray(value) ? value : [];
+    const values: unknown[] = Array.isArray(value) ? value : [];
     return (
       <div className="list-value">
         <p className="muted">

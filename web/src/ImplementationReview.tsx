@@ -52,17 +52,36 @@ export function ImplementationReview({
     side: "before" | "after";
     offset: number;
   } | null>(null);
-  const [sourcePage, setSourcePage] =
-    useState<ReturnType<typeof graphPageSchema.parse>["detail"]>(null);
-  useEffect(() => {
+  // Another compared pair starts from its first page with no source open.
+  const pair = JSON.stringify([planId, nodeId, planRevision, codeRevision]);
+  const [shownPair, setShownPair] = useState(pair);
+  if (shownPair !== pair) {
+    setShownPair(pair);
     setOffset(0);
     setSource(null);
-  }, [planId, nodeId, planRevision, codeRevision]);
-  useEffect(() => {
-    const abort = new AbortController();
+  }
+  // Another comparison page discards the previous comparison and review.
+  const comparison = JSON.stringify([pair, offset]);
+  const [shownComparison, setShownComparison] = useState(comparison);
+  if (shownComparison !== comparison) {
+    setShownComparison(comparison);
     setResult(null);
     setReviewed(false);
     setError("");
+  }
+  // A source page belongs to the source view and comparison that loaded it.
+  const [loadedSource, setLoadedSource] = useState<{
+    inputs: unknown[];
+    detail: ReturnType<typeof graphPageSchema.parse>["detail"];
+  } | null>(null);
+  const sourceInputs = [source, result, planRevision, nodeId];
+  const sourcePage = loadedSource?.inputs.every(
+    (value, i) => value === sourceInputs[i],
+  )
+    ? loadedSource.detail
+    : null;
+  useEffect(() => {
+    const abort = new AbortController();
     void api(
       "implementation/compare",
       { planId, nodeId, planRevision, codeRevision, offset, limit: 20 },
@@ -78,8 +97,8 @@ export function ImplementationReview({
     return () => abort.abort();
   }, [planId, nodeId, planRevision, codeRevision, offset]);
   useEffect(() => {
-    setSourcePage(null);
     if (!source || !result) return;
+    const inputs = [source, result, planRevision, nodeId];
     const revision = result[source.side].revision;
     if (!revision) return;
     const abort = new AbortController();
@@ -97,7 +116,10 @@ export function ImplementationReview({
     )
       .then((raw) => {
         if (!abort.signal.aborted)
-          setSourcePage(graphPageSchema.parse(raw).detail);
+          setLoadedSource({
+            inputs,
+            detail: graphPageSchema.parse(raw).detail,
+          });
       })
       .catch((e) => {
         if (!abort.signal.aborted) setError(String(e));

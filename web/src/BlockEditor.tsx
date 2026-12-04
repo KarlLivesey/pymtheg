@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useChanged } from "./useChanged";
 import {
   blockDocumentSchema,
   replaceBlockField,
@@ -53,9 +60,16 @@ export function BlockEditor(props: {
   const [document, setDocument] = useState<BlockDocument | null>(null);
   const docRef = useRef(document);
   const latest = useRef(props);
-  latest.current = props;
+  // Asynchronous steps compare against the latest committed props.
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  // The block projection request; it is loading until it settles.
+  const request = props.runId ? `${props.file}\u0000${props.runId}` : null;
+  const [settled, setSettled] = useState<string | null>(null);
+  const loading = request !== null && settled !== request;
+  if (useChanged([request]) && request) setError("");
   const [structuring, setStructuring] = useState(false);
   const structureActive = useRef(false);
   const mounted = useRef(true);
@@ -82,12 +96,13 @@ export function BlockEditor(props: {
     target: FocusTarget;
     trigger: Element | null;
   } | null>(null);
-  docRef.current = document;
+  // Handlers read the committed projection; a step in progress clears it.
+  useLayoutEffect(() => {
+    docRef.current = document;
+  });
   useEffect(() => {
-    if (!props.runId) return;
+    if (!request) return;
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
     void api(
       "blocks",
       { runId: props.runId, file: props.file },
@@ -111,18 +126,19 @@ export function BlockEditor(props: {
         if (!controller.signal.aborted) setError(String(e));
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) setSettled(request);
       });
     return () => controller.abort();
-  }, [props.file, props.runId]);
-  useEffect(() => {
+  }, [props.file, props.runId, request]);
+  // Another file starts with a fresh projection and view state.
+  if (useChanged([props.file])) {
     setDocument(null);
     setVisible(20);
     setCallChoices({});
     setOpenSections({});
     setResourceTypes({});
     setResourceSteps({});
-  }, [props.file]);
+  }
   useEffect(() => {
     if (props.range)
       root.current
@@ -132,6 +148,14 @@ export function BlockEditor(props: {
   }, [props.range, document]);
   const current = document?.text === props.value;
   const editable = current && !props.readonly && !structuring;
+  // Show enough blocks for an applied edit's block to receive focus.
+  const focusRequest = props.appliedFocus;
+  const focusIndex =
+    focusRequest?.file === props.file && focusRequest.text === document?.text
+      ? document.blocks.findIndex((block) => block.title === focusRequest.name)
+      : -1;
+  if (focusIndex >= visible) setVisible(focusIndex + 1);
+  const appliedFocusHandled = useEffectEvent(() => props.onAppliedFocus?.());
   useLayoutEffect(() => {
     const request = props.appliedFocus;
     if (
@@ -144,17 +168,14 @@ export function BlockEditor(props: {
     const index = document.blocks.findIndex(
       (block) => block.title === request.name,
     );
-    if (index >= visible) {
-      setVisible(index + 1);
-      return;
-    }
+    if (index >= visible) return;
     const active = window.document.activeElement;
     if (
       active &&
       active !== window.document.body &&
       !active.closest("[role=dialog]")
     ) {
-      props.onAppliedFocus?.();
+      appliedFocusHandled();
       return;
     }
     const target =
@@ -173,8 +194,8 @@ export function BlockEditor(props: {
       target.scrollIntoView({ block: "nearest" });
     } else
       root.current.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-    props.onAppliedFocus?.();
-  }, [props.appliedFocus, document, visible]);
+    appliedFocusHandled();
+  }, [props.appliedFocus, props.file, document, visible]);
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
     if (!pending) return;
@@ -235,8 +256,12 @@ export function BlockEditor(props: {
       root.current.querySelector<HTMLElement>(".visual-status button")
     )?.focus();
   }, [document, props.file, props.value, structuring]);
-  useEffect(() => {
-    if (!document || document.text !== props.value) return;
+  // Open and show every definition that holds an unfinished range edit.
+  if (
+    useChanged([document, props.file, props.rangeDrafts]) &&
+    document &&
+    document.text === props.value
+  ) {
     const keys = new Set(
       props.rangeDrafts
         .filter((draft) => draft.file === props.file)
@@ -254,7 +279,7 @@ export function BlockEditor(props: {
       const last = Math.max(...owners.map((b) => document.blocks.indexOf(b)));
       setVisible((n) => Math.max(n, last + 1));
     }
-  }, [document, props.file, props.rangeDrafts]);
+  }
   const disclosure = (id: string) => ({
     open: openSections[id] ?? false,
     onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
@@ -489,7 +514,7 @@ export function BlockEditor(props: {
                 disabled={!editable}
                 key={label}
                 onClick={() =>
-                  structure(
+                  void structure(
                     (doc) => insertBlock(doc.text, section, source),
                     insertedBlock(section),
                   )
@@ -526,7 +551,7 @@ export function BlockEditor(props: {
                   className="button secondary"
                   disabled={!editable || !callChoices[section.id]}
                   onClick={() =>
-                    structure((doc) => {
+                    void structure((doc) => {
                       const call = doc.calls.find(
                         (c) => c.name === callChoices[section.id],
                       );
@@ -579,7 +604,7 @@ export function BlockEditor(props: {
                   className="button secondary"
                   disabled={!editable || !resourceTypes[section.id]}
                   onClick={() =>
-                    structure(
+                    void structure(
                       (doc) =>
                         createResourceStep(
                           doc,
@@ -658,7 +683,7 @@ export function BlockEditor(props: {
                     !editable || !selectedResource || !resourceStep?.state
                   }
                   onClick={() =>
-                    structure(
+                    void structure(
                       (doc) =>
                         addResourceStep(
                           doc,
@@ -841,7 +866,7 @@ export function BlockEditor(props: {
               className="text-link"
               disabled={!editable}
               onClick={() =>
-                structure((doc) => addCancellation(doc, b), {
+                void structure((doc) => addCancellation(doc, b), {
                   blockId: `${b.id}/cancel/0`,
                 })
               }
@@ -919,11 +944,14 @@ export function BlockEditor(props: {
                   className="button secondary"
                   disabled={!editable}
                   onClick={() =>
-                    structure((doc) => appendCallOutcome(doc, b, "decide"), {
-                      blockId: position
-                        ? `${position.section.id}/${position.index + 1}`
-                        : b.id,
-                    })
+                    void structure(
+                      (doc) => appendCallOutcome(doc, b, "decide"),
+                      {
+                        blockId: position
+                          ? `${position.section.id}/${position.index + 1}`
+                          : b.id,
+                      },
+                    )
                   }
                 >
                   Decide from this result
@@ -954,7 +982,7 @@ export function BlockEditor(props: {
                   b.callResult.outcomeCount !== b.callResult.outcomes.length
                 }
                 onClick={() =>
-                  structure((doc) => appendCallOutcome(doc, b, "handle"), {
+                  void structure((doc) => appendCallOutcome(doc, b, "handle"), {
                     blockId: position
                       ? `${position.section.id}/${position.index + 1}`
                       : b.id,
@@ -969,7 +997,7 @@ export function BlockEditor(props: {
                 className="button secondary"
                 disabled={!editable}
                 onClick={() =>
-                  structure((doc) => appendCallOutcome(doc, b, "return"), {
+                  void structure((doc) => appendCallOutcome(doc, b, "return"), {
                     blockId: position
                       ? `${position.section.id}/${position.index + 1}`
                       : b.id,
@@ -1012,7 +1040,7 @@ export function BlockEditor(props: {
               className="text-link"
               disabled={!editable || position.index === 0}
               onClick={() =>
-                structure(
+                void structure(
                   (doc) =>
                     moveBlock(doc.text, position.section, position.index, -1),
                   {
@@ -1033,7 +1061,7 @@ export function BlockEditor(props: {
                 position.index === position.section.blocks.length - 1
               }
               onClick={() =>
-                structure(
+                void structure(
                   (doc) =>
                     moveBlock(doc.text, position.section, position.index, 1),
                   {
@@ -1051,7 +1079,7 @@ export function BlockEditor(props: {
               className="text-link"
               disabled={!editable}
               onClick={() =>
-                structure(
+                void structure(
                   (doc) =>
                     applyBlockEdit(doc.text, {
                       span: b.span,
@@ -1074,7 +1102,9 @@ export function BlockEditor(props: {
       </article>
     );
   }
-  let before = 0;
+  // Source text between shown blocks appears as notes in source order.
+  const shownBlocks = document?.blocks.slice(0, visible) ?? [];
+  const shownEnd = shownBlocks.at(-1)?.span.end ?? 0;
   return (
     <div className="block-editor" aria-label="Visual block editor" ref={root}>
       <div className="visual-intro">
@@ -1149,9 +1179,12 @@ export function BlockEditor(props: {
           ))}
       {document && current && (
         <>
-          {document.blocks.slice(0, visible).map((b) => {
-            const note = sourceNote(before, b.span.start, b.id + "/prefix");
-            before = b.span.end;
+          {shownBlocks.map((b, i) => {
+            const note = sourceNote(
+              shownBlocks[i - 1]?.span.end ?? 0,
+              b.span.start,
+              b.id + "/prefix",
+            );
             return (
               <div key={b.id}>
                 {note}
@@ -1187,7 +1220,7 @@ export function BlockEditor(props: {
               remaining)
             </button>
           ) : (
-            sourceNote(before, document.text.length, "suffix")
+            sourceNote(shownEnd, document.text.length, "suffix")
           )}
           {document.truncated && (
             <p className="message">

@@ -7,6 +7,12 @@ import {
 } from "../../src/behaviour/trial-schema";
 import { api } from "./api";
 import { ValueInput, initialValue, canEnterValue } from "./ScopeEditor";
+function initialValues(entry: SymbolView): Record<string, unknown> {
+  return Object.fromEntries(
+    entry.callable?.parameters.map((p) => [p.name, initialValue(p.shape)]) ??
+      [],
+  );
+}
 export function TryInputs({
   entry,
   runId,
@@ -16,31 +22,30 @@ export function TryInputs({
   runId: string;
   current: boolean;
 }) {
-  const [values, setValues] = useState<Record<string, unknown>>({}),
+  const [values, setValues] = useState(() => initialValues(entry)),
     [result, setResult] = useState<TrialResult | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [assumptionLimit, setAssumptionLimit] = useState(20);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => {
-    setValues(
-      Object.fromEntries(
-        entry.callable?.parameters.map((p) => [
-          p.name,
-          initialValue(p.shape),
-        ]) ?? [],
-      ),
-    );
+  // Another operation starts with its own default inputs.
+  const [shownEntry, setShownEntry] = useState(entry.id);
+  if (shownEntry !== entry.id) {
+    setShownEntry(entry.id);
+    setValues(initialValues(entry));
     setResult(null);
-    return () => request.current?.abort();
-  }, [entry.id]);
-  useEffect(() => {
-    request.current?.abort();
+  }
+  // A new check or an outdated design discards the previous trial.
+  const trial = `${runId}\u0000${current}`;
+  const [trialFor, setTrialFor] = useState(trial);
+  if (trialFor !== trial) {
+    setTrialFor(trial);
     setResult(null);
     setBusy(false);
     setError("");
-    return () => request.current?.abort();
-  }, [runId, current]);
+  }
+  // Abort a trial that no longer applies, or on unmount.
+  useEffect(() => () => request.current?.abort(), [entry.id, trial]);
   const inputsAvailable = (entry.callable?.parameters ?? []).every((p) =>
     canEnterValue(p.shape, values[p.name]),
   );

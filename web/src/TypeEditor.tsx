@@ -2,6 +2,7 @@
 import { useDraftState, type DraftEdit } from "./useDraftUpdate";
 import { useState } from "react";
 import { api } from "./api";
+import { displayValue } from "./display";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
 import { describeDraftType } from "../../src/studio/interface-description";
 import type { InterfaceType } from "../../src/studio/interface-builder";
@@ -36,7 +37,7 @@ function conflictText(value: unknown): string {
       return `${member.name}\n${member.variants.map((variant) => `  ${variant.name}${variant.payload ? ` (${type(variant.payload)})` : " (no carried value)"}`).join("\n")}`;
     return `${member.name}${member.payload ? ` (${type(member.payload)})` : " (no carried value)"}`;
   }
-  return String(value);
+  return displayValue(value);
 }
 
 export function TypeEditor({

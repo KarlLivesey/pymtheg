@@ -60,13 +60,12 @@ import {
   outputTargets,
 } from "../../src/shared/outputs";
 import { useRecovery } from "./useRecovery";
-import {
-  scenario,
-  projectConfig,
-  type Scenario,
-} from "../../src/shared/config";
+import { useChanged } from "./useChanged";
+import { displayValue } from "./display";
+import { scenario, projectConfig } from "../../src/shared/config";
 import React, {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -77,11 +76,7 @@ import { mergeRun } from "../../src/studio/state";
 import { ScopeEditor, scopeProblems } from "./ScopeEditor";
 import { Editor } from "./Editor";
 import { BlockEditor } from "./BlockEditor";
-import {
-  reportStatus,
-  outcomeLabel,
-  propertyLabel,
-} from "../../src/reporting/status";
+import { reportStatus, outcomeLabel } from "../../src/reporting/status";
 import { EvidenceView } from "./EvidenceView";
 import { CompareView } from "./CompareView";
 import { compareCost } from "../../src/reporting/compare";
@@ -98,7 +93,7 @@ import {
   sourceFile as readSourceFile,
 } from "./api";
 import type { Report } from "../../src/reporting/report";
-import type { Finding, Span } from "../../src/shared/identity";
+import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
   StudioRun,
@@ -109,7 +104,41 @@ const object = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 const short = (id: string) => id.split("#").at(-1) ?? id;
 const basename = (path: string) => path.split("/").at(-1) ?? path;
-const icons = { error: "!", warning: "△", info: "i" };
+// Callees of each caller through call and rule dependencies.
+function callGraph(report: Report | null) {
+  const outgoing = new Map<string, string[]>();
+  for (const edge of report?.dependencies ?? [])
+    if (edge.kind === "call" || edge.kind === "rule") {
+      const list = outgoing.get(edge.from) ?? [];
+      list.push(edge.to);
+      outgoing.set(edge.from, list);
+    }
+  return outgoing;
+}
+// Operations reachable from an entry point.
+function reachableOperations(
+  symbols: SymbolView[],
+  outgoing: Map<string, string[]>,
+  entryId: string | undefined,
+) {
+  const seen = new Set<string>(),
+    queue = entryId ? [entryId] : [];
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    queue.push(...(outgoing.get(id) ?? []));
+  }
+  return symbols.filter((s) => s.kind === "op" && seen.has(s.id));
+}
+// Project-relative and absolute source paths; without a project root,
+// names are kept as given.
+const absolutePath = (root: string | undefined, name: string) =>
+  name.startsWith("/") ? name : `${root ?? ""}/${name}`;
+const relativePath = (root: string | undefined, name: string) =>
+  root !== undefined && name.startsWith(root + "/")
+    ? name.slice(root.length + 1)
+    : name;
 const analysisViews = [
   ["findings", "Findings"],
   ["costs", "Work"],
@@ -277,13 +306,15 @@ function App() {
     [diskConflict, setDiskConflict] = useState<
       import("../../src/studio/protocol").StudioFile | null
     >(null);
-  const bufferBases = useRef(new SourceBufferBases());
+  // Mutable bookkeeping kept for the life of the app; render reads it to
+  // flag stale buffers.
+  const [bufferBases] = useState(() => new SourceBufferBases());
   const pendingSaves = useRef(
     new Map<string, { text: string; expectedHash: string | null }>(),
   );
   const declarationGeneration = useRef(0);
-  const clientId = useRef(crypto.randomUUID()),
-    reportInput = useRef<HTMLInputElement>(null),
+  const [clientId] = useState(() => crypto.randomUUID());
+  const reportInput = useRef<HTMLInputElement>(null),
     revisionRef = useRef(0),
     buffersRef = useRef(buffers),
     fileRef = useRef(file),
@@ -292,22 +323,20 @@ function App() {
     sourceFilesRef = useRef<import("../../src/studio/protocol").StudioFile[]>(
       [],
     );
-  if (project) sourceFilesRef.current = project.files;
-  buffersRef.current = buffers;
-  fileRef.current = file;
+  // Handlers update these eagerly; each commit realigns them with state.
+  useLayoutEffect(() => {
+    if (project) sourceFilesRef.current = project.files;
+    buffersRef.current = buffers;
+    fileRef.current = file;
+  });
   const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
     report = current?.report ?? null;
-  useEffect(
-    () => setScaffoldDrift(null),
-    [current?.id, scaffoldTarget, scaffoldMode],
-  );
-  const absolute = (name: string) =>
-    name.startsWith("/") ? name : `${project?.root ?? ""}/${name}`;
-  const relative = (name: string) =>
-    project && name.startsWith(project.root + "/")
-      ? name.slice(project.root.length + 1)
-      : name;
-  const symbols = current?.symbols ?? [];
+  if (useChanged([current?.id, scaffoldTarget, scaffoldMode]))
+    setScaffoldDrift(null);
+  const root = project?.root;
+  const absolute = (name: string) => absolutePath(root, name);
+  const relative = (name: string) => relativePath(root, name);
+  const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
   const entries = symbols.filter(
     (s) =>
       (s.kind === "machine" || s.kind === "flow") &&
@@ -338,7 +367,7 @@ function App() {
     !!selectedDisk &&
     !frozen &&
     buffers[file] !== undefined &&
-    bufferBases.current.expected(file, selectedDisk.hash) !== selectedDisk.hash;
+    bufferBases.expected(file, selectedDisk.hash) !== selectedDisk.hash;
   const recoveryPayload = {
     drafts: project
       ? Object.entries(unsavedBuffers(buffers, project.files)).map(
@@ -347,7 +376,7 @@ function App() {
             return {
               path,
               text,
-              baseHash: bufferBases.current.expected(
+              baseHash: bufferBases.expected(
                 path,
                 file?.exists === false ? null : (file?.hash ?? null),
               ),
@@ -386,28 +415,16 @@ function App() {
   );
   const historical =
     !!current &&
-    (current.request.clientId !== clientId.current ||
+    (current.request.clientId !== clientId ||
       current.request.revision !== revision);
   const active = runs.find((r) => r.status === "running");
   const selectedEntry = entries.find((s) => s.name === entry);
-  const scenarioOperations = useMemo(() => {
-    const seen = new Set<string>(),
-      queue = selectedEntry ? [selectedEntry.id] : [],
-      outgoing = new Map<string, string[]>();
-    for (const edge of report?.dependencies ?? [])
-      if (edge.kind === "call" || edge.kind === "rule") {
-        const list = outgoing.get(edge.from) ?? [];
-        list.push(edge.to);
-        outgoing.set(edge.from, list);
-      }
-    for (let i = 0; i < queue.length; i++) {
-      const id = queue[i]!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      queue.push(...(outgoing.get(id) ?? []));
-    }
-    return symbols.filter((s) => s.kind === "op" && seen.has(s.id));
-  }, [selectedEntry, symbols, report]);
+  const outgoingCalls = useMemo(() => callGraph(report), [report]);
+  const scenarioOperations = reachableOperations(
+    symbols,
+    outgoingCalls,
+    selectedEntry?.id,
+  );
   const completions = (site: CompletionSite | undefined) => [
     ...symbols
       .filter((s) => !s.visibleFrom || s.visibleFrom.includes(absolute(file)))
@@ -472,7 +489,7 @@ function App() {
       if (local) lastLocalRequest.current = target + ":" + revisionRef.current;
       const created = readRun(
         await api("run", {
-          clientId: clientId.current,
+          clientId,
           revision: revisionRef.current,
           buffers: unsavedBuffers(buffersRef.current, sourceFilesRef.current),
           kind,
@@ -499,32 +516,35 @@ function App() {
     revealAnalysis.current = false;
     focusAnalysis();
   }, [tab]);
-  useEffect(() => {
+  // The new-design type catalogue follows the latest checked design.
+  const catalogueRun = current?.report ? current.id : undefined;
+  if (
+    useChanged([newFile, current?.id, current?.report?.snapshot.id, file, root])
+  ) {
     setProjectTypes([]);
-    if (!newFile) {
-      setTypeCatalogue({ status: "idle", message: "" });
-      return;
-    }
-    if (!file) {
-      setTypeCatalogue({ status: "ready", message: "" });
-      return;
-    }
-    if (!current?.report) {
-      setTypeCatalogue({
-        status: "loading",
-        message: "Checking the current source for available types…",
-      });
-      return;
-    }
-    setTypeCatalogue({
-      status: "loading",
-      message: "Loading types from the checked design…",
-    });
+    setTypeCatalogue(
+      !newFile
+        ? { status: "idle", message: "" }
+        : !file
+          ? { status: "ready", message: "" }
+          : !catalogueRun
+            ? {
+                status: "loading",
+                message: "Checking the current source for available types…",
+              }
+            : {
+                status: "loading",
+                message: "Loading types from the checked design…",
+              },
+    );
+  }
+  useEffect(() => {
+    if (!newFile || !file || !catalogueRun) return;
     let active = true;
     void api("interface", {
       action: "types",
-      runId: current.id,
-      file: absolute(file),
+      runId: catalogueRun,
+      file: absolutePath(root, file),
     })
       .then((raw) => {
         if (!object(raw) || !Array.isArray(raw.types))
@@ -542,7 +562,7 @@ function App() {
           types.push({
             name: value.name,
             symbolId: value.symbolId,
-            file: relative(value.file),
+            file: relativePath(root, value.file),
             kind: value.kind,
           });
         }
@@ -557,7 +577,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [newFile, current?.id, current?.report?.snapshot.id, file]);
+  }, [newFile, catalogueRun, current?.report?.snapshot.id, file, root]);
   function openNewDesign() {
     setNewFile(true);
     if (file && !active) void runCheck();
@@ -733,27 +753,35 @@ function App() {
     typeRequestGeneration.current++;
     setPendingType(null);
   }
+  // A requested data shape opens once its check finishes.
+  const typeCheck = pendingType
+    ? runs.find(
+        (run) => run.id === pendingType.runId && run.status !== "running",
+      )
+    : undefined;
+  const typeTarget =
+    pendingType && typeCheck
+      ? pendingType.draft
+        ? typeCheck.symbols.find(
+            (symbol) =>
+              symbol.kind === "type" &&
+              symbol.name === pendingType.draft!.name &&
+              relative(symbol.span.file) === pendingType.draft!.file,
+          )?.id
+        : pendingType.symbolId
+      : undefined;
+  if (pendingType && typeCheck && (!typeCheck.report || !typeTarget)) {
+    setError(
+      "This data shape could not be found in the current source. Your saved form is retained; restore the shape or download the draft before replacing it.",
+    );
+    setPendingType(null);
+  }
   useEffect(() => {
-    if (!pendingType) return;
-    const checked = runs.find((run) => run.id === pendingType.runId);
-    if (!checked || checked.status === "running") return;
+    if (!pendingType || !typeCheck?.report || !typeTarget) return;
     const controller = new AbortController(),
-      requested = pendingType;
-    const target = requested.draft
-      ? checked.symbols.find(
-          (symbol) =>
-            symbol.kind === "type" &&
-            symbol.name === requested.draft!.name &&
-            relative(symbol.span.file) === requested.draft!.file,
-        )?.id
-      : requested.symbolId;
-    if (!checked.report || !target) {
-      setError(
-        "This data shape could not be found in the current source. Your saved form is retained; restore the shape or download the draft before replacing it.",
-      );
-      setPendingType(null);
-      return;
-    }
+      requested = pendingType,
+      checked = typeCheck,
+      target = typeTarget;
     void api(
       "interface",
       { action: "type", runId: checked.id, symbolId: target },
@@ -773,7 +801,11 @@ function App() {
         );
         if (!object(catalog) || !Array.isArray(catalog.types))
           throw Error("The available types could not be read.");
-        const knownTypes = catalog.types.flatMap((entry) =>
+        const knownTypes: {
+          name: string;
+          symbolId: string;
+          kind: "record" | "choice";
+        }[] = catalog.types.flatMap((entry) =>
           object(entry) &&
           typeof entry.name === "string" &&
           typeof entry.symbolId === "string" &&
@@ -782,7 +814,7 @@ function App() {
                 {
                   name: entry.name,
                   symbolId: entry.symbolId,
-                  kind: entry.kind as "record" | "choice",
+                  kind: entry.kind,
                 },
               ]
             : [],
@@ -808,7 +840,7 @@ function App() {
           setPendingType((pending) => (pending === requested ? null : pending));
       });
     return () => controller.abort();
-  }, [pendingType, runs]);
+  }, [pendingType, typeCheck, typeTarget]);
   async function resumeInterface() {
     if (!interfaceDraft) return;
     const checked = await runCheck("check", interfaceDraft.file);
@@ -832,16 +864,30 @@ function App() {
     const checked = await runCheck("check");
     if (checked) setPendingInterface({ runId: checked.id, symbolId: target });
   }
-  useEffect(() => {
-    if (!pendingInterface) return;
-    const checked = runs.find((r) => r.id === pendingInterface.runId);
-    if (!checked || checked.status === "running") return;
-    const requested = pendingInterface;
+  // A requested interface opens once its check finishes.
+  const interfaceCheck = pendingInterface
+    ? runs.find(
+        (r) => r.id === pendingInterface.runId && r.status !== "running",
+      )
+    : undefined;
+  const [interfaceRequest, setInterfaceRequest] = useState<{
+    requested: NonNullable<typeof pendingInterface>;
+    checked: StudioRun;
+    root: string | undefined;
+  } | null>(null);
+  if (pendingInterface && interfaceCheck) {
     setPendingInterface(null);
-    if (!checked.report) {
-      setError("The source could not be checked for interface editing.");
-      return;
-    }
+    if (interfaceCheck.report)
+      setInterfaceRequest({
+        requested: pendingInterface,
+        checked: interfaceCheck,
+        root,
+      });
+    else setError("The source could not be checked for interface editing.");
+  }
+  useEffect(() => {
+    if (!interfaceRequest) return;
+    const { requested, checked, root } = interfaceRequest;
     void api("interface", {
       action: requested.draft ? "resume" : "describe",
       ...requested,
@@ -870,7 +916,7 @@ function App() {
               description: raw.description
                 ? readSignatureDescription(raw.description)
                 : null,
-              conflicts: raw.conflicts as string[],
+              conflicts: raw.conflicts,
               candidates,
             });
             return;
@@ -894,7 +940,7 @@ function App() {
               },
               types: [],
             },
-            file: relative(description.file),
+            file: relativePath(root, description.file),
             symbolId: description.symbolId,
             snapshotId: description.snapshotId,
             edit: {
@@ -917,7 +963,14 @@ function App() {
         });
       })
       .catch((e) => setError(String(e)));
-  }, [pendingInterface, runs]);
+  }, [interfaceRequest]);
+  const checkLoadedFile = useEffectEvent(
+    (target: string) => void runCheck("check", target),
+  );
+  const observeRecovery = useEffectEvent(
+    (event: Parameters<typeof recovery.observeExternal>[0]) =>
+      recovery.observeExternal(event),
+  );
   useEffect(() => {
     const controller = new AbortController();
     void api("project", undefined, controller.signal)
@@ -948,12 +1001,12 @@ function App() {
           recovered[draft.path] = draft.text;
         }
         for (const source of files)
-          bufferBases.current.loaded(
+          bufferBases.loaded(
             source.path,
             source.exists === false ? null : source.hash,
           );
         for (const draft of data.recovery.drafts)
-          bufferBases.current.loaded(draft.path, draft.baseHash);
+          bufferBases.loaded(draft.path, draft.baseHash);
         sourceFilesRef.current = files;
         setProject({ ...data, files });
         if (
@@ -1014,29 +1067,26 @@ function App() {
           setSelectedRun(context.selectedRun);
           setFrozen(context.frozen ?? false);
           if (initial && context.editorMode === "blocks" && !context.frozen)
-            void runCheck("check", initial);
-        } else if (initial) void runCheck("check", initial);
+            checkLoadedFile(initial);
+        } else if (initial) checkLoadedFile(initial);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(String(e));
       });
     void events((event) => {
       setConnected(true);
-      if (event.kind === "recovery") recovery.observeExternal(event);
+      if (event.kind === "recovery") observeRecovery(event);
       else if (event.kind === "run") setRuns((old) => mergeRun(old, event.run));
       else {
         const pending = pendingSaves.current.get(event.file.path);
         if (pending?.text === event.file.text)
-          bufferBases.current.acknowledged(
+          bufferBases.acknowledged(
             event.file.path,
             pending.expectedHash,
             event.file.hash,
           );
         else
-          bufferBases.current.observed(
-            event.file,
-            buffersRef.current[event.file.path],
-          );
+          bufferBases.observed(event.file, buffersRef.current[event.file.path]);
         setProject((old) =>
           old
             ? {
@@ -1059,16 +1109,16 @@ function App() {
       }
     });
     return () => controller.abort();
-  }, []);
+  }, [bufferBases]);
+  // Edits, not file switches or unfreezing, start an automatic check.
+  const editNeedsCheck = useEffectEvent(
+    () =>
+      !frozen && !!file && lastLocalRequest.current !== file + ":" + revision,
+  );
+  const checkAfterEdit = useEffectEvent(() => void runCheck());
   useEffect(() => {
-    if (
-      !auto ||
-      frozen ||
-      !file ||
-      lastLocalRequest.current === file + ":" + revision
-    )
-      return;
-    const timer = setTimeout(() => void runCheck(), 300);
+    if (!auto || !editNeedsCheck()) return;
+    const timer = setTimeout(() => checkAfterEdit(), 300);
     return () => clearTimeout(timer);
   }, [revision, auto]);
   function edit(text: string) {
@@ -1119,7 +1169,7 @@ function App() {
             old ? { ...old, files: update(old.files) } : old,
           );
           if (!changedBuffer) {
-            bufferBases.current.loaded(path, loaded.hash);
+            bufferBases.loaded(path, loaded.hash);
             setBuffers((old) => ({ ...old, [path]: loaded.text }));
             buffersRef.current = { ...buffersRef.current, [path]: loaded.text };
             if (prior?.loaded !== false && prior?.hash !== loaded.hash)
@@ -1166,7 +1216,7 @@ function App() {
     saved: import("../../src/studio/protocol").StudioFile,
     expectedHash: string | null,
   ) {
-    bufferBases.current.acknowledged(saved.path, expectedHash, saved.hash);
+    bufferBases.acknowledged(saved.path, expectedHash, saved.hash);
     setProject((old) => {
       if (!old) return old;
       const known = old.files.find((file) => file.path === saved.path);
@@ -1188,7 +1238,7 @@ function App() {
     const target = file;
     const original = project.files.find((f) => f.path === target);
     const text = buffersRef.current[target] ?? original?.text ?? "";
-    const expectedHash = bufferBases.current.expected(
+    const expectedHash = bufferBases.expected(
       target,
       original?.exists === false ? null : (original?.hash ?? null),
     );
@@ -1321,7 +1371,7 @@ function App() {
         throw Error("Contract manifest exceeds 16 MiB");
       const previous = JSON.parse(
         decodeUtf8(await file.arrayBuffer(), file.name),
-      );
+      ) as unknown;
       const raw = await api("scaffold", {
         id: current.id,
         target: scaffoldTarget,
@@ -1403,7 +1453,7 @@ function App() {
     )
       throw Error("The saved file response could not be read.");
     const sourceFile = { path: saved.path, text: saved.text, hash: saved.hash };
-    bufferBases.current.loaded(sourceFile.path, sourceFile.hash);
+    bufferBases.loaded(sourceFile.path, sourceFile.hash);
     setProject((old) =>
       old
         ? {
@@ -1431,6 +1481,7 @@ function App() {
     setAuto(true);
     await runCheck("check", path);
   }
+  const operationOpen = !!operationSession;
   useEffect(() => {
     if (
       !setupOpen &&
@@ -1444,7 +1495,7 @@ function App() {
       !typeSession &&
       !pendingType &&
       !declarationOpen &&
-      !operationSession &&
+      !operationOpen &&
       !interfaceConflict &&
       !recoveryReview
     )
@@ -1505,7 +1556,7 @@ function App() {
     typeSession,
     pendingType,
     declarationOpen,
-    !!operationSession,
+    operationOpen,
     interfaceConflict,
     recoveryReview,
   ]);
@@ -1676,11 +1727,11 @@ function App() {
         setDiskConflict(fresh);
         return;
       }
-      bufferBases.current.loaded(target, fresh.hash);
+      bufferBases.loaded(target, fresh.hash);
       setProject({
         ...data,
         files: data.files.map((entry) =>
-          entry.path === target ? fresh! : entry,
+          entry.path === target ? fresh : entry,
         ),
       });
       edit(fresh.text);
@@ -1775,6 +1826,7 @@ function App() {
     !!pendingType ||
     !!interfaceConflict ||
     !!recoveryReview;
+  const saveFromShortcut = useEffectEvent(() => void save());
   useEffect(() => {
     if (editorMode !== "blocks" || modalOpen || architectureOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -1785,34 +1837,37 @@ function App() {
         event.key.toLowerCase() === "s"
       ) {
         event.preventDefault();
-        if (file && !frozen) void save();
+        if (file && !frozen) saveFromShortcut();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [editorMode, modalOpen, architectureOpen, file, frozen, project]);
-  useEffect(() => {
-    if (!appliedFocus || modalOpen) return;
-    if (appliedFocus.file !== file || appliedFocus.text !== value) {
+  // An applied form edit returns focus to the text editor once the check of
+  // the edited source completes; a different file or text drops the request.
+  const [textFocusRequests, setTextFocusRequests] = useState(0);
+  if (appliedFocus && !modalOpen) {
+    if (appliedFocus.file !== file || appliedFocus.text !== value)
       setAppliedFocus(null);
-      return;
-    }
-    if (
-      editorMode !== "text" ||
-      current?.status !== "completed" ||
-      !current.report?.snapshot.files.some(
+    else if (
+      editorMode === "text" &&
+      current?.status === "completed" &&
+      current.report?.snapshot.files.some(
         (s) => s.text === appliedFocus.text && s.file === absolute(file),
       )
-    )
-      return;
-    if (document.activeElement === document.body)
+    ) {
+      setAppliedFocus(null);
+      setTextFocusRequests((n) => n + 1);
+    }
+  }
+  useEffect(() => {
+    if (textFocusRequests && document.activeElement === document.body)
       document
         .querySelector<HTMLElement>(
           ".text-editor-container:not([hidden]) .cm-content",
         )
         ?.focus();
-    setAppliedFocus(null);
-  }, [appliedFocus, modalOpen, file, value, current, editorMode]);
+  }, [textFocusRequests]);
   return (
     <div className={`app-shell ${architectureOpen ? "architecture-mode" : ""}`}>
       <header className="topbar" inert={modalOpen}>
@@ -1957,7 +2012,7 @@ function App() {
               <button
                 key={f.path}
                 className={`file-row ${file === f.path ? "selected" : ""}`}
-                onClick={() => openFile(f.path)}
+                onClick={() => void openFile(f.path)}
                 title={f.path}
               >
                 <span className="file-icon">p</span>
@@ -2487,7 +2542,7 @@ function App() {
                         onClick={() => {
                           setEditorMode("blocks");
                           if (
-                            current?.request.clientId !== clientId.current ||
+                            current?.request.clientId !== clientId ||
                             !report?.snapshot.files.some(
                               (s) =>
                                 s.file === absolute(file) && s.text === value,
@@ -2655,7 +2710,7 @@ function App() {
                       file={file}
                       runId={
                         current?.status === "completed" &&
-                        current.request.clientId === clientId.current
+                        current.request.clientId === clientId
                           ? current.id
                           : undefined
                       }
@@ -3005,25 +3060,27 @@ function App() {
                             <article className="cost-card" key={r.propertyId}>
                               <div>
                                 <span className="badge">
-                                  {String(w.classification ?? "unknown")}
+                                  {displayValue(w.classification ?? "unknown")}
                                 </span>
                                 <small>
                                   {short(r.propertyId).split("/cost/")[0]}
                                 </small>
                               </div>
                               <div className="formula">
-                                {String(w.expression ?? "?")}
+                                {displayValue(w.expression ?? "?")}
                               </div>
-                              <strong>{String(w.metric ?? "work")}</strong>
+                              <strong>
+                                {displayValue(w.metric ?? "work")}
+                              </strong>
                               <p>
                                 {w.maximum !== null
-                                  ? `At most ${String(w.maximum)} under the declared bounds.`
+                                  ? `At most ${displayValue(w.maximum)} under the declared bounds.`
                                   : "A bound cannot yet be evaluated."}
                               </p>
                               {prior && (
                                 <p className="comparison">
-                                  Previous: {String(prior.expression)} ·{" "}
-                                  {String(prior.maximum ?? "unknown")}
+                                  Previous: {displayValue(prior.expression)} ·{" "}
+                                  {displayValue(prior.maximum ?? "unknown")}
                                   <br />
                                   <small>
                                     {old && compareCost(r, old).comparable
@@ -3163,7 +3220,7 @@ function App() {
                               <h3>
                                 {index === 0
                                   ? "Before execution"
-                                  : String(
+                                  : displayValue(
                                       traceEvents[
                                         states
                                           .slice(1, index + 1)
@@ -3204,9 +3261,9 @@ function App() {
                                           <td>
                                             {old === undefined
                                               ? "—"
-                                              : String(old)}
+                                              : displayValue(old)}
                                           </td>
-                                          <td>{String(val)}</td>
+                                          <td>{displayValue(val)}</td>
                                         </tr>
                                       );
                                     },
@@ -3776,7 +3833,7 @@ function App() {
               {diskConflict.exists === false
                 ? "This file was deleted on disk"
                 : diskConflict.hash ===
-                    bufferBases.current.expected(diskConflict.path, null)
+                    bufferBases.expected(diskConflict.path, null)
                   ? "Discard unsaved changes?"
                   : "This file changed on disk"}
             </h2>
@@ -3857,7 +3914,7 @@ function App() {
                     })
                       .then((raw) => {
                         const saved = readSourceFile(raw);
-                        bufferBases.current.loaded(saved.path, saved.hash);
+                        bufferBases.loaded(saved.path, saved.hash);
                         acknowledgeSave(saved, saved.hash);
                         setError("");
                         setNotice("Recreated " + basename(diskConflict.path));
@@ -3872,10 +3929,7 @@ function App() {
                 <button
                   className="button primary"
                   onClick={() => {
-                    bufferBases.current.loaded(
-                      diskConflict.path,
-                      diskConflict.hash,
-                    );
+                    bufferBases.loaded(diskConflict.path, diskConflict.hash);
                     setProject((p) =>
                       p
                         ? {
@@ -3896,7 +3950,7 @@ function App() {
                   }}
                 >
                   {diskConflict.hash ===
-                  bufferBases.current.expected(diskConflict.path, null)
+                  bufferBases.expected(diskConflict.path, null)
                     ? "Discard edits and use saved version"
                     : "Use disk version"}
                 </button>
@@ -4373,7 +4427,7 @@ function Structure({
 }) {
   const [query, setQuery] = useState(""),
     [focus, setFocus] = useState("");
-  const edges = report?.dependencies ?? [];
+  const edges = useMemo(() => report?.dependencies ?? [], [report]);
   const filtered = symbols.filter((s) =>
     `${s.name} ${s.kind}`.toLowerCase().includes(query.toLowerCase()),
   );
