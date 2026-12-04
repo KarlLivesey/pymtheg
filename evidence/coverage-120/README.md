@@ -797,8 +797,15 @@ heap. Babel and TiKV source-only finish on the original pins.
 
 Both credited totals match the previous build. Babel includes 808 complete
 library module links and reports 4,247 failed and seven partial files.
-TiKV reports zero failed files. The installed Babel and May-nightly trusted
-TiKV attempts run on the same checkpoint.
+TiKV reports zero failed files. The May-nightly trusted run on the same
+build credits 428,330 of 634,507 Rust links (67.51%), up from 163,558
+(25.78%) source-only. Both checkouts match the pin and retain its lockfile.
+The trusted run reports `used` cold and warm. Its 3.335-second warm pass
+reuses the toolchain result and all 1,324 files. The largest remaining miss
+groups are unverified receivers (88,316), possible shadowing by opaque
+items (63,320) and unverified paths (25,242). The installed Babel attempt
+uses the same checkpoint.
+[Paired TiKV receipt](tikv-analyzer-toolchains.json) ·
 [Integration draft](https://github.com/KarlLivesey/pymtheg/pull/123)
 
 On the integrated `bbca1870` build, TiKV source-only finishes cold and

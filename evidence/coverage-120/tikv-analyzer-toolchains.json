@@ -192,8 +192,82 @@
       "node": "v24.21.0",
       "heapBytes": 4496293888,
       "setup": "The sweep uses the configured analyzer from an isolated toolchain and a copy of the locked Cargo cache. Its declared native inputs include the analyzer wrapper, verified Perl modules and lockfile-pinned OpenSSL headers and static libraries. The production route runs its artifact and proc-macro checks normally.",
-      "state": "started",
-      "scored": false
+      "state": "finished",
+      "scored": true,
+      "scope": "Matched single-pin replay. Both checkouts matched the pin and their tracked files, including Cargo.lock, were unchanged after indexing.",
+      "sourceOnly": {
+        "runSha256": "e0a2d6a93e4e8bb3dc545dfeda4b7a40e49863dbe8639907f6db44367154526b",
+        "exportSha256": "9fc22c579208a11ba290285d3169f0f622e0417eca9ae71c3bd6f060dcc46069",
+        "cold": {
+          "wallSeconds": 720.88,
+          "peakRssKiB": 4339348,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 1.5,
+          "peakRssKiB": 193756,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1324
+        },
+        "failedFiles": 0,
+        "partialFiles": 0,
+        "rust": {
+          "links": 634507,
+          "level2": 163558,
+          "assumed": 3967,
+          "libraryModuleCredit": 0,
+          "percent": 25.7772
+        }
+      },
+      "trustedOffline": {
+        "runSha256": "1b4afdd9923357db763b47f19752270b64812b9e5cea4f33c1c1d5f7763bdf12",
+        "exportSha256": "5e921540813799c5c73ac72f08d609a6e2f6885050e611de95570c3fd4040719",
+        "cold": {
+          "wallSeconds": 2411.861,
+          "peakRssKiB": 10388684,
+          "exitCode": 0,
+          "status": "ok",
+          "route": "used",
+          "cached": false
+        },
+        "warm": {
+          "wallSeconds": 3.335,
+          "peakRssKiB": 231180,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1324,
+          "route": "used",
+          "cached": true,
+          "sameToolchainKey": true
+        },
+        "failedFiles": 0,
+        "partialFiles": 0,
+        "rust": {
+          "links": 634507,
+          "level2": 428330,
+          "assumed": 3967,
+          "level2Seen": 239640,
+          "libraryModuleCredit": 0,
+          "percent": 67.506
+        },
+        "route": {
+          "upgradedLinks": 118141,
+          "upgradedSeen": 105893,
+          "upgradedNoneSeen": 12248,
+          "confirmedLinks": 85265,
+          "disagreements": 4,
+          "withheld": { "opaque-expansion": 82051, "import-namespaces": 368 },
+          "libraryAnswers": 247136
+        },
+        "largestMissGroups": {
+          "receiver-type-unverified": 88316,
+          "opaque-item-may-shadow-name": 63320,
+          "path-type-unverified": 25242,
+          "item-under-opaque-attribute": 13863
+        }
+      }
     }
   },
   "stableProductionReplay": {
