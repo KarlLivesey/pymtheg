@@ -1495,11 +1495,12 @@ a candidate set), no answer under a `name version` that two packages share
 (a checkout package and a vendored one: SCIP names both alike;
 `none:ambiguous-package`), and no answer inside an item under an attribute
 macro the route cannot see through (its expansion may not keep the written
-code; `withheld:opaque-expansion`). A plain call in a test body can bypass
-only its own test attribute when SCIP names the builtin at the exact written
-attribute and supplies a unique definition at the exact function name. The
+code; `withheld:opaque-expansion`). A written call, type, value, pattern or
+macro reference in a test body can bypass its own test attribute when SCIP
+names the builtin at the exact written attribute and supplies a unique
+definition at the exact function name. The
 function must have one direct `#[test]` and no stacked or nested attribute.
-Calls in macro arguments and calls under another opaque item keep the guard.
+References in macro arguments and under another opaque item keep the guard.
 A site with contradictory written cfg conditions stays outside the trusted
 join (`withheld:impossible-cfg`).
 **Links are per configuration** (D17 as clarified, decided

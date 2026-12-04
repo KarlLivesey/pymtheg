@@ -749,11 +749,11 @@ function decideToolchain(
     const { range } = link;
     const bodyStart =
       source === null ? undefined : toolchain.builtinTestBodies?.get(source);
-    const plainTestCall =
+    const writtenTestReference =
       source !== null &&
       bodyStart !== undefined &&
       range.start >= bodyStart &&
-      link.kind === "calls" &&
+      ["calls", "types", "values", "patterns", "macros"].includes(link.kind) &&
       data.macroArguments === undefined &&
       !data.namespaceUnknown &&
       symbolFact.get(source)?.onlyOpaqueTest &&
@@ -763,7 +763,7 @@ function decideToolchain(
       (item) =>
         item.start <= range.start &&
         range.end <= item.end &&
-        !(plainTestCall && item.id === source),
+        !(writtenTestReference && item.id === source),
     );
   };
   /** Design B: why a trace leaves the answer undecided, or null. */
@@ -1395,7 +1395,7 @@ export const rustPhases = {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "72",
+  version: "73",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
