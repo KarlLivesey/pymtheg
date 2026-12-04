@@ -81,3 +81,25 @@ An early TiKV candidate launch selected Node v22.23.1 through the
 toolchain path. It was stopped and excluded. The replacement launch
 checks Node v24.21.0 and the 4,496,293,888-byte default heap before starting.
 The full output and corpus score are separate.
+
+## Exact TiKV trusted replay
+
+Build `e6cc2bca` finished the TiKV pin in the trusted offline mode on
+the May nightly. The default-heap Node v24.21.0 run used runtime digest
+`2fa93ffdb7649cd501e0306563a47c63874de4f4d91e39366dfca56a25a767c8`.
+The native-input fingerprint matched the integrated baseline. The warm
+index reused all 1,324 files and the toolchain state was `used`.
+
+| Trusted graph | Rust links | Level 2 | Assumption-backed |
+| --- | ---: | ---: | ---: |
+| Integrated baseline `97ec3d8b` | 634,507 | 428,330 | 3,967 |
+| Builtin-test candidate | 634,507 | 454,431 | 3,967 |
+
+The exact-site comparison found 26,101 additional definite checkout or
+library targets, zero withdrawals and zero replacements. It matches the
+file, link kind, written name and source range. The comparison SHA-256 is
+`65591ba04a6fd0f6d9d2fa4d6ad07358af2fb3b8b2e903ad4a01227e94560371`.
+The run and export SHA-256s are
+`867682d59118e4a4af63c6db17a9ac3280e291378edf59e55972432e9d4523cf`
+and `cda77b660df56abe3ad95f9c70e110f3c8997171342de1dcae1fc543593014a7`.
+This measurement remains separate from the integrated corpus checkpoint.
