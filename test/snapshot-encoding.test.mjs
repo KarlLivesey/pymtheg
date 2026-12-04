@@ -29,8 +29,9 @@ test("invalid UTF-8 edits cannot compare equal to an earlier valid replacement c
 
 test("initial and lazy loading reject nonregular and oversized sources with the same byte limit", async () => {
   const { sourceFileByteLimit } = await import("../dist/language/project.js");
-  const { readSourceBytesSync, readSourceBytes } =
-    await import("../dist/shared/source-read.js");
+  const { readSourceBytesSync, readSourceBytes } = await import(
+    "../dist/shared/source-read.js"
+  );
   const { StudioService } = await import("../dist/studio/service.js");
   const { spawnSync } = await import("node:child_process");
   const root = await mkdtemp(join(tmpdir(), "pym-initial-reader-"));

@@ -65,6 +65,15 @@ test("event cards edit guards and updates using the actual source-step semantics
   assert.match(changed.text, /invariant bounded = count <= 1;/);
 });
 
+// Resource cards, on the shipped files example.
+const example = resolve("examples/mvp/files-fixed.pym");
+const original = readFileSync(example, "utf8");
+const model = (text) =>
+  describeBlocks(
+    typecheck(loadProject(example, { buffers: { [example]: text } })),
+    example,
+  );
+
 test("resource cards expose the declared lifecycle and typed destination states", () => {
   const doc = model(original);
   const resource = doc.blocks.find((b) => b.kind === "resource");

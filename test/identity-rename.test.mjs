@@ -14,11 +14,13 @@ test("one provisional-name definition controls discovery, imports, scenarios, re
     // of those constants. It does not expose a runtime rename configuration.
     identity.cli = "renamed-design-tool";
     identity.extension = ".design";
-    const { identity: backendIdentity } =
-      await import("../dist/shared/identity.js");
+    const { identity: backendIdentity } = await import(
+      "../dist/shared/identity.js"
+    );
     const { unusedSourceName } = await import("../dist/shared/names.js");
-    const { sourceIncluded } =
-      await import("../dist/language/source-selection.js");
+    const { sourceIncluded } = await import(
+      "../dist/language/source-selection.js"
+    );
     const { scenario } = await import("../dist/shared/config.js");
     const { loadProject } = await import("../dist/language/project.js");
     const { recipes } = await import("../dist/studio/recipes.js");

@@ -187,8 +187,9 @@ test("glob matching supports zero-depth **, ?, literals, and rejects escaping pa
 });
 
 test("RST heading identities survive a refresh with an unrelated section inserted", async () => {
-  const { prepareHeadingIdentities, identifiedHeadings } =
-    await import("../dist/architecture/heading-identities.js");
+  const { prepareHeadingIdentities, identifiedHeadings } = await import(
+    "../dist/architecture/heading-identities.js"
+  );
   const loaded = await readArchitectureFolder(join(fixtures, "doc/guide.rst"));
   const current = prepareHeadingIdentities([], loaded.documents);
   const before = identifiedHeadings(current).headings.get("guide.rst");
