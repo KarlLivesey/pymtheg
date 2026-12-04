@@ -1,0 +1,43 @@
+{
+  "scope": "Exact pinned replays of the combined SWC completion, Rust test references and TypeScript transcript changes.",
+  "productCommit": "045ad6cf16062eec89804a6046cea2713631e040",
+  "heapSizeLimitBytes": 4496293888,
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "1f05c5742102fab421aa29bce5883b87a8c68bb1ba129e9ac8d48e2a80347467",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0"
+  },
+  "focusedChecks": {
+    "compilerTranscripts": 39,
+    "rustAndBundlerBoundaries": 5,
+    "failedAlias": 1
+  },
+  "attempts": [
+    {
+      "pin": {
+        "id": "microsoft/TypeScript",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa"
+      },
+      "mode": "source-only (default)",
+      "state": "started"
+    },
+    {
+      "pin": {
+        "id": "microsoft/TypeScript",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa"
+      },
+      "mode": "installed",
+      "state": "started"
+    },
+    {
+      "pin": {
+        "id": "swc-project/swc",
+        "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a"
+      },
+      "mode": "source-only (default)",
+      "state": "started"
+    }
+  ]
+}
