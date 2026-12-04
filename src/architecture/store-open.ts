@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+/** Locating, opening and migrating the planning database file. */
+import { createHash } from "node:crypto";
+import { rmSync } from "node:fs";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DatabaseSync as Database } from "node:sqlite";
+import { storageDirectory } from "../storage/local.js";
+import { initializeRecordedHistory } from "../storage/recorded-history.js";
+import { legacyAcknowledgement } from "./store-reviews.js";
+
+/** A read-only open of a closed WAL-format backup reads a private copy. */
+export interface SnapshotSource {
+  path: string;
+  hash: string;
+}
+
+/** Checks the storage directory and files, and freezes a WAL-format backup
+ * opened read-only into a temporary copy. Returns the file to open. */
+export async function prepareStorageFile(
+  root: string,
+  readOnly: boolean | undefined,
+) {
+  const dir = storageDirectory(root, "planning", !readOnly);
+  if (!readOnly)
+    await mkdir(dir, { mode: 0o700, recursive: false }).catch(
+      (e: NodeJS.ErrnoException) => {
+        if (e.code !== "EEXIST") throw e;
+      },
+    );
+  if ((await realpath(dir)) !== dir)
+    throw Error("Architecture storage cannot be a symbolic link");
+  if (!readOnly) await chmod(dir, 0o700);
+  const file = join(dir, "architecture.sqlite");
+  for (const path of [file, file + "-wal", file + "-shm"])
+    try {
+      const s = await lstat(path);
+      if (!s.isFile() || s.isSymbolicLink())
+        throw Error("Architecture storage must contain regular files");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+  let databaseFile = file,
+    snapshotDirectory: string | undefined,
+    snapshotSource: SnapshotSource | undefined;
+  // Closed WAL-format backups need sidecars even for ordinary read-only opens.
+  // Freeze those bytes in our own temporary workspace, never mutate the backup.
+  if (readOnly) {
+    const header = await readFile(file);
+    if (header[18] === 2) {
+      try {
+        if ((await stat(file + "-wal")).size > 0)
+          throw Error(
+            "Legacy architecture has an active WAL journal. Close its writer and checkpoint it before opening this backup read-only.",
+          );
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      snapshotDirectory = await mkdtemp(
+        join(tmpdir(), "pym-architecture-read-"),
+      );
+      const copy = join(snapshotDirectory, "snapshot.sqlite");
+      try {
+        await writeFile(copy, header, { mode: 0o600 });
+      } catch (error) {
+        rmSync(snapshotDirectory, { recursive: true, force: true });
+        throw error;
+      }
+      databaseFile = "file:" + copy + "?immutable=1";
+      snapshotSource = {
+        path: file,
+        hash: createHash("sha256").update(header).digest("hex"),
+      };
+    }
+  }
+  return { file, databaseFile, snapshotDirectory, snapshotSource };
+}
+
+/** True when the backup a read-only snapshot was copied from has changed. */
+export async function snapshotChanged(source: SnapshotSource | undefined) {
+  if (!source) return false;
+  try {
+    if ((await stat(source.path + "-wal")).size > 0) return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return (
+    createHash("sha256")
+      .update(await readFile(source.path))
+      .digest("hex") !== source.hash
+  );
+}
+
+/** Registers the store's SQL functions and returns the supported storage version. */
+export function storedVersionOnOpen(db: Database) {
+  db.function("pym_lower", { deterministic: true }, (value) =>
+    typeof value === "string" ? value.toLowerCase() : null,
+  );
+  const version = db.prepare("PRAGMA user_version").get()?.user_version;
+  if (
+    version !== 0 &&
+    version !== 1 &&
+    version !== 2 &&
+    version !== 3 &&
+    version !== 4 &&
+    version !== 5 &&
+    version !== 6 &&
+    version !== 7
+  )
+    throw Error("Unsupported architecture storage version");
+  return version;
+}
+
+/** Creates the tables and upgrades older layouts to storage version 7, in one transaction. */
+export function migrateSchema(db: Database, version: number | bigint) {
+  db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS revisions (id TEXT PRIMARY KEY,label TEXT NOT NULL,created TEXT NOT NULL,source TEXT NOT NULL,index_json TEXT NOT NULL); CREATE TABLE IF NOT EXISTS blobs (hash TEXT PRIMARY KEY,text TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);",
+    );
+    if (version === 1) {
+      db.exec(
+        "INSERT OR IGNORE INTO blobs SELECT hash,text FROM documents; ALTER TABLE documents RENAME TO legacy_documents; CREATE TABLE documents (revision TEXT NOT NULL,path TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(revision,path)); INSERT INTO documents SELECT revision,path,hash FROM legacy_documents; DROP TABLE legacy_documents;",
+      );
+    } else
+      db.exec(
+        "CREATE TABLE IF NOT EXISTS documents (revision TEXT NOT NULL,path TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(revision,path));",
+      );
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS authoring_draft (key TEXT PRIMARY KEY,version INTEGER NOT NULL,json TEXT); CREATE TABLE IF NOT EXISTS checkpoints (id TEXT PRIMARY KEY,snapshot TEXT NOT NULL REFERENCES revisions(id),label TEXT NOT NULL,created TEXT NOT NULL,source TEXT NOT NULL);",
+    );
+    if (Number(version) < 3)
+      db.exec(
+        "INSERT OR IGNORE INTO checkpoints SELECT id,id,label,created,source FROM revisions;",
+      );
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS checkpoint_log (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL UNIQUE REFERENCES checkpoints(id));",
+    );
+    if (Number(version) < 4) {
+      db.exec(
+        "INSERT INTO checkpoint_log(checkpoint) SELECT id FROM checkpoints ORDER BY rowid",
+      );
+      db.exec(
+        "UPDATE revisions SET index_json=json_object('indexVersion',0,'id',id)",
+      );
+    }
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS checkpoint_parents (checkpoint TEXT PRIMARY KEY REFERENCES checkpoints(id),parent TEXT REFERENCES checkpoints(id));",
+    );
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS checkpoint_reviews (checkpoint TEXT NOT NULL REFERENCES checkpoints(id),against TEXT NOT NULL REFERENCES checkpoints(id),PRIMARY KEY(checkpoint,against));",
+    );
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS acknowledgement_records (id TEXT PRIMARY KEY,checkpoint TEXT NOT NULL REFERENCES checkpoints(id),against TEXT NOT NULL REFERENCES checkpoints(id),record TEXT NOT NULL);",
+    );
+    if (Number(version) < 7)
+      for (const row of db
+        .prepare("SELECT checkpoint,against FROM checkpoint_reviews")
+        .all()) {
+        const record = legacyAcknowledgement(
+          String(row.checkpoint),
+          String(row.against),
+        );
+        db.prepare(
+          "INSERT OR IGNORE INTO acknowledgement_records VALUES(?,?,?,?)",
+        ).run(
+          record.id,
+          String(row.checkpoint),
+          String(row.against),
+          JSON.stringify(record),
+        );
+      }
+    initializeRecordedHistory(db);
+    // R1-D: additive shared table for planning-record → code-symbol links.
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS code_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,body TEXT NOT NULL,removed INTEGER NOT NULL DEFAULT 0);",
+    );
+    db.exec("PRAGMA user_version=7; COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
