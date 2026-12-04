@@ -184,12 +184,20 @@ export const versionFiles: Readonly<Record<string, readonly string[]>> = {
   "go-std": ["go.mod", "go.work"],
   cargo: ["Cargo.toml", "Cargo.lock"],
 };
+/** Whether the text has a C0 control character or DEL. */
+const hasControlCharacter = (value: string) => {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+};
 const text = (value: unknown, max: number): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
   value.length <= max &&
   value.trim() === value &&
-  !/[\u0000-\u001f\u007f]/.test(value);
+  !hasControlCharacter(value);
 /**
  * Checks a module's library target and returns its stored form with a
  * deterministic, project-independent id. The evidence kind is required.

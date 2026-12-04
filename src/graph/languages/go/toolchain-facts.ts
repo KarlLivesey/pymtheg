@@ -11,8 +11,9 @@ import type { Json, LinkDraft } from "../../types.js";
 
 /** Byte offset → UTF-16 offset, for one file's text. */
 function converter(text: string): (byte: number) => number {
-  // Identity for ASCII text (the common case).
-  if (!/[^\u0000-\u007f]/.test(text)) return (byte) => byte;
+  // Identity for ASCII text (the common case): only ASCII encodes as one
+  // UTF-8 byte per UTF-16 unit.
+  if (Buffer.byteLength(text, "utf8") === text.length) return (byte) => byte;
   const bytes = Buffer.from(text, "utf8");
   const table = new Uint32Array(bytes.length + 1);
   let unit = 0;
@@ -136,9 +137,7 @@ export function parseFacts(
             : member;
       return {
         ext: `${pkg}.${name}`,
-        ...(member === undefined
-          ? {}
-          : { l: [pkg, symbol, cls as "std" | "dep"] }),
+        ...(member === undefined ? {} : { l: [pkg, symbol, cls] }),
       };
     }
     if (cls !== "module") return {};
@@ -153,7 +152,7 @@ export function parseFacts(
   ) => {
     if (end === undefined) return;
     let byEnd = map.get(file);
-    if (!byEnd) map.set(file, (byEnd = new Map()));
+    if (!byEnd) map.set(file, (byEnd = new Map<number, ToolchainFact>()));
     // The first record for an end wins (helper order is deterministic).
     if (!byEnd.has(end)) byEnd.set(end, fact);
   };
@@ -357,12 +356,11 @@ export function fileStatus(
         EXCLUDED[facts.excluded.get(file) ?? ""] ??
         "not loaded by go list (another module, testdata, or no package)",
     };
+  const pairs = facts.implements.get(file);
   return {
     ...base,
     status: entry.clean ? "in-configuration" : "package-has-errors",
     universe: facts.universe,
-    ...(facts.implements.has(file)
-      ? { implements: facts.implements.get(file)! as unknown as Json }
-      : {}),
+    ...(pairs ? { implements: pairs } : {}),
   };
 }
