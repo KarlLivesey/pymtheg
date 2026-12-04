@@ -494,7 +494,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   candidate set or stays unresolved, never that alternative as one definite
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
-  glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
+  glob ([C-24](changes/C-24.md)). A written private module that is present
+  still shadows a same-named glob binding in its own scope. A different
+  glob can supply the name from its own scope. The lookup skips a glob whose effective
   condition cannot hold together with the lookup's conditions. During the
   early standard macro check, a private import in another crate cannot supply
   the name through a glob. A declaration or a written path that could supply

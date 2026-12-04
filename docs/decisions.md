@@ -3130,7 +3130,12 @@ ancestor tests, never memoised as context-free. The Rust phases take their
 inputs in an order the snapshot fixes, not the store's id order (which
 follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
-through the glob. The early check for a rebound standard macro can rule out a
+through the glob. A private module that is present also prevents a glob
+in its scope from substituting a public binding of the same name. The rule
+uses the declaration's own file and conditions and leaves unrelated
+glob providers eligible. [Native controls and Polars trace](../evidence/coverage-120/polars-private-module-binding.md)
+
+The early check for a rebound standard macro can rule out a
 name when its only captured providers are private named imports outside the
 caller's crates. It keeps the ordinary lookup if a declaration, a re-export
 path, a glob's target path or a type alias could introduce the name. A module

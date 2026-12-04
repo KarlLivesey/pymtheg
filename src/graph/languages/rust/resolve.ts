@@ -2687,30 +2687,44 @@ export function resolveRust(
     if (opaqueLibraryScope && (!protectModuleImports || local !== loc.local))
       return opaqueLibraryBinding(scopeKey);
 
-    const declared = fallbackOnly
+    const candidates = fallbackOnly
       ? []
-      : (
-          table.get(
-            key(loc.crate.root, [q, name].filter(Boolean).join("::")),
-          ) ?? []
-        ).filter(
-          (s) =>
-            acceptsAt(
-              s,
-              headNs,
-              name,
-              loc.crate.root,
-              (accessFrom ?? loc).crate.root,
-            ) &&
-            macroIdentityAccepts(s, headNs) &&
-            possible([
-              ...(loc.conditions ?? []),
-              ...conditionsFor(s, loc.crate.root),
-              ...(s.file === loc.file ? [] : placementOf(s.file)),
-            ]) &&
-            (!accessFrom ||
-              visibleThroughGlobs(str(data(s).visibility), loc, accessFrom)),
-        );
+      : (table.get(key(loc.crate.root, [q, name].filter(Boolean).join("::"))) ??
+        []);
+    const declared = candidates.filter(
+      (s) =>
+        acceptsAt(
+          s,
+          headNs,
+          name,
+          loc.crate.root,
+          (accessFrom ?? loc).crate.root,
+        ) &&
+        macroIdentityAccepts(s, headNs) &&
+        possible([
+          ...(loc.conditions ?? []),
+          ...conditionsFor(s, loc.crate.root),
+          ...(s.file === loc.file ? [] : placementOf(s.file)),
+        ]) &&
+        (!accessFrom ||
+          visibleThroughGlobs(str(data(s).visibility), loc, accessFrom)),
+    );
+    // A present private module shadows a same-named glob binding, even
+    // though this accessor cannot see it. Other glob providers can still
+    // supply the name when their own scopes are searched.
+    if (
+      !declared.length &&
+      accessFrom &&
+      (headNs === "type" || headNs === "importType") &&
+      candidates.some(
+        (s) =>
+          s.kind === "module" &&
+          s.file === loc.file &&
+          !visibleThroughGlobs(str(data(s).visibility), loc, accessFrom) &&
+          present([s], loc),
+      )
+    )
+      return { ...empty(), bound: true };
     // First-segment presence is independent of member-lookup completeness.
     // A present local/explicit binding shadows globs even when its member is
     // unresolved (for example, A::default or an unexpanded imported item).
