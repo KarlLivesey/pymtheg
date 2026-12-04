@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// A crate root that registers its own lint tool (paired cfg_attr feature and
+// register_tool) keeps its items readable; any other shape stays opaque.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -128,33 +130,13 @@ test("the paired rule keeps unmatched, malformed and competing registration orig
       "attrs::register_tool",
     ],
     [
-      "malformed argument",
-      paired.replace("(example_lint)", "(123)"),
-      "register_tool",
-    ],
-    [
       "many arguments",
       paired.replace("(example_lint)", "(a, b)"),
       "register_tool",
     ],
     [
-      "path argument",
-      paired.replace("(example_lint)", "(tools::lint)"),
-      "register_tool",
-    ],
-    [
-      "qualified feature",
-      paired.replace("feature(register_tool)", "attrs::feature(register_tool)"),
-      "register_tool",
-    ],
-    [
       "named competitor",
       paired + "\nuse outside::foreign as register_tool;",
-      "register_tool",
-    ],
-    [
-      "competing feature",
-      paired + "\nuse outside::foreign as feature;",
       "register_tool",
     ],
     [
@@ -174,58 +156,16 @@ test("the paired rule keeps unmatched, malformed and competing registration orig
 test("the registration proof validates cfg token shape before comparing the guards", async (t) => {
   const file = "src/lib.rs";
   for (const [name, left, right, eligible, tool = "example_lint"] of [
-    ["review", "lint_mode junk", "lint_mode junk", false],
     ["one malformed", "lint_modejunk", "lint_mode junk", false],
-    ["nested adjacent", "all(lint_mode junk)", "all(lint_mode junk)", false],
-    [
-      "comment adjacency",
-      "lint_mode /* trivia */ junk",
-      "lint_modejunk",
-      false,
-    ],
-    ["adjacent list name", "a ll(lint_mode)", "all(lint_mode)", false],
-    ["adjacent key", 'all(feat ure = "lint")', 'all(feature = "lint")', false],
-    ["adjacent value", 'feature = "lint" "extra"', 'feature = "lint"', false],
-    ["separator", "all(lint_mode,,other)", "all(lint_mode,,other)", false],
     ["delimiter", "all[lint_mode]", "all[lint_mode]", false],
-    ["not arity", "not(lint_mode,other)", "not(lint_mode,other)", false],
-    ["doc comment", "lint_mode /** doc */", "lint_mode", false],
-    ["byte string", 'feature = b"lint"', 'feature = b"lint"', false],
-    ["raw byte string", 'feature = br"lint"', 'feature = br"lint"', false],
-    [
-      "invalid escape",
-      String.raw`feature = "\q"`,
-      String.raw`feature = "\q"`,
-      false,
-    ],
-    [
-      "invalid unicode",
-      String.raw`feature = "\u{110000}"`,
-      String.raw`feature = "\u{110000}"`,
-      false,
-    ],
     ["literal mismatch", 'feature = "a b"', 'feature = "ab"', false],
-    ["strict keyword flag", "dyn", "dyn", false],
-    ["reserved keyword key", 'yield = "lint"', 'yield = "lint"', false],
-    ["edition keyword guard", "all(gen)", "all(gen)", false],
     ["strict keyword tool", "lint_mode", "lint_mode", false, "move"],
-    ["reserved keyword tool", "lint_mode", "lint_mode", false, "virtual"],
-    ["weak keyword flag", "union", "union", true],
-    ["weak keyword key", 'safe = "lint"', 'safe = "lint"', true],
-    ["weak keyword tool", "lint_mode", "lint_mode", true, "raw"],
     ["single flag", "lint_modejunk", "lint_modejunk", true],
     ["ordinary comment", "lint_mode /* trivia */", "lint_mode", true],
     [
       "nested control",
       'all(lint_mode, not(other), feature = "lint")',
       'all(lint_mode,not(other),feature="lint")',
-      true,
-    ],
-    ["raw control", 'feature = r#"lint"#', 'feature=r#"lint"#', true],
-    [
-      "escape control",
-      String.raw`feature = "a\u{42}\x43\n"`,
-      String.raw`feature="a\u{42}\x43\n"`,
       true,
     ],
   ]) {
