@@ -140,17 +140,21 @@ test("a version-specific replace of the selected version wins over an unversione
   }
 });
 
-test("a readable but conflicting package clause proves no membership; a go:build ignore generator changes nothing", async () => {
-  const CLEAN = lines(
-    "package p",
-    "type i interface{ M(); h() }",
-    "type a struct{}",
-    "func (a) M() {}",
-    "func (a) h() {}",
-    "type b struct{ a }",
-    "func Direct(v b) { v.M() }",
-    "func Dispatch(v i) { v.M() }",
-  );
+const CLEAN = lines(
+  "package p",
+  "type i interface{ M(); h() }",
+  "type a struct{}",
+  "func (a) M() {}",
+  "func (a) h() {}",
+  "type b struct{ a }",
+  "func Direct(v b) { v.M() }",
+  "func Dispatch(v i) { v.M() }",
+);
+/** Direct's and Dispatch's `v.M`, in source order. */
+const calls = (links, dir) =>
+  links.filter((link) => link.file === `${dir}/clean.go` && link.at === "v.M");
+
+test("a readable but conflicting package clause proves no membership", async () => {
   const CASES = [
     ["package pp", { "broken.go": lines("package pp", "func (b) M() {}") }],
     [
@@ -179,28 +183,29 @@ test("a readable but conflicting package clause proves no membership; a go:build
     for (const [name, text] of Object.entries(extra))
       files[`c${index}/${name}`] = text;
   }
-  files["gen/clean.go"] = CLEAN;
-  files["gen/gen.go"] = lines(
-    "//go:build ignore",
-    "",
-    "package main",
-    "func main() {}",
-  );
   const { links } = await project(files);
-  /** Direct's and Dispatch's `v.M`, in source order. */
-  const calls = (dir) =>
-    links.filter(
-      (link) => link.file === `${dir}/clean.go` && link.at === "v.M",
-    );
   for (const [index, [label]] of CASES.entries()) {
-    const [direct, dispatch] = calls(`c${index}`);
+    const [direct, dispatch] = calls(links, `c${index}`);
     // An unseen depth-0 M on b could shadow the promoted (a).M.
     assert.equal(direct.target, null, label);
     // Never a closed set missing (b).M: open, or no set at all.
     assert.equal(dispatch.target, null, label);
     if (dispatch.candidates.length) assert.ok(dispatch.data.open, label);
   }
-  const [direct, dispatch] = calls("gen");
+});
+
+test("a go:build ignore generator beside a library changes nothing", async () => {
+  const { links } = await project({
+    "go.mod": MOD,
+    "gen/clean.go": CLEAN,
+    "gen/gen.go": lines(
+      "//go:build ignore",
+      "",
+      "package main",
+      "func main() {}",
+    ),
+  });
+  const [direct, dispatch] = calls(links, "gen");
   assert.equal(direct.target, "gen/clean.go:method:(a).M");
   assert.deepEqual(dispatch.candidates, [
     "gen/clean.go:method:(a).M",
