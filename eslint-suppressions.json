@@ -630,14 +630,6 @@
       "count": 4
     }
   },
-  "src/graph/languages/typescript/taint.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/only-throw-error": {
-      "count": 1
-    }
-  },
   "src/graph/registry.ts": {
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
