@@ -125,7 +125,7 @@ function scan(attempt, repo, mode) {
       shortlist.set(bucket, candidates);
     }
     const warm = JSON.parse(readFileSync(join(attempt, "warm.out"), "utf8"));
-    if (!storedTotalsAgree([...byOutcome].map(([outcome, links]) => [, , outcome, , , , , links]), warm.counts)) {
+    if (!storedTotalsAgree([...byOutcome].map(([outcome, links]) => [null, null, outcome, null, null, null, null, links]), warm.counts)) {
       throw Error(`Stored link totals disagree with the warm CLI for ${repo.id}`);
     }
     const route = mode === "rust-toolchain" ? "rust" : mode === "go-toolchain" ? "go" : undefined;
