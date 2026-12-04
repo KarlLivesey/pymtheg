@@ -2,12 +2,22 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
-import type { Diagnostic, Json, ParseResult } from "../../types.js";
-import { cssEndsOpen } from "./compiler-baseline-css.js";
+import type {
+  Diagnostic,
+  Json,
+  ParseResult,
+  SourceRange,
+} from "../../types.js";
 import {
-  type Mergeable,
-  mergeableDeclarations,
+  closedEntry,
+  sourceEndsOpen,
+  transcriptSections,
+} from "./compiler-baseline-sections.js";
+import {
+  lookupRisks,
+  moduleLevel,
   programOf,
+  type Risk,
   sectionScope,
   type SectionScope,
 } from "./compiler-baseline-scope.js";
@@ -23,37 +33,8 @@ import {
 } from "./rename.js";
 import { keysOf } from "./symbols.js";
 
-// The compiler test harness writes the test path and each constituent file
-// on its own delimiter line. Its baseline is a transcript, not one program.
-const header = /^\uFEFF?\/\/\/\/ \[([^\]\r\n]+)\] \/\/\/\/[ \t]*(?:\r\n|\n)/;
-const delimiter = /^\/\/\/\/ \[([^\]\r\n]+)\][ \t]*(?:\r\n|\n|$)/gm;
-const transpileDelimiter =
-  /^\uFEFF?\/\/\/\/ \[([^\]\r\n]+)\] \/\/\/\/[ \t]*(?:\r\n|\n|$)/gm;
-const filenameDirective =
-  /^[ \t]*\/\/[ \t]*@filename:[ \t]*([^\r\n]+?)[ \t]*(?:\r\n|\n|$)/gim;
-const commandWorkspace =
-  /^\uFEFF?currentDirectory::[^\r\n]+\r?\nuseCaseSensitiveFileNames::(?:true|false)\r?\nInput::\r?\n/;
-const firstCommand =
-  /^tsc(?:[ \t][^\r\n]*)?\r?\nExitStatus:: [a-z_]+\r?\nOutput::(?:\r\n|\n|$)/im;
-const workspaceEntry =
-  /^\/\/\/\/ \[([^\]\r\n]+)\] (?:(\*new\*)|-> [^\r\n]+ \*new\*)[ \t]*(?:\r\n|\n|$)/gm;
-const sourceName = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
-const jsonName = /\.(?:jsonc?|tsbuildinfo)$/i;
-// The compiler's codes for an unterminated string, block comment and template.
-const unterminated = new Set([1002, 1010, 1160]);
-const maxProjectedCharacters = 8_000_000;
 const outside = () => undefined;
 class UnprovedSectionBoundary extends Error {}
-
-interface Section {
-  name: string;
-  start: number;
-  end: number;
-  /** Analysed as TypeScript or JavaScript. */
-  source: boolean;
-  /** A workspace symlink entry, which has no content of its own. */
-  symlink: boolean;
-}
 
 /** A source section's facts, with what other sections can merge with. */
 interface Analysed {
@@ -61,106 +42,11 @@ interface Analysed {
   result: ParseResult;
   /** Undefined when the compiler could not read the section's scope. */
   scope: SectionScope | undefined;
-  /** Each symbol another section can merge with, by its key. */
-  mergeable: ReadonlyMap<string, Mergeable>;
-}
-
-/** Whether an unterminated string, block comment or template runs to `end`. */
-const openAt = (diagnostics: readonly ts.Diagnostic[], end: number) =>
-  diagnostics.some((item) => unterminated.has(item.code) && item.start === end);
-
-/**
- * Whether a non-source entry's own format ends it outside any comment or
- * string, so the delimiter line after it is a real boundary. A symlink has
- * no content. JSON and CSS are read; any other format proves nothing.
- */
-function closedEntry(section: Section, text: string): boolean {
-  const content = text.slice(section.start, section.end);
-  if (section.symlink) return !content.trim();
-  if (jsonName.test(section.name)) {
-    const json = ts.parseJsonText(
-      section.name,
-      content,
-    ) as ts.JsonSourceFile & {
-      parseDiagnostics: readonly ts.Diagnostic[];
-    };
-    return !openAt(json.parseDiagnostics, content.length);
-  }
-  if (/\.css$/i.test(section.name)) return !cssEndsOpen(content);
-  return false;
-}
-
-/**
- * The transcript's entries, in one of three formats: a harness baseline
- * (a header line, then `//// [name]` delimiters), an authored test case
- * (`// @filename:` directives) or a command baseline (the workspace before
- * the first command). Undefined for any other text.
- */
-function transcriptSections(
-  path: string,
-  text: string,
-): { sections: Section[]; harness: boolean; workspace: boolean } | undefined {
-  const heading = header.exec(text);
-  const workspace = commandWorkspace.exec(text);
-  let markers: RegExpExecArray[];
-  let endOfSources = text.length;
-  if (workspace) {
-    const command = firstCommand.exec(text);
-    if (!command || command.index < workspace[0].length) return undefined;
-    endOfSources = command.index;
-    markers = [...text.slice(0, endOfSources).matchAll(workspaceEntry)];
-    if (
-      !markers.length ||
-      text.slice(workspace[0].length, markers[0]!.index).trim()
-    )
-      return undefined;
-  } else if (heading) {
-    markers = [...text.matchAll(delimiter)];
-    if (
-      !markers.length ||
-      text.slice(heading[0].length, markers[0]!.index).trim()
-    )
-      markers = [...text.matchAll(transpileDelimiter)];
-    if (markers.length < 2) return undefined;
-  } else {
-    markers = [...text.matchAll(filenameDirective)];
-    if (!markers.length) return undefined;
-    const preamble = text
-      .slice(0, markers[0]!.index)
-      .split(/[\r\n\u2028\u2029]/);
-    if (
-      preamble.some((line) => {
-        const content = line.trimStart();
-        return content && !content.startsWith("//");
-      })
-    )
-      return undefined;
-    if (
-      markers.length === 1 &&
-      posix.extname(path) === posix.extname(markers[0]![1]!)
-    )
-      return undefined;
-  }
-  const sections = markers.map((marker, index) => {
-    const symlink = !!workspace && marker[2] === undefined;
-    return {
-      name: marker[1]!,
-      start: marker.index + marker[0].length,
-      end: markers[index + 1]?.index ?? endOfSources,
-      source: !symlink && sourceName.test(marker[1]!),
-      symlink,
-    };
-  });
-  if (
-    (!workspace &&
-      sections.some(
-        ({ name, source }) => !source && !/\.jsonc?$/i.test(name),
-      )) ||
-    sections.reduce((total, section) => total + section.end, 0) >
-      maxProjectedCharacters
-  )
-    return undefined;
-  return { sections, harness: !!heading, workspace: !!workspace };
+  /**
+   * For each link, by index: what another section could declare that would
+   * change its answer (compiler-baseline-scope.ts lookupRisks).
+   */
+  risks: readonly (readonly Risk[])[];
 }
 
 function sectionResult(
@@ -215,9 +101,10 @@ function sectionResult(
     },
   });
   const diagnostics = program.getSyntacticDiagnostics(source);
-  // An open block comment, string or template may contain a delimiter-shaped
-  // line. Then the remaining physical text has no proved section boundary.
-  if (end < text.length && openAt(diagnostics, end))
+  // An open block comment, string, template or JSX text may contain a
+  // delimiter-shaped line. Then the remaining physical text has no proved
+  // section boundary.
+  if (end < text.length && sourceEndsOpen(source, diagnostics, end))
     throw new UnprovedSectionBoundary();
   // Binding (by the checker) marks CommonJS files as modules.
   const checker = program.getTypeChecker();
@@ -249,7 +136,7 @@ function sectionResult(
         ),
       },
       scope,
-      mergeable: new Map(),
+      risks: [],
     };
   if (nonReturningFlow(source, new WeakMap()))
     throw Error(
@@ -295,13 +182,34 @@ function sectionResult(
       end: symbol.range.end,
     },
   }));
+  // After extraction: keys spell the source's names (setKeyNames).
+  const declarations = new Map(
+    [...keysOf(source)].map(([node, symbol]) => [symbol, node]),
+  );
+  const risks: Risk[][] = [];
   const links = result.links.map((link) => {
     const data = { ...(link.data as Record<string, Json> | undefined) };
     const targets = data.targets as unknown as TargetFact[] | undefined;
-    if (
-      targets?.every((target) => target.file === file && keys.has(target.key))
-    )
-      data.targets = targets.map((target) => ({
+    const local = targets?.every(
+      (target) => target.file === file && keys.has(target.key),
+    );
+    risks.push(
+      local && link.kind !== "contains"
+        ? targets!.flatMap((target) => {
+            const declaration = declarations.get(target.key);
+            if (!declaration)
+              throw Error("the compiler returned invalid section facts");
+            return lookupRisks(
+              nodeAt(source, link.range),
+              declaration,
+              link.targetName.split("."),
+              restore,
+            );
+          })
+        : [],
+    );
+    if (local)
+      data.targets = targets!.map((target) => ({
         file: path,
         key: key(target.key),
       }));
@@ -333,13 +241,22 @@ function sectionResult(
   return {
     result: { ...result, symbols, links },
     scope,
-    // After extraction: keys spell the source's names (setKeyNames).
-    mergeable: new Map(
-      [...mergeableDeclarations(source, keysOf(source), restore)].map(
-        ([symbol, declaration]) => [key(symbol), declaration],
-      ),
-    ),
+    risks,
   };
+}
+
+/** The innermost node that holds a range of its source. */
+function nodeAt(source: ts.SourceFile, range: SourceRange): ts.Node {
+  let node: ts.Node = source;
+  for (;;) {
+    const inner = ts.forEachChild(node, (child) =>
+      child.getStart(source) <= range.start && range.end <= child.end
+        ? child
+        : undefined,
+    );
+    if (!inner) return node;
+    node = inner;
+  }
 }
 
 /**
@@ -354,29 +271,19 @@ function withholdMergedAnswers(sections: readonly Analysed[]): void {
     // A section that failed before its scope was read may declare anything.
     const unknown = others.some((other) => !other.scope);
     const augmented = unknown || others.some((other) => other.scope!.augments);
-    const names = new Set(
-      others.flatMap((other) => [...(other.scope?.names ?? [])]),
+    const declared = new Set(
+      others.flatMap((other) => [...(other.scope?.declared ?? [])]),
     );
-    const merges = (key: string) => {
-      const declaration = section.mergeable.get(key);
-      return (
-        !!declaration &&
-        (!declaration.moduleLevel || augmented) &&
-        (unknown || declaration.names.some((name) => names.has(name)))
-      );
-    };
-    for (const link of section.result.links) {
-      const data = link.data as
-        | { targets?: TargetFact[]; reason?: Json }
-        | undefined;
-      if (
-        link.kind === "contains" ||
-        !data?.targets?.some((target) => merges(target.key))
-      )
-        continue;
+    const applies = (risk: Risk) =>
+      (!moduleLevel(risk.scope) || augmented) &&
+      (unknown ||
+        risk.names.some((name) => declared.has(`${risk.scope}\0${name}`)));
+    section.result.links.forEach((link, index) => {
+      const data = link.data as { targets?: unknown; reason?: Json };
+      if (!data.targets || !section.risks[index]!.some(applies)) return;
       delete data.targets;
       data.reason ??= "compiler-baseline-shared-scope";
-    }
+    });
   }
 }
 
@@ -431,7 +338,7 @@ export function recoverCompilerBaseline(
           ],
         },
         scope: undefined,
-        mergeable: new Map(),
+        risks: [],
       };
     }
     analysed.push({ program: programs[index]!, ...section });

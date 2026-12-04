@@ -839,11 +839,14 @@ For command-line baselines the recovery reads source entries in the initial
 workspace snapshot. Command output, virtual symlinks and subsequent file
 changes remain transcript text.
 Recovery is declined when an entry before a later one leaves a comment,
-string or template open, or uses a format other than TypeScript,
-JavaScript, JSON or CSS (Vue and TOML entries, for example). Recovered
-JavaScript handles shadowed `require`, `module` and `exports` as ordinary
-JavaScript does. Where input sections share a global scope, a declaration
-that another section can merge with or shadow gets no definite answer.
+string, template, JSX element or CSS url open, or uses a format other than
+TypeScript, JavaScript, JSON or CSS (Vue and TOML entries, for example).
+Recovered JavaScript handles shadowed `require`, `module` and `exports` as
+ordinary JavaScript does. Where input sections share a global scope, an
+answer gets no definite target when another section could merge with its
+target or reopen a namespace or enum that the lookup passes through. A
+declaration file beside a source of the same name stays in the input
+program.
 
 TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
 a byte-order mark. The graph keeps original-byte hashes and UTF-16 source

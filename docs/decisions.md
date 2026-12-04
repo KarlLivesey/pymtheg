@@ -4428,33 +4428,47 @@ the initial workspace snapshot before the command, exit status and output
 markers. A virtual symlink or later output cannot supply a declaration.
 
 A delimiter line is a section boundary only when the entry before it ends
-outside every comment, string and template of its own format. Source
-sections are checked with the compiler's parser and JSON entries with its
-JSON parser. CSS entries are read with the CSS Syntax rules that decide
-where a multi-line token starts: newlines, escapes (an escaped quote opens
-no string), comments, strings and unquoted `url(` tokens, whose bad-url
-remnants run to the next `)`. A symlink entry must be empty. An entry in any other format followed by another entry prevents
-the recovery, because nothing proves where that entry ends.
+in its format's ordinary context: outside every comment, string and
+template, and for source outside JSX text and tags. Source sections are
+checked with the compiler's parser and JSON entries with its JSON parser.
+CSS entries are tokenized as CSS Syntax "consume a token" does, so CDO and
+CDC tokens, numbers, names and escapes end where the specification ends
+them before a `url(` or string can start. A comment, a string continued by
+an escaped newline or an unclosed unquoted url at the end leaves the
+boundary unproved. A symlink entry must be empty. An entry in any other
+format followed by another entry prevents the recovery, because nothing
+proves where that entry ends.
 
 Recovered JavaScript sections rename locally bound `require`, `module` and
 `exports` as ordinary analysis does, so the compiler does not read them as
 CommonJS. An escaped spelling fails its section.
 
-The input files of one test are a single program. Scripts, global
-augmentations and ambient modules merge same-named declarations across
-those files, but each section is analysed alone. Therefore a section
-withholds an answer about a declaration whose name, or the name of an
-enclosing declaration, another section of the program declares in such a
-scope (`compiler-baseline-shared-scope`). Where a declaration lives is read
-from the syntax: `var` and function declarations belong to the enclosing
+The input files of one test are a single program, but each section is
+analysed alone. Declarations in a script's global scope, a global
+augmentation, an ambient module, a namespace or an enum merge with
+same-named declarations of other files. An answer from a reference to its
+target therefore stands only with lookup ownership. No other section of
+the program may declare the looked-up name in a merged scope that the
+lookup searches before it reaches the target, such as a namespace around
+the reference that another file reopens. Nor may it declare the target's
+name, or an enclosing declaration's name, where the target is declared.
+Otherwise the answer is withheld (`compiler-baseline-shared-scope`).
+Merged scopes are compared by their qualified names, so a namespace `M`
+does not affect lookups through `N`. A module's own scope counts only when
+another section augments a module. Where a declaration lives is read from
+the syntax: `var` and function declarations belong to the enclosing
 function or file even inside a block or loop header (block-level functions
 as sloppy JavaScript reads them), while `let`, `const`, classes and catch
-bindings belong to their block. Declarations in a function, or block-scoped
-in a block, keep their answers. Names the compiler saw renamed are compared
-under their source spelling. Emitted JavaScript and
-emitted declarations are not part of the input program. Each forms a
-separate group, beginning at the first section that was emitted from an
-earlier one.
+bindings belong to their block. Function and block scopes never merge, so
+answers found there stand. Names the compiler saw renamed are compared
+under their source spelling.
+
+Emitted output is not part of the input program, but only affirmative
+evidence starts it: JavaScript emitted from an earlier TypeScript source
+of the same stem (`a.js` after `a.ts`). Emitted JavaScript and emitted
+declarations after that point form separate groups. A declaration file
+alone could be an input (`a.d.ts` beside `a.ts`), so it stays with the
+inputs.
 
 A recovered transcript still fails for every program. Scoped re-indexing
 treats it as the invalid file it was recovered from.
