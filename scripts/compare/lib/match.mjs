@@ -369,7 +369,7 @@ export function diff(results, { seed = 1, sample = 25 } = {}) {
     const byClass = Object.create(null);
     const byTargetKind = Object.create(null);
     const byAbsentState = Object.create(null);
-    for (const { c, absent } of items) {
+    for (const { c } of items) {
       const cls = [
         ...new Set(Object.values(c.members).flatMap((m) => [...m.classes])),
       ]

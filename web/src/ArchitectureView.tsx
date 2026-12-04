@@ -14,7 +14,8 @@ import {
 import { proposeContractChange } from "../../src/architecture/planning";
 import { decodeUtf8 } from "../../src/shared/text";
 import { useArchitectureDraft } from "./useArchitectureDraft";
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useChanged } from "./useChanged";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { api, ApiError } from "./api";
 import { PlanEditor } from "./PlanEditor";
@@ -134,10 +135,11 @@ export function ArchitectureView({
   const query = queries[view] ?? "";
   const setQuery = (value: string) =>
     setQueries((previous) => ({ ...previous, [view]: value }));
-  useEffect(() => {
+  // Previews describe one choice of files and label.
+  if (useChanged([files, label, folderMode, refreshSource, sourceName])) {
     setImportPreview(null);
     setHistoryPreview(null);
-  }, [files, label, folderMode, refreshSource, sourceName]);
+  }
   const folderSelection = useMemo(() => {
     if (!folderMode || !files.length) return null;
     try {
@@ -172,10 +174,8 @@ export function ArchitectureView({
   }, [files, folderMode, sources, refreshSource]);
   const [visibleCount, setVisibleCount] = useState(100);
   const [impactCount, setImpactCount] = useState(30);
-  useEffect(
-    () => setVisibleCount(100),
-    [query, owner, kind, stateFilter, view, index?.id],
-  );
+  if (useChanged([query, owner, kind, stateFilter, view, index?.id]))
+    setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<
     | { document: string; originalId: string; itemIndex?: number | undefined }
     | undefined
@@ -185,50 +185,79 @@ export function ArchitectureView({
   const loading = useRef<AbortController | null>(null);
   const selection = useRef<AbortController | null>(null);
   const comparison = useRef<AbortController | null>(null);
-  async function load(revision?: string) {
+  // Loading an overview replaces every request and view of the previous one.
+  function startLoad() {
     loading.current?.abort();
     selection.current?.abort();
     comparison.current?.abort();
     const request = new AbortController();
     loading.current = request;
+    return request;
+  }
+  function clearOverviewView() {
     setDetail(null);
     setDocument(null);
     setDifference(null);
     setBaseline("");
     setOverviewPending(true);
+  }
+  async function fetchOverview(request: AbortController, revision?: string) {
+    return overviewSchema.parse(
+      await api(
+        "architecture" +
+          (revision ? "?revision=" + encodeURIComponent(revision) : ""),
+        undefined,
+        request.signal,
+      ),
+    );
+  }
+  function showOverview(
+    request: AbortController,
+    data: import("zod").infer<typeof overviewSchema>,
+  ) {
+    if (request.signal.aborted) return data;
+    selection.current?.abort();
+    setIndex(data.index);
+    setRevisions(data.revisions);
+    setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
+    setSources(data.sources ?? []);
+    return data;
+  }
+  function overviewSettled(request: AbortController) {
+    if (!request.signal.aborted) setOverviewPending(false);
+  }
+  async function load(revision?: string) {
+    const request = startLoad();
+    clearOverviewView();
     try {
-      const data = overviewSchema.parse(
-        await api(
-          "architecture" +
-            (revision ? "?revision=" + encodeURIComponent(revision) : ""),
-          undefined,
-          request.signal,
-        ),
-      );
-      if (request.signal.aborted) return data;
-      selection.current?.abort();
-      setIndex(data.index);
-      setRevisions(data.revisions);
-      setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
-      setSources(data.sources ?? []);
-      return data;
+      return showOverview(request, await fetchOverview(request, revision));
     } finally {
-      if (!request.signal.aborted) setOverviewPending(false);
+      overviewSettled(request);
     }
   }
+  if (useChanged([refresh])) clearOverviewView();
+  const loadLatest = useEffectEvent(() => {
+    const request = startLoad();
+    void fetchOverview(request)
+      .then((data) => showOverview(request, data))
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      })
+      .finally(() => overviewSettled(request));
+  });
   useEffect(() => {
-    void load().catch((e) => {
-      if (e.name !== "AbortError") setError(String(e));
-    });
+    loadLatest();
     return () => {
       loading.current?.abort();
       selection.current?.abort();
       comparison.current?.abort();
     };
   }, [refresh]);
+  const persistDraft = useEffectEvent(draft.persist);
   useEffect(() => {
     if (editing && draft.ready)
-      draft.persist({
+      persistDraft({
         kind: "document",
         createOnly,
         baseRevision: draftBase,
@@ -236,34 +265,38 @@ export function ArchitectureView({
         document: { path, text },
       });
   }, [editing, path, text, label, draft.ready, draftBase, createOnly]);
-  useEffect(() => {
-    if (!index || view !== "work") return;
-    const controller = new AbortController();
+  // Opening the work view for another revision, or retrying, starts again.
+  const indexId = index?.id;
+  if (useChanged([indexId, view, workRetry]) && indexId && view === "work") {
     setWork([]);
     setWorkRevision(null);
     setWorkError("");
     setWorkLoading(true);
+  }
+  useEffect(() => {
+    if (!indexId || view !== "work") return;
+    const controller = new AbortController();
     void api(
-      "architecture/work?revision=" + index.id,
+      "architecture/work?revision=" + indexId,
       undefined,
       controller.signal,
     )
       .then((raw) => {
         if (!controller.signal.aborted) {
           setWork(workIssuesSchema.parse(raw));
-          setWorkRevision(index.id);
+          setWorkRevision(indexId);
           setWorkLoading(false);
         }
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
           setWorkError(String(error));
-          setWorkRevision(index.id);
+          setWorkRevision(indexId);
           setWorkLoading(false);
         }
       });
     return () => controller.abort();
-  }, [index?.id, view, workRetry]);
+  }, [indexId, view, workRetry]);
   const owners = useMemo(() => {
     const result = new Map<string, number>();
     for (const e of index?.entities ?? [])
@@ -306,13 +339,14 @@ export function ArchitectureView({
   const displayedBranch = branchCandidates.find(
     (b) => b.id === index?.id && b.lineage === "recorded",
   );
+  const displayedBranchId = displayedBranch?.id;
+  if (useChanged([selectedRevision])) setBranchAudit(null);
   useEffect(() => {
-    setBranchAudit(null);
-    if (!displayedBranch) return;
+    if (!displayedBranchId) return;
     const controller = new AbortController();
     void api(
       "architecture/review-history?revision=" +
-        encodeURIComponent(displayedBranch.id),
+        encodeURIComponent(displayedBranchId),
       undefined,
       controller.signal,
     )
@@ -324,7 +358,7 @@ export function ArchitectureView({
         if (!controller.signal.aborted) setError(String(e));
       });
     return () => controller.abort();
-  }, [selectedRevision]);
+  }, [selectedRevision, displayedBranchId]);
   const planningDocuments = new Set(
     (index?.entities ?? []).filter((e) => e.planning).map((e) => e.document),
   );
@@ -362,46 +396,59 @@ export function ArchitectureView({
   const searchRequest = useRef<AbortController | null>(null);
   async function searchDocuments(offset: number) {
     if (!index) return;
+    setSearchPending(true);
+    await runSearch(offset);
+  }
+  // Fetches one page of document matches; the caller marks the search pending.
+  function runSearch(offset: number) {
+    if (!index) return Promise.resolve();
     searchRequest.current?.abort();
     const controller = new AbortController();
     searchRequest.current = controller;
-    setSearchPending(true);
-    try {
-      const result = searchPageSchema.parse(
-        await api(
-          "architecture/search-page?revision=" +
-            index.id +
-            "&q=" +
-            encodeURIComponent(query) +
-            "&offset=" +
-            offset,
-          undefined,
-          controller.signal,
-        ),
-      );
-      if (!controller.signal.aborted) {
+    return api(
+      "architecture/search-page?revision=" +
+        index.id +
+        "&q=" +
+        encodeURIComponent(query) +
+        "&offset=" +
+        offset,
+      undefined,
+      controller.signal,
+    )
+      .then((raw) => {
+        const result = searchPageSchema.parse(raw);
+        if (controller.signal.aborted) return;
         setDocumentMatches((previous) =>
           offset === 0 ? result.matches : [...previous, ...result.matches],
         );
         setDocumentTotal(result.total);
         setDocumentNext(result.nextOffset);
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) setError(String(error));
-    } finally {
-      if (!controller.signal.aborted) setSearchPending(false);
-    }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(String(error));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSearchPending(false);
+      });
   }
-  useEffect(() => {
+
+  // A new document search starts from its first page.
+  const searching = !!indexId && view === "documents" && !!query.trim();
+  if (useChanged([indexId, view, query])) {
     setDocumentMatches([]);
     setDocumentTotal(null);
     setDocumentNext(null);
+    setSearchPending(searching);
+  }
+  const searchFirstPage = useEffectEvent(() => {
+    void runSearch(0);
+  });
+  useEffect(() => {
     searchRequest.current?.abort();
-    setSearchPending(false);
-    if (!index || view !== "documents" || !query.trim()) return;
-    void searchDocuments(0);
+    if (!searching) return;
+    searchFirstPage();
     return () => searchRequest.current?.abort();
-  }, [index?.id, view, query]);
+  }, [indexId, view, query, searching]);
   const visibleDocuments = query.trim()
     ? documentMatches.map((m) => ({
         ...m,
@@ -445,7 +492,7 @@ export function ArchitectureView({
       setDetail({
         entity: entitySchema.parse(raw.entity),
         data: raw.data,
-        dependents: raw.dependents as string[],
+        dependents: raw.dependents,
         impact: impactSchema.parse(raw.impact),
       });
       setDocument(null);
@@ -1588,8 +1635,9 @@ export function ArchitectureView({
                   onChange={(e) => {
                     setDetail(null);
                     setDocument(null);
-                    void load(e.target.value).catch((e) => {
-                      if (e.name !== "AbortError") setError(String(e));
+                    void load(e.target.value).catch((e: unknown) => {
+                      if (!(e instanceof Error && e.name === "AbortError"))
+                        setError(String(e));
                     });
                   }}
                 >
@@ -1989,8 +2037,9 @@ export function ArchitectureView({
                           if (!request.signal.aborted)
                             setDifference(differenceSchema.parse(v));
                         })
-                        .catch((e) => {
-                          if (e.name !== "AbortError") setError(String(e));
+                        .catch((e: unknown) => {
+                          if (!(e instanceof Error && e.name === "AbortError"))
+                            setError(String(e));
                         });
                     }}
                   >

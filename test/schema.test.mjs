@@ -2,9 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import Ajv from "ajv";
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 const validate = new Ajv({ allErrors: true }).compile(
   JSON.parse(readFileSync("docs/report.schema.json", "utf8")),

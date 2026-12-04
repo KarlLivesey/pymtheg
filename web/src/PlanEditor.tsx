@@ -3,7 +3,7 @@ import {
   newPlanItem,
   resolveArchitectureTarget,
 } from "../../src/architecture/planning";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
@@ -77,10 +77,11 @@ export function PlanEditor({
       useState<PlanItem["links"][number]["kind"]>("depends-on"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const reportDraft = useEffectEvent(onDraft);
   useEffect(() => {
     if (JSON.stringify(item) !== initialItem.current) hasEdited.current = true;
     if (!hasEdited.current) return;
-    onDraft(item);
+    reportDraft(item);
   }, [item, revision, targetRecord]);
   const editing = !!targetRecord;
   const idConflict =

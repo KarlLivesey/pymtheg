@@ -5,21 +5,28 @@ import { prepareHeadingIdentities } from "./heading-identities.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { validateHistory } from "./history.js";
 import { indexArchitecture } from "./model.js";
+import type {
+  ArchitectureWorkerInput,
+  ArchitectureWorkerMessage,
+} from "./runner.js";
+const input = workerData as ArchitectureWorkerInput;
+const post = (message: ArchitectureWorkerMessage) =>
+  parentPort!.postMessage(message);
 try {
-  parentPort!.postMessage({
+  post({
     kind: "indexed",
-    value: Array.isArray(workerData)
-      ? indexArchitecture(workerData)
-      : workerData.kind === "prepare"
+    value: Array.isArray(input)
+      ? indexArchitecture(input)
+      : "kind" in input
         ? (() => {
             const documents = prepareHeadingIdentities(
-              workerData.current,
-              workerData.next,
+              input.current,
+              input.next,
             );
             return { documents, index: indexArchitecture(documents) };
           })()
-        : validateHistory(workerData.archive),
+        : validateHistory(input.archive),
   });
 } catch (error) {
-  parentPort!.postMessage({ kind: "failed", message: errorMessage(error) });
+  post({ kind: "failed", message: errorMessage(error) });
 }
