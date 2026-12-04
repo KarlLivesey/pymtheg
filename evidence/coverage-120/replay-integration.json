@@ -575,6 +575,39 @@
         "assumed": 4478,
         "seen": 130787
       }
+    },
+    "vectordotdev/vector": {
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "preparation": "Supply verified Fedora protobuf and Perl files through the declared compiler input paths. The same locked pin passes the offline Rust 1.98.1 workspace and all-targets Cargo check.",
+      "analyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+      "inputFingerprint": "d39605d2c186566836d9e3574fff0d534adff7af1ce5a0ef4acd640507d6c8b9",
+      "nativeDigest": "aa28181f71b7c4bac909d415e674a635ec9e9c9f90ddc8ed3a2aeb8a154e7adf",
+      "pkgConfigDigest": "e78ab4f0a375d7cd00dd46d737425ebb21eff1465247c76739cafbd3b5cd7765",
+      "runSha256": "a4e69bc55e3285f19a3afbcf2b3bd08c2dcf79f4df748a3955661d09df11b85a",
+      "exportSha256": "70ea42412dc2e6a88569e47e339b7e32d0dd3f731886f38644c0145e9e674a19",
+      "outcome": "finished",
+      "cold": {
+        "wallSeconds": 1379.236,
+        "cpuSeconds": 3016.83,
+        "peakRssKiB": 12671516,
+        "exitCode": 2,
+        "status": "incomplete"
+      },
+      "warm": {
+        "wallSeconds": 2.169,
+        "cpuSeconds": 2.7199999999999998,
+        "peakRssKiB": 195600,
+        "exitCode": 2,
+        "status": "incomplete",
+        "unchanged": 1605
+      },
+      "warmToolchainState": "used",
+      "score": {
+        "links": 421902,
+        "level2": 274535,
+        "assumed": 5279,
+        "seen": 146748
+      }
     }
   },
   "incompleteAttempts": {
