@@ -500,7 +500,16 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   candidate set or stays unresolved, never that alternative as one definite
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
-  glob ([C-24](changes/C-24.md)).
+  glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
+  condition cannot hold together with the lookup's conditions. In edition
+  2018 and later, the first segment of a `use` path that names a proven
+  dependency or standard crate comes from the extern prelude without
+  consulting globs:
+  rustc rejects a glob that supplies a different item there (E0659).
+  Where a file failed to parse in the crate or in a checkout crate it
+  depends on, the globs are still consulted, so a glob that reaches the
+  failed file leaves the link unresolved with the failed-file reason.
+  Expression and type paths still let a glob shadow the crate.
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
   every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
   the `graph` and `link` commands then exit 130 (see "CLI cancellation"
@@ -562,10 +571,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
 - **Core inherent methods** use a small catalog checked against the pinned
   Rust sources. A listed method is definite when the receiver is proved and
   its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option` and `Result` methods whose
-  impl applies to all type arguments. Each entry records the Rust version
-  that first supplied the declaration in `core`. The compiler floor is the
-  higher of the edition's minimum and the package's declared `rust-version`,
+  The catalog covers selected primitive, `Option`, `Result` and explicitly
+  referenced slice methods whose impl applies to all type arguments. Each
+  entry records the Rust version that first supplied the declaration in
+  `core`. The compiler floor is the higher of the edition's minimum and the
+  package's declared `rust-version`,
   including workspace inheritance. A floor below the entry's version leaves
   `core-method-owner-version-unverified`. Compiler verification for edition
   2015 reaches Rust 1.31.
@@ -776,6 +786,11 @@ crate tracing;` therefore gets no proven standard names, so its argument
   checks on `use` imports and globs; `#[macro_use] mod m;` cannot change it.
   Known limit: a nightly crate enabling `macro_rules!` derives is not
   modelled.
+- A macro link from `cfg_attr` carries the application predicate together
+  with the item's conditions. A verified registry `defmt::Format` export
+  has both a type and a derive facet. The existing external effect
+  assumption still requires provenance for the re-export and its macro
+  implementation.
 - Cargo features and target platforms are not evaluated; `cfg` conditions are
   compared structurally.
 - **Assumption E4:** unseen code (a bare `#[macro_use] extern crate`, opaque macro
@@ -789,18 +804,22 @@ crate tracing;` therefore gets no proven standard names, so its argument
 
 Grammar: the module loads `grammars/rust/tree-sitter-rust.wasm`, built by
 Pymtheg from upstream `tree-sitter-rust` v0.24.2 plus six upstream pull requests
-and eight patches of its own (`grammars/README.md`). It reads `&raw` borrows and a
+and eleven patches of its own (`grammars/README.md`). It reads `&raw` borrows and a
 variable named `raw`, `unsafe extern "C" { … }` with `safe fn`, `#[cfg]` on
 a struct-pattern field, macros named like primitives (`str![[r#"…"#]]`), a
 lifetime first in `dyn` bounds (`dyn 'a + Display`), any number of attributes
 on function and closure parameters, nightly `box` patterns, `where dyn Trait:`,
-and a turbofish in a struct pattern. It still rejects some valid Rust, which
-fails the whole file: a turbofish on a function named like a primitive
-(`char::<_, E>(…)`), `impl A + for<'a> B<'a>` (2 files of Vector), a
-numbered field in a struct pattern (`S { 0: x }`, 5 generated swc files), an
-attribute on a later tuple element, a `()` type in a where clause, and the
-other shapes in `test/fixtures/rust-grammar/remaining/`. Sources:
-[W2-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-C.md), [W2-P](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-P.md), [W2-V](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-V.md), [C-21](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-21.md).
+a turbofish in a struct pattern, and outer attributes on any tuple element
+(`(a, #[cfg(feature = "x")] b,)`; the condition belongs to that element's
+link). It also reads a turbofish on a function named like a primitive
+(`char::<_, E>(…)`), a higher-ranked bound after a plus
+(`impl A + for<'a> B<'a>`), and numbered fields in a struct pattern
+(`S { 0: x }`). Type-position turbofish, negative integer const
+arguments, bounded nightly associated type defaults, a `()` type in a
+where predicate and a trailing comma in closure parameters are also
+supported. The shapes in `test/fixtures/rust-grammar/remaining/` still
+fail the whole file. Sources:
+[W2-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-C.md), [W2-P](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-P.md), [W2-V](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-V.md), [C-21](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-21.md), [C-112](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-112.md).
 
 #### TypeScript and JavaScript
 
@@ -826,11 +845,30 @@ the missing-settings marker. A manifest range that the compiler's semver
 parser throws on is an unknown range: it identifies the registry dependency
 and never yields a version pin.
 
+When a TypeScript compiler-test baseline has syntax errors as a standalone
+file and uses the harness delimiters or filename directives, the graph can
+recover its sections. Each section uses its written extension and own scope.
+The graph keeps spans in the physical baseline and reports invalid sections
+on a partial result. The recovery provides local targets within a section.
+Other sections and ordinary files cannot import its recovered declarations.
+Embedded JSON does not contribute declarations or compiler options.
+Filename directives can follow a preamble of line comments and blank lines.
+For command-line baselines the recovery reads source entries in the initial
+workspace snapshot. Command output, virtual symlinks and subsequent file
+changes remain transcript text.
+
+TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
+a byte-order mark. The graph keeps original-byte hashes and UTF-16 source
+positions. Project configuration files continue to use UTF-8.
+
 - **Definite:** module imports; import and export bindings to the original
   declaration through barrels, `export *`, renames and default exports; CommonJS
   `require` with a literal specifier; calls, `new`, JSX components, type
   references and heritage when the checker gives one graph symbol (overloads are
-  one symbol); `contains`.
+  one symbol); direct calls of an arrow or function literal at the call site;
+  calls of the written function literal returned by a verified, immutable,
+  synchronous arrow or non-generator function expression with a single return;
+  `contains`.
 - **Lexical declarations:** nested functions, function-valued `const` and
   `let` declarations, and local classes and enums have scoped symbols.
   References record the first expression use per enclosing symbol and target.
@@ -920,6 +958,8 @@ and never yields a version pin.
   version and subpath.
   Calls use the same declaration rule for relative imports, workspace imports
   and local aliases, including when TypeScript selects a `types` export.
+  An emitted `(0, module.member)(...)` expression uses the same member
+  lookup while retaining its detached call and full callee span.
 - **Library targets:** checker-proven JavaScript or web declarations, captured
   dependency declarations with package evidence, and names directly proved
   by literal outside imports and re-exports. Deno imports use the nearest
@@ -942,6 +982,10 @@ and never yields a version pin.
   A matching Deno package export or an unverified applicable Deno
   package link leaves the npm self-reference open.
   [C-82](changes/C-82.md)
+  In manual Deno mode an installed workspace link can also prove a
+  captured package provider. The directory walk must verify its nearest
+  entry, and the captured manifest must name the package and select an
+  exact TypeScript source export. [C-99](changes/C-99.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
   An ambient type request can establish Vitest, Jest or Mocha globals. A
@@ -954,6 +998,12 @@ and never yields a version pin.
   symbols and link sources. Standard in-checkout pnpm, npm and Yarn
   `node_modules` layouts are supported. The compiler follows the package the
   install exposes to that importer, including overrides and workspace links.
+  In Deno manual mode, a bare ESM package name can use an installed
+  declaration when the captured Deno configurations leave it unmapped and
+  the compiler selects the same declaration as the provider's default
+  import export. The graph checks the provider and both entry paths in the
+  checkout. Competing import-map entries and package conditions retain
+  their existing resolution rules.
   A module augmentation owns the members it declares. The original package
   owns its default export and named namespace bindings proven by its entry.
   A symbol merged with an augmentation from its own installed package
@@ -1033,7 +1083,8 @@ and never yields a version pin.
   reached file or a file brought into the program by the route that declares
   globals or augments a module sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
-  (`external`, `external-package`); computed `require` or `import()` specifiers;
+  (`external`, `external-package`); computed `require`, `import()` or
+  `import.defer()` specifiers;
   bare test globals with an overlapping unmodelled type request
   (`competing-test-globals`);
   calls through parameters, import shadows, and reassigned local functions;
@@ -1054,7 +1105,13 @@ and never yields a version pin.
   (`incomplete-config`; a package preset such as `@tsconfig/node20` leaves
   most cross-file links unresolved; [C-60](changes/C-60.md)), compiler
   stack limits on some lookups, or `require`/`module`/`exports` uses that cannot
-  be decided statically.
+  be decided statically. A warm-up query or a failed-file dependence walk
+  query past 400,000 type instantiations discards that checker. The
+  failed-file walk retries with the stopped occurrence treated as unknown.
+  When the stopped query reads a destructuring pattern's type or its shared
+  initializer, each binding that uses that result inherits the unknown
+  dependence.
+  Extraction lookups have no such bound.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
   False expression.") fails alone, with the compiler's message as the reason,
@@ -1255,9 +1312,13 @@ file ran the receiver walk in a program that loads the edited file,
 reuse requires the same syntax tree and token text and a file that did
 not use the shared receiver walk cache.
 A broken config elsewhere,
-retried on every index, does not block it. The same file tree produces the
-same graph after a fresh or incremental index. The index report names the
-path taken and why a scoped analysis was declined. Seeded edits scoped
+retried on every index, does not block it. On an unchanged checkout, the
+module can recheck a retried JavaScript file's complete set of syntax
+diagnostics in isolation and reuse the stored project analysis. A config
+or dependency change, or a stored compiler limit, still triggers the full
+analysis. The same file tree
+produces the same graph after a fresh or incremental index. The index
+report names the path taken and why a scoped analysis was declined. Seeded edits scoped
 49–65% on the original C-38 branch. The zustand replay scoped 2 of 30
 real single-file commits on that branch. [C-38](changes/C-38.md)
 
@@ -1384,6 +1445,12 @@ ten minutes (past it the index is `partial`), `cargo tree` ten minutes
 metadata`’s resolved graph, which errs towards `partial`),
 `rust-analyzer scip` and `diagnostics` one hour each (past it `unavailable`
 and `partial`), 256 MiB of output each, and a 1 GiB index. The run is
+checked for completed build scripts and proc macros in both Cargo's legacy
+profile directories and its per-unit build directories. In the per-unit
+layout a script needs both its success fingerprint and stdout. A proc macro
+needs its library and the matching compilation fingerprint. The script's
+stdout supplies the same declared file dependencies used for cache freshness.
+The run is
 cancellable: in the CLI the index's signal kills the process groups; over MCP
 a cancel asks the job to abort and then terminates its worker, and the server
 kills every process group the job recorded, on cancel and when it exits. A
@@ -1466,9 +1533,15 @@ target is kept (an identical key counts as agreement, another as unverified).
 An external item cannot replace a complete list of checkout targets under
 a conditional name. Applied library answers report `decidedBy: "toolchain"`
 and keep the open-link facts in the saved route-off data. Fields, crate
-roots and impls with unproved self types take no library answer. The
-impl limit includes blanket impls and bare trait-impl owners, whose SCIP
-descriptors cannot distinguish a concrete type from a type parameter.
+roots and impls with unproved self types take no library answer. Bare
+trait-impl descriptors spell a concrete self type and a type parameter in
+the same form, so the descriptor alone cannot prove the owner.
+The trusted route recognises three standard-library implementations when the
+compiler commit, analyzer version and two installed `rust-src` file hashes
+match either verified toolchain, Rust 1.98.1 or 1.99.0. Exact descriptors
+name the bodies of the blanket `Into` and `ToString` implementations and
+`String`'s `Clone` implementation.
+These offers pass the same expansion, candidate and source-only target checks.
 A complete standard-library SCIP descriptor can name an inherent `[T]`
 method as `slice::[T]::method` in its declaring `core` or `alloc` unit.
 [C-86](changes/C-86.md)

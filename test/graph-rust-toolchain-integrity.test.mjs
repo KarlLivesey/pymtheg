@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.mjs";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
@@ -8,6 +9,7 @@ import {
   closeSync,
   ftruncateSync,
   openSync,
+  readdirSync,
   renameSync,
   existsSync,
   mkdirSync,
@@ -149,6 +151,79 @@ test("trust: trusted default indexing and warm queries never spawn checkout PATH
 });
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+const haveTools = ["rustc", "cargo", "rust-analyzer"].every(
+  (tool) => spawnSync(tool, ["--version"], { stdio: "ignore" }).status === 0,
+);
+test(
+  "explicit warm Rust indexing reuses only the verified graph and exact compiler cache",
+  { skip: !haveTools },
+  async () => {
+    await scratch(async (root) => {
+      const { executeGraph } = await import("../dist/graph/commands.js");
+      const { initializeWorkspace } = await import(
+        "../dist/project/workspace.js"
+      );
+      const { toolchainWorkDirectory } = await import(
+        "../dist/project/local-trust.js"
+      );
+      writeFileSync(
+        join(root, "Cargo.toml"),
+        '[package]\nname = "sample"\nversion = "0.1.0"\nedition = "2021"\n',
+      );
+      mkdirSync(join(root, "src"));
+      writeFileSync(
+        join(root, "src/lib.rs"),
+        "pub fn sample() { helper() }\nfn helper() {}\n",
+      );
+      await initializeWorkspace(root, undefined, { trust: "trusted" });
+      const index = () => executeGraph({ command: "index", root });
+      const cold = await index();
+      assert.equal(cold.status, "ok");
+      assert.equal(cold.toolchain.rust.state, "used");
+      assert.equal(cold.toolchain.rust.cached, false);
+      assert.match(cold.toolchain.rust.cacheIdentity, /^[a-f0-9]{64}$/);
+      const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+      const graphBefore = digest(readFileSync(graph));
+      const warm = await index();
+      assert.equal(warm.status, "ok");
+      assert.equal(warm.sync.report.analyzed, 0);
+      assert.equal(warm.sync.report.unchanged, 1);
+      assert.equal(warm.toolchain.rust.cached, true);
+      assert.deepEqual(warm.counts, cold.counts);
+      assert.equal(digest(readFileSync(graph)), graphBefore);
+
+      const cache = join(toolchainWorkDirectory(root), "rust");
+      const cacheRecords = readdirSync(cache).filter((name) =>
+        /^scip-.*\.json$/.test(name),
+      );
+      assert.equal(cacheRecords.length, 1);
+      const record = join(cache, cacheRecords[0]);
+      appendFileSync(record, "\n");
+      const rebuilt = await index();
+      assert.equal(rebuilt.status, "ok");
+      assert.equal(rebuilt.toolchain.rust.cached, true);
+      assert.notEqual(
+        rebuilt.toolchain.rust.cacheIdentity,
+        cold.toolchain.rust.cacheIdentity,
+      );
+      assert.equal(rebuilt.sync.report.analyzed, 1);
+      assert.deepEqual(rebuilt.counts, cold.counts);
+
+      await rm(record.replace(/\.json$/, ".scip"));
+      const stale = await index();
+      assert.equal(stale.status, "ok");
+      assert.equal(stale.toolchain.rust.state, "stale");
+      assert.equal(stale.sync.report.analyzed, 1);
+      const refreshed = await index();
+      assert.equal(refreshed.status, "ok");
+      assert.equal(refreshed.toolchain.rust.state, "used");
+      assert.equal(refreshed.toolchain.rust.cached, false);
+      assert.equal(refreshed.sync.report.analyzed, 1);
+      assert.deepEqual(refreshed.counts, cold.counts);
+    });
+  },
+);
 
 test("cache: index and report reads reject torn, legacy and competing pairs, including input reverts", async () => {
   await scratch(async (dir) => {

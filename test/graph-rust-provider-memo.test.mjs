@@ -14,11 +14,17 @@ import {
   LookupMemo,
   LookupTrace,
   lookupDepth,
+  lookupTraceLimit,
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
 
-test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
-  const memo = new LookupMemo();
+test("Rust memo keeps a key's trace-checked variants and evicts the oldest", () => {
+  const capacity = 32;
+  const memo = new LookupMemo({
+    keys: 4,
+    variants: 4 * capacity,
+    keyVariants: capacity,
+  });
   const expansions = new Map([
     ["import", [2]],
     ["cut", [2]],
@@ -35,8 +41,8 @@ test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
     trace.depth = 2;
     memo.set("glob", { trace, result: i, cut: true });
   }
-  for (let i = 0; i < 16; i++) store(i);
-  for (let i = 0; i < 16; i++) assert.equal(lookup(i), i);
+  for (let i = 0; i < capacity; i++) store(i);
+  for (let i = 0; i < capacity; i++) assert.equal(lookup(i), i);
   assert.equal(lookup(15, seen(0)), 0);
   assert.equal(lookup(15, new Set(["ancestor-15", "conflict"])), undefined);
   assert.equal(lookup(15, seen(15), new Map([["cut", [3]]])), undefined);
@@ -47,15 +53,139 @@ test("Rust memo keeps 16 trace-checked variants and evicts the oldest", () => {
   const depth = seen(15);
   for (let i = 0; i < lookupDepth - 1; i++) depth.add(`other-${i}`);
   assert.equal(lookup(15, depth), undefined);
-  store(16);
+  store(capacity);
   assert.equal(lookup(0), undefined);
   assert.equal(lookup(1), 1);
-  assert.equal(lookup(16), 16);
+  assert.equal(lookup(capacity), capacity);
   memo.clear();
-  assert.equal(lookup(16), undefined);
+  assert.equal(lookup(capacity), undefined);
+});
+
+test("Rust lookup traces stay reusable up to the trace limit", () => {
+  // A parent absorbs each child's tests; one past the limit stops reuse.
+  const child = (from, count) => {
+    const trace = new LookupTrace();
+    for (let i = from; i < from + count; i++) trace.excluded.add(`guard-${i}`);
+    return trace;
+  };
+  const parent = new LookupTrace();
+  parent.required.add("ancestor");
+  parent.absorb(child(0, lookupTraceLimit - 1));
+  assert.equal(parent.valid, true);
+  assert.equal(parent.fits(), true);
+  const memo = new LookupMemo();
+  memo.set("key", { trace: parent, result: "kept", cut: true });
+  const expansions = new Map();
+  assert.equal(
+    memo.get("key", new Set(["ancestor"]), expansions)?.result,
+    "kept",
+  );
+  assert.equal(
+    memo.get("key", new Set(["ancestor", "guard-7"]), expansions),
+    undefined,
+  );
+  parent.absorb(child(lookupTraceLimit, 1));
+  assert.equal(parent.valid, false);
+  assert.equal(parent.fits(), false);
+});
+
+test("Rust memo variants share one budget and evict the oldest other key", () => {
+  const memo = new LookupMemo({ keys: 8, variants: 6, keyVariants: 4 });
+  const seen = new Set();
+  const expansions = new Map();
+  const store = (key, result) => {
+    const trace = new LookupTrace();
+    trace.required.add(`${key}-${result}`);
+    memo.set(key, { trace, result, cut: true });
+  };
+  const lookup = (key, result) =>
+    memo.get(key, new Set([`${key}-${result}`]), expansions)?.result;
+  // One key may hold more than an even share of the budget.
+  for (let i = 0; i < 4; i++) store("cycle", i);
+  store("other", 0);
+  store("late", 0);
+  for (let i = 0; i < 4; i++) assert.equal(lookup("cycle", i), i);
+  assert.equal(lookup("other", 0), 0);
+  // Over budget, the earliest key goes; the key being written is kept.
+  store("late", 1);
+  assert.equal(lookup("cycle", 0), undefined);
+  assert.equal(lookup("other", 0), 0);
+  assert.equal(lookup("late", 0), 0);
+  assert.equal(lookup("late", 1), 1);
+  store("only", 0);
+  store("late", 2);
+  store("late", 3);
+  store("late", 4);
+  assert.equal(lookup("late", 0), undefined, "a key keeps its newest variants");
+  assert.equal(lookup("late", 4), 4);
+  assert.equal(memo.get("cycle", seen, expansions), undefined);
 });
 
 const registry = new LanguageRegistry([rust]);
+
+test("one Rust memo key stays within the shared variant budget", () => {
+  const memo = new LookupMemo({ keys: 2, variants: 1, keyVariants: 2 });
+  for (const result of ["first", "second"]) {
+    const trace = new LookupTrace();
+    trace.required.add(result);
+    memo.set("glob", { trace, result, cut: true });
+  }
+  assert.equal(memo.get("glob", new Set(["first"]), new Map()), undefined);
+  assert.equal(
+    memo.get("glob", new Set(["second"]), new Map())?.result,
+    "second",
+  );
+});
+
+test("Rust lookups through a module's mutually dependent globs reuse cycle variants", async () => {
+  // Each glob path may be named by another glob, so the eight glob lookups
+  // form one cycle and each stores up to 2^7 cut-ancestor variants. A fixed
+  // share of 32 per key made analysis count 1,006,100 cuts here.
+  const root = await mkdtemp(join(tmpdir(), "pym-rust-glob-cycle-"));
+  const crates = Array.from({ length: 8 }, (_, i) => `dep${i}`);
+  const store = new SqliteGraphStore(":memory:", "glob-cycle");
+  try {
+    await writeFile(
+      join(root, "Cargo.toml"),
+      [
+        "[package]",
+        'name = "fixture"',
+        'version = "0.1.0"',
+        'edition = "2021"',
+        "[lib]",
+        'path = "lib.rs"',
+        "[dependencies]",
+        ...crates.map((name) => `${name} = "1"`),
+      ].join("\n"),
+    );
+    await writeFile(
+      join(root, "lib.rs"),
+      [
+        ...crates.map((name) => `use ${name}::*;`),
+        "pub fn run() {",
+        ...Array.from({ length: 20 }, (_, i) => `    let _ = Item${i}::new();`),
+        "}",
+      ].join("\n"),
+    );
+    const cuts = () => [
+      graphWork.counts["analyze.rust.lookupCuts"] ?? 0,
+      graphWork.counts["resolve.rust.lookupCuts"] ?? 0,
+    ];
+    const before = cuts();
+    const report = await indexProject(root, registry, store);
+    assert.deepEqual(report.analysisErrors, []);
+    assert.deepEqual(report.resolutionErrors, []);
+    const [analysis, resolution] = cuts().map((after, i) => after - before[i]);
+    assert.ok(analysis > 0 && analysis < 20_000, `analysis cuts ${analysis}`);
+    assert.ok(
+      resolution > 0 && resolution < 40_000,
+      `resolution cuts ${resolution}`,
+    );
+  } finally {
+    store.close();
+    await rm(root, { force: true, recursive: true });
+  }
+});
 
 test("Rust standard macro keeps its source proof until a glob can supply the name", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-standard-provider-"));
@@ -137,16 +267,14 @@ test("Rust contextual imports record the height of a complete child", async () =
   const { get, set, clear } = LookupMemo.prototype;
   const events = [];
   const generation = new WeakMap();
-  const isPivot = (key) => {
+  const isContextualTypeLookup = (key) => {
     if (!key.startsWith("[")) return false;
     const [guard] = JSON.parse(key);
     const lookup = JSON.parse(guard);
-    return (
-      lookup[6] === "Pivot" && lookup[7] === "importType" && lookup[1] === null
-    );
+    return lookup[7] === "importType" && lookup[1] === null;
   };
   LookupMemo.prototype.set = function (key, entry) {
-    if (isPivot(key))
+    if (isContextualTypeLookup(key))
       events.push({
         event: "store",
         memo: this,
@@ -158,7 +286,7 @@ test("Rust contextual imports record the height of a complete child", async () =
   };
   LookupMemo.prototype.get = function (key, seen, expansions) {
     const entry = get.call(this, key, seen, expansions);
-    if (isPivot(key))
+    if (isContextualTypeLookup(key))
       events.push({
         event: "lookup",
         memo: this,
@@ -199,7 +327,10 @@ test("Rust contextual imports record the height of a complete child", async () =
     assert.deepEqual(report.analysisErrors, []);
     assert.deepEqual(report.resolutionErrors, []);
     const stored = events.filter(
-      ({ event, entry }) => event === "store" && !entry.result.complete,
+      ({ event, entry }) =>
+        event === "store" &&
+        !entry.result.complete &&
+        entry.result.symbols.some(({ name }) => name === "Leaf"),
     );
     assert.ok(
       stored.length > 0,
@@ -213,7 +344,6 @@ test("Rust contextual imports record the height of a complete child", async () =
         stored.some((e) => e.entry === entry),
     );
     assert.ok(shallow, "a shallow lookup must reuse a real recorded entry");
-    assert.ok(shallow.entry.result.symbols.some(({ name }) => name === "Leaf"));
     assert.equal(shallow.entry.trace.depth, lookupDepth);
     assert.ok(
       events

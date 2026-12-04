@@ -88,6 +88,40 @@ test("overlapping globs stay bounded during derive-helper and call lookup", asyn
   );
 });
 
+test("derive helpers inspect globs in the module that declares them", async (t) => {
+  const store = await graph(t, {
+    "Cargo.toml": cargo + '[dependencies]\npm={path="pm"}\n',
+    "pm/Cargo.toml":
+      '[package]\nname="pm"\nedition="2021"\n[lib]\nproc-macro=true\n',
+    "pm/src/lib.rs": `extern crate proc_macro;
+use proc_macro::TokenStream;
+#[proc_macro_derive(D, attributes(helper))]
+pub fn derive(_: TokenStream) -> TokenStream { TokenStream::new() }
+#[proc_macro_attribute]
+pub fn helper(_: TokenStream, item: TokenStream) -> TokenStream { item }`,
+    "src/lib.rs": `mod providers { pub struct Root; }
+pub use providers::*;
+pub mod nested {
+    mod providers { pub use pm::helper; }
+    #[derive(pm::D)]
+    #[helper]
+    pub struct Item;
+}
+pub fn accept(_: crate::nested::Item) {}`,
+  });
+  const item = store
+    .findSymbols({ name: "Item" })
+    .find((s) => s.file === "src/lib.rs");
+  assert.ok(item);
+  const reference = store
+    .links()
+    .find(
+      (link) =>
+        link.kind === "types" && link.targetName === "crate::nested::Item",
+    );
+  assert.equal(reference?.targetId, item.id, JSON.stringify(reference));
+});
+
 test("serde's alternate internals path with an uncaptured arm stays unproved", async (t) => {
   // The two cfg_attr paths and glob re-export are from serde_derive_internals/lib.rs:50–54.
   const store = await graph(t, {

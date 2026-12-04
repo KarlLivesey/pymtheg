@@ -236,6 +236,7 @@ type ExportNamespace =
   | "type"
   | "value"
   | "type-value"
+  | "type-derive"
   | "bang"
   | "derive"
   | "attribute"
@@ -243,7 +244,7 @@ type ExportNamespace =
 
 type RegistryMacro = {
   names: readonly string[];
-  namespace: "bang" | "derive" | "attribute";
+  namespace: "bang" | "derive" | "attribute" | "type-derive";
   families: readonly string[];
   implementation?: string;
 };
@@ -293,6 +294,14 @@ const registryMacros: Record<string, readonly RegistryMacro[]> = {
       namespace: "derive",
       families: ["1.0.0", "2.0.0"],
       implementation: "thiserror-impl",
+    },
+  ],
+  defmt: [
+    {
+      names: ["Format"],
+      namespace: "type-derive",
+      families: ["1.0.1"],
+      implementation: "defmt-macros",
     },
   ],
   derive_builder: [
@@ -565,10 +574,15 @@ export function permitsNamespace(
 ): boolean {
   if (!kind || kind === "multiple" || namespace === "any") return true;
   if (namespace === "type" || namespace === "importType")
-    return kind === "type" || kind === "type-value";
+    return kind === "type" || kind === "type-value" || kind === "type-derive";
   if (namespace === "value") return kind === "value" || kind === "type-value";
   if (namespace === "macro")
-    return kind === "bang" || kind === "derive" || kind === "attribute";
+    return (
+      kind === "bang" ||
+      kind === "derive" ||
+      kind === "type-derive" ||
+      kind === "attribute"
+    );
   return true;
 }
 

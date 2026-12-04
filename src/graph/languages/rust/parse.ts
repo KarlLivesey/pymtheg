@@ -444,6 +444,7 @@ async function createHelper(): Promise<Helper> {
         targetName: string,
         extra: Record<string, Json> = {},
         range?: { start: number; end: number },
+        attributeGuards?: readonly string[],
       ) => {
         if (
           targetName.includes("<") &&
@@ -492,7 +493,7 @@ async function createHelper(): Promise<Helper> {
             data: {
               scope,
               conditions: activeConditions,
-              ...attributeContext(n),
+              ...attributeContext(n, attributeGuards),
               ...(presenceAttributes(n).length
                 ? { opaqueItemAttributes: presenceAttributes(n) }
                 : {}),
@@ -1075,9 +1076,11 @@ async function createHelper(): Promise<Helper> {
         }[];
       }[] = [];
       const contextIds = new Map<string, number>();
-      function attributeContext(n: Node) {
+      function attributeContext(n: Node, guards: readonly string[] = []) {
         const context = {
-          sourceConditions: conditionsOn(n),
+          sourceConditions: guards.length
+            ? [...conditionsOn(n), ...guards]
+            : conditionsOn(n),
           shadowable: shadowableOn(n),
           implicit: implicitConditionsOn(n),
         };
@@ -2184,6 +2187,25 @@ async function createHelper(): Promise<Helper> {
                 g: genericBindings(fn),
               };
             }
+            const annotation = x.type;
+            const slice = annotation && field(annotation, "type");
+            if (
+              annotation?.type === "reference_type" &&
+              slice?.type === "array_type" &&
+              !field(slice, "length") &&
+              [
+                "type_identifier",
+                "scoped_type_identifier",
+                "primitive_type",
+              ].includes(field(slice, "element")?.type ?? "")
+            )
+              return {
+                k: "type",
+                t: annotation.text,
+                s: lexicalScopes.get(annotation.id) ?? "",
+                b: "owned",
+                g: genericBindings(fn),
+              };
             if (x.type) return gap("annotation-shape");
             const owner = x.pattern.parent;
             if (x.pattern.type !== "identifier")
@@ -3285,6 +3307,7 @@ async function createHelper(): Promise<Helper> {
                     start: target.start,
                     end: target.start + target.name.length,
                   },
+                  app.guards,
                 );
               }
             }

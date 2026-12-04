@@ -279,17 +279,17 @@ interface Place {
   pathPredicate?: string[];
 }
 interface Found {
-  symbols: GraphSymbol[];
+  symbols: readonly GraphSymbol[];
   complete: boolean;
   reason?: string;
   /** Explanation for an empty result that did not make lookup incomplete. */
   emptyReason?: string;
   failedFiles?: string[];
   bound?: boolean;
-  opaqueAttributes?: string[];
+  opaqueAttributes?: readonly string[];
   // Captured import spellings survive even when their target/namespace cannot
   // be resolved. These are shadowing evidence, never semantic target proofs.
-  possibleImportNames?: string[];
+  possibleImportNames?: readonly string[];
   library?: LibraryPath;
   libraryScopes?: string[];
   associatedFallback?: true;
@@ -297,8 +297,9 @@ interface Found {
   /** C-15: the receiver gap cannot depend on a failed file. */
   unreadReceiver?: true;
 }
-const unique = (ss: GraphSymbol[]) =>
+const unique = (ss: readonly GraphSymbol[]) =>
   ss.length < 2 ? ss.slice() : [...new Map(ss.map((s) => [s.id, s])).values()];
+const emptyLookupList: readonly never[] = Object.freeze([]);
 const accepts = (s: GraphSymbol, ns: Namespace) => {
   if (ns === "any") return true;
   if (data(s).semanticKind === "macro") return ns === "macro" || ns === "value";
@@ -370,7 +371,7 @@ export function resolveRust(
     targets: GraphSymbol[],
     reason: string,
     files?: string[],
-    attributes?: string[],
+    attributes?: readonly string[],
   ) => void,
   markPresence?: (
     symbol: GraphSymbol,
@@ -884,7 +885,8 @@ export function resolveRust(
               )
                 shadow = true;
               if (!assumeUnseenHelperBindings && !found.complete) shadow = true; // unseen helper lookup
-              if (!scope) break;
+              // The parent place carries the enclosing module's namespace.
+              if (!scope || scope === loc.local) break;
               scope = scope.includes("::")
                 ? scope.slice(0, scope.lastIndexOf("::"))
                 : "";
@@ -1073,6 +1075,7 @@ export function resolveRust(
     });
   }
   let attributeContextReady = false;
+  let anyUnverifiedDirectory = false;
   let helperReady = false;
   const helperBusy = new Set<string>();
   const helperCache = new Map<string, boolean>();
@@ -1188,6 +1191,7 @@ export function resolveRust(
       conditions = conditions.filter((c) => c !== "?module-layout");
     if (
       attributeContextReady &&
+      anyUnverifiedDirectory &&
       !conditions.includes("?module-layout") &&
       layoutPlaces(ownerPlace(s.file, str(data(s).scope)), root).some(
         (loc) => loc.directoryUnverified,
@@ -1195,7 +1199,8 @@ export function resolveRust(
     )
       conditions = [...conditions, "?module-layout"];
     // Always return a fresh canonical array, including module-file gates.
-    const canonical = [...new Set(conditions)];
+    const canonical =
+      conditions.length < 2 ? conditions.slice() : [...new Set(conditions)];
     return contextOf(s)?.implicit.length ? canonical.sort() : canonical;
   };
   // Captured paths are lexical hints, never evidence about symlinks or
@@ -1628,6 +1633,9 @@ export function resolveRust(
     );
     return live.length ? live : all;
   };
+  // All owner placements come from this finished walk. If their directories
+  // are verified, no individual owner lookup can add a layout condition.
+  anyUnverifiedDirectory = places.some((place) => place.directoryUnverified);
   attributeContextReady = true;
   // C-57 (Sol review of eb77db7b, item 4): each file's placement guard, from
   // its places: a file a `cfg_attr(path)` route makes the module, or a file
@@ -1700,6 +1708,9 @@ export function resolveRust(
         ].sort(),
       );
     }
+  // Memo for globsMayReachFailedFile: crate root -> a failed file is reachable.
+  const failedReach = new Map<string, boolean>();
+  let failedRoots: Set<string> | undefined;
   const opaqueScopes = new Set<string>();
   const libraryOpaqueScopes = new Set<string>();
   const hardOpaqueScopes = new Set<string>();
@@ -2224,6 +2235,19 @@ export function resolveRust(
   }
   let memo = new Map<string, Found>();
   const retryMemo = new Map<string, Found>();
+  // Lookup keys repeat paths and names across memo entries and cycle traces.
+  // Keep IDs stable for this resolution. After the table fills, new strings
+  // stay strings, which JSON distinguishes from assigned numeric IDs.
+  const lookupTexts = new Map<string, number>();
+  function lookupText(value: string | undefined): string | number | undefined {
+    if (value === undefined) return undefined;
+    const previous = lookupTexts.get(value);
+    if (previous !== undefined) return previous;
+    if (lookupTexts.size === 131_072) return value;
+    const id = lookupTexts.size + 1;
+    lookupTexts.set(value, id);
+    return id;
+  }
   // C-36: how much deeper than its entry each memoised lookup went. A hit
   // that a fresh lookup could not have finished within the depth limit is not
   // used, so whether a lookup reaches the limit never depends on what other
@@ -2304,13 +2328,17 @@ export function resolveRust(
   let observedImportProofs = new Set<string>();
   let lookupRevision = 0;
   let lookupFactsFinal = false;
+  let earlyLookupEpoch = false;
   function clearIncompleteLookups() {
     incompleteLookups.clear();
     observedIncompleteGuards.clear();
     observedImportProofs.clear();
     lookupRevision++;
   }
-  const empty = (complete = true): Found => ({ symbols: [], complete });
+  const empty = (complete = true): Found => ({
+    symbols: emptyLookupList,
+    complete,
+  });
   const opaqueLibraryBinding = (scope: string): Found => ({
     ...empty(false),
     reason: "opaque-item-may-shadow-name",
@@ -2350,9 +2378,13 @@ export function resolveRust(
       complete &&= found.complete;
     }
     const common = {
-      possibleImportNames: importNames ? [...importNames] : [],
-      symbols: symbols.length < 2 ? symbols : unique(symbols),
-      opaqueAttributes: attributes ? [...attributes].sort() : [],
+      possibleImportNames: importNames ? [...importNames] : emptyLookupList,
+      symbols: symbols.length
+        ? symbols.length === 1
+          ? symbols
+          : unique(symbols)
+        : emptyLookupList,
+      opaqueAttributes: attributes ? [...attributes].sort() : emptyLookupList,
     };
     if (causes)
       return {
@@ -2645,6 +2677,7 @@ export function resolveRust(
     allowGlobs: boolean,
     accessFrom?: Place,
     fallbackOnly = false,
+    useHead = false,
   ): Found | null {
     const headNs: Namespace = rest.length ? "type" : ns;
     const uses = importsByScope.get(`${loc.file}|${local}`);
@@ -2766,15 +2799,15 @@ export function resolveRust(
           libraryLookup && !protectModuleImports,
           macroIdentityKey(),
           parentIdentity(loc),
-          loc.symbol?.id,
-          binding.id,
-          loc.crate.root,
-          loc.crate.manifest,
-          loc.crate.name,
+          lookupText(loc.symbol?.id),
+          lookupText(binding.id),
+          lookupText(loc.crate.root),
+          lookupText(loc.crate.manifest),
+          lookupText(loc.crate.name),
           loc.crate.kind,
-          loc.file,
-          loc.local,
-          loc.scope,
+          lookupText(loc.file),
+          lookupText(loc.local),
+          lookupText(loc.scope),
           headNs,
           !!loc.noImplicitPrelude,
           allowGlobs,
@@ -2831,6 +2864,7 @@ export function resolveRust(
           allowGlobs,
           accessFrom,
           true,
+          useHead,
         ) ?? empty();
       // This route is only possible while the primary namespace is unproved.
       // Its failed module cannot establish which binding the name actually uses.
@@ -2905,10 +2939,10 @@ export function resolveRust(
       // exact-path guard (quote::quote -> quote::quote::quote -> ...). Only
       // stop expansion: repeated reexports with a shrinking suffix are valid.
       const expansionKey = JSON.stringify([
-        l.id,
+        lookupText(l.id),
         namespace,
-        loc.crate.root,
-        loc.file,
+        lookupText(loc.crate.root),
+        lookupText(loc.file),
         allowGlobs,
       ]);
       const suffixes = importExpansions.get(expansionKey) ?? [];
@@ -3050,7 +3084,12 @@ export function resolveRust(
       : [];
     if (
       globs.length &&
-      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc)
+      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc) &&
+      !(
+        useHead &&
+        useHeadHasOuterBinding(name, headNs, loc, seen) &&
+        !globsMayReachFailedFile(loc.crate)
+      )
     ) {
       // A failed glob has unknown exports. It is never evidence that this
       // particular name traverses the failed file (the prelude may supply it).
@@ -3078,6 +3117,15 @@ export function resolveRust(
           }
         : loc;
       const perGlob = globs.map((l) => {
+        // An incompatible import cannot supply this name or make it uncertain.
+        // Use the same lookup and import conditions that resolveUse combines.
+        if (
+          !possible([
+            ...(loc.conditions ?? []),
+            ...conditionsFor(l, loc.crate.root),
+          ])
+        )
+          return empty();
         const imported = throughGlob(
           resolveUse(
             { ...l, targetName: l.targetName.replace(/::\*$/, "") },
@@ -3190,7 +3238,16 @@ export function resolveRust(
           ? `${loc.crate.root}|${qualified(loc, scope)}`
           : undefined;
       try {
-        return find(path, loc, scope, namespace, seen, allowGlobs);
+        return find(
+          path,
+          loc,
+          scope,
+          namespace,
+          seen,
+          allowGlobs,
+          undefined,
+          mayNameExternCrate(path, loc.crate),
+        );
       } finally {
         libraryImportScope = previous;
       }
@@ -3418,6 +3475,9 @@ export function resolveRust(
     seen = new Set<string>(),
     allowGlobs = true,
     accessFrom: Place = loc,
+    // A lexical `use` path head that may name an extern-prelude crate: globs
+    // do not compete with that crate there (see useHeadHasOuterBinding).
+    useHead = false,
   ): Found {
     if (loc.conditions?.length)
       loc = { ...loc, conditions: [...new Set(loc.conditions)].sort() };
@@ -3425,7 +3485,7 @@ export function resolveRust(
     if (ns === "import")
       return merge(
         (["importType", "value", "macro"] as Namespace[]).map((n) =>
-          find(raw, loc, scope, n, seen, allowGlobs, accessFrom),
+          find(raw, loc, scope, n, seen, allowGlobs, accessFrom, useHead),
         ),
       );
     const name = base(raw);
@@ -3452,17 +3512,19 @@ export function resolveRust(
             activeMacroImports.at(-1)?.id,
           ]
         : null,
-      loc.crate.root,
-      loc.file,
-      loc.scope,
-      scope,
-      name,
+      lookupText(loc.crate.root),
+      lookupText(loc.file),
+      lookupText(loc.scope),
+      lookupText(scope),
+      lookupText(name),
       ns,
       !!loc.noImplicitPrelude,
       allowGlobs,
-      accessFrom?.crate.root,
-      accessFrom?.scope,
-      accessFrom?.viaGlobs?.map((via) => `${via.crate.root}|${via.scope}`),
+      lookupText(accessFrom?.crate.root),
+      lookupText(accessFrom?.scope),
+      accessFrom?.viaGlobs?.map((via) =>
+        lookupText(`${via.crate.root}|${via.scope}`),
+      ),
       loc.conditions,
       // C-57: a module's files are filtered by their placement guards
       // against the access's own conditions, so they are part of the key
@@ -3471,6 +3533,7 @@ export function resolveRust(
       accessSensitiveCrates.has(accessFrom.crate.root)
         ? [...new Set(accessFrom.conditions)].sort()
         : undefined,
+      useHead,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;
@@ -3487,8 +3550,9 @@ export function resolveRust(
     }
     const outer = activeLookup;
     if (outer && outer.seen !== seen) outer.trace.valid = false;
+    const traceLookup = lookupFactsFinal || earlyLookupEpoch;
     if (seen.has(guard)) {
-      if (lookupFactsFinal) observedIncompleteGuards.add(cacheKey);
+      if (traceLookup) observedIncompleteGuards.add(cacheKey);
       outer?.trace.required.add(guard);
       cycleCuts++;
       return empty(!accessFrom ? false : true);
@@ -3499,17 +3563,17 @@ export function resolveRust(
       cycleCuts++;
       return { ...empty(false), reason: "import-lookup-depth-unverified" };
     }
-    const state = lookupFactsFinal
+    const state = traceLookup
       ? JSON.stringify([
           guard,
           ns === "macro" ? activeMacroImports.at(-1)?.id : undefined,
           parentIdentity(loc),
-          loc.local,
-          loc.symbol?.id,
-          loc.crate.manifest,
+          lookupText(loc.local),
+          lookupText(loc.symbol?.id),
+          lookupText(loc.crate.manifest),
           loc.crate.edition,
           loc.crate.kind,
-          loc.crate.name,
+          lookupText(loc.crate.name),
           !!loc.uncertain,
           !!loc.directoryUnverified,
           accessFrom.conditions?.length
@@ -3557,7 +3621,16 @@ export function resolveRust(
     const outerDeepest = deepestLookup;
     deepestLookup = seen.size;
     try {
-      result = lookupPath(name, loc, scope, ns, next, allowGlobs, accessFrom);
+      result = lookupPath(
+        name,
+        loc,
+        scope,
+        ns,
+        next,
+        allowGlobs,
+        accessFrom,
+        useHead,
+      );
       const scopeTrace = capturedScopeTrace(readStart);
       if (scopeTrace) result = attachScopeTrace(result, scopeTrace);
     } finally {
@@ -3579,7 +3652,10 @@ export function resolveRust(
     // only under the same ancestor tests, like an incomplete one.
     const stackFree =
       cycleCuts === cutsBefore ||
-      (!!trace && trace.valid && [...trace.required].every((g) => g === guard));
+      (lookupFactsFinal &&
+        !!trace &&
+        trace.valid &&
+        [...trace.required].every((g) => g === guard));
     if (result.complete && !stackFree) {
       if (trace && stateKey !== undefined) {
         observedIncompleteGuards.add(cacheKey);
@@ -3621,6 +3697,7 @@ export function resolveRust(
     seen: Set<string>,
     allowGlobs: boolean,
     accessFrom: Place,
+    useHead: boolean,
   ): Found {
     const absolute = name.startsWith("::");
     const parts = name.replace(/^::/, "").split("::");
@@ -3696,6 +3773,8 @@ export function resolveRust(
             seen,
             allowGlobs,
             accessFrom,
+            false,
+            useHead,
           );
           if (
             found &&
@@ -4860,6 +4939,10 @@ export function resolveRust(
     standardImportProviders = providers;
   }
   const ecosystemSafe = new Set<string>();
+  // These scope facts stay fixed for this pass, and the opacity pass below
+  // keeps them fixed per lookup. The normal trace checks still apply before
+  // an answer can be reused.
+  earlyLookupEpoch = !scopeAudit && !libraryAudit;
   for (const f of ctx.files)
     for (const entry of (data(f.result).standardMacroScopes ?? []) as {
       name: string;
@@ -4886,6 +4969,7 @@ export function resolveRust(
         })
       )
         ecosystemSafe.add(`${f.path}|${entry.start}`);
+  if (earlyLookupEpoch) clearIncompleteLookups();
   memo.clear();
   unprovedImports.clear();
   const unsafeStandardScopes = new Set<string>();
@@ -5028,6 +5112,13 @@ export function resolveRust(
   function macroEffectNames(effect: MacroScopeEffect, name: string): boolean {
     return effect.names.has(name) || derivesMacroName(effect, name);
   }
+  // The loop below adds opacity facts between its lookups, never during one.
+  // Traced answers are dropped before each lookup, so one is reused only
+  // while the facts it read are unchanged.
+  function withFixedOpacity<T>(lookup: () => T): T {
+    if (earlyLookupEpoch) clearIncompleteLookups();
+    return lookup();
+  }
   for (const f of ctx.files)
     for (const loc of ownerPlace(f.path, "")) {
       for (const entry of (data(f.result).standardMacroScopes ?? []) as {
@@ -5040,7 +5131,7 @@ export function resolveRust(
         if (
           !standardMacroName(entry.name)
             ? !ecosystemSafe.has(`${f.path}|${entry.start}`)
-            : standardUnsafe(entry, f.path, loc) &&
+            : withFixedOpacity(() => standardUnsafe(entry, f.path, loc)) &&
               !ecosystemSafe.has(`${f.path}|${entry.start}`)
         ) {
           const q = `${loc.crate.root}|${qualified(loc, entry.scope)}`;
@@ -5078,7 +5169,11 @@ export function resolveRust(
         if (e.start !== undefined && e.start === toolRegistrations.get(f.path))
           continue;
         else if (e.helper) deferredHelpers.push({ ...e, file: f.path });
-        else if (opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? [])) {
+        else if (
+          withFixedOpacity(() =>
+            opaqueAttribute(e.raw, loc, e.scope, e.conditions ?? []),
+          )
+        ) {
           const q = qualified(loc, e.scope);
           const k = `${loc.crate.root}|${q}`;
           opaqueScopes.add(k);
@@ -5121,6 +5216,10 @@ export function resolveRust(
           }
         }
     }
+  if (earlyLookupEpoch) {
+    earlyLookupEpoch = false;
+    clearIncompleteLookups();
+  }
   const capturedImportProviders = standardImportProviders;
   standardImportProviders = undefined;
   memo.clear();
@@ -6165,7 +6264,7 @@ export function resolveRust(
   function autorefClear(
     name: string,
     form: string,
-    types: GraphSymbol[],
+    types: readonly GraphSymbol[],
     loc: Place,
     site: { file: string; scope: string },
   ): boolean {
@@ -7249,6 +7348,15 @@ export function resolveRust(
     )
       return;
     const borrow = ref.borrow === "owned" ? t.borrow : ref.borrow;
+    // The written brackets prove slice identity for a simple element type.
+    // Arrays and additional references need separate method lookup evidence.
+    if (
+      borrow !== "owned" &&
+      /^\[(?:::)?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*\]$/u.test(
+        compact(ref.text),
+      )
+    )
+      return { owner: "slice::[T]", borrow };
     const owner = base(compact(ref.text));
     if (
       !/^(?:::)?[_\p{ID_Start}][\p{ID_Continue}]*(?:::[_\p{ID_Start}][\p{ID_Continue}]*)*$/u.test(
@@ -7454,6 +7562,7 @@ export function resolveRust(
     if (exported === "bang") return macroIdentityFlavor === "bang";
     if (
       exported === "derive" ||
+      exported === "type-derive" ||
       exported === "attribute" ||
       standardDerivePath(path)
     )
@@ -7479,6 +7588,82 @@ export function resolveRust(
     // their globs, and a Cargo edge must be available in this configuration.
     if (!rest.length)
       return name === macroIdentityPrelude && !activeMacroImports.length;
+    return provenExternPreludeCrate(name, loc, seen, accessFrom);
+  }
+
+  /**
+   * A `use` path whose lexical head could name an extern-prelude crate. Only
+   * such heads are keyed apart from ordinary lookups of the same path.
+   */
+  function mayNameExternCrate(path: string, crate: Place["crate"]): boolean {
+    if (/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path))
+      return false;
+    const head = path.split("::")[0]!;
+    return (
+      crate.deps.has(head) ||
+      sysroot.has(head) ||
+      !!crate.dependencies?.some((edge) => edge.name === head)
+    );
+  }
+
+  function useHeadHasOuterBinding(
+    name: string,
+    headNs: Namespace,
+    loc: Place,
+    seen: Set<string>,
+  ): boolean {
+    // During import resolution rustc also rejects a glob-supplied name that
+    // competes with a different extern-prelude crate (E0659, glob vs outer),
+    // and a reexport of the same crate resolves alike. So the head of a
+    // lexical `use` path never comes from a glob when it names a proven
+    // dependency crate. Extern-prelude crates bind only the type namespace.
+    if (headNs !== "type" && headNs !== "importType") return false;
+    return (
+      !loc.libraryModuleMember && provenExternPreludeCrate(name, loc, seen, loc)
+    );
+  }
+
+  /**
+   * Whether a module glob in this crate could reach a file that failed to
+   * parse: one in the crate itself or in a checkout crate it depends on. The
+   * use-head shortcut skips globs on the strength of E0659, which holds only
+   * for code that can be read, so it applies only when this is false; the
+   * full glob lookup otherwise reports the failed file.
+   */
+  function globsMayReachFailedFile(crate: Crate): boolean {
+    let reached = failedReach.get(crate.root);
+    if (reached !== undefined) return reached;
+    if (!failedFiles.size) reached = false;
+    else {
+      failedRoots ??= new Set(
+        places.filter((p) => failedFiles.has(p.file)).map((p) => p.crate.root),
+      );
+      const visited = new Set<string>();
+      const pending = [crate];
+      reached = false;
+      while (pending.length && !reached) {
+        const next = pending.pop()!;
+        if (visited.has(next.root)) continue;
+        visited.add(next.root);
+        reached = failedRoots.has(next.root);
+        for (const manifest of [
+          ...next.deps.values(),
+          ...(next.dependencies ?? []).map((edge) => edge.manifest),
+        ])
+          pending.push(...(packagesByManifest.get(manifest) ?? []));
+      }
+    }
+    failedReach.set(crate.root, reached);
+    return reached;
+  }
+
+  /** A lexical head that names exactly one proven extern-prelude crate. */
+  function provenExternPreludeCrate(
+    name: string,
+    loc: Place,
+    seen: Set<string>,
+    accessFrom: Place,
+  ): boolean {
     if (
       !loc.crate.edition ||
       loc.crate.edition === "2015" ||
@@ -7676,7 +7861,8 @@ export function resolveRust(
       ((bare && !binding.namedImport) || !cargoMacroSourceKnown(binding))
     )
       return undefined;
-    const exported = scopeMacroExport(binding);
+    const facet = scopeMacroExport(binding);
+    const exported = facet === "type-derive" ? "derive" : facet;
     const competingPrelude =
       prelude || (bare && flavor === "attribute" && knownAttributeName(head));
     if (

@@ -138,6 +138,9 @@ built bundle's source maps independently, so emitted code from an unlisted origi
   - `patches/0012-own-box-patterns.patch` — own patch (Pymtheg): Nightly `box` patterns (`box_patterns` feature: `Err(box E::A { .. })`) as a `box_pattern` node holding the inner pattern; written independently of upstream's closed PR #83
   - `patches/0013-own-where-dyn.patch` — own patch (Pymtheg): A trait object on the left of a where predicate (`where dyn Trait: Bound`)
   - `patches/0014-own-struct-pattern-turbofish.patch` — own patch (Pymtheg): A turbofish in a struct pattern's path (`let S::<T> { .. } = ..`), as tuple-struct patterns already allow; the grammar part of upstream PR #301 (not taken whole: its attribute change overlaps PR #319)
+  - `patches/0015-own-tuple-element-attributes.patch` — own patch (Pymtheg): Outer attributes on later elements of a tuple expression (`(a, #[cfg(feature = "x")] b,)`), as array elements already allow; the attribute items are children of `tuple_expression` directly before their element. The first element and ordinary tuples keep their trees; inner attributes, an attribute with no element and an attribute before a comma stay errors
+  - `patches/0016-own-generic-calls-and-patterns.patch` — own patch (Pymtheg): Value-position turbofish calls with primitive spellings, higher-ranked bounds after a plus, and numbered fields in struct patterns
+  - `patches/0017-own-type-bounds-and-closure-parameters.patch` — own patch (Pymtheg): Type-position turbofish, signed const generic arguments, bounded associated type defaults, unit where predicates, and a trailing comma in closure parameters
 
 ## MIT
 

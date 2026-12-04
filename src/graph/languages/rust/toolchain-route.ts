@@ -21,9 +21,11 @@ import {
   installation,
   manifestPlan,
   prepareRun,
+  resolvedKey,
   routeKey,
   runAnalyzer,
   sweepStaleRuns,
+  verifiedStandardImpls,
   type RunControls,
 } from "./toolchain.js";
 
@@ -54,6 +56,22 @@ let controls: RunControls = {};
 export const setRunControls = (next: RunControls) => {
   controls = next;
 };
+
+/** Check the stored route key, observing payload reads that satisfy an index. */
+export function resolvedRustRouteKey(
+  directory: string,
+  key: string,
+  signal?: AbortSignal,
+  expectedCacheIdentity?: string,
+): Promise<string | null> {
+  return resolvedKey(
+    directory,
+    key,
+    expectedCacheIdentity === undefined ? {} : controls,
+    signal,
+    expectedCacheIdentity,
+  );
+}
 
 const stale = (request: ToolchainRequest, reason: string) =>
   request.note({ status: "stale", reason });
@@ -199,6 +217,9 @@ async function route(
   );
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
+  const standardImpls = await verifiedStandardImpls(install, request.signal);
+  if (standardImpls.stamp !== base.standardImpls.stamp)
+    return unavailable("standard-library implementation evidence changed");
   // Decoded by the run, before it was cached (sixth review D).
   const documents = run.documents;
   // A library root rust-analyzer did not index: its files have no answers.
@@ -241,7 +262,7 @@ async function route(
         result: file.result,
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
-    run.facts,
+    { ...run.facts, standardImpls: standardImpls.methods },
   );
   request.note({
     status: "available",
@@ -264,6 +285,7 @@ async function route(
     configuration,
     target: run.target,
     cached: run.cached,
+    ...(run.cacheIdentity ? { cacheIdentity: run.cacheIdentity } : {}),
     key: run.key,
     ...(prepared.inputs ? { inputs: inputsReport(prepared.inputs) } : {}),
     // An observation only; nothing depends on it.

@@ -70,6 +70,100 @@ const target = (link) => {
   return rest;
 };
 
+test("an emitted detached call uses the selected installed property", async () => {
+  const { request, read, write } = await project();
+  const pkg = "detached-runtime";
+  await write(
+    "package.json",
+    JSON.stringify({ dependencies: { [pkg]: "1.0.0" } }),
+  );
+  await write(`node_modules/${pkg}/package.json`, manifest(pkg, "1.0.0"));
+  await write(
+    `node_modules/${pkg}/index.d.ts`,
+    "export function render(this: void, name: string): unknown;",
+  );
+  await write(
+    "main.cjs",
+    `const runtime = require("${pkg}");
+(0, runtime.render)("svg");`,
+  );
+  await write(
+    "effect.cjs",
+    `let runtime = require("${pkg}");
+(runtime = {}, runtime.render)("svg");`,
+  );
+  const result = await request("index");
+  assert.equal(result.status, "ok");
+  read((store, call) => {
+    const detached = call("main.cjs", "(expression)");
+    const text = store.getFile("main.cjs").text;
+    assert.equal(
+      text.slice(detached.range.start, detached.range.end),
+      "(0, runtime.render)",
+    );
+    assert.equal(target(detached).unit, pkg);
+    assert.equal(target(detached).symbol, "render");
+    assert.equal(call("effect.cjs", "(expression)").resolution, "unresolved");
+  });
+});
+
+test("Deno manual mode uses an installed ESM declaration when both routes agree", async () => {
+  const { request, read, write } = await project();
+  const name = "manual-kit";
+  const install = `node_modules/${name}`;
+  const config = { nodeModulesDir: "manual" };
+  const esm = {
+    import: { types: "./dist/index.d.ts", default: "./dist/index.js" },
+    require: { types: "./require.d.cts", default: "./require.cjs" },
+  };
+  const installed = (entry) =>
+    write(
+      `${install}/package.json`,
+      JSON.stringify({
+        name,
+        version: "1.0.0",
+        type: "module",
+        exports: { ".": entry },
+      }),
+    );
+  await write("package.json", JSON.stringify({ name: "app", type: "module" }));
+  await write(
+    "tsconfig.json",
+    JSON.stringify({ compilerOptions: { module: "NodeNext" } }),
+  );
+  await write("deno.json", JSON.stringify(config));
+  await write("main.ts", `import { api } from "${name}"; api.check();`);
+  await installed({ "custom-source": "./alternate.ts", ...esm });
+  await write(
+    `${install}/dist/index.d.ts`,
+    "export const api: { check(): void };",
+  );
+  await write(`${install}/dist/index.js`, 'throw new Error("must not run");');
+  await write(`${install}/alternate.ts`, "export const api = { check() {} };");
+  await request("index");
+  const library = read((_, call) => target(call("main.ts", "api.check")));
+  assert.equal(library.unit, name);
+  assert.ok(library.symbol);
+
+  await installed({ deno: "./alternate.ts", ...esm });
+  await request("index");
+  assert.equal(
+    read((_, call) => call("main.ts", "api.check").resolution),
+    "unresolved",
+  );
+
+  await installed(esm);
+  await write("replacement.ts", "export const api = { check() {} };");
+  await write(
+    "deno.json",
+    JSON.stringify({ ...config, imports: { [name]: "./replacement.ts" } }),
+  );
+  await request("index");
+  const mapped = read((_, call) => call("main.ts", "api.check"));
+  assert.equal(mapped.resolution, "resolved");
+  assert.equal(mapped.libraries?.length ?? 0, 0);
+});
+
 test("installed declarations prove members and versions without adding checkout facts", async () => {
   const { root, request, read, write } = await project();
   for (const name of ["package.json", "tsconfig.json", "main.ts", "shadow.ts"])

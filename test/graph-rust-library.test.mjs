@@ -159,6 +159,40 @@ test("core inherent dot calls need a proven receiver and first probe", async () 
   assert.deepEqual(lookup("calls", "switching.choose"), [null, null]);
 });
 
+test("core slice methods require a proved slice at their first receiver probe", async () => {
+  const lookup = await graph({
+    "src/lib.rs": `#![no_std]
+type Bytes = [u8];
+fn call<T>(input: &[T], mutable: &mut [T], bytes: &Bytes, array: &[T; 1], nested: &&[T]) {
+  input.len();
+  input.split_first();
+  input.chunks(1);
+  mutable.iter_mut();
+  bytes.as_ptr();
+  mutable.len();
+  array.len();
+  nested.len();
+}`,
+  });
+  for (const [call, name] of [
+    ["input.len", "len"],
+    ["input.split_first", "split_first"],
+    ["input.chunks", "chunks"],
+    ["mutable.iter_mut", "iter_mut"],
+    ["bytes.as_ptr", "as_ptr"],
+  ])
+    assert.deepEqual(lookup("calls", call), [
+      {
+        ecosystem: "rust-std",
+        unit: "core",
+        symbol: `slice::[T]::${name}`,
+        evidence: "declaring-owner",
+      },
+    ]);
+  for (const call of ["mutable.len", "array.len", "nested.len"])
+    assert.deepEqual(lookup("calls", call), [null]);
+});
+
 test("core method ownership follows the Cargo compiler floor", async (t) => {
   const source = `#![no_std]
     trait FloatExtension { fn abs(self) -> f32; }

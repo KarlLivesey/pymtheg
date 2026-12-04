@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   mkdtemp,
@@ -18,11 +19,15 @@ import {
   LanguageRegistry,
   SqliteGraphStore,
 } from "../dist/graph/index.js";
+import { executeGraph } from "../dist/graph/commands.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import { storagePath } from "../dist/storage/local.js";
 import typescript, {
   statistics,
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import { taintStatistics } from "../dist/graph/languages/typescript/taint.js";
+import { boundStatistics } from "../dist/graph/languages/typescript/checker-bound.js";
 import {
   JUDGE_BOUND_REASON,
   judgeStatistics,
@@ -391,6 +396,247 @@ test("the program budget counts the checkout files a program imports, not only i
   const own = linkOn(result, "p1/a.ts", "// call-own", "own");
   assert.equal(own.target, "p1/a.ts#own");
   assert.ok(own.assumes.includes("no-unseen-declarations"));
+});
+
+test("compiler baselines recover isolated TypeScript and emitted JavaScript sections", async () => {
+  const path = "transcript.js";
+  const text = [
+    "//// [tests/cases/compiler/transcript.ts] ////",
+    "",
+    "//// [transcript.ts]",
+    "function same(arg: number) { return arg; }",
+    "same(1); // input-call",
+    "function sourceOnly() {}",
+    "",
+    "//// [transcript.js]",
+    "function same(arg) { return arg; }",
+    "same(2); // emitted-call",
+    "sourceOnly(); // no-cross-section",
+  ].join("\r\n");
+  const result = await indexFiles({
+    [path]: text,
+    "other.ts": 'import "./transcript.js";\nsourceOnly(); // no-global\n',
+  });
+  const recovered = result.stored.get(path).result;
+  assert.equal(recovered.status, "clean");
+  assert.deepEqual(recovered.data.compilerBaseline, {
+    analysed: 2,
+    sections: 2,
+  });
+  assert.deepEqual(result.report.failed, []);
+  assert.match(
+    linkOn(result, path, "// input-call", "same").target,
+    /transcript\.ts/,
+  );
+  assert.match(
+    linkOn(result, path, "// emitted-call", "same").target,
+    /transcript\.js/,
+  );
+  const same = recovered.symbols.filter((symbol) => symbol.name === "same");
+  assert.equal(same.length, 2);
+  assert.notEqual(same[0].key, same[1].key);
+  assert.ok(
+    text.slice(same[0].range.start, same[0].range.end).includes("arg: number"),
+  );
+  assert.ok(
+    text.slice(same[1].range.start, same[1].range.end).includes("same(arg)"),
+  );
+  assert.equal(
+    linkOn(result, path, "// no-cross-section", "sourceOnly").resolution,
+    "unresolved",
+  );
+  assert.equal(
+    linkOn(result, "other.ts", "// no-global", "sourceOnly").resolution,
+    "unresolved",
+  );
+});
+
+test("bad baseline sections retain diagnostics and ordinary malformed JavaScript still fails", async () => {
+  const transcript = [
+    "//// [tests/cases/compiler/broken.ts] ////",
+    "",
+    "//// [broken.ts]",
+    "const broken: = 1;",
+    "",
+    "//// [broken.js]",
+    "function emitted() {}",
+    "emitted(); // emitted-call",
+  ].join("\n");
+  const result = await indexFiles({
+    "broken.js": transcript,
+    "ordinary.js": "const value: number = 1;",
+  });
+  const recovered = result.stored.get("broken.js").result;
+  assert.equal(recovered.status, "partial");
+  assert.equal(recovered.diagnostics.length, 1);
+  assert.match(recovered.diagnostics[0].message, /^broken\.ts: /);
+  assert.ok(
+    recovered.diagnostics[0].range.start >= transcript.indexOf("const broken"),
+  );
+  assert.equal(
+    linkOn(result, "broken.js", "// emitted-call", "emitted").resolution,
+    "resolved",
+  );
+  assert.deepEqual(result.report.failed, ["ordinary.js"]);
+});
+
+test("compiler test directives keep source language and isolate fixture configuration", async () => {
+  const text = [
+    "// @jsx: preserve",
+    "// The first virtual file uses JSX.",
+    "",
+    "// @filename: fixture.tsx",
+    "function component() { return <div/>; }",
+    "component(); // jsx-call",
+    "// @filename: tsconfig.json",
+    '{ "compilerOptions": { "jsx": "preserve" } }',
+    "// @filename: main.ts",
+    "component(); // different-file",
+  ].join("\n");
+  const result = await indexFiles({
+    "fixture.ts": text,
+    "with-source.ts": `const before = 1;\n${text}`,
+  });
+  assert.deepEqual(result.report.failed, ["with-source.ts"]);
+  const recovered = result.stored.get("fixture.ts").result;
+  assert.equal(recovered.status, "clean");
+  assert.deepEqual(recovered.data.compilerBaseline, {
+    analysed: 2,
+    sections: 3,
+  });
+  assert.equal(
+    linkOn(result, "fixture.ts", "// jsx-call", "component").resolution,
+    "resolved",
+  );
+  assert.equal(
+    linkOn(result, "fixture.ts", "// different-file", "component").resolution,
+    "unresolved",
+  );
+});
+
+test("a delimiter inside an open template cannot establish a compiler baseline section", async () => {
+  const text = [
+    "//// [tests/cases/compiler/template.ts] ////",
+    "//// [template.ts]",
+    "let value: string = `",
+    "//// [template.js]",
+    "function imagined() {}",
+    "imagined();",
+  ].join("\n");
+  const result = await indexFiles({ "template.js": text });
+  assert.deepEqual(result.report.failed, ["template.js"]);
+  assert.equal(result.links.length, 0);
+});
+
+test("command baselines recover only source files in the initial workspace snapshot", async () => {
+  const text = [
+    "currentDirectory::/fixture",
+    "useCaseSensitiveFileNames::true",
+    "Input::",
+    "//// [/fixture/main.ts] *new* ",
+    "function main(value: number) { return value; }",
+    "main(1); // input-call",
+    "",
+    "//// [/fixture/alias.ts] -> /fixture/main.ts *new*",
+    "",
+    "//// [/fixture/main.css] *new* ",
+    "body { color: red; }",
+    "",
+    "tsc --build",
+    "ExitStatus:: Success",
+    "Output::",
+    "//// [/fixture/dist/main.js] *new* ",
+    "function later() {}",
+    "later();",
+  ].join("\n");
+  const result = await indexFiles({ "command.js": text });
+  assert.deepEqual(result.report.failed, []);
+  const recovered = result.stored.get("command.js").result;
+  assert.deepEqual(recovered.data.compilerBaseline, {
+    analysed: 1,
+    sections: 3,
+    initialWorkspace: true,
+  });
+  assert.equal(
+    linkOn(result, "command.js", "// input-call", "main").resolution,
+    "resolved",
+  );
+  assert.ok(
+    recovered.symbols.every(
+      (symbol) => symbol.range.end <= text.indexOf("tsc --build"),
+    ),
+  );
+  assert.ok(
+    recovered.links.every(
+      (link) => link.range.end <= text.indexOf("tsc --build"),
+    ),
+  );
+});
+
+test("the ordinary graph command preserves UTF-16 byte hashes and source spans", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-ts-utf16-"));
+  try {
+    await initializeWorkspace(root);
+    const text = (name) =>
+      `\uFEFF// 🌳\nexport function ${name}() {}\n${name}();\n`;
+    const little = Buffer.from(text("little"), "utf16le");
+    const big = Buffer.from(text("big"), "utf16le").swap16();
+    await writeFile(join(root, "little.ts"), little);
+    await writeFile(join(root, "big.ts"), big);
+    const cold = await executeGraph({ command: "index", root });
+    assert.equal(cold.status, "ok");
+    const warm = await executeGraph({ command: "index", root });
+    assert.equal(warm.status, "ok");
+    assert.equal(warm.sync.report.unchanged, 2);
+    assert.equal(warm.sync.report.analyzed, 0);
+    const store = new SqliteGraphStore(storagePath(root, "graph"), undefined, {
+      readOnly: true,
+    });
+    try {
+      for (const [name, bytes] of [
+        ["little", little],
+        ["big", big],
+      ]) {
+        const file = store.files().find((file) => file.path === `${name}.ts`);
+        assert.equal(file.text, text(name));
+        assert.equal(
+          file.hash,
+          createHash("sha256").update(bytes).digest("hex"),
+        );
+        const call = store
+          .links()
+          .find((link) => link.file === file.path && link.kind === "calls");
+        assert.equal(call.resolution, "resolved");
+        assert.equal(call.range.start, file.text.lastIndexOf(name));
+        assert.equal(file.text.slice(call.range.start, call.range.end), name);
+      }
+    } finally {
+      store.close();
+    }
+    await writeFile(
+      join(root, "malformed.ts"),
+      Buffer.from([0xff, 0xfe, 0x41]),
+    );
+    await writeFile(
+      join(root, "unsupported.go"),
+      Buffer.from("\uFEFFpackage unsupported", "utf16le"),
+    );
+    const malformed = await executeGraph({ command: "index", root });
+    assert.deepEqual(malformed.sync.report.failed, [
+      "malformed.ts",
+      "unsupported.go",
+    ]);
+    assert.match(
+      malformed.sync.report.errors[0].message,
+      /UTF-16 with a byte-order mark/,
+    );
+    assert.equal(
+      malformed.sync.report.errors[1].message,
+      "Unsupported source encoding: expected valid UTF-8",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("a project within the budget is analysed whole", async () => {
@@ -1568,4 +1814,54 @@ test("an unchanged re-index reuses stored results when files have failed", async
     second.stored.get("clean.ts").result,
     first.stored.get("clean.ts").result,
   );
+});
+
+// babel/babel at 3e887fb0: warm-up queries through NodePath's overloaded
+// `get` (packages/babel-traverse/src/path/family.ts, `const child =
+// id.get(key)`) took the checker out of the default heap. A warm-up query
+// past its instantiation bound stops like a stack overflow: that file's
+// warm-up is skipped, and extraction lookups, which have no bound, give
+// every answer they give without it.
+const GROWING = {
+  "heavy.ts": [
+    "export class Box<T> { run(): T { return undefined as never; } }",
+    'type Grow<T, N extends unknown[] = []> = N["length"] extends 200 ? Box<T> : Grow<{ next: T; list: N }, [...N, 0]>;',
+    "export function grow<T>(value: T): Grow<T> { return value as never; }",
+    "export function plain() { return 1; }",
+    "export const grown = grow({ seed: 1 });",
+    "grown.run(); // heavy-member",
+    "plain(); // light",
+    "",
+  ].join("\n"),
+  "cheap.ts": 'import { plain } from "./heavy";\nplain(); // other\n',
+};
+
+test("a warm-up query past its instantiation bound changes no answer", async () => {
+  const plain = await indexFiles(GROWING);
+  assert.deepEqual(plain.report.failed, []);
+  assert.equal(
+    linkOn(plain, "heavy.ts", "// heavy-member", "run").target,
+    "heavy.ts#Box.run",
+  );
+  const stops = boundStatistics.stops;
+  const bounded = await indexFiles(GROWING, {
+    module: typescriptModule({ checkerInstantiations: 1_000 }),
+  });
+  // The warm-up of `grown` (about 21,700 instantiations) stopped.
+  assert.ok(boundStatistics.stops > stops);
+  assert.deepEqual(bounded.report.failed, []);
+  for (const path of ["heavy.ts", "cheap.ts"])
+    assert.equal(bounded.stored.get(path).result.status, "clean", path);
+  const outcome = (l) => [
+    l.file,
+    l.kind,
+    l.text,
+    l.line,
+    l.resolution,
+    l.reason ?? null,
+    l.target,
+  ];
+  const sorted = (links) =>
+    links.map(outcome).sort((a, b) => (a.join("|") < b.join("|") ? -1 : 1));
+  assert.deepEqual(sorted(bounded.links), sorted(plain.links));
 });

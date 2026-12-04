@@ -31,6 +31,7 @@
  * inputs: the files that declare what the receiver's chain names.
  */
 import ts from "typescript";
+import { isDeferredImportCallee } from "./import-syntax.js";
 import { staticName } from "./object-producers.js";
 
 interface Arm {
@@ -2655,6 +2656,9 @@ export function receiverArms(
     }
     if (node !== start) return arms(node);
     const callee = node.expression;
+    // The compiler can answer the import's type but rejects the callee
+    // as an ordinary callable. Keep this structural producer unknown.
+    if (isDeferredImportCallee(callee)) return undefined;
     // A module's value.
     if (
       callee.kind === ts.SyntaxKind.ImportKeyword ||

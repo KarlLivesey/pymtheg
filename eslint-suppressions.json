@@ -625,7 +625,7 @@
       "count": 2
     },
     "@typescript-eslint/only-throw-error": {
-      "count": 5
+      "count": 1
     }
   },
   "src/graph/registry.ts": {

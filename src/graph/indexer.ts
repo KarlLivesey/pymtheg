@@ -4,6 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import { join, resolve } from "node:path";
 import { compare, contentHash, validateResult } from "./identity.js";
+import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { resolutionFacts } from "./analysis.js";
 import {
   checkDependencyInputs,
@@ -94,9 +95,6 @@ const failure = (detail: string): ParseResult => ({
   symbols: [],
   links: [],
 });
-/** The capture failure of complete bytes that are not valid UTF-8 (C-85). */
-const UNSUPPORTED_ENCODING =
-  "Unsupported source encoding: expected valid UTF-8";
 /** The stored result of a file until its module's project analysis answers. */
 const AWAITING_ANALYSIS = "Awaiting project analysis";
 /**
@@ -242,49 +240,48 @@ export async function indexProject(
       report.unclaimed.push(path);
   }
   const captures = new Map<string, ContextFile>();
-  // C-85: captures whose complete bytes were read and hashed but are not
-  // valid UTF-8. Decoding is deterministic, so the same bytes always fail the
-  // same way. A read error (no bytes, no hash) is never one of these.
-  const undecodable = new Set<string>();
-  for (const path of paths)
-    if (
-      claims.has(path) ||
-      registry.modules.some((module) => needsContext(module, path))
-    ) {
-      let hash = "";
-      let text = "";
-      let diagnostic: string | undefined;
+  // C-85: captures whose complete bytes were read and hashed but could not be
+  // decoded, with the failure each was given. Decoding is deterministic, so
+  // the same bytes always fail the same way. A read error (no bytes, no hash)
+  // is never one of these.
+  const undecodable = new Map<string, string>();
+  const contexts: ContextFile[] = [];
+  for (const path of paths) {
+    const claim = claims.get(path);
+    const context = registry.modules.some((module) =>
+      needsContext(module, path),
+    );
+    if (!claim && !context) continue;
+    let hash = "";
+    let text = "";
+    let diagnostic: string | undefined;
+    const utf16 = !context && claim?.utf16Source === true;
+    try {
+      const bytes = await stage("index.read", () => readFile(join(root, path)));
+      count("index.filesRead");
+      count("index.bytesRead", bytes.length);
+      hash = await stage("index.hash", () => contentHash(bytes));
       try {
-        const bytes = await stage("index.read", () =>
-          readFile(join(root, path)),
-        );
-        count("index.filesRead");
-        count("index.bytesRead", bytes.length);
-        hash = await stage("index.hash", () => contentHash(bytes));
-        try {
-          text = new TextDecoder("utf-8", {
-            fatal: true,
-            ignoreBOM: true,
-          }).decode(bytes);
-        } catch {
-          undecodable.add(path);
-          throw Error(UNSUPPORTED_ENCODING);
-        }
-      } catch (error) {
-        diagnostic = message(error);
-        report.errors.push({ path, message: diagnostic });
+        text = graphSourceDecoder(bytes, utf16).decode(bytes);
+      } catch {
+        const failed = sourceEncodingError(utf16);
+        undecodable.set(path, failed);
+        throw Error(failed);
       }
-      captures.set(path, {
-        path,
-        text,
-        hash,
-        status: diagnostic ? "failed" : "clean",
-        diagnostics: diagnostic ? [{ message: diagnostic }] : [],
-      });
+    } catch (error) {
+      diagnostic = message(error);
+      report.errors.push({ path, message: diagnostic });
     }
-  const contexts = [...captures.values()].filter((file) =>
-    registry.modules.some((module) => needsContext(module, file.path)),
-  );
+    const capture: ContextFile = {
+      path,
+      text,
+      hash,
+      status: diagnostic ? "failed" : "clean",
+      diagnostics: diagnostic ? [{ message: diagnostic }] : [],
+    };
+    captures.set(path, capture);
+    if (context) contexts.push(capture);
+  }
   const oldContextByPath = new Map(
     oldContexts
       .filter((file) => !file.dependency)
@@ -345,7 +342,7 @@ export async function indexProject(
         unfinished,
         rebuild,
         reuse,
-        undecodable: undecodable.has(path),
+        undecodable: undecodable.get(path),
       }),
     );
     if (previous.unchanged) {
@@ -556,6 +553,27 @@ export async function indexProject(
     const ownContexts = contexts.filter((file) =>
       needsContext(module, file.path),
     );
+    let previousResultHashes: Map<string, string> | undefined;
+    const releaseStoredResults = () => {
+      if (previousResultHashes) return;
+      const hashes = new Map<string, string>();
+      for (const [index, file] of files.entries()) {
+        hashes.set(file.path, contentHash(JSON.stringify(file.result)));
+        // The store or an edited-file snapshot can still hold this record.
+        const source = {
+          ...file,
+          result: {
+            status: file.result.status,
+            diagnostics: [],
+            symbols: [],
+            links: [],
+          },
+        };
+        files[index] = source;
+        filesByPath.set(file.path, source);
+      }
+      previousResultHashes = hashes;
+    };
     let results: readonly AnalyzedFile[];
     const inputs = module.dependencyInputs
       ? new DependencyInputs(root, module.id)
@@ -616,6 +634,11 @@ export async function indexProject(
             ...checkedInputs.changed,
           ],
           firstIndex: !indexedBefore,
+          ...(!module.parse &&
+            !module.keepsInput &&
+            oldFiles.some((file) => file.module === module.id) && {
+              releaseStoredResults,
+            }),
           // A module with no files in this index has no path to report.
           ...(module.reportsAnalysisPath &&
             files.length > 0 && {
@@ -724,8 +747,11 @@ export async function indexProject(
         for (const item of results) {
           const file = filesByPath.get(item.path)!;
           const held = pendingPaths.has(file.path);
+          const next = JSON.stringify(item.result);
           const differs =
-            JSON.stringify(file.result) !== JSON.stringify(item.result);
+            previousResultHashes === undefined
+              ? JSON.stringify(file.result) !== next
+              : previousResultHashes.get(item.path) !== contentHash(next);
           if (held || differs) {
             if ((scope && held) || differs)
               count(`analyze.${module.id}.filesChanged`);
@@ -946,7 +972,8 @@ async function previousParse(
     unfinished: boolean;
     rebuild: boolean;
     reuse: boolean;
-    undecodable: boolean;
+    /** The decoding failure this run gave the captured bytes, if any (C-85). */
+    undecodable: string | undefined;
   },
 ): Promise<{ unchanged: boolean; file?: GraphFile }> {
   if (
@@ -972,12 +999,12 @@ async function previousParse(
   if (
     !options.unfinished &&
     compatible &&
-    options.undecodable &&
+    options.undecodable !== undefined &&
     source.status === "failed" &&
     source.hash !== "" &&
     old.hash === source.hash &&
     old.text === "" &&
-    JSON.stringify(old.result) === JSON.stringify(failure(UNSUPPORTED_ENCODING))
+    JSON.stringify(old.result) === JSON.stringify(failure(options.undecodable))
   ) {
     if (
       !options.rebuild ||
