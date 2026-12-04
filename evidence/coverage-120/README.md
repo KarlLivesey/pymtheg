@@ -591,6 +591,14 @@ same one failed file as cold. Using both prepared installed results, the
 links short of 90% on those pins.
 [Prepared Material UI replay](integrated-draft-mui.json)
 
+The separate Babel checker-budget candidate completed both installed passes
+at the default heap on the exact Babel pin. The report counts 252,767 sites,
+of which 120,843 are unresolved. Even if every resolved, library and
+ambiguous site qualified for Level 2, Babel could add at most 3,260 credits
+over the 39-pin draft's source-only fallback. That leaves at least 96,141
+credits to find at the observed denominator. Integrated verification is
+still pending. [Babel completion receipt](https://github.com/KarlLivesey/pymtheg/blob/af80b4daef29210a27ed2e5fd661c876d0610a1a/evidence/coverage-120/babel-checker-instantiation-bound.json)
+
 Both separate Microsoft TypeScript attempts on this draft hit the
 three-hour wall limit. Source-only completed cold with 1,433 failed and 597
 partial files, then entered full TypeScript analysis again on warm. Its
