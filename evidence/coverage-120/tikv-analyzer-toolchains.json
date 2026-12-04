@@ -196,6 +196,18 @@
       "scored": false
     }
   },
-  "scored": false,
-  "followUp": "The production replay with rust-analyzer 1.98.1 finished the cold graph with route state partial: ten unproved build scripts, one unbuilt proc macro and zero upgraded links. The warm attempt was still in progress. The partial result cannot replace the source-only fallback."
+  "stableProductionReplay": {
+    "buildCommit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+    "releaseSha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "rustAnalyzer": "1.98.1 (48a229c)",
+    "cold": { "state": "partial", "wallSeconds": 1833.735, "upgradedLinks": 0 },
+    "warm": { "state": "partial", "wallSeconds": 1746.234, "upgradedLinks": 0, "unchanged": 1324 },
+    "unprovedBuildScripts": 10,
+    "unprovedProcMacros": 1,
+    "rustLinks": 634507,
+    "level2": 163558,
+    "exportSha256": "454c05c79bd4b48dbaa983f390bcb96ffa6a3e9dfdbea158a434f055d428f6f8",
+    "pairedDisposition": "Use the finished source-only graph."
+  },
+  "scored": false
 }
