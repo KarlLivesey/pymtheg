@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
-import { findingPresenter } from "../reporting/explain.js";
+import {
+  findingPresenter,
+  type ExplainedFinding,
+  type SourceLocation,
+} from "../reporting/explain.js";
 import { interfaceOutput } from "./identities.js";
 /** First-page presentation only. The immutable full diagnostics remain in read_run. */
 export function firstFindings(root: string, report: Report) {
   let clipped = false;
-  const text = (v: unknown, limit: number) => {
-    const s = String(v ?? "");
+  const text = (s: string, limit: number) => {
     if (s.length <= limit) return s;
     clipped = true;
     let end = limit;
@@ -20,11 +23,12 @@ export function firstFindings(root: string, report: Report) {
   const items: Record<string, unknown>[] = [];
   const present = findingPresenter(report);
   for (const diagnostic of report.diagnostics.slice(0, 10)) {
+    // interfaceOutput keeps the finding's shape; it only rewrites file fields.
     const full = interfaceOutput(
       root,
       present(diagnostic) as unknown as Record<string, unknown>,
-    ) as Record<string, any>;
-    const location = (l: Record<string, any>) => ({
+    ) as unknown as ExplainedFinding;
+    const location = (l: SourceLocation) => ({
       file: l.file,
       start: l.start,
       end: l.end,
