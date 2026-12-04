@@ -1,0 +1,19 @@
+{
+  "scope": "Synthetic retained-heap comparison for TypeScript failed-file dependency edges. Full SWC completion is measured separately.",
+  "base": "0201017a513a4257f4f77f9c40ed83681b6e0c50",
+  "node": "v24.21.0",
+  "defaultHeapLimitBytes": 4496293888,
+  "measurement": {
+    "dependencySymbols": 300000,
+    "destinationSymbols": 100000,
+    "references": 1300000,
+    "retainedEdges": 1311494,
+    "objectEdgesHeapBytes": 107946352,
+    "packedEdgesHeapBytes": 35920216,
+    "savedHeapBytes": 72026136,
+    "orderedEdgesSha256": "50eac07e42f3ae41180a618b88ce082b3bc95facc371a802a717bce2badc92bd",
+    "method": "Run each representation in a separate Node process. Create the same dependency and destination symbols before measuring. Measure heapUsed after two explicit collections before and after recording the edges. Compare the ordered dependency, destination, result strength and weak-cause flag stream."
+  },
+  "semantics": "Keep reference order and repeats, the distinct declaration identity of a generic member, both propagation flags, and the existing budget and cause ordering.",
+  "focusedTestsPassed": 58
+}

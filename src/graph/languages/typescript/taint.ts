@@ -4,6 +4,7 @@ import { boundedPhase, CheckerInstantiationLimit } from "./checker-bound.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual, toVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
+import { TaintDependencies } from "./taint-dependencies.js";
 import { TaintRetry } from "./taint-retry.js";
 
 /**
@@ -916,29 +917,7 @@ function computeTaint(
         (ts.isArrayTypeNode(parent) && parent.elementType === node)
       );
     };
-    /** A dependence of one declaration's symbol on another symbol's taint. */
-    interface Edge {
-      target: ts.Symbol;
-      /** How the other symbol's strong taint reaches the target. */
-      fromAll: "strong" | "weak";
-      /** Whether its weak taint reaches the target. */
-      fromWeak: boolean;
-    }
-    const dependents = new Map<ts.Symbol, Edge[]>();
-    const depend = (on: ts.Symbol, edge: Edge) => {
-      // A member of an instantiated generic type depends through its
-      // declaration's own symbol.
-      const keys = new Set<ts.Symbol>([on]);
-      for (const declaration of on.declarations ?? []) {
-        const declared = (declaration as { symbol?: ts.Symbol }).symbol;
-        if (declared) keys.add(declared);
-      }
-      for (const key of keys) {
-        const edges = dependents.get(key);
-        if (edges) edges.push(edge);
-        else dependents.set(key, [edge]);
-      }
-    };
+    const dependents = new TaintDependencies();
     /** Only a generic or overloaded callee's result depends on its arguments. */
     const argumentsMatter = (call: ts.CallExpression | ts.NewExpression) => {
       try {
@@ -960,7 +939,11 @@ function computeTaint(
      * sits in a type argument; a name no declaration answers that a failed
      * file declares taints the target directly.
      */
-    const reference = (target: ts.Symbol, part: ts.Node) => {
+    const reference = (
+      target: ts.Symbol,
+      destination: number,
+      part: ts.Node,
+    ) => {
       const visit = (node: ts.Node, inArgument: boolean): void => {
         step();
         if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
@@ -990,11 +973,7 @@ function computeTaint(
               symbol.flags & ts.SymbolFlags.Alias);
           if (symbol && resolved)
             for (const step of aliasChain(checker, symbol))
-              depend(step, {
-                target,
-                fromAll: inArgument ? "weak" : "strong",
-                fromWeak: !object,
-              });
+              dependents.add(step, destination, inArgument, !object);
           else if (UNREAD_NAMES && ts.isIdentifier(node)) {
             const files = failedNames.get(node.text);
             if (files?.length) add(inArgument ? weak : all, target, files);
@@ -1095,8 +1074,10 @@ function computeTaint(
     }
     retry.leave();
     function readDeclaration(node: ts.Node, symbol: ts.Symbol): void {
+      const destination = dependents.destination(symbol);
       for (const parts of Object.values(DEPENDENCIES))
-        for (const part of parts(node, checker)) reference(symbol, part);
+        for (const part of parts(node, checker))
+          reference(symbol, destination, part);
       // `const { job } = tree`: the destructured property's own taint.
       if (
         DESTRUCTURED &&
@@ -1112,19 +1093,11 @@ function computeTaint(
         } catch (error) {
           property = unanswered(error);
         }
-        if (property)
-          depend(property, {
-            target: symbol,
-            fromAll: "strong",
-            fromWeak: true,
-          });
+        if (property) dependents.add(property, destination, false, true);
       }
     }
     lastDeclarations = declarations.length;
-    lastEdges = [...dependents.values()].reduce(
-      (n, list) => n + list.length,
-      0,
-    );
+    lastEdges = dependents.size;
     grow(lastEdges);
     phase = "fixpoint";
     // Nothing reaches a failed file (no binding, import type or global name).
@@ -1137,19 +1110,17 @@ function computeTaint(
     const queue = [...new Set([...all.keys(), ...weak.keys()])];
     while (queue.length) {
       const changed = queue.pop()!;
-      for (const edge of dependents.get(changed) ?? []) {
+      dependents.forEach(changed, (target, weakResult, carriesWeakCause) => {
         step();
         let grew = false;
         const strong = all.get(changed);
         if (strong?.size)
-          grew =
-            add(edge.fromAll === "strong" ? all : weak, edge.target, strong) ||
-            grew;
+          grew = add(weakResult ? weak : all, target, strong) || grew;
         const weakCauses = weak.get(changed);
-        if (edge.fromWeak && weakCauses?.size)
-          grew = add(weak, edge.target, weakCauses) || grew;
-        if (grew) queue.push(edge.target);
-      }
+        if (carriesWeakCause && weakCauses?.size)
+          grew = add(weak, target, weakCauses) || grew;
+        if (grew) queue.push(target);
+      });
     }
     const taint = { seeds, all, weak };
     memo.set(checker, taint);
