@@ -528,25 +528,6 @@
       "count": 2
     }
   },
-  "src/graph/languages/typescript/entry-build.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "src/graph/languages/typescript/entry-convention.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "no-empty": {
-      "count": 1
-    }
-  },
   "src/graph/languages/typescript/extract.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
@@ -575,11 +556,6 @@
     },
     "no-useless-assignment": {
       "count": 2
-    }
-  },
-  "src/graph/languages/typescript/library.ts": {
-    "no-control-regex": {
-      "count": 1
     }
   },
   "src/graph/languages/typescript/project.ts": {
@@ -623,11 +599,6 @@
     },
     "no-useless-assignment": {
       "count": 1
-    }
-  },
-  "src/graph/languages/typescript/scoped.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
     }
   },
   "src/graph/languages/typescript/taint.ts": {
