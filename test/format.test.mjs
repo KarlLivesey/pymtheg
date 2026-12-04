@@ -1,56 +1,78 @@
 // SPDX-License-Identifier: MIT
+// `pymtheg fmt`: canonical output that keeps every token and comment, and
+// located errors that leave a malformed file untouched.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { formatSource } from "../dist/language/format.js";
 import { lex } from "../dist/language/lexer.js";
-import { readFileSync, readdirSync } from "node:fs";
-test("shipped examples are already formatter-canonical and formatting is idempotent", () => {
+
+const tokens = (source) => lex("x.pym", source).tokens.map((t) => t.text);
+
+test("shipped examples are formatter-canonical", () => {
   for (const file of readdirSync("examples/mvp").filter((f) =>
     f.endsWith(".pym"),
   )) {
-    const source = readFileSync("examples/mvp/" + file, "utf8"),
-      formatted = formatSource(file, source);
-    assert.equal(
-      source,
-      formatted,
-      "Shipped example must already be formatter-canonical: " + file,
-    );
-    assert.equal(formatSource(file, formatted), formatted, file);
+    const source = readFileSync("examples/mvp/" + file, "utf8");
+    assert.equal(formatSource(file, source), source, file);
   }
-  assert.throws(() => formatSource("bad.pym", "flow bad( {"), /syntax errors/);
-});
-test("strings containing braces and comment-like text do not change indentation state", () => {
-  const source = 'flow main() -> String {\nreturn "} // example";\n}\n';
-  assert.equal(
-    formatSource("x.pym", source),
-    'flow main() -> String {\n  return "} // example";\n}\n',
-  );
 });
 
-test("multi-line outcome cases retain continuation indentation and comments", () => {
-  const source =
-    "type Failure =\n// provider outage\nUnavailable |\nDeclined(String);\n";
-  const expected =
-    "type Failure =\n  // provider outage\n  Unavailable |\n  Declined(String);\n";
-  assert.equal(formatSource("choices.pym", source), expected);
-  assert.equal(formatSource("choices.pym", expected), expected);
-  assert.deepEqual(
-    lex("choices.pym", source).tokens.map((t) => t.text),
-    lex("choices.pym", expected).tokens.map((t) => t.text),
-  );
+test("formatting indents, collapses blank runs and keeps every token and comment", () => {
+  for (const [source, expected] of [
+    [
+      'flow main() -> String {\nreturn "} // example";\n}\n',
+      'flow main() -> String {\n  return "} // example";\n}\n',
+    ],
+    [
+      "type Failure =\n// provider outage\nUnavailable |\nDeclined(String);\n",
+      "type Failure =\n  // provider outage\n  Unavailable |\n  Declined(String);\n",
+    ],
+    [
+      "flow example() -> Unit {\r\n\r\n\r\n// Keep this note\r\n\r\n\r\nreturn unit;\r\n}\r\n",
+      "flow example() -> Unit {\n\n  // Keep this note\n\n  return unit;\n}\n",
+    ],
+  ]) {
+    assert.equal(formatSource("x.pym", source), expected);
+    assert.equal(formatSource("x.pym", expected), expected);
+    assert.deepEqual(tokens(source), tokens(expected));
+  }
 });
 
-test("blank runs collapse without changing tokens or comments, including CRLF indentation", () => {
-  const source =
-    "flow example() -> Unit {\r\n\r\n\r\n// Keep this note\r\n\r\n\r\nreturn unit;\r\n}\r\n";
-  const formatted = formatSource("example.pym", source);
-  assert.equal(
-    formatted,
-    "flow example() -> Unit {\n\n  // Keep this note\n\n  return unit;\n}\n",
-  );
-  assert.equal(formatSource("example.pym", formatted), formatted);
-  assert.deepEqual(
-    lex("example.pym", source).tokens.map((t) => t.text),
-    lex("example.pym", formatted).tokens.map((t) => t.text),
-  );
+test("fmt reports the first syntax error by line and never writes a malformed file", () => {
+  const root = mkdtempSync(join(tmpdir(), "pym-format-error-"));
+  const fmt = (file, flag) =>
+    spawnSync(process.execPath, ["dist/cli/main.js", "fmt", file, flag], {
+      encoding: "utf8",
+    });
+  try {
+    const file = join(root, "bad.pym");
+    for (const newline of ["\n", "\r\n"]) {
+      const source = ["// 🔎", "flow bad( {", "}"].join(newline);
+      writeFileSync(file, source);
+      for (const flag of ["--check", "--write"]) {
+        const run = fmt(file, flag);
+        assert.equal(run.status, 1, run.stderr);
+        assert.equal(run.stdout, "");
+        assert.match(run.stderr, /bad.pym:2:\d+ P002:/);
+        assert.equal(readFileSync(file, "utf8"), source);
+      }
+    }
+    const main = join(root, "main.pym");
+    writeFileSync(main, "flow main() -> Unit { return unit; }");
+    const run = fmt(main, "--check");
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stdout + run.stderr, /line 1;/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

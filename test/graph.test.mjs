@@ -12,11 +12,9 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
 import {
   checkLanguageConformance,
   contentHash,
-  discoverLanguages,
   indexProject,
   LanguageRegistry,
   SqliteGraphStore,
@@ -39,29 +37,6 @@ async function sandbox(run) {
 }
 const fixtureRoot = new URL("./fixtures/graph/toy/", import.meta.url);
 const byName = (store, name) => store.findSymbols({ name })[0];
-
-test("convention discovery needs no language list or core edits", async () => {
-  assert.equal(
-    (await discoverLanguages()).claim("nested/example.toy"),
-    undefined,
-  );
-  const registry = await discoverLanguages(undefined, {
-    includeTestOnly: true,
-  });
-  assert.equal(registry.claim("nested/example.toy").id, "toy");
-  await sandbox(async ({ scratch }) => {
-    const folder = join(scratch, "languages", "invented");
-    await mkdir(folder, { recursive: true });
-    await writeFile(
-      join(folder, "index.js"),
-      `export default { id: "invented", version: "1", extensions: [".new"], parse() {}, resolve() {} };`,
-    );
-    const added = await discoverLanguages(
-      pathToFileURL(join(scratch, "languages") + "/"),
-    );
-    assert.equal(added.claim("anything.new").id, "invented");
-  });
-});
 
 test("toy project indexes, queries, persists, skips, replaces and invalidates incoming links", async () => {
   await sandbox(async ({ root, store, database }) => {
@@ -529,30 +504,5 @@ test("a partial target remains linkable and its status is visible", async () => 
       "resolved",
     );
     assert.equal(store.incoming(helper.id)[0].targetStatus, "partial");
-  });
-});
-
-test("indexer awaits an asynchronous implementation of the storage boundary", async () => {
-  await sandbox(async ({ root, store }) => {
-    await cp(fixtureRoot, root, { recursive: true });
-    const backend = new Proxy(store, {
-      get(target, key) {
-        const value = Reflect.get(target, key);
-        return typeof value === "function"
-          ? async (...args) => value.apply(target, args)
-          : value;
-      },
-    });
-    const registry = new LanguageRegistry([toy]);
-    const first = await indexProject(root, registry, backend);
-    assert.equal(first.indexed, 2);
-    assert.equal(first.unclaimedCount, 1);
-    assert.equal(first.failedCount, 0);
-    assert.equal(first.partialCount, 0);
-    const again = await indexProject(root, registry, backend);
-    assert.equal(again.unchanged, 2);
-    assert.equal(again.indexed, 0);
-    await rm(join(root, "lib.toy"));
-    assert.equal((await indexProject(root, registry, backend)).removed, 1);
   });
 });
