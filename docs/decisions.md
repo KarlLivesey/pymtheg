@@ -3139,7 +3139,24 @@ ancestor tests, never memoised as context-free. The Rust phases take their
 inputs in an order the snapshot fixes, not the store's id order (which
 follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
-through the glob. The early check for a rebound standard macro can rule out a
+through the glob. A private module that is present also prevents a glob
+in its scope from substituting a public binding of the same name. The rule
+uses the declaration's own file and conditions and leaves unrelated
+glob providers eligible. Same-named private modules count together, so
+complementary `cfg` declarations shadow the glob in every configuration;
+when they are present in only some configurations the name stays
+unresolved rather than taking the glob's binding. [Native controls and Polars trace](../evidence/coverage-120/polars-private-module-binding.md)
+
+A proven extern-prelude crate takes precedence over a competing glob at
+the lexical head of a `use` path. A glob that supplies a different name
+binding conflicts with the crate (E0659). Expressions and types can use
+the alternative glob binding, so their lookup is unchanged. A glob that
+reaches a file that could not be read has unknown exports, so it keeps
+the head unresolved instead. The Rust
+module version refreshes stored graphs after this resolution change.
+[Compiler controls](https://github.com/KarlLivesey/pymtheg/tree/c29f2bf31703b0cc3e2cd37ca656ca8b789bc7a3/evidence/rust-use-head-extern-prelude)
+
+The early check for a rebound standard macro can rule out a
 name when its only captured providers are private named imports outside the
 caller's crates. It keeps the ordinary lookup if a declaration, a re-export
 path, a glob's target path or a type alias could introduce the name. A module
