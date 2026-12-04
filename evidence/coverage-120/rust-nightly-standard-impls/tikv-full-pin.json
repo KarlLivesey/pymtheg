@@ -1,0 +1,84 @@
+{
+  "build": {
+    "commit": "968a1358aa9e9df67915b79ff4860269cef7ed59",
+    "sourceDeclarationSha256": "fe7182bb9022a0b2b5eca3752297d75b63d452066b20c13868e2a9ef964d298a",
+    "replayedDeclarationSha256": "76c35dc7c2cb6057f5a2141b99c05138a06ebbc854bdc407dd5eea160935ec26",
+    "expectedNativeFingerprint": "c1b0505c4a812b49f47b083fc0228a9bb6cb9af4646322a8f2c5482051ea21d5",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "816d1023b81791127a8e9bf7ac6443c9a0d3f655d4506b0e4d21f683efc55cc1",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0"
+  },
+  "id": "tikv/tikv",
+  "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+  "nativeFingerprint": "c1b0505c4a812b49f47b083fc0228a9bb6cb9af4646322a8f2c5482051ea21d5",
+  "analyzer": "rust-analyzer 1.98.0-nightly (23a3312 2026-05-23)",
+  "sourceOnly": {
+    "outcome": "finished",
+    "cold": {
+      "wallSeconds": 749.15,
+      "cpuSeconds": 859.0799999999999,
+      "peakRssKiB": 4666936,
+      "exitCode": 0,
+      "status": "ok"
+    },
+    "warm": {
+      "wallSeconds": 2.058,
+      "cpuSeconds": 2.33,
+      "peakRssKiB": 179456,
+      "exitCode": 0,
+      "status": "ok",
+      "unchanged": 1324
+    },
+    "score": {
+      "links": 634507,
+      "level2": 163558,
+      "assumed": 3967,
+      "seen": 0
+    }
+  },
+  "trusted": {
+    "outcome": "finished",
+    "cold": {
+      "wallSeconds": 2451.507,
+      "cpuSeconds": 3749.9900000000002,
+      "peakRssKiB": 10265348,
+      "exitCode": 0,
+      "status": "ok"
+    },
+    "warm": {
+      "wallSeconds": 2111.098,
+      "cpuSeconds": 3438.21,
+      "peakRssKiB": 10273524,
+      "exitCode": 0,
+      "status": "ok",
+      "unchanged": 1324
+    },
+    "warmToolchainState": "partial",
+    "warmToolchainCached": null,
+    "warmToolchainSameKey": null,
+    "score": {
+      "links": 634507,
+      "level2": 163558,
+      "assumed": 3967,
+      "seen": 0
+    }
+  },
+  "unfinishedBuildScripts": [
+    "build script of crypto did not finish",
+    "build script of grpcio-sys did not finish",
+    "build script of hyper-openssl did not finish",
+    "build script of librocksdb_sys did not finish",
+    "build script of libtitan_sys did not finish",
+    "build script of native-tls did not finish",
+    "build script of openssl did not finish",
+    "build script of openssl-sys did not finish",
+    "build script of snappy-sys did not finish"
+  ],
+  "scope": "The candidate completed graph indexing in both modes. The trusted attempt stayed partial and supplies no trusted coverage credit."
+}

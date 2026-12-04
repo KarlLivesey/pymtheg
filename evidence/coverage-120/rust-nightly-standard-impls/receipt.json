@@ -1,0 +1,67 @@
+{
+  "method": "Compare ordinary cold and warm trusted indexing with the actual nightly-2026-05-24 compiler pair. The declaring source controls use the same compiler identity with a mismatching analyzer or a changed source file.",
+  "verifiedCompilerCommit": "23a3312d92a1c4ba0373f1e25277be20ba8bb28c",
+  "defaultNode": "v24.21.0",
+  "heapSizeLimitBytes": 4496293888,
+  "control": {
+    "analyzerVersion": "rust-analyzer 1.98.0-nightly (23a3312 2026-05-23)",
+    "before": {
+      "via_into": [
+        "unresolved",
+        null
+      ],
+      "via_clone": [
+        "unresolved",
+        null
+      ],
+      "via_to_owned": [
+        "unresolved",
+        null
+      ],
+      "via_to_string": [
+        "unresolved",
+        null
+      ],
+      "dynamic": [
+        "unresolved",
+        null
+      ]
+    },
+    "after": {
+      "via_into": [
+        "library",
+        "convert::<T as Into<U>>::into"
+      ],
+      "via_clone": [
+        "library",
+        "<string::String as Clone>::clone"
+      ],
+      "via_to_owned": [
+        "library",
+        "str::<str as ToOwned>::to_owned"
+      ],
+      "via_to_string": [
+        "library",
+        "string::<T as ToString>::to_string"
+      ],
+      "dynamic": [
+        "unresolved",
+        null
+      ]
+    },
+    "wrongAnalyzerAccepted": false,
+    "changedSourceAccepted": false
+  },
+  "tiKvDiagnostic": {
+    "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+    "scipSha256": "a74df4b2f77fe6f0525a626c09213b3d63858deb0846f452dca0dbc08cb9d749",
+    "previousReleaseSha256": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+    "exactOpenCallSites": {
+      "Into": 4983,
+      "ToString": 1192,
+      "strToOwned": 1116,
+      "StringClone": 304
+    },
+    "scope": "These written sites match one exact descriptor in the retained trusted run. The complete route still applies its own checks, so the counts are diagnostic."
+  }
+}
