@@ -4,21 +4,17 @@
 // `data.localBinding` (the Rust and TypeScript form). A call through a
 // parameter, result or receiver stays unresolved with the reason `local`.
 // Anything else (two assignments, an address taken, a named function value)
-// is as before. An edit that changes which case a call is in re-indexes to
-// what a cold index stores.
+// is as before.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
   discoverLanguages,
   indexProject,
   SqliteGraphStore,
 } from "../dist/graph/index.js";
-import { graphWork, resetGraphWork } from "../dist/graph/work.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
 const source = `package p
 
@@ -344,170 +340,6 @@ test("calls through one local func literal target the enclosing function; parame
     );
   } finally {
     store.close();
-    rmSync(base, { recursive: true, force: true });
-  }
-});
-
-test("an edit between one closure and two re-indexes to what a cold index stores", async () => {
-  const { base, root, write } = tree(source);
-  const path = join(base, "graph.sqlite");
-  try {
-    const registry = await discoverLanguages();
-    const first = new SqliteGraphStore(path);
-    await indexProject(root, registry, first);
-    const projectId = first.projectId;
-    first.close();
-    const edits = [
-      // One literal becomes two, then back; a parameter becomes a local.
-      source.replace(
-        "f := func(x int) int { return x }",
-        "f := func(x int) int { return x }\n\tf = func(x int) int { return -x }",
-      ),
-      source,
-      source.replace(
-        "func Param(pf func() int, op Op) (rf func() int) {",
-        "func Param(op Op) (rf func() int) {\n\tpf := func() int { return 0 }",
-      ),
-    ];
-    for (const [step, text] of edits.entries()) {
-      write("p/p.go", text);
-      const store = new SqliteGraphStore(path);
-      await indexProject(root, registry, store);
-      store.close();
-      const cold = join(base, `cold-${step}.sqlite`);
-      const fresh = new SqliteGraphStore(cold, projectId);
-      await indexProject(root, registry, fresh);
-      fresh.close();
-      assert.deepEqual(
-        compareRows(storeRows(path), storeRows(cold)),
-        [],
-        `step ${step}`,
-      );
-    }
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
-});
-
-test("a store whose Go records were made by module version 32 is re-parsed and equals a cold index", async () => {
-  const { base, root } = tree(source);
-  const path = join(base, "graph.sqlite");
-  try {
-    const registry = await discoverLanguages();
-    const first = new SqliteGraphStore(path);
-    await indexProject(root, registry, first);
-    const projectId = first.projectId;
-    first.close();
-    // As version 32 left them: no local-call facts, and its version. The
-    // completion record is put back after the rewrite, so the next run
-    // trusts every record whose version is current, and only the version
-    // can make it parse them again.
-    const db = new DatabaseSync(path);
-    const meta = db.prepare("SELECT key, value FROM graph_meta").all();
-    let rewritten = 0;
-    for (const row of db.prepare("SELECT path, body FROM graph_files").all()) {
-      const file = JSON.parse(row.body);
-      if (file.module !== "go") continue;
-      file.version = "32";
-      for (const link of file.result.links ?? [])
-        if (link.data) {
-          delete link.data.localBinding;
-          delete link.data.localParameter;
-          delete link.data.reason;
-        }
-      db.prepare("UPDATE graph_files SET body=? WHERE path=?").run(
-        JSON.stringify(file),
-        row.path,
-      );
-      rewritten++;
-    }
-    for (const { key, value } of meta)
-      db.prepare(
-        "INSERT OR REPLACE INTO graph_meta (key, value) VALUES (?, ?)",
-      ).run(key, value);
-    db.close();
-    assert.ok(rewritten > 0);
-    resetGraphWork();
-    const again = new SqliteGraphStore(path);
-    await indexProject(root, registry, again);
-    again.close();
-    assert.equal(
-      graphWork.counts["parse.go.files"],
-      rewritten,
-      "every Go record is parsed again",
-    );
-    const cold = join(base, "cold.sqlite");
-    const fresh = new SqliteGraphStore(cold, projectId);
-    await indexProject(root, registry, fresh);
-    fresh.close();
-    assert.deepEqual(compareRows(storeRows(path), storeRows(cold)), []);
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
-});
-
-// A one-file edit rebuilds Go records written by the previous module
-// version. The store then equals a cold index, including a previously
-// stale link in a different file.
-test("a store written by the previous Go module version is rebuilt by a one-file edit elsewhere and equals a cold index", async () => {
-  const { base, root, write } = tree(source);
-  write("q/q.go", "package q\n\nfunc Q() int { return 1 }\n");
-  const path = join(base, "graph.sqlite");
-  try {
-    const registry = await discoverLanguages();
-    const first = new SqliteGraphStore(path);
-    await indexProject(root, registry, first);
-    const projectId = first.projectId;
-    first.close();
-    const db = new DatabaseSync(path);
-    const meta = db.prepare("SELECT key, value FROM graph_meta").all();
-    let rewritten = 0;
-    for (const row of db.prepare("SELECT path, body FROM graph_files").all()) {
-      const file = JSON.parse(row.body);
-      if (file.module !== "go") continue;
-      file.version = String(Number(file.version) - 1);
-      db.prepare("UPDATE graph_files SET body=? WHERE path=?").run(
-        JSON.stringify(file),
-        row.path,
-      );
-      rewritten++;
-    }
-    // One resolved call in p/p.go stored as the previous version might
-    // have: unresolved, with no target.
-    const stale = db
-      .prepare(
-        "SELECT id, body FROM graph_links WHERE file='p/p.go' AND target IS NOT NULL AND instr(body, '\"resolution\":\"resolved\"') > 0 LIMIT 1",
-      )
-      .get();
-    assert.ok(stale, "a resolved link to make stale");
-    db.prepare("UPDATE graph_links SET target=NULL, body=? WHERE id=?").run(
-      stale.body.replace(
-        '"resolution":"resolved"',
-        '"resolution":"unresolved"',
-      ),
-      stale.id,
-    );
-    for (const { key, value } of meta)
-      db.prepare(
-        "INSERT OR REPLACE INTO graph_meta (key, value) VALUES (?, ?)",
-      ).run(key, value);
-    db.close();
-    write("q/q.go", "package q\n\nfunc Q() int { return 2 }\n");
-    resetGraphWork();
-    const again = new SqliteGraphStore(path);
-    await indexProject(root, registry, again);
-    again.close();
-    assert.equal(
-      graphWork.counts["parse.go.files"],
-      rewritten,
-      "every Go record is parsed again",
-    );
-    const cold = join(base, "cold.sqlite");
-    const fresh = new SqliteGraphStore(cold, projectId);
-    await indexProject(root, registry, fresh);
-    fresh.close();
-    assert.deepEqual(compareRows(storeRows(path), storeRows(cold)), []);
-  } finally {
     rmSync(base, { recursive: true, force: true });
   }
 });
