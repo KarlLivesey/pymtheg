@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -35,7 +35,7 @@ try {
     "Link",
     signal,
   );
-  saved = await app.service.editArchitectureDocument(
+  await app.service.editArchitectureDocument(
     saved.id,
     "payments.md",
     "# Payments\n\nNever retry.",
@@ -68,10 +68,7 @@ try {
     },
     signal,
   );
-  saved = await app.service.commitPreparedArchitectureImport(
-    ready.token,
-    signal,
-  );
+  await app.service.commitPreparedArchitectureImport(ready.token, signal);
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),

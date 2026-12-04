@@ -10,9 +10,6 @@ const BA = (m) =>
 const BL = (m) => `exports.run = function () { return require("${m}").f(); };`;
 const BS = (m) =>
   `const a = require("${m}");\nexports.run = function () { return a.sub.f(); };`;
-const MAIN = (load) =>
-  load.map((m) => `require("./${m}");`).join("\n") +
-  `\nlet v; try { v = require("./b.js").run(); } catch (e) { v = "throws"; }\nprocess.stdout.write(String(v));`;
 const ROWS30 = [
   // --- third-party writers through a pure forwarding barrel (no write inside the forwarder)
   [

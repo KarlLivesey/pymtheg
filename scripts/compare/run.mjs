@@ -79,7 +79,6 @@ import {
 import { diff } from "./lib/match.mjs";
 import { writeReport } from "./lib/report.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const ADAPTERS = { pymtheg, codegraph, graphify };
 
 function parseArgs(argv) {
@@ -241,7 +240,9 @@ function run(
       timedOut = true;
       try {
         process.kill(-child.pid, "SIGKILL");
-      } catch {}
+      } catch {
+        // The process group has already exited.
+      }
     }, timeoutMs);
     child.on("error", (e) => chunks.err.push(Buffer.from(String(e))));
     child.on("close", (code, signal) => {
@@ -493,7 +494,9 @@ function normaliseInto(tool, copy, toolOut, dir, outcome, failed, o) {
             errors: (rep.errors ?? []).slice(0, 5),
             toolchain: idx.toolchain ?? null,
           };
-        } catch {}
+        } catch {
+          // No readable report: the run keeps its defaults.
+        }
       }
     } else if (tool === "codegraph") {
       if (!existsSync(codegraph.dbPath(copy)))

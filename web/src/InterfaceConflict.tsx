@@ -28,7 +28,11 @@ function fieldText(key: string, value: unknown): string {
   if (key === "output")
     return describeDraftType(value as SignatureEdit["output"]);
   if (key === "effects" && Array.isArray(value))
-    return value.map((e) => `${e.kind}.${e.target}`).join(", ") || "No effects";
+    return (
+      (value as SignatureEdit["effects"])
+        .map((e) => `${e.kind}.${e.target}`)
+        .join(", ") || "No effects"
+    );
   if (typeof value === "string") return value;
   return "Saved shared-type changes (review the definitions below)";
 }

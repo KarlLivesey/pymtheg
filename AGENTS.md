@@ -19,6 +19,11 @@
   the decision ledger only when what a user can rely on changes, in a few lines.
   Do not spend time polishing notes, descriptions or evidence write-ups; they
   go stale quickly. Wording is never a review blocker.
+- No hard coding (Karl, 4 December 2026, the number-one rule): resolution and
+  analysis use generic language rules only. Never add special cases for a
+  named library, crate, package, macro, framework or project; facts about a
+  library come from its own source or toolchain output. When no generic rule
+  applies, withhold the link.
 - Tests (Karl, 4 December 2026): a test exists because it confirms a contract
   a user relies on, and is limited to what is needed. Do not add a test per
   review finding or a new test file per fix; show a fix with its reproducer's
@@ -75,6 +80,6 @@
   the ignored `/private/` or in an ignored local file, checked untracked with
   `git status`; the ignore rule and its comment must not spell the secret.
   Tests read private values from an ignored file and report only file and line.
-- Keep agent preview/browser access disabled. CLI/compiler checks need no browser.
-  Follow Karl's pc-tools restrictions for any separately authorised browser work.
+- Never use Karl's own browser. Agents may run their own headless browser
+  (Playwright on the dev server) for Studio browser tests and checks.
 - Use CodeGraph first if a .codegraph directory exists; do not create an index.

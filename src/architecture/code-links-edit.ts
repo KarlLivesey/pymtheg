@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: MIT
+/** Requirement creation and the remove/refresh link commands. */
+import { ArchitectureConflict } from "./import-merge.js";
+import { newPlanItem } from "./planning.js";
+import { sha } from "./code-links-fingerprint.js";
+import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
+import { recordTwins, resolveAll } from "./code-links-resolve.js";
+import {
+  findLink,
+  lockError,
+  planningRecords,
+  projectRoot,
+  readLinks,
+  withStore,
+} from "./code-links-store.js";
+import {
+  CodeLinkError,
+  codeLinkSchema,
+  type CodeFingerprint,
+  type CodeLinkOptions,
+  type CodeSymbolRef,
+  type ResolvedCodeLink,
+  type StoredCodeLink,
+} from "./code-links-types.js";
+
+export interface CreateRequirementInput extends CodeLinkOptions {
+  /** Record ID, e.g. `R1` (stored as `plan:R1`). */
+  id: string;
+  /** D22: the trust answer for a project this write initialises. */
+  trust?: import("../shared/config.js").ProjectTrust;
+  title: string;
+  text?: string;
+  /** Planning kind; default `requirement`. */
+  kind?:
+    | "requirement"
+    | "decision"
+    | "component"
+    | "risk"
+    | "milestone"
+    | "test";
+  owner?: string;
+}
+
+export interface CreateRequirementResult {
+  schema: typeof codeLinkSchema;
+  status: "created";
+  record: { id: string; title: string; kind: string; document: string };
+  checkpoint: string;
+}
+
+/** Creates a planning record through the same path Studio uses (a new checkpoint
+ * of `architecture/plan.json`), so IDs, history and integrity rules are shared. */
+export async function createRequirement(
+  input: CreateRequirementInput,
+): Promise<CreateRequirementResult> {
+  const root = await projectRoot(input.root);
+  const { StudioService } = await import("../studio/service.js");
+  const service = new StudioService(root);
+  service.initializeOnFirstWrite = true;
+  // D22: the answer recorded when this write initialises the project, which
+  // it does only once the item has validated and is being saved.
+  service.firstWriteTrust = input.trust;
+  try {
+    const head = (await service.architectureOverview())?.index?.id ?? "";
+    const item = {
+      ...newPlanItem(input.id.replace(/^plan:/, "")),
+      kind: input.kind ?? "requirement",
+      title: input.title,
+      detail: input.text ?? "",
+      owner: input.owner ?? "unassigned",
+    };
+    let saved: { id: string };
+    try {
+      saved = await service.savePlanItem(
+        head,
+        item,
+        `Add ${item.kind} ${item.id}`,
+        input.signal ?? new AbortController().signal,
+      );
+    } catch (error) {
+      const mapped = lockError(error);
+      if (mapped !== error) throw mapped;
+      if (error instanceof ArchitectureConflict)
+        throw new CodeLinkError("record-conflict", (error as Error).message);
+      throw error;
+    }
+    return {
+      schema: codeLinkSchema,
+      status: "created",
+      record: {
+        id: "plan:" + item.id,
+        title: item.title,
+        kind: item.kind,
+        document: "architecture/plan.json",
+      },
+      checkpoint: saved.id,
+    };
+  } finally {
+    await service.close();
+  }
+}
+
+export interface CodeLinkIdInput extends CodeLinkOptions {
+  /** Link UUID, or a unique prefix of at least 8 characters. */
+  link: string;
+}
+
+export interface RemoveCodeLinkResult {
+  schema: typeof codeLinkSchema;
+  status: "removed";
+  link: StoredCodeLink;
+}
+
+export async function removeCodeLink(
+  input: CodeLinkIdInput,
+): Promise<RemoveCodeLinkResult> {
+  const root = await projectRoot(input.root);
+  return withStore(root, true, input.writer, (store) => {
+    const link = findLink(readLinks(store), input.link);
+    const row = store!.codeLinkRows().find((r) => r.id === link.id)!;
+    store!.writeCodeLink(row.key, null);
+    return {
+      schema: codeLinkSchema,
+      status: "removed" as const,
+      link: { ...link, removed: true },
+    };
+  });
+}
+
+export interface RefreshCodeLinkResult {
+  schema: typeof codeLinkSchema;
+  status: "refreshed" | "unchanged" | "refused";
+  before: ResolvedCodeLink;
+  link: StoredCodeLink;
+  message: string;
+}
+
+/** Explicitly accepts the current symbol (after review) for an ok, changed or
+ * moved link: re-records fingerprint, path and hint. Same link ID. Missing and
+ * unverifiable links are refused: relink them explicitly. */
+export async function refreshCodeLink(
+  input: CodeLinkIdInput,
+): Promise<RefreshCodeLinkResult> {
+  const root = await projectRoot(input.root);
+  return withStore(root, true, input.writer, async (store) => {
+    const link = findLink(readLinks(store), input.link);
+    const { resolved } = await resolveAll(
+      root,
+      [link],
+      planningRecords(store),
+      input,
+    );
+    const before = resolved[0]!;
+    if (
+      !before.current ||
+      before.state === "missing" ||
+      before.state === "unverifiable"
+    )
+      return {
+        schema: codeLinkSchema,
+        status: "refused" as const,
+        before,
+        link,
+        message: `Link ${link.id} is ${before.state}; only ok, changed or moved links can be refreshed. ${before.message}`,
+      };
+    const graph = openGraph(root)!;
+    let fingerprint: CodeFingerprint,
+      ref: CodeSymbolRef,
+      twins: StoredCodeLink["twins"];
+    try {
+      ({ fingerprint, ref, twins } = graph.readCommandSnapshot(() => {
+        const s = graph.getSymbol(before.current!.graphId);
+        if (!s)
+          throw new CodeLinkError(
+            "graph-changed",
+            "Graph changed while refreshing; retry.",
+          );
+        const view = graphView(graph, []);
+        return {
+          ref: symbolReference(view, s),
+          fingerprint: view.fingerprint(s),
+          twins: recordTwins(view, s),
+        };
+      }));
+    } finally {
+      graph.close();
+    }
+    if (
+      before.state === "ok" &&
+      JSON.stringify(twins) === JSON.stringify(link.twins)
+    )
+      return {
+        schema: codeLinkSchema,
+        status: "unchanged" as const,
+        before,
+        link,
+        message: "Link is already up to date.",
+      };
+    const row = store!.codeLinkRows().find((r) => r.id === link.id)!;
+    // Pair a receipt hash with its actual body, not the link selected before
+    // the asynchronous graph sync (another writer may have refreshed it).
+    const stored = JSON.parse(row.body) as Omit<
+      StoredCodeLink,
+      "id" | "removed"
+    >;
+    store!.writeCodeLink(row.key, {
+      ...stored,
+      pathHistory: { ...stored.pathHistory, [sha(row.body)]: stored.symbol },
+      symbol: ref,
+      fingerprint,
+      twins,
+      hint: { line: before.current.line ?? 0, graphId: before.current.graphId },
+      refreshed: input.writer ? input.writer.now() : new Date().toISOString(),
+    });
+    return {
+      schema: codeLinkSchema,
+      status: "refreshed" as const,
+      before,
+      link: readLinks(store).find((l) => l.id === link.id)!,
+      message: `Link ${link.id} now records ${ref.identity} in ${ref.path} as reviewed.`,
+    };
+  });
+}

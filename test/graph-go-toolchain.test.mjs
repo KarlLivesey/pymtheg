@@ -63,7 +63,10 @@ async function index(fixture, options = {}, scratch) {
         ...(link.libraries
           ? {
               resolution: link.resolution,
-              libraries: link.libraries.map(({ id: _id, ...rest }) => rest),
+              libraries: link.libraries.map(({ ...rest }) => {
+                delete rest.id;
+                return rest;
+              }),
             }
           : {}),
       }))

@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type {
-  Callable,
-  Expr,
-  Stmt,
-  TypeRef,
-  Machine,
-} from "../language/ast.js";
+import type { Callable, Expr, Stmt, Machine } from "../language/ast.js";
 import { nodeKey, blocks } from "../language/ast.js";
 import {
   blockedSymbols,
@@ -827,7 +821,7 @@ function ordinarySuccessors(plan: FlowProgram, state: FlowState): FlowEdge[] {
             d.params[i] &&
             resourceResult(
               plan.ir,
-              plan.ir.types.get(nodeKey(d.params[i]!.type.span)),
+              plan.ir.types.get(nodeKey(d.params[i].type.span)),
             ),
         )
       )
@@ -1286,7 +1280,11 @@ export function graphDisplay(
   for (const [id, env] of Object.entries(state.protocols))
     for (const [name, value] of Object.entries(env))
       display[`${id.split("#").at(-1)}.${name}`] =
-        typeof value === "boolean" ? value : String(value);
+        typeof value === "boolean"
+          ? value
+          : typeof value === "object" && value !== null
+            ? json(value).trim()
+            : String(value);
   for (const [id, r] of Object.entries(state.resources)) {
     const name = r.type.split("#").at(-1);
     display[`${name} ${id}`] = r.settled

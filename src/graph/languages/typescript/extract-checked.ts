@@ -1,0 +1,599 @@
+// SPDX-License-Identifier: MIT
+import ts from "typescript";
+import {
+  isTestPackage,
+  nodeCanDeclare,
+  nodeGlobalTarget,
+  nodeMemberTarget,
+  nodeReceiverTypes,
+} from "./global-types.js";
+import type { LibraryTarget } from "../../types.js";
+import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
+import { receiverArms, receiverStatistics } from "./receiver-arms.js";
+import { libraryKey } from "./library.js";
+import { objectProducers } from "./object-producers.js";
+import {
+  anchorOf,
+  bindingSpecifier,
+  isLocalCallable,
+  keyOf,
+  objectMember,
+  unwrap,
+} from "./symbols.js";
+import {
+  type Extraction,
+  type ExtractionState,
+  insideWith,
+  type Lookup,
+  type Meaning,
+  syntax,
+  type TargetFact,
+  type Targets,
+} from "./extract-context.js";
+
+// program-reader: object-producers (scoped.ts PROGRAM_READERS)
+export const producerReaders = new WeakMap<
+  ts.Program,
+  ReturnType<typeof objectProducers>
+>();
+// program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
+export const receiverReaders = new WeakMap<
+  ts.Program,
+  ReturnType<typeof receiverArms>
+>();
+
+export const TYPE_DECLARATIONS = new Set([
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration,
+  ts.SyntaxKind.EnumDeclaration,
+  ts.SyntaxKind.TypeParameter,
+  ts.SyntaxKind.SourceFile,
+]);
+/** Declarations a call cannot invoke. */
+export const NOT_CALLABLE = new Set([
+  ts.SyntaxKind.ModuleDeclaration,
+  ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration,
+  ts.SyntaxKind.EnumDeclaration,
+  ts.SyntaxKind.EnumMember,
+  ts.SyntaxKind.TypeParameter,
+]);
+export const TYPE_ONLY = new Set([
+  ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration,
+  ts.SyntaxKind.TypeParameter,
+]);
+
+/** The checker's symbol for a usage, resolved to targets or a reason. */
+export function checkedResolution(state: ExtractionState) {
+  const ex = state as Extraction;
+  const {
+    captured,
+    checker,
+    context,
+    globals,
+    importer,
+    incompleteConfig,
+    program,
+  } = state;
+
+  function resolveChecked(found: Lookup, meaning: Meaning): Targets {
+    const receiver = found.receiver;
+    if (found.reason || !found.symbol)
+      return { targets: [], reason: found.reason ?? "no-symbol", receiver };
+    const facts = new Map<string, TargetFact>();
+    let libraryFacts:
+      | Map<string | ts.Symbol | ts.Declaration, LibraryTarget>
+      | undefined;
+    let external = 0;
+    let local = 0;
+    let viaAlias = false;
+    let firstAlias: ts.Symbol | undefined;
+    let declaredSomewhere = false;
+    let missingGlobalTypes = false;
+    // C-42: the compiler symbols whose declarations gave library facts, and
+    // whether any library fact is synthesised or outside the global scope.
+    const librarySymbols = new Set<ts.Symbol | undefined>();
+    let unmergedLibrary = false;
+    let installedType = false;
+    let nodeReceivers: ReturnType<typeof nodeReceiverTypes> | undefined;
+    let verifyObjectProducers = false;
+    const declarations: ts.Declaration[] = [];
+    const usableLocalCall = (
+      anchor: ts.Node,
+      declaration: ts.Declaration,
+      symbol: ts.Symbol,
+    ) =>
+      !(found.at && insideWith(found.at)) &&
+      (!ts.isClassDeclaration(anchor) || found.construct) &&
+      !(
+        ts.isVariableDeclaration(anchor) &&
+        found.construct &&
+        ts.isArrowFunction(unwrap(anchor.initializer!))
+      ) &&
+      ex.provenLocalCall(declaration, symbol);
+    const record = (
+      declaration: ts.Declaration,
+      symbol: ts.Symbol,
+      shorthandMember = false,
+    ): boolean => {
+      const target = fromVirtual(declaration.getSourceFile().fileName);
+      if (target === undefined || !captured.has(target)) return false;
+      const anchor = anchorOf(declaration);
+      const member =
+        !anchor &&
+        (shorthandMember || !ts.isShorthandPropertyAssignment(declaration)) &&
+        (meaning !== "call" ||
+          (found.memberCall &&
+            ((ts.isObjectLiteralExpression(declaration.parent) &&
+              !declaration.getSourceFile().isDeclarationFile) ||
+              // A call on a type-literal member (C-41). The receiver's
+              // chain was walked before: a member the checker took from a
+              // reduced union is not this one.
+              ts.isTypeLiteralNode(declaration.parent)) &&
+            !!found.at &&
+            checker.getSignaturesOfType(
+              checker.getNonNullableType(checker.getTypeAtLocation(found.at)),
+              found.construct
+                ? ts.SignatureKind.Construct
+                : ts.SignatureKind.Call,
+            ).length > 0))
+          ? objectMember(declaration)
+          : undefined;
+      if (!anchor && !member) return false;
+      if (anchor && meaning === "call") {
+        if (
+          ts.isEnumDeclaration(anchor) &&
+          !ts.isSourceFile(anchor.parent) &&
+          !ts.isModuleBlock(anchor.parent)
+        )
+          return false;
+        if (
+          isLocalCallable(anchor) &&
+          (found.receiver || !usableLocalCall(anchor, declaration, symbol))
+        )
+          return false;
+      }
+      const key = anchor ? keyOf(anchor) : member!.key;
+      if (
+        (!anchor || found.recoveredMember) &&
+        ts.isObjectLiteralExpression(declaration.parent)
+      )
+        verifyObjectProducers = true;
+      facts.set(`${target}\0${key}`, { file: target, key });
+      declarations.push(declaration);
+      return true;
+    };
+    const visit = (value: ts.Symbol, depth: number) => {
+      let current = value;
+      if (current.flags & ts.SymbolFlags.Alias) {
+        viaAlias = true;
+        firstAlias ??= current;
+        const specifier = context.hasDenoImports && bindingSpecifier(current);
+        if (
+          specifier &&
+          ts.isStringLiteralLike(specifier) &&
+          ex.unverifiedSpecifier(specifier)
+        ) {
+          external++;
+          return;
+        }
+        current = checker.getAliasedSymbol(current);
+      }
+      let declarations = current.declarations ?? [];
+      if (found.selected && depth === 0 && current === found.symbol)
+        declarations = declarations.filter(
+          (declaration) => declaration === found.selected,
+        );
+      if (globals.hasInstalledTypes && firstAlias && declarations.length > 1) {
+        const isAugmentation = (declaration: ts.Declaration) =>
+          ts.isModuleDeclaration(declaration) &&
+          ts.isStringLiteral(declaration.name) &&
+          ts.isSourceFile(declaration.parent) &&
+          ts.isExternalModule(declaration.parent);
+        const specifier = bindingSpecifier(firstAlias);
+        if (
+          specifier &&
+          ts.isStringLiteralLike(specifier) &&
+          declarations.some(isAugmentation)
+        ) {
+          const entry = ex.specifierResolution(specifier).path;
+          const source = entry && program.getSourceFile(toVirtual(entry));
+          const unit = source && importer.installedUnit(source);
+          if (
+            unit &&
+            declarations.some(
+              (declaration) =>
+                !isAugmentation(declaration) &&
+                importer.installedUnit(declaration.getSourceFile()) === unit,
+            )
+          ) {
+            // A module augmentation wrapper is not the declaration of an
+            // export of the module, including its synthetic default.
+            declarations = declarations.filter(
+              (declaration) => !isAugmentation(declaration),
+            );
+          }
+        }
+      }
+      if (meaning !== "any" && declarations.length > 1) {
+        const filtered = declarations.filter((declaration) =>
+          meaning === "type"
+            ? TYPE_DECLARATIONS.has(declaration.kind)
+            : meaning === "call"
+              ? !NOT_CALLABLE.has(declaration.kind)
+              : !TYPE_ONLY.has(declaration.kind),
+        );
+        if (filtered.length) declarations = filtered;
+      }
+      if (globals.hasInstalledTypes && declarations.length > 1)
+        declarations = importer.preferOriginalDeclarations(
+          declarations,
+          checker,
+        );
+      if (
+        meaning === "type" &&
+        declarations.length > 1 &&
+        declarations.every(ts.isInterfaceDeclaration) &&
+        declarations.some((declaration) => declaration.members.length > 0) &&
+        declarations.some((declaration) =>
+          declaration.getSourceFile().fileName.startsWith(`${LIB_ROOT}/`),
+        )
+      ) {
+        // An empty interface can be an installed module's original export.
+        // Require an observed TypeScript standard-library declaration.
+        // A stub with the native interface's bases adds no constraints.
+        const nativeBases = new Set<ts.Symbol>();
+        for (const declaration of globals.hasInstalledTypes
+          ? declarations
+          : []) {
+          if (
+            !declaration
+              .getSourceFile()
+              .fileName.startsWith(`${LIB_ROOT}/lib.dom.`)
+          )
+            continue;
+          for (const clause of declaration.heritageClauses ?? [])
+            for (const type of clause.types) {
+              const base =
+                !type.typeArguments?.length &&
+                checker.getSymbolAtLocation(type.expression);
+              if (base) nativeBases.add(base);
+            }
+        }
+        declarations = declarations.filter(
+          (declaration) =>
+            declaration.members.length > 0 ||
+            declaration.typeParameters?.length ||
+            importer.installedUnit(declaration.getSourceFile())?.ecosystem !==
+              "npm" ||
+            declaration.heritageClauses?.some((clause) =>
+              clause.types.some((type) => {
+                const base =
+                  !type.typeArguments?.length &&
+                  checker.getSymbolAtLocation(type.expression);
+                return !base || !nativeBases.has(base);
+              }),
+            ),
+        );
+      }
+      if (
+        globals.hasInstalledTypes &&
+        meaning === "call" &&
+        found.at?.kind === ts.SyntaxKind.SuperKeyword &&
+        declarations.length > 1 &&
+        declarations.every(ts.isInterfaceDeclaration)
+      ) {
+        // A constructor interface may be augmented with static members
+        // without contributing a declaration of the constructor call.
+        const constructors = declarations.filter((declaration) =>
+          declaration.members.some(ts.isConstructSignatureDeclaration),
+        );
+        if (constructors.length) declarations = constructors;
+      }
+      if (!declarations.length) external++;
+      else declaredSomewhere = true;
+      for (const declaration of declarations) {
+        if (ts.isShorthandPropertyAssignment(declaration) && depth < 8) {
+          const shorthand =
+            checker.getShorthandAssignmentValueSymbol(declaration);
+          if (shorthand) {
+            const value = shorthand.valueDeclaration;
+            // Preserve existing shorthand links to named functions. For a
+            // proven scoped callable the receiver guard excludes that route;
+            // the independently declared property is the member target.
+            if (
+              found.memberCall &&
+              value &&
+              shorthand.declarations?.length === 1 &&
+              isLocalCallable(value) &&
+              usableLocalCall(value, value, shorthand) &&
+              record(declaration, current, true)
+            )
+              continue;
+            visit(shorthand, depth + 1);
+            continue;
+          }
+        }
+        const source = declaration.getSourceFile();
+        const unit = importer.declarationUnit(source);
+        if (unit) {
+          const namespace =
+            globals.hasInstalledTypes &&
+            !receiver &&
+            meaning !== "call" &&
+            declarations.length === 1 &&
+            ts.isSourceFile(declaration) &&
+            firstAlias &&
+            ex.installedNamespaceBinding(firstAlias, source);
+          const proved =
+            !incompleteConfig &&
+            (namespace ||
+              (!context.anyFailed &&
+                (importer.targetOf(declaration, unit, checker) ??
+                  (globals.hasInstalledTypes &&
+                    receiver &&
+                    importer.installedUnit(source) === unit &&
+                    importer.returnedMemberTarget(
+                      declaration,
+                      unit,
+                      checker,
+                    )))));
+          if (proved) {
+            if (meaning === "type" && importer.installedUnit(source))
+              installedType = true;
+            if (
+              (ex.missingNode || globals.otherGlobals.size > 0) &&
+              source.fileName.startsWith(LIB_ROOT + "/") &&
+              proved.symbol
+            ) {
+              const dot = proved.symbol.indexOf(".");
+              const owner =
+                dot < 0 ? proved.symbol : proved.symbol.slice(0, dot);
+              if (globals.otherGlobals.has(owner)) {
+                missingGlobalTypes = true;
+                continue;
+              }
+              if (ex.missingNode) {
+                const member = found.name;
+                const receivers =
+                  receiver && member !== undefined && proved.ecosystem === "dom"
+                    ? (nodeReceivers ??= nodeReceiverTypes(checker, receiver))
+                    : undefined;
+                const owners = receivers?.filter(
+                  ({ type, name }) =>
+                    name === owner ||
+                    checker
+                      .getPropertyOfType(type, member!)
+                      ?.declarations?.includes(declaration),
+                );
+                if (owners?.length) {
+                  for (const { name } of owners) {
+                    const node = nodeMemberTarget(name, member!, proved.symbol);
+                    if (node) {
+                      (libraryFacts ??= new Map()).set(libraryKey(node), node);
+                      unmergedLibrary = true;
+                    } else missingGlobalTypes = true;
+                  }
+                } else if (
+                  nodeCanDeclare(owner) &&
+                  !(meaning === "type" && proved.symbol === "CryptoKey")
+                ) {
+                  const node = nodeGlobalTarget(proved.symbol);
+                  if (node) {
+                    (libraryFacts ??= new Map()).set(libraryKey(node), node);
+                    unmergedLibrary = true;
+                  } else missingGlobalTypes = true;
+                }
+              }
+            }
+            // A selected declaration can arrive through another package or a
+            // typed return. The use site's manifest does not pin that route.
+            (libraryFacts ??= new Map()).set(
+              importer.targetKey(proved),
+              proved,
+            );
+            if (namespace || !ex.environmentDeclaration(declaration))
+              unmergedLibrary = true;
+            else librarySymbols.add(ex.declaredSymbol(declaration));
+          } else if (ex.inCheckout(declaration)) {
+            if (!record(declaration, current)) local++;
+          } else external++;
+          continue;
+        }
+        const target = fromVirtual(source.fileName);
+        if (target === undefined || !captured.has(target)) {
+          external++;
+          continue;
+        }
+        if (!record(declaration, current)) local++;
+      }
+    };
+    // C-41: a member call's receiver chain is walked to its producers. The
+    // checker can have reduced a union of identical types to one arm and
+    // named that arm's member only; the arms' members replace it then, and
+    // a receiver the walk cannot follow leaves the call unresolved.
+    if (
+      meaning === "call" &&
+      found.memberCall &&
+      receiver &&
+      found.name !== undefined
+    ) {
+      // program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
+      let arms = receiverReaders.get(program);
+      if (!arms) {
+        arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
+        receiverReaders.set(program, arms);
+      }
+      const verdict = arms(receiver, found.name, found.symbol);
+      // Keep the existing interface fallback. A class member, like a
+      // literal member, can belong to just one producer of a reduced
+      // receiver type (C-66).
+      if (verdict === "unverified") {
+        const declarations = found.symbol.declarations ?? [];
+        const needsProducer = (declaration: ts.Declaration) =>
+          ts.isObjectLiteralExpression(declaration.parent) ||
+          ts.isTypeLiteralNode(declaration.parent) ||
+          ts.isClassLike(declaration.parent);
+        if (!declarations.length || declarations.some(needsProducer))
+          return { targets: [], reason: "receiver-unverified", receiver };
+        receiverStatistics.keptOther++;
+        visit(found.symbol, 0);
+      } else if (verdict) {
+        for (const member of verdict) visit(member, 0);
+        if (local)
+          return {
+            targets: [],
+            // Several producers, one of whose members has no target.
+            reason: verdict.some((member) =>
+              member.declarations?.some((declaration) =>
+                ts.isObjectLiteralExpression(declaration.parent),
+              ),
+            )
+              ? "multiple-object-producers"
+              : "reduced-receiver",
+            receiver,
+          };
+      } else visit(found.symbol, 0);
+    } else visit(found.symbol, 0);
+    if (
+      !external &&
+      !local &&
+      !installedType &&
+      libraryFacts?.size &&
+      receiver &&
+      found.name !== undefined &&
+      // Qualified types use the compiler's namespace lookup. The value type
+      // of that namespace can be `any` even when the type reference is known.
+      !(meaning === "type" && ts.isQualifiedName(receiver.parent))
+    ) {
+      // A transient union symbol can omit an arm answered by an index
+      // signature or by no declaration. Recheck each member before accepting
+      // a complete set containing an outside target.
+      const type = checker.getTypeAtLocation(receiver);
+      const access =
+        found.at && ts.isElementAccessExpression(found.at)
+          ? found.at
+          : found.at?.parent;
+      const optional =
+        access &&
+        (ts.isPropertyAccessExpression(access) ||
+          ts.isElementAccessExpression(access)) &&
+        ts.isOptionalChain(access);
+      const checked = optional ? checker.getNonNullableType(type) : type;
+      if (checked.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) external++;
+      else if (checked.isUnion()) {
+        for (const part of checked.types) {
+          const member = checker.getPropertyOfType(part, found.name);
+          if (member?.declarations?.length) visit(member, 0);
+          else external++;
+        }
+      }
+    }
+    if (!external && !local && verifyObjectProducers) {
+      // program-reader: object-producers (scoped.ts PROGRAM_READERS)
+      let producers = producerReaders.get(program);
+      if (!producers) {
+        producers = objectProducers(
+          program,
+          checker,
+          syntax.getAssignmentTargetKind,
+        );
+        producerReaders.set(program, producers);
+      }
+      const members =
+        receiver && found.name !== undefined
+          ? producers(receiver, found.name)
+          : undefined;
+      const verified =
+        members &&
+        declarations.every((declaration) => members.includes(declaration));
+      if (verified) {
+        for (const member of members) {
+          if (declarations.includes(member)) continue;
+          const name = (member as ts.NamedDeclaration).name;
+          const symbol = name && checker.getSymbolAtLocation(name);
+          if (!symbol || !record(member, symbol, true)) {
+            local++;
+            break;
+          }
+        }
+      }
+      if (!verified || local)
+        return {
+          targets: [],
+          reason:
+            members && members.length > 1
+              ? "multiple-object-producers"
+              : "object-producer-unverified",
+          receiver,
+        };
+    }
+    const targets = [...facts.values()];
+    const libraries = libraryFacts && [...libraryFacts.values()];
+    if (
+      libraries &&
+      libraries.length > 1 &&
+      new Set(libraries.map(libraryKey)).size !== libraries.length
+    )
+      return { targets: [], reason: "ambiguous-library-declaration", receiver };
+    if (!external && !local && !missingGlobalTypes) {
+      const specifier =
+        context.unbuilt && firstAlias && bindingSpecifier(firstAlias);
+      const viaSpecifier =
+        specifier && ts.isStringLiteralLike(specifier) ? specifier : undefined;
+      const unbuiltEntry =
+        viaSpecifier && context.unbuilt?.forSpecifier(viaSpecifier);
+      // C-42: one global symbol declared in several library units. Narrowed
+      // D23: not when a unit is a test framework (competing packages: a file
+      // runs under one of them), nor when any of the units is in conflict
+      // (deny by default: any diagnostic of the declaration checker, asked
+      // of the compiler; see conflictingUnitPairs).
+      const [mergedSymbol] = librarySymbols;
+      const merged =
+        !!libraries &&
+        libraries.length > 1 &&
+        !targets.length &&
+        !unmergedLibrary &&
+        librarySymbols.size === 1 &&
+        !!mergedSymbol &&
+        new Set(libraries.map(({ ecosystem, unit }) => `${ecosystem}\0${unit}`))
+          .size > 1 &&
+        !libraries.some(
+          ({ ecosystem, unit }) => ecosystem === "npm" && isTestPackage(unit),
+        ) &&
+        !ex.unitsConflict(libraries);
+      return {
+        targets,
+        viaAlias,
+        receiver,
+        declarations,
+        ...(libraries && { libraryFacts: libraries }),
+        ...(merged && { mergedGlobal: true }),
+        ...(unbuiltEntry && { unbuiltEntry }),
+        ...(viaSpecifier && { viaSpecifier }),
+      };
+    }
+    // An alias whose module did not resolve keeps that module's reason.
+    const moduleFailure =
+      external &&
+      !targets.length &&
+      ((firstAlias && ex.bindingReason(firstAlias)) ||
+        (receiver && ex.receiverReason(receiver)));
+    const result: Targets = {
+      targets,
+      reason: local
+        ? "local"
+        : missingGlobalTypes
+          ? "missing-global-types"
+          : moduleFailure || "external",
+      viaAlias,
+      receiver,
+      ...(!targets.length && !declaredSomewhere ? { noAnswer: true } : {}),
+    };
+    return result;
+  }
+  return { resolveChecked };
+}
