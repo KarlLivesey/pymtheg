@@ -139,3 +139,55 @@ test("an unchanged index with a JavaScript syntax check does not keep a passed c
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test("an unchanged index reuses its analysis beside a tied config's syntax failure", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "graph-syntax-retry-tied-"));
+  const root = join(folder, "checkout");
+  mkdirSync(join(root, "flow"), { recursive: true });
+  const write = (name, text) => writeFileSync(join(root, name), text);
+  const registry = new LanguageRegistry([typescript]);
+  const graph = join(folder, "incremental.sqlite");
+  const store = new SqliteGraphStore(graph);
+  const database = join(folder, "cold.sqlite");
+  const cold = new SqliteGraphStore(database, store.projectId);
+  try {
+    write(
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: { allowJs: true, types: [] },
+        include: ["*.js"],
+      }),
+    );
+    write("syntax.js", "export function f() {}\ntype Token = number;\n");
+    write("main.js", 'import { f } from "./syntax.js";\nf();\n');
+    // Two configs of the same rank load it (Babel's
+    // packages/babel-generator/test/fixtures/flow/import-typeof/input.ts).
+    const tied = JSON.stringify({
+      compilerOptions: { types: [] },
+      include: ["*.ts"],
+    });
+    write("flow/tsconfig.a.json", tied);
+    write("flow/tsconfig.b.json", tied);
+    write("flow/input.ts", 'import typeof U from "x"\n');
+    const first = await indexProject(root, registry, store);
+    assert.deepEqual(first.failed, ["flow/input.ts", "syntax.js"]);
+    const { result } = store.getFile("flow/input.ts");
+    assert.deepEqual(
+      { failureKind: result.failureKind, data: result.data },
+      { failureKind: "content", data: undefined },
+    );
+
+    const warm = await indexProject(root, registry, store);
+    assert.deepEqual(warm.failed, ["flow/input.ts", "syntax.js"]);
+    assert.deepEqual(warm.analysisPaths, [
+      { module: "typescript", path: "reused" },
+    ]);
+    const fresh = await indexProject(root, registry, cold);
+    assert.deepEqual(fresh.failed, ["flow/input.ts", "syntax.js"]);
+    assert.deepEqual(compareRows(storeRows(graph), storeRows(database)), []);
+  } finally {
+    store.close();
+    cold.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
