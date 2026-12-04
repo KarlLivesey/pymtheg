@@ -92,6 +92,28 @@
     "calls": 7799011,
     "stage": "post-export-decisions",
     "rootsInStage": 85061,
-    "incompleteInStage": 1571636
+    "incompleteInStage": 1571636,
+    "terminal": {
+      "status": "eval-limit",
+      "evals": 12500000,
+      "calls": 43938879,
+      "cpuUserSeconds": 1056.043303,
+      "peakRssKiB": 4142080,
+      "postExport": {
+        "name": "post-export-decisions",
+        "calls": 43709602,
+        "evals": 12397218,
+        "incomplete": 9531387,
+        "cutEvals": 2218067,
+        "roots": 688458
+      },
+      "memo": {
+        "hits": 4927276,
+        "misses": 12500001,
+        "sets": 9910318,
+        "missNoVariants": 11635515,
+        "missVariants": 864486
+      }
+    }
   }
 }

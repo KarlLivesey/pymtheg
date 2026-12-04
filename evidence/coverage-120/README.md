@@ -646,6 +646,20 @@ the memo changes while leaving the import-head rule out. The TiKV sweeps
 are tracked separately for each build.
 [Integration checks and exact builds](integrated-rust-memo-candidates.json) · [Ambiguity probe](rust-use-head-ambiguity.mjs)
 
+Both TiKV candidates finished cold and warm in both modes. All four
+checkouts matched the pin and every warm index reused all 1,324 files.
+In each trusted attempt, rust-analyzer 1.98.1 exited 101 during SCIP
+generation with `evaluation shouldn't be concurrent yet`. The paired
+scores therefore use the source-only exports. The memo-only build credits
+163,558 of 634,507 Rust links (25.78%). The build under review with the
+import-head rule credits 175,601 of 634,651 (27.67%). Each figure is for
+TiKV alone. [Attempt receipts and export hashes](integrated-rust-tikv.json)
+
+The combined Polars diagnostic stopped at the 12.5-million-evaluation
+bound after 688,458 post-export roots. Peak RSS was 4,142,080 KiB. Its
+result remains outside the coverage score.
+[Bounded Polars replay](integrated-rust-memo-candidates.json)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The
