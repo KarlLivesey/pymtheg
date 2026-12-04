@@ -185,7 +185,28 @@
         "warmFilesReused": 2043,
         "companionExportSha256": "d79315c8721a06f067e774453050efef503b53ea2df8fdb3787cc7e344e3d719"
       },
-      "trustedOffline": "started after the locked offline Cargo check passed with the declared native inputs"
+      "trustedOffline": {
+        "outcome": "finished",
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true,
+        "rustAnalyzer": "1.100.1 (20ddd01 2026-11-25)",
+        "configuration": "x86_64-unknown-linux-gnu host, default features, all targets, cfg(test), build scripts and proc macros, offline",
+        "rustInputsSha256": "da110a71ca77005743e26ce5a30ca11605dfe121956da795cff59dff9f64d258",
+        "trackedInputsClean": true,
+        "trackedRootLockfile": false,
+        "failedFiles": 0,
+        "sites": 600546,
+        "level2": 521014,
+        "assumed": 3805,
+        "seen": 305975,
+        "level2GainOverSourceOnly": 327944,
+        "coldWallSeconds": 4665.946,
+        "coldPeakRssKiB": 11267040,
+        "warmWallSeconds": 3.282,
+        "warmFilesReused": 2043,
+        "exportSha256": "cf1620fcc332d9be7630535c78b36d22d7a221827037c4742647d7873e25c824"
+      }
     },
     "tikv/tikv": {
       "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
@@ -224,6 +245,18 @@
         "warmWallSeconds": 3.293,
         "warmFilesReused": 1324,
         "exportSha256": "4a0b690d339615cdb2f951fd978bf78cdff59617f2b513351bcc809ab3d297fe"
+      },
+      "unresolvedCallDiagnostic": {
+        "scipSha256": "a74df4b2f77fe6f0525a626c09213b3d63858deb0846f452dca0dbc08cb9d749",
+        "method": "Match the verified warm SCIP to written name spans for unresolved Rust calls in four measured reason groups. These are diagnostic observations.",
+        "selectedUnresolvedCalls": 134173,
+        "callsWithOneExactScipSymbol": 129936,
+        "callsWithheldUnderOpaqueAttributes": 92302,
+        "receiverTypeUnverifiedCalls": 88316,
+        "receiverCallsWithOneExactScipSymbol": 86513,
+        "receiverCallsWithheldUnderOpaqueAttributes": 57811,
+        "callsWithUnprovedStandardTraitImplementation": 8949,
+        "comparisonSha256": "ff50f4aa6852ad6f88af29b8b74ffc18d095349d44531d33f27ed983fbedbf76"
       }
     }
   },
