@@ -15,10 +15,22 @@
   reparse sources or implement conflicting outcome, cost or ownership semantics.
 - Preserve historical research and logs. Put new implementation evidence in evidence/.
 - Update the support matrix and decision ledger when contracts or support change.
+- Keep control flow clear, name things for their roles, and reuse existing
+  mechanisms where they fit. Review handling of supported inputs, failures,
+  retries and concurrent operations. Verify changed behavior through the normal
+  entry points with focused regression checks.
+- Explain why the responsibilities of a large or substantially growing file
+  belong together. Judge size by cohesion, coupling and testability. Extract
+  independently verifiable responsibilities when doing so simplifies the code.
 - Build work follows docs/build-plan.md. Builders work in their own worktrees on
-  one assigned chunk, push its branch and open a pull request. Reviewers review
-  one pull request and do not change its branch. The manager merges passing pull
-  requests into main. Builders and reviewers do not start further agents.
+  one assigned chunk and push each coherent, public-safe checkpoint to a topic
+  branch as soon as it is committed, including while checks are running. Use a
+  draft pull request for work under verification. Preserve published history
+  with follow-up commits. Reviewers review one pull request and do not change
+  its branch. The manager merges passing pull requests into main and deletes
+  only obsolete topic branches after confirming they are fully merged and have
+  no active worktrees or open pull request dependents. Builders and reviewers
+  do not start further agents.
 - The manager splits substantial work into independently mergeable chunks and
   runs them in parallel. A PR taking more than an hour is too large. Cut pieces
   that can finish in minutes, with verification for each piece.

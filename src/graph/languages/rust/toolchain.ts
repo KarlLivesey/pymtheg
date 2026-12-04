@@ -68,6 +68,11 @@ import { readScip, type ScipDocument } from "./scip.js";
 import { selectedDocument, type SelectedTarget } from "./toolchain-join.js";
 import { readToml } from "./toml.js";
 import {
+  applyRustInputs,
+  nativeUnchanged,
+  type VerifiedInputs,
+} from "./toolchain-inputs.js";
+import {
   runProcess,
   type ProcessClock,
   type ProcessResult,
@@ -1240,6 +1245,8 @@ export interface PreparedRun {
   manifest?: string;
   /** Direct, alias-only Cargo configs eligible for the metadata-only proof. */
   macroConfigs?: string;
+  /** C-109: the owner's declared compiler inputs, verified for this key. */
+  inputs?: VerifiedInputs;
 }
 
 const checkoutRelative = (path: string) =>
@@ -1506,6 +1513,8 @@ export async function routeKey(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
     ...(prepared.macroConfigs ? ["c80", prepared.macroConfigs] : []),
+    // C-109: absent without declared inputs, so such a key is unchanged.
+    ...(prepared.inputs ? ["c109", prepared.inputs.fingerprint] : []),
     install.analyzer,
     install.analyzerVersion,
     install.stamp,
@@ -1918,7 +1927,14 @@ export async function runAnalyzer(
   expectedKey?: string,
 ): Promise<AnalyzerRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  const { key, crateCache, manifest, outside, macroConfigs } = route;
+  const {
+    key,
+    crateCache,
+    manifest,
+    outside,
+    macroConfigs,
+    inputs: declared,
+  } = route;
   const configChanged = {
     unavailable: "Cargo config changed during the selected Rust toolchain run",
   };
@@ -2036,6 +2052,12 @@ export async function runAnalyzer(
       const path = join(project, file.path);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, file.text);
+    }
+    // C-109: the verified Git link contents, in this copy only, verified
+    // again after they are written.
+    if (declared) {
+      const problem = await applyRustInputs(project, declared, signal);
+      if (problem) return problem;
     }
     if (
       manifest &&
@@ -2573,6 +2595,11 @@ export async function runAnalyzer(
         }) !== outside)
     )
       return configChanged;
+    if (declared && !(await nativeUnchanged(root, declared, signal)))
+      return {
+        unavailable:
+          "the declared native inputs changed during the Rust toolchain run",
+      };
     const fingerprint = inputsFingerprint(inputs);
     if (!partial.length && !failures.files.size) {
       const tmp = randomUUID();

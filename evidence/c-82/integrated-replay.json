@@ -1,0 +1,117 @@
+{
+  "productHead": "227d4f7c",
+  "referenceHead": "8650d1b3",
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "670ac18ef49467a5a413d0bfdc85f85d12b9fb7959a6d85288c2adc2237f2318",
+    "node": "v24.21.0"
+  },
+  "reference": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "78eba0da329f97311afb9592aeae27b35db421b9d933147caf1ac2dfe1433e0a",
+    "node": "v24.21.0"
+  },
+  "heap": "default",
+  "results": [
+    {
+      "mode": "source-only",
+      "id": "denoland/fresh",
+      "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "outcome": "finished",
+      "wallSeconds": 19.243,
+      "typescriptLinks": 19448,
+      "referenceLevel2BeforeD20": 10824,
+      "level2BeforeD20": 10824,
+      "d20": 264,
+      "targetAudit": {
+        "gained": 0,
+        "withdrawn": 0,
+        "retargeted": 0,
+        "addedSites": 0
+      },
+      "cold": {
+        "status": "ok",
+        "seconds": 10.817,
+        "peakRssKiB": 607588
+      },
+      "warm": {
+        "status": "ok",
+        "seconds": 1.309,
+        "unchanged": 384
+      },
+      "failedFiles": 0
+    },
+    {
+      "mode": "source-only",
+      "id": "effect-ts/effect",
+      "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "outcome": "finished",
+      "wallSeconds": 773.161,
+      "typescriptLinks": 752240,
+      "referenceLevel2BeforeD20": 540587,
+      "level2BeforeD20": 645188,
+      "d20": 1275,
+      "targetAudit": {
+        "gained": 104603,
+        "withdrawn": 2,
+        "retargeted": 0,
+        "addedSites": 0
+      },
+      "cold": {
+        "status": "ok",
+        "seconds": 757.608,
+        "peakRssKiB": 4256036
+      },
+      "warm": {
+        "status": "ok",
+        "seconds": 1.972,
+        "unchanged": 2395
+      },
+      "failedFiles": 0
+    },
+    {
+      "mode": "installed",
+      "id": "denoland/fresh",
+      "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "outcome": "install-unavailable",
+      "install": "unsupported",
+      "wallSeconds": 1.295
+    },
+    {
+      "mode": "installed",
+      "id": "effect-ts/effect",
+      "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "outcome": "finished",
+      "install": "installed",
+      "wallSeconds": 832.992,
+      "typescriptLinks": 752240,
+      "referenceLevel2BeforeD20": 549735,
+      "level2BeforeD20": 654446,
+      "d20": 1259,
+      "targetAudit": {
+        "gained": 104713,
+        "withdrawn": 2,
+        "retargeted": 0,
+        "addedSites": 0
+      },
+      "cold": {
+        "status": "ok",
+        "seconds": 795.773,
+        "peakRssKiB": 4435376
+      },
+      "warm": {
+        "status": "ok",
+        "seconds": 2.347,
+        "unchanged": 2395
+      },
+      "failedFiles": 0
+    }
+  ],
+  "pinnedChecks": {
+    "coreBuild": "passed",
+    "format": "passed",
+    "typescriptMemoryReindexTests": 555
+  }
+}

@@ -168,6 +168,15 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
     const version = exact?.[2] ?? (/lockfileVersion:\s*['"]?6/.test(lock) ? "8.15.9" : "10.15.1");
     // The native pnpm 12 CLI uses the installer defaults for its virtual store.
     const legacy = Number.parseInt(version, 10) < 12;
+    // C-113: an installation must not change another checkout's files. pnpm
+    // hard-links packages from its content store by default, so a second
+    // install from a shared store changes the metadata (ctime, link count)
+    // of the first checkout's installed files, and a warm index then sees
+    // them as stale. pnpm before 12 copies from the shared store. Native
+    // pnpm 12.0.0 rejects the copy flag and hard-links with the copy setting
+    // in the environment or project .npmrc. Corepack pnpm 12.25.1 accepts
+    // the copy flag. Use a separate store on both pnpm 12 routes.
+    const store = legacy ? join(cache, "pnpm") : await checkoutStore(cache, root);
     return {
       manager,
       command: "corepack",
@@ -182,9 +191,10 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
           "--config.manage-package-manager-versions=false",
           "--virtual-store-dir=node_modules/.pnpm",
           `--config.cache-dir=${join(cache, "pnpm-meta")}`,
+          "--package-import-method=copy",
         ] : []),
         "--store-dir",
-        join(cache, "pnpm"),
+        store,
       ],
     };
   }
@@ -221,6 +231,16 @@ export async function installation(root, scratch, { legacyPeerDeps = false } = {
         : ["--immutable", "--mode=skip-build"]),
     ],
   };
+}
+
+/**
+ * C-113: the pnpm 12 content store for one installation directory, keyed by
+ * the directory's real location so that no two checkouts share a store and a
+ * repeated install into the same checkout reuses its own.
+ */
+export async function checkoutStore(cache, root) {
+  const location = await realpath(root).catch(() => resolve(root));
+  return join(cache, "pnpm-checkout-stores", createHash("sha256").update(location).digest("hex").slice(0, 32));
 }
 
 /**
@@ -586,8 +606,12 @@ export async function missingPackages(root) {
   // writes: relative, with `..` only as its leading segments
   // (`../../packages/mui-material/build`). A later `..` (`bridge/../dist`)
   // would be resolved by the system after following `bridge`, not as written,
-  // so such a target is not used.
-  const linkTarget = async (path) => {
+  // so such a target is not used. Text made only of `..` segments
+  // (`../..`) is used only for an explicit `link:` dependency
+  // (`ascending`), whose declared path the caller then requires it to be:
+  // Nitro's playground declares `nitro: link:..` and pnpm writes
+  // `playground/node_modules/nitro -> ../..`.
+  const linkTarget = async (path, ascending = false) => {
     let raw;
     try {
       if (!(await lstat(path)).isSymbolicLink()) return undefined;
@@ -597,7 +621,8 @@ export async function missingPackages(root) {
     }
     const parts = raw.split("/");
     const climb = parts.findIndex((part) => part !== "..");
-    if (isAbsolute(raw) || climb < 0 || parts.slice(climb).some((part) => part === ".." || part === "." || part === ""))
+    if (climb < 0) return ascending ? resolve(dirname(path), raw) : undefined;
+    if (isAbsolute(raw) || parts.slice(climb).some((part) => part === ".." || part === "." || part === ""))
       return undefined;
     return resolve(dirname(path), raw);
   };
@@ -613,7 +638,7 @@ export async function missingPackages(root) {
       return false;
     for (let path = workspace; ; path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "") {
       const entry = resolve(top, path, "node_modules", name);
-      const target = await linkTarget(entry);
+      const target = await linkTarget(entry, link);
       if (link) {
         if (target !== undefined || (await exists(entry))) {
           if (target !== declared) return false;

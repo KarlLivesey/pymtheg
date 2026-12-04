@@ -1,0 +1,53 @@
+base rc=1
+fixed rc=0
+918bfa5d5f1b8f2c28e978b5462a9e9be2f89b0de8e5883e569a4f7bf6f55bdd  scripts/sweep/install.mjs
+TAP version 13
+# Subtest: C-106: a link: dependency on a parent workspace accepts the ascending-only link pnpm writes
+not ok 1 - C-106: a link: dependency on a parent workspace accepts the ascending-only link pnpm writes
+  ---
+  duration_ms: 23.377481
+  type: 'test'
+  location: '<tree>/scripts/sweep/install.test.mjs:489:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        'apps/site: helper',
+    +   'playground: nitro'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'apps/site: helper'
+  actual:
+    0: 'apps/site: helper'
+    1: 'playground: nitro'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<tree>/scripts/sweep/install.test.mjs:509:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 145.316306
+# tests 1
+# pass 1
+# fail 0
+ℹ tests 74
+ℹ suites 0
+ℹ pass 74
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69486.577232
