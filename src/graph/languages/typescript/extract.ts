@@ -60,12 +60,12 @@ import {
   type Judge,
   type Judged,
 } from "./judge.js";
+import { objectProducers } from "./object-producers.js";
 import {
-  objectProducers,
   propertyWrite,
   propertyWriteKeys,
   staticName,
-} from "./object-producers.js";
+} from "./property-writes.js";
 import {
   NAMES,
   nameRestorer,

@@ -144,7 +144,7 @@ export function syntacticSurface(
       );
   let open = true;
   // Inside function bodies: what the whole-program scans read
-  // (object-producers.ts, extract.ts, global-types.ts) without the checker.
+  // (property-writes.ts, extract.ts, global-types.ts) without the checker.
   const visit = (node: ts.Node): void => {
     if (!open) return;
     if (
@@ -301,7 +301,7 @@ export const PROGRAM_READERS: Record<
   },
   "object-producers": {
     where:
-      "object-producers.ts knownWrites, returned, binding; extract.ts producerReaders",
+      "property-writes.ts collectProducerWrites; object-producers.ts returned, binding; extract.ts producerReaders",
     reads:
       "every file's writes with their values (assignments, ++, for-of, destructuring), property writes, Object.assign/defineProperty/Reflect.set, delete, returns and whether a function's end is reachable, initialisers and binding defaults, function declarations",
     feeds:
