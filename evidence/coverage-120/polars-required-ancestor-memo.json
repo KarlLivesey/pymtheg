@@ -34,6 +34,33 @@
     "prototypeIndexedGets": 1199730,
     "scored": false
   },
+  "boundedRecencyDiagnostic": {
+    "phase": "early macro lookup",
+    "rootOrdinal": 2023,
+    "evaluationsAtRootStart": 697469,
+    "comparedEvaluations": 1000000,
+    "change": "Promote a bucket to the newest key after a memo hit within this root. Both runs use the required-ancestor index and start with the same eviction policy.",
+    "indexedBaseline": {
+      "variantChecks": 54086839,
+      "hits": 3031776,
+      "missesWithVariants": 607357,
+      "missesWithoutVariants": 392642,
+      "insertions": 965370,
+      "keyEvictions": 341683,
+      "observedWallSecondsAtPrefix": 310.446
+    },
+    "indexedWithRecency": {
+      "variantChecks": 29575067,
+      "hits": 2626297,
+      "missesWithVariants": 556686,
+      "missesWithoutVariants": 443313,
+      "insertions": 925578,
+      "keyEvictions": 352524,
+      "observedWallSecondsAtPrefix": 330.023
+    },
+    "result": "Both runs stop inside the same root at the evaluation limit. Recency lowers the number of candidate checks and raises misses without variants and key evictions. The run provides no evidence of faster completion.",
+    "scored": false
+  },
   "verification": {
     "memoAndMacroTestsPassed": 35,
     "differentialMemoCheck": {
