@@ -8,7 +8,7 @@ import type {
   LinkResolution,
 } from "../../types.js";
 import { crates } from "./cargo.js";
-import { implies } from "./cfg.js";
+import { implies, possible } from "./cfg.js";
 import type { AddedLink, GraphLink, GraphSymbol, Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
@@ -33,6 +33,7 @@ type RustAnalysisInput = {
   toolchain?: {
     rustAnalyzer: string;
     configuration: string;
+    builtinTestBodies?: ReadonlyMap<string, number>;
     /** Design B: each enclosing function's trace (see toolchain-join.ts). */
     functionTraces?: Record<string, { entries: Json[]; at: number[] }>;
   };
@@ -317,11 +318,21 @@ function decideToolchain(
   /** Each symbol's module-chain conditions (`test` included). */
   moduleChain: ReadonlyMap<string, string[]> = new Map(),
 ): ToolchainDecisions {
-  void moduleGated;
-  void moduleTwin;
   const counts: Record<string, number> = {};
   const disagreements: Json[] = [];
   const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
+  const possibleByCondition = new Map<string, boolean>();
+  const impossibleSite = (data: Record<string, Json>) => {
+    const conditions = data.conditions as string[] | undefined;
+    if (!conditions?.length) return false;
+    const key = JSON.stringify(conditions);
+    let canAppear = possibleByCondition.get(key);
+    if (canAppear === undefined) {
+      canAppear = possible(conditions);
+      possibleByCondition.set(key, canAppear);
+    }
+    return !canAppear;
+  };
   /**
    * D24: a library answer is offered here and decided in the resolve phase.
    * The analysis cannot see source-only library targets: the resolver proves
@@ -335,8 +346,14 @@ function decideToolchain(
     l: AnalyzedFile["result"]["links"][number],
     data: Record<string, Json>,
     file: string,
+    source: string | null,
   ) => {
     const { tcl, tcTrace, ...rest } = data;
+    if (impossibleSite(rest)) {
+      const why = "library:withheld:impossible-cfg";
+      bump(why);
+      return { ...l, data: { ...rest, toolchainOutcome: why } };
+    }
     // A complete list of cfg-conditional checkout targets cannot contain an
     // external library item. Mirror the checkout outside-candidate-set gate.
     if (
@@ -358,7 +375,7 @@ function decideToolchain(
     // attribute macro the route cannot see through takes no answer.
     if (
       rest.libraryAttributeStart === undefined &&
-      insideOpaque(file, l.range)
+      insideOpaque(file, l, source, rest)
     ) {
       bump("library:withheld:opaque-expansion");
       return {
@@ -422,6 +439,7 @@ function decideToolchain(
       end: number;
       conditions: string[];
       opaque: boolean;
+      onlyOpaqueTest: boolean;
       gatedFields: string[];
       /** Named fields (not cfg-gated): name and declared type text. */
       fieldTypes: Map<string, string>;
@@ -433,6 +451,7 @@ function decideToolchain(
       const data = (symbol.data ?? {}) as Record<string, Json>;
       identityOf.set(id, `${symbol.kind}\u0000${symbol.identity}`);
       placeOf.set(id, `${f.path}\u0000${symbol.identity}`);
+      const attributes = (data.opaqueAttributes ?? []) as string[];
       symbolFact.set(id, {
         file: f.path,
         kind: symbol.kind,
@@ -442,6 +461,7 @@ function decideToolchain(
         end: symbol.range.end,
         conditions: ((data.conditions ?? []) as string[]).map(String),
         opaque: !!data.underOpaqueAttribute,
+        onlyOpaqueTest: attributes.length === 1 && attributes[0] === "test",
         gatedFields: ((data.gatedFields ?? []) as Json[]).map(String),
         fieldTypes: new Map(
           ((data.fields ?? []) as Json[]).flatMap((x) =>
@@ -710,17 +730,42 @@ function decideToolchain(
       );
     });
   /** Items under an attribute macro source-only cannot see through, by file. */
-  const opaqueItems = new Map<string, { start: number; end: number }[]>();
-  for (const fact of symbolFact.values())
+  const opaqueItems = new Map<
+    string,
+    { id: string; start: number; end: number }[]
+  >();
+  for (const [id, fact] of symbolFact)
     if (fact.opaque) {
       const list = opaqueItems.get(fact.file) ?? [];
-      list.push({ start: fact.start, end: fact.end });
+      list.push({ id, start: fact.start, end: fact.end });
       opaqueItems.set(fact.file, list);
     }
-  const insideOpaque = (file: string, range: { start: number; end: number }) =>
-    (opaqueItems.get(file) ?? []).some(
-      (item) => item.start <= range.start && range.end <= item.end,
+  const insideOpaque = (
+    file: string,
+    link: AnalyzedFile["result"]["links"][number],
+    source: string | null,
+    data: Record<string, Json>,
+  ) => {
+    const { range } = link;
+    const bodyStart =
+      source === null ? undefined : toolchain.builtinTestBodies?.get(source);
+    const plainTestCall =
+      source !== null &&
+      bodyStart !== undefined &&
+      range.start >= bodyStart &&
+      link.kind === "calls" &&
+      data.macroArguments === undefined &&
+      !data.namespaceUnknown &&
+      symbolFact.get(source)?.onlyOpaqueTest &&
+      !moduleGated.has(source) &&
+      !moduleTwin.has(source);
+    return (opaqueItems.get(file) ?? []).some(
+      (item) =>
+        item.start <= range.start &&
+        range.end <= item.end &&
+        !(plainTestCall && item.id === source),
     );
+  };
   /** Design B: why a trace leaves the answer undecided, or null. */
   const traceVerdict = (
     entries: readonly Entry[],
@@ -901,7 +946,8 @@ function decideToolchain(
     if (!a) return;
     a.result.links = a.result.links.map((l, j) => {
       const data = (l.data ?? {}) as Record<string, Json>;
-      if ("tcl" in data) return decideLibrary(l, data, f.path);
+      const source = facts[i]!.links[j]!.sourceId;
+      if ("tcl" in data) return decideLibrary(l, data, f.path, source);
       if (!("tc" in data)) return l;
       const { tc, tcLocal, tcTrace, ...rest } = data;
       const target = String(tc);
@@ -912,6 +958,7 @@ function decideToolchain(
         bump(why);
         return { ...l, data: { ...rest, toolchainOutcome: why } };
       };
+      if (impossibleSite(rest)) return kept("withheld:impossible-cfg");
       if (!identityOf.has(target)) return kept("withheld:no-symbol");
       const r = resolutions.get(id);
       // Sixth review A: an import decides only when the imported name is in
@@ -930,7 +977,7 @@ function decideToolchain(
       // The attribute's own name is resolved before any expansion.
       if (
         rest.libraryAttributeStart === undefined &&
-        insideOpaque(f.path, l.range)
+        insideOpaque(f.path, l, source, rest)
       )
         return kept("withheld:opaque-expansion");
       const reasons = uncertaintyReasons(rest.uncertainty);
@@ -1348,7 +1395,7 @@ export const rustPhases = {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "67",
+  version: "68",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
@@ -1426,6 +1473,7 @@ const rust: LanguageModule = {
             toolchain: {
               rustAnalyzer: route.rustAnalyzer,
               configuration: route.configuration,
+              builtinTestBodies: route.builtinTestBodies,
               functionTraces: Object.fromEntries(
                 route.functionTraces,
               ) as unknown as Record<string, { entries: Json[]; at: number[] }>,

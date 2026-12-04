@@ -27,7 +27,7 @@
  * a standard-library crate) and the normalised declaring path
  * (`libraryPath`). Fields, blanket impls and crate roots are not keyed.
  */
-import type { ParseResult } from "../../types.js";
+import type { Json, ParseResult } from "../../types.js";
 import { posix } from "node:path";
 import { parseSymbol, type ParsedSymbol, type ScipDocument } from "./scip.js";
 
@@ -111,6 +111,9 @@ class FileText {
   }
 }
 
+const BUILTIN_TEST =
+  "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core macros/builtin/test:";
+
 interface Occurrence {
   s: number;
   e: number;
@@ -119,10 +122,29 @@ interface Occurrence {
   def: boolean;
 }
 
+function occurrencesAt(
+  list: readonly Occurrence[],
+  start: number,
+  end: number,
+): Occurrence[] {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid]!.s < start) lo = mid + 1;
+    else hi = mid;
+  }
+  const matches: Occurrence[] = [];
+  for (let i = lo; i < list.length && list[i]!.s === start; i++)
+    if (list[i]!.e === end) matches.push(list[i]!);
+  return matches;
+}
+
 export interface JoinFile {
   path: string;
   text: string;
-  result: Pick<ParseResult, "symbols" | "links">;
+  result: Pick<ParseResult, "symbols" | "links"> &
+    Partial<Pick<ParseResult, "status">>;
   /** The graph id of each of result.symbols, in order. */
   symbolIds: readonly string[];
 }
@@ -173,6 +195,8 @@ export interface LinkTrace {
 export interface JoinOutcome {
   /** Per file, per parsed link index: the checkout symbol the toolchain names. */
   answers: Map<string, Map<number, string>>;
+  /** Graph id and written body start of each verified builtin test. */
+  builtinTestBodies: Map<string, number>;
   /** Checkout offers proved by a captured local or generic binding. */
   localAnswers: Map<string, Set<number>>;
   /** Per file, per parsed link index: the library key the toolchain names (D24). */
@@ -386,6 +410,39 @@ export function joinScip(
   const counts: Record<string, number> = {};
   const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
   const texts = new Map(files.map((f) => [f.path, new FileText(f.text)]));
+  const testCandidates = new Map(
+    files
+      .filter((f) => f.result.status === "clean")
+      .flatMap((f) => {
+        const text = texts.get(f.path)!;
+        const anchors = f.result.symbols.flatMap((symbol, i) => {
+          const test = (symbol.data as Record<string, Json> | undefined)
+            ?.directTest as
+            | {
+                attributeStart: number;
+                nameStart: number;
+                nameEnd: number;
+                bodyStart: number;
+              }
+            | undefined;
+          return test
+            ? [
+                {
+                  id: f.symbolIds[i]!,
+                  name: symbol.name,
+                  nameStart: text.byte(test.nameStart),
+                  nameEnd: text.byte(test.nameEnd),
+                  attrStart: text.byte(test.attributeStart),
+                  attrEnd: text.byte(test.attributeStart + 4),
+                  bodyStart: test.bodyStart,
+                },
+              ]
+            : [];
+        });
+        return anchors.length ? [[f.path, anchors] as const] : [];
+      }),
+  );
+  const exactTestAnchors = new Set<Occurrence>();
   const procMacro = new Set(facts.procMacroPackages);
   // Sol review of 3d7fe37e, item 1: a `name version` more than one package
   // has (a checkout package and a registry one): SCIP names both alike.
@@ -407,6 +464,10 @@ export function joinScip(
     }
     seen.add(doc.path);
     const list: Occurrence[] = [];
+    const tests = testCandidates.get(doc.path);
+    const names = tests
+      ? new Set(tests.map((test) => test.nameStart))
+      : undefined;
     for (const o of doc.occurrences) {
       const local = o.symbol.startsWith("local ");
       const key = local ? `${doc.path}\u0000${o.symbol}` : o.symbol;
@@ -425,10 +486,58 @@ export function joinScip(
           if (!fileCrate.has(doc.path)) fileCrate.set(doc.path, q.crate);
         }
       }
-      list.push({ s, e, key, symbol: o.symbol, def });
+      const occurrence = { s, e, key, symbol: o.symbol, def };
+      if (
+        names &&
+        (def ? names.has(s) : o.symbol === BUILTIN_TEST) &&
+        t.offset(o.range[0], o.range[1], true) === s &&
+        t.offset(o.range[2], o.range[3], true) === e
+      )
+        exactTestAnchors.add(occurrence);
+      list.push(occurrence);
     }
     list.sort((x, y) => x.s - y.s || x.e - y.e);
     occurrences.set(doc.path, list);
+  }
+  // A SCIP body reference can survive in the index after cfg or expansion
+  // removed it from the program. The parser rules out stacked and nested
+  // attributes, and the route checks source-only opacity for enclosing items.
+  const builtinTestBodies = new Map<string, number>();
+  for (const [path, anchors] of testCandidates) {
+    const list = occurrences.get(path);
+    if (!list || duplicateDocuments.has(path)) continue;
+    for (const test of anchors) {
+      const attr = occurrencesAt(list, test.attrStart, test.attrEnd);
+      if (
+        attr.length !== 1 ||
+        attr[0]!.def ||
+        attr[0]!.symbol !== BUILTIN_TEST ||
+        !exactTestAnchors.has(attr[0]!)
+      )
+        continue;
+      const atName = occurrencesAt(list, test.nameStart, test.nameEnd);
+      if (atName.length !== 1) continue;
+      const owner = atName[0]!;
+      if (
+        !owner.def ||
+        !exactTestAnchors.has(owner) ||
+        defCount.get(owner.key) !== 1 ||
+        !owner.symbol.startsWith("rust-analyzer cargo ")
+      )
+        continue;
+      const parsed = parseSymbol(owner.symbol);
+      const unit = `${parsed.crate} ${parsed.version}`;
+      if (
+        parsed.crate &&
+        parsed.version &&
+        parsed.descriptorsComplete &&
+        category(parsed) === "fn" &&
+        parsed.last === test.name &&
+        !ambiguous.has(unit) &&
+        !procMacro.has(parsed.crate)
+      )
+        builtinTestBodies.set(test.id, test.bodyStart);
+    }
   }
   // ---- Pymtheg symbols, by file, as byte ranges
   const symbolsByFile = new Map<
@@ -610,16 +719,7 @@ export function joinScip(
         if (!site) return "none:no-name-site";
         const s = t.byte(site.s);
         const e = t.byte(site.e);
-        let lo = 0;
-        let hi = list.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (list[mid]!.s < s) lo = mid + 1;
-          else hi = mid;
-        }
-        const at: Occurrence[] = [];
-        for (let i = lo; i < list.length && list[i]!.s === s; i++)
-          if (list[i]!.e === e) at.push(list[i]!);
+        const at = occurrencesAt(list, s, e);
         if (!at.length) return "none:no-occurrence-at-site";
         if (new Set(at.map((o) => o.symbol)).size > 1)
           return "none:several-symbols-at-site";
@@ -795,6 +895,7 @@ export function joinScip(
   }
   return {
     answers,
+    builtinTestBodies,
     localAnswers,
     libraryAnswers,
     traces,
