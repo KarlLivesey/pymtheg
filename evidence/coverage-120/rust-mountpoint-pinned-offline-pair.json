@@ -1,0 +1,46 @@
+{
+  "id": "awslabs/mountpoint-s3",
+  "pin": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+  "build": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "firstPreparedAttempt": {
+    "outcome": "finished",
+    "warmToolchainState": "unavailable",
+    "reason": "The Rust route selected a different pkg-config executable than the one in the trusted input declaration."
+  },
+  "trustedRetry": {
+    "analyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    "declarationSha256": "5c67e8ee0838f16f4fcf765966f2c6d76eb98a7cd93bcf7939f918c6f1fd97ed",
+    "inputsFingerprint": "a1bde6cdf4fda257b352ad186fb644e75fc9f0481e399ca86551fec532a2fa9d",
+    "routeKey": "d304e9397b34b8af3d1ab33cd96c833875ca3e9ff3abd798624b4d8031dc5d2e",
+    "coldState": "used",
+    "warmState": "used",
+    "warmScipCacheHit": true,
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmReusedFiles": 361,
+    "failedFiles": 0,
+    "partialFiles": 0,
+    "wallSeconds": 542.05
+  },
+  "scores": {
+    "rustLinks": 94030,
+    "sourceOnlyLevel2": 38622,
+    "trustedOfflineLevel2": 60568,
+    "gain": 21946,
+    "trustedLevel2LabelledSeen": 19966
+  },
+  "audit": {
+    "matchedFileHashes": 361,
+    "allGraphSites": 96977,
+    "priorDefiniteTargetsPreserved": 38625,
+    "priorDefiniteTargetsMissing": 0,
+    "fileHashDigest": "97a55395c2b1ec9dc76d7e6bf7acbe434bbde81fa95b8c333359cf26f39238ab",
+    "sourceOnlyRustDigest": "ba2a4fd9d19171d04d7f572a1dbb3a6dbb3f15cee817593fc322b978566184be",
+    "trustedRustDigest": "9add1e67e4d7bd23fa5a33d8ddcc2d810178c38b6b04a8af17efb3c6e9f27863"
+  }
+}

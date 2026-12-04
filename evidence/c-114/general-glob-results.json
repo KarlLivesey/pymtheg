@@ -1,0 +1,937 @@
+{
+  "status": "PASS for the bounded diagnostic; insufficient proof of a completed Bevy graph",
+  "originalResolverSha256": "92a9b733270fbb637e773b441cc64aa2a97574ec4939f6608d2d913e86965439",
+  "limits": {
+    "findEntries": 16000000,
+    "wallSeconds": 3600,
+    "killGraceSeconds": 30,
+    "nodeOptions": null,
+    "defaultHeapSizeLimitBytes": 4496293888
+  },
+  "controls": {
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cases": [
+      {
+        "name": "contradictorySibling",
+        "compilers": [
+          {
+            "flags": [],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 16,
+        "afterLookups": 6,
+        "skipped": 2,
+        "linkCount": 8,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 155,
+              "end": 158
+            },
+            "resolution": "resolved",
+            "target": "src/lib.rs:other::hit",
+            "candidates": [],
+            "conditions": [
+              "not(flag)"
+            ]
+          }
+        ],
+        "changes": [
+          {
+            "before": {
+              "file": "src/lib.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 155,
+                "end": 158
+              },
+              "resolution": "unresolved",
+              "target": null,
+              "candidates": [],
+              "conditions": [
+                "not(flag)"
+              ],
+              "reason": "namespace/import/alias structure is unknown"
+            },
+            "after": {
+              "file": "src/lib.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 155,
+                "end": 158
+              },
+              "resolution": "resolved",
+              "target": "src/lib.rs:other::hit",
+              "candidates": [],
+              "conditions": [
+                "not(flag)"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "contradictory",
+        "compilers": [
+          {
+            "flags": [],
+            "success": false,
+            "codes": [
+              "E0425"
+            ]
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 9,
+        "afterLookups": 4,
+        "skipped": 4,
+        "linkCount": 5,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 93,
+              "end": 96
+            },
+            "resolution": "unresolved",
+            "target": null,
+            "candidates": [],
+            "conditions": [
+              "not(flag)"
+            ],
+            "reason": "name-binding-unverified"
+          }
+        ],
+        "changes": [
+          {
+            "before": {
+              "file": "src/lib.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 93,
+                "end": 96
+              },
+              "resolution": "unresolved",
+              "target": null,
+              "candidates": [],
+              "conditions": [
+                "not(flag)"
+              ],
+              "reason": "namespace/import/alias structure is unknown"
+            },
+            "after": {
+              "file": "src/lib.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 93,
+                "end": 96
+              },
+              "resolution": "unresolved",
+              "target": null,
+              "candidates": [],
+              "conditions": [
+                "not(flag)"
+              ],
+              "reason": "name-binding-unverified"
+            }
+          }
+        ]
+      },
+      {
+        "name": "feasible",
+        "compilers": [
+          {
+            "flags": [],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 6,
+        "afterLookups": 6,
+        "skipped": 0,
+        "linkCount": 5,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 88,
+              "end": 91
+            },
+            "resolution": "resolved",
+            "target": "src/lib.rs:source::hit",
+            "candidates": [],
+            "conditions": [
+              "flag"
+            ]
+          }
+        ],
+        "changes": []
+      },
+      {
+        "name": "complementary",
+        "compilers": [
+          {
+            "flags": [],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 10,
+        "afterLookups": 10,
+        "skipped": 0,
+        "linkCount": 8,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 137,
+              "end": 140
+            },
+            "resolution": "ambiguous",
+            "target": null,
+            "candidates": [
+              {
+                "id": "src/lib.rs:source::hit",
+                "status": "clean"
+              },
+              {
+                "id": "src/lib.rs:other::hit",
+                "status": "clean"
+              }
+            ],
+            "conditions": [],
+            "reason": "multiple-checkout-candidates"
+          }
+        ],
+        "changes": []
+      },
+      {
+        "name": "unknown",
+        "compilers": [
+          {
+            "flags": [],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "custom",
+              "other"
+            ],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "other"
+            ],
+            "success": false,
+            "codes": [
+              "E0425"
+            ]
+          }
+        ],
+        "beforeLookups": 6,
+        "afterLookups": 6,
+        "skipped": 0,
+        "linkCount": 5,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 91,
+              "end": 94
+            },
+            "resolution": "unresolved",
+            "target": null,
+            "candidates": [],
+            "conditions": [
+              "other"
+            ],
+            "reason": "conditional-name-may-be-absent"
+          }
+        ],
+        "changes": []
+      },
+      {
+        "name": "private",
+        "compilers": [
+          {
+            "flags": [],
+            "success": false,
+            "codes": [
+              "E0425"
+            ]
+          }
+        ],
+        "beforeLookups": 12,
+        "afterLookups": 12,
+        "skipped": 0,
+        "linkCount": 5,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 58,
+              "end": 61
+            },
+            "resolution": "unresolved",
+            "target": null,
+            "candidates": [],
+            "conditions": [],
+            "reason": "name-binding-unverified"
+          }
+        ],
+        "changes": []
+      },
+      {
+        "name": "explicit",
+        "compilers": [
+          {
+            "flags": [],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 18,
+        "afterLookups": 18,
+        "skipped": 0,
+        "linkCount": 8,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 139,
+              "end": 142
+            },
+            "resolution": "resolved",
+            "target": "src/lib.rs:source::hit",
+            "candidates": [],
+            "conditions": [
+              "not(flag)"
+            ]
+          }
+        ],
+        "changes": []
+      },
+      {
+        "name": "placement",
+        "compilers": [
+          {
+            "flags": [],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 28,
+        "afterLookups": 18,
+        "skipped": 2,
+        "linkCount": 17,
+        "calls": [
+          {
+            "file": "src/a.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 125,
+              "end": 128
+            },
+            "resolution": "resolved",
+            "target": "src/a.rs:stable::hit",
+            "candidates": [],
+            "conditions": []
+          },
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "selected::run",
+            "range": {
+              "start": 97,
+              "end": 110
+            },
+            "resolution": "ambiguous",
+            "target": null,
+            "candidates": [
+              {
+                "id": "src/a.rs:run",
+                "status": "clean"
+              },
+              {
+                "id": "src/b.rs:run",
+                "status": "clean"
+              }
+            ],
+            "conditions": [],
+            "reason": "multiple-checkout-candidates"
+          },
+          {
+            "file": "src/b.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 61,
+              "end": 64
+            },
+            "resolution": "resolved",
+            "target": "src/b.rs:source::hit",
+            "candidates": [],
+            "conditions": []
+          }
+        ],
+        "changes": [
+          {
+            "before": {
+              "file": "src/a.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 125,
+                "end": 128
+              },
+              "resolution": "unresolved",
+              "target": null,
+              "candidates": [],
+              "conditions": [],
+              "reason": "namespace/import/alias structure is unknown"
+            },
+            "after": {
+              "file": "src/a.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 125,
+                "end": 128
+              },
+              "resolution": "resolved",
+              "target": "src/a.rs:stable::hit",
+              "candidates": [],
+              "conditions": []
+            }
+          }
+        ]
+      },
+      {
+        "name": "sibling",
+        "compilers": [
+          {
+            "flags": [],
+            "success": false,
+            "codes": [
+              "E0425"
+            ]
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          }
+        ],
+        "beforeLookups": 9,
+        "afterLookups": 4,
+        "skipped": 4,
+        "linkCount": 6,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 110,
+              "end": 113
+            },
+            "resolution": "unresolved",
+            "target": null,
+            "candidates": [],
+            "conditions": [
+              "not(flag)"
+            ],
+            "reason": "name-binding-unverified"
+          }
+        ],
+        "changes": [
+          {
+            "before": {
+              "file": "src/lib.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 110,
+                "end": 113
+              },
+              "resolution": "unresolved",
+              "target": null,
+              "candidates": [],
+              "conditions": [
+                "not(flag)"
+              ],
+              "reason": "namespace/import/alias structure is unknown"
+            },
+            "after": {
+              "file": "src/lib.rs",
+              "kind": "calls",
+              "name": "hit",
+              "range": {
+                "start": 110,
+                "end": 113
+              },
+              "resolution": "unresolved",
+              "target": null,
+              "candidates": [],
+              "conditions": [
+                "not(flag)"
+              ],
+              "reason": "name-binding-unverified"
+            }
+          }
+        ]
+      },
+      {
+        "name": "alternativeGuard",
+        "compilers": [
+          {
+            "flags": [
+              "second"
+            ],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [
+              "flag"
+            ],
+            "success": true,
+            "codes": []
+          },
+          {
+            "flags": [],
+            "success": false,
+            "codes": [
+              "E0425"
+            ]
+          }
+        ],
+        "beforeLookups": 6,
+        "afterLookups": 6,
+        "skipped": 0,
+        "linkCount": 5,
+        "calls": [
+          {
+            "file": "src/lib.rs",
+            "kind": "calls",
+            "name": "hit",
+            "range": {
+              "start": 106,
+              "end": 109
+            },
+            "resolution": "unresolved",
+            "target": null,
+            "candidates": [],
+            "conditions": [
+              "not(flag)"
+            ],
+            "reason": "conditional-name-may-be-absent"
+          }
+        ],
+        "changes": []
+      }
+    ],
+    "solver": [
+      {
+        "name": "contradiction",
+        "conditions": [
+          "flag",
+          "not(flag)"
+        ],
+        "expected": false,
+        "possible": false
+      },
+      {
+        "name": "unknown-marker",
+        "conditions": [
+          "?opaque",
+          "not(?opaque)"
+        ],
+        "expected": true,
+        "possible": true
+      },
+      {
+        "name": "bounded-expansion",
+        "conditions": [
+          "any(a0,b0)",
+          "any(a1,b1)",
+          "any(a2,b2)",
+          "any(a3,b3)",
+          "any(a4,b4)",
+          "any(a5,b5)",
+          "any(a6,b6)",
+          "any(a7,b7)",
+          "flag",
+          "not(flag)"
+        ],
+        "expected": true,
+        "possible": true
+      }
+    ]
+  },
+  "replay": {
+    "base": {
+      "input": {
+        "sha256": "dd6fad5e8b190183811ff20c9b53722e4a00e088621bfde0040b1a5d3407e3d0",
+        "bytes": 214737286,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "node": "v24.21.0",
+      "status": "find-limit",
+      "resolverSha256": "1f311461f2096035fdb597ad2adc0893e5c16336de6c45acb7e7c967cf56e340",
+      "entries": 16000000,
+      "completedDigest": "2848f10d40875cb4c6bd55df1b69ae8703959d3794c0da8798ea9a0f149ab044",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10967575,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4693939,
+          "completed": 34406,
+          "maxDepth": 18
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "__macro_exports::auto_register",
+        "raw": "compile_error",
+        "ns": "macro",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_reflect/src/lib.rs",
+        "scope": "",
+        "raw": "remote",
+        "ns": "type",
+        "ancestors": 16
+      },
+      "stack": [
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "__macro_exports::auto_register",
+          "raw": "compile_error",
+          "ns": "macro",
+          "ancestors": 0
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "__macro_exports::auto_register",
+          "raw": "__automatic_type_registration_impl",
+          "ns": "type",
+          "ancestors": 1
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "error",
+          "ns": "type",
+          "ancestors": 2
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "fields",
+          "ns": "type",
+          "ancestors": 3
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "from_reflect",
+          "ns": "type",
+          "ancestors": 4
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "generics",
+          "ns": "type",
+          "ancestors": 5
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "info",
+          "ns": "type",
+          "ancestors": 6
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "is",
+          "ns": "type",
+          "ancestors": 7
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "reflect",
+          "ns": "type",
+          "ancestors": 8
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "remote",
+          "ns": "type",
+          "ancestors": 9
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "type_registry",
+          "ns": "type",
+          "ancestors": 10
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "path",
+          "ns": "type",
+          "ancestors": 11
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "reflectable",
+          "ns": "type",
+          "ancestors": 12
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "ty",
+          "ns": "type",
+          "ancestors": 13
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "type_data",
+          "ns": "type",
+          "ancestors": 14
+        },
+        {
+          "file": "crates/bevy_reflect/src/lib.rs",
+          "scope": "",
+          "raw": "type_path",
+          "ns": "type",
+          "ancestors": 15
+        }
+      ],
+      "pruning": null
+    },
+    "candidate": {
+      "input": {
+        "sha256": "dd6fad5e8b190183811ff20c9b53722e4a00e088621bfde0040b1a5d3407e3d0",
+        "bytes": 214737286,
+        "files": 2039,
+        "contexts": 104,
+        "links": 594571
+      },
+      "node": "v24.21.0",
+      "status": "find-limit",
+      "resolverSha256": "70b78a30ec983f33301da04d6329bdde3618e092a07189f43cfd14e6db5b5a84",
+      "entries": 16000000,
+      "completedDigest": "2a992a600eb66fc8fe541621524629e1b098158414b0fd6f9e71b227f4662cc3",
+      "stages": [
+        {
+          "name": "setup",
+          "entries": 0,
+          "completed": 0,
+          "maxDepth": 0
+        },
+        {
+          "name": "standard-provenance",
+          "entries": 10934675,
+          "completed": 11389,
+          "maxDepth": 12
+        },
+        {
+          "name": "opacity-accumulation",
+          "entries": 327312,
+          "completed": 7996,
+          "maxDepth": 8
+        },
+        {
+          "name": "helper-stabilization",
+          "entries": 11137,
+          "completed": 115,
+          "maxDepth": 7
+        },
+        {
+          "name": "captured-exports",
+          "entries": 37,
+          "completed": 12,
+          "maxDepth": 3
+        },
+        {
+          "name": "post-export-decisions",
+          "entries": 4726839,
+          "completed": 135222,
+          "maxDepth": 12
+        }
+      ],
+      "first": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "impl Display for PointerDebug::fmt",
+        "raw": "Ordering::Equal",
+        "ns": "value",
+        "ancestors": 0
+      },
+      "next": {
+        "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+        "scope": "",
+        "raw": "bevy_picking::prelude",
+        "ns": "type",
+        "ancestors": 6
+      },
+      "stack": [
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "impl Display for PointerDebug::fmt",
+          "raw": "Ordering::Equal",
+          "ns": "value",
+          "ancestors": 0
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "",
+          "raw": "core::cmp::Ordering::Equal",
+          "ns": "value",
+          "ancestors": 1
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "",
+          "raw": "bevy_ui::prelude",
+          "ns": "type",
+          "ancestors": 2
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "",
+          "raw": "bevy_app::prelude",
+          "ns": "type",
+          "ancestors": 3
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "",
+          "raw": "bevy_picking::prelude",
+          "ns": "type",
+          "ancestors": 4
+        },
+        {
+          "file": "crates/bevy_dev_tools/src/picking_debug.rs",
+          "scope": "",
+          "raw": "bevy_ecs::prelude",
+          "ns": "type",
+          "ancestors": 5
+        }
+      ],
+      "pruning": {
+        "tested": 10146438,
+        "skipped": 23
+      }
+    }
+  }
+}

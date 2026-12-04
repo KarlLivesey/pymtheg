@@ -1,0 +1,136 @@
+[
+  {
+    "lexicalProviderControls": [
+      {
+        "name": "sql",
+        "declarationKind": "Parameter"
+      },
+      {
+        "name": "sql",
+        "declarationKind": "ImportSpecifier",
+        "specifier": "drizzle-orm"
+      },
+      {
+        "name": "other",
+        "declarationKind": "ImportSpecifier",
+        "specifier": "other-package"
+      }
+    ],
+    "compiler": "5.9.3",
+    "exportControls": {
+      "uniquePathsAccepted": true,
+      "collidingIndexAndFileRejected": true,
+      "collision": {
+        ".": [
+          "src/index.ts"
+        ],
+        "./foo": [
+          "src/foo.ts",
+          "src/foo/index.ts"
+        ]
+      }
+    },
+    "providerControls": [
+      {
+        "mode": "dangling-fallthrough",
+        "error": "MODULE_NOT_FOUND",
+        "sourceFacadeEligibleUnderHypothesis": true
+      },
+      {
+        "mode": "wrong-name-child",
+        "selected": "child/node_modules/drizzle-orm/index.js",
+        "sourceFacadeEligibleUnderHypothesis": false
+      },
+      {
+        "mode": "same-name-child",
+        "selected": "child/node_modules/drizzle-orm/index.js",
+        "sourceFacadeEligibleUnderHypothesis": false
+      },
+      {
+        "mode": "opaque-child",
+        "error": "ERR_INVALID_PACKAGE_CONFIG",
+        "sourceFacadeEligibleUnderHypothesis": false
+      },
+      {
+        "mode": "file-child",
+        "selected": "child/node_modules/drizzle-orm.js",
+        "sourceFacadeEligibleUnderHypothesis": false
+      }
+    ],
+    "declarationStripping": {
+      "sourceHasHidden": true,
+      "runtimeHasHidden": true,
+      "declarationHasHidden": false,
+      "declarationHasVisible": true,
+      "publicOverloadSignaturesSurvive": 2,
+      "emitDiagnostics": []
+    }
+  },
+  {
+    "lexicalProviderControls": [
+      {
+        "name": "sql",
+        "declarationKind": "Parameter"
+      },
+      {
+        "name": "sql",
+        "declarationKind": "ImportSpecifier",
+        "specifier": "drizzle-orm"
+      },
+      {
+        "name": "other",
+        "declarationKind": "ImportSpecifier",
+        "specifier": "other-package"
+      }
+    ],
+    "compiler": "5.6.3",
+    "exportControls": {
+      "uniquePathsAccepted": true,
+      "collidingIndexAndFileRejected": true,
+      "collision": {
+        ".": [
+          "src/index.ts"
+        ],
+        "./foo": [
+          "src/foo.ts",
+          "src/foo/index.ts"
+        ]
+      }
+    },
+    "providerControls": [
+      {
+        "mode": "dangling-fallthrough",
+        "error": "MODULE_NOT_FOUND",
+        "sourceFacadeEligibleUnderHypothesis": true
+      },
+      {
+        "mode": "wrong-name-child",
+        "selected": "child/node_modules/drizzle-orm/index.js",
+        "sourceFacadeEligibleUnderHypothesis": false
+      },
+      {
+        "mode": "same-name-child",
+        "selected": "child/node_modules/drizzle-orm/index.js",
+        "sourceFacadeEligibleUnderHypothesis": false
+      },
+      {
+        "mode": "opaque-child",
+        "error": "ERR_INVALID_PACKAGE_CONFIG",
+        "sourceFacadeEligibleUnderHypothesis": false
+      },
+      {
+        "mode": "file-child",
+        "selected": "child/node_modules/drizzle-orm.js",
+        "sourceFacadeEligibleUnderHypothesis": false
+      }
+    ],
+    "declarationStripping": {
+      "sourceHasHidden": true,
+      "runtimeHasHidden": true,
+      "declarationHasHidden": false,
+      "declarationHasVisible": true,
+      "publicOverloadSignaturesSurvive": 2,
+      "emitDiagnostics": []
+    }
+  }
+]

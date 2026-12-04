@@ -1,0 +1,89 @@
+{
+  "candidate": "88827cb7",
+  "compilerSourceOnly": {
+    "mode": "source-only (default)",
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "073a84887623af359d467ce71574e9f65f95f5b8d169db3192ecf5f7022d84bf",
+      "node": "v24.21.0"
+    },
+    "digest": "f17366f438438ddc6ea07c73d027c5fe85194c3d5b782a8eefb0e1cb7685b5ea",
+    "id": "microsoft/TypeScript",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "outcome": "finished",
+    "failedFiles": 12456,
+    "cold": {
+      "wallSeconds": 3063.229,
+      "cpuSeconds": 2756.5,
+      "peakRssKiB": 5066912,
+      "exitCode": 2,
+      "status": "incomplete"
+    },
+    "warm": {
+      "wallSeconds": 2506.948,
+      "cpuSeconds": 3046.64,
+      "peakRssKiB": 4989948,
+      "exitCode": 2,
+      "status": "incomplete",
+      "unchanged": 24056
+    },
+    "typescript": {
+      "links": 507602,
+      "level2": 422696,
+      "assumed": 215246,
+      "seen": 0,
+      "moduleLinks": 296,
+      "combinedLevel2": 422992
+    }
+  },
+  "compilerInstalled": {
+    "mode": "installed",
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "073a84887623af359d467ce71574e9f65f95f5b8d169db3192ecf5f7022d84bf",
+      "node": "v24.21.0"
+    },
+    "digest": "129340cd6ea2d55b1f377875498bcdc89fcc474adf962bec1d516c53ba49aee8",
+    "id": "microsoft/TypeScript",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "outcome": "crashed",
+    "failedFiles": 12456,
+    "cold": {
+      "wallSeconds": 3086.157,
+      "cpuSeconds": 2813.3,
+      "peakRssKiB": 4835448,
+      "exitCode": 2,
+      "status": "incomplete"
+    },
+    "failure": {
+      "stage": "warm",
+      "wallSeconds": 1805.475,
+      "peakRssKiB": 5028192
+    },
+    "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
+    "retainedStore": {
+      "typescriptFileRows": 27194,
+      "serializedStoredResultsCharacters": 922442851
+    }
+  },
+  "swcSourceOnly": {
+    "mode": "source-only (default)",
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "073a84887623af359d467ce71574e9f65f95f5b8d169db3192ecf5f7022d84bf",
+      "node": "v24.21.0"
+    },
+    "digest": "59f9b647a84b171c12543c49e5d9c7560d77a9f59467eec92a2746d7ee9a4cce",
+    "id": "swc-project/swc",
+    "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+    "outcome": "wall-limit",
+    "failure": {
+      "stage": "cold",
+      "wallSeconds": 3569.286,
+      "peakRssKiB": 4581260
+    }
+  }
+}

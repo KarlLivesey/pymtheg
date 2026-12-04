@@ -1,0 +1,68 @@
+{
+  "baselineCommit": "98a266dd",
+  "candidateCommit": "be3236c6",
+  "nodeOptions": null,
+  "method": "Compare closed stores immutably with targets and candidates normalized to scoped declarations and library records. Warm commands use the same route key as their respective cold command.",
+  "scope": "Timings are observations on the dev server. These candidate graphs are separate from the frozen Nix retry.",
+  "repository": "nix-rust/nix",
+  "pin": "d160098658225be1dc9242b5d009e8ac361089ea",
+  "baselineRelease": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "994560263e66909501cb41f27dae2e86989b18d2a75b9cef52d107168fc764fd",
+    "node": "v24.21.0"
+  },
+  "candidateRelease": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "ade90ce0c155e7bbb6f21439eb76c7868df401ca5825d70bbf6ea0c2284b0893",
+    "node": "v24.21.0"
+  },
+  "baselineGraphSha256": "26d6bf62be3a3e6945d432cf4ec3dba8e75ac1e67d06cc55cd4b73d850bbcd14",
+  "candidateGraphSha256": "d8e5ac634d7a1e3856f0c13cdf6d683885be51d72fd52ff13c5cdff897bf2a36",
+  "matchingFileHashes": 119,
+  "matchingLinkSites": 28690,
+  "matchingDefiniteTargets": 14589,
+  "baselineCold": {
+    "wallSeconds": 1669.508,
+    "cpuSeconds": 1692.9199999999998,
+    "peakRssKiB": 1324048,
+    "exitCode": 0,
+    "status": "ok"
+  },
+  "baselineWarm": {
+    "wallSeconds": 1571.024,
+    "cpuSeconds": 1575.34,
+    "peakRssKiB": 898164,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 119
+  },
+  "candidateCold": {
+    "wallSeconds": 1750.097,
+    "cpuSeconds": 1720.5500000000002,
+    "peakRssKiB": 1332788,
+    "exitCode": 0,
+    "status": "ok"
+  },
+  "candidateWarm": {
+    "wallSeconds": 0.828,
+    "cpuSeconds": 1.02,
+    "peakRssKiB": 171476,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 119
+  },
+  "candidateWarmAnalyzed": 0,
+  "graphCounts": {
+    "files": 119,
+    "symbols": 3966,
+    "links": 28690,
+    "failed": 0,
+    "partial": 0,
+    "unresolved": 13018,
+    "ambiguous": 1083,
+    "library": 6358
+  },
+  "matchingRowsIncludingSourcesCandidatesAndReasons": 28690
+}

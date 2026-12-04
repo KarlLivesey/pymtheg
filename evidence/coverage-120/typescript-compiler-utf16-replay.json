@@ -1,0 +1,28 @@
+{
+  "repository": "microsoft/TypeScript",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "candidateCommit": "50d2e715c02f3d13d115880a606566fb32d6e45d",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "method": "Copy three exact files from the retained compiler pin. Run the ordinary graph CLI twice in the isolated source-only workspace.",
+  "inputs": [
+    {
+      "file": "bom-utf16be.ts",
+      "sha256": "ca64e01f8e6525c128bec5b0c87142f14bfa2c428a63dcb63cb3343b6b6b4b5c",
+      "outcome": "clean"
+    },
+    {
+      "file": "bom-utf16le.ts",
+      "sha256": "4f5002ef5f9191b97482d5f793555932732c57d1383ecdb5036a7fd6d298891d",
+      "outcome": "clean"
+    },
+    {
+      "file": "regexInvalidUtf8WithUnicodeFlag.ts",
+      "sha256": "1bb19e50ff76a078d82daafe03ca22f9affd62f9a69ed75c42b996d8e138907b",
+      "outcome": "invalid encoding"
+    }
+  ],
+  "coldAndWarm": {"files": 3, "symbols": 4, "links": 2, "failed": 1, "partial": 0},
+  "focusedGraphTest": "Passed. A clean warm repeat reuses both files and verifies original byte hashes and absolute UTF-16 call spans. Invalid UTF-16 and UTF-16 Go source still report capture errors.",
+  "scope": "This reduced replay does not contribute a separate corpus score. The malformed UTF-8 control holds the combined CLI report at incomplete in both phases."
+}

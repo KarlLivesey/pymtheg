@@ -1,0 +1,163 @@
+{
+  "id": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "installedAttemptBasis": "49b32835",
+  "compilerHostBasis": "e33459ae",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "typescript": "5.9.3",
+  "configuration": "Use the captured product compiler host with the retained Yarn 4.17.0 installation mounted read-only. Attempt the recorded query before declaration warm-up or graph extraction.",
+  "query": {
+    "method": "getSymbolAtLocation",
+    "file": "packages/babel-helper-create-class-features-plugin/src/decorators.ts",
+    "fileSha256": "68bca0845e0c447e9d2377ef461e8b39168e55609c557985e9e9964efd7ceb09",
+    "range": [8101, 8104],
+    "text": "get",
+    "kind": "Identifier"
+  },
+  "before": {
+    "rootFiles": 6,
+    "programFiles": 522,
+    "types": 85,
+    "instantiations": 0,
+    "heapBytes": 735827872
+  },
+  "result": {
+    "exitCode": 3,
+    "status": "error",
+    "error": "Worker terminated due to reaching memory limit: JS heap out of memory",
+    "isolatesQuery": false,
+    "limitation": "The diagnostic scheduled process exit in a stderr callback and then threw. The production compiler session caught the exception and could continue before the callback ran. Exit 3 therefore does not establish that the named property lookup exhausted the heap."
+  },
+  "instrumentedFollowUp": {
+    "propertySymbol": "get",
+    "declarations": 1,
+    "typesAfterPropertyQuery": 8529,
+    "instantiationsAfterPropertyQuery": 19864,
+    "laterDiagnosticBound": 200000,
+    "laterStackIncludes": ["getSignatureApplicabilityError", "chooseOverload", "resolveCall"]
+  },
+  "synchronousControl": {
+    "stockCompilerSha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+    "stop": "Write the query result synchronously and exit the worker immediately.",
+    "before": {"types": 85, "instantiations": 0, "heapBytes": 1237533400},
+    "after": {
+      "symbol": "get",
+      "declarations": 1,
+      "types": 8529,
+      "instantiations": 19864,
+      "heapBytes": 1302337312
+    },
+    "enclosingCallSignature": {
+      "method": "getResolvedSignature",
+      "before": {"types": 85, "instantiations": 0, "heapBytes": 347632880},
+      "after": {
+        "declaration": "get",
+        "types": 8556,
+        "instantiations": 20408,
+        "heapBytes": 395282768
+      }
+    }
+  },
+  "normalExtractionTrace": {
+    "scope": "Normal graph extraction with one scratch compiler counter. Stop after 600,000 total instantiations in the active checker.",
+    "currentQueryInstantiationsAtStop": 346173,
+    "heapBytesAtStop": 911107392,
+    "query": {
+      "method": "getTypeAtLocation",
+      "file": "packages/babel-traverse/src/path/family.ts",
+      "fileSha256": "dd3a4af2fad850eeaa44d314b99711ca75c8525b9bc038b805c91b022e48b787",
+      "range": [18631, 18636],
+      "line": 604,
+      "column": 15,
+      "text": "child",
+      "declaration": "const child = id.get(key);"
+    },
+    "stackIncludes": ["getConditionalTypeInstantiation", "getReturnTypeOfSignature", "checkCallExpression"],
+    "outcome": "diagnostic instantiation limit",
+    "graphOutcomePublished": false
+  },
+  "warmUpControls": {
+    "deferSingleDeclaration": {
+      "deferred": "packages/babel-traverse/src/path/family.ts:604 child",
+      "moduleSha256": "c53f14209d500f345c5494f9c4132da60ee1b5bdda1ba956e57588ce712bfcd7",
+      "compilerSha256": "40fbf5542e1d79fe8ebe4d15d5c78eaae6e2aa262fba0b079c20dc308140a0e6",
+      "instantiationsAtDiagnosticStop": 600000,
+      "currentQueryInstantiationsAtStop": 134303,
+      "nextBoundedQuery": {
+        "method": "getContextualType",
+        "file": "packages/babel-helper-create-class-features-plugin/src/fields.ts",
+        "range": [13404, 16435]
+      },
+      "outcome": "diagnostic instantiation limit",
+      "graphOutcomePublished": false
+    },
+    "restartAfterWarmUpQuery": {
+      "moduleSha256": "99fc43c3f6f805bc7b381a81cabeb722a74eadc53975e8fa69dbcfefaa3b4123",
+      "compilerSha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+      "restartThreshold": 450000,
+      "observedRestarts": 1,
+      "firstRestart": {
+        "file": "packages/babel-traverse/src/path/family.ts",
+        "position": 18631,
+        "warmUpQueryOrdinal": 65,
+        "instantiations": 740588,
+        "types": 159124,
+        "heapBytes": 704741424
+      },
+      "exitCode": 3,
+      "outcome": "Worker terminated due to reaching memory limit: JS heap out of memory",
+      "graphOutcomePublished": false
+    }
+  },
+  "instantiationRecoveryControl": {
+    "graphBuildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "scratchCompilerSha256": "1d5bfb4691c29ceeabb2c70eee40779dbd4e13812aaebf67a507822fd4cad23b",
+    "configuration": "Read-only installed checkout with an isolated graph store and network namespace. The scratch compiler throws the existing stack-limit error at 250,000 instantiations in one query.",
+    "queryBound": 250000,
+    "observedBounds": 2,
+    "wallLimitSeconds": 480,
+    "exitCode": 124,
+    "outcome": "wall-limit",
+    "graphOutcomePublished": false,
+    "longerColdAttempt": {
+      "wallLimitSeconds": 2400,
+      "wallSeconds": 1076.85,
+      "peakRssKiB": 4417764,
+      "observedBounds": 12,
+      "exitCode": 2,
+      "status": "incomplete",
+      "files": 19195,
+      "symbols": 71251,
+      "links": 250885,
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "matchesSourceOnlyFailedFileReport": true,
+      "graphOutcomePublished": true,
+      "sourceOnlyComparison": {
+        "storedFileHashesSha256": "9dc88a3192c46395dd766d1da7e5aedb6591c9a96e620c117f88d80c4a257958",
+        "baselineLinkSha256": "8d6bc45314f4bc7c40f2b01fe5f1d41f93ff0cb304b02032290be33974e2d8d1",
+        "installedLinkSha256": "c1381758018f30c2fd9b2ccbf6a9299f4891c5074542e1bdc88529fdbe7b9c92",
+        "addedOrRemovedSites": 0,
+        "gainedResolvedOrLibraryOutcomes": 1855,
+        "lostResolvedOrLibraryOutcomes": 161,
+        "changedDefiniteTargetRecordsIncludingLibraryEvidence": 3187
+      },
+      "scope": "Scratch compiler diagnostic. The standard installed and fallback scores use the unmodified compiler."
+    },
+    "warmAttemptFromCopiedStore": {
+      "wallSeconds": 1015.07,
+      "peakRssKiB": 4051892,
+      "exitCode": 2,
+      "status": "incomplete",
+      "observedBounds": 12,
+      "reportedAnalyzed": 19195,
+      "reportedUnchanged": 18242,
+      "staleFiles": 0,
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "identicalLinksIncludingNotes": 250885,
+      "linkSha256": "c1381758018f30c2fd9b2ccbf6a9299f4891c5074542e1bdc88529fdbe7b9c92"
+    }
+  }
+}

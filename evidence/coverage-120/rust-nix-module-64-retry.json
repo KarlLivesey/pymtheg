@@ -1,0 +1,93 @@
+{
+  "build": {
+    "commit": "0f0bd38c",
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "pin": {
+    "id": "nix-rust/nix",
+    "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+    "sourceOnly": {
+      "links": 28690,
+      "level2": 6573,
+      "assumed": 8,
+      "seen": 0,
+      "modules": 0,
+      "includingModules": 6573,
+      "percent": 22.910421749738585,
+      "gapTo90": 19248
+    },
+    "trustedOffline": {
+      "links": 28690,
+      "level2": 14561,
+      "assumed": 8,
+      "seen": 6425,
+      "modules": 0,
+      "includingModules": 14561,
+      "percent": 50.75287556639944,
+      "gapTo90": 11260
+    },
+    "cold": {
+      "wallSeconds": 2432.06,
+      "cpuSeconds": 2448.2000000000003,
+      "peakRssKiB": 1328208,
+      "exitCode": 0,
+      "status": "ok"
+    },
+    "warm": {
+      "wallSeconds": 2225.395,
+      "cpuSeconds": 2223.98,
+      "peakRssKiB": 999996,
+      "exitCode": 0,
+      "status": "ok",
+      "unchanged": 119
+    },
+    "warmToolchainState": "used",
+    "exportSha256": "78afd3e627b0d2ea60df9506c022ec650352f66e5eb3f580f00df7e837fcdd77"
+  },
+  "sourceOnly": {
+    "links": 4069905,
+    "level2": 1532423,
+    "assumed": 73697,
+    "seen": 0,
+    "modules": 0,
+    "includingModules": 1532423,
+    "percent": 37.65254962953681,
+    "gapTo90": 2130492
+  },
+  "previous": {
+    "links": 4069905,
+    "level2": 2837484,
+    "assumed": 73697,
+    "seen": 1134837,
+    "modules": 0,
+    "includingModules": 2837484,
+    "percent": 69.71867893722334,
+    "gapTo90": 825431
+  },
+  "withRetry": {
+    "links": 4069905,
+    "level2": 2845472,
+    "assumed": 73697,
+    "seen": 1141262,
+    "modules": 0,
+    "includingModules": 2845472,
+    "percent": 69.91494887472804,
+    "gapTo90": 817443
+  },
+  "improvedLinks": 7988,
+  "offlinePins": 35,
+  "fallbacks": [
+    "embassy-rs/embassy"
+  ],
+  "unscored": [
+    "swc-project/swc",
+    "pola-rs/polars",
+    "tikv/tikv",
+    "bevyengine/bevy"
+  ],
+  "updatedExportSha256": "bff41133a7e99d20a0bb6e56e28fb0cb71843bb7ec4d870ab6b37fd1e152120f"
+}

@@ -1,0 +1,63 @@
+{
+  "repository": "pola-rs/polars",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "heapSizeLimitBytes": 4496293888,
+  "input": {
+    "sha256": "c299e492653c82f56d5cd2837e7e60a82dccb8f2f232f1ae77dac0f6eab971f3",
+    "bytes": 240332007,
+    "files": 2387,
+    "contexts": 49,
+    "links": 662236
+  },
+  "baseline": {
+    "limit": 4000000,
+    "standardProvenanceLookupsCompleted": 76,
+    "stop": "polars_bail macro lookup in crates/polars-cli/src/lib.rs"
+  },
+  "diagnostic": {
+    "resolverSha256": "1afc5afe5d51475b504a0505ae8e83b9a43edf20cb39df47be47fb926c3b99df",
+    "rootLookupLimit": 5000,
+    "totalLookupLimit": 32000000,
+    "status": "find-limit",
+    "cutRootLookups": 3763,
+    "entriesInCutLookups": 18815000,
+    "stages": [
+      {"name": "setup", "completed": 0, "entries": 0},
+      {"name": "standard-provenance", "completed": 3039, "entries": 12036228},
+      {"name": "opacity-accumulation", "completed": 74, "entries": 85421},
+      {"name": "helper-stabilization", "completed": 3, "entries": 7},
+      {"name": "captured-exports", "completed": 5, "entries": 11},
+      {"name": "post-export-decisions", "completed": 398032, "entries": 19878333}
+    ],
+    "stop": {
+      "outer": {
+        "file": "crates/polars-io/src/ndjson/buffer.rs",
+        "scope": "impl std::fmt::Display for ValueDisplay<'_>::fmt",
+        "raw": "Display::fmt",
+        "namespace": "value"
+      },
+      "inner": {
+        "file": "crates/polars-core/src/chunked_array/ops/sort/options.rs",
+        "scope": "",
+        "raw": "slice",
+        "namespace": "type",
+        "ancestors": 4
+      }
+    }
+  },
+  "smallerRootLimit": {
+    "resolverSha256": "d22b46d0ae286f2c817eb0395805c2ecfab8d41335e288684c5558be48fcaa55",
+    "rootLookupLimit": 500,
+    "totalLookupLimit": 96000000,
+    "lookupEntries": 82087189,
+    "status": "analysis-completed",
+    "cutRootLookups": 108668,
+    "entriesInCutLookups": 54334000,
+    "postExportLookupsCompleted": 1298297,
+    "completedLookupDigest": "e0ca2c8e9fb5d375d67226d5af9f850bb9eb85936169b8065b1e0a3c6cea717b",
+    "peakRssKiB": 3845372,
+    "graphPublished": false
+  },
+  "scope": "Scratch analysis of the same captured request. The diagnostic ends an over-budget outer lookup with an explicitly incomplete result. The baseline and diagnostic have different global ceilings. Completed outer lookups can include these incomplete results. The run did not publish a graph. A production limit would need tests for aborted lookup state, memo entries, cache hit and eviction effects, and the treatment of incomplete results by every caller."
+}

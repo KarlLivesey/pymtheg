@@ -1,0 +1,65 @@
+{
+  "buildCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "id": "microsoft/TypeScript",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+    "node": "v24.21.0"
+  },
+  "scoring": "Both attempts are incomplete and excluded.",
+  "attempts": [
+    {
+      "mode": "source-only (default)",
+      "attempt": {
+        "outcome": "wall-limit",
+        "limitSeconds": 10800,
+        "cold": {
+          "wallSeconds": 9224.987,
+          "cpuSeconds": 4177.13,
+          "peakRssKiB": 4686872,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": null,
+        "failure": {
+          "stage": "warm",
+          "code": 124,
+          "wallSeconds": 1560.051,
+          "cpuSeconds": 1889.07,
+          "peakRssKiB": 4890948,
+          "lastProgress": "graph analyze typescript: 0/27194"
+        },
+        "coldIndex": {
+          "failedFileCount": 1433,
+          "partialFileCount": 597,
+          "complete": false
+        }
+      }
+    },
+    {
+      "mode": "installed",
+      "attempt": {
+        "outcome": "wall-limit",
+        "limitSeconds": 10800,
+        "cold": null,
+        "warm": null,
+        "failure": {
+          "stage": "cold",
+          "code": 137,
+          "wallSeconds": 10783.654,
+          "cpuSeconds": 4226.96,
+          "peakRssKiB": 4833592,
+          "lastProgress": "graph resolve typescript: 0/0"
+        },
+        "coldIndex": null
+      }
+    }
+  ],
+  "sourceOnlyRetainedStore": {
+    "cachedContentFailures": 1396,
+    "retryableFailures": 37,
+    "retryableWithCompilerAnalysisDiagnostics": 32
+  }
+}

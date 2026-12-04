@@ -1,0 +1,3203 @@
+{
+  "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "legacyBuildSha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+  "status": "Draft candidate under review. Exact-build Go replay compared with the frozen module-64 checkpoint; not a final goal result.",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "wallMinutesPerAttempt": 60,
+  "frozenBuildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+  "procedure": "Fresh checkouts of the 40 Go pins from sweep/repos-120.json in source-only and trusted offline Go modes, run concurrently with four workers per mode on separate scratch disks. The manifest equals the frozen go-40 partition. 38 trusted pins used the default module cache, as in the frozen primary run. gRPC and OpenTelemetry used copies of the isolated module caches prepared with go mod download for the frozen retries, one worker each. Exports use coverage-export.mjs --refresh and the same pairing and Level 2 rules as the frozen score.",
+  "runtimeSourceAssets": {
+    "src/graph/languages/go/toolchain/golinks.go": "d72a6a2f098bd9d8cf813c59cdea5c567722b3d6f494d69b68e49fb9caae61cb",
+    "src/graph/languages/go/stdlib/table.txt.gz": "19722c78c7af5d37dd8af9e15d207e7d65c909e395fd2c1bb8301790e63fa7b7",
+    "note": "Both match the candidate blobs in every scored run. The legacy build hash does not cover these files."
+  },
+  "inputs": {
+    "defaultModuleCache": {
+      "files": 129882,
+      "changedFiles": 0,
+      "note": "No file in the cache was created or modified during the runs. 377 module version directories under cache/download had their modification times updated, consistent with transient lock entries; no file content changed."
+    },
+    "preparedModuleCaches": {
+      "grpc/grpc-go": {
+        "contentSha256": "4fb39e81f8e51d25fe0e6c2c52849391b531afbae2ef6da5eb3103233fa545ca",
+        "unchangedAfterRun": true
+      },
+      "open-telemetry/opentelemetry-go": {
+        "contentSha256": "329907920410d00b4ce2c9aa0ad170b67e22dbedba771b307fec0c07afd979eb",
+        "unchangedAfterRun": true
+      },
+      "note": "Digest over sorted relative paths and file SHA-256. Each copy matched its retained original before and after the run; the originals were not written."
+    }
+  },
+  "checkoutHeads": {
+    "attempts": 80,
+    "matching": 80,
+    "mismatches": []
+  },
+  "result": {
+    "sourceOnly": {
+      "pins": 40,
+      "links": 5810060,
+      "level2": 5163616,
+      "moduleLinks": 107852,
+      "includingModules": 5271468,
+      "percent": 90.73
+    },
+    "paired": {
+      "pins": 40,
+      "links": 5809812,
+      "level2": 5221687,
+      "moduleLinks": 107852,
+      "includingModules": 5329539,
+      "percent": 91.7334
+    },
+    "alternateUsed": 40,
+    "namedFallbacks": [],
+    "unscored": [],
+    "retriesUsed": {
+      "sourceOnly": [],
+      "trusted": []
+    },
+    "unfinishedPrimaryAttempts": {
+      "source": [],
+      "trusted": []
+    }
+  },
+  "frozen": {
+    "sourceOnly": {
+      "pins": 40,
+      "links": 5810060,
+      "level2": 5163616,
+      "moduleLinks": 107852,
+      "includingModules": 5271468,
+      "percent": 90.73
+    },
+    "paired": {
+      "pins": 40,
+      "links": 5809812,
+      "level2": 5221687,
+      "moduleLinks": 107852,
+      "includingModules": 5329539,
+      "percent": 91.7334
+    },
+    "note": "The frozen source-only view replaced five primary wall limits with retries. The frozen paired view used prepared-cache retries for gRPC and OpenTelemetry."
+  },
+  "comparison": {
+    "goRows": "All 40 pins in both modes have Go counts, Go miss inventory rows and failed-module counts identical to the frozen selected exports.",
+    "otherLanguagesInGoPins": {
+      "note": "Outside the Go score. Values are [frozen, candidate].",
+      "typescript": [
+        {
+          "id": "cli/cli",
+          "links": [
+            9277,
+            9307
+          ],
+          "level2": [
+            6868,
+            6927
+          ]
+        },
+        {
+          "id": "cockroachdb/pebble",
+          "links": [
+            13406,
+            13604
+          ],
+          "level2": [
+            8114,
+            8540
+          ]
+        },
+        {
+          "id": "distribution/distribution",
+          "links": [
+            50940,
+            51724
+          ],
+          "level2": [
+            17067,
+            18964
+          ]
+        },
+        {
+          "id": "evanw/esbuild",
+          "links": [
+            20215,
+            20279
+          ],
+          "level2": [
+            16828,
+            16905
+          ]
+        },
+        {
+          "id": "go-task/task",
+          "links": [
+            637,
+            638
+          ],
+          "level2": [
+            465,
+            467
+          ]
+        },
+        {
+          "id": "gohugoio/hugo",
+          "links": [
+            7372,
+            7407
+          ],
+          "level2": [
+            2907,
+            3073
+          ]
+        },
+        {
+          "id": "golang/tools",
+          "links": [
+            3150,
+            3168
+          ],
+          "level2": [
+            1149,
+            1198
+          ]
+        },
+        {
+          "id": "pocketbase/pocketbase",
+          "links": [
+            126519,
+            132222
+          ],
+          "level2": [
+            66212,
+            77501
+          ]
+        },
+        {
+          "id": "rclone/rclone",
+          "links": [
+            471,
+            476
+          ],
+          "level2": [
+            386,
+            396
+          ]
+        },
+        {
+          "id": "seaweedfs/seaweedfs",
+          "links": [
+            7884,
+            7919
+          ],
+          "level2": [
+            3559,
+            3632
+          ]
+        },
+        {
+          "id": "syncthing/syncthing",
+          "links": [
+            14145,
+            14198
+          ],
+          "level2": [
+            5362,
+            5469
+          ]
+        }
+      ],
+      "rust": [
+        {
+          "id": "seaweedfs/seaweedfs",
+          "links": [
+            124292,
+            124292
+          ],
+          "level2": [
+            40733,
+            40785
+          ]
+        }
+      ]
+    }
+  },
+  "excludedAttempts": {
+    "reason": "First launch used a build copy without the package shipped source assets above. Trusted attempts reported the Go route unavailable with every Go file failed; source-only was stopped because the standard-library table was also absent. All were stopped or set aside before scoring and are retained unscored.",
+    "sourceOnly": {
+      "started": 11,
+      "recorded": 7
+    },
+    "trusted": {
+      "started": 19,
+      "recorded": 15,
+      "routeUsed": 0,
+      "note": "13 default-cache pins plus the gRPC and OpenTelemetry prepared-cache attempts"
+    }
+  },
+  "perPin": [
+    {
+      "id": "golang/tools",
+      "commit": "831b0d72bf6b86d0a2dbf015bfe04448443b17b9",
+      "source": {
+        "outcome": "finished",
+        "links": 250367,
+        "level2": 234722,
+        "moduleLinks": 7092,
+        "failedGoFiles": 17
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 250367,
+        "level2": 235853,
+        "moduleLinks": 7092,
+        "failedGoFiles": 17,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 250367,
+        "level2": 234722,
+        "moduleLinks": 7092,
+        "failedGoFiles": 17
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 250367,
+        "level2": 235853,
+        "moduleLinks": 7092,
+        "failedGoFiles": 17,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 203.705,
+        "cold": {
+          "wallSeconds": 183.769,
+          "exitCode": 2,
+          "peakRssKiB": 1754100
+        },
+        "warm": {
+          "wallSeconds": 2.669,
+          "exitCode": 2,
+          "unchanged": 1986
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 316.861,
+        "cold": {
+          "wallSeconds": 204.236,
+          "exitCode": 2,
+          "peakRssKiB": 1688756
+        },
+        "warm": {
+          "wallSeconds": 91.646,
+          "exitCode": 2,
+          "unchanged": 1986
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 399,
+            "clean": 397
+          },
+          "errorCount": 2,
+          "upgradedLinks": 734,
+          "confirmedLinks": 68229,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "cli/cli",
+      "commit": "42d52b4c1a70bd2f8ec34cb1533df2487a2165d9",
+      "source": {
+        "outcome": "finished",
+        "links": 208993,
+        "level2": 190532,
+        "moduleLinks": 6626,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 208993,
+        "level2": 197633,
+        "moduleLinks": 6626,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 208993,
+        "level2": 190532,
+        "moduleLinks": 6626,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 208993,
+        "level2": 197633,
+        "moduleLinks": 6626,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 169.352,
+        "cold": {
+          "wallSeconds": 155.579,
+          "exitCode": 0,
+          "peakRssKiB": 1589124
+        },
+        "warm": {
+          "wallSeconds": 1.997,
+          "exitCode": 0,
+          "unchanged": 1191
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 313.088,
+        "cold": {
+          "wallSeconds": 207.891,
+          "exitCode": 0,
+          "peakRssKiB": 1650172
+        },
+        "warm": {
+          "wallSeconds": 89.827,
+          "exitCode": 0,
+          "unchanged": 1191
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 604,
+            "clean": 603
+          },
+          "errorCount": 1,
+          "upgradedLinks": 102,
+          "confirmedLinks": 97149,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "protocolbuffers/protobuf-go",
+      "commit": "ef99f06f37ec921e64fdbcec131a82013f38776e",
+      "source": {
+        "outcome": "finished",
+        "links": 217087,
+        "level2": 192689,
+        "moduleLinks": 1231,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 217087,
+        "level2": 199860,
+        "moduleLinks": 1231,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 217087,
+        "level2": 192689,
+        "moduleLinks": 1231,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 217087,
+        "level2": 199860,
+        "moduleLinks": 1231,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 167.707,
+        "cold": {
+          "wallSeconds": 156.817,
+          "exitCode": 0,
+          "peakRssKiB": 1645480
+        },
+        "warm": {
+          "wallSeconds": 1.636,
+          "exitCode": 0,
+          "unchanged": 487
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 283.596,
+        "cold": {
+          "wallSeconds": 193.66,
+          "exitCode": 0,
+          "peakRssKiB": 2232200
+        },
+        "warm": {
+          "wallSeconds": 78.244,
+          "exitCode": 0,
+          "unchanged": 487
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 244,
+            "clean": 229
+          },
+          "errorCount": 15,
+          "upgradedLinks": 7123,
+          "confirmedLinks": 119184,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "cockroachdb/pebble",
+      "commit": "a995e890c06ef86c583927906e16e7f313083a3f",
+      "source": {
+        "outcome": "finished",
+        "links": 200940,
+        "level2": 185842,
+        "moduleLinks": 4079,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 200940,
+        "level2": 190804,
+        "moduleLinks": 4079,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 200940,
+        "level2": 185842,
+        "moduleLinks": 4079,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 200940,
+        "level2": 190804,
+        "moduleLinks": 4079,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 168.385,
+        "cold": {
+          "wallSeconds": 155.924,
+          "exitCode": 0,
+          "peakRssKiB": 1658896
+        },
+        "warm": {
+          "wallSeconds": 2.185,
+          "exitCode": 0,
+          "unchanged": 790
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 273.539,
+        "cold": {
+          "wallSeconds": 189.656,
+          "exitCode": 0,
+          "peakRssKiB": 1812976
+        },
+        "warm": {
+          "wallSeconds": 70.342,
+          "exitCode": 0,
+          "unchanged": 790
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 206,
+            "clean": 205
+          },
+          "errorCount": 1,
+          "upgradedLinks": 1420,
+          "confirmedLinks": 123777,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "gofiber/fiber",
+      "commit": "3ad98ff611fc72db358339125c0987d1096ebfc1",
+      "source": {
+        "outcome": "finished",
+        "links": 143673,
+        "level2": 126510,
+        "moduleLinks": 2347,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 143639,
+        "level2": 134248,
+        "moduleLinks": 2347,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 143673,
+        "level2": 126510,
+        "moduleLinks": 2347,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 143639,
+        "level2": 134248,
+        "moduleLinks": 2347,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 87.286,
+        "cold": {
+          "wallSeconds": 73.078,
+          "exitCode": 0,
+          "peakRssKiB": 995032
+        },
+        "warm": {
+          "wallSeconds": 1.966,
+          "exitCode": 0,
+          "unchanged": 397
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 202.831,
+        "cold": {
+          "wallSeconds": 135.476,
+          "exitCode": 0,
+          "peakRssKiB": 1601888
+        },
+        "warm": {
+          "wallSeconds": 54.064,
+          "exitCode": 0,
+          "unchanged": 397
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 166,
+            "clean": 166
+          },
+          "errorCount": 0,
+          "upgradedLinks": 405,
+          "confirmedLinks": 64470,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "evanw/esbuild",
+      "commit": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
+      "source": {
+        "outcome": "finished",
+        "links": 98034,
+        "level2": 96975,
+        "moduleLinks": 385,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 98034,
+        "level2": 97059,
+        "moduleLinks": 385,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 98034,
+        "level2": 96975,
+        "moduleLinks": 385,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 98034,
+        "level2": 97059,
+        "moduleLinks": 385,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 74.246,
+        "cold": {
+          "wallSeconds": 60.974,
+          "exitCode": 0,
+          "peakRssKiB": 888760
+        },
+        "warm": {
+          "wallSeconds": 1.968,
+          "exitCode": 0,
+          "unchanged": 197
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 148.858,
+        "cold": {
+          "wallSeconds": 106.19,
+          "exitCode": 0,
+          "peakRssKiB": 1364104
+        },
+        "warm": {
+          "wallSeconds": 30.714,
+          "exitCode": 0,
+          "unchanged": 197
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 47,
+            "clean": 46
+          },
+          "errorCount": 1,
+          "upgradedLinks": 38,
+          "confirmedLinks": 79787,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "pocketbase/pocketbase",
+      "commit": "7f2773ec234b62d0b80ca47c508397cb3d0da3ea",
+      "source": {
+        "outcome": "finished",
+        "links": 70629,
+        "level2": 64974,
+        "moduleLinks": 2189,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 70621,
+        "level2": 66663,
+        "moduleLinks": 2189,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 70629,
+        "level2": 64974,
+        "moduleLinks": 2189,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 70621,
+        "level2": 66663,
+        "moduleLinks": 2189,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 618.074,
+        "cold": {
+          "wallSeconds": 600.483,
+          "exitCode": 0,
+          "peakRssKiB": 1841376
+        },
+        "warm": {
+          "wallSeconds": 2.747,
+          "exitCode": 0,
+          "unchanged": 713
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 723.273,
+        "cold": {
+          "wallSeconds": 664.102,
+          "exitCode": 0,
+          "peakRssKiB": 1941056
+        },
+        "warm": {
+          "wallSeconds": 44.855,
+          "exitCode": 0,
+          "unchanged": 713
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 96,
+            "clean": 96
+          },
+          "errorCount": 0,
+          "upgradedLinks": 36,
+          "confirmedLinks": 36832,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "restic/restic",
+      "commit": "74f00280e21a67b6dd80de7a6b4a79db3b2770e5",
+      "source": {
+        "outcome": "finished",
+        "links": 64165,
+        "level2": 58282,
+        "moduleLinks": 2218,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 64131,
+        "level2": 59775,
+        "moduleLinks": 2218,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 64165,
+        "level2": 58282,
+        "moduleLinks": 2218,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 64131,
+        "level2": 59775,
+        "moduleLinks": 2218,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 47.689,
+        "cold": {
+          "wallSeconds": 33.393,
+          "exitCode": 0,
+          "peakRssKiB": 724036
+        },
+        "warm": {
+          "wallSeconds": 2.146,
+          "exitCode": 0,
+          "unchanged": 559
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 146.026,
+        "cold": {
+          "wallSeconds": 103.876,
+          "exitCode": 0,
+          "peakRssKiB": 782176
+        },
+        "warm": {
+          "wallSeconds": 28.114,
+          "exitCode": 0,
+          "unchanged": 559
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 142,
+            "clean": 142
+          },
+          "errorCount": 0,
+          "upgradedLinks": 379,
+          "confirmedLinks": 32724,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "cilium/ebpf",
+      "commit": "6951718af7885e1aeaf98624960ca88c86112303",
+      "source": {
+        "outcome": "finished",
+        "links": 50239,
+        "level2": 46566,
+        "moduleLinks": 1474,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 50239,
+        "level2": 48007,
+        "moduleLinks": 1474,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 50239,
+        "level2": 46566,
+        "moduleLinks": 1474,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 50239,
+        "level2": 48007,
+        "moduleLinks": 1474,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 38.239,
+        "cold": {
+          "wallSeconds": 25.791,
+          "exitCode": 0,
+          "peakRssKiB": 640532
+        },
+        "warm": {
+          "wallSeconds": 2.075,
+          "exitCode": 0,
+          "unchanged": 412
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 96.794,
+        "cold": {
+          "wallSeconds": 59.499,
+          "exitCode": 0,
+          "peakRssKiB": 741452
+        },
+        "warm": {
+          "wallSeconds": 26.399,
+          "exitCode": 0,
+          "unchanged": 412
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 80,
+            "clean": 78
+          },
+          "errorCount": 3,
+          "upgradedLinks": 1261,
+          "confirmedLinks": 22958,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "samber/lo",
+      "commit": "6f5a63afb19f34755bea97f2b37a0a7f3814f80c",
+      "source": {
+        "outcome": "finished",
+        "links": 28881,
+        "level2": 25201,
+        "moduleLinks": 268,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 28881,
+        "level2": 25246,
+        "moduleLinks": 268,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 28881,
+        "level2": 25201,
+        "moduleLinks": 268,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 28881,
+        "level2": 25246,
+        "moduleLinks": 268,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 33.135,
+        "cold": {
+          "wallSeconds": 21.327,
+          "exitCode": 2,
+          "peakRssKiB": 705104
+        },
+        "warm": {
+          "wallSeconds": 1.737,
+          "exitCode": 2,
+          "unchanged": 130
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 73.914,
+        "cold": {
+          "wallSeconds": 46.767,
+          "exitCode": 2,
+          "peakRssKiB": 631948
+        },
+        "warm": {
+          "wallSeconds": 15.675,
+          "exitCode": 2,
+          "unchanged": 130
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 14,
+            "clean": 8
+          },
+          "errorCount": 5,
+          "upgradedLinks": 1,
+          "confirmedLinks": 101,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "labstack/echo",
+      "commit": "f275a6b1109ee90f288b51a5e2a6fcc617491255",
+      "source": {
+        "outcome": "finished",
+        "links": 31880,
+        "level2": 30414,
+        "moduleLinks": 725,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 31880,
+        "level2": 30533,
+        "moduleLinks": 725,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 31880,
+        "level2": 30414,
+        "moduleLinks": 725,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 31880,
+        "level2": 30533,
+        "moduleLinks": 725,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 28.904,
+        "cold": {
+          "wallSeconds": 17.721,
+          "exitCode": 0,
+          "peakRssKiB": 537596
+        },
+        "warm": {
+          "wallSeconds": 1.708,
+          "exitCode": 0,
+          "unchanged": 114
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 69.796,
+        "cold": {
+          "wallSeconds": 47.09,
+          "exitCode": 0,
+          "peakRssKiB": 615440
+        },
+        "warm": {
+          "wallSeconds": 12.144,
+          "exitCode": 0,
+          "unchanged": 114
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 9,
+            "clean": 9
+          },
+          "errorCount": 0,
+          "upgradedLinks": 1,
+          "confirmedLinks": 13154,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "junegunn/fzf",
+      "commit": "4499615fe9c06c0651aa5650e5d0d0a5face99a8",
+      "source": {
+        "outcome": "finished",
+        "links": 25947,
+        "level2": 24703,
+        "moduleLinks": 338,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 25947,
+        "level2": 25039,
+        "moduleLinks": 338,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 25947,
+        "level2": 24703,
+        "moduleLinks": 338,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 25947,
+        "level2": 25039,
+        "moduleLinks": 338,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 26.086,
+        "cold": {
+          "wallSeconds": 13.557,
+          "exitCode": 0,
+          "peakRssKiB": 487508
+        },
+        "warm": {
+          "wallSeconds": 1.993,
+          "exitCode": 0,
+          "unchanged": 91
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 55.781,
+        "cold": {
+          "wallSeconds": 36.97,
+          "exitCode": 0,
+          "peakRssKiB": 551336
+        },
+        "warm": {
+          "wallSeconds": 9.757,
+          "exitCode": 0,
+          "unchanged": 91
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 10,
+            "clean": 10
+          },
+          "errorCount": 0,
+          "upgradedLinks": 295,
+          "confirmedLinks": 14671,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "stretchr/testify",
+      "commit": "87a7b9d57689f6579db2da795ab8deeab29cb724",
+      "source": {
+        "outcome": "finished",
+        "links": 19868,
+        "level2": 18570,
+        "moduleLinks": 220,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 19826,
+        "level2": 18680,
+        "moduleLinks": 220,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 19868,
+        "level2": 18570,
+        "moduleLinks": 220,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 19826,
+        "level2": 18680,
+        "moduleLinks": 220,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 24.223,
+        "cold": {
+          "wallSeconds": 11.638,
+          "exitCode": 0,
+          "peakRssKiB": 420544
+        },
+        "warm": {
+          "wallSeconds": 2.059,
+          "exitCode": 0,
+          "unchanged": 62
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 59.402,
+        "cold": {
+          "wallSeconds": 41.695,
+          "exitCode": 0,
+          "peakRssKiB": 492072
+        },
+        "warm": {
+          "wallSeconds": 7.71,
+          "exitCode": 0,
+          "unchanged": 62
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 19,
+            "clean": 19
+          },
+          "errorCount": 0,
+          "upgradedLinks": 18,
+          "confirmedLinks": 10400,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "go-task/task",
+      "commit": "bb2a8adae96a43af1fc8bddb9efd6e4e68ca3b38",
+      "source": {
+        "outcome": "finished",
+        "links": 18346,
+        "level2": 16937,
+        "moduleLinks": 613,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 18355,
+        "level2": 17560,
+        "moduleLinks": 613,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 18346,
+        "level2": 16937,
+        "moduleLinks": 613,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 18355,
+        "level2": 17560,
+        "moduleLinks": 613,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 28.623,
+        "cold": {
+          "wallSeconds": 15.424,
+          "exitCode": 0,
+          "peakRssKiB": 522628
+        },
+        "warm": {
+          "wallSeconds": 2.382,
+          "exitCode": 0,
+          "unchanged": 180
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 82.8,
+        "cold": {
+          "wallSeconds": 59.116,
+          "exitCode": 0,
+          "peakRssKiB": 592956
+        },
+        "warm": {
+          "wallSeconds": 12.668,
+          "exitCode": 0,
+          "unchanged": 180
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 55,
+            "clean": 55
+          },
+          "errorCount": 0,
+          "upgradedLinks": 108,
+          "confirmedLinks": 8723,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "etcd-io/bbolt",
+      "commit": "622eada16b5e733bc3bcacf17ca394452fc621f0",
+      "source": {
+        "outcome": "finished",
+        "links": 16898,
+        "level2": 15778,
+        "moduleLinks": 507,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 16898,
+        "level2": 16034,
+        "moduleLinks": 507,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 16898,
+        "level2": 15778,
+        "moduleLinks": 507,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 16898,
+        "level2": 16034,
+        "moduleLinks": 507,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 21.276,
+        "cold": {
+          "wallSeconds": 10.283,
+          "exitCode": 0,
+          "peakRssKiB": 402852
+        },
+        "warm": {
+          "wallSeconds": 1.768,
+          "exitCode": 0,
+          "unchanged": 122
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 53.697,
+        "cold": {
+          "wallSeconds": 36.403,
+          "exitCode": 0,
+          "peakRssKiB": 446224
+        },
+        "warm": {
+          "wallSeconds": 7.511,
+          "exitCode": 0,
+          "unchanged": 122
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 27,
+            "clean": 24
+          },
+          "errorCount": 3,
+          "upgradedLinks": 19,
+          "confirmedLinks": 8765,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "gin-gonic/gin",
+      "commit": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+      "source": {
+        "outcome": "finished",
+        "links": 21081,
+        "level2": 19737,
+        "moduleLinks": 490,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 21090,
+        "level2": 20270,
+        "moduleLinks": 490,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 21081,
+        "level2": 19737,
+        "moduleLinks": 490,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 21090,
+        "level2": 20270,
+        "moduleLinks": 490,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 24.393,
+        "cold": {
+          "wallSeconds": 12.71,
+          "exitCode": 0,
+          "peakRssKiB": 453004
+        },
+        "warm": {
+          "wallSeconds": 1.54,
+          "exitCode": 0,
+          "unchanged": 99
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 63.585,
+        "cold": {
+          "wallSeconds": 43.886,
+          "exitCode": 0,
+          "peakRssKiB": 522412
+        },
+        "warm": {
+          "wallSeconds": 9.766,
+          "exitCode": 0,
+          "unchanged": 99
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 14,
+            "clean": 14
+          },
+          "errorCount": 0,
+          "upgradedLinks": 367,
+          "confirmedLinks": 8184,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "wagoodman/dive",
+      "commit": "75dea9077a4f0c0328cf0084d9b1e32f2f22df87",
+      "source": {
+        "outcome": "finished",
+        "links": 14901,
+        "level2": 13087,
+        "moduleLinks": 781,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 14901,
+        "level2": 13087,
+        "moduleLinks": 781,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 14901,
+        "level2": 13087,
+        "moduleLinks": 781,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 14901,
+        "level2": 13087,
+        "moduleLinks": 781,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 22.168,
+        "cold": {
+          "wallSeconds": 9.305,
+          "exitCode": 0,
+          "peakRssKiB": 412564
+        },
+        "warm": {
+          "wallSeconds": 1.754,
+          "exitCode": 0,
+          "unchanged": 145
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 55.576,
+        "cold": {
+          "wallSeconds": 32.246,
+          "exitCode": 0,
+          "peakRssKiB": 351332
+        },
+        "warm": {
+          "wallSeconds": 13.445,
+          "exitCode": 0,
+          "unchanged": 145
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 49,
+            "clean": 0
+          },
+          "errorCount": 20,
+          "upgradedLinks": 0,
+          "confirmedLinks": 0,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "spf13/cobra",
+      "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+      "source": {
+        "outcome": "finished",
+        "links": 8886,
+        "level2": 8219,
+        "moduleLinks": 178,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 8886,
+        "level2": 8620,
+        "moduleLinks": 178,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 8886,
+        "level2": 8219,
+        "moduleLinks": 178,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 8886,
+        "level2": 8620,
+        "moduleLinks": 178,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 19.655,
+        "cold": {
+          "wallSeconds": 7.668,
+          "exitCode": 0,
+          "peakRssKiB": 311668
+        },
+        "warm": {
+          "wallSeconds": 1.949,
+          "exitCode": 0,
+          "unchanged": 36
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 39.886,
+        "cold": {
+          "wallSeconds": 25.514,
+          "exitCode": 0,
+          "peakRssKiB": 325000
+        },
+        "warm": {
+          "wallSeconds": 4.895,
+          "exitCode": 0,
+          "unchanged": 36
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 5,
+            "clean": 2
+          },
+          "errorCount": 1,
+          "upgradedLinks": 2,
+          "confirmedLinks": 4322,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "mattn/go-sqlite3",
+      "commit": "8ff398bed68d13ffdacad010ad6f65c6993de6b2",
+      "source": {
+        "outcome": "finished",
+        "links": 9650,
+        "level2": 8201,
+        "moduleLinks": 277,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 9650,
+        "level2": 8212,
+        "moduleLinks": 277,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 9650,
+        "level2": 8201,
+        "moduleLinks": 277,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 9650,
+        "level2": 8212,
+        "moduleLinks": 277,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 21.124,
+        "cold": {
+          "wallSeconds": 8.075,
+          "exitCode": 0,
+          "peakRssKiB": 358704
+        },
+        "warm": {
+          "wallSeconds": 2.002,
+          "exitCode": 0,
+          "unchanged": 87
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 41.532,
+        "cold": {
+          "wallSeconds": 25.387,
+          "exitCode": 0,
+          "peakRssKiB": 306236
+        },
+        "warm": {
+          "wallSeconds": 5.542,
+          "exitCode": 0,
+          "unchanged": 87
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 3,
+            "clean": 1
+          },
+          "errorCount": 1,
+          "upgradedLinks": 10,
+          "confirmedLinks": 32,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "charmbracelet/bubbletea",
+      "commit": "6b30ecf3280d88d949dcc916bb91fc5e9d56f667",
+      "source": {
+        "outcome": "finished",
+        "links": 12533,
+        "level2": 10894,
+        "moduleLinks": 493,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 12540,
+        "level2": 11077,
+        "moduleLinks": 493,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 12533,
+        "level2": 10894,
+        "moduleLinks": 493,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 12540,
+        "level2": 11077,
+        "moduleLinks": 493,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 23.282,
+        "cold": {
+          "wallSeconds": 9.992,
+          "exitCode": 0,
+          "peakRssKiB": 374236
+        },
+        "warm": {
+          "wallSeconds": 2.196,
+          "exitCode": 0,
+          "unchanged": 121
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 46.904,
+        "cold": {
+          "wallSeconds": 29.199,
+          "exitCode": 0,
+          "peakRssKiB": 367608
+        },
+        "warm": {
+          "wallSeconds": 6.783,
+          "exitCode": 0,
+          "unchanged": 121
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 2,
+            "clean": 2
+          },
+          "errorCount": 0,
+          "upgradedLinks": 6,
+          "confirmedLinks": 2371,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "hashicorp/raft",
+      "commit": "dd4346dbb127604c840301273c1441db09728bad",
+      "source": {
+        "outcome": "finished",
+        "links": 15072,
+        "level2": 13655,
+        "moduleLinks": 295,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 15072,
+        "level2": 13655,
+        "moduleLinks": 295,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 15072,
+        "level2": 13655,
+        "moduleLinks": 295,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 15072,
+        "level2": 13655,
+        "moduleLinks": 295,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 25.11,
+        "cold": {
+          "wallSeconds": 11.148,
+          "exitCode": 0,
+          "peakRssKiB": 403312
+        },
+        "warm": {
+          "wallSeconds": 2.229,
+          "exitCode": 0,
+          "unchanged": 65
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 54.824,
+        "cold": {
+          "wallSeconds": 31.374,
+          "exitCode": 0,
+          "peakRssKiB": 359012
+        },
+        "warm": {
+          "wallSeconds": 13.368,
+          "exitCode": 0,
+          "unchanged": 65
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 3,
+            "clean": 0
+          },
+          "errorCount": 4,
+          "upgradedLinks": 0,
+          "confirmedLinks": 0,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "prometheus/client_golang",
+      "commit": "4d062752e5d67f8674b6c03b826bc450ac151d99",
+      "source": {
+        "outcome": "finished",
+        "links": 29205,
+        "level2": 26154,
+        "moduleLinks": 807,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 29205,
+        "level2": 26184,
+        "moduleLinks": 807,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 29205,
+        "level2": 26154,
+        "moduleLinks": 807,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 29205,
+        "level2": 26184,
+        "moduleLinks": 807,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 35.369,
+        "cold": {
+          "wallSeconds": 22.516,
+          "exitCode": 0,
+          "peakRssKiB": 531436
+        },
+        "warm": {
+          "wallSeconds": 2.194,
+          "exitCode": 0,
+          "unchanged": 165
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 74.988,
+        "cold": {
+          "wallSeconds": 45.043,
+          "exitCode": 0,
+          "peakRssKiB": 519408
+        },
+        "warm": {
+          "wallSeconds": 18.77,
+          "exitCode": 0,
+          "unchanged": 165
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 50,
+            "clean": 10
+          },
+          "errorCount": 5,
+          "upgradedLinks": 0,
+          "confirmedLinks": 157,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "syncthing/syncthing",
+      "commit": "76540b6d21c800b81bfd464459ee464b986a3bf3",
+      "source": {
+        "outcome": "finished",
+        "links": 92277,
+        "level2": 84537,
+        "moduleLinks": 2560,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 92277,
+        "level2": 84593,
+        "moduleLinks": 2560,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 92277,
+        "level2": 84537,
+        "moduleLinks": 2560,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 92277,
+        "level2": 84593,
+        "moduleLinks": 2560,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 93.548,
+        "cold": {
+          "wallSeconds": 76.144,
+          "exitCode": 0,
+          "peakRssKiB": 933720
+        },
+        "warm": {
+          "wallSeconds": 2.524,
+          "exitCode": 0,
+          "unchanged": 585
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 161.271,
+        "cold": {
+          "wallSeconds": 103.081,
+          "exitCode": 0,
+          "peakRssKiB": 945764
+        },
+        "warm": {
+          "wallSeconds": 44.205,
+          "exitCode": 0,
+          "unchanged": 585
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 143,
+            "clean": 44
+          },
+          "errorCount": 20,
+          "upgradedLinks": 6,
+          "confirmedLinks": 952,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "rclone/rclone",
+      "commit": "13afa4832ed9182d8163a114eec63fd827eee679",
+      "source": {
+        "outcome": "finished",
+        "links": 288015,
+        "level2": 267143,
+        "moduleLinks": 7327,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 288015,
+        "level2": 267212,
+        "moduleLinks": 7327,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 288015,
+        "level2": 267143,
+        "moduleLinks": 7327,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 288015,
+        "level2": 267212,
+        "moduleLinks": 7327,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 246.745,
+        "cold": {
+          "wallSeconds": 216.699,
+          "exitCode": 0,
+          "peakRssKiB": 1499448
+        },
+        "warm": {
+          "wallSeconds": 4.059,
+          "exitCode": 0,
+          "unchanged": 1229
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 450.722,
+        "cold": {
+          "wallSeconds": 292.382,
+          "exitCode": 0,
+          "peakRssKiB": 2191252
+        },
+        "warm": {
+          "wallSeconds": 136.129,
+          "exitCode": 0,
+          "unchanged": 1229
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 589,
+            "clean": 100
+          },
+          "errorCount": 20,
+          "upgradedLinks": 23,
+          "confirmedLinks": 31274,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "go-git/go-git",
+      "commit": "430ab14f7c831939b56626c83128ad3bdac07094",
+      "source": {
+        "outcome": "finished",
+        "links": 138574,
+        "level2": 118935,
+        "moduleLinks": 3567,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 138574,
+        "level2": 119504,
+        "moduleLinks": 3567,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 138574,
+        "level2": 118935,
+        "moduleLinks": 3567,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 138574,
+        "level2": 119504,
+        "moduleLinks": 3567,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 124.945,
+        "cold": {
+          "wallSeconds": 107.41,
+          "exitCode": 0,
+          "peakRssKiB": 1227168
+        },
+        "warm": {
+          "wallSeconds": 2.995,
+          "exitCode": 0,
+          "unchanged": 761
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 236.511,
+        "cold": {
+          "wallSeconds": 147.623,
+          "exitCode": 0,
+          "peakRssKiB": 1248712
+        },
+        "warm": {
+          "wallSeconds": 74.381,
+          "exitCode": 0,
+          "unchanged": 761
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 186,
+            "clean": 36
+          },
+          "errorCount": 18,
+          "upgradedLinks": 8,
+          "confirmedLinks": 3841,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "nats-io/nats-server",
+      "commit": "8c05b1dd91ee389f5889d5555e14fc31ea3b85f1",
+      "source": {
+        "outcome": "finished",
+        "links": 387994,
+        "level2": 353059,
+        "moduleLinks": 2216,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 387994,
+        "level2": 353163,
+        "moduleLinks": 2216,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 387994,
+        "level2": 353059,
+        "moduleLinks": 2216,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 387994,
+        "level2": 353163,
+        "moduleLinks": 2216,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 233.981,
+        "cold": {
+          "wallSeconds": 219.575,
+          "exitCode": 0,
+          "peakRssKiB": 2261224
+        },
+        "warm": {
+          "wallSeconds": 2.123,
+          "exitCode": 0,
+          "unchanged": 258
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 384.179,
+        "cold": {
+          "wallSeconds": 268.673,
+          "exitCode": 0,
+          "peakRssKiB": 2474760
+        },
+        "warm": {
+          "wallSeconds": 104.336,
+          "exitCode": 0,
+          "unchanged": 258
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 34,
+            "clean": 29
+          },
+          "errorCount": 7,
+          "upgradedLinks": 34,
+          "confirmedLinks": 6583,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "go-chi/chi",
+      "commit": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d",
+      "source": {
+        "outcome": "finished",
+        "links": 9539,
+        "level2": 8909,
+        "moduleLinks": 330,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 9546,
+        "level2": 8934,
+        "moduleLinks": 330,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 9539,
+        "level2": 8909,
+        "moduleLinks": 330,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 9546,
+        "level2": 8934,
+        "moduleLinks": 330,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 20.069,
+        "cold": {
+          "wallSeconds": 8.704,
+          "exitCode": 0,
+          "peakRssKiB": 339468
+        },
+        "warm": {
+          "wallSeconds": 1.852,
+          "exitCode": 0,
+          "unchanged": 90
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 46.362,
+        "cold": {
+          "wallSeconds": 30.343,
+          "exitCode": 0,
+          "peakRssKiB": 336564
+        },
+        "warm": {
+          "wallSeconds": 6.068,
+          "exitCode": 0,
+          "unchanged": 90
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 5,
+            "clean": 5
+          },
+          "errorCount": 0,
+          "upgradedLinks": 2,
+          "confirmedLinks": 2924,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "uber-go/zap",
+      "commit": "4892335e05f14bce8a98a69a577fcf3844a42623",
+      "source": {
+        "outcome": "finished",
+        "links": 16393,
+        "level2": 14971,
+        "moduleLinks": 456,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 16393,
+        "level2": 14992,
+        "moduleLinks": 456,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 16393,
+        "level2": 14971,
+        "moduleLinks": 456,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 16393,
+        "level2": 14992,
+        "moduleLinks": 456,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 24.65,
+        "cold": {
+          "wallSeconds": 11.879,
+          "exitCode": 0,
+          "peakRssKiB": 418140
+        },
+        "warm": {
+          "wallSeconds": 2.189,
+          "exitCode": 0,
+          "unchanged": 142
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 50.133,
+        "cold": {
+          "wallSeconds": 33.27,
+          "exitCode": 0,
+          "peakRssKiB": 402896
+        },
+        "warm": {
+          "wallSeconds": 7.347,
+          "exitCode": 0,
+          "unchanged": 142
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 35,
+            "clean": 14
+          },
+          "errorCount": 1,
+          "upgradedLinks": 21,
+          "confirmedLinks": 324,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "grpc/grpc-go",
+      "commit": "1bf0813a6cc0a874d8ebe45070687fbd8be58dbe",
+      "source": {
+        "outcome": "finished",
+        "links": 241436,
+        "level2": 208823,
+        "moduleLinks": 5797,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 241436,
+        "level2": 224065,
+        "moduleLinks": 5797,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 241436,
+        "level2": 208823,
+        "moduleLinks": 5797,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 241436,
+        "level2": 224065,
+        "moduleLinks": 5797,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 177.656,
+        "cold": {
+          "wallSeconds": 155.051,
+          "exitCode": 0,
+          "peakRssKiB": 1716336
+        },
+        "warm": {
+          "wallSeconds": 3.317,
+          "exitCode": 0,
+          "unchanged": 1097
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 355.566,
+        "cold": {
+          "wallSeconds": 229.815,
+          "exitCode": 0,
+          "peakRssKiB": 2286760
+        },
+        "warm": {
+          "wallSeconds": 107.859,
+          "exitCode": 0,
+          "unchanged": 1097
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 524,
+            "clean": 511
+          },
+          "errorCount": 13,
+          "upgradedLinks": 464,
+          "confirmedLinks": 119400,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "open-telemetry/opentelemetry-go",
+      "commit": "8601443f2fd4426ae9cfc965a5400f9c0237a67c",
+      "source": {
+        "outcome": "finished",
+        "links": 605325,
+        "level2": 547827,
+        "moduleLinks": 3787,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 605317,
+        "level2": 547897,
+        "moduleLinks": 3787,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 605325,
+        "level2": 547827,
+        "moduleLinks": 3787,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 605317,
+        "level2": 547897,
+        "moduleLinks": 3787,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 936.693,
+        "cold": {
+          "wallSeconds": 913.146,
+          "exitCode": 0,
+          "peakRssKiB": 2935408
+        },
+        "warm": {
+          "wallSeconds": 3.856,
+          "exitCode": 0,
+          "unchanged": 1398
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 1805.382,
+        "cold": {
+          "wallSeconds": 1077.686,
+          "exitCode": 0,
+          "peakRssKiB": 3075388
+        },
+        "warm": {
+          "wallSeconds": 713.326,
+          "exitCode": 0,
+          "unchanged": 1398
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 363,
+            "clean": 363
+          },
+          "errorCount": 0,
+          "upgradedLinks": 5,
+          "confirmedLinks": 266436,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "kubernetes/klog",
+      "commit": "8edf7b7bd0ce661a7e9283e0d1f52ec358d12469",
+      "source": {
+        "outcome": "finished",
+        "links": 8092,
+        "level2": 7450,
+        "moduleLinks": 300,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 8092,
+        "level2": 7450,
+        "moduleLinks": 300,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 8092,
+        "level2": 7450,
+        "moduleLinks": 300,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 8092,
+        "level2": 7450,
+        "moduleLinks": 300,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 20.163,
+        "cold": {
+          "wallSeconds": 7.986,
+          "exitCode": 0,
+          "peakRssKiB": 311592
+        },
+        "warm": {
+          "wallSeconds": 1.988,
+          "exitCode": 0,
+          "unchanged": 83
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 40.062,
+        "cold": {
+          "wallSeconds": 25.396,
+          "exitCode": 0,
+          "peakRssKiB": 334072
+        },
+        "warm": {
+          "wallSeconds": 4.911,
+          "exitCode": 0,
+          "unchanged": 83
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 32,
+            "clean": 11
+          },
+          "errorCount": 5,
+          "upgradedLinks": 0,
+          "confirmedLinks": 551,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "google/go-containerregistry",
+      "commit": "6d0f5a521645568a3f32c1711bc7a290673ac700",
+      "source": {
+        "outcome": "finished",
+        "links": 321388,
+        "level2": 281251,
+        "moduleLinks": 3459,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 321304,
+        "level2": 282657,
+        "moduleLinks": 3459,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 321388,
+        "level2": 281251,
+        "moduleLinks": 3459,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 321304,
+        "level2": 282657,
+        "moduleLinks": 3459,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 391.185,
+        "cold": {
+          "wallSeconds": 370.902,
+          "exitCode": 0,
+          "peakRssKiB": 1746852
+        },
+        "warm": {
+          "wallSeconds": 2.837,
+          "exitCode": 0,
+          "unchanged": 1435
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 638.446,
+        "cold": {
+          "wallSeconds": 393.505,
+          "exitCode": 0,
+          "peakRssKiB": 2012112
+        },
+        "warm": {
+          "wallSeconds": 229.152,
+          "exitCode": 0,
+          "unchanged": 1435
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 108,
+            "clean": 108
+          },
+          "errorCount": 0,
+          "upgradedLinks": 755,
+          "confirmedLinks": 14151,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "hypermodeinc/badger",
+      "commit": "78b99b8b0f014b539455186404697a0ff58c55f2",
+      "source": {
+        "outcome": "finished",
+        "links": 30463,
+        "level2": 28874,
+        "moduleLinks": 689,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 30463,
+        "level2": 28874,
+        "moduleLinks": 689,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 30463,
+        "level2": 28874,
+        "moduleLinks": 689,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 30463,
+        "level2": 28874,
+        "moduleLinks": 689,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 33.429,
+        "cold": {
+          "wallSeconds": 20.407,
+          "exitCode": 0,
+          "peakRssKiB": 550388
+        },
+        "warm": {
+          "wallSeconds": 1.839,
+          "exitCode": 0,
+          "unchanged": 111
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 65.359,
+        "cold": {
+          "wallSeconds": 39.051,
+          "exitCode": 0,
+          "peakRssKiB": 566420
+        },
+        "warm": {
+          "wallSeconds": 15.774,
+          "exitCode": 0,
+          "unchanged": 111
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 19,
+            "clean": 1
+          },
+          "errorCount": 14,
+          "upgradedLinks": 0,
+          "confirmedLinks": 4,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "blevesearch/bleve",
+      "commit": "9e42b97598fbf4748cae407b72609d38f1d7a8d9",
+      "source": {
+        "outcome": "finished",
+        "links": 74442,
+        "level2": 67310,
+        "moduleLinks": 1720,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 74442,
+        "level2": 67310,
+        "moduleLinks": 1720,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 74442,
+        "level2": 67310,
+        "moduleLinks": 1720,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 74442,
+        "level2": 67310,
+        "moduleLinks": 1720,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 67.223,
+        "cold": {
+          "wallSeconds": 49.117,
+          "exitCode": 0,
+          "peakRssKiB": 826044
+        },
+        "warm": {
+          "wallSeconds": 3.035,
+          "exitCode": 0,
+          "unchanged": 693
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 109.149,
+        "cold": {
+          "wallSeconds": 68.23,
+          "exitCode": 0,
+          "peakRssKiB": 852424
+        },
+        "warm": {
+          "wallSeconds": 28.952,
+          "exitCode": 0,
+          "unchanged": 693
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 214,
+            "clean": 7
+          },
+          "errorCount": 20,
+          "upgradedLinks": 0,
+          "confirmedLinks": 578,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "duckdb/duckdb-go",
+      "commit": "6266d4e4d4a50ef79c1d43f1de51908653bc40a9",
+      "source": {
+        "outcome": "finished",
+        "links": 24930,
+        "level2": 23865,
+        "moduleLinks": 389,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 24930,
+        "level2": 23865,
+        "moduleLinks": 389,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 24930,
+        "level2": 23865,
+        "moduleLinks": 389,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 24930,
+        "level2": 23865,
+        "moduleLinks": 389,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 30.535,
+        "cold": {
+          "wallSeconds": 17.083,
+          "exitCode": 0,
+          "peakRssKiB": 475976
+        },
+        "warm": {
+          "wallSeconds": 2.272,
+          "exitCode": 0,
+          "unchanged": 83
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 49.981,
+        "cold": {
+          "wallSeconds": 32.937,
+          "exitCode": 0,
+          "peakRssKiB": 441156
+        },
+        "warm": {
+          "wallSeconds": 7.965,
+          "exitCode": 0,
+          "unchanged": 83
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 14,
+            "clean": 1
+          },
+          "errorCount": 3,
+          "upgradedLinks": 0,
+          "confirmedLinks": 0,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "golang-migrate/migrate",
+      "commit": "a746b101346e08a053e579a1a9259b79ecd8a9fd",
+      "source": {
+        "outcome": "finished",
+        "links": 14932,
+        "level2": 13546,
+        "moduleLinks": 683,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 14932,
+        "level2": 13572,
+        "moduleLinks": 683,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 14932,
+        "level2": 13546,
+        "moduleLinks": 683,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 14932,
+        "level2": 13572,
+        "moduleLinks": 683,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 25.035,
+        "cold": {
+          "wallSeconds": 12.024,
+          "exitCode": 0,
+          "peakRssKiB": 409292
+        },
+        "warm": {
+          "wallSeconds": 2.006,
+          "exitCode": 0,
+          "unchanged": 144
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 51.582,
+        "cold": {
+          "wallSeconds": 29.959,
+          "exitCode": 0,
+          "peakRssKiB": 402648
+        },
+        "warm": {
+          "wallSeconds": 12.587,
+          "exitCode": 0,
+          "unchanged": 144
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 91,
+            "clean": 31
+          },
+          "errorCount": 20,
+          "upgradedLinks": 6,
+          "confirmedLinks": 2439,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "distribution/distribution",
+      "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+      "source": {
+        "outcome": "finished",
+        "links": 905747,
+        "level2": 718573,
+        "moduleLinks": 10962,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 905677,
+        "level2": 723241,
+        "moduleLinks": 10962,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 905747,
+        "level2": 718573,
+        "moduleLinks": 10962,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 905677,
+        "level2": 723241,
+        "moduleLinks": 10962,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 1103.072,
+        "cold": {
+          "wallSeconds": 1074.535,
+          "exitCode": 0,
+          "peakRssKiB": 3482084
+        },
+        "warm": {
+          "wallSeconds": 3.264,
+          "exitCode": 0,
+          "unchanged": 3720
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 2517.324,
+        "cold": {
+          "wallSeconds": 1976.802,
+          "exitCode": 0,
+          "peakRssKiB": 3494740
+        },
+        "warm": {
+          "wallSeconds": 521.69,
+          "exitCode": 0,
+          "unchanged": 3720
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 95,
+            "clean": 95
+          },
+          "errorCount": 0,
+          "upgradedLinks": 4244,
+          "confirmedLinks": 15247,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "containerd/nerdctl",
+      "commit": "1ff57e35db52c01c2f3a5d01423c7dad7c8cbe97",
+      "source": {
+        "outcome": "finished",
+        "links": 89637,
+        "level2": 66583,
+        "moduleLinks": 3941,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 89637,
+        "level2": 66597,
+        "moduleLinks": 3941,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 89637,
+        "level2": 66583,
+        "moduleLinks": 3941,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 89637,
+        "level2": 66597,
+        "moduleLinks": 3941,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 77.376,
+        "cold": {
+          "wallSeconds": 58.612,
+          "exitCode": 0,
+          "peakRssKiB": 727276
+        },
+        "warm": {
+          "wallSeconds": 2.685,
+          "exitCode": 0,
+          "unchanged": 842
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 124.882,
+        "cold": {
+          "wallSeconds": 74.139,
+          "exitCode": 0,
+          "peakRssKiB": 885344
+        },
+        "warm": {
+          "wallSeconds": 37.158,
+          "exitCode": 0,
+          "unchanged": 842
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 197,
+            "clean": 31
+          },
+          "errorCount": 20,
+          "upgradedLinks": 13,
+          "confirmedLinks": 379,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "seaweedfs/seaweedfs",
+      "commit": "bf14326c3cba7d3bbd87e7cb55da38da10122955",
+      "source": {
+        "outcome": "finished",
+        "links": 863990,
+        "level2": 801267,
+        "moduleLinks": 22093,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 863990,
+        "level2": 801556,
+        "moduleLinks": 22093,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 863990,
+        "level2": 801267,
+        "moduleLinks": 22093,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 863990,
+        "level2": 801556,
+        "moduleLinks": 22093,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 858.546,
+        "cold": {
+          "wallSeconds": 823.641,
+          "exitCode": 2,
+          "peakRssKiB": 3253192
+        },
+        "warm": {
+          "wallSeconds": 4.09,
+          "exitCode": 2,
+          "unchanged": 4164
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 1159.737,
+        "cold": {
+          "wallSeconds": 852.078,
+          "exitCode": 2,
+          "peakRssKiB": 3082668
+        },
+        "warm": {
+          "wallSeconds": 282.906,
+          "exitCode": 2,
+          "unchanged": 4164
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 586,
+            "clean": 89
+          },
+          "errorCount": 20,
+          "upgradedLinks": 42,
+          "confirmedLinks": 8392,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    },
+    {
+      "id": "gohugoio/hugo",
+      "commit": "74c421b779746060fe40f476e93c04f2d2100e5b",
+      "source": {
+        "outcome": "finished",
+        "links": 139611,
+        "level2": 122051,
+        "moduleLinks": 3943,
+        "failedGoFiles": 0
+      },
+      "trusted": {
+        "outcome": "finished",
+        "links": 139611,
+        "level2": 122106,
+        "moduleLinks": 3943,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "frozenSource": {
+        "outcome": "finished",
+        "links": 139611,
+        "level2": 122051,
+        "moduleLinks": 3943,
+        "failedGoFiles": 0
+      },
+      "frozenTrusted": {
+        "outcome": "finished",
+        "links": 139611,
+        "level2": 122106,
+        "moduleLinks": 3943,
+        "failedGoFiles": 0,
+        "coldToolchain": "used",
+        "warmToolchain": "used"
+      },
+      "sourceTiming": {
+        "wallSeconds": 149.001,
+        "cold": {
+          "wallSeconds": 110.988,
+          "exitCode": 2,
+          "peakRssKiB": 1017192
+        },
+        "warm": {
+          "wallSeconds": 18.754,
+          "exitCode": 2,
+          "unchanged": 940
+        }
+      },
+      "trustedTiming": {
+        "wallSeconds": 335.929,
+        "cold": {
+          "wallSeconds": 200.683,
+          "exitCode": 2,
+          "peakRssKiB": 2666528
+        },
+        "warm": {
+          "wallSeconds": 117.109,
+          "exitCode": 2,
+          "unchanged": 940
+        },
+        "toolchain": {
+          "state": "used",
+          "packages": {
+            "total": 2722,
+            "clean": 46
+          },
+          "errorCount": 20,
+          "upgradedLinks": 11,
+          "confirmedLinks": 4272,
+          "disagreements": 0
+        },
+        "warmToolchainState": "used"
+      }
+    }
+  ]
+}

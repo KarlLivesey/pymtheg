@@ -1,0 +1,40 @@
+{
+  "id": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "yarnLockSha256": "ffb277d15c841701f36fe24d8a7faafd13eb05920bd2d6ff106c66b3f91c13fb",
+  "buildCommit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+  "release": {
+    "sha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "digestScheme": "graph-runtime-v2",
+    "node": "24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "mode": "source-only",
+  "outcome": "finished",
+  "cold": {
+    "wallSeconds": 779.507,
+    "peakRssKiB": 3950136,
+    "exitCode": 2,
+    "status": "incomplete"
+  },
+  "warm": {
+    "wallSeconds": 729.796,
+    "peakRssKiB": 3520768,
+    "exitCode": 2,
+    "status": "incomplete",
+    "unchanged": 18242,
+    "analysisPath": "full"
+  },
+  "failedFiles": 4247,
+  "partialFiles": 7,
+  "typescript": {
+    "links": 252767,
+    "level2": 127856,
+    "libraryModules": 808,
+    "credited": 128664,
+    "assumed": 58536,
+    "comparison": "The source-only totals match the integrated draft baseline. This attempt does not establish the installed result."
+  },
+  "coldAndWarmTypeScriptLinkDigest": "0cad06b070cb702890632fec0f0cb192c0072a1e90912f11efae9c3c433c8edb",
+  "exportSha256": "9b63bb06c7cd1d0810d220b8223a56db0e9b75682e0d5df1dd47be2abf03b981"
+}

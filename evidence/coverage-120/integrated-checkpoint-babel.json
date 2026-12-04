@@ -1,0 +1,82 @@
+{
+  "id": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "yarnLockSha256": "ffb277d15c841701f36fe24d8a7faafd13eb05920bd2d6ff106c66b3f91c13fb",
+  "buildCommit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+  "release": {
+    "sha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "scope": "Single-pin pair. Both sweep attempts finished with the same failed and partial file counts. Both checkouts matched the pin and neither had tracked modifications after the sweep.",
+  "failedFilesPerMode": 4247,
+  "partialFilesPerMode": 7,
+  "sourceOnly": {
+    "outcome": "finished",
+    "graphStatus": "incomplete",
+    "graphExitCode": 2,
+    "cold": { "wallSeconds": 930.372, "peakRssKiB": 3978356 },
+    "warm": { "wallSeconds": 31.572, "peakRssKiB": 1006408, "reused": 18242 },
+    "score": {
+      "sites": 252767,
+      "level2": 127856,
+      "libraryModuleCredit": 808,
+      "credited": 128664,
+      "assumed": 58536,
+      "percent": 50.9022
+    },
+    "runSha256": "a3a37d28c89641c0fb3c0dda92e066ffa548f6e4a002309670f5b62e0c3f0c17",
+    "exportSha256": "46815b242d8afe9c6c24515ce5afc5bca2b0126152e0e9dedee9915ca04fb212"
+  },
+  "installed": {
+    "outcome": "finished",
+    "installation": {
+      "manager": "yarn",
+      "version": "4.17.0",
+      "args": ["install", "--immutable", "--mode=skip-build"],
+      "status": "installed"
+    },
+    "selectedForPairedScore": true,
+    "graphStatus": "incomplete",
+    "graphExitCode": 2,
+    "cold": { "wallSeconds": 3285.816, "peakRssKiB": 4100972 },
+    "warm": { "wallSeconds": 32.695, "peakRssKiB": 1015364, "reused": 18242 },
+    "score": {
+      "sites": 252767,
+      "level2": 128911,
+      "libraryModuleCredit": 987,
+      "credited": 129898,
+      "assumed": 58186,
+      "percent": 51.3904
+    },
+    "runSha256": "fb92b851532c537254383c18a3b5789fc568840a946eb7bb688aba05e48775c5",
+    "exportSha256": "a4cf8b7fd3c0cd7c307cca289a580d77c70aa0ba08131e65661155110acbc4c1"
+  },
+  "pairedLinkAudit": {
+    "method": "Compare both warm graph stores read-only, matching stored source hashes and all written sites. Compare checkout and library targets, candidate sets, and link notes.",
+    "storedFileHashesSha256": "9dc88a3192c46395dd766d1da7e5aedb6591c9a96e620c117f88d80c4a257958",
+    "sourceOnlyNormalizedLinkSha256": "7c7fe7d4d88b071fcce7439861d0a4c8ec77f8e5337fa3b42ba3766cf04fb954",
+    "installedNormalizedLinkSha256": "43be232a85ff89f4879fb9b8df35ff83a341b8a15548e5e8d795d8d0dd6d9746",
+    "gainedResolvedOrLibraryOutcomes": 1855,
+    "withdrawnResolvedOrLibraryOutcomes": 603,
+    "changedDefiniteTargets": 3187,
+    "comparisonSha256": "e5ed3d504e81c11a9c8d31173aecdc59f5bb755d6aab944df0015d0991704f73"
+  },
+  "priorCandidateComparison": {
+    "commit": "237c614e",
+    "sourceOnlyGraphMatches": true,
+    "installedGraphMatches": false,
+    "additionalResolvedToUnresolvedTransitionsAgainstSourceOnly": 442
+  },
+  "priorIncompleteInstalledAttempt": {
+    "commit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+    "releaseSha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "runSha256": "16f9d34295019b884621bd6fea4f8bf98d46764bf91a65ffc3441c3f42edea06",
+    "outcome": "wall-limit",
+    "failedStage": "warm",
+    "coldWallSeconds": 10660.169,
+    "warmWallSeconds": 101.567,
+    "scored": false
+  }
+}

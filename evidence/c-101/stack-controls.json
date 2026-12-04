@@ -1,0 +1,85 @@
+{
+  "native": {
+    "tier": "plain",
+    "failures": [],
+    "stack": [],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "standard": {
+    "tier": "standard-macro-stack",
+    "failures": [],
+    "stack": [
+      "core::macros::assert_eq"
+    ],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "stacked": {
+    "tier": null,
+    "failures": [
+      "owner-not-builtin-test",
+      "owner-expansion-stack",
+      "test-registration"
+    ],
+    "stack": [],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "wrapped": {
+    "tier": null,
+    "failures": [
+      "owner-not-builtin-test",
+      "owner-expansion-stack",
+      "test-registration"
+    ],
+    "stack": [],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "module": {
+    "tier": null,
+    "failures": [
+      "owner-expansion-stack",
+      "test-registration"
+    ],
+    "stack": [],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "bang": {
+    "tier": null,
+    "failures": [
+      "non-standard-macro-in-stack"
+    ],
+    "stack": [
+      "stack_macros::passthrough"
+    ],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "rules": {
+    "tier": null,
+    "failures": [
+      "non-standard-macro-in-stack"
+    ],
+    "stack": [
+      "stack_cases::local"
+    ],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "repeated": {
+    "tier": null,
+    "failures": [
+      "token-not-unique",
+      "non-standard-macro-in-stack"
+    ],
+    "stack": [
+      "core::macros::assert_eq",
+      "stack_cases::twice"
+    ],
+    "compilerTarget": "stack_cases::left::chosen"
+  },
+  "excluded": {
+    "tier": null,
+    "failures": [
+      "token-absent-from-hir"
+    ],
+    "stack": [],
+    "compilerTarget": null
+  }
+}

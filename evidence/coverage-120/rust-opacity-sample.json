@@ -1,0 +1,426 @@
+{
+  "selection": "The 192 lowest stored link IDs for parsed unresolved or ambiguous Rust sites carrying the opacity reason in each graph",
+  "interpretation": "Resolver reads can have multiple witnesses at the same site. The counts are observations on this sample and do not establish target gains.",
+  "build": "grammar 0016 runtime",
+  "snapshots": {
+    "vectordotdev/vector": "grammar 0016 source-only",
+    "nushell/nushell": "grammar 0016 source-only",
+    "embassy-rs/embassy": "frozen e33459ae source-only"
+  },
+  "pins": [
+    {
+      "repo": "embassy-rs/embassy",
+      "selected": 192,
+      "audited": 192,
+      "noWitness": 7,
+      "rereadOpaque": 192,
+      "sampleSha256": "02e6ae63d0f530d8c780ddd8e4a8355ae9a482d38fca61543399012394ddf220",
+      "counts": [
+        {
+          "witness": [
+            "derive",
+            "defmt::Format",
+            null
+          ],
+          "sites": 118
+        },
+        {
+          "witness": [
+            "other",
+            "embassy_executor::main",
+            "unverified attribute binding"
+          ],
+          "sites": 63
+        },
+        {
+          "witness": [
+            "other",
+            "bind_interrupts",
+            "unverified macro identity"
+          ],
+          "sites": 40
+        },
+        {
+          "witness": [
+            "local-item",
+            "pin_trait",
+            "wildcard or token-built import"
+          ],
+          "sites": 31
+        },
+        {
+          "witness": [
+            "block",
+            "info",
+            null
+          ],
+          "sites": 30
+        },
+        {
+          "witness": [
+            "local-item",
+            "dma_trait",
+            "wildcard or token-built import"
+          ],
+          "sites": 23
+        },
+        {
+          "witness": [
+            "other",
+            "include",
+            "layout macro"
+          ],
+          "sites": 22
+        },
+        {
+          "witness": [
+            "other",
+            "embassy_executor::task",
+            "unverified attribute binding"
+          ],
+          "sites": 20
+        },
+        {
+          "witness": [
+            "other",
+            "foreach_peripheral",
+            "unverified macro identity"
+          ],
+          "sites": 18
+        },
+        {
+          "witness": [
+            "other",
+            "foreach_interrupt",
+            "unverified macro identity"
+          ],
+          "sites": 17
+        },
+        {
+          "witness": [
+            "block",
+            "unwrap",
+            null
+          ],
+          "sites": 8
+        },
+        {
+          "witness": [
+            "local-item",
+            "bind_interrupts",
+            "wildcard or token-built import"
+          ],
+          "sites": 8
+        },
+        {
+          "witness": [
+            "local-item",
+            "peri_trait",
+            "wildcard or token-built import"
+          ],
+          "sites": 6
+        },
+        {
+          "witness": [
+            "other",
+            "impl_peri",
+            "unverified macro identity"
+          ],
+          "sites": 5
+        },
+        {
+          "witness": [
+            "other",
+            "teleprobe_meta::target",
+            "unverified macro identity"
+          ],
+          "sites": 5
+        },
+        {
+          "witness": [
+            "local-item",
+            "check_at_most_one",
+            "opaque transcriber"
+          ],
+          "sites": 4
+        }
+      ]
+    },
+    {
+      "repo": "nushell/nushell",
+      "selected": 192,
+      "audited": 192,
+      "noWitness": 3,
+      "rereadOpaque": 192,
+      "sampleSha256": "a5910f83e92f4964b47df66d0dba8fe7cc09f1032527cfe837c5556120501487",
+      "counts": [
+        {
+          "witness": [
+            "derive",
+            "Debug",
+            null
+          ],
+          "sites": 137
+        },
+        {
+          "witness": [
+            "derive",
+            "Clone",
+            null
+          ],
+          "sites": 135
+        },
+        {
+          "witness": [
+            "other",
+            "test",
+            "unverified attribute binding"
+          ],
+          "sites": 135
+        },
+        {
+          "witness": [
+            "derive",
+            "PartialEq",
+            null
+          ],
+          "sites": 131
+        },
+        {
+          "witness": [
+            "derive",
+            "Eq",
+            null
+          ],
+          "sites": 127
+        },
+        {
+          "witness": [
+            "derive",
+            "Copy",
+            null
+          ],
+          "sites": 123
+        },
+        {
+          "witness": [
+            "derive",
+            "Deserialize",
+            null
+          ],
+          "sites": 121
+        },
+        {
+          "witness": [
+            "derive",
+            "Serialize",
+            null
+          ],
+          "sites": 121
+        },
+        {
+          "witness": [
+            "derive",
+            "PartialOrd",
+            null
+          ],
+          "sites": 109
+        },
+        {
+          "witness": [
+            "derive",
+            "Hash",
+            null
+          ],
+          "sites": 108
+        },
+        {
+          "witness": [
+            "derive",
+            "Ord",
+            null
+          ],
+          "sites": 107
+        },
+        {
+          "witness": [
+            "derive",
+            "Default",
+            null
+          ],
+          "sites": 106
+        },
+        {
+          "witness": [
+            "derive",
+            "Error",
+            null
+          ],
+          "sites": 106
+        },
+        {
+          "witness": [
+            "derive",
+            "FromValue",
+            null
+          ],
+          "sites": 104
+        },
+        {
+          "witness": [
+            "derive",
+            "EnumIter",
+            null
+          ],
+          "sites": 99
+        },
+        {
+          "witness": [
+            "derive",
+            "derive_more::Debug",
+            null
+          ],
+          "sites": 94
+        }
+      ]
+    },
+    {
+      "repo": "vectordotdev/vector",
+      "selected": 192,
+      "audited": 192,
+      "noWitness": 9,
+      "rereadOpaque": 192,
+      "sampleSha256": "38c71f0307f422df29769e3149eff890c44e94e7232a63d385eabc263c987550",
+      "counts": [
+        {
+          "witness": [
+            "derive",
+            "Debug",
+            null
+          ],
+          "sites": 140
+        },
+        {
+          "witness": [
+            "derive",
+            "Clone",
+            null
+          ],
+          "sites": 131
+        },
+        {
+          "witness": [
+            "other",
+            "configurable_component",
+            "unverified attribute binding"
+          ],
+          "sites": 94
+        },
+        {
+          "witness": [
+            "derive",
+            "PartialEq",
+            null
+          ],
+          "sites": 77
+        },
+        {
+          "witness": [
+            "derive",
+            "Default",
+            null
+          ],
+          "sites": 71
+        },
+        {
+          "witness": [
+            "derive",
+            "Eq",
+            null
+          ],
+          "sites": 61
+        },
+        {
+          "witness": [
+            "derive",
+            "Copy",
+            null
+          ],
+          "sites": 60
+        },
+        {
+          "witness": [
+            "derive",
+            "Snafu",
+            null
+          ],
+          "sites": 52
+        },
+        {
+          "witness": [
+            "other",
+            "test",
+            "unverified attribute binding"
+          ],
+          "sites": 51
+        },
+        {
+          "witness": [
+            "attribute",
+            "tokio::test",
+            null
+          ],
+          "sites": 40
+        },
+        {
+          "witness": [
+            "attribute",
+            "typetag::serde",
+            null
+          ],
+          "sites": 23
+        },
+        {
+          "witness": [
+            "other",
+            "serde_as",
+            "unverified attribute binding"
+          ],
+          "sites": 23
+        },
+        {
+          "witness": [
+            "derive",
+            "Serialize",
+            null
+          ],
+          "sites": 22
+        },
+        {
+          "witness": [
+            "derive",
+            "Deserialize",
+            null
+          ],
+          "sites": 21
+        },
+        {
+          "witness": [
+            "other",
+            "async_trait::async_trait",
+            "unverified attribute binding"
+          ],
+          "sites": 18
+        },
+        {
+          "witness": [
+            "derive",
+            "Hash",
+            null
+          ],
+          "sites": 17
+        }
+      ]
+    }
+  ]
+}

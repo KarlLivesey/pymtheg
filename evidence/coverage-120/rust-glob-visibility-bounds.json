@@ -1,0 +1,32 @@
+{
+  "basis": "882d560367bc73380fdf11fd29812cf75594f212",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "scope": "Captured source-only Rust analysis. Two scratch variants compress equivalent visibility constraints along glob chains.",
+  "variants": {
+    "publicOnly": "A chain crossing crate boundaries can see public bindings only.",
+    "commonScope": "The cross-crate public-only rule applies. Within one crate, the common enclosing scope supplies the entire chain's visibility restriction."
+  },
+  "bevy": {
+    "inputSha256": "00c5c1bff2aa8d8b90737e4a1c231998ed6f78c1ea4cf1b7eea36c5095f65a57",
+    "findEntryLimit": 16000000,
+    "matchedCompletedLookupDigest": "8c48402d6ed4884ca492a03cd498c60205296ea218946ee826675c3c123329fc",
+    "completedStandardProvenance": 11389,
+    "completedOpacityAccumulation": 7996,
+    "completedHelperStabilization": 2092,
+    "stoppedInside": "reflect",
+    "stageEntries": {
+      "baseline": [482144, 327312, 15190544],
+      "publicOnly": [457353, 322999, 15219648],
+      "commonScope": [457177, 322998, 15219825]
+    }
+  },
+  "polars": {
+    "inputSha256": "c299e492653c82f56d5cd2837e7e60a82dccb8f2f232f1ae77dac0f6eab971f3",
+    "findEntryLimit": 4000000,
+    "matchedCompletedLookupDigest": "13c82ab1d7e6e2954094600e341e30e49627a4833b0d442b86d945fcf0cee197",
+    "completedStandardProvenance": 76,
+    "stoppedInside": "polars_bail"
+  },
+  "result": "All six attempts hit their find limit. Each pin retains the same completed-lookup prefix in all three variants. No graph outcome was produced."
+}

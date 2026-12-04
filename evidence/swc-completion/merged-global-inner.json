@@ -1,0 +1,81 @@
+{
+  "scored": false,
+  "scope": "Unscored narrow proof of the compiler exception behind the first SWC rebuild storm. No product change and no full SWC replay.",
+  "pin": "swc-project/swc 52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+  "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "distTreeSha256": "a25588c4078b6257b03c5a45da897b16d1d1cb305d6f09d358948f78a6a29486",
+  "typescript": "5.9.3",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "scripts": {
+    "inner-trace.mjs": "87b435a81b851fdd8c0209cd8ab82876694394c3c30e799e2744ed9480693a84",
+    "reduce-files.mjs": "a022173fcfcd85e5d7c7b88cd63729acfd4e608fdf7ae325ad369b1bdabb965f",
+    "fixture-analyze.mjs": "3190c36b3f4d408bdc091e2f2a17046db9408b51bd3bef242e99981145b41710",
+    "probe.mjs": "707807d0892aef3f5a09dd539f2cdc70a757e831e5a08b419b7cd884a77d0e0c",
+    "probe-worker.mjs": "1754e71090ac4f09722990c096814431462563f3d0e1b5f79045dc2e10bd1842"
+  },
+  "compilerAssertion": {
+    "function": "getTypeOfVariableOrParameterOrPropertyWorker (typescript/lib/typescript.js:61231, TypeScript 5.9.3)",
+    "condition": "getTypeOfSymbol on a symbol with the Property (or Variable) flag whose valueDeclaration is a ModuleDeclaration: none of the worker's branches handle that declaration kind, so it calls Debug.fail",
+    "howTheSymbolArises": "C-13's common script scope merges the global Outer across loose scripts. A JavaScript script adds the expando Outer.Inner = class ..., which gives the export Property. A TypeScript script declares namespace Outer { export namespace Inner ... }, which gives ValueModule and makes the namespace the valueDeclaration. The merged export Outer.Inner therefore has both flags."
+  },
+  "swcSubset": {
+    "input": "the 140 tracked TypeScript and JavaScript files of the pin that contain the word Inner (inner-subset-paths.txt), copied with their paths. There is no context file, so all of them form the inferred program.",
+    "pathListSha256": "09bae2305878856b7b4c19bdc44b4e53c2ab0a7fca2acb92a896c736bca6bc6d",
+    "entryPoint": "probe-worker.mjs: TypeScript module analyze() in a worker with default options",
+    "programs": 27,
+    "failed": 31,
+    "failedByReason": {
+      "Unhandled declaration kind! ModuleDeclaration for { name: Inner; ...": 26,
+      "syntax errors (four distinct messages)": 5
+    },
+    "phase": "warmProgram: all 26 rebuilds (programs 2-27) happened with 0 files extracted",
+    "matchesFullRun": "The full 25-minute probe made 26 rebuilds of the large program (programs 9-34) before extracting anything. The first logged causes there were the same Inner assertion."
+  },
+  "mergedSymbolInSubset": {
+    "path": "Outer.Inner",
+    "valueDeclaration": "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/dotted-cross-body/input.ts (ModuleDeclaration)",
+    "declarationKinds": "JavaScript PropertyAccessExpression and Identifier expandos from crates/swc/tests/tsc-references/typeFromPropertyAssignment*.js and crates/swc_ecma_parser/tests/tsc/typeFromPropertyAssignment{2,3}.ts; ModuleDeclaration and InterfaceDeclaration from crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/*",
+    "firstThrow": {
+      "file": "crates/swc/tests/compile/typescript/class-properties/standard/enum-semantics/nested-emission/input/input.ts",
+      "query": "warm-up getTypeAtLocation on the name of `result = [Outer.First, ...]` (line 27)",
+      "path": "checkPropertyAccessExpression -> getPropertyOfType(typeof Outer) -> resolveAnonymousTypeMembers -> (Outer is also an enum) getTypeOfSymbol on every export -> getTypeOfSymbol(Outer.Inner) -> Debug.fail"
+    }
+  },
+  "minimalPinnedPair": {
+    "method": "ddmin over the 137 subset files without syntax errors, with one fresh process per test (94 tests)",
+    "files": [
+      "crates/swc/tests/tsc-references/typeFromPropertyAssignment6.1.normal.js",
+      "crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/type-space/input.ts"
+    ],
+    "shape": "The JavaScript script has `class Outer {}` and `Outer.Inner = class I {...}`. The TypeScript script has `namespace Outer { export namespace Inner {...} }`. The consumer in the same JavaScript script (`var msgs = Outer.i.messages()`, through a JSDoc `Outer.Inner` type) throws."
+  },
+  "syntheticFixture": {
+    "directory": "fixtures/merged-global",
+    "entryPoint": "fixture-analyze.mjs: TypeScript module analyze() through the production inventory",
+    "runs": [
+      {
+        "excluded": [],
+        "programs": 4,
+        "extracted": 3,
+        "failed": ["consumer-1.ts", "consumer-2.ts", "consumer-3.js"],
+        "clean": ["control.ts", "decl-expando.js", "decl-namespace.ts"],
+        "reason": "The TypeScript compiler failed while analysing this file: Debug Failure. Unhandled declaration kind! ModuleDeclaration ..."
+      },
+      { "excluded": ["decl-expando.js"], "programs": 1, "extracted": 5, "failed": [] },
+      { "excluded": ["decl-namespace.ts"], "programs": 1, "extracted": 5, "failed": [] }
+    ],
+    "rebuildCount": "One full rebuild per consumer whose analysis reaches getTypeOfSymbol(Outer.Inner). The declarers and unrelated files stay clean."
+  },
+  "deferralCheck": {
+    "method": "inner-trace.mjs in a fresh program per consumer (both declarers plus that consumer): QUERY=warm replays the warm-up queries, and QUERY=sites asks extraction's first questions at each property access instead",
+    "result": "For every consumer, the first query in both modes throws the same assertion. In sites mode the first query is getSymbolAtLocation(Inner), which goes through checkPropertyAccessExpression -> getTypeOfSymbol(Outer.Inner). Deferring or skipping the warm-up therefore moves the throw into extraction. It cannot remove it.",
+    "equivalentRepeatedQuery": "Each consumer and each rebuild evaluates the same failing computation, getTypeOfSymbol on the same merged export. The symbol depends only on the declarers, which C-52 rebuilds unchanged each time. In a fresh checker the consumer's own first query throws, so every rebuild discovers exactly one more consumer that fails."
+  },
+  "candidateSeam": {
+    "where": "index.ts buildOnce/warmProgram and extractWith 'drop'. A contained compiler exception is blamed on the asked (consumer) file, and the program is rebuilt without it.",
+    "observation": "The exception belongs to a merged global export whose flags and valueDeclaration kind are fixed once the checker merges globals. Whether a symbol meets the assertion's condition can be read from symbol flags and the declaration kind, without a type query or any change to checker state.",
+    "whatItCannotDoExactly": "That predicate does not tell which files will reach the symbol. Today each consumer still has to be discovered by running it in a trustworthy checker, which takes one rebuild per consumer under C-52. Failing the declarers instead (one rebuild, after which the consumers stay analysable) changes outcomes for the declarers and the consumers. It is a blame decision under C-13, not an exact rewrite.",
+    "unaffectedFiles": "Files that never reach the poisoned symbol (control.ts here) keep exact outcomes either way."
+  }
+}

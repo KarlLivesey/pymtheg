@@ -1,0 +1,1604 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+    "node": "v24.21.0"
+  },
+  "hashes": {
+    "source-only": "9c00a9630b63b56620bfc6ad89ad8a6533838144408c8d33da1d61d09f7eea85",
+    "installed": "e8c36cbc347465b9ca6f7b34c9a26f1ad0679899c4c2e690397bf5801c230db6"
+  },
+  "outcomes": {
+    "source-only": {
+      "finished": 39
+    },
+    "installed": {
+      "finished": 37,
+      "crashed": 1,
+      "install-unavailable": 1
+    }
+  },
+  "missingSeparatePin": "microsoft/TypeScript",
+  "perPin": [
+    {
+      "id": "TanStack/query",
+      "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+      "sourceOnly": {
+        "links": 148255,
+        "level2": 104452,
+        "assumed": 440,
+        "seen": 0,
+        "moduleLinks": 2710,
+        "includingModules": 107162,
+        "fraction": 0.7228221645138444,
+        "gapTo90": 26268
+      },
+      "selected": {
+        "links": 148255,
+        "level2": 130468,
+        "assumed": 477,
+        "seen": 0,
+        "moduleLinks": 2882,
+        "includingModules": 133350,
+        "fraction": 0.8994637617618293,
+        "gapTo90": 80
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "babel/babel",
+      "commit": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+      "sourceOnly": {
+        "links": 250844,
+        "level2": 124113,
+        "assumed": 54833,
+        "seen": 0,
+        "moduleLinks": 808,
+        "includingModules": 124921,
+        "fraction": 0.49800274274050804,
+        "gapTo90": 100839
+      },
+      "selected": {
+        "links": 250844,
+        "level2": 124113,
+        "assumed": 54833,
+        "seen": 0,
+        "moduleLinks": 808,
+        "includingModules": 124921,
+        "fraction": 0.49800274274050804,
+        "gapTo90": 100839
+      },
+      "selectedMode": "source-only",
+      "installedAttempt": {
+        "outcome": "crashed",
+        "stage": "cold",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "changesets/changesets",
+      "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+      "sourceOnly": {
+        "links": 12614,
+        "level2": 2550,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 152,
+        "includingModules": 2702,
+        "fraction": 0.2142064372918979,
+        "gapTo90": 8651
+      },
+      "selected": {
+        "links": 12614,
+        "level2": 11019,
+        "assumed": 1,
+        "seen": 0,
+        "moduleLinks": 334,
+        "includingModules": 11353,
+        "fraction": 0.9000317107975265,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "colinhacks/zod",
+      "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+      "sourceOnly": {
+        "links": 80899,
+        "level2": 67838,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 483,
+        "includingModules": 68321,
+        "fraction": 0.8445221819799997,
+        "gapTo90": 4489
+      },
+      "selected": {
+        "links": 80899,
+        "level2": 77000,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 423,
+        "includingModules": 77423,
+        "fraction": 0.9570328434220448,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "date-fns/date-fns",
+      "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+      "sourceOnly": {
+        "links": 55008,
+        "level2": 49021,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 467,
+        "includingModules": 49488,
+        "fraction": 0.8996509598603839,
+        "gapTo90": 20
+      },
+      "selected": {
+        "links": 55008,
+        "level2": 53567,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 457,
+        "includingModules": 54024,
+        "fraction": 0.9821116928446771,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "denoland/fresh",
+      "commit": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+      "sourceOnly": {
+        "links": 19448,
+        "level2": 10824,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 264,
+        "includingModules": 11088,
+        "fraction": 0.5701357466063348,
+        "gapTo90": 6416
+      },
+      "selected": {
+        "links": 19448,
+        "level2": 10824,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 264,
+        "includingModules": 11088,
+        "fraction": 0.5701357466063348,
+        "gapTo90": 6416
+      },
+      "selectedMode": "source-only",
+      "installedAttempt": {
+        "outcome": "install-unavailable",
+        "status": "unsupported",
+        "reason": "missing-manifest"
+      }
+    },
+    {
+      "id": "dexie/Dexie.js",
+      "commit": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+      "sourceOnly": {
+        "links": 36421,
+        "level2": 20021,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 332,
+        "includingModules": 20353,
+        "fraction": 0.5588259520606244,
+        "gapTo90": 12426
+      },
+      "selected": {
+        "links": 36421,
+        "level2": 20988,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 298,
+        "includingModules": 21286,
+        "fraction": 0.5844430411026605,
+        "gapTo90": 11493
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "directus/directus",
+      "commit": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+      "sourceOnly": {
+        "links": 240270,
+        "level2": 36466,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 542,
+        "includingModules": 37008,
+        "fraction": 0.15402671994006742,
+        "gapTo90": 179235
+      },
+      "selected": {
+        "links": 240270,
+        "level2": 223199,
+        "assumed": 19103,
+        "seen": 0,
+        "moduleLinks": 4860,
+        "includingModules": 228059,
+        "fraction": 0.9491780080742498,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+      "sourceOnly": {
+        "links": 188916,
+        "level2": 109947,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1040,
+        "includingModules": 110987,
+        "fraction": 0.5874939126384213,
+        "gapTo90": 59038
+      },
+      "selected": {
+        "links": 188916,
+        "level2": 128221,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 977,
+        "includingModules": 129198,
+        "fraction": 0.6838912532554151,
+        "gapTo90": 40827
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "effect-ts/effect",
+      "commit": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+      "sourceOnly": {
+        "links": 752240,
+        "level2": 645188,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1275,
+        "includingModules": 646463,
+        "fraction": 0.8593839732000426,
+        "gapTo90": 30553
+      },
+      "selected": {
+        "links": 752240,
+        "level2": 681443,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1259,
+        "includingModules": 682702,
+        "fraction": 0.9075587578432415,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "excalidraw/excalidraw",
+      "commit": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+      "sourceOnly": {
+        "links": 104294,
+        "level2": 75324,
+        "assumed": 50,
+        "seen": 0,
+        "moduleLinks": 601,
+        "includingModules": 75925,
+        "fraction": 0.7279901048957754,
+        "gapTo90": 17940
+      },
+      "selected": {
+        "links": 104294,
+        "level2": 99387,
+        "assumed": 80,
+        "seen": 0,
+        "moduleLinks": 872,
+        "includingModules": 100259,
+        "fraction": 0.9613112930753447,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "floating-ui/floating-ui",
+      "commit": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+      "sourceOnly": {
+        "links": 23845,
+        "level2": 14178,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 506,
+        "includingModules": 14684,
+        "fraction": 0.6158104424407632,
+        "gapTo90": 6777
+      },
+      "selected": {
+        "links": 23845,
+        "level2": 17142,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 511,
+        "includingModules": 17653,
+        "fraction": 0.7403229188509122,
+        "gapTo90": 3808
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "honojs/hono",
+      "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+      "sourceOnly": {
+        "links": 72314,
+        "level2": 54439,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 183,
+        "includingModules": 54622,
+        "fraction": 0.7553447465221119,
+        "gapTo90": 10461
+      },
+      "selected": {
+        "links": 72314,
+        "level2": 68065,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 186,
+        "includingModules": 68251,
+        "fraction": 0.9438144757584976,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "ionic-team/ionic-framework",
+      "commit": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+      "sourceOnly": {
+        "links": 118874,
+        "level2": 67884,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 2030,
+        "includingModules": 69914,
+        "fraction": 0.5881353365748607,
+        "gapTo90": 37073
+      },
+      "selected": {
+        "links": 118874,
+        "level2": 86081,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1803,
+        "includingModules": 87884,
+        "fraction": 0.7393038006628867,
+        "gapTo90": 19103
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "mermaid-js/mermaid",
+      "commit": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+      "sourceOnly": {
+        "links": 125395,
+        "level2": 94790,
+        "assumed": 140,
+        "seen": 0,
+        "moduleLinks": 1042,
+        "includingModules": 95832,
+        "fraction": 0.7642409984449141,
+        "gapTo90": 17024
+      },
+      "selected": {
+        "links": 125395,
+        "level2": 112588,
+        "assumed": 140,
+        "seen": 0,
+        "moduleLinks": 1123,
+        "includingModules": 113711,
+        "fraction": 0.9068224410861677,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "mui/material-ui",
+      "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "sourceOnly": {
+        "links": 479866,
+        "level2": 335282,
+        "assumed": 10635,
+        "seen": 0,
+        "moduleLinks": 50299,
+        "includingModules": 385581,
+        "fraction": 0.8035180654599409,
+        "gapTo90": 46299
+      },
+      "selected": {
+        "links": 479866,
+        "level2": 352141,
+        "assumed": 10708,
+        "seen": 0,
+        "moduleLinks": 50360,
+        "includingModules": 402501,
+        "fraction": 0.8387779088328825,
+        "gapTo90": 29379
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "nestjs/nest",
+      "commit": "085f83a168e9edbedfe9560428dcfd270073ae00",
+      "sourceOnly": {
+        "links": 165227,
+        "level2": 125740,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1636,
+        "includingModules": 127376,
+        "fraction": 0.7709151651969715,
+        "gapTo90": 21329
+      },
+      "selected": {
+        "links": 165227,
+        "level2": 155687,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1690,
+        "includingModules": 157377,
+        "fraction": 0.9524896052098023,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "nuxt/nuxt",
+      "commit": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+      "sourceOnly": {
+        "links": 136253,
+        "level2": 99692,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 3471,
+        "includingModules": 103163,
+        "fraction": 0.7571429619898278,
+        "gapTo90": 19465
+      },
+      "selected": {
+        "links": 136253,
+        "level2": 121293,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 3165,
+        "includingModules": 124458,
+        "fraction": 0.9134330987207621,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "oclif/core",
+      "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+      "sourceOnly": {
+        "links": 14182,
+        "level2": 12167,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 222,
+        "includingModules": 12389,
+        "fraction": 0.8735721336905937,
+        "gapTo90": 375
+      },
+      "selected": {
+        "links": 14182,
+        "level2": 13624,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 223,
+        "includingModules": 13847,
+        "fraction": 0.9763785079678465,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "pingdotgg/t3code",
+      "commit": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+      "sourceOnly": {
+        "links": 162039,
+        "level2": 117844,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 6410,
+        "includingModules": 124254,
+        "fraction": 0.7668153962934849,
+        "gapTo90": 21582
+      },
+      "selected": {
+        "links": 162039,
+        "level2": 149444,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 6011,
+        "includingModules": 155455,
+        "fraction": 0.9593678065157154,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "pmndrs/zustand",
+      "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+      "sourceOnly": {
+        "links": 7092,
+        "level2": 4797,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 81,
+        "includingModules": 4878,
+        "fraction": 0.6878172588832487,
+        "gapTo90": 1505
+      },
+      "selected": {
+        "links": 7092,
+        "level2": 5942,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 81,
+        "includingModules": 6023,
+        "fraction": 0.8492667794698252,
+        "gapTo90": 360
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "pnpm/pnpm",
+      "commit": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+      "sourceOnly": {
+        "links": 18624,
+        "level2": 14385,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 871,
+        "includingModules": 15256,
+        "fraction": 0.8191580756013745,
+        "gapTo90": 1506
+      },
+      "selected": {
+        "links": 18624,
+        "level2": 14385,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 871,
+        "includingModules": 15256,
+        "fraction": 0.8191580756013745,
+        "gapTo90": 1506
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "puppeteer/puppeteer",
+      "commit": "e82d656004488cc2f635f878da7cede1b4631235",
+      "sourceOnly": {
+        "links": 58189,
+        "level2": 44967,
+        "assumed": 8189,
+        "seen": 0,
+        "moduleLinks": 815,
+        "includingModules": 45782,
+        "fraction": 0.786781006719483,
+        "gapTo90": 6589
+      },
+      "selected": {
+        "links": 58189,
+        "level2": 53467,
+        "assumed": 8208,
+        "seen": 0,
+        "moduleLinks": 741,
+        "includingModules": 54208,
+        "fraction": 0.9315850074756398,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "radix-ui/primitives",
+      "commit": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+      "sourceOnly": {
+        "links": 45147,
+        "level2": 34117,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 626,
+        "includingModules": 34743,
+        "fraction": 0.7695527942055951,
+        "gapTo90": 5890
+      },
+      "selected": {
+        "links": 45147,
+        "level2": 41049,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 626,
+        "includingModules": 41675,
+        "fraction": 0.9230956652712251,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "react-hook-form/react-hook-form",
+      "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+      "sourceOnly": {
+        "links": 48865,
+        "level2": 22596,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 388,
+        "includingModules": 22984,
+        "fraction": 0.4703571063133122,
+        "gapTo90": 20995
+      },
+      "selected": {
+        "links": 48865,
+        "level2": 38479,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 388,
+        "includingModules": 38867,
+        "fraction": 0.7953954773355162,
+        "gapTo90": 5112
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "reduxjs/redux-toolkit",
+      "commit": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+      "sourceOnly": {
+        "links": 57054,
+        "level2": 37534,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 626,
+        "includingModules": 38160,
+        "fraction": 0.6688400462719529,
+        "gapTo90": 13189
+      },
+      "selected": {
+        "links": 57054,
+        "level2": 47169,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 654,
+        "includingModules": 47823,
+        "fraction": 0.838205910190346,
+        "gapTo90": 3526
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "remix-run/react-router",
+      "commit": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+      "sourceOnly": {
+        "links": 97662,
+        "level2": 64720,
+        "assumed": 37,
+        "seen": 0,
+        "moduleLinks": 1222,
+        "includingModules": 65942,
+        "fraction": 0.6752063238516516,
+        "gapTo90": 21954
+      },
+      "selected": {
+        "links": 97662,
+        "level2": 87763,
+        "assumed": 37,
+        "seen": 0,
+        "moduleLinks": 1111,
+        "includingModules": 88874,
+        "fraction": 0.9100161782474248,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "rollup/rollup",
+      "commit": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+      "sourceOnly": {
+        "links": 132567,
+        "level2": 71955,
+        "assumed": 36474,
+        "seen": 0,
+        "moduleLinks": 2195,
+        "includingModules": 74150,
+        "fraction": 0.5593398055322969,
+        "gapTo90": 45161
+      },
+      "selected": {
+        "links": 132567,
+        "level2": 72882,
+        "assumed": 36474,
+        "seen": 0,
+        "moduleLinks": 2215,
+        "includingModules": 75097,
+        "fraction": 0.5664833631295874,
+        "gapTo90": 44214
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "storybookjs/storybook",
+      "commit": "06e4cde51db96a61c70cc76dac75920e1d805110",
+      "sourceOnly": {
+        "links": 439684,
+        "level2": 312211,
+        "assumed": 438,
+        "seen": 0,
+        "moduleLinks": 7781,
+        "includingModules": 319992,
+        "fraction": 0.7277772218229456,
+        "gapTo90": 75724
+      },
+      "selected": {
+        "links": 439684,
+        "level2": 375827,
+        "assumed": 1011,
+        "seen": 0,
+        "moduleLinks": 7612,
+        "includingModules": 383439,
+        "fraction": 0.872078583710119,
+        "gapTo90": 12277
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "sveltejs/svelte",
+      "commit": "26a7166e2303bf321b2806b735149977f28dd5bd",
+      "sourceOnly": {
+        "links": 77828,
+        "level2": 62778,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 402,
+        "includingModules": 63180,
+        "fraction": 0.8117901012489078,
+        "gapTo90": 6866
+      },
+      "selected": {
+        "links": 77828,
+        "level2": 70757,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 354,
+        "includingModules": 71111,
+        "fraction": 0.9136943002518374,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "trpc/trpc",
+      "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+      "sourceOnly": {
+        "links": 107126,
+        "level2": 79147,
+        "assumed": 98,
+        "seen": 0,
+        "moduleLinks": 2156,
+        "includingModules": 81303,
+        "fraction": 0.7589474077254822,
+        "gapTo90": 15111
+      },
+      "selected": {
+        "links": 107126,
+        "level2": 97806,
+        "assumed": 875,
+        "seen": 0,
+        "moduleLinks": 1930,
+        "includingModules": 99736,
+        "fraction": 0.931015813154603,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "typescript-eslint/typescript-eslint",
+      "commit": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+      "sourceOnly": {
+        "links": 63429,
+        "level2": 49795,
+        "assumed": 2227,
+        "seen": 0,
+        "moduleLinks": 1193,
+        "includingModules": 50988,
+        "fraction": 0.8038594333822069,
+        "gapTo90": 6099
+      },
+      "selected": {
+        "links": 63429,
+        "level2": 55741,
+        "assumed": 2227,
+        "seen": 0,
+        "moduleLinks": 1292,
+        "includingModules": 57033,
+        "fraction": 0.8991628434943008,
+        "gapTo90": 54
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "unjs/nitro",
+      "commit": "925c1355988810051163e76baccf361270037ecd",
+      "sourceOnly": {
+        "links": 46888,
+        "level2": 31692,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1888,
+        "includingModules": 33580,
+        "fraction": 0.7161747142125917,
+        "gapTo90": 8620
+      },
+      "selected": {
+        "links": 46888,
+        "level2": 38214,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 1848,
+        "includingModules": 40062,
+        "fraction": 0.8544190411192629,
+        "gapTo90": 2138
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "vercel/turborepo",
+      "commit": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+      "sourceOnly": {
+        "links": 53385,
+        "level2": 34602,
+        "assumed": 8877,
+        "seen": 0,
+        "moduleLinks": 2240,
+        "includingModules": 36842,
+        "fraction": 0.6901189472698324,
+        "gapTo90": 11205
+      },
+      "selected": {
+        "links": 53385,
+        "level2": 38431,
+        "assumed": 8877,
+        "seen": 0,
+        "moduleLinks": 2387,
+        "includingModules": 40818,
+        "fraction": 0.7645967968530486,
+        "gapTo90": 7229
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "vitejs/vite",
+      "commit": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+      "sourceOnly": {
+        "links": 55530,
+        "level2": 40797,
+        "assumed": 7229,
+        "seen": 0,
+        "moduleLinks": 1306,
+        "includingModules": 42103,
+        "fraction": 0.7582027732757068,
+        "gapTo90": 7874
+      },
+      "selected": {
+        "links": 55530,
+        "level2": 47362,
+        "assumed": 7152,
+        "seen": 0,
+        "moduleLinks": 1132,
+        "includingModules": 48494,
+        "fraction": 0.8732937151089502,
+        "gapTo90": 1483
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "commit": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+      "sourceOnly": {
+        "links": 116096,
+        "level2": 89876,
+        "assumed": 36616,
+        "seen": 0,
+        "moduleLinks": 1643,
+        "includingModules": 91519,
+        "fraction": 0.788304506615215,
+        "gapTo90": 12968
+      },
+      "selected": {
+        "links": 116096,
+        "level2": 96459,
+        "assumed": 37252,
+        "seen": 0,
+        "moduleLinks": 1525,
+        "includingModules": 97984,
+        "fraction": 0.8439911797133407,
+        "gapTo90": 6503
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "vuejs/core",
+      "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+      "sourceOnly": {
+        "links": 90548,
+        "level2": 71383,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 211,
+        "includingModules": 71594,
+        "fraction": 0.7906745593497372,
+        "gapTo90": 9900
+      },
+      "selected": {
+        "links": 90548,
+        "level2": 84809,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 209,
+        "includingModules": 85018,
+        "fraction": 0.9389274197110925,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "withastro/astro",
+      "commit": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+      "sourceOnly": {
+        "links": 152393,
+        "level2": 118993,
+        "assumed": 5826,
+        "seen": 0,
+        "moduleLinks": 4863,
+        "includingModules": 123856,
+        "fraction": 0.8127407426850315,
+        "gapTo90": 13298
+      },
+      "selected": {
+        "links": 152393,
+        "level2": 136263,
+        "assumed": 5831,
+        "seen": 0,
+        "moduleLinks": 4885,
+        "includingModules": 141148,
+        "fraction": 0.9262105214806454,
+        "gapTo90": 0
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    },
+    {
+      "id": "yargs/yargs",
+      "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+      "sourceOnly": {
+        "links": 12201,
+        "level2": 5205,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 67,
+        "includingModules": 5272,
+        "fraction": 0.4320957298582083,
+        "gapTo90": 5709
+      },
+      "selected": {
+        "links": 12201,
+        "level2": 6549,
+        "assumed": 0,
+        "seen": 0,
+        "moduleLinks": 67,
+        "includingModules": 6616,
+        "fraction": 0.5422506351938365,
+        "gapTo90": 4365
+      },
+      "selectedMode": "installed",
+      "installedAttempt": {
+        "outcome": "finished",
+        "status": "installed"
+      }
+    }
+  ],
+  "sourceOnly": {
+    "links": 4867512,
+    "level2": 3359310,
+    "assumed": 172109,
+    "seen": 0,
+    "moduleLinks": 105047,
+    "includingModules": 3464357,
+    "fraction": 0.7117305514603764,
+    "gapTo90": 916404
+  },
+  "paired": {
+    "links": 4867512,
+    "level2": 4045648,
+    "assumed": 193286,
+    "seen": 0,
+    "moduleLinks": 108434,
+    "includingModules": 4154082,
+    "fraction": 0.8534302534847372,
+    "gapTo90": 226679
+  },
+  "largestRemainingGroups": [
+    {
+      "reason": "no-symbol",
+      "count": 200408,
+      "kinds": {
+        "calls": 197206,
+        "references": 170,
+        "exports": 31,
+        "extends": 2988,
+        "implements": 13
+      },
+      "top": [
+        {
+          "id": "babel/babel",
+          "links": 38585
+        },
+        {
+          "id": "effect-ts/effect",
+          "links": 33623
+        },
+        {
+          "id": "mui/material-ui",
+          "links": 28759
+        },
+        {
+          "id": "rollup/rollup",
+          "links": 27022
+        }
+      ]
+    },
+    {
+      "reason": "local",
+      "count": 155890,
+      "kinds": {
+        "calls": 146450,
+        "references": 7416,
+        "exports": 398,
+        "extends": 930,
+        "imports": 696
+      },
+      "top": [
+        {
+          "id": "babel/babel",
+          "links": 30036
+        },
+        {
+          "id": "storybookjs/storybook",
+          "links": 27786
+        },
+        {
+          "id": "effect-ts/effect",
+          "links": 14976
+        },
+        {
+          "id": "rollup/rollup",
+          "links": 9292
+        }
+      ]
+    },
+    {
+      "reason": "external-package",
+      "count": 85512,
+      "kinds": {
+        "calls": 60505,
+        "imports": 19316,
+        "references": 4196,
+        "exports": 1218,
+        "extends": 243,
+        "implements": 34
+      },
+      "top": [
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "links": 29510
+        },
+        {
+          "id": "mui/material-ui",
+          "links": 24086
+        },
+        {
+          "id": "ionic-team/ionic-framework",
+          "links": 11826
+        },
+        {
+          "id": "babel/babel",
+          "links": 6054
+        }
+      ]
+    },
+    {
+      "reason": "external",
+      "count": 73475,
+      "kinds": {
+        "calls": 59368,
+        "imports": 6675,
+        "references": 7212,
+        "exports": 108,
+        "extends": 106,
+        "implements": 6
+      },
+      "top": [
+        {
+          "id": "rollup/rollup",
+          "links": 15550
+        },
+        {
+          "id": "babel/babel",
+          "links": 12931
+        },
+        {
+          "id": "effect-ts/effect",
+          "links": 8730
+        },
+        {
+          "id": "mui/material-ui",
+          "links": 6255
+        }
+      ]
+    },
+    {
+      "reason": "any-receiver",
+      "count": 53543,
+      "kinds": {
+        "calls": 53543
+      },
+      "top": [
+        {
+          "id": "storybookjs/storybook",
+          "links": 13774
+        },
+        {
+          "id": "babel/babel",
+          "links": 8856
+        },
+        {
+          "id": "mermaid-js/mermaid",
+          "links": 3807
+        },
+        {
+          "id": "ionic-team/ionic-framework",
+          "links": 2830
+        }
+      ]
+    },
+    {
+      "reason": "(candidate set)",
+      "count": 28090,
+      "kinds": {
+        "calls": 16751,
+        "exports": 204,
+        "imports": 3942,
+        "references": 6903,
+        "extends": 284,
+        "implements": 6
+      },
+      "top": [
+        {
+          "id": "ionic-team/ionic-framework",
+          "links": 5005
+        },
+        {
+          "id": "effect-ts/effect",
+          "links": 4762
+        },
+        {
+          "id": "nuxt/nuxt",
+          "links": 2172
+        },
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "links": 1527
+        }
+      ]
+    },
+    {
+      "reason": "(unit only)",
+      "count": 21976,
+      "kinds": {
+        "calls": 21407,
+        "exports": 18,
+        "references": 520,
+        "extends": 31
+      },
+      "top": [
+        {
+          "id": "react-hook-form/react-hook-form",
+          "links": 4715
+        },
+        {
+          "id": "mui/material-ui",
+          "links": 4342
+        },
+        {
+          "id": "radix-ui/primitives",
+          "links": 1749
+        },
+        {
+          "id": "floating-ui/floating-ui",
+          "links": 1732
+        }
+      ]
+    },
+    {
+      "reason": "invalid-code",
+      "count": 21620,
+      "kinds": {
+        "calls": 21542,
+        "extends": 27,
+        "imports": 3,
+        "references": 47,
+        "exports": 1
+      },
+      "top": [
+        {
+          "id": "babel/babel",
+          "links": 21595
+        },
+        {
+          "id": "typescript-eslint/typescript-eslint",
+          "links": 23
+        },
+        {
+          "id": "vitejs/vite",
+          "links": 2
+        }
+      ]
+    },
+    {
+      "reason": "receiver-unverified",
+      "count": 17824,
+      "kinds": {
+        "calls": 17824
+      },
+      "top": [
+        {
+          "id": "sveltejs/svelte",
+          "links": 4359
+        },
+        {
+          "id": "reduxjs/redux-toolkit",
+          "links": 2122
+        },
+        {
+          "id": "babel/babel",
+          "links": 1884
+        },
+        {
+          "id": "storybookjs/storybook",
+          "links": 1883
+        }
+      ]
+    },
+    {
+      "reason": "workspace-entry-unavailable",
+      "count": 15641,
+      "kinds": {
+        "calls": 9018,
+        "extends": 36,
+        "imports": 5648,
+        "references": 928,
+        "exports": 10,
+        "implements": 1
+      },
+      "top": [
+        {
+          "id": "vitest-dev/vitest",
+          "links": 6790
+        },
+        {
+          "id": "TanStack/query",
+          "links": 2658
+        },
+        {
+          "id": "directus/directus",
+          "links": 1233
+        },
+        {
+          "id": "vuejs/core",
+          "links": 1114
+        }
+      ]
+    },
+    {
+      "reason": "missing-module",
+      "count": 10379,
+      "kinds": {
+        "calls": 2994,
+        "imports": 6499,
+        "exports": 244,
+        "extends": 8,
+        "references": 634
+      },
+      "top": [
+        {
+          "id": "babel/babel",
+          "links": 2269
+        },
+        {
+          "id": "mermaid-js/mermaid",
+          "links": 1351
+        },
+        {
+          "id": "directus/directus",
+          "links": 1207
+        },
+        {
+          "id": "mui/material-ui",
+          "links": 1127
+        }
+      ]
+    },
+    {
+      "reason": "deno-import-unverified",
+      "count": 8829,
+      "kinds": {
+        "calls": 7461,
+        "exports": 3,
+        "extends": 5,
+        "imports": 1164,
+        "references": 196
+      },
+      "top": [
+        {
+          "id": "effect-ts/effect",
+          "links": 5466
+        },
+        {
+          "id": "denoland/fresh",
+          "links": 3260
+        },
+        {
+          "id": "yargs/yargs",
+          "links": 38
+        },
+        {
+          "id": "trpc/trpc",
+          "links": 25
+        }
+      ]
+    },
+    {
+      "reason": "unresolved-alias",
+      "count": 5094,
+      "kinds": {
+        "imports": 2684,
+        "calls": 1702,
+        "exports": 279,
+        "extends": 3,
+        "references": 426
+      },
+      "top": [
+        {
+          "id": "floating-ui/floating-ui",
+          "links": 2425
+        },
+        {
+          "id": "nuxt/nuxt",
+          "links": 1190
+        },
+        {
+          "id": "mui/material-ui",
+          "links": 840
+        },
+        {
+          "id": "unjs/nitro",
+          "links": 337
+        }
+      ]
+    },
+    {
+      "reason": "workspace-build-output-missing",
+      "count": 4889,
+      "kinds": {
+        "calls": 1849,
+        "imports": 2616,
+        "references": 420,
+        "exports": 4
+      },
+      "top": [
+        {
+          "id": "withastro/astro",
+          "links": 2827
+        },
+        {
+          "id": "remix-run/react-router",
+          "links": 906
+        },
+        {
+          "id": "honojs/hono",
+          "links": 308
+        },
+        {
+          "id": "reduxjs/redux-toolkit",
+          "links": 219
+        }
+      ]
+    },
+    {
+      "reason": "object-producer-unverified",
+      "count": 2493,
+      "kinds": {
+        "calls": 2436,
+        "exports": 2,
+        "imports": 18,
+        "references": 37
+      },
+      "top": [
+        {
+          "id": "babel/babel",
+          "links": 933
+        },
+        {
+          "id": "trpc/trpc",
+          "links": 349
+        },
+        {
+          "id": "drizzle-team/drizzle-orm",
+          "links": 267
+        },
+        {
+          "id": "storybookjs/storybook",
+          "links": 179
+        }
+      ]
+    }
+  ]
+}

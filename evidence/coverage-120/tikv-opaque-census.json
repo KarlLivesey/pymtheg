@@ -1,0 +1,30 @@
+{
+  "id": "tikv/tikv",
+  "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+  "buildCommit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+  "buildSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+  "scipSha256": "66149635db8486a1e4c0696f3ebdf75f70639e402772988d707ff5dddd84ad46",
+  "censusSha256": "f6bc8c5ca60cbbb3684db34be2e12e198be1d48806a691806e78d76af0bdf401",
+  "method": "Run the C-83 attribute census over the read-only warm graph and its cached SCIP. Replace the original pin-specific expectations with the TiKV totals. Verify the SCIP hash and the absence of partial or withheld analyzer inputs against the route's SCIP receipt.",
+  "rustLinks": 634507,
+  "level2": 428330,
+  "gatedRows": 157056,
+  "openGatedRows": 151490,
+  "uniqueOpenGatedSites": 151345,
+  "openCheckoutOffers": 77887,
+  "openLibraryOffers": 73603,
+  "largestOpenAttributeStacks": [
+    { "attributes": "test", "rows": 97368 },
+    { "attributes": "(unattributed)", "rows": 20077 },
+    { "attributes": "test_case", "rows": 16863 },
+    { "attributes": "rpn_fn", "rows": 6718 },
+    { "attributes": "tokio::test", "rows": 4810 }
+  ],
+  "singleNativeTestAttributeWithScipMoniker": {
+    "allKinds": 63957,
+    "bodyCallRows": 38687,
+    "checkoutUnqualifiedBodyCallRows": 3523,
+    "libraryUnqualifiedBodyCallRows": 3177
+  },
+  "scope": "Candidate census. A SCIP moniker describes the written attribute. Compiler evidence is still required to prove that an offered target survives expansion. The census leaves the graph and score unchanged."
+}

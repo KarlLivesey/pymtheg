@@ -1,0 +1,35 @@
+{
+  "node": "v24.21.0",
+  "heapLimitBytes": 4496293888,
+  "nodeOptions": null,
+  "inputSha256": "af3e34736c6e7023e421c130dec5ffc1b1f0cf13f5dea376e99bfcfabff0dce5",
+  "outcomeSha256": "24fc3b58073561770909d6d9c8c7cf09fb933e0dcbf9d25004af75dd0543e912",
+  "newResultsSha256": "a56aee80694dca0166138cc927398b4324b196e4d591577b193165fb2d6c74ef",
+  "count": {
+    "input": 12456,
+    "clean": 10426,
+    "partial": 596,
+    "failed": 1434,
+    "sites": 349416,
+    "singleTargets": 276107,
+    "priorResultsPreserved": 10968
+  },
+  "added": {
+    "clean": 44,
+    "partial": 10,
+    "sites": 337,
+    "singleTargets": 155
+  },
+  "buildSha256": "be4fc912b17a28ee3288ddaa2e6a970ab90d3f13028dfe781cded3cfaa65ba75",
+  "candidateCommit": "29a80b5bcbce4c998be4a1c2d9446783c9ef8ecf",
+  "moduleVersion": 72,
+  "baselineCommit": "72f7e4b5c240e8e0f02749a18c845a54d591319d",
+  "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+  "focusedGraphTests": {
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0
+  },
+  "method": "Replay the same 12,456 stored inputs through both baseline readers using the pinned compiler. Validate recovered results against the graph parse-result contract and require every previous recovery to match exactly.",
+  "scope": "Reduced replay, including analyzer link drafts. The exact-pin cold and warm results are recorded separately."
+}
