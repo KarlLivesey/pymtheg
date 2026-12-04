@@ -18,7 +18,7 @@ import rust from "../dist/graph/languages/rust/index.js";
 const crate = (name, deps = "") =>
   `[package]\nname = "${name}"\nedition = "2021"\nversion = "0.1.0"\n${deps}`;
 
-const files = {
+const cycleFiles = {
   "Cargo.toml": '[workspace]\nmembers = ["app", "dep"]\nresolver = "2"\n',
   "dep/Cargo.toml": crate("dep"),
   "dep/src/lib.rs": "pub mod prelude {\n    pub fn helper() {}\n}\n",
@@ -58,7 +58,7 @@ mod shadow {
 `,
 };
 
-async function index() {
+async function index(files) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-use-head-"));
   const store = new SqliteGraphStore(":memory:", "use-head");
   try {
@@ -73,8 +73,10 @@ async function index() {
     );
     assert.deepEqual(report.analysisErrors, []);
     assert.deepEqual(report.resolutionErrors, []);
+
     const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-    return { links: store.links(), symbols };
+    const failed = store.failedFiles().map((f) => f.path);
+    return { links: store.links(), symbols, failed };
   } finally {
     store.close();
     await rm(root, { recursive: true, force: true });
@@ -91,7 +93,7 @@ function call(graph, name) {
 }
 
 test("a use path names a dependency crate even where module globs cycle", async () => {
-  const graph = await index();
+  const graph = await index(cycleFiles);
   assert.deepEqual(call(graph, "helper"), [
     "resolved",
     "dep/src/lib.rs#prelude::helper",
@@ -100,5 +102,35 @@ test("a use path names a dependency crate even where module globs cycle", async 
   assert.deepEqual(call(graph, "dep::local_only"), [
     "resolved",
     "app/src/lib.rs#shadow::inner::dep::local_only",
+  ]);
+});
+
+// A glob module that could not be read may define the head itself, so a
+// proven dependency crate no longer settles the `use` head over it.
+const exportsFiles = (exportsText) => ({
+  "Cargo.toml": '[workspace]\nmembers = ["app", "dep"]\nresolver = "2"\n',
+  "dep/Cargo.toml": crate("dep"),
+  "dep/src/lib.rs": "pub fn helper() {}\n",
+  "app/Cargo.toml": crate("app", '[dependencies]\ndep = { path = "../dep" }\n'),
+  "app/src/lib.rs": `mod exports;
+use exports::*;
+use dep::helper;
+pub fn run() {
+    helper();
+}
+`,
+  "app/src/exports.rs": exportsText,
+});
+
+test("a use head naming a dependency stays unproved behind an unreadable glob", async () => {
+  const failed = await index(exportsFiles("pub fn broken( {\n"));
+  assert.deepEqual(failed.failed, ["app/src/exports.rs"]);
+  assert.deepEqual(call(failed, "helper"), ["unresolved", undefined]);
+  // The same glob read cleanly cannot compete with the dependency crate.
+  const readable = await index(exportsFiles("pub fn unrelated() {}\n"));
+  assert.deepEqual(readable.failed, []);
+  assert.deepEqual(call(readable, "helper"), [
+    "resolved",
+    "dep/src/lib.rs#helper",
   ]);
 });

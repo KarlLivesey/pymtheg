@@ -706,6 +706,28 @@ fn run() { candidate::x(); }
   inactive.one("candidate::x", "nested::candidate::x");
 });
 
+test("cfg private modules shadow a glob substitute together or leave it unproved", async () => {
+  const nested = "mod nested { pub mod candidate { pub fn x() {} } }";
+  const program = (privateModules) =>
+    lib(`${nested}
+mod exporting {
+    pub use crate::nested::*;
+    ${privateModules}
+}
+use exporting::*;
+fn run() { candidate::x(); }
+`);
+  // Present in every configuration between them: the glob never supplies it.
+  const complementary = await graph(
+    program(`#[cfg(unix)] mod candidate {}
+    #[cfg(not(unix))] mod candidate {}`),
+  );
+  complementary.unknown("candidate::x");
+  // Present in some configurations: the glob answer is not proved.
+  const partial = await graph(program("#[cfg(unix)] mod candidate {}"));
+  partial.unknown("candidate::x");
+});
+
 test("round 11 contradictory nested cfg_attr payload is inert", async () => {
   const g = await graph(
     lib(

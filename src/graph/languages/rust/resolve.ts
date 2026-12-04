@@ -2712,20 +2712,32 @@ export function resolveRust(
     );
     // A present private module shadows a same-named glob binding, even
     // though this accessor cannot see it. Other glob providers can still
-    // supply the name when their own scopes are searched.
-    if (
+    // supply the name when their own scopes are searched. The modules count
+    // together, so complementary cfg declarations are present in every
+    // configuration; one that may be present leaves the binding unproved.
+    const hiddenModules =
       !declared.length &&
       accessFrom &&
-      (headNs === "type" || headNs === "importType") &&
-      candidates.some(
-        (s) =>
-          s.kind === "module" &&
-          s.file === loc.file &&
-          !visibleThroughGlobs(str(data(s).visibility), loc, accessFrom) &&
-          present([s], loc),
-      )
-    )
-      return { ...empty(), bound: true };
+      (headNs === "type" || headNs === "importType")
+        ? candidates.filter(
+            (s) =>
+              s.kind === "module" &&
+              s.file === loc.file &&
+              !visibleThroughGlobs(str(data(s).visibility), loc, accessFrom) &&
+              possible([
+                ...(loc.conditions ?? []),
+                ...conditionsFor(s, loc.crate.root),
+              ]),
+          )
+        : [];
+    if (hiddenModules.length)
+      return present(hiddenModules, loc)
+        ? { ...empty(), bound: true }
+        : {
+            ...empty(false),
+            bound: true,
+            reason: "conditional-binding-may-shadow-name",
+          };
     // First-segment presence is independent of member-lookup completeness.
     // A present local/explicit binding shadows globs even when its member is
     // unresolved (for example, A::default or an unexpanded imported item).
@@ -3094,10 +3106,13 @@ export function resolveRust(
             visibleThroughGlobs(str(data(l).visibility), loc, accessFrom),
         )
       : [];
+    // A `use` head naming a proven dependency crate skips the globs, unless
+    // a glob reaches code that could not be read: its exports are unknown.
+    const useHeadOuter =
+      useHead && useHeadHasOuterBinding(name, headNs, loc, seen);
     if (
       globs.length &&
-      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc) &&
-      !(useHead && useHeadHasOuterBinding(name, headNs, loc, seen))
+      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc)
     ) {
       // A failed glob has unknown exports. It is never evidence that this
       // particular name traverses the failed file (the prelude may supply it).
@@ -3177,20 +3192,30 @@ export function resolveRust(
           : perGlob,
       );
       result = conditional(result, suppliers, loc);
-      if (libraryProbe && !result.symbols.length && !scopeFailures.length)
-        return null;
-      if (libraryLookup && !result.complete && !result.reason)
-        result = { ...result, reason: "glob-import-unverified" };
-      if (result.symbols.length || !result.complete)
-        return shadowed && !result.failedFiles?.length
-          ? {
-              ...result,
-              complete: false,
-              reason: scopeFailures.length
-                ? "failed-file-unseen-declarations"
-                : "opaque-item-may-shadow-name",
-            }
-          : result;
+      if (useHeadOuter) {
+        // The dependency crate binds the head and readable globs cannot
+        // compete, but an unreadable one could bind it in compiling code.
+        if (perGlob.some(unreadableThroughGlob))
+          return {
+            ...empty(false),
+            reason: "failed-file-unseen-declarations",
+          };
+      } else {
+        if (libraryProbe && !result.symbols.length && !scopeFailures.length)
+          return null;
+        if (libraryLookup && !result.complete && !result.reason)
+          result = { ...result, reason: "glob-import-unverified" };
+        if (result.symbols.length || !result.complete)
+          return shadowed && !result.failedFiles?.length
+            ? {
+                ...result,
+                complete: false,
+                reason: scopeFailures.length
+                  ? "failed-file-unseen-declarations"
+                  : "opaque-item-may-shadow-name",
+              }
+            : result;
+      }
     }
     if (scopeFailures.length)
       return {
@@ -7677,6 +7702,20 @@ export function resolveRust(
     if (headNs !== "type" && headNs !== "importType") return false;
     return (
       !loc.libraryModuleMember && provenExternPreludeCrate(name, loc, seen, loc)
+    );
+  }
+
+  /** A glob lookup whose answer depends on code that could not be read. */
+  function unreadableThroughGlob(found: Found): boolean {
+    return (
+      !!found.failedFiles?.length ||
+      !!found.reason
+        ?.split(/;\s*/)
+        .some(
+          (reason) =>
+            reason === "failed-file-unseen-declarations" ||
+            reason === "module-layout-unverified",
+        )
     );
   }
 
