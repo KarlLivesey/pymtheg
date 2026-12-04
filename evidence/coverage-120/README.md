@@ -719,7 +719,11 @@ documents. TiKV's declared nightly still panicked during method lookup.
 The stable indexes each lacked proof for ten build scripts and the
 `tidb_query_codegen` proc macro. A Cargo check identified nightly feature
 requirements, a missing Perl module for vendored OpenSSL and a CMake
-compatibility error. The direct diagnostics supply no coverage score.
+compatibility error. The native check with signed Perl modules and a
+CMake policy floor reached gRPC's C++ compilation, where a standalone
+vendored header reproduced the missing `uint8_t` declaration. Including
+`cstdint` cleared that header check. These diagnostics supply no coverage
+score.
 [Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json)
 
 The combined Polars diagnostic stopped at the 12.5-million-evaluation

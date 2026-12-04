@@ -72,6 +72,18 @@
       "CMake 4.3 rejected the compatibility floor requested by vendored gRPC and Snappy."
     ]
   },
+  "nativeCompatibilityDiagnostic": {
+    "perlVersion": "5.42.3",
+    "verifiedFedoraPerlRpms": 226,
+    "perlModuleControls": ["FindBin", "File::Compare", "IPC::Cmd"],
+    "cmakeVersion": "4.3.0",
+    "cmakePolicyMinimum": "3.5",
+    "gccVersion": "16.2.1",
+    "grpcHeader": "absl/strings/internal/str_format/extension.h",
+    "standaloneHeaderControlExit": 1,
+    "standaloneHeaderWithCstdintExit": 0,
+    "scope": "Both nightly checks moved beyond gRPC's CMake configuration and hit a missing uint8_t declaration in the vendored Abseil headers. The standalone check reproduced that failure under the same system C++ compiler and accepted the exact header with -include cstdint. Full native checks remain separate from this header control."
+  },
   "scored": false,
   "followUp": "The finished SCIP files allow a production-route replay. The missing Cargo artifacts still have to be proved before any trusted result can replace the source-only fallback."
 }
