@@ -27,6 +27,7 @@ import typescript, {
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import { taintStatistics } from "../dist/graph/languages/typescript/taint.js";
+import { boundStatistics } from "../dist/graph/languages/typescript/checker-bound.js";
 import {
   JUDGE_BOUND_REASON,
   judgeStatistics,
@@ -1813,4 +1814,54 @@ test("an unchanged re-index reuses stored results when files have failed", async
     second.stored.get("clean.ts").result,
     first.stored.get("clean.ts").result,
   );
+});
+
+// babel/babel at 3e887fb0: warm-up queries through NodePath's overloaded
+// `get` (packages/babel-traverse/src/path/family.ts, `const child =
+// id.get(key)`) took the checker out of the default heap. A warm-up query
+// past its instantiation bound stops like a stack overflow: that file's
+// warm-up is skipped, and extraction lookups, which have no bound, give
+// every answer they give without it.
+const GROWING = {
+  "heavy.ts": [
+    "export class Box<T> { run(): T { return undefined as never; } }",
+    'type Grow<T, N extends unknown[] = []> = N["length"] extends 200 ? Box<T> : Grow<{ next: T; list: N }, [...N, 0]>;',
+    "export function grow<T>(value: T): Grow<T> { return value as never; }",
+    "export function plain() { return 1; }",
+    "export const grown = grow({ seed: 1 });",
+    "grown.run(); // heavy-member",
+    "plain(); // light",
+    "",
+  ].join("\n"),
+  "cheap.ts": 'import { plain } from "./heavy";\nplain(); // other\n',
+};
+
+test("a warm-up query past its instantiation bound changes no answer", async () => {
+  const plain = await indexFiles(GROWING);
+  assert.deepEqual(plain.report.failed, []);
+  assert.equal(
+    linkOn(plain, "heavy.ts", "// heavy-member", "run").target,
+    "heavy.ts#Box.run",
+  );
+  const stops = boundStatistics.stops;
+  const bounded = await indexFiles(GROWING, {
+    module: typescriptModule({ checkerInstantiations: 1_000 }),
+  });
+  // The warm-up of `grown` (about 21,700 instantiations) stopped.
+  assert.ok(boundStatistics.stops > stops);
+  assert.deepEqual(bounded.report.failed, []);
+  for (const path of ["heavy.ts", "cheap.ts"])
+    assert.equal(bounded.stored.get(path).result.status, "clean", path);
+  const outcome = (l) => [
+    l.file,
+    l.kind,
+    l.text,
+    l.line,
+    l.resolution,
+    l.reason ?? null,
+    l.target,
+  ];
+  const sorted = (links) =>
+    links.map(outcome).sort((a, b) => (a.join("|") < b.join("|") ? -1 : 1));
+  assert.deepEqual(sorted(bounded.links), sorted(plain.links));
 });

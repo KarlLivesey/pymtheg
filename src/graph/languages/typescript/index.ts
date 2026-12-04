@@ -16,6 +16,7 @@ import type {
   ParseResult,
   ScopedAnalysis,
 } from "../../types.js";
+import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
 import { recoverCompilerBaseline } from "./compiler-baseline.js";
 import {
   CheckerLimit,
@@ -197,6 +198,8 @@ export interface TypeScriptModuleOptions {
   programCharacters?: number;
   /** Called before every checker call the module makes; may throw. */
   checkerFault?: (method: string, node: ts.Node | undefined) => void;
+  /** Instantiations per warm-up or failed-file walk query (QUERY_INSTANTIATIONS otherwise). */
+  checkerInstantiations?: number;
   /** Called before each file's syntax-phase check; may throw. */
   syntaxFault?: (path: string) => void;
   /**
@@ -231,9 +234,8 @@ function attributed(
                 : undefined;
             if (node) lastAsked = node;
             fault?.(key, node);
-            return (value as (...inner: unknown[]) => unknown).apply(
-              checker,
-              args,
+            return checkerCall(checker, () =>
+              (value as (...inner: unknown[]) => unknown).apply(checker, args),
             );
           }
         : value;
@@ -262,7 +264,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `76+typescript-${ts.version}`;
+const MODULE_VERSION = `77+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -434,6 +436,8 @@ function openSession(
     });
     try {
       const checker = attributed(program.getTypeChecker(), hooks.checkerFault);
+      if (hooks.checkerInstantiations !== undefined)
+        setCallBound(checker, hooks.checkerInstantiations);
       if (hooks.taintSteps !== undefined)
         setTaintBudget(checker, hooks.taintSteps);
       if (hooks.judgeSteps !== undefined)
@@ -505,7 +509,9 @@ function openSession(
       };
       lastAsked = undefined;
       try {
-        warm(source);
+        // A query past its instantiation bound stops as a stack limit does:
+        // this file's warm-up is skipped (checker-bound.ts).
+        boundedPhase(checker, () => warm(source));
       } catch (error) {
         return { path, blame: askedFile(), ...thrown(error) };
       }

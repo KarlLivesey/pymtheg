@@ -1097,7 +1097,9 @@ positions. Project configuration files continue to use UTF-8.
   (`incomplete-config`; a package preset such as `@tsconfig/node20` leaves
   most cross-file links unresolved; [C-60](changes/C-60.md)), compiler
   stack limits on some lookups, or `require`/`module`/`exports` uses that cannot
-  be decided statically.
+  be decided statically. A warm-up query or a failed-file dependence walk
+  query past 400,000 type instantiations stops like a compiler stack limit;
+  extraction lookups have no such bound.
 - **Files the compiler or memory cannot take (C-13):** a file the TypeScript
   compiler throws on while analysing it (an assertion such as "Debug Failure.
   False expression.") fails alone, with the compiler's message as the reason,

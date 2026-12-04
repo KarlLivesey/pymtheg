@@ -222,3 +222,15 @@ The review follow-up also checks a changed cached branch before and during
 an index, and an older sweep record whose warm response reports `stale` or
 has no route. The exporter takes the route state from the response it uses
 to verify the stored counts. See [the follow-up evidence](../c-68/cache-review.md).
+
+## Babel installed with a checker instantiation bound
+
+Babel's installed checkout completes its cold and warm TypeScript indexes at
+the default heap with the stock compiler. Warm-up queries and failed-file
+dependence-walk queries may each perform 400,000 type instantiations; the
+12 calls past that bound stop as stack limits do, and no extraction lookup
+is bounded. Against the same build's source-only graph, the installed graph
+gains 1,855 resolved or library outcomes and loses 161. The pins that
+stopped under broader or lower bounds (Material UI, Drizzle, t3code, Vitest
+and Babel source-only) match their no-stop graphs link for link.
+[Attempts, stop sites and comparisons](babel-checker-instantiation-bound.json)

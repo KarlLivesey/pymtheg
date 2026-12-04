@@ -4565,3 +4565,29 @@ boundary. A checkout's node_modules is pinned by its lockfile when one is
 present. An unpacked package directory has no lockfile and does not need
 one.
 [C-117](../evidence/c-117/README.md)
+
+### TypeScript warm-up and dependence-walk instantiation bound
+
+Two phases of TypeScript analysis ask the checker questions that no link
+depends on directly: the warm-up, which computes declaration types in
+source order before extraction, and the walk that finds which links depend
+on failed files (C-52). Each checker call in these phases may perform at
+most 400,000 type instantiations, counted by the compiler's own counter.
+Past that count the call stops as a compiler stack limit does, and each
+phase already handles that conservatively: the warm-up of that file is
+skipped, and the walk marks that declaration's dependence unknown.
+Extraction lookups are not bounded. The count depends on the snapshot and
+the order of queries, not on machine speed or heap size. The bound is
+enforced at type creation through the compiler's object allocator; the
+installed TypeScript package is unchanged and the default heap is kept.
+
+On Babel's installed checkout, warm-up queries through NodePath's
+overloaded `get` and walk queries in the class-features helper took the
+checker out of the default heap; with the bound the index completes.
+**Trade:** a bound on every checker call was measured and rejected:
+Drizzle and Material UI have extraction lookups of 254,160 and 558,205
+instantiations, and a 250,000 bound withdrew 10 and 1 of their definite
+links. A 250,000 walk bound withdrew 1,494 Vitest links whose walk query
+needs 311,879; 1,000,000 on every call exhausted Babel's heap.
+**Rules out:** raising the heap, shipping a modified compiler, and
+heap-size triggers, which depend on garbage-collection timing.
