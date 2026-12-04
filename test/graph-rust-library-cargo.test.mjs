@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: MIT
+// Cargo dependency targets: library links name the dependency crate and its locked version
+// only along a proven Cargo edge, including vendored and overridden sources.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { graph as index, indexed } from "./rust-graph-harness.mjs";
+import { macroLock } from "./graph-rust-macro-lock.mjs";
+const manifest = (edition = "2021", body = "") =>
+  `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
+/** Each site's library answer, project target identity, or null. */
+const graph = async (sources, manifests = { "Cargo.toml": manifest() }) =>
+  (await index(sources, manifests, {}, { clean: true })).library;
+const indexFixture = indexed;
+
+test("library paths, imports, preludes, Cargo aliases and version sources", async () => {
+  const lookup = await graph(
+    {
+      "src/lib.rs": `
+    use std::collections::HashMap;
+    use serialization::Serialize;
+    extern crate any_how as errors;
+    // From ripgrep, crates/ignore/src/gitignore.rs.
+    use regex_automata::{meta::Regex, util::syntax};
+    fn bounds<T: Serialize + TryInto<u8>>() {}
+    fn run() {
+      let mut map = HashMap::new();
+      std::mem::swap(&mut map, &mut HashMap::new());
+      let vector: Vec<u8> = vec![1];
+      println!("hi");
+      drop(Some(vector));
+      let _ = <u8 as Into<u32>>::into(1);
+    }
+    fn fail() -> Result<(), errors::Error> { let _ = errors::bail!("missing"); Ok(()) }
+    mod with_derive {
+      use serialization::Serialize;
+      #[derive(Serialize)]
+      struct Example;
+    }
+    mod with_attribute {
+      #[tokio::main]
+      async fn main() {}
+    }
+  `,
+    },
+    {
+      "Cargo.toml": manifest(
+        "2021",
+        `
+    [dependencies]
+    serialization={package="serde",version="=1.0.219",features=["derive"]}
+    any-how={package="anyhow",version="1"}
+    regex-automata="0.4"
+    tokio={version="1",features=["macros","rt-multi-thread"]}
+  `,
+      ),
+      "Cargo.lock": macroLock(
+        [
+          ["serde", "1.0.219", ["serde_derive", "1.0.219"]],
+          ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
+          ["anyhow", "1.0.104"],
+          ["regex-automata", "0.4.14"],
+        ],
+        "0.1.0",
+      ),
+    },
+  );
+  const standard = (symbol, evidence) => ({
+    ecosystem: "rust-std",
+    unit: "std",
+    symbol,
+    evidence,
+  });
+  assert.deepEqual(lookup("imports", "std::collections::HashMap"), [
+    standard("collections::HashMap", "qualified-path"),
+  ]);
+  assert.deepEqual(
+    lookup("calls", "HashMap::new"),
+    Array(2).fill(standard("collections::HashMap::new", "import-binding")),
+  );
+  assert.deepEqual(lookup("calls", "std::mem::swap"), [
+    standard("mem::swap", "qualified-path"),
+  ]);
+  assert.deepEqual(lookup("types", "Vec"), [
+    standard("vec::Vec", "declared-builtin"),
+  ]);
+  assert.deepEqual(lookup("calls", "Some"), [
+    standard("option::Option::Some", "declared-builtin"),
+  ]);
+  assert.deepEqual(lookup("calls", "drop"), [
+    standard("mem::drop", "declared-builtin"),
+  ]);
+  assert.deepEqual(lookup("calls", "<u8asInto<u32>>::into"), [
+    standard("convert::Into::into", "explicit-trait"),
+  ]);
+  assert.deepEqual(lookup("macros", "println"), [
+    standard("println!", "declared-builtin"),
+  ]);
+  assert.deepEqual(lookup("macros", "vec"), [
+    standard("vec!", "declared-builtin"),
+  ]);
+  assert.deepEqual(lookup("macros", "errors::bail"), [
+    {
+      ecosystem: "cargo",
+      unit: "anyhow",
+      symbol: "bail!",
+      version: "1.0.104",
+      versionSource: "Cargo.lock",
+      evidence: "import-binding",
+    },
+  ]);
+  assert.deepEqual(lookup("imports", "any_how"), [
+    {
+      ecosystem: "cargo",
+      unit: "anyhow",
+      evidence: "import-path",
+      version: "1.0.104",
+      versionSource: "Cargo.lock",
+    },
+  ]);
+  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [
+    {
+      ecosystem: "cargo",
+      unit: "regex-automata",
+      symbol: "meta::Regex",
+      version: "0.4.14",
+      versionSource: "Cargo.lock",
+      evidence: "qualified-path",
+    },
+  ]);
+  const serde = (symbol) => ({
+    ecosystem: "cargo",
+    unit: "serde",
+    symbol,
+    version: "1.0.219",
+    versionSource: "Cargo.lock",
+    evidence: "import-binding",
+  });
+  assert.deepEqual(lookup("types", "Serialize"), [serde("Serialize")]);
+  assert.deepEqual(lookup("macros", "Serialize"), [
+    serde("#[derive(Serialize)]"),
+  ]);
+  assert.deepEqual(lookup("macros", "tokio::main"), [
+    {
+      ecosystem: "cargo",
+      unit: "tokio",
+      symbol: "#[main]",
+      version: "1.54.1",
+      versionSource: "Cargo.lock",
+      evidence: "qualified-path",
+    },
+  ]);
+  assert.deepEqual(lookup("types", "TryInto"), [
+    standard("convert::TryInto", "declared-builtin"),
+  ]);
+});
+
+test("workspace dependencies select versions only on a proven Cargo edge", async () => {
+  const sources = {
+    "app/src/lib.rs":
+      "fn bound<T: Serial::Serialize>() {} fn f() { helper::local(); }",
+    "helper/src/lib.rs": "pub fn local() {}",
+  };
+  const manifests = {
+    "Cargo.toml": `[workspace]\nmembers=["app", "helper"]\n[workspace.dependencies]\nSerial={package="serde",version="1"}`,
+    "app/Cargo.toml": manifest(
+      "2024",
+      `[dependencies]\nSerial={workspace=true}\nhelper={path="../helper"}`,
+    ),
+    "helper/Cargo.toml": manifest().replace('"app"', '"helper"'),
+  };
+  const source = "registry+https://github.com/rust-lang/crates.io-index";
+  const lockfile = (edges) => `version=4
+    [[package]]
+    name="app"
+    version="0.1.0"
+    dependencies=${JSON.stringify(edges)}
+    [[package]]
+    name="serde"
+    version="1.0.218"
+    source="${source}"
+    [[package]]
+    name="serde"
+    version="1.0.219"
+    source="${source}"
+  `;
+  const named = {
+    ecosystem: "cargo",
+    unit: "serde",
+    symbol: "Serialize",
+    evidence: "qualified-path",
+  };
+  const first = await graph(sources, {
+    ...manifests,
+    "Cargo.lock": lockfile(["serde 1.0.219"]),
+  });
+  assert.deepEqual(first("types", "Serial::Serialize"), [
+    { ...named, version: "1.0.219", versionSource: "Cargo.lock" },
+  ]);
+  assert.deepEqual(first("calls", "helper::local"), ["local"]);
+  const both = await graph(sources, {
+    ...manifests,
+    "Cargo.lock": lockfile(["serde 1.0.218", "serde 1.0.219"]),
+  });
+  assert.deepEqual(both("types", "Serial::Serialize"), [named]);
+});
+
+test("exact library queries include imports and invocations of known macros", async (t) => {
+  const store = await indexFixture(t, {
+    "src/lib.rs": `
+    // From RustCrypto/hashes, sha1/src/compress/loongarch64_asm.rs.
+    use core::arch::asm;
+    use core::assert_eq as check;
+    // As in Serde's derive crate, import through an explicit crate binding.
+    extern crate syn;
+    use syn::parse_macro_input as parse;
+    use thiserror::Error as Query;
+    use unknown::Export;
+    fn assembly() { unsafe { let _ = asm!("nop"); } }
+    fn parse(input: proc_macro::TokenStream) { let _ = parse!(input as syn::DeriveInput); }
+    fn check() { let _ = check!(1, 1); }
+    mod mixed {
+      use core::panic;
+      fn panic() { let _ = core::panic!("example"); }
+    }
+    mod derived {
+      use thiserror::Error as Query;
+      #[derive(Query)]
+      struct Example;
+    }
+    mod attributed {
+      use tokio::main as launch;
+      #[launch]
+      async fn entry() {}
+    }
+  `,
+    "Cargo.toml": manifest(
+      "2024",
+      '[dependencies]\nsyn="3"\nthiserror="2"\ntokio={version="1",features=["macros","rt-multi-thread"]}\nunknown="1"\n',
+    ),
+    "Cargo.lock": macroLock(
+      [
+        ["syn", "3.0.10"],
+        ["thiserror", "2.0.18", ["thiserror-impl", "2.0.18"]],
+        ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
+        ["unknown", "1.0.0"],
+      ],
+      "0.1.0",
+    ),
+  });
+  for (const [unit, symbol, expected] of [
+    ["core", "arch::asm!", ["imports", "macros"]],
+    ["core", "assert_eq!", ["imports", "macros"]],
+    ["core", "panic!", ["macros"]],
+    ["core", "panic", []],
+    ["syn", "parse_macro_input!", ["imports", "macros"]],
+    ["thiserror", "#[derive(Error)]", ["imports", "imports", "macros"]],
+    ["tokio", "#[main]", ["imports", "macros"]],
+    ["unknown", "Export", []],
+  ]) {
+    assert.deepEqual(
+      store
+        .libraryUses(unit, symbol, 10)
+        .map(({ kind }) => kind)
+        .sort(),
+      expected,
+      `${unit} ${symbol}`,
+    );
+    assert.deepEqual(store.libraryUseCounts(unit, symbol), {
+      library: expected.length,
+      candidateSet: 0,
+    });
+  }
+});
+
+test("a guessed placement does not put a cfg on a known module declaration", async (t) => {
+  const store = await indexFixture(t, {
+    "Cargo.toml": manifest(),
+    "src/lib.rs": "mod chosen; mod elsewhere; use crate::chosen as kept;",
+    "src/chosen.rs": "pub fn known() {}",
+    "src/elsewhere.rs": '#[path="./alternate/chosen.rs"] mod chosen;',
+    "src/alternate/chosen.rs": "pub fn alternate() {}",
+  });
+  const chosen = store
+    .links()
+    .find(
+      (link) => link.kind === "imports" && link.targetName === "crate::chosen",
+    );
+  assert.equal(chosen.resolution, "resolved");
+  assert.equal(
+    store.findSymbols().find(({ id }) => id === chosen.targetId).identity,
+    "chosen",
+  );
+  assert.equal(chosen.data.uncertainty, undefined);
+});
+
+test("a directory source resolves a versioned vendor crate and withholds an uncaptured one", async (t) => {
+  const config =
+    '[source.crates-io]\nreplace-with="vendored-sources"\n[source.vendored-sources]\ndirectory="vendor"\n';
+  const store = await indexFixture(t, {
+    "Cargo.toml": manifest("2021", '[dependencies]\nitoa="1"\nmissing="1"\n'),
+    "Cargo.lock": `version=4
+      [[package]]
+      name="app"
+      version="0.1.0"
+      dependencies=["itoa", "missing"]
+      [[package]]
+      name="itoa"
+      version="1.0.18"
+      source="registry+https://github.com/rust-lang/crates.io-index"
+      [[package]]
+      name="missing"
+      version="1.0.0"
+      source="registry+https://github.com/rust-lang/crates.io-index"
+    `,
+    "src/lib.rs": "fn f(_: itoa::Buffer, _: missing::Type) {}",
+    "vendor/itoa-1.0.18/src/lib.rs": "pub struct Buffer;",
+    ".cargo/config.toml": config,
+    "vendor/itoa-1.0.18/Cargo.toml":
+      '[package]\nname="itoa"\nversion="1.0.18"\nedition="2021"\n',
+  });
+  const types = store.links().filter(({ kind }) => kind === "types");
+  const buffer = types.find(({ targetName }) => targetName === "itoa::Buffer");
+  assert.equal(buffer.resolution, "resolved");
+  assert.equal(store.findSymbols({ name: "Buffer" })[0].id, buffer.targetId);
+  assert.equal(
+    types.find(({ targetName }) => targetName === "missing::Type").resolution,
+    "unresolved",
+  );
+});
+
+test("Cargo vendor uses the locked Git source and selector", async (t) => {
+  const git = "https://github.com/dtolnay/itoa";
+  const tag = `git+${git}?tag=1.0.18`;
+  const branch = `git+${git}?branch=other`;
+  const hash = "1234567890abcdef1234567890abcdef12345678";
+  const store = await indexFixture(t, {
+    "Cargo.toml": manifest(
+      "2021",
+      `
+      [dependencies]
+      itoa = { git = "${git}.git/", tag = "1.0.18" }
+      other = { package = "itoa", git = "${git}", branch = "other" }
+      missing = { git = "${git}", tag = "1.0.18" }
+      unlocked = { git = "${git}", tag = "1.0.18", version = "=1.0.18" }
+    `,
+    ),
+    ".cargo/config.toml": `
+      [source."${tag}"]
+      git = "${git}"
+      tag = "1.0.18"
+      replace-with = "vendored-sources"
+      [source.vendored-sources]
+      directory = "vendor"
+    `,
+    "Cargo.lock": `version = 4
+      [[package]]
+      name = "app"
+      version = "0.1.0"
+      dependencies = ["itoa 1.0.18 (${tag})", "itoa 1.0.18 (${branch})", "missing"]
+      [[package]]
+      name = "itoa"
+      version = "1.0.18"
+      source = "${tag}#${hash}"
+      [[package]]
+      name = "itoa"
+      version = "1.0.18"
+      source = "${branch}#${hash}"
+      [[package]]
+      name = "missing"
+      version = "1.0.18"
+      source = "${tag}#${hash}"
+    `,
+    "src/lib.rs":
+      "fn f(_: itoa::Buffer, _: other::Buffer, _: missing::Type, _: unlocked::Type) {}",
+    "vendor/itoa/Cargo.toml":
+      '[package]\nname="itoa"\nversion="1.0.18"\nedition="2021"\n',
+    "vendor/itoa/src/lib.rs": "pub struct Buffer;",
+    "vendor/unlocked/Cargo.toml":
+      '[package]\nname="unlocked"\nversion="1.0.18"\nedition="2021"\n',
+    "vendor/unlocked/src/lib.rs": "pub struct Type;",
+  });
+  const links = new Map(
+    store
+      .links()
+      .filter(({ kind }) => kind === "types")
+      .map((link) => [link.targetName, link]),
+  );
+  assert.equal(
+    links.get("itoa::Buffer").targetId,
+    store.findSymbols({ name: "Buffer" })[0].id,
+  );
+  assert.equal(links.get("other::Buffer").resolution, "library");
+  assert.equal(links.get("missing::Type").resolution, "unresolved");
+  assert.equal(links.get("unlocked::Type").resolution, "unresolved");
+});
+
+test("an independent type reference is credited without claiming its unproven associated member", async () => {
+  const lookup = await graph(
+    {
+      "src/lib.rs":
+        'use serde_test::Token; fn token() -> Token { Token::Str("sample") }',
+    },
+    { "Cargo.toml": manifest("2021", '[dependencies]\nserde_test="1"\n') },
+  );
+  assert.deepEqual(lookup("types", "Token"), [
+    {
+      ecosystem: "cargo",
+      unit: "serde_test",
+      symbol: "Token",
+      evidence: "import-binding",
+    },
+  ]);
+  assert.deepEqual(lookup("calls", "Token::Str"), [null]);
+});
+
+test("workspace overrides only withhold the named dependency", async () => {
+  for (const override of [
+    '[patch.crates-io]\npatched={path="../unreadable"}\n',
+    '[replace]\n"https://github.com/rust-lang/crates.io-index#patched@1.0.0"={path="../unreadable"}\n',
+  ]) {
+    const lookup = await graph(
+      {
+        "src/lib.rs":
+          "fn f(_: other::Type, _: patched::Type, _: std::path::PathBuf) {}",
+      },
+      {
+        "Cargo.toml": manifest(
+          "2021",
+          '[workspace]\n[dependencies]\nother="1"\npatched="1"\n' + override,
+        ),
+      },
+    );
+    assert.deepEqual(lookup("types", "other::Type"), [
+      {
+        ecosystem: "cargo",
+        unit: "other",
+        symbol: "Type",
+        evidence: "qualified-path",
+      },
+    ]);
+    assert.deepEqual(lookup("types", "patched::Type"), [null]);
+    assert.deepEqual(lookup("types", "std::path::PathBuf"), [
+      {
+        ecosystem: "rust-std",
+        unit: "std",
+        symbol: "path::PathBuf",
+        evidence: "qualified-path",
+      },
+    ]);
+  }
+});
