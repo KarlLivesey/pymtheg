@@ -72,8 +72,8 @@
       "source-only",
       "installed"
     ],
-    "state": "started",
-    "scope": "The replayed files establish link changes in retained inputs. The ordinary full-pin cold and warm measurements use the recorded candidate build."
+    "state": "finished",
+    "receipt": "whole-pin-final.json"
   },
   "supersededLaunch": {
     "release": "7ab491532450513a0abc91bdced747264a84e872fde7a7d140cafb38e784f89d",
