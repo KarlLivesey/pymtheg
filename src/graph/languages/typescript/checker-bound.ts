@@ -4,11 +4,11 @@ import ts from "typescript";
 /**
  * The type instantiations one checker call of a bounded phase may perform.
  * A call past it stops as a checker stack limit does, and the phase handles
- * it as one. Babel's NodePath overloads took single warm-up and dependence
- * walk queries to millions of instantiations and the checker out of the
- * default heap.
+ * it as one. Without it, Babel's warm-up and dependence-walk queries took
+ * the checker out of the default heap; Vitest's largest walk query needs
+ * 311,879 (docs/decisions.md).
  */
-export const QUERY_INSTANTIATIONS = 250_000;
+export const QUERY_INSTANTIATIONS = 400_000;
 
 /** Observation counters for tests and evidence. Not a correctness input. */
 export const boundStatistics = {
@@ -112,7 +112,5 @@ export function boundedPhase<T>(checker: ts.TypeChecker, run: () => T): T {
 
 /** Runs one call on the compiler's own `checker`, bounded inside a phase. */
 export function checkerCall<T>(checker: ts.TypeChecker, call: () => T): T {
-  return phaseBound === undefined
-    ? call()
-    : bounded(checker, phaseBound, call);
+  return phaseBound === undefined ? call() : bounded(checker, phaseBound, call);
 }

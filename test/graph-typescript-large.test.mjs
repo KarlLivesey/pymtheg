@@ -1818,11 +1818,10 @@ test("an unchanged re-index reuses stored results when files have failed", async
 
 // babel/babel at 3e887fb0: warm-up queries through NodePath's overloaded
 // `get` (packages/babel-traverse/src/path/family.ts, `const child =
-// id.get(key)`) took the checker to millions of type instantiations and out
-// of the default heap. A warm-up query past its instantiation bound stops
-// like a stack overflow: that file's warm-up is skipped, and extraction
-// still asks its own questions, so every answer is the one it has without
-// the bound.
+// id.get(key)`) took the checker out of the default heap. A warm-up query
+// past its instantiation bound stops like a stack overflow: that file's
+// warm-up is skipped, and extraction lookups, which have no bound, give
+// every answer they give without it.
 const GROWING = {
   "heavy.ts": [
     "export class Box<T> { run(): T { return undefined as never; } }",
