@@ -896,8 +896,9 @@ At the early `panic` lookup in the Polars parquet tests, a second draft
 groups memo variants by one required ancestor. On a matched diagnostic
 prefix of one million evaluations, the prototype reduced variant checks
 from 118,505,337 to 54,086,839. Memo hits, misses, insertions and evictions
-matched. The bounded comparison supplies no graph score. A separate
-source-only sweep measures completion on the full pin.
+matched. Vector's six normalized tables matched exactly, including all
+423,728 links. A separate source-only sweep measures completion on the
+full Polars pin.
 [Memo draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/127)
 
 On the 43-file SWC declaration-blame subset that retains both
@@ -925,7 +926,8 @@ A separate SWC draft uses the symbol in the compiler's warm-up assertion
 to identify the failed namespace declarations. The 41-file subset
 needed two programs, down from 25, and recovered 24 consumers. All 38
 affected links in those consumers stayed unresolved. The full source-only
-replay includes both bundles and is tracked independently of the subset.
+replay included both bundles and exhausted the default worker heap during
+cold TypeScript analysis. It produced no scored graph.
 [Merged namespace draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/125)
 
 TypeScript module 64 uses the compiler's property lookup for emitted
