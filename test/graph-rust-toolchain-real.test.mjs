@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: MIT
+import "./isolated-config.mjs";
+// C-43: the Rust toolchain route with the real rust-analyzer, when it and
+// cargo are on PATH (skipped otherwise, and a no-op without rust-src).
+import assert from "node:assert/strict";
+import { cpSync, existsSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  index,
+  sameRows,
+  scratch,
+  treeHash,
+  writeProject,
+} from "./rust-toolchain-harness.mjs";
+
+const FIXTURE = fileURLToPath(
+  new URL("./fixtures/graph-rust-toolchain/basic", import.meta.url),
+);
+const haveRealAnalyzer = (() => {
+  const dirs = (process.env.PATH ?? "").split(delimiter);
+  return (
+    dirs.some((dir) => dir && existsSync(join(dir, "rust-analyzer"))) &&
+    dirs.some((dir) => dir && existsSync(join(dir, "cargo")))
+  );
+})();
+const needsAnalyzer = haveRealAnalyzer
+  ? {}
+  : { skip: "no rust-analyzer on PATH (real toolchain route)" };
+
+test(
+  "real rust-analyzer: a workspace with a proc macro and a build script is used, upgrades links and writes nothing to the project",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "basic");
+      cpSync(FIXTURE, project, { recursive: true });
+      const before = treeHash(project);
+      const dump = await index(project, root, { environment: process.env });
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return; // no rust-src: nothing to check
+      assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      assert.equal(treeHash(project), before);
+      assert.equal(dump.state.disagreements, 0);
+      assert.ok(
+        dump.links.some((l) => l.data?.toolchain?.from === "unresolved"),
+      );
+      // Design B: paths are decided through their bindings.
+      const helper = dump.links.find(
+        (l) => l.file === "app/src/lib.rs" && l.targetName === "util::helper",
+      );
+      assert.equal(helper?.data?.toolchain?.origin, "toolchain");
+      assert.equal(helper?.targetSymbol?.identity, "helper");
+      // run() calls code a build script generates (`generated()`) and a
+      // derive's method (`Greeter.hello()`): macro output on the function's
+      // trace, so its receiver calls are withheld (the trace is the whole
+      // function up to the site, an over-approximation).
+      for (const [name, identity] of [
+        ["a.radius", "impl Circle::radius"],
+        ["c.diameter", "impl Circle::diameter"],
+        ["square.side", "impl Square::side"],
+      ]) {
+        const l = dump.links.find(
+          (x) => x.file === "app/src/lib.rs" && x.targetName === name,
+        );
+        assert.equal(l?.targetSymbol?.identity, identity, name);
+        assert.equal(l.data.toolchain.selectionReason, "selected-receiver");
+      }
+      // An opaque item may shadow the derive path: decided, labelled.
+      assert.equal(
+        dump.links.find(
+          (l) =>
+            l.file === "app/src/lib.rs" && l.targetName === "macros::Hello",
+        )?.data?.toolchain?.selectionReason,
+        "opaque-shadow",
+      );
+      // Dispatch on a trait object stays open: the toolchain names the declaration.
+      const dispatch = dump.links.find(
+        (l) => l.file === "app/src/lib.rs" && l.targetName === "s.area",
+      );
+      assert.notEqual(dispatch.resolution, "resolved");
+      // D24: standard-library answers are applied as library targets.
+      const library = dump.links.filter(
+        (l) => l.libraries?.[0]?.evidence === "toolchain-declaring-path",
+      );
+      assert.ok(library.length >= 1, "no library answer was applied");
+      assert.ok(
+        library.every((l) =>
+          ["rust-std", "cargo"].includes(l.libraries?.[0]?.ecosystem),
+        ),
+      );
+      // Links whose traces meet a selection are labelled.
+      assert.ok(
+        dump.links.some((l) => l.data?.toolchain?.selection === "seen"),
+      );
+    });
+  },
+);
+
+const SEL_CRATE = {
+  "Cargo.toml":
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\n',
+  "src/lib.rs": [
+    "#![allow(dead_code, unused_imports)]",
+    "",
+    "// B1, feature form: type alias twins over always-compiled types",
+    "pub struct FastB;",
+    "impl FastB {",
+    "    pub fn b_new() -> Self {",
+    "        FastB",
+    "    }",
+    "    pub fn b_run(&self) -> u32 {",
+    "        1",
+    "    }",
+    "}",
+    "pub struct SlowB;",
+    "impl SlowB {",
+    "    pub fn b_new() -> Self {",
+    "        SlowB",
+    "    }",
+    "    pub fn b_run(&self) -> u32 {",
+    "        2",
+    "    }",
+    "}",
+    '#[cfg(feature = "fast")]',
+    "pub type Backend = FastB;",
+    '#[cfg(not(feature = "fast"))]',
+    "pub type Backend = SlowB;",
+    "pub fn backend() -> u32 {",
+    "    let b = Backend::b_new();",
+    "    b.b_run()",
+    "}",
+    "",
+    "// B1: a field typed by such an alias",
+    "pub struct Holder {",
+    "    inner: Backend,",
+    "}",
+    "pub fn held(h: &Holder) -> u32 {",
+    "    h.inner.b_run()",
+    "}",
+    "",
+    "// F1: a test double selected by cfg(test) on the use",
+    "mod mdb;",
+    "mod rdb;",
+    "#[cfg(test)]",
+    "use mdb::MockDb as Db;",
+    "#[cfg(not(test))]",
+    "use rdb::RealDb as Db;",
+    "pub fn db() -> u32 {",
+    "    Db::get_db()",
+    "}",
+    "",
+    "// F2, feature form: function twins returning different types",
+    "pub struct FastT;",
+    "impl FastT {",
+    "    pub fn run_t(&self) -> u32 {",
+    "        1",
+    "    }",
+    "}",
+    "pub struct SlowT;",
+    "impl SlowT {",
+    "    pub fn run_t(&self) -> u32 {",
+    "        2",
+    "    }",
+    "}",
+    '#[cfg(feature = "fast")]',
+    "fn mk() -> FastT {",
+    "    FastT",
+    "}",
+    '#[cfg(not(feature = "fast"))]',
+    "fn mk() -> SlowT {",
+    "    SlowT",
+    "}",
+    "pub fn made() -> u32 {",
+    "    mk().run_t()",
+    "}",
+    "",
+    "// Control: one definition under cfg(test) selects nothing",
+    "pub struct Plain;",
+    "impl Plain {",
+    "    pub fn p_go() -> u32 {",
+    "        7",
+    "    }",
+    "}",
+    "#[cfg(test)]",
+    "mod tests {",
+    "    use super::Plain;",
+    "    pub fn t_go() -> u32 {",
+    "        Plain::p_go()",
+    "    }",
+    "}",
+    "pub fn plain() -> u32 {",
+    "    Plain::p_go()",
+    "}",
+    "",
+    "mod extra;",
+    "",
+  ].join("\n"),
+  "src/mdb.rs":
+    "pub struct MockDb;\n\nimpl MockDb {\n    pub fn get_db() -> u32 {\n        1\n    }\n}\n",
+  "src/rdb.rs":
+    "pub struct RealDb;\n\nimpl RealDb {\n    pub fn get_db() -> u32 {\n        2\n    }\n}\n",
+  "src/extra.rs": "pub fn extra() -> u32 {\n    crate::plain()\n}\n",
+};
+
+test(
+  "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
+  needsAnalyzer,
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "sel");
+      writeProject(project, SEL_CRATE);
+      const options = { environment: process.env, store: "warm.sqlite" };
+      const dump = await index(project, root, options);
+      if (
+        dump.state.state === "unavailable" &&
+        /rust-src/.test(dump.state.reason)
+      )
+        return;
+      assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      const all = (name) =>
+        dump.links.filter(
+          (l) => l.file === "src/lib.rs" && l.targetName === name,
+        );
+      const wrong = [];
+      for (const [name, want] of [
+        ["Backend::b_new", "impl FastB::b_new"],
+        ["b.b_run", "impl FastB::b_run"],
+        ["h.inner.b_run", "impl FastB::b_run"],
+        ["Db::get_db", "impl MockDb::get_db"],
+        ["mk().run_t", "impl FastT::run_t"],
+      ]) {
+        const links = all(name);
+        if (!links.length) wrong.push(`${name}: no link`);
+        for (const l of links)
+          if (
+            l.targetSymbol?.identity !== want ||
+            l.data?.toolchain?.selection !== "seen"
+          )
+            wrong.push(
+              `${name}: ${l.targetSymbol?.identity} ${l.data?.toolchain?.selection}`,
+            );
+      }
+      assert.deepEqual(wrong, []);
+      for (const l of all("Plain::p_go"))
+        assert.equal(l.resolution, "resolved");
+      writeFileSync(
+        join(project, "src/extra.rs"),
+        SEL_CRATE["src/extra.rs"] +
+          "\npub fn extra_two() -> u32 {\n    crate::plain()\n}\n",
+      );
+      const warm = await index(project, root, options);
+      const cold = await index(project, root, {
+        environment: process.env,
+        store: "cold.sqlite",
+      });
+      assert.equal(warm.state.state, "used");
+      sameRows(warm, cold);
+    });
+  },
+);
