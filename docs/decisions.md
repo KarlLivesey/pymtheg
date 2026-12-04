@@ -3095,6 +3095,16 @@ or a named library target. A captured macro definition, a competing glob, an
 unproven macro binding and a layout expansion keep their source requirements.
 See [C-12](changes/C-12.md).
 
+### C-96 Rust item presence and tool registration
+
+A clean, uniquely placed Rust 2024 Cargo library or binary root can prove
+item presence through a physical crate-inner `feature(register_tool)` and
+`register_tool` pair with matching valid cfg predicates. The proof clears only
+the opacity contributed by that registration. A competing binding, malformed
+guard or uncertain crate placement keeps the usual opacity. The tool
+namespace lookup and written macro link follow their existing rules.
+[C-96](changes/C-96.md)
+
 ### C-24 Rust determinism, unlocked registry facades, inherent impl crates
 
 A Rust lookup that meets a cycle cut at a lookup still on the stack is an

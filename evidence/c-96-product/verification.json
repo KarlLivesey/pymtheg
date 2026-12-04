@@ -1,0 +1,304 @@
+{
+  "build": "passed",
+  "format": "passed",
+  "targeted": {
+    "tests": 369,
+    "pass": 369,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "compilerBoundaries": {
+    "checked": 24,
+    "sha256": "026a7a3c6a45eba23479fe80046bd34b10286619eb0dc82ab3715097eae9fee1",
+    "cases": {
+      "inactive": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "alwaysInactive": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "active": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "activeStable": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0554"
+        ]
+      },
+      "inactiveImport": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": [
+          "unused_imports"
+        ]
+      },
+      "activeImport": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "activeImportExactFeatures": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "activeAlias": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "activeGlob": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "activeDerivedGlob": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "qualifiedOuter": {
+        "exit": 0,
+        "exports": {
+          "Marker": false,
+          "Replacement": true
+        },
+        "diagnosticCodes": []
+      },
+      "qualifiedInner": {
+        "exit": 0,
+        "exports": {
+          "Marker": false,
+          "Replacement": true
+        },
+        "diagnosticCodes": [
+          "unused_features"
+        ]
+      },
+      "qualifiedToolLookalike": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0433",
+          "E0658"
+        ]
+      },
+      "absoluteLookalike": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0433"
+        ]
+      },
+      "malformedInactive": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "empty": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": [
+          "unused_attributes"
+        ]
+      },
+      "noList": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0539"
+        ]
+      },
+      "literal": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0565"
+        ]
+      },
+      "path": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0565"
+        ]
+      },
+      "assignment": {
+        "exit": 1,
+        "diagnosticCodes": [
+          "E0539"
+        ]
+      },
+      "multiple": {
+        "exit": 0,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "nestedInline": {
+        "exit": 1,
+        "diagnosticCodes": []
+      },
+      "nestedFile": {
+        "exit": 1,
+        "diagnosticCodes": []
+      },
+      "outer": {
+        "exit": 1,
+        "diagnosticCodes": []
+      }
+    }
+  },
+  "compilerDispatch": {
+    "checked": 10,
+    "sha256": "5bc1b95d354a443f360d02186e27f1db94b5ad4ce917e63b4e90165b84f38cee",
+    "cases": {
+      "inactive": {
+        "exit": 0,
+        "procExecuted": false,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "active": {
+        "exit": 0,
+        "procExecuted": false,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "noBootstrap": {
+        "exit": 1,
+        "procExecuted": false,
+        "diagnosticCodes": [
+          "E0554"
+        ]
+      },
+      "named": {
+        "exit": 1,
+        "procExecuted": false,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "named2015": {
+        "exit": 1,
+        "procExecuted": false,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "withoutPrelude": {
+        "exit": 1,
+        "procExecuted": false,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "guardedCompetitor": {
+        "exit": 1,
+        "procExecuted": false,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "deriveWildcard": {
+        "exit": 1,
+        "procExecuted": false,
+        "diagnosticCodes": [
+          "E0659"
+        ]
+      },
+      "ordinaryNames": {
+        "exit": 0,
+        "procExecuted": false,
+        "exports": {
+          "Marker": true,
+          "Replacement": false
+        },
+        "diagnosticCodes": []
+      },
+      "qualified": {
+        "exit": 0,
+        "procExecuted": true,
+        "exports": {
+          "Marker": false,
+          "Replacement": true
+        },
+        "diagnosticCodes": []
+      }
+    }
+  },
+  "references": {
+    "ripgrep": "178cc027e283fd965cb72d0a7395b219eada170c",
+    "providerAbsence": {
+      "c93Comparisons": 44,
+      "c93FixturesSha256": "ca5834f5a24ec5e8cf1bb2f277be78c3b30c11cdb066e4ed92b4bdc8d8da1a69",
+      "helperComparisons": 128,
+      "helperFixturesSha256": "11829d801d537e9b2563a119398362ac70cebf3ea9eda7d02ec8ab4271618ebd",
+      "ripgrep": {
+        "counts": {
+          "files": 102,
+          "symbols": 4392,
+          "contexts": 14,
+          "links": 39819,
+          "candidates": 24,
+          "library_targets": 8159,
+          "parse_failures": 0
+        },
+        "sha256": "0e55c65b849ac219e28b456920db82bb0614a71e1e47e488568fcdbe0774eeca"
+      }
+    },
+    "production": {
+      "c93Comparisons": 44,
+      "c93FixturesSha256": "ca5834f5a24ec5e8cf1bb2f277be78c3b30c11cdb066e4ed92b4bdc8d8da1a69",
+      "helperComparisons": 128,
+      "helperFixturesSha256": "11829d801d537e9b2563a119398362ac70cebf3ea9eda7d02ec8ab4271618ebd",
+      "ripgrep": {
+        "counts": {
+          "files": 102,
+          "symbols": 4392,
+          "contexts": 14,
+          "links": 39819,
+          "candidates": 24,
+          "library_targets": 8159,
+          "parse_failures": 0
+        },
+        "sha256": "dd441adf4c60dd8ae1ed5d49d36e17a5712b0a458197097859f5c360a8e67aca"
+      }
+    }
+  }
+}

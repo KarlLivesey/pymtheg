@@ -1,0 +1,555 @@
+{
+  "reviewedHead": "ba2fb8734036ef907a598f2764b027331e225ee4",
+  "referenceBuild": "0855aa70503c1bc81b28b620d6059f9d83344e92",
+  "reviewedMain": "9f229426",
+  "comparisonScope": "Source-only Rust graph. The base and reviewed main have identical graph source and package lock.",
+  "compiler": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "checks": {
+    "core": "passed",
+    "format": "passed",
+    "focusedTestsPassed": 7,
+    "regressionOnReviewedHead": "failed at the exact malformed guard"
+  },
+  "counts": {
+    "shapes": 42,
+    "compilerRejected": 29,
+    "rejectedWithOldExemption": 18,
+    "rejectedWithFixedExemption": 0
+  },
+  "cases": {
+    "exactReview": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `junk`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "malformedLeft": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `junk`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "malformedRight": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `junk`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "nestedAdjacent": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `)`, `,`, `::`, or `=`, found `junk`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "commentSeparated": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `junk`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "nestedOperator": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `ll`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "nestedKey": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `)`, `,`, `::`, or `=`, found `ure`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "nestedNumber": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `)`, `,`, `::`, or `=`, found `42`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "innerDocComment": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found doc comment `/*! doc */`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "outerDocComment": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found doc comment `/** doc */`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "lineDocComment": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found doc comment `/// doc`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "emptyDocComment": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found doc comment `///`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "adjacentValues": {
+      "rustcExit": 1,
+      "diagnostic": "expected `,`, found `\"extra\"`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "adjacentTrees": {
+      "rustcExit": 1,
+      "diagnostic": "expected `,`, found `(`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "emptyArgument": {
+      "rustcExit": 1,
+      "diagnostic": "expected identifier, found `,`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "emptyNot": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "multiNot": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "bracketList": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `[`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "braceList": {
+      "rustcExit": 1,
+      "diagnostic": "expected one of `(`, `,`, `::`, or `=`, found `{`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "bareGroup": {
+      "rustcExit": 1,
+      "diagnostic": "expected a literal (`1u8`, `1.0f32`, `\"string\"`, etc.) here, found expression",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "qualifiedGuard": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "wrongValue": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "suffixedValue": {
+      "rustcExit": 1,
+      "diagnostic": "suffixes on string literals are invalid",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "trailingListComma": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "byteValue": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "cStringValue": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "rawByteValue": {
+      "rustcExit": 1,
+      "diagnostic": "malformed `cfg_attr` attribute input",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "invalidEscape": {
+      "rustcExit": 1,
+      "diagnostic": "unknown character escape: `q`",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "invalidUnicodeEscape": {
+      "rustcExit": 1,
+      "diagnostic": "invalid unicode character escape",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "invalidHexEscape": {
+      "rustcExit": 1,
+      "diagnostic": "out of range hex escape",
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "booleanValue": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingFalse": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingOrdinaryComment": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingFlag": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingSplitSpelling": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingNested": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingEmptyAll": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingAssignment": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingRaw": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "matchingEscapes": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": true,
+      "oldCall": "resolved",
+      "fixedMarker": true,
+      "fixedOpacity": [],
+      "fixedCall": "resolved"
+    },
+    "mismatchedLiteral": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    },
+    "mismatchedGuard": {
+      "rustcExit": 0,
+      "diagnostic": null,
+      "parseStatus": "clean",
+      "referenceCall": "unresolved",
+      "oldMarker": false,
+      "oldCall": "unresolved",
+      "fixedMarker": false,
+      "fixedOpacity": [
+        "register_tool"
+      ],
+      "fixedCall": "unresolved"
+    }
+  }
+}
