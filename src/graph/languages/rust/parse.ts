@@ -1308,7 +1308,9 @@ async function createHelper(): Promise<Helper> {
           else if (m.value?.type === "string_literal") {
             try {
               value = JSON.parse(m.value.text) as string;
-            } catch {}
+            } catch {
+              // An invalid literal leaves `value` unset: the path is opaque.
+            }
           }
           if (value === undefined) {
             pathOpaque = true;
@@ -1348,7 +1350,7 @@ async function createHelper(): Promise<Helper> {
         if (!type) return "[]";
         const cached = argumentSyntaxCache.get(type.id);
         if (cached !== undefined) return cached;
-        function syntax(n: Node): unknown | null {
+        function syntax(n: Node): unknown {
           if (
             [
               "function_type",
@@ -2384,7 +2386,8 @@ async function createHelper(): Promise<Helper> {
                     ? /(f32|f64)$/.exec(receiver.text)?.[1]
                     : undefined;
           return {
-            receiverGap: String(r.w),
+            // Every gap recipe names its gap as a string (`gap`).
+            receiverGap: typeof r.w === "string" ? r.w : "",
             ...(literal ? { receiverLiteralType: literal } : {}),
           };
         }

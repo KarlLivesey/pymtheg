@@ -120,39 +120,38 @@ export function analysisInput(
           ...((record?.routeOff ?? {}) as Record<string, Json>),
           ...previous,
         };
-        const {
-          targets,
-          targetCount,
-          uncertainty,
-          assumes,
-          cause,
-          opaqueAttributes,
-          receiverTyping,
+        const rest: Record<string, Json> = { ...source };
+        for (const name of [
+          "targets",
+          "targetCount",
+          "uncertainty",
+          "assumes",
+          "cause",
+          "opaqueAttributes",
+          "receiverTyping",
           // C-43: a previous run's toolchain record and outcome are decided
           // again (and re-added last, as in a cold run, so stored rows
           // compare byte for byte).
-          toolchain: _toolchain,
-          toolchainOutcome: _toolchainOutcome,
+          "toolchain",
+          "toolchainOutcome",
           // D24: a previous run's library offer too; the resolve phase
           // applies any offer it finds, so a stale one must not survive a
           // run that is partial, failed or off.
-          toolchainLibrary: _toolchainLibrary,
-          ...rest
-        } = source;
-        void _toolchain;
-        void _toolchainOutcome;
-        void _toolchainLibrary;
+          "toolchainLibrary",
+        ])
+          delete rest[name];
         return {
           ...l,
           data: {
             ...rest,
             conditions: initialConditions(rest),
-          } as Record<string, Json>,
+          },
         };
       }),
       symbols: f.result.symbols.map((s) => {
-        const { underOpaqueAttribute, opaqueAttributes, ...rest } = (s.data ??
-          {}) as Record<string, Json>;
+        const rest = { ...((s.data ?? {}) as Record<string, Json>) };
+        delete rest.underOpaqueAttribute;
+        delete rest.opaqueAttributes;
         return {
           ...s,
           data: {
@@ -168,7 +167,7 @@ export function analysisInput(
                   workspace: crate?.workspace ?? null,
                 }
               : {}),
-          } as Record<string, Json>,
+          },
         };
       }),
     },
@@ -445,8 +444,10 @@ function decideToolchain(
         gatedFields: ((data.gatedFields ?? []) as Json[]).map(String),
         fieldTypes: new Map(
           ((data.fields ?? []) as Json[]).flatMap((x) =>
-            Array.isArray(x) && typeof x[1] === "string"
-              ? [[String(x[0]), x[1]] as [string, string]]
+            Array.isArray(x) &&
+            typeof x[0] === "string" &&
+            typeof x[1] === "string"
+              ? [[x[0], x[1]] as [string, string]]
               : [],
           ),
         ),
@@ -838,7 +839,9 @@ function decideToolchain(
         false,
       );
       if (verdict) return verdict;
-      const segments = String(rest.pathSyntax ?? l.targetName)
+      const segments = (
+        typeof rest.pathSyntax === "string" ? rest.pathSyntax : l.targetName
+      )
         .replace(/<[^<>]*>/g, "")
         .split("::")
         .map((x) => x.trim())
@@ -904,7 +907,9 @@ function decideToolchain(
       if ("tcl" in data) return decideLibrary(l, data, f.path);
       if (!("tc" in data)) return l;
       const { tc, tcLocal, tcTrace, ...rest } = data;
-      const target = String(tc);
+      // The strict join records a checkout symbol id; anything else names
+      // no symbol.
+      const target = typeof tc === "string" ? tc : "";
       const id = facts[i]!.links[j]!.id;
       // Every answer not applied records why on the link
       // (`toolchainOutcome`), so the measurement counts each guard exactly.
@@ -1025,11 +1030,16 @@ export const rustPhases = {
   analyzeScoped(request: ScopedRequest) {
     const scoped = scopedAnalysis(request);
     if ("files" in scoped) return { scoped: true as const, ...scoped };
-    const { scope: _scope, previous: _previous, ...full } = request;
+    const { projectId, files, contextFiles, toolchain } = request;
     return {
       scoped: false as const,
       reason: scoped.reason,
-      ...rustPhases.analyze(full),
+      ...rustPhases.analyze({
+        projectId,
+        files,
+        contextFiles,
+        ...(toolchain ? { toolchain } : {}),
+      }),
     };
   },
   analyze({
@@ -1426,9 +1436,7 @@ const rust: LanguageModule = {
             toolchain: {
               rustAnalyzer: route.rustAnalyzer,
               configuration: route.configuration,
-              functionTraces: Object.fromEntries(
-                route.functionTraces,
-              ) as unknown as Record<string, { entries: Json[]; at: number[] }>,
+              functionTraces: Object.fromEntries(route.functionTraces),
             },
           }
         : {}),

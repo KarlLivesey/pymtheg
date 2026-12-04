@@ -63,6 +63,7 @@ import {
   resolve,
   sep,
 } from "node:path";
+import { z } from "zod";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { readScip, type ScipDocument } from "./scip.js";
 import { selectedDocument, type SelectedTarget } from "./toolchain-join.js";
@@ -899,6 +900,21 @@ interface CargoUnit {
   dependencies: { index: number }[];
 }
 
+/** One line of `cargo check --message-format=json`. */
+const cargoMessage = z.object({ reason: z.unknown(), success: z.unknown() });
+/** The fields of a `compiler-artifact` message this check reads. */
+const cargoArtifact = z.object({
+  package_id: z.string(),
+  target: z.object({
+    kind: z.array(z.string()),
+    name: z.string(),
+    src_path: z.string(),
+  }),
+  profile: z.object({ test: z.unknown() }),
+  features: z.array(z.string()),
+  filenames: z.array(z.string()),
+});
+
 function sameMacroTarget(actual: MetadataTarget, expected: MetadataTarget) {
   return (
     actual.name === expected.name &&
@@ -1051,31 +1067,30 @@ async function metadataOnlyMacros(
     let finished = false;
     for (const line of check.stdout.trim().split("\n")) {
       if (finished) return false;
-      const message = JSON.parse(line);
+      const raw: unknown = JSON.parse(line);
+      const message = cargoMessage.parse(raw);
       if (message.reason === "build-finished") {
         finished = message.success === true;
         if (!finished) return false;
         continue;
       }
-      if (
-        message.reason !== "compiler-artifact" ||
-        !message.target.kind.includes("proc-macro")
-      )
-        continue;
-      const packageId: string = message.package_id;
+      if (message.reason !== "compiler-artifact") continue;
+      // A malformed artifact message throws, and the check is unproved.
+      const artifact = cargoArtifact.parse(raw);
+      if (!artifact.target.kind.includes("proc-macro")) continue;
+      const packageId = artifact.package_id;
       const candidate = candidates.get(packageId);
       if (!candidate) continue;
-      const test: unknown = message.profile.test;
-      const path: unknown = message.filenames?.[0];
+      const test = artifact.profile.test;
+      const path = artifact.filenames[0];
       const seen = completed.get(packageId) ?? new Set<boolean>();
       if (
-        !sameMacroTarget(message.target, candidate) ||
-        featureKey(message.features) !== features.get(packageId) ||
+        !sameMacroTarget(artifact.target, candidate) ||
+        featureKey(artifact.features) !== features.get(packageId) ||
         typeof test !== "boolean" ||
         (test && !candidate.test) ||
         seen.has(test) ||
-        !Array.isArray(message.filenames) ||
-        message.filenames.length !== 1 ||
+        artifact.filenames.length !== 1 ||
         typeof path !== "string" ||
         dirname(path) !== join(targetDir, "debug", "deps") ||
         !path.endsWith(".rmeta") ||
@@ -1195,7 +1210,7 @@ function folderListing(root: string): string {
       const info = lstatSync(path, { throwIfNoEntry: false });
       if (!info) continue;
       if (info.isSymbolicLink()) {
-        let to = "";
+        let to: string;
         try {
           to = readlinkSync(path);
         } catch {
@@ -1613,9 +1628,7 @@ export function tomlString(text: string): string | undefined {
 type RunLock = { close(): void };
 function lockRun(path: string): RunLock | undefined {
   try {
-    const { DatabaseSync } = process.getBuiltinModule(
-      "node:sqlite",
-    ) as typeof import("node:sqlite");
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
     const db = new DatabaseSync(path);
     db.exec("PRAGMA busy_timeout=0");
     db.exec("BEGIN IMMEDIATE");
@@ -1772,7 +1785,7 @@ export function inputsFingerprint(inputs: ResolvedInputs): string {
     const info = statSync(path, { throwIfNoEntry: false });
     if (!info) return "absent";
     if (info.isDirectory()) return `folder ${folderListing(path)}`;
-    let content = "";
+    let content: string;
     try {
       content = createHash("sha256").update(readFileSync(path)).digest("hex");
     } catch {
@@ -2253,7 +2266,9 @@ export async function runAnalyzer(
         ? []
         : Array.isArray(configured)
           ? configured.map(String)
-          : [String(configured)];
+          : typeof configured === "string"
+            ? [configured]
+            : [JSON.stringify(configured)];
     if (targets.length > 1)
       return {
         unavailable: `the Cargo configuration names more than one build target (${targets.join(", ")}); the route uses one configuration`,
@@ -2395,10 +2410,10 @@ export async function runAnalyzer(
         };
         const effective = await printCfg({});
         const plain = await printCfg({ CARGO_ENCODED_RUSTFLAGS: "" });
-        if (typeof effective === "string" || typeof plain === "string")
-          partial.push(
-            `the effective cfg could not be read (cargo rustc --print cfg): ${typeof effective === "string" ? effective : plain}`,
-          );
+        const unreadable = (why: string) =>
+          `the effective cfg could not be read (cargo rustc --print cfg): ${why}`;
+        if (typeof effective === "string") partial.push(unreadable(effective));
+        else if (typeof plain === "string") partial.push(unreadable(plain));
         else cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();
         // Record external package folders. Registry sources extracted inside
         // this run are temporary copies of inputs covered by the crate cache key.

@@ -24,7 +24,9 @@ export async function runRustPhase<P extends Phase>(
   try {
     const result = await new Promise<ReturnType<Phases[P]>>(
       (resolve, reject) => {
-        abort = () => reject(signal.reason);
+        // The rejection only settles the wait; the signal's own reason is
+        // thrown below.
+        abort = () => reject(new Error(`Rust ${request.phase} aborted`));
         worker.on("error", reject);
         worker.on("exit", (code) =>
           reject(Error(`Rust ${request.phase} worker exited (${code})`)),
@@ -37,7 +39,10 @@ export async function runRustPhase<P extends Phase>(
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) abort();
       },
-    );
+    ).catch((error: unknown) => {
+      signal.throwIfAborted();
+      throw error;
+    });
     signal.throwIfAborted();
     return result;
   } finally {
