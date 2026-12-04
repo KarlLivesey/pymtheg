@@ -1,5 +1,4 @@
 // Review 30 CommonJS fixtures, retained with executable runtime ground truth.
-const VALUE = { one: 1, two: 2, seven: 7, eight: 8 };
 const A = `function one() { return 1; }\nexports.f = one;`;
 const AM = `function one() { return 1; }\nmodule.exports = { f: one };`;
 const SEVEN = `function seven() { return 7; }\n`;
@@ -8,9 +7,6 @@ const B = (m) =>
 const BA = (m) =>
   `const a = require("${m}");\nexports.run = function () { return a.f(); };`;
 const BL = (m) => `exports.run = function () { return require("${m}").f(); };`;
-const MAIN = (load) =>
-  load.map((m) => `require("./${m}");`).join("\n") +
-  `\nlet v; try { v = require("./b.js").run(); } catch (e) { v = "throws"; }\nprocess.stdout.write(String(v));`;
 // [name, files, load-order for runtime entry (writers first), expectation: "any" | "control"]
 const rows = [
   // --- third-party writers through a pure forwarding barrel (no write inside the forwarder)

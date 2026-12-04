@@ -812,7 +812,6 @@ for (let step = 0; step < expectedSteps; step++) {
     if (again.length)
       differences.push({ table: "no-edit", differences: again.slice(0, 3) });
   }
-  coldRows = undefined;
   if (command) {
     const before = readFileSync(graph);
     run("index-once.mjs", root, join(base, `no-edit-${step}.json`));

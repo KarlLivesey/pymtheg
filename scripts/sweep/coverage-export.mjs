@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, posix, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -659,7 +659,10 @@ function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKeys, pre
       ...(repo.install && { install: repo.install }),
       ...(repo.language === "typescript" && { unbuiltWorkspaceLinks, unbuiltWorkspaceAssumedLinks }),
       trackedSource: repo.trackedSource, breakdown: rows, sourceFiles: [...sourceFiles.values()],
-      failedSources: [...failed.values()].map(({ examples, ...record }) => record), strata, reviewSites,
+      failedSources: [...failed.values()].map(({ ...record }) => {
+        delete record.examples;
+        return record;
+      }), strata, reviewSites,
       ...(other ? { shared } : {}),
       ...(Object.keys(legacyTypeScriptLosses).length ? { legacyTypeScriptLosses } : {}),
       ...(reviewOverlap.size ? { reviewOverlap: [...reviewOverlap].sort(compare).map((key) => JSON.parse(key)) } : {}),

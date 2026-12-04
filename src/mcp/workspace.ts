@@ -14,7 +14,6 @@ import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
 import { traceSteps } from "../reporting/trace.js";
 import { OutputRegistry } from "../contracts/registry.js";
-import { outputTargetIds } from "../shared/outputs.js";
 import { realpath, stat } from "node:fs/promises";
 import { extname, relative } from "node:path";
 import { identity } from "../shared/identity.js";

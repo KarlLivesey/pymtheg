@@ -184,20 +184,18 @@ export function mergeArchitectureImport(
     incoming: string | null,
     protectLocal = false,
   ) => {
-    const detail = {
+    const detail: z.infer<typeof importConflictSchema> = {
       path,
       reason,
       local,
       incoming,
       localHash: local === null ? null : hash(local),
       incomingHash: incoming === null ? null : hash(incoming),
-      choices: (protectLocal
+      choices: protectLocal
         ? ["keep-local", "keep-both"]
         : incoming === null
           ? ["keep-local", "take-incoming"]
-          : ["keep-local", "take-incoming", "keep-both"]) as z.infer<
-        typeof importConflictSchema
-      >["choices"],
+          : ["keep-local", "take-incoming", "keep-both"],
     };
     const resolution = resolutions.get(path);
     if (resolution) {

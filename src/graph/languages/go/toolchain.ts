@@ -246,7 +246,7 @@ async function helper(
 
 /** Module-cache presence of every go.sum module zip, so a later download changes the key. */
 async function cacheState(root: string, modcache: string): Promise<string> {
-  let sum = "";
+  let sum: string;
   try {
     sum = await readFile(join(root, "go.sum"), "utf8");
   } catch {
