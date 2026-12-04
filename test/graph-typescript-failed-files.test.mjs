@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: MIT
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { dirname, join } from "node:path";
+import { indexProject, SqliteGraphStore } from "../dist/graph/index.js";
+import { project, registry } from "./graph-typescript-fixture.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import tsCompiler from "typescript";
+
+test("a parser stack overflow fails only that file, as a transient resource limit", async (t) => {
+  // A nesting depth at which the parser overflows in THIS process (it
+  // depends on the stack size), found by search rather than assumed.
+  let depth = 10000;
+  const nestedAt = (n) =>
+    `export const x = ${"(".repeat(n)}1${")".repeat(n)};\n`;
+  const overflows = (n) => {
+    try {
+      tsCompiler.createSourceFile(
+        "probe.ts",
+        nestedAt(n),
+        tsCompiler.ScriptTarget.Latest,
+        true,
+      );
+      return false;
+    } catch (error) {
+      if (error instanceof RangeError) return true;
+      throw error;
+    }
+  };
+  while (depth <= 1_280_000 && !overflows(depth)) depth *= 2;
+  if (depth > 1_280_000) {
+    t.skip("the parser never overflowed up to 1,280,000 nested parentheses");
+    return;
+  }
+  await project(
+    {
+      "nested.ts": nestedAt(depth),
+      "fine.ts": "export function f() {}\nf();\n",
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.failed, ["nested.ts"]);
+      const result = graph.store.getFile("nested.ts").result;
+      // An environment limit, not invalid code and not a defect.
+      assert.equal(result.failureKind, "transient");
+      assert.match(
+        result.diagnostics[0].message,
+        /^The TypeScript parser exhausted its stack on this file \(a resource limit of the TypeScript compiler in this environment, not a defect in the file; it is retried on the next index\)$/,
+      );
+      assert.equal(
+        graph.target(graph.link("fine.ts", "f", "calls")),
+        "fine.ts#f",
+      );
+    },
+  );
+});
+
+/** The single `calls` link whose text is `name` on the line containing `marker`. */
+function callOn(graph, file, marker, name) {
+  const text = graph.store.getFile(file).text;
+  const lineStart = text.lastIndexOf("\n", text.indexOf(marker)) + 1;
+  const lineEnd = text.indexOf("\n", lineStart);
+  const found = graph.store
+    .links()
+    .filter(
+      (l) =>
+        l.file === file &&
+        l.kind === "calls" &&
+        l.range.start >= lineStart &&
+        l.range.end <= lineEnd &&
+        text.slice(l.range.start, l.range.end) === name,
+    );
+  assert.equal(found.length, 1, `one ${name} call on the ${marker} line`);
+  return found[0];
+}
+/** Failed: unresolved, invalid-code, nothing that names a likely answer. */
+const failedLink = (link, cause, what) => {
+  assert.equal(link.resolution, "unresolved", what);
+  assert.equal(link.data.reason, "invalid-code", what);
+  assert.equal(link.data.targets, undefined, `${what}: no targets`);
+  assert.equal(link.targetId ?? null, null, `${what}: no target`);
+  assert.deepEqual(link.candidates ?? [], [], `${what}: no candidates`);
+  const { via, ...files } = link.data.cause ?? {};
+  assert.deepEqual(files, cause, `${what}: cause`);
+  assert.ok(typeof via === "string" && via.length, `${what}: via`);
+};
+const FLAG = "no-unseen-declarations";
+const flagged = (graph, link, target, what) => {
+  assert.equal(link.resolution, "resolved", what);
+  assert.equal(graph.target(link), target, what);
+  assert.ok(link.data.assumes?.includes(FLAG), `${what}: flagged`);
+};
+
+const BROKEN_FILES = {
+  "tsconfig.json": '{ "compilerOptions": { "allowJs": true } }\n',
+  // One syntax error in one function body: the whole file has failed.
+  "maths.ts": [
+    "export const pi = 3.14;",
+    "export const phi = 1.618;",
+    "export function absolute(x: number) {",
+    "  return x < 0 ? -x : x +;",
+    "}",
+    "export class Shape { area() { return 0; } }",
+    "",
+  ].join("\n"),
+  "other.ts": "export const other = () => 1;\n",
+  "barrel.ts": 'export * from "./maths";\nexport * from "./other";\n',
+  "globals.js": "function scriptHelper() {}\nvar broken = (;\n",
+  "use.ts": [
+    'import { pi, phi, absolute } from "./maths";',
+    'import { other } from "./barrel";',
+    'import { Shape as ViaBarrel } from "./barrel";',
+    'import { Shape } from "./maths";',
+    'import { gone } from "./nowhere";',
+    "absolute(phi); // absolute",
+    "other(); // other",
+    "class Square extends Shape {}",
+    "new Square().area(); // inherited",
+    "new ViaBarrel(); // via-barrel",
+    "scriptHelper(); // global",
+    "export const area = pi;",
+    "",
+  ].join("\n"),
+};
+
+test("a syntax error fails the whole file; every link into it fails and names the file", async () => {
+  await project(BROKEN_FILES, async (graph, report) => {
+    assert.ok(report.failed.includes("maths.ts"));
+    assert.ok(report.failed.includes("globals.js"));
+    assert.deepEqual(graph.store.findSymbols({ file: "maths.ts" }), []);
+    const maths = { file: "maths.ts" };
+    for (const edge of graph.links("use.ts", '"./maths"', "imports"))
+      failedLink(edge, maths, "import");
+    for (const name of ["pi", "phi", "absolute"])
+      failedLink(
+        graph.links("use.ts", name, "imports")[0],
+        maths,
+        `binding ${name}`,
+      );
+    failedLink(
+      callOn(graph, "use.ts", "// absolute", "absolute"),
+      maths,
+      "call",
+    );
+    // Through `export *` from the failed file, and through a base in it.
+    failedLink(
+      callOn(graph, "use.ts", "// via-barrel", "ViaBarrel"),
+      maths,
+      "through export *",
+    );
+    failedLink(
+      callOn(graph, "use.ts", "// inherited", "area"),
+      maths,
+      "inherited from a class in the failed file",
+    );
+    // A global the failed script might have declared.
+    failedLink(
+      callOn(graph, "use.ts", "// global", "scriptHelper"),
+      { file: "globals.js" },
+      "script global",
+    );
+    // Missing is not broken: an ordinary unresolved import.
+    const missing = graph.link("use.ts", '"./nowhere"', "imports");
+    assert.equal(missing.data.reason, "missing-module");
+    assert.equal(missing.data.cause, undefined);
+    // Unrelated links of the same program: resolved, flagged.
+    flagged(
+      graph,
+      callOn(graph, "use.ts", "// other", "other"),
+      "other.ts#other",
+      "unrelated",
+    );
+    // Where and why, like a compiler error.
+    const failure = graph.store.getFile("maths.ts");
+    assert.equal(failure.result?.status ?? failure.status, "failed");
+  });
+});
+
+test("a failed file reports its first syntax error with line, column, message and text", async () => {
+  await project(
+    { "bad.ts": "export const a = 1;\nexport const b = (;\n" },
+    async (graph, report) => {
+      assert.ok(report.failed.includes("bad.ts"));
+      const result = graph.store.getFile("bad.ts");
+      const diagnostics =
+        result.result?.diagnostics ?? result.diagnostics ?? [];
+      assert.ok(diagnostics.length > 0, "diagnostics");
+      assert.equal(
+        diagnostics[0].message,
+        'Syntax error at line 2, column 19: Expression expected. Found: ";".',
+      );
+      const starts = diagnostics.map((d) => d.range.start);
+      assert.deepEqual(
+        starts,
+        [...starts].sort((a, b) => a - b),
+      );
+    },
+  );
+});
+
+test("a name through export * from two failed files names both; fixing them restores everything with no flags", async () => {
+  const files = {
+    "a.ts": "export function fromA() {}\nconst x = (;\n",
+    "b.ts": "export function fromB() {}\nconst y = (;\n",
+    "barrel.ts": 'export * from "./a";\nexport * from "./b";\n',
+    "use.ts": 'import { fromA } from "./barrel";\nfromA(); // call\n',
+  };
+  await project(files, async (graph) => {
+    failedLink(
+      callOn(graph, "use.ts", "// call", "fromA"),
+      { files: ["a.ts", "b.ts"] },
+      "two causes",
+    );
+    // Fixed: resolved, and no assumption left anywhere.
+    await graph.write("a.ts", "export function fromA() {}\n");
+    await graph.write("b.ts", "export function fromB() {}\n");
+    const report = await graph.reindex();
+    assert.deepEqual(report.failed ?? [], []);
+    const call = callOn(graph, "use.ts", "// call", "fromA");
+    assert.equal(graph.target(call), "a.ts#fromA");
+    for (const link of graph.store.links()) {
+      assert.equal(link.data?.assumes, undefined, link.targetName);
+      assert.equal(link.data?.cause, undefined, link.targetName);
+    }
+  });
+});
+
+test("only programs that would include a failed file are flagged", async () => {
+  await project(
+    {
+      "one/tsconfig.json": '{ "include": ["*.ts"] }\n',
+      "one/broken.ts": "export const lost = (;\n",
+      "one/a.ts": "export function f() {}\nf(); // one\n",
+      "two/tsconfig.json": '{ "include": ["*.ts"] }\n',
+      // Includes the failed file through an import: flagged too.
+      "two/b.ts":
+        'import { lost } from "../one/broken";\nexport function g() {}\ng(); // two\n',
+      "three/tsconfig.json": '{ "include": ["*.ts"] }\n',
+      "three/c.ts": "export function h() {}\nh(); // three\n",
+    },
+    async (graph) => {
+      flagged(
+        graph,
+        callOn(graph, "one/a.ts", "// one", "f"),
+        "one/a.ts#f",
+        "one",
+      );
+      flagged(
+        graph,
+        callOn(graph, "two/b.ts", "// two", "g"),
+        "two/b.ts#g",
+        "two",
+      );
+      failedLink(
+        graph.link("two/b.ts", "lost", "imports"),
+        { file: "one/broken.ts" },
+        "shared failed file",
+      );
+      const clean = callOn(graph, "three/c.ts", "// three", "h");
+      assert.equal(graph.target(clean), "three/c.ts#h");
+      assert.equal(clean.data.assumes, undefined);
+    },
+  );
+});
+
+test("the program flag and the bundler assumption together", async () => {
+  await project(
+    {
+      "package.json": '{ "type": "module" }\n',
+      "dep.cjs": "module.exports = { real() {} };\n",
+      "broken.js": "const lost = (;\n",
+      "a.js": 'export const d = require("./dep.cjs");\nd.real(); // real\n',
+    },
+    async (graph) => {
+      const link = callOn(graph, "a.js", "// real", "real");
+      assert.equal(link.resolution, "resolved");
+      assert.deepEqual(link.data.assumes, ["bundler-require", FLAG]);
+    },
+  );
+});
+
+test("TypeScript-only syntax in a JS file is a syntax error: the file fails", async () => {
+  await project(
+    {
+      "tsonly.js":
+        "export enum E { A = 1 }\nexport interface I { m(): void }\nexport function f(x: number) { return x as number; }\n",
+      "use.js": 'import { f } from "./tsonly.js";\nf(1); // f\n',
+    },
+    async (graph, report) => {
+      assert.ok(report.failed.includes("tsonly.js"));
+      assert.deepEqual(graph.store.findSymbols({ file: "tsonly.js" }), []);
+      failedLink(
+        callOn(graph, "use.js", "// f", "f"),
+        { file: "tsonly.js" },
+        "f",
+      );
+    },
+  );
+});
+
+test("the first syntax error's position is tsc's: a byte-order mark is not a column", async () => {
+  await project({ "bom.ts": "﻿let a = ;\n" }, async (graph, report) => {
+    assert.ok(report.failed.includes("bom.ts"));
+    assert.match(
+      graph.store.getFile("bom.ts").result.diagnostics[0].message,
+      /^Syntax error at line 1, column 9: Expression expected\./,
+    );
+  });
+});
+
+test("a file typed by a failed file: one signature still decides a call; overloads and generic results do not", async () => {
+  await project(
+    {
+      "bad.ts": "export class Base { m() {} }\nconst x = (;\n",
+      "use.ts": [
+        'import { Base } from "./bad";',
+        "class Local { lm() {} }",
+        "class Q { add(x: Base): number { return 1; } }",
+        "declare const q: Q;",
+        "declare const b: Base;",
+        "q.add(b); // single-signature",
+        "interface O { f(x: Base): void; }",
+        "interface O { f(x: string): void; }",
+        "declare const o: O;",
+        "o.f(b); // overloaded",
+        "function gen<T>(v: T): T { return v; }",
+        "gen(b).toString(); // generic-result",
+        "function plain(x: Base): Local { return new Local(); }",
+        "plain(b).lm(); // plain-result",
+        "",
+      ].join("\n"),
+    },
+    async (graph) => {
+      const bad = { file: "bad.ts" };
+      const at = (marker, name) => callOn(graph, "use.ts", marker, name);
+      flagged(graph, at("// single-signature", "add"), "use.ts#Q.add", "one");
+      failedLink(at("// overloaded", "f"), bad, "overloaded");
+      failedLink(at("// generic-result", "toString"), bad, "generic result");
+      flagged(graph, at("// plain-result", "lm"), "use.ts#Local.lm", "plain");
+    },
+  );
+});
+
+test("a config edit re-decides JavaScript syntax failures, and the update matches a cold index", async () => {
+  const config = (experimentalDecorators) =>
+    JSON.stringify({
+      compilerOptions: { allowJs: true, experimentalDecorators, types: [] },
+      include: ["*.js"],
+    });
+  const files = {
+    "tsconfig.json": config(false),
+    "syntax.js": "export function f() {}\ntype Token = number;\n",
+    "decorated.js": "export class C { method(@tag value) { return value; } }\n",
+    "main.js": 'import { f } from "./syntax.js";\nf();\n',
+  };
+  await project(files, async (graph, report) => {
+    assert.deepEqual(report.failed.sort(), ["decorated.js", "syntax.js"]);
+    assert.deepEqual((await graph.reindex()).failed.sort(), [
+      "decorated.js",
+      "syntax.js",
+    ]);
+    await graph.write("tsconfig.json", config(true));
+    const changed = await graph.reindex();
+    assert.deepEqual(changed.failed, ["syntax.js"]);
+    const cold = join(dirname(graph.database), "cold.sqlite");
+    const store = new SqliteGraphStore(cold, graph.store.projectId);
+    try {
+      await indexProject(graph.root, registry(), store);
+    } finally {
+      store.close();
+    }
+    assert.deepEqual(
+      compareRows(storeRows(graph.database), storeRows(cold)),
+      [],
+    );
+  });
+});

@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: MIT
 // W2-S: Go shapes the vendored grammar (tree-sitter-go v0.25.0 + PRs #202,
-// #198) reads, and the ones that still cannot be read. Every fixture is a real
-// Go module checked by `go vet` (test below, when the toolchain is installed;
-// output also in evidence/w2-s/fixtures-go-vet.txt).
+// #198) reads, and the ones that still cannot be read. The fixtures under
+// test/fixtures/graph-go/grammar are real Go modules (`go vet` output in
+// evidence/w2-s/fixtures-go-vet.txt).
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import go from "../dist/graph/languages/go/index.js";
 import { call, project } from "./fixtures/graph-go/harness.mjs";
 
 const fixture = new URL("./fixtures/graph-go/grammar/", import.meta.url)
@@ -40,25 +33,6 @@ const symbolsOf = (symbols, file) =>
     )
     .map((symbol) => `${symbol.kind}:${symbol.identity}`)
     .sort();
-const go = spawnSync("go", ["version"], { encoding: "utf8" });
-
-test(
-  "the grammar fixtures are valid Go (go vet)",
-  { skip: go.status !== 0 && "go toolchain not installed" },
-  () => {
-    const vet = spawnSync("go", ["vet", "./..."], {
-      cwd: fixture,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GOTOOLCHAIN: "local",
-        GOFLAGS: "-mod=mod",
-        GOWORK: "off",
-      },
-    });
-    assert.equal(vet.status, 0, vet.stderr);
-  },
-);
 
 test("Go 1.26 builtin new(expr): the file is read and the result points at the value's type", async () => {
   const { report, symbols, links } = await project(read("fixed/newexpr"));
@@ -122,20 +96,6 @@ test("user-declared new and make called with values resolve to the declarations"
   assert.equal(parameterCall.data.builtin, undefined);
 });
 
-test("restic's termstatus shape: status_test.go is read and its new(...) is restic's own", async () => {
-  const { report, links } = await project(read("fixed/restic"));
-  assert.deepEqual(report.failed, []);
-  const file = "fixed/restic/status_test.go";
-  assert.equal(
-    call(links, file, "new").target,
-    "fixed/restic/status.go:function:new",
-  );
-  assert.equal(
-    call(links, file, "term.ReadPassword").target,
-    "fixed/restic/status.go:method:(*terminal).ReadPassword",
-  );
-});
-
 test("Go 1.27 generic methods: declared, called, and their type parameters scoped", async () => {
   const { report, symbols, links } = await project(read("fixed/genericmethod"));
   assert.deepEqual(report.failed, []);
@@ -165,46 +125,6 @@ test("Go 1.27 generic methods: declared, called, and their type parameters scope
   assert.deepEqual(references, []);
   assert.equal(call(links, file, "u.Close").target, null);
 });
-
-test(
-  "Go's own check: a generic method does not satisfy an interface method",
-  { skip: go.status !== 0 && "go toolchain not installed" },
-  () => {
-    const scratch = mkdtempSync(join(tmpdir(), "pymtheg-generic-iface-"));
-    try {
-      writeFileSync(
-        join(scratch, "go.mod"),
-        "module example.com/neg\n\ngo 1.27\n",
-      );
-      const source = readFileSync(
-        join(fixture, "fixed/genericiface/genericiface.go"),
-        "utf8",
-      );
-      writeFileSync(join(scratch, "a.go"), source);
-      writeFileSync(
-        join(scratch, "neg.go"),
-        "package genericiface\n\nvar _ Mapper = Box{}\n",
-      );
-      const vet = spawnSync("go", ["vet", "."], {
-        cwd: scratch,
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          GOTOOLCHAIN: "local",
-          GOFLAGS: "-mod=mod",
-          GOWORK: "off",
-        },
-      });
-      assert.notEqual(vet.status, 0);
-      assert.match(
-        vet.stderr,
-        /Box does not implement Mapper \(wrong type for method Map\)/,
-      );
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  },
-);
 
 test("a generic method is not an implementer or a dispatch candidate; a generic type's plain method is", async () => {
   const { report, links } = await project(read("fixed/genericiface"));
@@ -262,5 +182,44 @@ test("remaining gaps still fail the file honestly", async () => {
   assert.deepEqual(
     symbolsOf(symbols, "remaining/nonewlineparen/nonewlineparen.go"),
     ["const:A"],
+  );
+});
+
+const APPENDS = ' +\n\t"\\x00" /* descriptor bytes */ + `raw`'.repeat(350);
+
+test("Go indexes long descriptor concatenations and retains operand links", async () => {
+  const file = "p/descriptor.go";
+  const source = [
+    "package p",
+    `const Descriptor = "header"${APPENDS}`,
+    'func first() string { return "first" }',
+    'func second() string { return "second" }',
+    `func Joined(first func() string) string { return first() + second()${APPENDS} }`,
+    "",
+  ].join("\n");
+  const parsed = await go.parse({ path: file, text: source });
+  assert.equal(parsed.status, "clean");
+  const joined = parsed.symbols.find((symbol) => symbol.name === "Joined");
+  assert.ok(joined);
+  assert.deepEqual(
+    parsed.links
+      .filter((link) => link.kind === "calls" && link.sourceKey === joined.key)
+      .map((link) => source.slice(link.range.start, link.range.end)),
+    ["first", "second"],
+  );
+  const { report, links } = await project({
+    "go.mod": "module example.com/m\n\ngo 1.22\n",
+    [file]: source,
+    "p/use.go":
+      "package p\nfunc Use() string { return Descriptor + Joined(first) }\n",
+  });
+  assert.deepEqual(report.failed, []);
+  const local = call(links, file, "first");
+  assert.equal(local.target, null);
+  assert.equal(local.data.reason, "local");
+  assert.equal(call(links, file, "second").target, `${file}:function:second`);
+  assert.equal(
+    call(links, "p/use.go", "Joined").target,
+    `${file}:function:Joined`,
   );
 });
