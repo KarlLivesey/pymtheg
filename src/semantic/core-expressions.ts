@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: MIT
+// Expression and call typing.
+import type { Arg, Decl, Expr } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
+import type { Span } from "../shared/identity.js";
+import {
+  add,
+  containsResource,
+  expect,
+  hint,
+  lookup,
+  resolve,
+  type CheckContext,
+  type Env,
+} from "./core-context.js";
+import {
+  callable,
+  compatible,
+  errorType,
+  primitive,
+  resourceResult,
+  typeKey,
+  variants,
+  type Type,
+} from "./core-types.js";
+export function invocation(
+  ctx: CheckContext,
+  name: string,
+  args: Arg[],
+  span: Span,
+  env: Env,
+  owner: Decl,
+  pure: boolean,
+): Type {
+  const d = lookup(ctx, name, span, owner, pure ? "rule" : "call");
+  if (!d || !callable(d)) {
+    if (d) add(ctx, "T003", `${name} is not callable`, span, [d.span]);
+    for (const a of args) expression(ctx, a.expr, env, owner);
+    return errorType;
+  }
+  ctx.ir.info.set(nodeKey(span), {
+    type: resolve(ctx, d.result, d),
+    target: d.id,
+    local: null,
+  });
+  if (args.length !== d.params.length)
+    add(
+      ctx,
+      "T004",
+      `${name} expects ${d.params.length} arguments, got ${args.length}`,
+      span,
+      [d.span],
+    );
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!,
+      p = d.params[i];
+    const actual = expression(
+      ctx,
+      a.expr,
+      env,
+      owner,
+      p ? resolve(ctx, p.type, d) : undefined,
+    );
+    if (p) {
+      expect(ctx, actual, resolve(ctx, p.type, d), a.expr.span, [p.span]);
+      if (a.mode === "borrow" && actual.kind === "nominal") {
+        const resource = ctx.ir.symbols.get(actual.id);
+        if (
+          resource?.kind === "resource" &&
+          [...(ctx.ir.effects.get(d.id) ?? new Set(d.meta.effects))].some(
+            (effect) =>
+              effect === "state." + resource.name ||
+              effect === "write." + resource.name,
+          )
+        )
+          add(
+            ctx,
+            "O005",
+            "Borrowed resource passed to a mutating operation",
+            a.expr.span,
+            [p.span],
+          );
+      }
+      if (a.mode !== p.mode)
+        add(
+          ctx,
+          "O001",
+          `${name}.${p.name} requires ${p.mode} passing, got ${a.mode}`,
+          a.expr.span,
+          [p.span],
+        );
+    }
+  }
+  if (pure && d.kind !== "rule")
+    add(
+      ctx,
+      "E001",
+      `Pure expression calls effectful operation ${name}. In a flow, use call ${ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end).slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
+      span,
+      [d.span],
+    );
+  return resolve(ctx, d.result, d);
+}
+export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
+  if (!t) return [];
+  if (t.kind === "result") return variantOrigins(ctx, t.error);
+  if (t.kind === "nominal") {
+    const d = ctx.ir.symbols.get(t.id);
+    return d ? [d.span] : [];
+  }
+  return [];
+}
+export function expression(
+  ctx: CheckContext,
+  e: Expr,
+  env: Env,
+  owner: Decl,
+  expected?: Type,
+): Type {
+  let t: Type = errorType,
+    target: string | null = null,
+    local: string | null = null;
+  switch (e.kind) {
+    case "literal":
+      t =
+        e.value === null
+          ? primitive("Unit")
+          : primitive(
+              typeof e.value === "boolean"
+                ? "Bool"
+                : typeof e.value === "string"
+                  ? "String"
+                  : e.value >= 0n
+                    ? "Nat"
+                    : "Int",
+            );
+      break;
+    case "unknown":
+      ctx.ir.holes.add(owner.id);
+      add(ctx, "U001", `Unknown decision: ${e.reason}`, e.span, [], "warning");
+      break;
+    case "name": {
+      const v = env.get(e.name);
+      if (v) {
+        t = v.type;
+        local = e.name;
+      } else {
+        const vs = expected
+          ? variants(ctx.ir, expected)
+          : new Map<string, Type | null>();
+        if (vs.has(e.name) && vs.get(e.name) === null) t = expected!;
+        else
+          add(
+            ctx,
+            "N002",
+            `Unknown value or variant ${e.name}${hint(ctx, e.name, [...env.keys(), ...vs.keys()])}`,
+            e.span,
+            variantOrigins(ctx, expected),
+          );
+      }
+      break;
+    }
+    case "field": {
+      const b = expression(ctx, e.base, env, owner);
+      if (b.kind === "list" && e.name === "count") t = primitive("Nat");
+      else if (b.kind === "nominal") {
+        const d = ctx.ir.symbols.get(b.id);
+        const f =
+          d?.kind === "type"
+            ? d.fields?.find((f) => f.name === e.name)
+            : undefined;
+        if (f) t = resolve(ctx, f.type, d!);
+        else
+          add(
+            ctx,
+            "T005",
+            `Unknown field ${e.name} on ${typeKey(b)}`,
+            e.span,
+            d ? [d.span] : [],
+          );
+      } else if (b.kind !== "error")
+        add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
+      break;
+    }
+    case "call": {
+      const vs = expected
+        ? variants(ctx.ir, expected)
+        : new Map<string, Type | null>();
+      if (vs.has(e.name)) {
+        const payload = vs.get(e.name);
+        if (e.args.length !== (payload ? 1 : 0))
+          add(
+            ctx,
+            "T004",
+            `Variant ${e.name} expects ${payload ? 1 : 0} payloads`,
+            e.span,
+          );
+        for (const a of e.args) {
+          const at = expression(ctx, a.expr, env, owner, payload ?? undefined);
+          if (payload) expect(ctx, at, payload, a.expr.span);
+        }
+        t = expected!;
+      } else {
+        t = invocation(ctx, e.name, e.args, e.span, env, owner, true);
+        target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
+      }
+      break;
+    }
+    case "record": {
+      const d = lookup(ctx, e.name, e.span, owner);
+      if (d?.kind !== "type" || d.fields === null) {
+        if (d)
+          add(ctx, "T005", `${e.name} is not a record type`, e.span, [d.span]);
+        break;
+      }
+      t = { kind: "nominal", id: d.id };
+      const seen = new Set<string>();
+      for (const f of e.fields) {
+        if (seen.has(f.name))
+          add(ctx, "N001", `Duplicate field ${f.name}`, f.value.span);
+        seen.add(f.name);
+        const declared = d.fields.find((x) => x.name === f.name);
+        if (!declared)
+          add(ctx, "T005", `Unknown field ${f.name}`, f.value.span, [d.span]);
+        const a = expression(
+          ctx,
+          f.value,
+          env,
+          owner,
+          declared ? resolve(ctx, declared.type, d) : undefined,
+        );
+        if (declared)
+          expect(ctx, a, resolve(ctx, declared.type, d), f.value.span, [
+            declared.span,
+          ]);
+      }
+      for (const f of d.fields)
+        if (!seen.has(f.name))
+          add(ctx, "T005", `Missing field ${f.name}`, e.span, [f.span]);
+      break;
+    }
+    case "list": {
+      const wanted = expected?.kind === "list" ? expected.element : undefined;
+      let element = wanted ?? errorType;
+      for (const item of e.items) {
+        const it = expression(ctx, item, env, owner, wanted);
+        if (element.kind === "error") element = it;
+        else expect(ctx, it, element, item.span);
+      }
+      t = { kind: "list", element };
+      break;
+    }
+    case "unary": {
+      const a = expression(ctx, e.expr, env, owner);
+      expect(ctx, a, primitive(e.op === "!" ? "Bool" : "Int"), e.expr.span);
+      t = primitive(e.op === "!" ? "Bool" : "Int");
+      break;
+    }
+    case "binary": {
+      const bool = ["&&", "||"].includes(e.op),
+        cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
+      const a = expression(ctx, e.left, env, owner),
+        b = expression(ctx, e.right, env, owner);
+      if (bool) {
+        expect(ctx, a, primitive("Bool"), e.left.span);
+        expect(ctx, b, primitive("Bool"), e.right.span);
+      } else if (["==", "!="].includes(e.op)) {
+        if (!compatible(a, b) && !compatible(b, a))
+          add(ctx, "T002", "Incompatible equality operands", e.span);
+      } else {
+        expect(ctx, a, primitive("Int"), e.left.span);
+        expect(ctx, b, primitive("Int"), e.right.span);
+      }
+      t =
+        bool || cmp
+          ? primitive("Bool")
+          : primitive(
+              e.op === "-"
+                ? "Int"
+                : a.kind === "primitive" &&
+                    a.name === "Nat" &&
+                    b.kind === "primitive" &&
+                    b.name === "Nat"
+                  ? "Nat"
+                  : "Int",
+            );
+      if (!bool && !cmp) {
+        const origin =
+          e.op === "-"
+            ? typeKey(a) === "Nat"
+              ? "nat"
+              : "int"
+            : (ctx.subtractions.get(e.left.span) ??
+              ctx.subtractions.get(e.right.span));
+        if (origin) ctx.subtractions.set(e.span, origin);
+      }
+      break;
+    }
+  }
+  if (containsResource(ctx, t) && !resourceResult(ctx.ir, t))
+    add(
+      ctx,
+      "O007",
+      "Resource-containing values require unsupported owned-container semantics",
+      e.span,
+    );
+  let suggestions: string[] | undefined,
+    suggestionsComplete: boolean | undefined;
+  if (e.kind === "unknown" && expected && expected.kind !== "error") {
+    suggestions = [];
+    let scanned = 0;
+    for (const [name, candidate] of env) {
+      scanned++;
+      if (
+        candidate.type.kind !== "error" &&
+        compatible(candidate.type, expected)
+      )
+        suggestions.push(name);
+      if (scanned >= 256 || suggestions.length >= 20) break;
+    }
+    suggestionsComplete = scanned === env.size;
+    ctx.ir.measurements.inputSuggestionVisits =
+      (ctx.ir.measurements.inputSuggestionVisits ?? 0) + scanned;
+  }
+  ctx.ir.info.set(nodeKey(e.span), {
+    type: t,
+    target,
+    local,
+    ...(suggestions
+      ? { suggestions, suggestionsComplete: suggestionsComplete! }
+      : {}),
+  });
+  return t;
+}

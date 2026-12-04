@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+// The state of one CLI invocation that its commands share with the final
+// report: the arguments, the cancellation signal and the report written on
+// success or failure.
+import type { Snapshot } from "../language/project.js";
+import { renderText, type Report } from "../reporting/report.js";
+import { json } from "../shared/identity.js";
+import { renderInvocationFailure } from "./errors.js";
+export interface CliRun {
+  args: string[];
+  wantsJson: boolean;
+  signal: AbortSignal;
+  snapshot: Snapshot;
+  report: Report;
+}
+export function writeReport(run: CliRun): void {
+  const { report, snapshot } = run;
+  if (run.wantsJson) process.stdout.write(json(report));
+  else if (snapshot.sources.length === 0 && report.session.state === "Failed")
+    process.stderr.write(renderInvocationFailure(report));
+  else process.stdout.write(renderText(report, snapshot));
+}
