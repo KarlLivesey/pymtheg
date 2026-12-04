@@ -137,8 +137,13 @@ export function decodeObservation(
 ): ObservedGraph | null {
   const manifest = documents.find((d) => d.path === observationPath);
   if (!manifest) return null;
-  const value = JSON.parse(manifest.text);
-  if (value?.schema === "pymtheg.observed-graph/v1")
+  const value: unknown = JSON.parse(manifest.text);
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "schema" in value &&
+    value.schema === "pymtheg.observed-graph/v1"
+  )
     return readObservedGraph(value);
   const stored = manifestSchema.parse(value);
   const byPath = new Map(documents.map((d) => [d.path, d.text]));

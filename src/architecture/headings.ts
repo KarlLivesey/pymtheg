@@ -70,7 +70,7 @@ export function architectureMarkdown(text: string): {
     if (/^\s*Generics(?:\s+are)?\s+(?:closed|declared):/i.test(line)) {
       for (const code of line.matchAll(/`([^`]+)`/g)) {
         const declaration =
-          /^([A-Za-z_][A-Za-z_0-9]*)[<\[]([A-Z][A-Za-z_0-9]*(?:\s*,\s*[A-Z][A-Za-z_0-9]*)*)[>\]]$/.exec(
+          /^([A-Za-z_][A-Za-z_0-9]*)[<[]([A-Z][A-Za-z_0-9]*(?:\s*,\s*[A-Z][A-Za-z_0-9]*)*)[>\]]$/.exec(
             code[1]!.trim(),
           );
         if (declaration)

@@ -84,12 +84,12 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
               id,
               documents,
             })),
-            revisions: old.revisions.map(
-              ({ documents, snapshotHash, ...revision }) => ({
-                ...revision,
-                snapshot: revision.id,
-              }),
-            ),
+            revisions: old.revisions.map((revision) => {
+              const kept: Partial<typeof revision> = { ...revision };
+              delete kept.documents;
+              delete kept.snapshotHash;
+              return { ...kept, snapshot: revision.id };
+            }),
             blobs: old.blobs,
             draft: old.draft,
           });
@@ -165,6 +165,7 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
           throw Error(
             "History contains an invalid code version. Nothing was imported. " +
               errorMessage(error),
+            { cause: error },
           );
         }
         observations.add(key);

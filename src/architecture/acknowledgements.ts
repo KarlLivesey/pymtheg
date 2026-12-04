@@ -68,11 +68,9 @@ export function mergeAcknowledgement(
   const ordered = [...withdrawals]
     .sort(([a], [b]) => compareText(a, b))
     .map(([, entry]) => entry);
-  const {
-    withdrawal: _old,
-    additionalWithdrawals: _extra,
-    ...original
-  } = before;
+  const original: Acknowledgement = { ...before };
+  delete original.withdrawal;
+  delete original.additionalWithdrawals;
   return acknowledgementSchema.parse({
     ...original,
     ...(before.compatibilityOnly || after.compatibilityOnly

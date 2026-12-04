@@ -30,10 +30,43 @@ type Snapshot = NonNullable<
 > & {
   designAttention?: import("./design-attention.js").DesignAttention | undefined;
 };
+type PageQuery = Parameters<typeof implementationPage>[2] & {
+  detailId?: string | undefined;
+  characterOffset?: number | undefined;
+};
+type QueryRequest =
+  | {
+      kind?: undefined;
+      plan: Snapshot;
+      code: Snapshot | null;
+      options: PageQuery;
+    }
+  | {
+      kind: "comparison";
+      plan: Snapshot;
+      code: Snapshot | null;
+      baseline: Snapshot | null;
+      options: ImplementationComparisonQuery;
+      baselineUnavailable: string | null;
+    }
+  | {
+      kind: "type-inventory";
+      root: string;
+      inputs: DeclarationTypeInput[];
+      warnings: string[];
+    };
+/** The data the query worker receives. */
+export type QueryWorkerData = QueryRequest & { measureWorkingSet: boolean };
+/** A message the query worker posts back to the runner. */
+export type QueryWorkerMessage =
+  | { kind: "working-set"; sample: QueryWorkingSet }
+  | { kind: "ready" }
+  | { kind?: undefined; result: unknown; error?: undefined }
+  | { kind?: undefined; error: string; result?: undefined };
 export async function queryImplementation(
   plan: Snapshot,
   code: Snapshot | null,
-  options: Parameters<typeof implementationPage>[2],
+  options: PageQuery,
   activeRevision: string | null,
   signal: AbortSignal,
   execution: QueryExecution = {},
@@ -80,7 +113,7 @@ export function queryDeclarationTypes(
   );
 }
 function runQuery<T>(
-  data: object,
+  data: QueryRequest,
   activeRevision: string | null,
   signal: AbortSignal,
   schema: { parse(value: unknown): T },
@@ -98,7 +131,10 @@ function runQuery<T>(
     const worker = new Worker(
       execution.workerURL ?? new URL("./query-worker.js", import.meta.url),
       {
-        workerData: { ...data, measureWorkingSet: !!execution.onWorkingSet },
+        workerData: {
+          ...data,
+          measureWorkingSet: !!execution.onWorkingSet,
+        } satisfies QueryWorkerData,
         resourceLimits: { maxOldGenerationSizeMb: memoryLimitMb },
       },
     );
@@ -110,24 +146,13 @@ function runQuery<T>(
       void worker
         .terminate()
         .then(() => {
-          if (error) reject(error);
-          else {
-            try {
-              resolve(
-                schema.parse({
-                  ...(value as object),
-                  activeRevision,
-                }),
-              );
-            } catch (e) {
-              reject(e);
-            }
-          }
+          if (error) throw error;
+          return schema.parse({ ...(value as object), activeRevision });
         })
-        .catch(reject);
+        .then(resolve, reject);
     };
     const abort = () => done(Error("Implementation graph query cancelled"));
-    worker.on("message", (message) => {
+    worker.on("message", (message: QueryWorkerMessage) => {
       if (message.kind === "working-set") {
         execution.onWorkingSet?.(message.sample);
         return;
@@ -138,7 +163,7 @@ function runQuery<T>(
       }
       done(message.error ? Error(message.error) : null, message.result);
     });
-    worker.on("error", (error) => done(error));
+    worker.on("error", (error: Error) => done(error));
     worker.on("exit", (code) => {
       if (!finished) done(Error("Implementation graph worker exited " + code));
     });

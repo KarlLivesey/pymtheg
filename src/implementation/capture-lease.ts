@@ -159,7 +159,9 @@ export async function captureLease(
     if (isProcessId(parserPid)) {
       try {
         process.kill(-parserPid, "SIGKILL");
-      } catch {}
+      } catch {
+        /* the parser process group has already exited */
+      }
     }
     closed = true;
     signal.removeEventListener("abort", abort);
