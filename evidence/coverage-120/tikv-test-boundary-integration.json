@@ -288,5 +288,56 @@
     "outcome": "finished",
     "heapSizeLimitBytes": 4496293888
   },
-  "scope": "Trusted cold and warm results on three builds for one exact pin. Source-only coverage for the combined build is measured separately."
+  "scope": "Trusted cold and warm results on three builds for one exact pin. The combined build has a finished source-only companion under the same runtime digest.",
+  "sourceOnlyCompanion": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "e35db34b4efe9bfcfd99b524535358339584f634e0d372fa305f539a4948a9ac",
+      "digestScheme": "graph-runtime-v2",
+      "node": "v24.21.0"
+    },
+    "mode": "source-only (default)",
+    "pin": {
+      "id": "tikv/tikv",
+      "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+      "outcome": "finished",
+      "failedFiles": 0,
+      "cold": {
+        "wallSeconds": 604.04,
+        "cpuSeconds": 721.5,
+        "peakRssKiB": 4680388,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 1.479,
+        "cpuSeconds": 1.7599999999999998,
+        "peakRssKiB": 181288,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 1324
+      },
+      "counts": {
+        "go": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        },
+        "rust": {
+          "links": 634829,
+          "level2": 167813,
+          "assumed": 3971,
+          "seen": 0
+        },
+        "typescript": {
+          "links": 0,
+          "level2": 0,
+          "assumed": 0,
+          "seen": 0
+        }
+      }
+    }
+  }
 }
