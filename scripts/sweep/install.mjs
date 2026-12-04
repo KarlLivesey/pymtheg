@@ -272,7 +272,9 @@ export function yarnSettings(text) {
   const mentioned = /catalog|compressionLevel/.test(text);
   const refuse = () => (mentioned ? undefined : "");
   const source = text.replace(/^\uFEFF/, "");
-  if (/[\0-\x08\x0B\x0C\x0E-\x1F\x7F\x85\u2028\u2029\uFEFF]/.test(source)) return refuse();
+  // Control characters other than tab, line feed and carriage return (of the
+  // C1 range only NEL), and the Unicode line, paragraph and BOM marks.
+  if (/[[\p{Cc}--[\t\n\r\x80-\x84\x86-\x9f]]\u2028\u2029\uFEFF]/v.test(source)) return refuse();
   const lines = [];
   for (const raw of source.split(/\r\n|\r|\n/)) {
     const line = scanYamlLine(raw);

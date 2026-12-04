@@ -64,7 +64,9 @@ function killGroup(child, signal) {
   } catch {
     try {
       child.kill(signal);
-    } catch {}
+    } catch {
+      // The child has already exited.
+    }
   }
 }
 
@@ -110,7 +112,9 @@ function watchMemory(rootPid) {
         const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
         if (!children.has(ppid)) children.set(ppid, []);
         children.get(ppid).push(Number(pid));
-      } catch {}
+      } catch {
+        // The process exited while the table was read.
+      }
     }
     const queue = [rootPid];
     while (queue.length) {
@@ -118,7 +122,9 @@ function watchMemory(rootPid) {
       try {
         const m = /VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"));
         if (m) peak = Math.max(peak, Number(m[1]));
-      } catch {}
+      } catch {
+        // The process exited while it was being measured.
+      }
       queue.push(...(children.get(pid) ?? []));
     }
   };
@@ -170,10 +176,9 @@ function readTraces() {
 /** Node's own process warnings, with or without a code: `(node:12) [DEP0040] DeprecationWarning: …`. */
 const NODE_WARNING = /^\(node:\d+\) (?:\[[A-Z0-9_]+\] )?\w*Warning: /;
 const TRACE_HINT = /^\(Use `node --trace-(?:warnings|deprecation) \.\.\.` to show where the warning was created\)$/;
-const SQLITE_WARNING = /^\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature and might change at any time$/;
 /**
  * The known warning gaps, one entry per chunk still in flight, e.g.
- * `{ chunk: "R1-H", versions: /^v24\.0\./, warning: SQLITE_WARNING }`. Empty is
+ * `{ chunk: "R1-H", versions: /^v24\.0\./, warning: /ExperimentalWarning: SQLite/ }`. Empty is
  * the normal state: any Node warning then fails, and with no other gap the
  * harness exits 0. (R1-H's entry was deleted when PR 45 merged.)
  */
@@ -199,7 +204,9 @@ function stdoutJsonLines(stdout) {
     if (!/^\s*[{[]/.test(line)) continue;
     try {
       out.push(JSON.parse(line));
-    } catch {}
+    } catch {
+      // Not a JSON line; skip it.
+    }
   }
   return out;
 }
@@ -212,7 +219,9 @@ function jsonStrings(value, out = [], depth = 0) {
     if (/^\s*[{[]/.test(value) && value.length < 8_000_000) {
       try {
         jsonStrings(JSON.parse(value), out, depth + 1);
-      } catch {}
+      } catch {
+        // Not JSON; the string itself is already recorded.
+      }
     }
   } else if (typeof value === "object") for (const v of Object.values(value)) jsonStrings(v, out, depth + 1);
   return out;
@@ -1171,7 +1180,9 @@ async function networkOff() {
         try {
           await fetch(target, { signal: AbortSignal.timeout(15_000) });
           reached.push(target);
-        } catch {}
+        } catch {
+          // Unreachable targets are left out of the list.
+        }
       }
       return { exitCode: null, reached };
     },

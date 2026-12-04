@@ -560,7 +560,7 @@ export function sampleKey(repo, link) {
 
 export function repositoryScore(rows, filter = () => true) {
   const counts = { resolved: 0, ambiguous: 0, inside: 0, outside: 0, unclassified: 0 };
-  for (const [module, kind, outcome, reason, uncertainty, scope, disposition, count] of rows) {
+  for (const [module, kind, outcome, , , scope, disposition, count] of rows) {
     if (filter(module, scope, kind)) counts[outcome === "unresolved" || outcome === "library" ? disposition : outcome] += count;
   }
   const eligible = counts.resolved + counts.ambiguous + counts.inside + counts.unclassified;
