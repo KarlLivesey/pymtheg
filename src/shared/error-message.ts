@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { ZodError } from "zod";
+/** A thrown or emitted value as an Error, for rejecting a promise with it. */
+export function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
 /** Keep validation locations and guidance, never dump validator internals. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ZodError) return validation(error.issues);
@@ -8,17 +12,7 @@ export function errorMessage(error: unknown): string {
   ).replace(/^Error:\s*/, "");
   try {
     const issues: unknown = JSON.parse(message);
-    if (
-      Array.isArray(issues) &&
-      issues.length &&
-      issues.every(
-        (i) =>
-          i &&
-          typeof i === "object" &&
-          Array.isArray(i.path) &&
-          typeof i.message === "string",
-      )
-    )
+    if (Array.isArray(issues) && issues.length && issues.every(isIssue))
       return validation(issues);
   } catch {
     /* ordinary error text */
@@ -35,9 +29,21 @@ export function errorMessage(error: unknown): string {
   });
   return message.trim();
 }
-function validation(
-  issues: readonly { path: readonly PropertyKey[]; message: string }[],
-) {
+interface Issue {
+  path: readonly unknown[];
+  message: string;
+}
+function isIssue(value: unknown): value is Issue {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "path" in value &&
+    Array.isArray(value.path) &&
+    "message" in value &&
+    typeof value.message === "string"
+  );
+}
+function validation(issues: readonly Issue[]) {
   return (
     "Invalid data: " +
     issues

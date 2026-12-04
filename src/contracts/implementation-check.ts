@@ -26,6 +26,11 @@ export const implementationCheckOptionsSchema = z
 export type ImplementationCheckOptions = z.infer<
   typeof implementationCheckOptionsSchema
 >;
+/** C0 control characters and DEL, which must not reach generated source. */
+function isControl(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return code <= 0x1f || code === 0x7f;
+}
 /** A separate compiler input, never an implementation or a reported compiler result. */
 export function emitImplementationCheck(
   scaffold: Scaffold,
@@ -62,7 +67,7 @@ export function emitImplementationCheck(
     );
   const notCheckedComment = notChecked.length
     ? `// Not part of this contract check (behaviour, not interface contracts): ${notChecked
-        .map((o) => o.name.replace(/[\x00-\x1f\x7f]/g, " "))
+        .map((o) => [...o.name].map((c) => (isControl(c) ? " " : c)).join(""))
         .join(", ")}.\n`
     : "";
   const notCheckedNote = notChecked.length
@@ -85,7 +90,7 @@ export function emitImplementationCheck(
       "Go implementation checks require the same package as the contracts. Do not supply a contracts module; cross-package checks are not supported here.",
     );
   const module = (value: string | undefined, name: string) => {
-    if (!value || value.length > 4096 || /[\x00-\x1f\x7f]/.test(value))
+    if (!value || value.length > 4096 || [...value].some(isControl))
       throw Error(`Provide a valid ${name} module path.`);
     return JSON.stringify(value);
   };

@@ -126,7 +126,7 @@ function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
     }
     if (name !== undefined && literal?.kind === "literal") {
       let index = indexes.get(name);
-      if (!index) indexes.set(name, (index = new Map()));
+      if (!index) indexes.set(name, (index = new Map<string, EventPlan[]>()));
       const key = canonicalState({ value: literal.value });
       const bucket = index.get(key) ?? [];
       bucket.push(plan);

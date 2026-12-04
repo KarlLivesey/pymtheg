@@ -27,9 +27,7 @@ import {
 } from "../shared/outputs.js";
 import { analyseInWorker } from "./coordinator.js";
 import { resolve, dirname } from "node:path";
-import { existsSync } from "node:fs";
 import { staleSourcesAsync, type Snapshot } from "../language/project.js";
-import type { ProjectIR } from "../semantic/core.js";
 import {
   emptyReport,
   exitStatus,
@@ -37,13 +35,7 @@ import {
   result,
 } from "../reporting/report.js";
 import { atomicWrite } from "../reporting/publish.js";
-import {
-  identity,
-  json,
-  finding,
-  hash,
-  assertNever,
-} from "../shared/identity.js";
+import { identity, json, finding, hash } from "../shared/identity.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { modelDocument } from "../behaviour/model.js";
 import { readFile } from "node:fs/promises";

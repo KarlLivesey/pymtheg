@@ -34,7 +34,7 @@ export function directoryMayContainSource(
   return (policy.include ?? [`**/*${identity.extension}`]).some((raw) => {
     if (raw.includes("\\")) return true; // Leave platform/escape interpretation to the actual glob matcher.
     const pattern = raw.replace(/^(\.\/)+/, "");
-    const firstGlob = pattern.search(/[*?\[\]{}()!+@]/);
+    const firstGlob = pattern.search(/[*?[\]{}()!+@]/);
     if (firstGlob < 0) return pattern.startsWith(dir + "/");
     const slash = pattern.lastIndexOf("/", firstGlob),
       prefix = slash < 0 ? "" : pattern.slice(0, slash);
@@ -61,7 +61,7 @@ export function readSourcePolicy(value: unknown): SourcePolicy {
         !Array.isArray(patterns) ||
         patterns.length > 100 ||
         !patterns.every(
-          (p) =>
+          (p): p is string =>
             typeof p === "string" &&
             p.length > 0 &&
             p.length <= 500 &&

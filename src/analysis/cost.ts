@@ -11,8 +11,7 @@ export type Cost =
   | { kind: "unknown"; reason: string }
   | { kind: "add" | "multiply" | "maximum"; terms: Cost[] };
 export const constant = (value: bigint): Cost => ({ kind: "constant", value });
-const zero = constant(0n),
-  one = constant(1n);
+const zero = constant(0n);
 export function show(c: Cost): string {
   switch (c.kind) {
     case "constant":
@@ -307,7 +306,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           callee.params.map((p, i) => [
             p.name,
             args[i]
-              ? resolvedSize(args[i]!, bindings)
+              ? resolvedSize(args[i], bindings)
               : { kind: "unknown", reason: "missing argument" },
           ]),
         ),

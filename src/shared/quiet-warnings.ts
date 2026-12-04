@@ -45,4 +45,4 @@ process.emitWarning = function emitWarning(
 ): void {
   if (isReliedOnExperimentalWarning(warning, rest[0])) return;
   (original as (...args: unknown[]) => void)(warning, ...rest);
-} as typeof process.emitWarning;
+};
