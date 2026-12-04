@@ -578,7 +578,8 @@ export function joinScip(
         )
           enclosing = sym;
     let traceGroup = traces.get(f.path);
-    if (!traceGroup) traces.set(f.path, (traceGroup = new Map()));
+    if (!traceGroup)
+      traces.set(f.path, (traceGroup = new Map<number, LinkTrace>()));
     if (enclosing) {
       const fn = functionTrace(f.path, enclosing);
       let upTo = 0;
@@ -594,7 +595,7 @@ export function joinScip(
   const reasons = explain ? new Map<string, string[]>() : undefined;
   const offer = (file: string, index: number, id: string) => {
     let group = answers.get(file);
-    if (!group) answers.set(file, (group = new Map()));
+    if (!group) answers.set(file, (group = new Map<number, string>()));
     group.set(index, id);
   };
   for (const f of files) {
@@ -755,7 +756,8 @@ export function joinScip(
             facts.standardImpls?.get(best.symbol) ?? libraryPath(p);
           if (!symbol) return "unapplied:library-blanket";
           let group = libraryAnswers.get(f.path);
-          if (!group) libraryAnswers.set(f.path, (group = new Map()));
+          if (!group)
+            libraryAnswers.set(f.path, (group = new Map<number, LibraryKey>()));
           group.set(index, {
             ecosystem: STD.has(p.crate) ? "rust-std" : "cargo",
             unit: p.crate,

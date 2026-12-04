@@ -101,7 +101,7 @@ type Method = { receiver: Receiver; since: number; arity: number };
 const methods = new Map<string, Map<string, Method>>();
 export const coreMethodNames = new Set<string>();
 for (const [owner, receiver, since, arity, names] of groups) {
-  const entries = methods.get(owner) ?? new Map();
+  const entries = methods.get(owner) ?? new Map<string, Method>();
   methods.set(owner, entries);
   for (const name of names.split(" ")) {
     entries.set(name, { receiver, since, arity });

@@ -14,6 +14,12 @@ export function table(value: TomlValue | undefined): TomlTable | undefined {
     ? value
     : undefined;
 }
+/** A control character TOML forbids in comments and strings (tab and, where
+ * the caller allows it, newline are checked separately). */
+const isControl = (c: string): boolean => {
+  const code = c.charCodeAt(0);
+  return code <= 0x08 || (code >= 0x0b && code <= 0x1f) || code === 0x7f;
+};
 export function readToml(source: string): TomlTable | null {
   let at = 0,
     depth = 0;
@@ -39,7 +45,7 @@ export function readToml(source: string): TomlTable | null {
         at++;
       else if (text[at] === "#") {
         while (at < text.length && text[at] !== "\n") {
-          if (/[\x00-\x08\x0b-\x1f\x7f]/.test(text[at]!)) fail();
+          if (isControl(text[at]!)) fail();
           at++;
         }
       } else break;
@@ -70,7 +76,7 @@ export function readToml(source: string): TomlTable | null {
         continue;
       }
       if (c === "\n" && !multi) fail();
-      if (/[\x00-\x08\x0b-\x1f\x7f]/.test(c) && c !== "\n") fail();
+      if (isControl(c) && c !== "\n") fail();
       if (c !== "\\" || quote === "'") {
         result += c;
         continue;
