@@ -894,8 +894,8 @@ sweep uses that nightly and a copy of the locked dependency cache.
 
 At the early `panic` lookup in the Polars parquet tests, a second draft
 groups memo variants by one required ancestor. On a matched diagnostic
-prefix of 500,000 evaluations, the prototype reduced variant checks from
-58,342,491 to 26,578,786. Memo hits, misses, insertions and evictions
+prefix of one million evaluations, the prototype reduced variant checks
+from 118,505,337 to 54,086,839. Memo hits, misses, insertions and evictions
 matched. The bounded comparison supplies no graph score. A separate
 source-only sweep measures completion on the full pin.
 [Memo draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/127)
