@@ -344,12 +344,17 @@ interface Dependence {
   /** Only through type arguments: members are found the same way. */
   weak?: boolean;
 }
+interface ModuleBindingFailure {
+  reason: string;
+  failedModule?: string;
+}
 /** What a name lookup found: a symbol, or why there is none, and the member's receiver. */
 interface Lookup {
   symbol?: ts.Symbol | undefined;
   /** The member name looked up, when there is a receiver. */
   name?: string | undefined;
   reason?: string;
+  failedModule?: string;
   receiver?: ts.Expression | undefined;
   at?: ts.Node;
   construct?: boolean;
@@ -1156,6 +1161,12 @@ export function extractFile(
   }
   function resolveChecked(found: Lookup, meaning: Meaning): Targets {
     const receiver = found.receiver;
+    if (found.failedModule !== undefined)
+      return invalid(
+        [found.failedModule],
+        "import of the failed file",
+        receiver,
+      );
     if (found.reason || !found.symbol)
       return { targets: [], reason: found.reason ?? "no-symbol", receiver };
     const facts = new Map<string, TargetFact>();
@@ -1653,17 +1664,27 @@ export function extractFile(
     }
     // An alias whose module did not resolve keeps that module's reason.
     const moduleFailure =
-      external &&
-      !targets.length &&
-      ((firstAlias && bindingReason(firstAlias)) ||
-        (receiver && receiverReason(receiver)));
+      external && !targets.length
+        ? (firstAlias && bindingFailure(firstAlias)) ||
+          (receiver && receiverFailure(receiver))
+        : undefined;
+    if (
+      !local &&
+      !missingGlobalTypes &&
+      moduleFailure?.failedModule !== undefined
+    )
+      return invalid(
+        [moduleFailure.failedModule],
+        "import of the failed file",
+        receiver,
+      );
     const result: Targets = {
       targets,
       reason: local
         ? "local"
         : missingGlobalTypes
           ? "missing-global-types"
-          : moduleFailure || "external",
+          : (moduleFailure?.reason ?? "external"),
       viaAlias,
       receiver,
       ...(!targets.length && !declaredSomewhere ? { noAnswer: true } : {}),
@@ -2079,18 +2100,28 @@ export function extractFile(
       (declaration) => !!declaration.parent && owners.has(declaration.parent),
     );
   }
-  /** The module reason of a member's receiver root, if that root is an unresolved binding. */
-  function receiverReason(receiver: ts.Expression): string | undefined {
+  /** The module failure of a member's receiver root, if it is an unresolved binding. */
+  function receiverFailure(
+    receiver: ts.Expression,
+  ): ModuleBindingFailure | undefined {
     const root = rootOf(receiver);
     const symbol = root && symbolOf(root);
     return symbol && symbol.flags & ts.SymbolFlags.Alias
-      ? bindingReason(symbol)
+      ? bindingFailure(symbol)
       : undefined;
   }
-  function bindingReason(symbol: ts.Symbol): string | undefined {
+  function bindingFailure(symbol: ts.Symbol): ModuleBindingFailure | undefined {
     const specifier = bindingSpecifier(symbol);
-    const reason = specifier && bindingModuleReason(specifier);
-    if (reason || !globals.hasInstalledTypes) return reason;
+    if (specifier) {
+      const reason = bindingModuleReason(specifier);
+      if (reason === "invalid-code" && ts.isStringLiteralLike(specifier)) {
+        const failedModule = specifierResolution(specifier).path;
+        if (failedModule !== undefined) return { reason, failedModule };
+        return { reason: "target-unavailable" };
+      }
+      if (reason) return { reason };
+    }
+    if (!globals.hasInstalledTypes) return undefined;
     for (const step of aliasChain(checker, symbol).slice(1)) {
       const reexport = bindingSpecifier(step);
       const missing = reexport && bindingModuleReason(reexport);
@@ -2098,7 +2129,7 @@ export function extractFile(
         missing === "workspace-entry-unavailable" ||
         missing === "workspace-build-output-missing"
       )
-        return missing;
+        return { reason: missing };
     }
     return undefined;
   }
@@ -2987,11 +3018,11 @@ export function extractFile(
           };
       }
       // A member of a binding whose module did not resolve keeps that reason.
-      const reason =
+      const failure =
         rootSymbol &&
         rootSymbol.flags & ts.SymbolFlags.Alias &&
-        bindingReason(rootSymbol);
-      if (reason) return { reason, receiver, name };
+        bindingFailure(rootSymbol);
+      if (failure) return { ...failure, receiver, name };
     }
     return symbol ? { symbol, receiver, name } : { receiver, name };
   }
