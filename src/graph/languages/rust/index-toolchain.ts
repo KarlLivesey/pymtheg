@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: MIT
+// C-43: the toolchain route's answers, decided against the source-only ones.
+import type {
+  AnalyzedFile,
+  GraphLink,
+  GraphSymbol,
+  Json,
+  LinkResolution,
+} from "../../types.js";
+import {
+  beyondTest,
+  OPEN_DATA,
+  uncertaintyReasons,
+  type RustAnalysisInput,
+  type ToolchainDecisions,
+} from "./index-input.js";
+import { lastSegment, selectionFacts } from "./index-selection-facts.js";
+import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
+
+const DISAGREEMENT_LIMIT = 50;
+
+/**
+ * C-43: decide each link the strict join answered. An answer is definite for
+ * the configuration it records (D17, clarified): it decides every link that
+ * passes the gates that do not depend on the configuration (a graph symbol
+ * for the answer, an import whose name is bound in one namespace where it
+ * comes from, agreement with a source-only definite target, a source-only
+ * library target kept, an answer inside source-only's candidate set). Each
+ * decided link records the selection label (design B, kept as a label) and
+ * its complete route-off data. Library answers (D24) are offered here with
+ * the same label and decided in the resolve phase.
+ */
+export function decideToolchain(
+  updated: readonly { path: string }[],
+  facts: readonly { symbols: GraphSymbol[]; links: GraphLink[] }[],
+  byPath: Map<string, { result: AnalyzedFile["result"] }>,
+  resolutions: Map<string, LinkResolution>,
+  toolchain: NonNullable<RustAnalysisInput["toolchain"]>,
+  moduleGated: ReadonlySet<string> = new Set(),
+  moduleTwin: ReadonlySet<string> = new Set(),
+  /** Each symbol's module-chain conditions (`test` included). */
+  moduleChain: ReadonlyMap<string, string[]> = new Map(),
+): ToolchainDecisions {
+  void moduleGated;
+  void moduleTwin;
+  const counts: Record<string, number> = {};
+  const disagreements: Json[] = [];
+  const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
+  /**
+   * D24: a library answer is offered here and decided in the resolve phase.
+   * The analysis cannot see source-only library targets: the resolver proves
+   * those in the resolve phase only. Here opaque sites and complete cfg target
+   * sets gate offers; an
+   * answer that passes it is recorded as `toolchainLibrary` (the key, the
+   * written path, the run), which claims nothing on its own. The resolve
+   * phase applies it where the final source-only answer is still open.
+   */
+  const decideLibrary = (
+    l: AnalyzedFile["result"]["links"][number],
+    data: Record<string, Json>,
+    file: string,
+  ) => {
+    const { tcl, tcTrace, ...rest } = data;
+    // A complete list of cfg-conditional checkout targets cannot contain an
+    // external library item. Mirror the checkout outside-candidate-set gate.
+    if (
+      ((rest.targets ?? []) as Json[]).length &&
+      uncertaintyReasons(rest.uncertainty).includes(
+        "conditional-name-may-be-absent",
+      )
+    ) {
+      bump("library:kept:outside-candidate-set");
+      return {
+        ...l,
+        data: {
+          ...rest,
+          toolchainOutcome: "library:kept:outside-candidate-set",
+        },
+      };
+    }
+    // Sol review of 3d7fe37e, item 2: a site inside an item under an
+    // attribute macro the route cannot see through takes no answer.
+    if (
+      rest.libraryAttributeStart === undefined &&
+      insideOpaque(checkout, file, l.range)
+    ) {
+      bump("library:withheld:opaque-expansion");
+      return {
+        ...l,
+        data: {
+          ...rest,
+          toolchainOutcome: "library:withheld:opaque-expansion",
+        },
+      };
+    }
+    // D17 clarified: a library answer is definite for the configuration it
+    // records, like a checkout answer. The selection label says whether the
+    // route saw a build-condition selection on the way to the site (a crate
+    // other than std, core and alloc on the trace, the answer's own crate
+    // included, is `dependency-on-trace`); it gates nothing.
+    const selection = beyondTest(rest.conditions as Json[] | undefined)
+      ? "cfg-link"
+      : uncertaintyReasons(rest.uncertainty).includes(
+            "opaque-item-may-shadow-name",
+          )
+        ? "opaque-shadow"
+        : designB(
+            checkout,
+            toolchain.functionTraces,
+            file,
+            l,
+            rest,
+            tcTrace,
+            undefined,
+            ((rest.targets ?? []) as Json[]).map(String),
+          );
+    bump("library:offered");
+    return {
+      ...l,
+      data: {
+        ...rest,
+        toolchainLibrary: {
+          library: tcl,
+          // The path the code writes, beside the declaring path the key uses.
+          written: l.targetName,
+          rustAnalyzer: toolchain.rustAnalyzer,
+          configuration: toolchain.configuration,
+          selection: selection ? "seen" : "none-seen",
+          ...(selection ? { selectionReason: selection } : {}),
+          // The complete route-off data (D17 clarified).
+          routeOff: { ...rest },
+          clears: OPEN_DATA.filter((key) => key in rest),
+        },
+      } as Record<string, Json>,
+    };
+  };
+  // ---- Design B: the facts the rule reads.
+  const checkout = selectionFacts(
+    updated,
+    facts,
+    byPath,
+    resolutions,
+    moduleChain,
+  );
+  updated.forEach((f, i) => {
+    const a = byPath.get(f.path);
+    if (!a) return;
+    a.result.links = a.result.links.map((l, j) => {
+      const data = (l.data ?? {}) as Record<string, Json>;
+      if ("tcl" in data) return decideLibrary(l, data, f.path);
+      if (!("tc" in data)) return l;
+      const { tc, tcLocal, tcTrace, ...rest } = data;
+      // The strict join records a checkout symbol id; anything else names
+      // no symbol.
+      const target = typeof tc === "string" ? tc : "";
+      const id = facts[i]!.links[j]!.id;
+      // Every answer not applied records why on the link
+      // (`toolchainOutcome`), so the measurement counts each guard exactly.
+      const kept = (why: string) => {
+        bump(why);
+        return { ...l, data: { ...rest, toolchainOutcome: why } };
+      };
+      if (!checkout.identityOf.has(target)) return kept("withheld:no-symbol");
+      const r = resolutions.get(id);
+      // Sixth review A: an import decides only when the imported name is in
+      // exactly one namespace where it comes from (as this index sees it).
+      if (
+        l.kind === "imports" &&
+        r?.targetId !== target &&
+        importNamespaces(checkout, target, lastSegment(l.targetName))
+      )
+        return kept("withheld:import-namespaces");
+      // Sol review of 3d7fe37e, item 2: a site inside an item under an
+      // attribute macro the route cannot see through (`#[asm_cfg(…)]`
+      // replaces cortex-m's body on the host). rust-analyzer reports the
+      // written tokens, which is no evidence that they survive the
+      // expansion: withheld.
+      // The attribute's own name is resolved before any expansion.
+      if (
+        rest.libraryAttributeStart === undefined &&
+        insideOpaque(checkout, f.path, l.range)
+      )
+        return kept("withheld:opaque-expansion");
+      const reasons = uncertaintyReasons(rest.uncertainty);
+      // The selection label (no gate): what build conditions the trace met.
+      const selection = beyondTest(rest.conditions as Json[] | undefined)
+        ? "cfg-link"
+        : !r?.targetId && reasons.includes("opaque-item-may-shadow-name")
+          ? "opaque-shadow"
+          : designB(
+              checkout,
+              toolchain.functionTraces,
+              f.path,
+              l,
+              rest,
+              tcTrace,
+              target,
+              [
+                ...((rest.targets ?? []) as Json[]).map(String),
+                ...(r?.candidateIds ?? []),
+              ],
+            );
+      let from: "definite" | "candidates" | "unresolved";
+      if (r?.targetId) {
+        if (r.targetId !== target) {
+          if (disagreements.length < DISAGREEMENT_LIMIT)
+            disagreements.push({
+              file: f.path,
+              range: [l.range.start, l.range.end],
+              kind: l.kind,
+              name: l.targetName,
+              sourceOnly: r.targetId,
+              toolchain: target,
+            });
+          return kept("kept:source-only-differs");
+        }
+        from = "definite";
+      } else if (r?.library) return kept("kept:source-only-library");
+      else if (r?.candidateIds) {
+        if (!r.candidateIds.includes(target))
+          return kept("kept:outside-candidate-set");
+        if (r.libraries?.length) return kept("kept:library-candidates");
+        from = "candidates";
+      } else {
+        // Seventh review (mutation table): an open link whose stored
+        // targets are every definition of a cfg-conditional name (a
+        // complete lookup) narrows only within them; an answer outside
+        // them is the join's error, never this configuration's answer.
+        const listed = ((rest.targets ?? []) as Json[]).map(String);
+        if (
+          listed.length &&
+          reasons.includes("conditional-name-may-be-absent") &&
+          !listed.includes(target)
+        )
+          return kept("kept:outside-candidate-set");
+        from = "unresolved";
+      }
+      bump(`definite:${from}`);
+      // The label of each upgrade, so every report can give Level 2
+      // counting only none-seen links (D17 clarified).
+      if (from !== "definite")
+        bump(selection ? "label:seen" : "label:none-seen");
+      // The open link's data stays until the stored link takes the answer:
+      // the record lists what then goes (`clears`), and the link decider
+      // removes it only then. A link whose source-only answer is kept in
+      // the resolve phase keeps its route-off data exactly (fifth review).
+      const decided: Record<string, Json> = { ...rest };
+      // A warm resolve can read the stored answer's data directly. Preserve
+      // the captured lookup guards for a local offer so that reusing an
+      // unchanged row cannot expose a same-named global to source-only lookup.
+      const clears =
+        from === "definite"
+          ? []
+          : OPEN_DATA.filter(
+              (key) =>
+                key in rest &&
+                (!tcLocal ||
+                  (key !== "blocked" && key !== "stdFallbackBlocked")),
+            );
+      decided.toolchain = {
+        origin: "toolchain",
+        rustAnalyzer: toolchain.rustAnalyzer,
+        configuration: toolchain.configuration,
+        upgrade: "definite",
+        from,
+        ...(from === "definite" ? {} : { target }),
+        ...(clears.length ? { clears } : {}),
+        // Whether the route saw a build-condition selection on the trace.
+        selection: selection ? "seen" : "none-seen",
+        ...(selection ? { selectionReason: selection } : {}),
+        // The complete route-off data, so the configuration-free view can
+        // always be read back (an upgrade clears open-link data).
+        ...(from === "definite" ? {} : { routeOff: { ...rest } }),
+      };
+      return { ...l, data: decided };
+    });
+  });
+  return { counts, disagreements };
+}
