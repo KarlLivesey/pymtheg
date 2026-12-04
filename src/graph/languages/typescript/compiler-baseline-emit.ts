@@ -112,8 +112,8 @@ function matchesEmit(
       return false;
     return [authored.options, nativeDefaults(authored.options)].some(
       (compilerOptions) => {
-        const { declaration: _declaration, ...javascriptOptions } =
-          compilerOptions;
+        const javascriptOptions = { ...compilerOptions };
+        delete javascriptOptions.declaration;
         const javascript = ts.transpileModule(input, {
           compilerOptions: javascriptOptions,
           fileName,
