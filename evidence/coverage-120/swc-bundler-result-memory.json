@@ -50,7 +50,10 @@
       "format": "passed",
       "focusedTestsPassed": 11
     },
-    "exactReplaysStarted": ["swc-project/swc", "drizzle-team/drizzle-orm"]
+    "exactReplaysStarted": [
+      "swc-project/swc",
+      "drizzle-team/drizzle-orm"
+    ]
   },
   "exactDrizzleControl": {
     "id": "drizzle-team/drizzle-orm",
@@ -72,5 +75,35 @@
       "sha256": "36573a05f0ac4f7c196edb499f7be9a06a6c376f7200c8149c9df398df90460a"
     }
   },
-  "scope": "Stored-result memory observation. The ordinary full-pin cold and warm measurement is separate."
+  "scope": "Stored-result memory observation. The ordinary full-pin cold and warm measurement is separate.",
+  "exactSwcReplay": {
+    "buildCommit": "0201017a",
+    "releaseSha256": "30aa691bca8a41cb12be9dcc1ead27768718e323d87353f24fdf351fe5eba275",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888,
+    "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+    "outcome": "crashed",
+    "cold": {
+      "wallSeconds": 4927.179,
+      "cpuSeconds": 5208.75,
+      "peakRssKiB": 5759056,
+      "exitCode": 2,
+      "status": "incomplete",
+      "files": 51681,
+      "links": 1398880,
+      "failedFiles": 3271,
+      "partialFiles": 30
+    },
+    "warmFailure": {
+      "stage": "warm",
+      "exitCode": 3,
+      "wallSeconds": 2269.244,
+      "peakRssKiB": 4981956,
+      "lastProgress": "graph analyze typescript: 0/50158",
+      "reason": "Worker terminated due to reaching memory limit: JS heap out of memory"
+    },
+    "runSha256": "ee79dc5fdb60917d3c7cfed78f85c2ecaeca00ba00268cd3fc8b461c13ddd287",
+    "exportSha256": "c4bc98187dece67efafe13b002404c9ccfc38f858ad61618bddcc74ed792d664",
+    "scored": false
+  }
 }
