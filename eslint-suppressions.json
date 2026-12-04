@@ -399,7 +399,7 @@
   },
   "src/graph/languages/rust/cargo.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/graph/languages/rust/cfg.ts": {
@@ -441,9 +441,6 @@
       "count": 1
     },
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "no-empty": {
