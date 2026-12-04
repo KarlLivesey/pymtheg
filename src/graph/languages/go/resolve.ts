@@ -76,6 +76,11 @@ export function resolveGo(
   return new GoResolver(moduleId, context).run();
 }
 
+/**
+ * One Go module's resolution: the indexed facts, the lookup memos and the
+ * hop budget, and the run over every link. The lookups themselves are plain
+ * functions over the resolver in the `resolve-*.ts` files beside this one.
+ */
 export class GoResolver {
   /** Links whose candidate sets exceeded their cap: unresolved, never truncated. */
   readonly overflow = new Map<string, Overflow>();
@@ -123,6 +128,27 @@ export class GoResolver {
   memo = new FileMemo<Kept<TypeValue>>();
   /** C-67: the type of a value, field or constant symbol, by id. */
   values = new FileMemo<Kept<TypeValue>>();
+  /** Directories with a `vendor/` directory holding captured files (C-14). */
+  vendorRoots = new Set<string>();
+  /** Directories holding captured files (C-14: test-data package trees). */
+  fileDirectories = new Set<string>();
+  /** Packages with a method on an alias receiver that could not be followed. */
+  uncertainMethodSets = new Set<string>();
+  /** Aliases being followed: a cycle (`type A = B; type B = A`) is unknown. */
+  aliasesFollowed = new Set<string>();
+  ownMethodsIndex?: Map<string, GraphSymbol[]>;
+  // Answers kept by the lookups (see the functions that fill them).
+  directives = new Map<string, string | undefined>();
+  stdPackages = new Map<string, string | null>();
+  originMemo = new Map<string, LibraryOrigin | null>();
+  importMemo = new Map<string, ImportTargets>();
+  buildableMemo = new Map<string, boolean>();
+  variantMemo = new Map<string, GraphSymbol[] | undefined>();
+  constraints = new Map<string, Formula | undefined>();
+  reachSets = new Map<string, Set<string>>();
+  views = new FileMemo<Kept<View>>();
+  hiddenMemo = new FileMemo<boolean>();
+  externalMemo = new FileMemo<boolean>();
   /** C-67: lookups being answered; one met again on its own route is a cycle. */
   private inProgress = new Set<string>();
   /**
@@ -385,16 +411,6 @@ export class GoResolver {
     return { resolutions, links: added };
   }
 
-  // ---- the standard-library table (C-17) ---------------------------------
-
-  directives = new Map<string, string | undefined>();
-
-  stdPackages = new Map<string, string | null>();
-
-  // ---- library targets (C-14) -------------------------------------------
-
-  originMemo = new Map<string, LibraryOrigin | null>();
-
   /**
    * Why a set is open, truthfully. `declarations-may-be-unseen` (layer 1) when a
    * member is in a lossy package, or when the set would not be open with no file
@@ -436,8 +452,6 @@ export class GoResolver {
     return this.shadowResolver;
   }
 
-  // ---- indexing ----------------------------------------------------------
-
   private indexGlobalFacts(added: AddedLink[]): void {
     stageSync("go.globalIndex", () => {
       index(this);
@@ -455,34 +469,6 @@ export class GoResolver {
     });
   }
 
-  /** Directories with a `vendor/` directory holding captured files (C-14). */
-  vendorRoots = new Set<string>();
-  /** Directories holding captured files (C-14: test-data package trees). */
-  fileDirectories = new Set<string>();
-
-  /**
-   * Go import rules over the snapshot, in the importing file's own module
-   * context: the packages the path may be, and whether which one Go uses is
-   * uncertain (several possible destinations, not all of them captured: one is
-   * outside the project, or a directory has no captured package). Counting the
-   * captured candidates is never proof.
-   */
-  importMemo = new Map<string, ImportTargets>();
-
-  buildableMemo = new Map<string, boolean>();
-
-  /** Packages with a method on an alias receiver that could not be followed. */
-  uncertainMethodSets = new Set<string>();
-
-  /** Aliases being followed: a cycle (`type A = B; type B = A`) is unknown. */
-  aliasesFollowed = new Set<string>();
-  variantMemo = new Map<string, GraphSymbol[] | undefined>();
-
-  views = new FileMemo<Kept<View>>();
-
-  constraints = new Map<string, Formula | undefined>();
-  ownMethodsIndex?: Map<string, GraphSymbol[]>;
-
   /** The lookups the failed-file backstop (`involvedCause`) asks. */
   private readonly causeLookups: CauseLookups = {
     typeFromRef: (ref, from, depth) => typeFromRef(this, ref, from, depth),
@@ -497,13 +483,8 @@ export class GoResolver {
   private involvedCause(link: GraphLink): string[] {
     return involvedCause(this.causeLookups, link);
   }
-
-  reachSets = new Map<string, Set<string>>();
-
-  hiddenMemo = new FileMemo<boolean>();
-
-  externalMemo = new FileMemo<boolean>();
 }
+
 /** The context's files, symbols and links in a fixed, source-based order. */
 function ordered(context: ResolutionContext): ResolutionContext {
   const place = (item: {

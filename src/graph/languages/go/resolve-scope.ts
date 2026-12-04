@@ -28,6 +28,13 @@ export interface ImportTargets {
   ambiguous?: true;
 }
 
+/**
+ * Go import rules over the snapshot, in the importing file's own module
+ * context: the packages the path may be, and whether which one Go uses is
+ * uncertain (several possible destinations, not all of them captured: one is
+ * outside the project, or a directory has no captured package). Counting the
+ * captured candidates is never proof.
+ */
 export function importTargets(
   r: GoResolver,
   from: FileInfo,
