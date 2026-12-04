@@ -42,6 +42,12 @@
   "focusedTests": {
     "passed": 305,
     "failed": 0,
-    "suites": ["producer memo", "resolution", "literal members", "program readers", "reindex"]
+    "suites": [
+      "producer memo",
+      "resolution",
+      "literal members",
+      "program readers",
+      "reindex"
+    ]
   }
 }
