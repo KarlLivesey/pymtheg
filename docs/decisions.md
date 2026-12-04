@@ -4585,7 +4585,8 @@ instantiations. A stop can
 leave TypeScript's internal instantiation state partly updated, so the
 module discards that checker. Warm-up retries with the stopped file
 skipped. The failed-file walk restarts with a fresh checker and remembers
-the stopped traversal phase and source node. When that site is visited
+the stopped traversal phase and source node. Extraction preserves that
+location when it propagates the stop to the session. When that site is visited
 again, the walk handles its dependence as unknown before asking the
 checker. A repeated stop, a stop without a recorded node, or exhaustion of
 the compiler retry budget leaves the whole walk unknown on a fresh
