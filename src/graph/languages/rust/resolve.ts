@@ -3239,7 +3239,7 @@ export function resolveRust(
           seen,
           allowGlobs,
           undefined,
-          !/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path),
+          mayNameExternCrate(path, loc.crate),
         );
       } finally {
         libraryImportScope = previous;
@@ -3468,8 +3468,8 @@ export function resolveRust(
     seen = new Set<string>(),
     allowGlobs = true,
     accessFrom: Place = loc,
-    // A lexical `use` path head: glob imports do not compete with the extern
-    // prelude there (see useHeadHasOuterBinding).
+    // A lexical `use` path head that may name an extern-prelude crate: globs
+    // do not compete with that crate there (see useHeadHasOuterBinding).
     useHead = false,
   ): Found {
     if (loc.conditions?.length)
@@ -7582,6 +7582,21 @@ export function resolveRust(
     if (!rest.length)
       return name === macroIdentityPrelude && !activeMacroImports.length;
     return provenExternPreludeCrate(name, loc, seen, accessFrom);
+  }
+
+  /**
+   * A `use` path whose lexical head could name an extern-prelude crate. Only
+   * such heads are keyed apart from ordinary lookups of the same path.
+   */
+  function mayNameExternCrate(path: string, crate: Place["crate"]): boolean {
+    if (/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path))
+      return false;
+    const head = path.split("::")[0]!;
+    return (
+      crate.deps.has(head) ||
+      sysroot.has(head) ||
+      !!crate.dependencies?.some((edge) => edge.name === head)
+    );
   }
 
   function useHeadHasOuterBinding(
