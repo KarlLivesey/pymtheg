@@ -2630,6 +2630,13 @@ builtin-looking attribute or standard macro name as possibly replaced. **Known
 limit:** a counterexample to either assumption can give a wrong definite link; both
 are pinned in known-limit tests, and D17's toolchain route is the exact answer.
 
+**Custom Rust test harness.** The bare builtin `test_runner` chooses the
+harness runner without changing the written declarations. A native compiler
+control executes the written test and reports E0659 for an imported proc
+macro competing for the bare name. A qualified attribute still selects its
+macro from the named crate and keeps its opacity and written macro link.
+[Compiler controls](../evidence/coverage-120/rust-custom-test-runner.md)
+
 ### Own builds of tree-sitter grammars
 
 **Decided (manager, plan from the W2-P investigation):** where a grammar rejects

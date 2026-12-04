@@ -1395,7 +1395,7 @@ export const rustPhases = {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "68",
+  version: "72",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",

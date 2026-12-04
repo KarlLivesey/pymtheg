@@ -260,6 +260,7 @@ export const attributeRules = new Map<string, AttributeRule>([
   ["repr", { category: "builtin", effect: "inert" }],
   ["should_panic", { category: "builtin", effect: "inert" }],
   ["target_feature", { category: "builtin", effect: "inert" }],
+  ["test_runner", { category: "builtin", effect: "inert" }],
   ["track_caller", { category: "builtin", effect: "inert" }],
   ["type_length_limit", { category: "builtin", effect: "inert" }],
   ["used", { category: "builtin", effect: "inert" }],
@@ -3278,7 +3279,10 @@ async function createHelper(): Promise<Helper> {
               // an upper bound, even when this invocation receives less.
               let input: number | undefined;
               const rule = attributeRules.get(app.meta.name.split("::")[0]!);
-              if (!rule || rule.category === "prelude") {
+              const registered =
+                rule &&
+                (!app.meta.name.includes("::") || rule.category === "tool");
+              if (!registered || rule.category === "prelude") {
                 input = attributeInputByItem.get(item.id);
                 if (input === undefined) {
                   const nodes = [item, n];
@@ -3313,7 +3317,7 @@ async function createHelper(): Promise<Helper> {
               const names =
                 name === "derive" && app.meta.args
                   ? payloads(app.meta.args)
-                  : !attributeRules.has(name.split("::")[0]!) && !helper
+                  : !registered && !helper
                     ? [app.meta]
                     : [];
               const key = `item:${item.startIndex}`;
