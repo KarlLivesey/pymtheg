@@ -27,6 +27,7 @@ import typescript, {
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import { taintStatistics } from "../dist/graph/languages/typescript/taint.js";
+import { boundStatistics } from "../dist/graph/languages/typescript/checker-bound.js";
 import {
   JUDGE_BOUND_REASON,
   judgeStatistics,
@@ -1815,12 +1816,13 @@ test("an unchanged re-index reuses stored results when files have failed", async
   );
 });
 
-// babel/babel at 3e887fb0: single lookups through NodePath's overloaded
-// `get` (packages/babel-traverse/src/path/family.ts, `id.get(key)`) took the
-// checker to millions of type instantiations and out of the default heap.
-// A checker call past its instantiation bound stops like a stack overflow:
-// that lookup is `compiler-limit`, never an answer, and the rest of the
-// project keeps its answers.
+// babel/babel at 3e887fb0: warm-up queries through NodePath's overloaded
+// `get` (packages/babel-traverse/src/path/family.ts, `const child =
+// id.get(key)`) took the checker to millions of type instantiations and out
+// of the default heap. A warm-up query past its instantiation bound stops
+// like a stack overflow: that file's warm-up is skipped, and extraction
+// still asks its own questions, so every answer is the one it has without
+// the bound.
 const GROWING = {
   "heavy.ts": [
     "export class Box<T> { run(): T { return undefined as never; } }",
@@ -1835,44 +1837,32 @@ const GROWING = {
   "cheap.ts": 'import { plain } from "./heavy";\nplain(); // other\n',
 };
 
-test("a checker call past its instantiation bound leaves that lookup at the compiler limit", async () => {
+test("a warm-up query past its instantiation bound changes no answer", async () => {
   const plain = await indexFiles(GROWING);
   assert.deepEqual(plain.report.failed, []);
   assert.equal(
     linkOn(plain, "heavy.ts", "// heavy-member", "run").target,
     "heavy.ts#Box.run",
   );
+  const stops = boundStatistics.stops;
   const bounded = await indexFiles(GROWING, {
     module: typescriptModule({ checkerInstantiations: 1_000 }),
   });
+  // The warm-up of `grown` (about 21,700 instantiations) stopped.
+  assert.ok(boundStatistics.stops > stops);
   assert.deepEqual(bounded.report.failed, []);
-  const heavy = bounded.stored.get("heavy.ts").result;
-  assert.equal(heavy.status, "partial");
-  assert.match(
-    heavy.diagnostics.map((d) => d.message).join("\n"),
-    /exhausted its stack/,
-  );
-  const member = linkOn(bounded, "heavy.ts", "// heavy-member", "run");
-  assert.equal(member.resolution, "unresolved");
-  assert.equal(member.reason, "compiler-limit");
-  assert.equal(member.target, null);
-  // Every other link keeps the answer it has without the bound.
-  const key = (l) => `${l.file}|${l.kind}|${l.text}|${l.line}`;
-  const before = new Map(plain.links.map((l) => [key(l), l]));
-  for (const link of bounded.links) {
-    if (link === member) continue;
-    const old = before.get(key(link));
-    assert.ok(old, key(link));
-    assert.deepEqual(
-      [link.resolution, link.reason, link.target],
-      [old.resolution, old.reason, old.target],
-      key(link),
-    );
-  }
-  assert.equal(bounded.links.length, plain.links.length);
-  assert.equal(
-    linkOn(bounded, "cheap.ts", "// other", "plain").target,
-    "heavy.ts#plain",
-  );
-  assert.equal(bounded.stored.get("cheap.ts").result.status, "clean");
+  for (const path of ["heavy.ts", "cheap.ts"])
+    assert.equal(bounded.stored.get(path).result.status, "clean", path);
+  const outcome = (l) => [
+    l.file,
+    l.kind,
+    l.text,
+    l.line,
+    l.resolution,
+    l.reason ?? null,
+    l.target,
+  ];
+  const sorted = (links) =>
+    links.map(outcome).sort((a, b) => (a.join("|") < b.join("|") ? -1 : 1));
+  assert.deepEqual(sorted(bounded.links), sorted(plain.links));
 });
