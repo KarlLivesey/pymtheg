@@ -1026,31 +1026,6 @@
       "count": 1
     }
   },
-  "test/architecture-readonly.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-rebase.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-search-page.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-shared-sources.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/architecture-source-relocation.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/assumed-guarantee-soundness.test.mjs": {
     "no-unused-vars": {
       "count": 4
@@ -1101,16 +1076,6 @@
       "count": 1
     }
   },
-  "test/graph-rust-round14.test.mjs": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "test/graph-rust-round17.test.mjs": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "test/graph-rust-toolchain.test.mjs": {
     "no-unused-vars": {
       "count": 5
@@ -1136,30 +1101,12 @@
       "count": 1
     }
   },
-  "test/implementation-comparison.test.mjs": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/implementation-inheritance.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/implementation-process.test.mjs": {
     "no-empty": {
       "count": 4
     },
     "no-unsafe-finally": {
       "count": 1
-    }
-  },
-  "test/mcp-graph-library.test.mjs": {
-    "no-unused-vars": {
-      "count": 13
     }
   },
   "test/mcp-links.test.mjs": {

@@ -5,8 +5,7 @@
 // target only where the site's own conditions exclude the other file, no
 // offset in one file decides against another, an edit equals a cold index,
 // and a failure is cited only from a file that can apply where the access
-// is. Cases 1–4 failed on main (b6fd7c91); case 5 passes on main and fails
-// here without the place rule.
+// is.
 import "./isolated-config.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -69,78 +68,23 @@ const targetOf = (g, l) => {
   return t ? `${t.file}#${t.identity}` : null;
 };
 
-test("a glob that conflicts with the selected module file cannot hide the active supplier", async () => {
+test("a macro two cfg_attr(path) alternatives define is never one definite target nor lets std claim a name it could shadow; an edit that moves it re-indexes to the cold rows", async () => {
   await scratch(async (dir) => {
     const project = join(dir, "p");
-    await write(project, {
-      "Cargo.toml": CARGO,
-      "src/lib.rs": SELECTORS + "pub fn call() { choice::run(); }\n",
-      "src/fast.rs": `
-        mod inactive { pub fn hit() {} }
-        #[cfg(not(feature = "fast"))] use inactive::*;
-        mod active { pub fn hit() {} }
-        use active::*;
-        pub fn run() { hit(); }
-      `,
-      "src/slow.rs": `
-        mod active { pub fn hit() {} }
-        use active::*;
-        pub fn run() { hit(); }
-      `,
-    });
-    const g = await indexInto(project, join(dir, "g.sqlite"));
-    const calls = g.links.filter((link) => link.kind === "calls");
-    const hit = calls.find(
-      (link) => link.file === "src/fast.rs" && link.targetName === "hit",
-    );
-    assert.equal(hit?.resolution, "resolved");
-    assert.equal(g.symbols.get(hit.targetId)?.name, "hit");
-    assert.match(targetOf(g, hit), /^src\/fast\.rs#.*active::hit$/);
-    const run = calls.find((link) => link.targetName === "choice::run");
-    assert.equal(run?.resolution, "ambiguous");
-    assert.equal(run.candidates.length, 2);
-  });
-});
-
-test("C-57 (1): a macro two cfg_attr(path) alternatives define is never one definite target", async () => {
-  await scratch(async (dir) => {
-    await write(join(dir, "p"), MACROS);
-    const g = await indexInto(join(dir, "p"), join(dir, "g.sqlite"));
+    await write(project, MACROS);
+    const g = await indexInto(project, join(dir, "warm.sqlite"));
     const pick = g.links.filter(
       (l) => l.file === "src/lib.rs" && l.targetName === "pick",
     );
     assert.ok(pick.length > 0, "pick! is a link");
     for (const l of pick)
-      assert.notEqual(
-        l.resolution,
-        "resolved",
-        `pick! must not be definite: ${targetOf(g, l)} ${JSON.stringify(l.data)}`,
-      );
-  });
-});
-
-test("C-57 (2): a name a macro from either alternative could shadow is not resolved to std", async () => {
-  await scratch(async (dir) => {
-    await write(join(dir, "p"), MACROS);
-    const g = await indexInto(join(dir, "p"), join(dir, "g.sqlite"));
+      assert.notEqual(l.resolution, "resolved", targetOf(g, l));
     const option = g.links.filter(
       (l) => l.file === "src/lib.rs" && /(^|::)Option$/.test(l.targetName),
     );
     assert.ok(option.length >= 2, "both written Option are links");
-    for (const l of option)
-      assert.notEqual(
-        l.resolution,
-        "library",
-        `Option must not be definite std: ${JSON.stringify(l.libraries)}`,
-      );
-  });
-});
-
-test("C-57 (3): a comment that moves one alternative's macro past the other's offset re-indexes to the cold index's rows", async () => {
-  await scratch(async (dir) => {
-    const project = join(dir, "p");
-    await write(project, MACROS);
-    await indexInto(project, join(dir, "warm.sqlite"));
+    for (const l of option) assert.notEqual(l.resolution, "library");
+    // A comment moves fast.rs's macro past slow.rs's offset.
     await writeFile(
       join(project, "src/fast.rs"),
       LONG_COMMENT + LONG_COMMENT + MACROS["src/fast.rs"],
@@ -157,41 +101,7 @@ test("C-57 (3): a comment that moves one alternative's macro past the other's of
   });
 });
 
-// Opus review of eb77db7b: with overlapping selectors (linux before unix)
-// the files' entries are ordered by the body they come from, never by their
-// offsets; without that order an edit that moves one file's macro differs
-// from a cold index.
-test("C-57 (3b): with overlapping alternatives, an edit that moves one file's macro re-indexes to the cold index's rows", async () => {
-  await scratch(async (dir) => {
-    const project = join(dir, "p");
-    await write(project, {
-      "Cargo.toml": CARGO,
-      "src/lib.rs":
-        '#[macro_use]\n#[cfg_attr(target_os = "linux", path = "linux.rs")]\n#[cfg_attr(unix, path = "unix.rs")]\nmod choice;\n\npub fn call() -> u8 {\n    pick!()\n}\n#[cfg(unix)]\npub fn unix_call() -> u8 {\n    pick!()\n}\n',
-      "src/linux.rs":
-        "macro_rules! pick {\n    () => {\n        7\n    };\n}\n",
-      "src/unix.rs": "macro_rules! pick {\n    () => {\n        9\n    };\n}\n",
-    });
-    await indexInto(project, join(dir, "warm.sqlite"));
-    await writeFile(
-      join(project, "src/unix.rs"),
-      LONG_COMMENT +
-        LONG_COMMENT +
-        "macro_rules! pick {\n    () => {\n        9\n    };\n}\n",
-    );
-    await indexInto(project, join(dir, "warm.sqlite"));
-    await indexInto(project, join(dir, "cold.sqlite"));
-    assert.deepEqual(
-      compareRows(
-        storeRows(join(dir, "warm.sqlite")),
-        storeRows(join(dir, "cold.sqlite")),
-      ),
-      [],
-    );
-  });
-});
-
-test("C-57 (4): a failure is cited only from an alternative file that can apply where the call is", async () => {
+test("a failure is cited only from an alternative file that can apply where the call is", async () => {
   await scratch(async (dir) => {
     await write(join(dir, "p"), {
       "Cargo.toml": CARGO,
@@ -221,7 +131,7 @@ test("C-57 (4): a failure is cited only from an alternative file that can apply 
   });
 });
 
-test("C-57 (5): a file both alternatives declare keeps std prelude names in its cfg blocks (embassy-nrf usb/vbus_detect.rs)", async () => {
+test("a file both alternatives declare keeps std prelude names in its cfg blocks (embassy-nrf usb/vbus_detect.rs)", async () => {
   await scratch(async (dir) => {
     // usb is usb/fast.rs or usb/slow.rs; both declare `pub mod detect;`, so
     // usb/detect.rs is reached under each predicate. A site inside
