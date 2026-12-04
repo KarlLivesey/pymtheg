@@ -563,6 +563,17 @@ shipped Go runtime source assets match their Git blobs. This supplementary
 check covers inputs outside the scope of the legacy sweep build hash.
 [Runtime source asset receipt](integrated-draft-runtime-inputs.json)
 
+On draft `2a9df1c2`, the 39 TypeScript/JavaScript pins outside the separate
+Microsoft TypeScript runs scored 3,476,154 of 4,872,542 links source-only
+(71.34%) and 4,212,510 of 4,872,542 paired (86.45%). All 39 source-only
+attempts and 36 installed attempts finished. Babel exhausted its worker
+heap, Fresh had no supported install manifest, and pnpm hit the cold wall
+limit. Each uses its finished source-only graph in the paired score. The
+exports reconcile to the stored miss inventories and all 78 selected
+checkout HEADs match the manifest. The paired subtotal is 172,778 links
+short of 90% across these 39 pins.
+[Per-pin receipt and export hashes](integrated-draft-typescript-39.json)
+
 Main `272650f8` includes C-117. New directory sweeps require and hash both
 Go runtime source assets and verify the compiled module paths before
 creating attempt records. Their receipts carry `graph-runtime-v2`.
