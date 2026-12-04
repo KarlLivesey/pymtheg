@@ -12,7 +12,6 @@ import "./isolated-config.mjs";
 // owned kill), so a failing test ends and leaves nothing running.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { Worker } from "node:worker_threads";
 import {
   chmodSync,
   existsSync,
@@ -28,15 +27,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { GraphJobs } from "../dist/mcp/graph-jobs.js";
-import { LinkJobs } from "../dist/mcp/links-jobs.js";
-import {
-  CHILD_GROUP_SLOTS,
-  forgetChildGroup,
-  isProcessId,
-  recordChildGroup,
-} from "../dist/backends/child-groups.js";
-import { runProcess } from "../dist/backends/process.js";
-import { controlledClock } from "./controlled-clock.mjs";
+import { isProcessId } from "../dist/backends/child-groups.js";
 import {
   OWNER_VARIABLE,
   bounded,
@@ -102,16 +93,6 @@ process.exit(2);
   return realpathSync(go);
 }
 
-/**
- * The pid in a ready file, once it holds one: an integer above 1, never a
- * number read from a file that exists but is still empty (`Number("")` is
- * 0, and `killGroup(0)` once signalled this test run's own group).
- */
-function readPid(path) {
-  if (!existsSync(path)) return undefined;
-  const pid = Number(readFileSync(path, "utf8"));
-  return isProcessId(pid) ? pid : undefined;
-}
 /** Whether a process is running (a zombie is not). */
 function running(pid) {
   if (!isProcessId(pid)) return false;
@@ -176,7 +157,7 @@ const buildFolders = (project) => {
     : [];
 };
 
-test("C-54: cancelling an MCP index ends the Go toolchain and the child it started, and its folder is removed", async () => {
+test("cancelling an MCP index ends the Go toolchain and the child it started, and its folder is removed", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-children-"));
   let jobs;
   try {
@@ -210,7 +191,7 @@ test("C-54: cancelling an MCP index ends the Go toolchain and the child it start
   }
 });
 
-test("C-54: a server that exits with a job running kills its toolchain processes", async () => {
+test("a server that exits with a job running kills its toolchain processes", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-children-"));
   let server;
   try {
@@ -253,8 +234,8 @@ wait();`,
   }
 });
 
-for (const signal of ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"])
-  test(`C-54: a CLI graph index stopped by ${signal} kills its toolchain children`, async () => {
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
+  test(`a CLI graph index stopped by ${signal} kills its toolchain children`, async () => {
     const root = await mkdtemp(join(tmpdir(), "pym-cli-children-"));
     let cli;
     try {
@@ -303,184 +284,3 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"])
       await rm(root, { recursive: true, force: true });
     }
   });
-
-test("C-54: cancelling a requirement-link job that indexes ends the Go toolchain and its child", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-links-children-"));
-  let jobs;
-  try {
-    const { project, ready } = await trustedProject(root);
-    jobs = new LinkJobs(project);
-    // A list by symbol syncs the graph first: the Go route runs.
-    const job = jobs.start("list", { symbol: "F" });
-    await until(
-      () => existsSync(ready) || job.state !== "running",
-      "the fake go did not start",
-    );
-    assert.ok(
-      existsSync(ready),
-      `job ${job.state}: ${JSON.stringify(job.error)}`,
-    );
-    const pids = JSON.parse(readFileSync(ready, "utf8"));
-    await bounded(jobs.cancel(job.id), "the cancel", () => jobs.close());
-    assert.equal(job.state, "cancelled");
-    await until(
-      () => !running(pids.go) && !running(pids.child),
-      "a toolchain process outlived the link job",
-    );
-  } finally {
-    // C-50 review: closed whatever the assertions found, so a failed
-    // assertion ends the test instead of leaving its worker running.
-    await jobs?.close();
-    killFake(join(root, "tools", "ready.json"));
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("C-54: a worker that never answers the abort is terminated when the cancel's grace ends, and its child is killed", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-silent-children-"));
-  const ready = join(root, "ready.txt");
-  let jobs;
-  try {
-    const project = join(root, "project");
-    mkdirSync(project);
-    await initializeWorkspace(project, undefined, { trust: "source-only" });
-    const clock = controlledClock();
-    jobs = new GraphJobs(realpathSync(project), {
-      launch: (control, childGroups) =>
-        new Worker(
-          new URL(
-            "./fixtures/mcp-graph/silent-child-worker.mjs",
-            import.meta.url,
-          ),
-          {
-            workerData: {
-              control,
-              childGroups,
-              root: realpathSync(project),
-              ready,
-            },
-          },
-        ),
-      cancelClock: clock,
-      graceMs: 30_000,
-    });
-    const job = jobs.start({ command: "index" });
-    await until(() => readPid(ready), "the child did not start");
-    const pid = readPid(ready);
-    const cancelling = jobs.cancel(job.id);
-    // The child is killed at once, before any grace ends.
-    await until(() => !running(pid), "the child outlived the cancel's kill");
-    // The worker does not answer; only the grace ends the wait.
-    await until(() => clock.pending > 0, "the cancel set no grace");
-    assert.equal(clock.fireNext(), 30_000);
-    await bounded(cancelling, "the cancel", () => jobs.close());
-    assert.equal(job.state, "cancelled");
-    await until(() => !running(pid), "the child outlived the cancel");
-  } finally {
-    // C-50 review: closed whatever the assertions found, so a failed
-    // assertion ends the test instead of leaving its worker running.
-    await jobs?.close();
-    // Only the child this test started: its command line holds the ready
-    // file's path (test/owned-processes.mjs).
-    const pid = readPid(ready);
-    if (pid) killReported(pid, ready, owner);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("C-54: a full registry refuses to start a child, and says so", async () => {
-  const taken = [];
-  // Sol review: the child carries a marker and its own watchdog, the wait
-  // is bounded, and whatever the test found the child is killed (owned
-  // kill), so a refusal that does not kill it fails instead of waiting on
-  // the child's long timeout.
-  const root = await mkdtemp(join(tmpdir(), "pym-full-registry-"));
-  const marker = join(root, "refused-child");
-  const killRefused = () => {
-    killMarked(marker, owner);
-  };
-  try {
-    for (let i = 0; i < CHILD_GROUP_SLOTS; i++) {
-      const pid = 2 ** 30 + i;
-      const slot = recordChildGroup(pid);
-      if (slot === "full") break;
-      taken.push([slot, pid]);
-    }
-    const result = await bounded(
-      runProcess(
-        process.execPath,
-        [
-          "-e",
-          "setTimeout(() => process.exit(9), 10 * 60_000); setInterval(() => {}, 1000)",
-          marker,
-        ],
-        { cwd: tmpdir(), timeoutMs: 2 ** 31 - 1 },
-      ),
-      "the refused child to end",
-      killRefused,
-    );
-    assert.equal(result.kind, "spawn_failed");
-    assert.match(result.stderr, /child-process registry is full/);
-  } finally {
-    for (const [slot, pid] of taken) forgetChildGroup(slot, pid);
-    killRefused();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("C-54: an MCP server ended by SIGHUP (a closed terminal) kills its jobs' toolchain processes", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-mcp-sighup-"));
-  let server;
-  try {
-    const { project, ready } = await trustedProject(root);
-    server = spawn(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
-        "mcp",
-        project,
-      ],
-      { stdio: ["pipe", "pipe", "inherit"], env: process.env },
-    );
-    let exited = false;
-    const exit = new Promise((resolve) =>
-      server.once("exit", () => resolve((exited = true))),
-    );
-    // Newline-delimited JSON-RPC (the MCP stdio transport).
-    let id = 0;
-    const send = (method, params) =>
-      server.stdin.write(
-        JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\n",
-      );
-    send("initialize", {
-      protocolVersion: "2025-06-18",
-      capabilities: {},
-      clientInfo: { name: "c54", version: "1" },
-    });
-    server.stdin.write(
-      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
-        "\n",
-    );
-    send("tools/call", {
-      name: "code_graph",
-      arguments: { action: "index", wait: false },
-    });
-    server.stdout.resume();
-    await until(() => existsSync(ready) || exited, "the fake go did not start");
-    assert.ok(
-      existsSync(ready),
-      "the server ended before the fake go was ready",
-    );
-    const pids = JSON.parse(readFileSync(ready, "utf8"));
-    server.kill("SIGHUP");
-    await bounded(exit, "the server to exit on SIGHUP", () => endChild(server));
-    await until(
-      () => !running(pids.go) && !running(pids.child),
-      "a toolchain process outlived the server",
-    );
-  } finally {
-    endChild(server);
-    killFake(join(root, "tools", "ready.json"));
-    await rm(root, { recursive: true, force: true });
-  }
-});

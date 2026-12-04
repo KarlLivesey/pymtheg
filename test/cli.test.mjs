@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: MIT
+// CLI errors and exit codes a user sees: actionable messages on stderr, no
+// raw filesystem errors, help for every command, write failures reported.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { resolve, join } from "node:path";
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { analyseFile } from "../dist/analysis/index.js";
+import { exitStatus } from "../dist/reporting/report.js";
+import { lower, initial } from "../dist/behaviour/model.js";
+
+const cli = resolve("dist/cli/main.js");
+const run = (args, options = {}) => {
+  const r = spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    ...options,
+  });
+  assert.ifError(r.error);
+  return r;
+};
+const missing = "/tmp/does-not-exist-pymtheg-error-test.pym";
+
+test("invocation failures explain the action on stderr without raw errors", () => {
+  for (const command of ["check", "scaffold"]) {
+    const result = run([command, missing]);
+    assert.equal(result.status, 3, result.stdout + result.stderr);
+    assert.equal(result.stdout, "");
+    assert.match(
+      result.stderr,
+      /Source file was not found:.*Check the import path/,
+    );
+    assert.doesNotMatch(
+      result.stderr,
+      /I001|ENOENT|snapshot unavailable|:0 error/,
+    );
+  }
+  const json = run(["check", missing, "--format", "json"]);
+  assert.equal(JSON.parse(json.stdout).session.state, "Failed");
+  const invalid = run(["not-a-command"]);
+  assert.equal(invalid.status, 3);
+  assert.equal(invalid.stdout, "");
+  assert.match(invalid.stderr, /Commands:.*studio/);
+  const entry = run(["simulate", "examples/mvp/algorithm.pym"]);
+  assert.equal(entry.status, 3);
+  assert.equal(entry.stdout, "");
+  assert.match(entry.stderr, /Available entries:.*nestedScan/);
+
+  const root = mkdtempSync(join(tmpdir(), "pym-import-explanation-"));
+  try {
+    const file = join(root, "main.pym");
+    writeFileSync(
+      file,
+      'import "../../missing-outside/design.pym";\nflow main() -> Unit { return unit; }',
+    );
+    const imported = run(["check", file]);
+    assert.equal(imported.status, 1);
+    const output = imported.stdout + imported.stderr;
+    assert.match(output, /Source file was not found.*Check the import path/);
+    assert.doesNotMatch(output, /ENOENT|lstat/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("every command accepts help before validating its missing arguments", () => {
+  for (const command of [
+    "init",
+    "import-architecture",
+    "mcp",
+    "studio",
+    "scaffold",
+  ]) {
+    const result = run([command, "--help"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    for (const expected of [
+      /init \[DIRECTORY\]/,
+      /--import-docs/,
+      /--source-name/,
+      /--resolutions/,
+      /mcp \[PROJECT_DIRECTORY\] \[--plugin TARGET=PATH\]/,
+      /^Then: .*; pymtheg mcp$/m,
+      /Run pymtheg mcp from the project directory/,
+    ])
+      assert.match(result.stdout, expected);
+  }
+});
+
+test(
+  "a full stdout fails the command with the reason; a full stderr does not",
+  { skip: !existsSync("/dev/full") && "needs /dev/full" },
+  () => {
+    const full = openSync("/dev/full", "w");
+    try {
+      for (const args of [
+        ["--help"],
+        ["trust", "--list", "--format", "json"],
+      ]) {
+        const result = run(args, { stdio: ["ignore", full, "pipe"] });
+        assert.equal(result.signal, null);
+        assert.notEqual(result.status, 0, result.stderr);
+        assert.match(result.stderr, /ENOSPC|no space/i);
+      }
+      const quietErrors = run(["--help"], { stdio: ["ignore", "pipe", full] });
+      assert.equal(quietErrors.status, 0);
+      assert.equal(quietErrors.stdout, run(["--help"]).stdout);
+    } finally {
+      closeSync(full);
+    }
+  },
+);
+
+const counter = (value) =>
+  `machine Counter {\n  state count: Int in 1..2 = ${value};\n  invariant safe = true;\n}\n`;
+const analyse = (text) =>
+  analyseFile("/tmp/initial-domain.pym", () => {}, {
+    buffers: { "/tmp/initial-domain.pym": text },
+  });
+
+test("an out-of-range starting value is a located design error that blocks exploration", () => {
+  for (const value of ["0", "3", "1 + 2", "-2", "2 * 2"]) {
+    const { ir, report } = analyse(counter(value));
+    const finding = report.diagnostics.find((d) => d.code === "B012");
+    assert.ok(finding, value);
+    assert.equal(
+      counter(value).slice(finding.span.start, finding.span.end),
+      value,
+    );
+    assert.match(finding.message, /outside.*1\.\.2/);
+    assert.equal(exitStatus(report), 1);
+    assert.equal(lower(ir, "Counter").kind, "incomplete");
+  }
+  for (const value of ["1", "2", "3 - 1"])
+    assert.equal(exitStatus(analyse(counter(value)).report), 0);
+  const computed = lower(analyse(counter("3 - 1")).ir, "Counter");
+  assert.equal(computed.kind, "supported");
+  assert.equal(initial(computed.model.machine).count, 2n);
+  const unknown = analyse(counter('unknown "choose a starting value"'));
+  assert.equal(
+    unknown.report.diagnostics.some((d) => d.code === "B012"),
+    false,
+  );
+  assert.notEqual(exitStatus(unknown.report), 0);
+});
+
+test("CLI and MCP report the same located design errors and pending obligations", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pym-init-domain-"));
+  const file = join(root, "main.pym");
+  let client;
+  try {
+    writeFileSync(file, counter("0"));
+    const checked = run(["check", file]);
+    assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+    assert.match(checked.stdout, /main.pym:2:30.*B012/);
+    client = new Client({ name: "initial-domain", version: "1" });
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [cli, "mcp", root],
+        stderr: "pipe",
+      }),
+    );
+    const call = async (name, args) => {
+      const r = await client.callTool({ name, arguments: args });
+      return r.structuredContent ?? JSON.parse(r.content[0].text);
+    };
+    const section = async (runId, name) =>
+      (await call("read_run", { runId, section: name })).items;
+    for (const result of [
+      await call("check_design", { file: "main.pym" }),
+      await call("explore_behaviour", {
+        file: "main.pym",
+        entry: "Counter",
+        method: "simulate",
+      }),
+    ]) {
+      assert.equal(result.exitStatus, 1);
+      const findings = await section(result.runId, "findings");
+      assert.ok(findings.some((d) => d.code === "B012"));
+    }
+    writeFileSync(
+      file,
+      "op use(n: Nat) -> Unit requires n > 0 effects(remote.Net);\nflow caller(n: Nat) -> Unit effects(remote.Net) {\n  call use(n);\n  return unit;\n}\n",
+    );
+    const pending = run(["check", file]);
+    assert.equal(pending.status, 2, pending.stdout + pending.stderr);
+    assert.match(
+      pending.stdout,
+      /Establish use precondition at .*main.pym:3:3/,
+    );
+    const properties = await section(
+      (await call("check_design", { file: "main.pym" })).runId,
+      "properties",
+    );
+    assert.ok(
+      properties.some((item) =>
+        item.outstandingObligations?.some((text) => /main.pym:3:3/.test(text)),
+      ),
+    );
+  } finally {
+    await client?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
