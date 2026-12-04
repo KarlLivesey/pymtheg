@@ -1,0 +1,292 @@
+{
+  "method": "Match Rust link sites on the same checkout by file, kind, written name and span. Compare definite checkout declaration identities and named library targets as multisets at each site.",
+  "against": {
+    "integratedBaseline": {
+      "base": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+          "digestScheme": "graph-runtime-v2",
+          "node": "v24.21.0"
+        },
+        "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+        "cold": {
+          "wallSeconds": 2836.517,
+          "cpuSeconds": 9362.14,
+          "peakRssKiB": 10375464,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 3.293,
+          "cpuSeconds": 4.18,
+          "peakRssKiB": 242908,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1324
+        },
+        "counts": {
+          "links": 634507,
+          "level2": 428330,
+          "assumed": 3967,
+          "seen": 239640
+        },
+        "toolchainConfiguration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+        "toolchainVersion": "rust-analyzer 1.98.0-nightly (23a3312 2026-05-23)",
+        "warmToolchainState": "used",
+        "inputFingerprint": "c1b0505c4a812b49f47b083fc0228a9bb6cb9af4646322a8f2c5482051ea21d5"
+      },
+      "delta": {
+        "beforeDefinite": 428330,
+        "afterDefinite": 496101,
+        "addedSites": 330,
+        "removedSites": 8,
+        "addedTargets": 67771,
+        "removedTargets": 0,
+        "sitesWithTargetsReplaced": 0,
+        "addedByKind": [
+          [
+            "calls",
+            "library",
+            29798
+          ],
+          [
+            "calls",
+            "checkout",
+            27422
+          ],
+          [
+            "values",
+            "checkout",
+            3770
+          ],
+          [
+            "imports",
+            "checkout",
+            1613
+          ],
+          [
+            "types",
+            "checkout",
+            1263
+          ],
+          [
+            "imports",
+            "library",
+            1115
+          ],
+          [
+            "types",
+            "library",
+            1012
+          ],
+          [
+            "macros",
+            "library",
+            906
+          ],
+          [
+            "values",
+            "library",
+            290
+          ],
+          [
+            "modules",
+            "checkout",
+            172
+          ],
+          [
+            "macros",
+            "checkout",
+            167
+          ],
+          [
+            "patterns",
+            "library",
+            131
+          ],
+          [
+            "patterns",
+            "checkout",
+            63
+          ],
+          [
+            "implements",
+            "checkout",
+            27
+          ],
+          [
+            "implements",
+            "library",
+            22
+          ]
+        ]
+      }
+    },
+    "builtinCallsOnly": {
+      "base": {
+        "release": {
+          "package": "pymtheg@0.1.0",
+          "source": "local build",
+          "sha256": "2fa93ffdb7649cd501e0306563a47c63874de4f4d91e39366dfca56a25a767c8",
+          "digestScheme": "graph-runtime-v2",
+          "node": "v24.21.0"
+        },
+        "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+        "cold": {
+          "wallSeconds": 2160.357,
+          "cpuSeconds": 8630.08,
+          "peakRssKiB": 10302204,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 2.977,
+          "cpuSeconds": 3.97,
+          "peakRssKiB": 229368,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 1324
+        },
+        "counts": {
+          "links": 634507,
+          "level2": 454431,
+          "assumed": 3967,
+          "seen": 263536
+        },
+        "toolchainConfiguration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+        "toolchainVersion": "rust-analyzer 1.98.0-nightly (23a3312 2026-05-23)",
+        "warmToolchainState": "used",
+        "inputFingerprint": "c1b0505c4a812b49f47b083fc0228a9bb6cb9af4646322a8f2c5482051ea21d5"
+      },
+      "delta": {
+        "beforeDefinite": 454431,
+        "afterDefinite": 496101,
+        "addedSites": 330,
+        "removedSites": 8,
+        "addedTargets": 41670,
+        "removedTargets": 0,
+        "sitesWithTargetsReplaced": 0,
+        "addedByKind": [
+          [
+            "calls",
+            "library",
+            16400
+          ],
+          [
+            "calls",
+            "checkout",
+            14719
+          ],
+          [
+            "values",
+            "checkout",
+            3770
+          ],
+          [
+            "imports",
+            "checkout",
+            1613
+          ],
+          [
+            "types",
+            "checkout",
+            1263
+          ],
+          [
+            "imports",
+            "library",
+            1115
+          ],
+          [
+            "types",
+            "library",
+            1012
+          ],
+          [
+            "macros",
+            "library",
+            906
+          ],
+          [
+            "values",
+            "library",
+            290
+          ],
+          [
+            "modules",
+            "checkout",
+            172
+          ],
+          [
+            "macros",
+            "checkout",
+            167
+          ],
+          [
+            "patterns",
+            "library",
+            131
+          ],
+          [
+            "patterns",
+            "checkout",
+            63
+          ],
+          [
+            "implements",
+            "checkout",
+            27
+          ],
+          [
+            "implements",
+            "library",
+            22
+          ]
+        ]
+      }
+    }
+  },
+  "candidate": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "e35db34b4efe9bfcfd99b524535358339584f634e0d372fa305f539a4948a9ac",
+      "digestScheme": "graph-runtime-v2",
+      "node": "v24.21.0"
+    },
+    "pin": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+    "cold": {
+      "wallSeconds": 2171.995,
+      "cpuSeconds": 8446.380000000001,
+      "peakRssKiB": 10351808,
+      "exitCode": 0,
+      "status": "ok"
+    },
+    "warm": {
+      "wallSeconds": 3.189,
+      "cpuSeconds": 4.15,
+      "peakRssKiB": 243548,
+      "exitCode": 0,
+      "status": "ok",
+      "unchanged": 1324
+    },
+    "counts": {
+      "links": 634829,
+      "level2": 496101,
+      "assumed": 3971,
+      "seen": 298551
+    },
+    "toolchainConfiguration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+    "toolchainVersion": "rust-analyzer 1.98.0-nightly (23a3312 2026-05-23)",
+    "warmToolchainState": "used",
+    "inputFingerprint": "c1b0505c4a812b49f47b083fc0228a9bb6cb9af4646322a8f2c5482051ea21d5",
+    "buildCommit": "898f6cde56c74954e993fcfda21546b0763d2792",
+    "repository": "tikv/tikv",
+    "mode": "rust-toolchain",
+    "outcome": "finished",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "scope": "Trusted cold and warm results on three builds for one exact pin. Source-only coverage for the combined build is measured separately."
+}
