@@ -34,8 +34,10 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { identity, json } from "../shared/identity.js";
 import {
   projectTrustValues,
+  rustInputs as readRustInputs,
   type LocalTrust,
   type ProjectTrust,
+  type RustInputs,
 } from "../shared/config.js";
 
 const schema = "pymtheg.trust/v1";
@@ -160,6 +162,8 @@ interface Entry {
   project: string;
   trust: ProjectTrust;
   toolchain?: Record<string, boolean | string>;
+  /** C-109: declared Rust compiler inputs, for a trusted checkout only. */
+  rustInputs?: RustInputs;
   recorded: string;
 }
 
@@ -226,10 +230,21 @@ async function readFileEntries(): Promise<{
         continue;
       }
     }
+    // A declaration of the wrong form makes the whole entry unanswered.
+    let inputs: RustInputs | undefined;
+    if (entry.rustInputs !== undefined) {
+      try {
+        inputs = readRustInputs(entry.rustInputs);
+      } catch {
+        whole = false;
+        continue;
+      }
+    }
     entries[path] = {
       project: entry.project,
       trust: entry.trust as ProjectTrust,
       ...(toolchain && Object.keys(toolchain).length ? { toolchain } : {}),
+      ...(inputs ? { rustInputs: inputs } : {}),
       recorded: typeof entry.recorded === "string" ? entry.recorded : "",
     };
   }
@@ -267,6 +282,7 @@ export async function readLocalTrust(
   return {
     trust: entry.trust,
     ...(entry.toolchain ? { toolchain: entry.toolchain } : {}),
+    ...(entry.rustInputs ? { rustInputs: entry.rustInputs } : {}),
   };
 }
 
@@ -384,9 +400,47 @@ export async function writeLocalTrust(
   });
 }
 
+/**
+ * C-109: records (or with none, removes) the declared Rust compiler inputs
+ * for the checkout at `root`, beside its trust answer. Only a checkout this
+ * machine already trusts can have them; the declaration file must lie
+ * outside the checkout, and is copied whole into the answer (a later edit
+ * of the file changes nothing until it is recorded again).
+ */
+export async function writeRustInputs(
+  root: string,
+  inputs: RustInputs | undefined,
+): Promise<void> {
+  const real = await realpath(root);
+  const project = await projectId(real);
+  if (!project) throw Error("Declared inputs need an initialised project");
+  if (await insideCheckout(userConfigDirectory(), real))
+    throw Error(
+      `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so nothing is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
+    );
+  let problem: string | undefined;
+  await update((entries) => {
+    const entry = entries[real];
+    if (!entry || entry.project !== project || entry.trust !== "trusted") {
+      problem =
+        "This checkout is not trusted on this machine. Declared compiler inputs need a trusted answer (pymtheg init --trust).";
+      return;
+    }
+    if (inputs) entry.rustInputs = inputs;
+    else delete entry.rustInputs;
+  });
+  if (problem) throw Error(problem);
+}
+
 /** Every recorded answer (for `pymtheg trust --list`). */
 export async function listTrust(): Promise<
-  { root: string; project: string; trust: ProjectTrust; recorded: string }[]
+  {
+    root: string;
+    project: string;
+    trust: ProjectTrust;
+    recorded: string;
+    rustInputs?: RustInputs;
+  }[]
 > {
   return Object.entries(await readAll())
     .map(([root, entry]) => ({ root, ...entry }))
