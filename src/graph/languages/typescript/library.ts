@@ -49,12 +49,20 @@ function registryUnit(specifier: string): Unit | undefined {
   };
 }
 
+function hasControlCharacter(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function storableName(name: string): boolean {
   return (
     name.length > 0 &&
     name.length <= 1024 &&
     name.trim() === name &&
-    !/[\u0000-\u001f\u007f]/.test(name)
+    !hasControlCharacter(name)
   );
 }
 

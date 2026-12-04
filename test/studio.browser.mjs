@@ -6,7 +6,7 @@ import { mkdtemp, cp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Run this entire controller only through pc-tools headless.
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdir, readFile } from "node:fs/promises";
 // Wait for observed UI state; the outer helper owns the resource budget.

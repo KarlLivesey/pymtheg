@@ -763,7 +763,7 @@ export function indexArchitecture(
                   if (!variant)
                     unknown.add("<unsupported enum payload syntax>");
                   else if (variant[1]?.trim()) {
-                    if (/^[A-Za-z_0-9\s:<>,\[\]&?*]+$/.test(variant[1]))
+                    if (/^[A-Za-z_0-9\s:<>,[\]&?*]+$/.test(variant[1]))
                       references(owner, variant[1], ["types", name, field]);
                     else unknown.add("<unsupported enum payload syntax>");
                   }

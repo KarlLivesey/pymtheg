@@ -14,7 +14,7 @@ const object = (value: unknown): Record<string, unknown> =>
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 // Remove generic argument suffixes before splitting a recorded call spelling.
 const segments = (value: string) =>
-  value.replace(/<[^<>]*>|\[[^\[\]]*\]/g, "").split(/::|\./);
+  value.replace(/<[^<>]*>|\[[^[\]]*\]/g, "").split(/::|\./);
 const normalized = (value: string) =>
   value.replace(/[()*&\s]/g, "").replace(/::/g, ".");
 
