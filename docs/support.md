@@ -494,8 +494,15 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   candidate set or stays unresolved, never that alternative as one definite
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
-  glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
-  condition cannot hold together with the lookup's conditions.
+  glob ([C-24](changes/C-24.md)). A written private module that is present
+  still shadows a same-named glob binding in its own scope. A different
+  glob can supply the name from its own scope. A lexical `use` head naming a
+  proven extern-prelude crate skips competing globs. Ordinary expression
+  and type paths keep their glob lookup. The lookup skips a glob whose effective
+  condition cannot hold together with the lookup's conditions. During the
+  early standard macro check, a private import in another crate cannot supply
+  the name through a glob. A declaration or a written path that could supply
+  that name still gets ordinary lookup.
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
   every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
   the `graph` and `link` commands then exit 130 (see "CLI cancellation"
