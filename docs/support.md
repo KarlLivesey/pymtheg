@@ -587,7 +587,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   attribute may replace the item; `item-under-opaque-attribute`, target kept as a
   would-be target), and so are `use` and `mod` declarations under one. Links
   written **inside** such an item (for example the body of a `#[tokio::main]`
-  function) are resolved as written.
+  function) are resolved as written. Rust's builtin `test_runner` selects a
+  custom harness runner. Written declarations and module paths stay visible.
+  Qualified attribute paths still use ordinary macro resolution.
 - **Macros:** a macro invoked as a statement of a block, or as the block's
   tail, withholds links in that block, including nested blocks and closures
   inside it (`opaque-item-may-shadow-name`), unless it is proved unable to
