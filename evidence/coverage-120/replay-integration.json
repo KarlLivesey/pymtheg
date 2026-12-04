@@ -273,6 +273,38 @@
       }
     }
   },
+  "rustOfflinePreparation": {
+    "ordinaryOfflineMetadata": {
+      "ready": 33,
+      "separateGitlinkPreparation": [
+        {
+          "id": "awslabs/mountpoint-s3",
+          "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+          "status": "offline-metadata-unavailable"
+        },
+        {
+          "id": "wasmerio/wasmer",
+          "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+          "status": "offline-metadata-unavailable"
+        }
+      ]
+    },
+    "declaredGitlinks": [
+      {
+        "id": "wasmerio/wasmer",
+        "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+        "count": 3,
+        "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37"
+      },
+      {
+        "id": "awslabs/mountpoint-s3",
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "count": 12,
+        "inputFingerprint": "b8e0d21e47f37756b91058a74a1ff32d8100ef8efd5dcb9c3a418317067c9610"
+      }
+    ],
+    "scope": "Dependency fetches ran in disposable copies. Offline measurements use the prepared caches and the exact recorded Git link trees. This preparation does not supply a coverage score."
+  },
   "incompleteAttempts": {
     "swc-project/swc": {
       "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
