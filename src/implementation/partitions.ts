@@ -159,7 +159,8 @@ function qualifyGraphs(
       entry.memberObject &&
       commonjsFiles.has(entry.file)
     ) {
-      const { memberObject, ...rest } = entry;
+      const rest = { ...entry };
+      delete rest.memberObject;
       entry = { ...rest, name: "*", moduleObject: true };
     }
     const key = JSON.stringify(entry);
@@ -178,7 +179,9 @@ function qualifyGraphs(
           ...(memberAliases.get(entry.file + "\0*") ?? []),
         ];
     for (const alias of forwards ?? []) {
-      const { moduleObject, memberObject, ...other } = entry;
+      const other = { ...entry };
+      delete other.moduleObject;
+      delete other.memberObject;
       queue.push({
         ...other,
         file: alias.target,

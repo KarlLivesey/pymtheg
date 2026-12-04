@@ -175,7 +175,10 @@ export function rustOuterAttributes(
     // at: index of `r` in r"..", r#".."#, or br/cr variants handled by caller.
     let j = at + 1,
       hashes = 0;
-    while (text[j] === "#") (hashes++, j++);
+    while (text[j] === "#") {
+      hashes++;
+      j++;
+    }
     if (text[j] !== '"') return null;
     const close = '"' + "#".repeat(hashes);
     const end = text.indexOf(close, j + 1);
@@ -184,8 +187,10 @@ export function rustOuterAttributes(
   const skipBlockComment = (at: number): number | null => {
     let depth = 0;
     for (let j = at; j < to - 1; j++) {
-      if (text[j] === "/" && text[j + 1] === "*") (depth++, j++);
-      else if (text[j] === "*" && text[j + 1] === "/") {
+      if (text[j] === "/" && text[j + 1] === "*") {
+        depth++;
+        j++;
+      } else if (text[j] === "*" && text[j + 1] === "/") {
         depth--;
         j++;
         if (depth === 0) return j + 1;
@@ -226,8 +231,10 @@ export function rustOuterAttributes(
       } else if (c === "'") {
         const m = /^'(?:\\.[^']*|[^'\\])'/.exec(text.slice(j, j + 12));
         j += m ? m[0].length : 1;
-      } else if (c === "[" || c === "(" || c === "{") (depth++, j++);
-      else if (c === "]" || c === ")" || c === "}") {
+      } else if (c === "[" || c === "(" || c === "{") {
+        depth++;
+        j++;
+      } else if (c === "]" || c === ")" || c === "}") {
         depth--;
         j++;
         if (depth === 0) return c === "]" ? j : null;
@@ -430,12 +437,11 @@ function readLinks(store: ArchitectureStore | null, includeRemoved = false) {
   return (store?.codeLinkRows() ?? [])
     .filter((row) => includeRemoved || !row.removed)
     .map(
-      (row) =>
-        ({
-          ...(JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">),
-          id: row.id,
-          removed: row.removed,
-        }) as StoredCodeLink,
+      (row): StoredCodeLink => ({
+        ...(JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">),
+        id: row.id,
+        removed: row.removed,
+      }),
     );
 }
 function findLink(links: StoredCodeLink[], input: string): StoredCodeLink {
@@ -916,12 +922,12 @@ export async function createRequirement(
     };
     let saved: { id: string };
     try {
-      saved = (await service.savePlanItem(
+      saved = await service.savePlanItem(
         head,
         item,
         `Add ${item.kind} ${item.id}`,
         input.signal ?? new AbortController().signal,
-      )) as { id: string };
+      );
     } catch (error) {
       const mapped = lockError(error);
       if (mapped !== error) throw mapped;

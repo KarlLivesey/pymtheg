@@ -30,8 +30,6 @@ import {
   retainObservation,
   bindImplementation,
   unlinkImplementation,
-  implementationPage,
-  observationSource,
   observationPath,
 } from "../implementation/workspace.js";
 import { sourceCatalogue as projectSourceCatalogue } from "../architecture/source-contracts.js";
@@ -67,7 +65,6 @@ import { decodeUtf8 } from "../shared/text.js";
 import { textPage } from "../shared/text-pages.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
 import { bundleContentMatches } from "../architecture/manifest.js";
-import { createDeclaration } from "./declaration-authoring.js";
 import { OutputRegistry } from "../contracts/registry.js";
 import {
   emitImplementationCheck,
@@ -106,7 +103,6 @@ import {
   compareArchitecture,
 } from "../architecture/model.js";
 import {
-  indexInWorker,
   historyInWorker,
   prepareAndIndexInWorker,
 } from "../architecture/runner.js";
@@ -142,7 +138,6 @@ import {
   contractDocument,
   type ContractDocument,
 } from "../contracts/document.js";
-import { emitDocument, type BuiltinTarget } from "../contracts/scaffold.js";
 import { scenario } from "../shared/config.js";
 import type { RecoveryStore, RecoveryView } from "./recovery.js";
 import { loadConfig } from "../project/config.js";
@@ -151,6 +146,20 @@ import { describeRunSymbols } from "./run-symbols.js";
 import * as editing from "./interface-editing.js";
 import { DeclarationQueries } from "./declaration-queries.js";
 export { StudioError };
+type SourceEntry = SourceCatalogue["entries"][number];
+type SourceMetadata = Omit<SourceEntry, "source" | "declaration">;
+/** Catalogue entry without its source text and declaration, for bounded pages. */
+function sourceMetadata(entry: SourceEntry): SourceMetadata {
+  const metadata: Partial<SourceEntry> = { ...entry };
+  delete metadata.source;
+  delete metadata.declaration;
+  return metadata as SourceMetadata;
+}
+type DraftWithPath = Record<string, unknown> & { path: string };
+const isDraftWithPath = (value: unknown): value is DraftWithPath =>
+  !!value &&
+  typeof value === "object" &&
+  typeof (value as { path?: unknown }).path === "string";
 export class StudioService {
   /** MCP and link commands: initialise an uninitialised project (as
    * `pymtheg init` would) before the first architecture write. */
@@ -363,7 +372,7 @@ export class StudioService {
     const items = [];
     let bytes = 0;
     for (const entry of matches.slice(offset, offset + limit)) {
-      const { source, declaration, ...metadata } = entry;
+      const metadata = sourceMetadata(entry);
       const size = Buffer.byteLength(json(metadata));
       if (bytes + size > 96 * 1024) break;
       items.push(metadata);
@@ -774,10 +783,9 @@ export class StudioService {
     }
     const preview = (entry: SourceCatalogue["entries"][number] | undefined) => {
       if (!entry) return null;
-      const { declaration, source, ...metadata } = entry;
-      const page = textPage(source, 0, 16384);
+      const page = textPage(entry.source, 0, 16384);
       return {
-        ...metadata,
+        ...sourceMetadata(entry),
         source: page.text,
         sourceTruncated: page.nextOffset !== null,
       };
@@ -1739,8 +1747,10 @@ export class StudioService {
       if (now) {
         try {
           storedPlan =
-            JSON.parse(
-              store.document(head.id, path).text.replace(/^\uFEFF/, ""),
+            (
+              JSON.parse(
+                store.document(head.id, path).text.replace(/^\uFEFF/, ""),
+              ) as { schema?: unknown }
             ).schema === "pymtheg.plan/v1";
         } catch {
           /* An ordinary text document may not be JSON. */
@@ -2063,7 +2073,7 @@ export class StudioService {
       const newlyReviewed =
         !!item.linkReviewRevision &&
         item.linkReviewRevision !== now?.linkReviewRevision;
-      if (newlyReviewed && !(await store.readAsync(item.linkReviewRevision!)))
+      if (newlyReviewed && !(await store.readAsync(item.linkReviewRevision)))
         throw new StudioError(
           409,
           "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again; the draft was preserved.",
@@ -2657,15 +2667,17 @@ export class StudioService {
         !Array.isArray(value.drafts)
       )
         throw new StudioError(400, "Invalid draft recovery");
-      for (const draft of value.drafts) {
-        if (!draft || typeof draft.path !== "string")
+      const drafts: DraftWithPath[] = [];
+      for (const draft of value.drafts as unknown[]) {
+        if (!isDraftWithPath(draft))
           throw new StudioError(400, "Invalid draft path");
         await this.path(draft.path, true);
+        drafts.push(draft);
       }
       try {
         const normalized: Record<string, unknown> = {
           ...value,
-          drafts: value.drafts.map((draft) => ({
+          drafts: drafts.map((draft) => ({
             ...draft,
             path: sharedProjectPath(this.root, draft.path),
           })),
@@ -2731,7 +2743,7 @@ export class StudioService {
     let canonical: string;
     try {
       canonical = await realpath(requested);
-    } catch (e) {
+    } catch {
       if (!allowNew) throw new StudioError(404, "File not found");
       let parent = dirname(requested);
       const missing = [requested.split(sep).at(-1)!];
