@@ -43,6 +43,14 @@ the largest file or page, not with the size of the project.
   before reading the next. The store already groups several statements into
   one read snapshot (`src/graph/store.ts:94-99`), but that helper is private
   and there is no per-file streaming read yet. OBS-6a adds one.
+- **Only a completed index.** A consistent read can still mix files from
+  different runs while an unfinished run's mark is present: such a run may
+  have replaced some files' records and not others
+  (`src/graph/store.ts:1670-1676`). In the same read transaction as the
+  projection, OBS-6a checks that no `index-run` mark exists and that the
+  completion record is present, as `graphCommandState` does
+  (`store.ts:1573-1583`, `store.ts:802-806`). If the index is unfinished, the
+  projection is refused with that reason and gives no definite answers.
 - **Per-part validation replaces whole-graph validation.** Each part is
   checked alone: spans inside its file, hashes and byte counts, and edges
   whose source is in the part. Uniqueness and cross-file facts come from the
@@ -114,6 +122,13 @@ the graph's own `symbol:<digest>` ID (`identity.ts:35`) is not exposed in
 observations. `%`, `#` and `@` inside `path` or `identity` are
 percent-encoded so the ID splits unambiguously.
 
+Ordinals are local to one snapshot. Go allows several `func init()` in one
+file, all with identity `init` (`src/graph/languages/go/extract.ts:632`).
+Inserting a new `init` before an existing one gives the new declaration the
+old one's ID. So a node whose `(path, kind, identity)` group has more than
+one member carries `sharedIdentity: true`, and an ID match is not enough
+evidence of continuity for it (see Binding continuity).
+
 ## Node kinds
 
 Each observed node keeps the graph kind as `languageKind`. Observed kinds stay
@@ -175,20 +190,54 @@ decision explicitly.
 
 | Graph decision                                         | Observed resolution | What the edge carries                                                                 |
 | ------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------- |
-| `resolved` (a target in the checkout)                  | `resolved`          | `to` = the project node.                                                              |
+| `resolved` (a target in the checkout)                  | `resolved`          | `to` = the target's observed ID, and its availability (below).                        |
 | `library` (one library target, `types.ts:133-137`)     | `library`           | `to` = null; `library` = ecosystem, unit, optional symbol and evidence. Never a project node. |
-| `ambiguous` (a candidate set)                          | `ambiguous`         | Up to 16 candidate IDs, the true candidate count, `open` or `closed`, and the open reasons. Never collapsed to one target. |
+| `ambiguous` (a candidate set)                          | `ambiguous`         | Up to 16 candidate IDs (each with its availability), the true candidate count, `open` or `closed`, and the open reasons. Never collapsed to one target. |
 | `unresolved`                                           | `unresolved`        | `to` = null.                                                                          |
-| Needs code in a failed file                            | `failed`            | The failed files. The source or target file failed (`sourceStatus`/`targetStatus`, `types.ts:141-142`), or the module recorded `invalid` (Go: `resolve.ts:357-358`, `decision.ts:28-29`). |
+| Needs code in a failed file                            | `failed`            | The failed files. Either the source or target file failed (`sourceStatus`/`targetStatus`, `types.ts:141-142`), or the module stored the link as `invalid-code` with `cause.files`, even with no failed target linked. Go stores `reason: "invalid-code"` (`src/graph/languages/go/index.ts:395-397`, from `invalid` at `go/resolve.ts:358-359`); Rust stores `uncertainty: "invalid-code"` (`src/graph/languages/rust/index.ts:1181-1191`). |
 
 - A candidate set is `closed` only when the language module records it as
   complete. Go records open reasons per link (`resolve.ts:351-356`,
   `decision.ts:41-52`). Where a module records no closure fact, the set is
   `open` with reason `closure-not-recorded`.
-- Library links count as complete relationship coverage, consistent with D20
-  (`docs/decisions.md:2364`). Relationship coverage is `complete` only when
-  every edge is `resolved` or `library`; `ambiguous`, `unresolved` or `failed`
-  make it `partial`. This replaces the v1 rule at `schema.ts:366-370`.
+- **Library edges and D20** (`docs/decisions.md:2364-2377`). A library edge
+  counts toward complete relationship coverage when its target names the
+  symbol, or when the unit is the whole referent: an `imports` edge to a whole
+  module (Go `import "pkg"`, Rust `use x;` or `extern crate x;`). A
+  unit-only target (no `symbol`, `types.ts:110-111`) on any other link names
+  only its package. It stays Level 1 and makes relationship coverage
+  `partial`.
+- **Assumptions.** A graph decision can rest on a stated assumption: Rust
+  marks links with `assumes`, for example `rust-external-macro-name`
+  (`rust/index.ts:1173-1180`, `src/graph/languages/rust/macro-scope.ts:24`).
+  A `resolved` or `library` edge with an assumption carries it as
+  `assumptions` and is never reported as proven. Relationship coverage has
+  three values in v2: `complete` (every counted edge proven),
+  `complete-with-assumptions`, and `partial`. This matches D20's separate
+  count of assumption-marked links.
+- Relationship coverage is `partial` when any edge is `ambiguous`,
+  `unresolved`, `failed`, or unit-only as above. This replaces the v1 rule at
+  `schema.ts:366-370`.
+- **Target availability.** A proven target need not be a node of this
+  observation. The projector still builds the target's observed ID, because
+  the ID uses the graph kind, not the observed kind. For that it needs the
+  target's file, kind, identity and ordinal. The store's current lookup
+  returns only ID, file, key and status (`symbolReferences`,
+  `store.ts:1149-1163`), so OBS-6a adds a by-ID read of those fields. Each
+  resolved target and candidate carries one of four availabilities:
+
+  | Availability        | When                                                         |
+  | ------------------- | ------------------------------------------------------------ |
+  | `observed`          | The target is a node in this observation.                    |
+  | `outside-selection` | The target's file was not selected.                          |
+  | `omitted`           | The target's file is in `omittedFiles` (an oversized part).  |
+  | `unmapped-kind`     | The target's graph kind has no observed kind, so no node.    |
+
+  The edge keeps its resolution, because the graph proved the target. The
+  observation reports target coverage separately: `complete` only when
+  every target is `observed`, otherwise `partial` with a count per
+  availability. A consumer that asks for a target that is not `observed`
+  gets "not in this observation", never "missing".
 - A file whose parse status is `failed` (`types.ts:14`) has unknown
   declarations, never missing ones. Go extracts symbols only from valid files
   (`extract.ts:288-289`), so a failed Go file has no declarations to observe.
@@ -202,9 +251,9 @@ The same five v1 categories (`schema.ts:190-196`), with these rules.
 | Category           | When                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------- |
 | `declaration-only` | No body: a Go function without a body, a Rust `function_signature_item`, and every non-callable node. |
-| `empty`            | A body with no statements (comments allowed).                                                |
-| `fail-fast`        | The only statement is a stub call that **provably** resolves to a stub: Go builtin `panic` (the graph's `go-std` `builtin` target with `declared-builtin` evidence, `go/resolve.ts:1168-1182`), or Rust `todo!`, `unimplemented!` or `panic!` resolved as a `rust-std` library macro (`std` or `core`, `src/graph/languages/rust/library.ts:25`, `rust/resolve.ts:3306`). |
-| `present`          | Any other body, including a stub call whose name could be shadowed or is unresolved.         |
+| `empty`            | A body with no statements and, in Rust, no tail expression (comments allowed). `fn f() -> u32 { 42 }` is `present`. |
+| `fail-fast`        | The body's only content is a stub call: the only statement, or in Rust the tail expression of an otherwise empty block (`{ todo!() }`). The call must **provably** resolve, with no assumption, to a stub: Go builtin `panic` (the graph's `go-std` `builtin` target with `declared-builtin` evidence, `go/resolve.ts:1168-1182`), or Rust `todo!`, `unimplemented!` or `panic!` resolved as a `rust-std` library macro (`std` or `core`, `src/graph/languages/rust/library.ts:25`, `rust/resolve.ts:3306`). |
+| `present`          | Any other body, including a stub call whose name could be shadowed, is unresolved, or resolves only under an assumption. |
 | `unparsed`         | The file failed, or a macro rewrites the item (for example a procedural-macro attribute, `parse.ts:2571-2586`). |
 
 - The graph never expands a macro (`src/graph/languages/rust/macro-rules.ts:2-5`),
@@ -213,23 +262,42 @@ The same five v1 categories (`schema.ts:190-196`), with these rules.
   coverage; OBS-5 settles which graph facts mark it.
 - `present` is structural. It is never "implemented" or "conforms".
 - The body facts (statement count, the single stub call's link) are not in
-  the graph today. OBS-4 (Go) and OBS-5 (Rust) add them to the language
+  the graph today. In Rust the statement count includes the tail expression. OBS-4 (Go) and OBS-5 (Rust) add them to the language
   modules' parse output, so the projector still does not reparse.
 
-## Reader change
+## Binding continuity
 
 A binding records `observationId` but not the reader
 (`workspace.ts:35-49`). Node IDs differ between readers, so a binding made
-under one reader family finds no node under another, and today that compares
-as `missing` when the file is covered (`workspace.ts:500-512`).
+under one reader family finds no node under another. Today that compares as
+absent in a covered file on both comparison paths: the gap list
+(`workspace.ts:500-512`) and the link comparison (`src/implementation/comparison.ts:63-77`).
 
-Rule: when the binding's reader family differs from the current
-observation's, the binding is `unknown` with the reason "made under a
-different reader; relink", never `missing`. The reader family is the reader
-id without its version: `typescript-ast` (`src/implementation/typescript.ts:2816`),
-`typescript-ast-partitioned` (`partitions.ts:545`) and the new graph reader.
-New bindings record their reader family. For old bindings the comparison
-reads it from the bound observation's `reader`.
+**Reader families.** The reader family is the reader ID without its
+version. TypeScript is one family, `typescript-ast`
+(`src/implementation/typescript.ts:2816`), and that family also covers the
+partitioned reader ID `typescript-ast-partitioned`. That fallback runs automatically when a whole capture cannot
+(`src/implementation/capture.ts:151-168`). It runs the same reader on each
+partition and joins the results through `combinePartitions`
+(`src/implementation/partitions.ts:34-38`, `partitions.ts:70`), so node IDs
+are identical. The partitioned reader ID is set at `partitions.ts:555`. The
+graph reader is a second family.
+
+**Rules**, applied on both comparison paths:
+
+- A binding whose node is found compares as today.
+- The relink rule applies only when the bound node is not found. If the
+  binding's reader family differs from the current observation's, the
+  binding is `unknown` with the reason "made under a different reader;
+  relink", never `missing`.
+- If the bound observation cannot be found, so its reader cannot be
+  recovered, the binding is `unknown`, never `missing`.
+- For a node with `sharedIdentity` (see Node identity), the same ID is not
+  continuity evidence. It counts as the same declaration only when both its
+  declaration hash and body hash equal the binding's (`workspace.ts:42-43`).
+  Otherwise the binding is `unknown, relink`.
+- New bindings record their reader family. For old bindings, the comparison
+  reads it from the bound observation's `reader`.
 
 ## Route
 
@@ -262,15 +330,16 @@ the code graph already indexes (Vector, TiKV, microsoft/TypeScript).
 | 10,000 files, 100,000 nodes, 1,000,000 edges | `schema.ts:136`, `schema.ts:157`, `schema.ts:201`, `schema.ts:235`, `schema.ts:272-279` | Not applied                    |
 | 10,000 selected files                       | `src/implementation/capture.ts:46-49`, `src/implementation/typescript.ts:23-24` | Not applied                    |
 | 32 MiB of source in total                   | `capture.ts:113-116`, `typescript.ts:38-39`                  | Not applied                    |
-| 2 MiB per file                              | `src/shared/source-limits.ts:2`, used by `capture.ts:99`     | Not applied (see below)        |
-| 64 MiB per stored code version, 10,000 parts | `storage.ts:96-100`, `storage.ts:124-130`, `storage.ts:155-160`, `src/architecture/limits.ts:5`, `storage.ts:51` | Not applied                    |
+| 2 MiB per file                              | `src/shared/source-limits.ts:2` (used outside `src/graph/`, e.g. `capture.ts:99`) | Not applied (see below)        |
+| 64 MiB per stored code version, 10,000 parts | `storage.ts:96-100`, `storage.ts:124-130`, `storage.ts:155-160`, `src/architecture/limits.ts:5`, `limits.ts:10`, `storage.ts:51` | Not applied                    |
+| History export and import: 64 MiB archive, 64 MiB per revision, 10,000 revisions, 512 MiB retained | `src/architecture/history.ts:119-122`, `history.ts:147-150`, `limits.ts:6-7`, `limits.ts:11` | Not applied; OBS-2 provides it |
 
 - **Per file.** The graph has no per-file byte limit of its own: the indexer
   reads each claimed file whole (`src/graph/indexer.ts:251-253`), and
-  `sourceFileByteLimit` is used only by TS capture, the file listing and the
-  shared source reader (`src/implementation/files.ts:136`,
-  `src/shared/source-read.ts:19`), not by `src/graph/`. So the 2 MiB rule does
-  not apply to graph projection: a file the graph indexed is observed.
+  `sourceFileByteLimit` is not used anywhere under `src/graph/`. So the 2 MiB
+  rule does not apply to graph projection: a file the graph indexed is
+  observed. This claim covers graph projection only; other readers keep the
+  limit.
 - **Stored parts.** A retained observation stores one part per file, bounded
   at 16 MiB expanded (`src/implementation/part-codec.ts:14`,
   `part-codec.ts:32-35`). That is a storage format limit, not a project cap.
@@ -278,6 +347,9 @@ the code graph already indexes (Vector, TiKV, microsoft/TypeScript).
   `omittedFiles`, which makes declaration coverage partial
   (`schema.ts:297-308`). The rest of the observation is kept, and nothing is
   dropped silently.
+- **History.** v2 observations must export and import with architecture
+  history at any size the graph indexes. Today's history limits would refuse
+  them. OBS-2 owns this, with checkpoints and history export kept lossless.
 - **v1 and the TS reader keep their caps for now.** Every v1 graph and every
   TS-reader capture is validated exactly as today.
 - OBS-1 implements this: v2 validation has no whole-graph count cap, and a
@@ -301,7 +373,7 @@ the code graph already indexes (Vector, TiKV, microsoft/TypeScript).
 | Question                       | Default                                                                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------- |
 | What gets observed             | Explicit selection: listed files, `--directory`, or one whole language. `--directory` today applies only to `--list` (`src/implementation/cli.ts:74-76`); OBS-7 widens it. |
-| Library edges                  | Count as complete relationship coverage (D20).                                          |
+| Library edges                  | Count as complete relationship coverage when they name the symbol or the unit is the whole referent (D20); unit-only member links stay `partial`. |
 | TypeScript parity              | Gaps against the TS reader are listed as narrower coverage, not a blocker. Example: the TS reader's lexical dependency facts and `written-by` edges (`schema.ts:38-133`) have no graph source yet. |
 | Size                           | No whole-graph cap on v2; bounded by what the graph indexes, and paged per read (see Size limits). |
 
@@ -310,18 +382,19 @@ the code graph already indexes (Vector, TiKV, microsoft/TypeScript).
 | Chunk  | Scope                                                                                   |
 | ------ | --------------------------------------------------------------------------------------- |
 | OBS-1  | Observed graph v2 schema and validator beside v1, with no whole-graph count cap; a test validates a synthetic v2 graph above 100,000 nodes. |
-| OBS-2  | Part codec v5 with explicit resolution, and v2 part storage written and read one part at a time; older parts still decode. |
-| OBS-3a | Gap comparison reads v2: the reader-change rule and recorded reader family.             |
-| OBS-3b | Gap comparison for v2 certainty: library, ambiguous and failed never become `missing`.  |
+| OBS-2  | Part codec v5 with explicit resolution, and v2 part storage written and read one part at a time, including history export and import beyond today's archive and revision caps; older parts still decode. |
+| OBS-3a | Binding continuity on both comparison paths: reader family recorded, relink rule, unrecoverable reader, `sharedIdentity` hash check. |
+| OBS-3b | Gap comparison for v2 certainty: library, ambiguous, failed and unavailable targets never become `missing`. |
 | OBS-4  | Go body facts in the Go module's parse output.                                          |
 | OBS-5  | Rust body facts, including macro-generated items and macro-affected coverage.           |
-| OBS-6a | Projector: a per-file streaming store read under one snapshot; nodes, IDs and kind tables. Includes the memory-does-not-grow test. |
-| OBS-6b | Projector: edges, certainty, oversized-part omissions and route.                        |
+| OBS-6a | Projector: a per-file streaming store read under one snapshot, refused on an unfinished index; a by-ID symbol read for target IDs; nodes, IDs, `sharedIdentity` and kind tables. Includes the memory-does-not-grow test. |
+| OBS-6b | Projector: edges, certainty (failed, assumptions, D20 unit-only), target availability, oversized-part omissions and route. |
 | OBS-7  | `observe --reader graph` CLI with explicit selection, and a memory-does-not-grow test or measurement through the CLI. |
 | OBS-8  | restic and Vector evidence: coverage, sizes and timings (observations).                 |
 | OBS-9  | MCP and Studio show graph observations.                                                 |
-| OBS-10 | TypeScript parity probe: graph observation against the TS reader on the same files.     |
-| OBS-11 | Whether the graph becomes the default TS reader: a later decision, from OBS-10's results. Removes the TS reader's whole-graph memory gap. |
+| OBS-10a | TypeScript graph projection: kind and edge tables and body facts for the TypeScript graph module (`src/graph/languages/typescript/`). |
+| OBS-10b | TypeScript parity probe: graph observation (OBS-10a) against the TS reader on the same files. |
+| OBS-11 | Whether the graph becomes the default TS reader: a later decision, from OBS-10b's results. Removes the TS reader's whole-graph memory gap. |
 
 Each chunk's brief fixes its owned paths and its "done when". Support for
 Go and Rust observation is advertised only after OBS-7 merges.
