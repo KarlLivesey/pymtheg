@@ -630,6 +630,22 @@ query returned 400 rows, but the test counted zero because it only observed
 eager SQLite reads. Streaming reads need the same accounting in the scaling
 check. [Interrupted suite and focused replay](integrated-draft-unit-attempt.json)
 
+Two Rust integration candidates combine TiKV's shared variant budget with
+Polars' longer traces and opacity clears, plus the current Cargo proof,
+transcript correction and directory provenance. The eight-glob regression,
+trace matching and memo clear controls pass together. At the same two
+million evaluations of the retained Polars request, the combined and prior
+memos reach the same 85,061 post-export roots with the same lookup counts.
+
+An offline Cargo control returns `E0659` when a glob and the extern prelude
+supply different modules for a `use` head. The base graph chooses the glob
+target and the candidate with the Polars import-head rule chooses the
+dependency target, both as definite. Removing the competing glob makes
+the compiler accept the import. The second integration candidate combines
+the memo changes while leaving the import-head rule out. The TiKV sweeps
+are tracked separately for each build.
+[Integration checks and exact builds](integrated-rust-memo-candidates.json) · [Ambiguity probe](rust-use-head-ambiguity.mjs)
+
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
 replay gained 14,861 Level 2 links on Material UI and 12 on Rollup. The

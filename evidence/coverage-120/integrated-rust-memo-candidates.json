@@ -1,0 +1,97 @@
+{
+  "scope": "Unscored integration checks. The memo-only build leaves out the Polars import-head rule. The corpus attempts are tracked separately.",
+  "buildBase": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "inputs": {
+    "main": "e5bd395d3af75b771f082ca14ce50c00ce6e4d87",
+    "typeScriptTranscript": "d3d891aeebc9432b7818f608fbb469a3b3bd5129",
+    "cargoArtifactProof": "fc9ce3239b32a7623838c08cc5e39768e128663b",
+    "tikvMemo": "906dcf346192d84a005e16c9f3b7532f5ebab3e4",
+    "polarsTip": "a8219ab96f503183dae597c4ba2a0bba8beb36dc",
+    "polarsMemoOnly": "440204ddaf81f980977d55d709310a00cfce1c6e"
+  },
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "defaultHeapBytes": 4496293888,
+  "cargo": "1.98.1",
+  "rustc": "1.98.1",
+  "rustAnalyzer": "1.98.1",
+  "digestScheme": "graph-runtime-v2",
+  "withImportHeadRule": {
+    "commit": "2519b7af21132f7082ae1f72625235bd67f4f94a",
+    "tree": "833f2668b88f87deb464018a67d011031f61a237",
+    "sha256": "297cd0ef8d264700be950e4d9f0059cfcbf55c117e80865ba00abda8fe88167c",
+    "checks": {
+      "memoScalingAndMemory": 22,
+      "cargoAndRustLookup": 13,
+      "sweepRunner": 11
+    }
+  },
+  "memoOnly": {
+    "commit": "b242707cd654e6b8cd1ad4daabf701c0696747d0",
+    "tree": "2d964508db33c534c391cdfb87dd429676130978",
+    "sha256": "19dd6ddb0cb78ef90ca900713f1cf40472edb63527e2e5f17dbe9c37e93f0507",
+    "checks": {
+      "memoOpacityAndScaling": 10
+    }
+  },
+  "importHeadAmbiguity": {
+    "withConflict": {
+      "rustc": {
+        "exit": 101,
+        "codes": ["E0659"]
+      },
+      "base": [
+        {
+          "kind": "imports",
+          "resolution": "resolved",
+          "target": "app/src/lib.rs#inner::dep::hit"
+        },
+        {
+          "kind": "calls",
+          "resolution": "resolved",
+          "target": "app/src/lib.rs#inner::dep::hit"
+        }
+      ],
+      "candidate": [
+        {
+          "kind": "imports",
+          "resolution": "resolved",
+          "target": "dep/src/lib.rs#hit"
+        },
+        {
+          "kind": "calls",
+          "resolution": "resolved",
+          "target": "dep/src/lib.rs#hit"
+        }
+      ]
+    },
+    "withoutGlob": {
+      "rustc": {
+        "exit": 0,
+        "codes": ["dead_code"]
+      },
+      "candidate": [
+        {
+          "kind": "calls",
+          "resolution": "resolved",
+          "target": "dep/src/lib.rs#hit"
+        },
+        {
+          "kind": "imports",
+          "resolution": "resolved",
+          "target": "dep/src/lib.rs#hit"
+        }
+      ]
+    }
+  },
+  "polarsBoundedComparison": {
+    "requestSha256": "c299e492653c82f56d5cd2837e7e60a82dccb8f2f232f1ae77dac0f6eab971f3",
+    "requestBytes": 240332007,
+    "scope": "Matched prefix of two diagnostic replays with the import-head rule. Only the lookup memo differs. The control restores the Polars-branch memo before TiKV integration.",
+    "evals": 2000000,
+    "calls": 7799011,
+    "stage": "post-export-decisions",
+    "rootsInStage": 85061,
+    "incompleteInStage": 1571636
+  }
+}
