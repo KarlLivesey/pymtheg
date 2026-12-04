@@ -90,15 +90,10 @@ test("the same member name in a different merge does not identify the warm-up fa
     "d-other-expando.js": assignment.replaceAll("Outer", "Other"),
     "e-other-namespace.ts": namespace.replaceAll("Outer", "Other"),
   });
-  assert.equal(result.programs, 3);
+  assert.equal(result.programs, 2);
   assert.equal(result.files.get("b-namespace.ts").status, "failed");
   assert.equal(result.files.get("c-new.ts").status, "clean");
-  // This second merge is queried only in extraction, where the existing
-  // per-file exception handling still applies.
-  assert.match(
-    result.files.get("d-other-expando.js").diagnostics[0].message,
-    /Unhandled declaration kind! ModuleDeclaration/,
-  );
+  assert.equal(result.files.get("d-other-expando.js").status, "clean");
   assert.equal(result.files.get("e-other-namespace.ts").status, "clean");
 });
 
