@@ -637,6 +637,16 @@ compared graph tables stay identical. The installed replay remains
 separate. [Source-only attempt](integrated-trial-babel-source.json) ·
 [Warm-path trial](https://github.com/KarlLivesey/pymtheg/pull/122)
 
+A separate installed Babel trace writes phase events directly to stderr.
+It uses the retained install read-only with private graph state. The
+420-second cap expired before any graph was published. The trace reached
+159 compiler programs and finished warming the last one, with 42 roots
+and 1,393 loaded files. The two recorded failed-file dependence walks
+finished in 2.732 and 0.235 observed seconds. No checker-bound stop or
+extraction overflow was logged before the diagnostic cap. The trace
+identifies where to add file-level progress events. It is outside the
+coverage score.
+
 An installed Rollup replay on `bbca1870` finishes cold and warm and
 reproduces its earlier aggregate of 77,124 credited links across 133,578
 sites. Two generated parser fixtures account for 19,650 of its 25,957
