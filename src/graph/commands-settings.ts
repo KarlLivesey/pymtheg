@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+// The graph command's settings: trust, the opt-in toolchain routes that apply
+// to the captured source, and the settings a completion is recorded under.
+import { readFileSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import { loadConfig } from "../project/config.js";
+import {
+  cacheInsideCheckout,
+  readLocalTrust,
+  toolInsideCheckout,
+} from "../project/local-trust.js";
+import { readWorkspace } from "../project/workspace.js";
+import {
+  committedToolPaths,
+  graphToolchains,
+  localRustInputs,
+  type RustInputs,
+  trustState,
+  type TrustState,
+} from "../shared/config.js";
+import { storagePath } from "../storage/local.js";
+import type { CapturedPath } from "./command-snapshot.js";
+import { contentHash } from "./identity.js";
+
+export interface CommandSettings {
+  toolchains: Record<string, boolean | string>;
+  rustManifest: string | undefined;
+  /** C-109: this machine's declared Rust compiler inputs. */
+  rustInputs: RustInputs | undefined;
+  /** The digest of the settings file that named the Rust manifest. */
+  rustSettingsHash: string | null;
+  settingsError: string | null;
+  /**
+   * D22: the trust that applies on this machine, reported for an
+   * initialised project. Only the local answer can turn routes on.
+   */
+  trust: TrustState | undefined;
+  effectiveTrust: TrustState;
+  ignoredPaths: string[];
+  insidePaths: string[];
+  hardLinked: string[];
+  cacheInside: boolean;
+}
+
+/**
+ * The opt-in toolchain route (W3-L2). No settings file is off; an
+ * unreadable one is off too, with a warning.
+ */
+export async function loadCommandSettings(
+  root: string,
+  inventory: readonly CapturedPath[],
+): Promise<CommandSettings> {
+  let toolchains: Record<string, boolean | string> = {};
+  let rustManifest: string | undefined;
+  let rustInputs: RustInputs | undefined;
+  let rustSettingsHash: string | null = null;
+  let settingsError: string | null = null;
+  let trust: TrustState | undefined;
+  let effectiveTrust: TrustState = "unanswered";
+  let ignoredPaths: string[] = [];
+  const insidePaths: string[] = [];
+  const hardLinked: string[] = [];
+  let cacheInside = false;
+  try {
+    const { config, hash } = await loadConfig(root);
+    const local = await readLocalTrust(root);
+    effectiveTrust = trustState(config, local);
+    toolchains = graphToolchains(config, local);
+    rustInputs = localRustInputs(config, local);
+    ignoredPaths = committedToolPaths(config);
+    // Trust permits routes; only captured source activates them. Filter
+    // before tool checks and checkpoint settings so absent languages do
+    // not launch tools or appear as unavailable routes in graph answers.
+    const languages = new Set(inventory.map((file) => file.module));
+    for (const key of Object.keys(toolchains))
+      if (!languages.has(key)) delete toolchains[key];
+    // Defence in depth (D22): a tool path that resolves inside the
+    // checkout is the repository's code; it is never run, even when the
+    // user's own configuration names it. The route stays off.
+    // The cache folder holds the routes' helpers and facts: one inside the
+    // checkout would let the repository supply them, so no route runs.
+    if (Object.keys(toolchains).length && (await cacheInsideCheckout(root))) {
+      toolchains = {};
+      cacheInside = true;
+    }
+    for (const [key, setting] of Object.entries(toolchains)) {
+      if (typeof setting !== "string") continue;
+      if (await toolInsideCheckout(setting, root)) {
+        delete toolchains[key];
+        insidePaths.push(key);
+      } else if (((await stat(setting).catch(() => null))?.nlink ?? 1) > 1)
+        // A second name for the same file could live in the checkout.
+        hardLinked.push(key);
+    }
+    if (
+      toolchains.rust !== undefined &&
+      !inventory.some((file) => file.context && file.path === "Cargo.toml")
+    ) {
+      rustManifest = config.graph?.rustManifest;
+      if (rustManifest !== undefined) rustSettingsHash = hash;
+    }
+    if (await readWorkspace(root).catch(() => null)) trust = effectiveTrust;
+  } catch (error) {
+    settingsError = error instanceof Error ? error.message : String(error);
+  }
+  return {
+    toolchains,
+    rustManifest,
+    rustInputs,
+    rustSettingsHash,
+    settingsError,
+    trust,
+    effectiveTrust,
+    ignoredPaths,
+    insidePaths,
+    hardLinked,
+    cacheInside,
+  };
+}
+
+/** Whether the settings file that named the Rust manifest is unchanged. */
+export function rustSettingsMatch(
+  root: string,
+  rustSettingsHash: string | null,
+): boolean {
+  if (rustSettingsHash === null) return true;
+  try {
+    return (
+      contentHash(readFileSync(storagePath(root, "settings"))) ===
+      rustSettingsHash
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The settings a completion is recorded under (part of its fingerprint). */
+export function checkpointSettings(settings: CommandSettings) {
+  const { toolchains, rustManifest, rustInputs } = settings;
+  const toolchainOn = Object.keys(toolchains).length > 0;
+  return {
+    excludes: [".git", "node_modules", ".codegraph", ".pymtheg"],
+    // Trust is a session/checkpoint boundary even with no active routes.
+    // Persist only the effective enum, never the local answer's details.
+    trust: settings.effectiveTrust,
+    toolchains: toolchainOn ? toolchains : "disabled",
+    ...(rustManifest === undefined ? {} : { rustManifest }),
+    // C-109: only the declaration's digest; its proof is in the route key.
+    ...(rustInputs && toolchains.rust !== undefined
+      ? { rustInputs: contentHash(Buffer.from(JSON.stringify(rustInputs))) }
+      : {}),
+  };
+}

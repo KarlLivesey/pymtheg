@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+// Whether the stored graph is current: stale captured files, a verified
+// completion for an explicit index, and the toolchain routes' keys.
+import {
+  checkpointFrom,
+  type CommandCheckpoint,
+  type CommandMetadata,
+} from "./command-checkpoint.js";
+import {
+  changedFiles,
+  type CapturedPath,
+  type StaleFile,
+} from "./command-snapshot.js";
+import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
+import type { CommandSettings } from "./commands-settings.js";
+import { checkDependencyInputs } from "./dependency-inputs.js";
+import type { LanguageRegistry } from "./registry.js";
+import type { SqliteGraphStore } from "./store.js";
+import { stageSync } from "./work.js";
+
+/**
+ * The captured files that differ from the stored ones. An installed input
+ * whose bytes are unchanged but whose stamp moved (a hard link, a
+ * permission change) is no change, but the index records the new stamp as
+ * a cold index would (C-22), so it is not verified: `restamped`.
+ */
+export function staleFilesOf(
+  root: string,
+  inventory: CapturedPath[],
+  metadata: CommandMetadata,
+  registry: LanguageRegistry,
+): { stale: StaleFile[]; restamped: boolean } {
+  const inputs = checkDependencyInputs(root, metadata.contexts);
+  return {
+    stale: [
+      ...changedFiles(inventory, metadata, registry),
+      ...inputs.changed.map((path) => ({
+        path,
+        change: "context" as const,
+      })),
+    ],
+    restamped: inputs.restamped,
+  };
+}
+
+/** What a toolchain route's key is computed from. */
+export interface RouteInputs {
+  root: string;
+  registry: LanguageRegistry;
+  inventory: CapturedPath[];
+  settings: CommandSettings;
+  /** D22: outside the checkout (the user's cache folder), never in it. */
+  toolchainDirectory: string;
+  signal: AbortSignal;
+  /** A toolchain runs outside this process, between checkpoints. */
+  toolchainCall: <T>(call: () => Promise<T>) => Promise<T>;
+}
+
+/**
+ * The completion and the analysis completion are read again in one
+ * snapshot, which supplies the answer. The analysis completion names
+ * each incremental module that owns a stored file, as an index run
+ * records it (C-27).
+ */
+export async function verifiedCompletion(
+  reader: SqliteGraphStore,
+  route: RouteInputs,
+  currentFingerprint: () => string,
+): Promise<CommandCheckpoint | null> {
+  const { root, registry, inventory, settings, signal } = route;
+  const rustSetting = settings.toolchains.rust;
+  const verifyCompletion = () => {
+    const snapshot = stageSync("command.checkpointRead", () =>
+      reader.verifiedCommandState(),
+    );
+    if (!snapshot) return null;
+    const state = checkpointFrom(snapshot.state, reader.projectId);
+    if (!state || state.fingerprint !== currentFingerprint()) return null;
+    const expected = new Map(
+      registry.modules
+        .filter(
+          (module) =>
+            module.incrementalAnalysis &&
+            state.files.some((file) => file.module === module.id),
+        )
+        .map((module) => [module.id, module.version]),
+    );
+    const needsAnalysisRecord = expected.size > 0;
+    return snapshot.analysisRecorded === needsAnalysisRecord &&
+      snapshot.analysis.size === expected.size &&
+      [...expected].every(
+        ([id, version]) => snapshot.analysis.get(id) === version,
+      )
+      ? state
+      : null;
+  };
+  const state = verifyCompletion();
+  const rust = state?.toolchain?.rust;
+  if (rustSetting === undefined) return state;
+  if (
+    rust?.state === "used" &&
+    rust.key &&
+    rust.rustProbe &&
+    rust.cacheIdentity
+  ) {
+    const current = await route.toolchainCall(() =>
+      rustToolchainKey(
+        root,
+        rustSetting,
+        inventory,
+        registry.modules.find((module) => module.id === "rust")?.contextFiles ??
+          [],
+        route.toolchainDirectory,
+        signal,
+        rust.rustProbe,
+        settings.rustManifest,
+        settings.rustInputs,
+        rust.cacheIdentity,
+      ),
+    );
+    // Another command may have replaced the completion while the Rust
+    // inputs and cache were being checked.
+    if (current === rust.key) {
+      const after = verifyCompletion();
+      const afterRust = after?.toolchain?.rust;
+      if (
+        afterRust?.state === "used" &&
+        afterRust.key === current &&
+        afterRust.cacheIdentity === rust.cacheIdentity
+      )
+        return after;
+    }
+  }
+  return null;
+}
+
+/**
+ * The toolchain's inputs (Go version, go.sum, local replace targets, Go
+ * files the index does not capture) are outside the inventory: a query
+ * that would otherwise be answered unchanged recomputes the Go route's
+ * key (its fingerprint pass) and syncs unless it equals the recorded one.
+ * Each enabled route's key is computed as its analysis would (C-43: Rust
+ * without running rust-analyzer), against the recorded one. A recorded
+ * Rust key found invalid is returned so its rows are withheld.
+ */
+export async function routesCurrent(
+  route: RouteInputs,
+  recorded: CommandCheckpoint["toolchain"],
+): Promise<{ current: boolean; invalidatedRustKey: string | undefined }> {
+  const { root, registry, inventory, settings, signal } = route;
+  const { toolchains } = settings;
+  let invalidatedRustKey: string | undefined;
+  const routeCurrent = async (id: "go" | "rust"): Promise<boolean> => {
+    const setting = toolchains[id];
+    if (setting === undefined) return true;
+    if (id === "rust" && recorded?.rust?.state === "stale") return true;
+    const key = recorded?.[id]?.key;
+    if (key === undefined) return false;
+    const rust = id === "rust" ? recorded?.rust : undefined;
+    if (rust?.state === "used" && !rust.rustProbe) {
+      invalidatedRustKey = key;
+      return false;
+    }
+    // A key that runs the toolchain goes through toolchainCall, as every
+    // other toolchain call does.
+    const current =
+      (await route.toolchainCall(() =>
+        id === "go"
+          ? goToolchainKey(
+              root,
+              setting,
+              inventory,
+              route.toolchainDirectory,
+              signal,
+            )
+          : rustToolchainKey(
+              root,
+              setting,
+              inventory,
+              registry.modules.find((m) => m.id === "rust")?.contextFiles ?? [],
+              route.toolchainDirectory,
+              signal,
+              rust?.state === "used" ? rust.rustProbe : undefined,
+              settings.rustManifest,
+              toolchains.rust !== undefined ? settings.rustInputs : undefined,
+            ),
+      )) === key;
+    if (!current && id === "rust" && recorded?.rust?.state === "used")
+      invalidatedRustKey = key;
+    return current;
+  };
+  const current = (await routeCurrent("go")) && (await routeCurrent("rust"));
+  return { current, invalidatedRustKey };
+}
