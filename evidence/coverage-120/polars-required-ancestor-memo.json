@@ -46,7 +46,15 @@
       "clears": 120,
       "differences": 0
     },
-    "vectorExactGraphComparison": "started",
+    "vectorExactGraphComparison": {
+      "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "mode": "source-only",
+      "links": 423728,
+      "normalizedTablesCompared": 6,
+      "changedTables": [],
+      "unmappedReferences": 0,
+      "comparisonSha256": "bf6c04d64cd24f633bcc21a846e2a6c8ee1fb81ed03f86da310b1cac6dbea0ad"
+    },
     "polarsSourceOnlySweep": "started",
     "polarsSweepWallLimitMinutes": 180
   }
