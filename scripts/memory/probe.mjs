@@ -6,9 +6,12 @@
 // (with their count and serialized size), every 2,000 file writes, and
 // before and after each resolution write. Needs --expose-gc. Counts and
 // sizes are deterministic; heap figures are as V8 reports them.
-//   node --expose-gc [--max-old-space-size=N] scripts/memory/probe.mjs <dist> <root> <graph.sqlite> <out.json>
+// M0: a cold pass, then a warm pass over the same store (after appending a
+// newline to <root>/<path> with --edit <path>); each sample's point names
+// its pass, and the samples are printed as a table when both are done.
+//   node --expose-gc [--max-old-space-size=N] scripts/memory/probe.mjs <dist> <root> <graph.sqlite> <out.json> [--edit <path>]
 import "../isolated-home.mjs";
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { writeHeapSnapshot } from "node:v8";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,7 +32,11 @@ const mib = (bytes) => Math.round(bytes / 1048576);
 const snapshotAt = process.argv.indexOf("--snapshot");
 const snapshotPoint = snapshotAt < 0 ? undefined : process.argv[snapshotAt + 1];
 let snapshotTaken = false;
-function sample(point, extra = {}) {
+const editAt = process.argv.indexOf("--edit");
+const edit = editAt < 0 ? undefined : process.argv[editAt + 1];
+let pass = "cold";
+function sample(stage, extra = {}) {
+  const point = `${pass} ${stage}`;
   globalThis.gc();
   if (snapshotPoint && !snapshotTaken && point.includes(snapshotPoint)) {
     snapshotTaken = true;
@@ -107,25 +114,33 @@ proto.replaceAnalysis = function (module, ...rest) {
   return result;
 };
 const store = new SqliteGraphStore(graph, "c40-probe");
-sample("start");
 try {
-  const report = await indexProject(
-    root,
-    new LanguageRegistry(modules),
-    store,
-    {
-      excludeDirectories: [".pymtheg"],
-      signal: new AbortController().signal,
-    },
-  );
-  sample("indexed", {
-    symbols: report.symbols,
-    links: report.links,
-    failed: report.failedCount,
-  });
+  for (pass of ["cold", "warm"]) {
+    if (pass === "warm" && edit) appendFileSync(resolve(root, edit), "\n");
+    writes = 0;
+    sample("start");
+    const report = await indexProject(
+      root,
+      new LanguageRegistry(modules),
+      store,
+      {
+        excludeDirectories: [".pymtheg"],
+        signal: new AbortController().signal,
+      },
+    );
+    sample("indexed", {
+      symbols: report.symbols,
+      links: report.links,
+      failed: report.failedCount,
+    });
+  }
 } finally {
   store.close();
 }
+for (const { point, heapUsedMiB, externalMiB, rssMiB } of samples)
+  console.log(
+    `${point.padEnd(48)} heap ${String(heapUsedMiB).padStart(6)} MiB  external ${String(externalMiB).padStart(5)} MiB  rss ${String(rssMiB).padStart(6)} MiB`,
+  );
 writeFileSync(
   out,
   JSON.stringify(
