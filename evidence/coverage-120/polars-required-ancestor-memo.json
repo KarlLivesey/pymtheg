@@ -78,6 +78,33 @@
     "graphProduced": false,
     "scored": false
   },
+  "boundedKeyBudgetDiagnostic": {
+    "inputSha256": "6c17579732bb48124bc499c197f4ca01c34c4a7fedc7d87af308ee32916ca28c",
+    "rootOrdinal": 2023,
+    "evaluationsAtRootStart": 697469,
+    "comparedEvaluations": 250000,
+    "method": "Replay the captured Rust analysis input with the same instrumented ancestor index in both runs. Only the maximum number of distinct memo keys within the measured root changes. Variant budgets and trace matching stay fixed.",
+    "originalKeyLimit": {
+      "keys": 16384,
+      "peakVariants": 45700,
+      "variantChecks": 12297534,
+      "keyEvictions": 62866,
+      "variantEvictions": 0,
+      "peakRssKiB": 4260480,
+      "observedRootWallSeconds": 82.906
+    },
+    "doubledKeyLimit": {
+      "keys": 32768,
+      "peakVariants": 89174,
+      "variantChecks": 9649911,
+      "keyEvictions": 39467,
+      "variantEvictions": 0,
+      "peakRssKiB": 4659532,
+      "observedRootWallSeconds": 87.324
+    },
+    "outcome": "Both replays stopped in the same root at the diagnostic evaluation limit. The larger budget reduced evictions and variant checks and retained almost twice as many variants. Neither replay returned an analysis result.",
+    "scored": false
+  },
   "verification": {
     "memoAndMacroTestsPassed": 35,
     "differentialMemoCheck": {
