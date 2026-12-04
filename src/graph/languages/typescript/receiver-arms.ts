@@ -2948,7 +2948,7 @@ export function receiverArms(
             continue;
           }
           if (member.flags & ts.SymbolFlags.Optional) always = false;
-          collected.push(property([arm], name, at));
+          collected.push(property_(arm, name, at));
         }
         if (always) return merge(collected);
         continue;
@@ -3006,6 +3006,14 @@ export function receiverArms(
     if (type.isUnionOrIntersection()) return type.types.some(open);
     const apparent = checker.getApparentType(type);
     return checker.getIndexInfosOfType(apparent).length > 0;
+  }
+
+  /**
+   * A member of one (non-literal) arm, as `property` reads it: called where
+   * a local `property` (the literal's property) hides that function.
+   */
+  function property_(arm: Arm, name: string, at: ts.Node): Arms {
+    return property([arm], name, at);
   }
 
   /**
