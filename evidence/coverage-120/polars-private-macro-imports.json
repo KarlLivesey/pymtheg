@@ -13,13 +13,28 @@
     "baselineLastObservedEvaluationsInEarlyPhase": 15000000,
     "prototypeFirstObservedEvaluationsInFinalPhase": 645034,
     "prototypeEarlyMacroChecksSkipped": 132,
+    "prototypeStop": {
+      "outcome": "diagnostic evaluation limit",
+      "evaluations": 1750000,
+      "root": "crates/polars-python/src/conversion/chunked_array.rs IntoPyObject",
+      "lastObservedRootOrdinal": 6309,
+      "traceSha256": "59b5fe89ad2b57dd17ef0c8df9cee74cbbf4a6a6f99e265c242ca4ad54aa4ae9"
+    },
     "prototypeScope": "The diagnostic runs the Rust analyzer on the retained request and instruments the private import check and each resolver phase. It does not publish a graph or a corpus score."
   },
   "verification": {
     "rustc": "1.98.1",
     "privateForeignMacroImport": "The glob consumer compiles.",
     "publicForeignMacroReexport": "The same consumer reports E0659.",
-    "graphControl": "A foreign private macro import preserves every consumer link. The public control keeps the target inside the macro invocation unresolved. The test compares analysis cycle cuts."
+    "graphControl": "A foreign private macro import preserves every consumer link. The public control keeps the target inside the macro invocation unresolved. On the baseline the foreign private import raises analysis cycle cuts from 967 to 2,899, failing the new test.",
+    "focusedTestsPassed": 36,
+    "buildCore": "passed",
+    "format": "passed for the changed source and test"
   },
-  "fullPinnedReplay": "pending"
+  "fullPinnedReplay": {
+    "sourceOnly": "started",
+    "releaseSha256": "e2c9f067fa0f0e1a4299336d1e76337ee4481d3705f25b4d2098d4ab61dcf2bc",
+    "digestScheme": "graph-runtime-v2",
+    "wallLimitMinutes": 180
+  }
 }
