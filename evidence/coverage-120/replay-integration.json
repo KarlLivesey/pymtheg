@@ -75,9 +75,59 @@
     },
     "mui/material-ui": {
       "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
-      "baseline": "installed with the pinned package manager",
-      "preparation": "lockfile-verified Babel runtime helper declarations",
-      "state": "started"
+      "state": "finished",
+      "preparation": {
+        "package": "@babel/runtime@8.1.2",
+        "trackedLockIntegrity": "sha512-Ay6HdEKZJAeGs6KKJ/ezCK5ssjFmkvUiR0TEGv/B1abyjLWrQ2RU+M507Ppk0NikhvVFhlEFC1/rHfCiYqSUcw==",
+        "script": "https://github.com/KarlLivesey/pymtheg/blob/fc61543d7c22a4626b7e33bc434de82ce48b6233/evidence/coverage-120/mui-verified-helper-declarations.sh",
+        "scriptSha256": "f22ddd687a153f6985762998ea6c1f935f29fee30e56d048aba8e65a0ef879be",
+        "sha256": {
+          "interopRequireDefault.js": "4e497a6a7048bbe827fe117069a750d71e951b7deee44e5c7866adb7287d23bb",
+          "interopRequireDefault.d.ts": "00be35892b585e6259c5bd0a8551788c2424abcca317dabaccd1a16a917e83b4",
+          "interopRequireWildcard.js": "766083fd5bfec927600a5e85b7084734619a59cb0b83388a958b732ac1787db5",
+          "interopRequireWildcard.d.ts": "e6d54f4bf86b923f4509f0ce1b43ba9e1add3293507cc57116d3ff3ada308a8e"
+        }
+      },
+      "trackedInputsCleanInAllThreeRuns": true,
+      "sitesPerRun": 479965,
+      "counts": {
+        "sourceOnly": {
+          "level2": 335391,
+          "libraryModuleCredit": 50299,
+          "credited": 385690,
+          "exportSha256": "f633a380581a9f2a60a170c4d2bdc06a30894b970811d998b51ecd69818197a0"
+        },
+        "installed": {
+          "level2": 367111,
+          "libraryModuleCredit": 50360,
+          "credited": 417471,
+          "exportSha256": "1e7a2a0aca6cbc5a42a1009e3f230e1abea1da86c07b8cba8e0697c4b4d5d343"
+        },
+        "preparedInstalled": {
+          "level2": 388750,
+          "libraryModuleCredit": 50360,
+          "credited": 439110,
+          "exportSha256": "39e0f594596ac754b9cb52a6a61a68b1c28d7955f4ead0d3dea4c1b42b33c9ae"
+        }
+      },
+      "warmFilesReusedPerRun": 28585,
+      "graphExitCodePerPass": 2,
+      "preparedFailedFilesPerPass": 1,
+      "creditGainOverOrdinaryInstall": 21639,
+      "linkAuditAgainstOrdinaryInstall": {
+        "matchingFileHashes": 28585,
+        "fileHashesSha256": "cfd84ced314eb101b09e291f0124922900df524a79b444ec5bb4083538fc9e88",
+        "gainedDefiniteOutcomes": 21639,
+        "withdrawnDefiniteOutcomes": 0,
+        "notesOnlyChanges": 10750,
+        "changedLibraryTargetRecords": 10890,
+        "comparisonSha256": "3b121f2f046071c415220745de50ab4636ffb751eb40d451f1c73ec471a898cb",
+        "targetIdentityComparison": {
+          "libraryIdentityFields": ["role", "kind", "ecosystem", "unit", "symbol"],
+          "retargetedDefiniteOutcomes": 0,
+          "comparisonSha256": "4e92ae0443080fa781f594824c42312e18aeb2dce542cffe7bbd44d3c6832756"
+        }
+      }
     }
   },
   "scope": "Candidate integration for same-build replays. The selected tests exercise the combined implementation. Full fixed-corpus verification is outstanding."
