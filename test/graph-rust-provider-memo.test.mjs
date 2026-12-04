@@ -13,7 +13,9 @@ import rust from "../dist/graph/languages/rust/index.js";
 import {
   LookupMemo,
   LookupTrace,
+  earlyLookupTraceLimit,
   lookupDepth,
+  lookupInvalidationWindow,
   lookupTraceLimit,
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
@@ -98,6 +100,43 @@ test("Rust memo variants share one budget and evict the oldest other key", () =>
   assert.equal(lookup("retain", 0), 0);
 });
 
+test("Rust memo invalidates lookups that read a changed guard", () => {
+  const memo = new LookupMemo();
+  const related = new LookupTrace();
+  related.required.add("ancestor");
+  related.excluded.add("own-guard");
+  const parent = new LookupTrace();
+  parent.absorb(related);
+  memo.set("child", { trace: related, result: "child", cut: true });
+  memo.set("parent", { trace: parent, result: "parent", cut: true });
+  memo.set("independent", {
+    trace: new LookupTrace(),
+    result: "independent",
+    cut: false,
+  });
+
+  const get = (key) => memo.get(key, new Set(["ancestor"]), new Map())?.result;
+  memo.invalidate("unrelated-guard");
+  assert.equal(get("child"), "child");
+  assert.equal(get("parent"), "parent");
+  memo.invalidate("own-guard");
+  assert.equal(get("child"), undefined);
+  assert.equal(get("parent"), undefined);
+  assert.equal(get("independent"), "independent");
+
+  memo.set("after-change", { trace: related, result: "fresh", cut: true });
+  assert.equal(get("after-change"), "fresh");
+  memo.invalidate("ancestor");
+  assert.equal(get("after-change"), undefined);
+  for (let i = 0; i < lookupInvalidationWindow; i++)
+    memo.invalidate(`other-${i}`);
+  assert.equal(
+    get("independent"),
+    undefined,
+    "its revision fell out of history",
+  );
+});
+
 test("Rust lookup traces stay reusable up to the trace limit", () => {
   // A parent absorbs each child's tests; one past the limit stops reuse.
   const child = (from, count) => {
@@ -124,6 +163,16 @@ test("Rust lookup traces stay reusable up to the trace limit", () => {
   parent.absorb(child(lookupTraceLimit, 1));
   assert.equal(parent.valid, false);
   assert.equal(parent.fits(), false);
+
+  const early = new LookupTrace(earlyLookupTraceLimit);
+  early.absorb(child(0, lookupTraceLimit + 1));
+  assert.equal(early.fits(), true);
+  memo.set("early", { trace: early, result: "kept", cut: true });
+  assert.equal(memo.get("early", new Set(), expansions)?.result, "kept");
+  assert.equal(
+    memo.get("early", new Set([`guard-${lookupTraceLimit}`]), expansions),
+    undefined,
+  );
 });
 
 const registry = new LanguageRegistry([rust]);

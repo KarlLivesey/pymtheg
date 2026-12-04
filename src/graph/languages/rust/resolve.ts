@@ -65,6 +65,7 @@ import {
 import {
   LookupMemo,
   LookupTrace,
+  earlyLookupTraceLimit,
   lookupDepth,
   type ImportExpansion,
 } from "./lookup-memo.js";
@@ -3584,7 +3585,10 @@ export function resolveRust(
     const revision = lookupRevision;
     const cutsBefore = cycleCuts;
     const next = new Set(seen).add(guard);
-    const trace = state === undefined ? undefined : new LookupTrace();
+    const trace =
+      state === undefined
+        ? undefined
+        : new LookupTrace(earlyLookupEpoch ? earlyLookupTraceLimit : undefined);
     if (!trace && outer) outer.trace.valid = false;
     activeLookup = trace
       ? { trace, seen: next, expansion: undefined }
@@ -3636,7 +3640,13 @@ export function resolveRust(
     } else if (result.complete) {
       // A complete entry preempts a previous incomplete result or cycle cut,
       // including when another saved lookup depended on that answer.
-      if (observedIncompleteGuards.has(cacheKey)) clearIncompleteLookups();
+      if (observedIncompleteGuards.delete(cacheKey)) {
+        if (lookupFactsFinal) {
+          // Parent traces include the guard of every incomplete child.
+          incompleteLookups.invalidate(guard);
+          lookupRevision++;
+        } else clearIncompleteLookups();
+      }
       lookupHeights.set(result, height);
       if (scopeMode === "baseline") memo.set(guard, result);
       else retryMemo.set(cacheKey, result);

@@ -7,6 +7,10 @@
 // cfg-gated glob cycles revisit one module under many condition sets need
 // traces beyond a few hundred tests to reuse answers at all.
 export const lookupTraceLimit = 4_096;
+// The early macro lookups can visit longer re-export cycles. Their memo is
+// cleared before lookup facts become final, so the larger traces stay in that
+// phase. The Polars provenance trace exceeded 8,192 recorded tests.
+export const earlyLookupTraceLimit = 16_384;
 const noSuffixes: readonly (readonly [string, number])[] = [];
 export const lookupDepth = 128;
 export type ImportExpansion = { key: string; length: number };
@@ -19,6 +23,8 @@ export class LookupTrace {
   depth = 0;
   valid = true;
 
+  constructor(private readonly limit = lookupTraceLimit) {}
+
   fits(): boolean {
     return (
       this.valid &&
@@ -26,7 +32,7 @@ export class LookupTrace {
         this.excluded.size +
         (this.suffixes?.size ?? 0) +
         (this.shorterSuffixes?.size ?? 0) <=
-        lookupTraceLimit
+        this.limit
     );
   }
 
@@ -74,6 +80,10 @@ export class LookupTrace {
 }
 
 type Entry<T> = { result: T; cut: boolean; trace: LookupTrace };
+type Cached<T> = { entry: Entry<T>; revision: number };
+
+// Keep recent guard changes so an unrelated lookup can retain its trace.
+export const lookupInvalidationWindow = 64;
 
 export interface LookupMemoLimits {
   /** Distinct lookup keys kept. */
@@ -97,7 +107,11 @@ export const defaultLookupMemoLimits: LookupMemoLimits = {
 };
 
 export class LookupMemo<T> {
-  private readonly entries = new Map<string, Entry<T>[]>();
+  private readonly entries = new Map<string, Cached<T>[]>();
+  private readonly changedGuards = new Array<string | undefined>(
+    lookupInvalidationWindow,
+  );
+  private revision = 0;
   private stored = 0;
 
   constructor(
@@ -107,7 +121,10 @@ export class LookupMemo<T> {
   get(key: string, seen: Set<string>, expansions: Map<string, number[]>) {
     return this.entries
       .get(key)
-      ?.find((entry) => entry.trace.matches(seen, expansions));
+      ?.find(
+        (cached) =>
+          this.fresh(cached) && cached.entry.trace.matches(seen, expansions),
+      )?.entry;
   }
 
   set(key: string, entry: Entry<T>) {
@@ -121,14 +138,35 @@ export class LookupMemo<T> {
       variants = [];
       this.entries.set(key, variants);
     }
-    variants.push(entry);
+    variants.push({ entry, revision: this.revision });
     this.stored++;
     while (this.stored > this.limits.variants && this.evictOldestKey(key));
   }
 
+  /** A context-free lookup now answers this guard ahead of any cycle cut. */
+  invalidate(guard: string) {
+    this.changedGuards[this.revision % lookupInvalidationWindow] = guard;
+    this.revision++;
+  }
+
   clear() {
     this.entries.clear();
+    this.changedGuards.fill(undefined);
+    this.revision = 0;
     this.stored = 0;
+  }
+
+  private fresh(cached: Cached<T>): boolean {
+    if (this.revision - cached.revision > lookupInvalidationWindow)
+      return false;
+    const { required, excluded } = cached.entry.trace;
+    for (let revision = cached.revision; revision < this.revision; revision++) {
+      const guard = this.changedGuards[revision % lookupInvalidationWindow];
+      if (guard !== undefined && (required.has(guard) || excluded.has(guard)))
+        return false;
+    }
+    cached.revision = this.revision;
+    return true;
   }
 
   /** Drops the earliest stored key other than the one being written. */
