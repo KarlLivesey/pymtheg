@@ -116,6 +116,7 @@ function loadPrivatePatterns(patternFile) {
     if (error?.code === "ENOENT") return [];
     throw new Error(
       `${basename(patternFile)} exists but cannot be read (${error?.code ?? "error"})`,
+      { cause: error },
     );
   }
   const patterns = [];

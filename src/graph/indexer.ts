@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { compare, contentHash, validateResult } from "./identity.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { resolutionFacts } from "./analysis.js";
@@ -1185,13 +1185,16 @@ async function runResolve(
               ),
             ),
           )
-        ).map(({ libraries: _previous, ...link }) => ({
-          ...link,
-          targetId: null,
-          targetStatus: null,
-          candidates: [],
-          resolution: "unresolved" as const,
-        })),
+        ).map(({ libraries: _previous, ...link }) => {
+          void _previous;
+          return {
+            ...link,
+            targetId: null,
+            targetStatus: null,
+            candidates: [],
+            resolution: "unresolved" as const,
+          };
+        }),
       }),
     )) ?? []
   );

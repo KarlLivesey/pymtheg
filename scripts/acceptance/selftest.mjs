@@ -230,7 +230,9 @@ async function runCase(c) {
   let doc = null;
   try {
     doc = JSON.parse(readFileSync(join(out, "latest.json"), "utf8"));
-  } catch {}
+  } catch {
+    // No report: the checks below see an empty result list.
+  }
   const rows = doc?.results ?? [];
   const fails = rows.filter((x) => x.status === "fail");
   const statusOf = (step) => rows.filter((x) => x.step === step).map((x) => x.status);
