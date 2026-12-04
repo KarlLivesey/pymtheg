@@ -1708,6 +1708,9 @@ export function resolveRust(
         ].sort(),
       );
     }
+  // Memo for globsMayReachFailedFile: crate root -> a failed file is reachable.
+  const failedReach = new Map<string, boolean>();
+  let failedRoots: Set<string> | undefined;
   const opaqueScopes = new Set<string>();
   const libraryOpaqueScopes = new Set<string>();
   const hardOpaqueScopes = new Set<string>();
@@ -3082,7 +3085,11 @@ export function resolveRust(
     if (
       globs.length &&
       !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc) &&
-      !(useHead && useHeadHasOuterBinding(name, headNs, loc, seen))
+      !(
+        useHead &&
+        useHeadHasOuterBinding(name, headNs, loc, seen) &&
+        !globsMayReachFailedFile(loc.crate)
+      )
     ) {
       // A failed glob has unknown exports. It is never evidence that this
       // particular name traverses the failed file (the prelude may supply it).
@@ -7614,6 +7621,40 @@ export function resolveRust(
     return (
       !loc.libraryModuleMember && provenExternPreludeCrate(name, loc, seen, loc)
     );
+  }
+
+  /**
+   * Whether a module glob in this crate could reach a file that failed to
+   * parse: one in the crate itself or in a checkout crate it depends on. The
+   * use-head shortcut skips globs on the strength of E0659, which holds only
+   * for code that can be read, so it applies only when this is false; the
+   * full glob lookup otherwise reports the failed file.
+   */
+  function globsMayReachFailedFile(crate: Crate): boolean {
+    let reached = failedReach.get(crate.root);
+    if (reached !== undefined) return reached;
+    if (!failedFiles.size) reached = false;
+    else {
+      failedRoots ??= new Set(
+        places.filter((p) => failedFiles.has(p.file)).map((p) => p.crate.root),
+      );
+      const visited = new Set<string>();
+      const pending = [crate];
+      reached = false;
+      while (pending.length && !reached) {
+        const next = pending.pop()!;
+        if (visited.has(next.root)) continue;
+        visited.add(next.root);
+        reached = failedRoots.has(next.root);
+        for (const manifest of [
+          ...next.deps.values(),
+          ...(next.dependencies ?? []).map((edge) => edge.manifest),
+        ])
+          pending.push(...(packagesByManifest.get(manifest) ?? []));
+      }
+    }
+    failedReach.set(crate.root, reached);
+    return reached;
   }
 
   /** A lexical head that names exactly one proven extern-prelude crate. */

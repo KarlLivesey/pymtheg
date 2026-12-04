@@ -4446,6 +4446,8 @@ glob reexport of the same crate resolves alike. Expression and type paths
 keep the glob lookup, because rustc lets a glob shadow the crate there.
 Edition 2015, `#![no_implicit_prelude]`, a dependency edge not proven
 under the lookup's conditions and other namespaces keep the previous
-lookup. Rust module
-68 refreshes existing graphs for this decision.
+lookup. E0659 covers only globs that can be read, so a crate with a file
+that failed to parse, in itself or in a checkout crate it depends on, also
+keeps the full glob lookup, which reports the failed file. Rust module
+69 refreshes existing graphs for this decision.
 [Compiler controls](../evidence/rust-use-head-extern-prelude/README.md)
