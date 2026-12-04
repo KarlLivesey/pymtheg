@@ -1,0 +1,46 @@
+{
+  "candidate": {
+    "commit": "97ec3d8bce34bd61c47870c444e40e2ddce5568e",
+    "base": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+    "releaseSha256": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888,
+    "typescriptModuleVersion": 83,
+    "rustModuleVersion": 67
+  },
+  "mergedHeads": {
+    "rustRequiredMemoIndex": "1767ce16",
+    "typescriptMergedNamespace": "df8b2bfe",
+    "typescriptLocalEval": "500e089b"
+  },
+  "verification": {
+    "buildCore": "passed",
+    "testsPassed": 231,
+    "testsFailed": 0,
+    "testSuites": [
+      "graph-typescript-merged-namespace",
+      "graph-typescript-local-eval",
+      "graph-typescript-readers",
+      "graph-typescript-resolution",
+      "graph-rust-provider-memo",
+      "graph-rust-macro-scope",
+      "graph-rust-macro-recall-3-cache"
+    ]
+  },
+  "sameBuildPreparedReplays": {
+    "drizzle-team/drizzle-orm": {
+      "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+      "baseline": "installed, verified independently of prepared declarations",
+      "preparation": "verified published declaration inputs",
+      "state": "started"
+    },
+    "mui/material-ui": {
+      "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
+      "baseline": "installed with the pinned package manager",
+      "preparation": "lockfile-verified Babel runtime helper declarations",
+      "state": "started"
+    }
+  },
+  "scope": "Candidate integration for same-build replays. The selected tests exercise the combined implementation. Full fixed-corpus verification is outstanding."
+}
