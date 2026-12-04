@@ -1,0 +1,42 @@
+{
+  "installedLevel2": 40063,
+  "retargets": {
+    "Vitest expect export alias": 3278,
+    "library to checkout": 1,
+    "library unit or ecosystem changed": 46,
+    "same unit, old subpath prefix dropped": 205,
+    "same unit, other identity change": 264
+  },
+  "sites": 46888,
+  "sourceLevel2": 33580,
+  "transitions": {
+    "gain": 6788,
+    "open": 6520,
+    "preserved": 29481,
+    "retarget": 3794,
+    "withdrawal": 305
+  },
+  "vitestAliasKinds": {
+    "calls": 3077,
+    "imports": 201
+  },
+  "withdrawalUnits": {
+    "@rollup/plugin-commonjs": 2,
+    "@rollup/plugin-inject": 4,
+    "@rollup/plugin-json": 2,
+    "@rollup/plugin-replace": 4,
+    "@rsbuild/core": 2,
+    "@rspack/core": 27,
+    "buffer": 2,
+    "h3": 13,
+    "process": 1,
+    "rollup": 1,
+    "srvx": 45,
+    "timers": 2,
+    "vite": 200
+  },
+  "withdrawals": {
+    "ambiguous": 121,
+    "unresolved/external": 184
+  }
+}

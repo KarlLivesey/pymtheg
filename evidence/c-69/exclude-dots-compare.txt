@@ -1,0 +1,43 @@
+"pkg/*.ts"             deno=pkg/main.ts,pkg/a.b.ts graph=pkg/main.ts,pkg/a.b.ts same
+"pkg/.*.ts"            deno=pkg/.setup.ts graph=pkg/.setup.ts same
+"pkg/?setup.ts"        deno=- graph=- same
+"pkg/.?etup.ts"        deno=pkg/.setup.ts graph=pkg/.setup.ts same
+"pkg/a*.ts"            deno=pkg/a.b.ts graph=pkg/a.b.ts same
+"pkg/*.b.ts"           deno=pkg/a.b.ts graph=pkg/a.b.ts same
+"pkg/*"                deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts graph=pkg/main.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/sub/.cache/main.ts conservative: graph keeps Deno's route
+"pkg/*/main.ts"        deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"pkg/**"               deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts graph=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts same
+"pkg/**/main.ts"       deno=pkg/main.ts,pkg/chapter/main.ts graph=pkg/main.ts,pkg/chapter/main.ts same
+"**/main.ts"           deno=pkg/main.ts,pkg/chapter/main.ts graph=pkg/main.ts,pkg/chapter/main.ts same
+"**"                   deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts,.top/main.ts,other.ts graph=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts,.top/main.ts,other.ts same
+"*"                    deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts,.top/main.ts,other.ts graph=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts,other.ts conservative: graph keeps Deno's route
+"**/.hidden"           deno=pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts graph=pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts same
+"pkg/.hidden"          deno=pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts graph=pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts same
+"pkg/.hidden/**"       deno=pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts graph=pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts same
+"**/.cache/"           deno=pkg/sub/.cache/main.ts graph=pkg/sub/.cache/main.ts same
+"pkg/**/.cache"        deno=pkg/sub/.cache/main.ts graph=pkg/sub/.cache/main.ts same
+"pkg"                  deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts graph=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts same
+"pkg/"                 deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts graph=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts same
+"pkg/chapter/*.ts/"    deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"pkg/chapter/*.ts//"   deno=- graph=- same
+"pkg/chapter//"        deno=pkg/chapter/main.ts graph=- conservative: graph keeps Deno's route
+"pkg/chapter/"         deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"https://"             deno=rejected graph=- same
+"http://x"             deno=- graph=- same
+"file:///pkg"          deno=- graph=- same
+"pkg/chapter:x"        deno=- graph=- same
+"pkg/ chapter"         deno=- graph=- same
+"pkg/chapter "         deno=- graph=- same
+"pkg/ch apter"         deno=- graph=- same
+".top"                 deno=.top/main.ts graph=.top/main.ts same
+".top/"                deno=.top/main.ts graph=.top/main.ts same
+"./.top"               deno=.top/main.ts graph=.top/main.ts same
+"**/.top/**"           deno=.top/main.ts graph=.top/main.ts same
+"pkg/*/*"              deno=pkg/chapter/main.ts graph=pkg/chapter/main.ts same
+"pkg/*/"               deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts graph=pkg/main.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/sub/.cache/main.ts conservative: graph keeps Deno's route
+"pkg/?"                deno=- graph=- same
+"pkg/**/*"             deno=pkg/main.ts,pkg/.setup.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/.hidden/main.ts,pkg/.hidden/deep/main.ts,pkg/sub/.cache/main.ts graph=pkg/main.ts,pkg/a.b.ts,pkg/chapter/main.ts,pkg/sub/.cache/main.ts conservative: graph keeps Deno's route
+"pkg/**/*.ts"          deno=pkg/main.ts,pkg/a.b.ts,pkg/chapter/main.ts graph=pkg/main.ts,pkg/a.b.ts,pkg/chapter/main.ts same
+"*/main.ts"            deno=pkg/main.ts graph=pkg/main.ts same
+"*.ts"                 deno=other.ts graph=other.ts same
+same 37, conservative 5, wrong 0

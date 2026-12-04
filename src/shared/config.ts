@@ -25,6 +25,92 @@ export interface LocalTrust {
   trust: ProjectTrust;
   /** Local-only per-language settings: true, false or an absolute tool path. */
   toolchain?: Record<string, boolean | string>;
+  /** C-109: prepared compiler inputs the owner declared for the Rust route. */
+  rustInputs?: RustInputs;
+}
+/**
+ * C-109: prepared contents for the Rust route's compiler copy, declared by
+ * this machine's owner for one checkout and kept with its trust answer,
+ * never in a repository. Each Git link names its exported files and its raw
+ * commit object; nested Git links inside it stay empty. `native` names
+ * system files the build reads outside Cargo (headers, libraries,
+ * pkg-config files) and the pkg-config the route must find on its PATH.
+ * Every path is absolute; nothing here is fetched.
+ */
+export interface RustInputs {
+  version: 1;
+  gitlinks: {
+    path: string;
+    files: string;
+    commitObject: string;
+    nested?: { path: string; commit: string }[];
+  }[];
+  native?: { paths: string[]; pkgConfig?: string };
+}
+/** The declared inputs' form (a wrong one is refused, never partly used). */
+export function rustInputs(value: unknown): RustInputs {
+  const fail = (why: string): never => {
+    throw Error(`Rust compiler inputs: ${why}`);
+  };
+  const absolute = (v: unknown): v is string =>
+    typeof v === "string" && v.startsWith("/") && !v.includes("\0");
+  const keys = (v: Record<string, unknown>, allowed: string[], at: string) => {
+    for (const key of Object.keys(v))
+      if (!allowed.includes(key)) fail(`unknown setting ${at}${key}`);
+  };
+  if (!object(value)) fail("the declaration must be an object");
+  const v = value as Record<string, unknown>;
+  keys(v, ["version", "gitlinks", "native"], "");
+  if (v.version !== 1) fail("version must be 1");
+  if (!Array.isArray(v.gitlinks)) fail("gitlinks must be a list");
+  const gitlinks = (v.gitlinks as unknown[]).map((entry, i) => {
+    if (!object(entry)) fail(`gitlinks[${i}] must be an object`);
+    const e = entry as Record<string, unknown>;
+    keys(e, ["path", "files", "commitObject", "nested"], `gitlinks[${i}].`);
+    if (typeof e.path !== "string" || !e.path)
+      fail(`gitlinks[${i}].path must be a checkout-relative path`);
+    if (!absolute(e.files) || !absolute(e.commitObject))
+      fail(`gitlinks[${i}] needs absolute files and commitObject paths`);
+    if (e.nested !== undefined && !Array.isArray(e.nested))
+      fail(`gitlinks[${i}].nested must be a list`);
+    const nested = ((e.nested as unknown[] | undefined) ?? []).map((n, j) => {
+      if (!object(n)) fail(`gitlinks[${i}].nested[${j}] must be an object`);
+      const m = n as Record<string, unknown>;
+      keys(m, ["path", "commit"], `gitlinks[${i}].nested[${j}].`);
+      if (
+        typeof m.path !== "string" ||
+        !m.path ||
+        typeof m.commit !== "string" ||
+        !/^[0-9a-f]{40}$/.test(m.commit)
+      )
+        fail(`gitlinks[${i}].nested[${j}] needs a path and a commit`);
+      return { path: m.path as string, commit: m.commit as string };
+    });
+    return {
+      path: e.path as string,
+      files: e.files as string,
+      commitObject: e.commitObject as string,
+      ...(nested.length ? { nested } : {}),
+    };
+  });
+  let native: RustInputs["native"];
+  if (v.native !== undefined) {
+    if (!object(v.native)) fail("native must be an object");
+    const n = v.native as Record<string, unknown>;
+    keys(n, ["paths", "pkgConfig"], "native.");
+    if (!Array.isArray(n.paths) || !n.paths.every(absolute))
+      fail("native.paths must be a list of absolute paths");
+    if (n.pkgConfig !== undefined && !absolute(n.pkgConfig))
+      fail("native.pkgConfig must be an absolute path");
+    native = {
+      paths: [...(n.paths as string[])],
+      ...(n.pkgConfig === undefined
+        ? {}
+        : { pkgConfig: n.pkgConfig as string }),
+    };
+  }
+  if (!gitlinks.length && !native) fail("the declaration declares nothing");
+  return { version: 1, gitlinks, ...(native ? { native } : {}) };
 }
 export const projectTrustValues: readonly ProjectTrust[] = [
   "trusted",
@@ -235,6 +321,20 @@ export function graphToolchains(
     routes[key] = typeof own === "string" ? own : true;
   }
   return routes;
+}
+
+/**
+ * C-109: the declared Rust compiler inputs that apply, or none. Only this
+ * machine's own entry for a trusted checkout supplies them, and only while
+ * the Rust route is on; nothing committed can (graphConfig has no such
+ * setting).
+ */
+export function localRustInputs(
+  config: ProjectConfig,
+  local: LocalTrust | undefined,
+): RustInputs | undefined {
+  if (graphToolchains(config, local).rust === undefined) return undefined;
+  return local?.rustInputs;
 }
 
 /** Committed tool paths, which graphToolchains never uses (reported as a warning). */

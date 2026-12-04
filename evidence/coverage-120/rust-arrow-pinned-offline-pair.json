@@ -1,0 +1,54 @@
+{
+  "id": "apache/arrow-rs",
+  "pin": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "build": {
+    "commit": "49b32835aec0f2b4b4a157d83f3a40acf5ab2763",
+    "sha256": "6a7d54484f33c142b6a79b510940098bdfd49cf16b5b5741a46e055c2d0df1e6",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "sourceOnly": {
+    "coldExit": 0,
+    "warmExit": 0,
+    "links": 511934,
+    "level2": 173660,
+    "assumed": 4401
+  },
+  "trustedOffline": {
+    "analyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    "coldState": "used",
+    "warmState": "used",
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmScipCacheHit": true,
+    "links": 511934,
+    "level2": 371165,
+    "assumed": 4401,
+    "seen": 164355,
+    "level2Gain": 197505
+  },
+  "audit": {
+    "sourceFileHashesEqual": true,
+    "sourceFileHashesSha256": "78a482f59c2ccfc0d93d734c062b478de4f3081f19f10c1d4c429ea1539119fd",
+    "removedSites": 0,
+    "addedSites": 0,
+    "sourceResolvedAndLibrary": 173693,
+    "offlineResolvedAndLibrary": 371198,
+    "missingPriorTargets": 0
+  },
+  "declaredToolchainExperiment": {
+    "analyzer": "rust-analyzer 1.100.0 (0ef1bc3 2026-11-09)",
+    "warmState": "partial",
+    "partialCauses": 20,
+    "selectedForScoring": false
+  },
+  "sourceConstructorExperiment": {
+    "scope": "Scratch catalogue addition for the standard Arc constructor on the exact Arrow pin.",
+    "baselineSha256": "89b8dc84e0af74e3f740f43bc8bd41a5b5cbb79d5825e3d26221e69e57b80c10",
+    "candidateSha256": "42deecf71585c58bd97a8094d2145999c8ece5b1cc36267b1dc0568958cbf9c3",
+    "mode": "source-only (default)",
+    "bothBuilds": {"coldExit": 0, "warmExit": 0, "warmReuse": 761, "links": 511934, "level2": 174302},
+    "auditedArcNewCalls": 9000,
+    "changedArcNewCallsOrReasons": 0
+  }
+}

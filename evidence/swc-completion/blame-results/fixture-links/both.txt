@@ -1,0 +1,2 @@
+decl-expando.js
+decl-namespace.ts

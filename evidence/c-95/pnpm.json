@@ -1,0 +1,97 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "node": "v24.21.0",
+  "heap": "default",
+  "result": "operation-limit",
+  "indexExit": 2,
+  "analysisComplete": false,
+  "calls": 6000000,
+  "stage": "helper-stabilization",
+  "macroQueries": {
+    "standard": 63353,
+    "opacity": 54016
+  },
+  "stages": {
+    "standard-provenance": {
+      "entries": 532483,
+      "globBases": 399487,
+      "trackedGlobGuards": 343,
+      "activeCycleReturns": 336189,
+      "contextualMemoHits": 0,
+      "maxSeen": 8
+    },
+    "opacity-accumulation": {
+      "entries": 41760,
+      "globBases": 7099,
+      "trackedGlobGuards": 263,
+      "activeCycleReturns": 3209,
+      "contextualMemoHits": 0,
+      "maxSeen": 6
+    },
+    "helper-stabilization": {
+      "entries": 5425757,
+      "globBases": 5017162,
+      "trackedGlobGuards": 34,
+      "activeCycleReturns": 4609017,
+      "contextualMemoHits": 514798,
+      "maxSeen": 32
+    }
+  },
+  "helperAttribution": {
+    "calls": 1000000,
+    "stage": "helper-stabilization",
+    "helpers": {
+      "completed": 148,
+      "active": [
+        {
+          "file": "pnpm/crates/deps-restorer/src/custom_fetcher/callbacks.rs",
+          "name": "serde",
+          "key": "1dc6074be00286384dfdb6d539202f8fbaccb994367706e0465f83820e95993f"
+        }
+      ]
+    },
+    "stageCalls": {
+      "initial-setup": 0,
+      "standard-provenance": 532483,
+      "opacity-accumulation": 41760,
+      "helper-stabilization": 425757
+    },
+    "indexExit": 2
+  },
+  "helperAttributionAtSixMillion": {
+    "calls": 6000000,
+    "stage": "helper-stabilization",
+    "helpersCompleted": 148,
+    "activeKey": "1dc6074be00286384dfdb6d539202f8fbaccb994367706e0465f83820e95993f",
+    "activeFile": "pnpm/crates/deps-restorer/src/custom_fetcher/callbacks.rs",
+    "activeName": "serde",
+    "stageCalls": {
+      "initial-setup": 0,
+      "standard-provenance": 532483,
+      "opacity-accumulation": 41760,
+      "helper-stabilization": 5425757
+    },
+    "indexExit": 2
+  },
+  "absenceProbe": {
+    "calls": 6000000,
+    "stage": "post-export-decisions",
+    "helpersCompleted": 603,
+    "helpersActive": [],
+    "macroAcceptedUnits": 0,
+    "serdeProviders": {},
+    "helperLookupsObserved": 1673,
+    "helperLookupsSkipped": 1391,
+    "serdeLookupsSkipped": 1032,
+    "stageCalls": {
+      "initial-setup": 0,
+      "standard-provenance": 532483,
+      "opacity-accumulation": 41760,
+      "helper-stabilization": 15,
+      "captured-exports": 0,
+      "post-export-decisions": 5425742
+    },
+    "indexExit": 2,
+    "analysisComplete": false
+  }
+}

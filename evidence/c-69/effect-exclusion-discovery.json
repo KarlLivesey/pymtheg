@@ -1,0 +1,9 @@
+{
+ "note": "Deno 2.9.8 `deno check` discovery on the installed Effect pin 4d6ba15c (exit 0) against the graph's exclusion test on a97e0212, over the TypeScript sources (declaration files left out).",
+ "tsFiles": 2376,
+ "denoDiscovered": 1291,
+ "graphExcluded": 1085,
+ "denoExcluded": 1085,
+ "graphExcludesDiscovered": 0,
+ "denoOnlyExcluded": 0
+}

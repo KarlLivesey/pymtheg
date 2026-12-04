@@ -1,0 +1,1342 @@
+{
+  "typescriptFiles": 27194,
+  "failures": 12680,
+  "kinds": {
+    "unclassified": 8397,
+    "content": 4064,
+    "transient": 219
+  },
+  "storedMarkers": 4064,
+  "encodingCaptures": [
+    {
+      "path": "tsc/testdata/baselines/reference/compiler/regexInvalidUtf8WithUnicodeFlag.js",
+      "kind": "unclassified",
+      "hash": "ca01238cd66cd5fa172752af43cd2d9c24e977228135802614f4e030d47f765c",
+      "diagnostics": [
+        {
+          "message": "Unsupported source encoding: expected valid UTF-8"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/bom-utf16be.ts",
+      "kind": "unclassified",
+      "hash": "ca64e01f8e6525c128bec5b0c87142f14bfa2c428a63dcb63cb3343b6b6b4b5c",
+      "diagnostics": [
+        {
+          "message": "Unsupported source encoding: expected valid UTF-8"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/bom-utf16le.ts",
+      "kind": "unclassified",
+      "hash": "4f5002ef5f9191b97482d5f793555932732c57d1383ecdb5036a7fd6d298891d",
+      "diagnostics": [
+        {
+          "message": "Unsupported source encoding: expected valid UTF-8"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts",
+      "kind": "unclassified",
+      "hash": "1bb19e50ff76a078d82daafe03ca22f9affd62f9a69ed75c42b996d8e138907b",
+      "diagnostics": [
+        {
+          "message": "Unsupported source encoding: expected valid UTF-8"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    }
+  ],
+  "afterC85ReadableRetried": 8612,
+  "firstRetried": {
+    "path": "tsc/testdata/baselines/reference/compiler/2dArrays.js",
+    "kind": "unclassified",
+    "hash": "eba00ce4cafe29db7d3b998d8cfd0b0a972ee5dafc0ef3bd995c0bfc37cad373",
+    "diagnostics": [
+      {
+        "message": "Syntax error at line 8, column 13: Type annotations can only be used in TypeScript files. Found: \"boolean\".",
+        "range": {
+          "start": 109,
+          "end": 116
+        }
+      },
+      {
+        "message": "Syntax error at line 12, column 12: Type annotations can only be used in TypeScript files. Found: \"Ship[]\".",
+        "range": {
+          "start": 154,
+          "end": 160
+        }
+      },
+      {
+        "message": "Syntax error at line 13, column 12: Type annotations can only be used in TypeScript files. Found: \"Cell[]\".",
+        "range": {
+          "start": 178,
+          "end": 184
+        }
+      },
+      {
+        "message": "Syntax error at line 15, column 5: The 'private' modifier can only be used in TypeScript files. Found: \"private\".",
+        "range": {
+          "start": 196,
+          "end": 203
+        }
+      }
+    ],
+    "invalid": true,
+    "analyzer": "58+typescript-5.9.3",
+    "loadedBy": ["(inferred)"],
+    "resultDataKeys": ["analyzer", "failedFilesDigest", "invalid", "loadedBy"]
+  },
+  "firstCompiler": [
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=commonjs).js",
+      "kind": "unclassified",
+      "hash": "2f6378c8098b6735216dadfc7e4c6ee43454c00d65a6fe771241e4209fde0316",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=es2015).js",
+      "kind": "unclassified",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=es2020).js",
+      "kind": "unclassified",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    }
+  ],
+  "compilerFailures": [
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=commonjs).js",
+      "kind": "unclassified",
+      "hash": "2f6378c8098b6735216dadfc7e4c6ee43454c00d65a6fe771241e4209fde0316",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=es2015).js",
+      "kind": "unclassified",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=es2020).js",
+      "kind": "unclassified",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=esnext).js",
+      "kind": "unclassified",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=nodenext).js",
+      "kind": "unclassified",
+      "hash": "e456790cf0a4a7b958af9e821dad95088732727cb7cb474bcfc06b6d78b2eb1e",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/baselines/reference/conformance/dynamicImportDefer(module=preserve).js",
+      "kind": "unclassified",
+      "hash": "5298cbda51c4374796e6a06acb1a174b997fbad53f9085d2a8512e3d5d3594f2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/constantEnumAssert.ts",
+      "kind": "unclassified",
+      "hash": "4db3643356e06f106cbe0cfe66ee0830a785dad6abe758a957fc045d54c9fd7c",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/constructorOverloads1.ts",
+      "kind": "unclassified",
+      "hash": "afce06f17920d08b413cebbcefd2da8a4120caf2ac0f3764af667150ad1cc199",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/constructorOverloads2.ts",
+      "kind": "unclassified",
+      "hash": "266c998883b81992ecb24179fab61389eb90ae2f028d0a1ae25ab089040a6804",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/constructorOverloads3.ts",
+      "kind": "unclassified",
+      "hash": "e9df1dd07a8146b90807cec3b339e008b73f4cbaca9c52e3fa69b038bb7300b3",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/constructorOverloads6.ts",
+      "kind": "unclassified",
+      "hash": "33879a7538cc86c9bdcd23a00ce92bef0d21c2bb15cc8d13aac13296624bf7f0",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/duplicateLocalVariable4.ts",
+      "kind": "unclassified",
+      "hash": "902b0e50a22e5e015513ca888396e565b73cf7f9fb54d3fc26deb880afc2be04",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/duplicateObjectLiteralProperty_computedName2.ts",
+      "kind": "unclassified",
+      "hash": "4a7dc5d485d1a17d9892cc982312e2b99f63f44e774f00884a15d9115380b305",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/jsxCallbackWithDestructuring.tsx",
+      "kind": "unclassified",
+      "hash": "ccaf47daf7ea7a25e8ecb2d0b0e835c6874f2eea20b23aa6d2d7df0fb6baa689",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Cannot read properties of undefined (reading 'id')"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/numericEnumMappedType.ts",
+      "kind": "unclassified",
+      "hash": "a76b468a0859d0ecf9dec6ca6745a7b35af7d0f197eb1a6c9837bd9a2cdd0700",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/sharedMemberLayoutGenericBase1.ts",
+      "kind": "unclassified",
+      "hash": "27375bb9d700c2d4c4682505c709f6c68e2db0bc8e92999e07ee629a00b56f42",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Cannot read properties of undefined (reading 'get')"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/staticPropertyUsedBeforeInitializationWithStaticBlocks.ts",
+      "kind": "unclassified",
+      "hash": "adbca84934708b1d2d368654397875482bfa1806b40eae7f7b553a9d77794d51",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/unreachableFlowAfterThrowingForHead1.ts",
+      "kind": "unclassified",
+      "hash": "d7adfdb6a1accd484bd4e23613e7d2d026bf15093bc41239f0f79d324c6642ac",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 8, column 10 without a limit)"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/unreachableFlowAfterThrowingForInOfHead1.ts",
+      "kind": "unclassified",
+      "hash": "b33758a586ad7fb32a50c0bcb6c281bc0bc2a6205098964e6a05d46362ed42a8",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 7, column 16 without a limit)"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/compiler/unreachableFlowAfterThrowingForInOfHead2.ts",
+      "kind": "unclassified",
+      "hash": "724d084e20bc57c1d1644e5d37e0b128e743d429d55ca23a580cedf7835bfb56",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 7, column 16 without a limit)"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/enums/enumBasics.ts",
+      "kind": "unclassified",
+      "hash": "c888e110eb525322c6f63f79ad4080a75475890c26715249217283121b7adc22",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/es6/restParameters/readonlyRestParameters.ts",
+      "kind": "unclassified",
+      "hash": "8df51fd0842e556453bd559b16de9e238d9aa48e78d14924097be0b19809d8d2",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/es6/spread/arraySpreadInCall.ts",
+      "kind": "unclassified",
+      "hash": "ba62d2890d028652c4cfacbc7a02adbcda25fd0b0132d981f1f0581bfd68bfae",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/es7/exponentiationOperator/exponentiationOperatorWithInvalidOperands.ts",
+      "kind": "unclassified",
+      "hash": "06dbf68fbb2e0c9f15bf10fa5e9cde22ac7feea68e486389fe8047a9c2419857",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/es7/exponentiationOperator/exponentiationOperatorWithUndefinedValueAndValidOperands.ts",
+      "kind": "unclassified",
+      "hash": "ab3b0d0d0dadc8f989ba06f85e3d4c0e2019005537b7087a8c47513cd261933f",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/binaryOperators/additionOperator/additionOperatorWithAnyAndEveryType.ts",
+      "kind": "unclassified",
+      "hash": "8f4cf696312ca86626c4754d23ce6d63bcee8452fca434b4cfe139ddcc2fa394",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/binaryOperators/additionOperator/additionOperatorWithInvalidOperands.ts",
+      "kind": "unclassified",
+      "hash": "e0b30182fb7c7fb6dc5c0c0bb5efe5dfc80a03c18a9a2f2b41413dc1ce95af21",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/binaryOperators/arithmeticOperator/arithmeticOperatorWithEnum.ts",
+      "kind": "unclassified",
+      "hash": "18661145724c093908600af11ecab9969a27bb3b66dcc6149907f544b944fd02",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/binaryOperators/arithmeticOperator/arithmeticOperatorWithEnumUnion.ts",
+      "kind": "unclassified",
+      "hash": "de369bbfa2742f28d79f5a41676c4f1f082d8c3f985a22122108e820bdee397d",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/binaryOperators/arithmeticOperator/arithmeticOperatorWithInvalidOperands.ts",
+      "kind": "unclassified",
+      "hash": "fefc502ba2cc1d9d499daba3d5cd8a08a6a350d3037ed899af595eba159afbf3",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/functionCalls/typeArgumentInferenceWithObjectLiteral.ts",
+      "kind": "unclassified",
+      "hash": "7708a2a4e731b346fd0f8259d62fb6a70fd98c091db0f46ac43e5bda9c296cf4",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/typeGuards/typeGuardsWithInstanceOfByConstructorSignature.ts",
+      "kind": "unclassified",
+      "hash": "7e01bdada532e1712090dac6232e3fdd4edfb571a72982d1ec5b9d5570fa1fa3",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/expressions/typeGuards/typeGuardsWithInstanceOfBySymbolHasInstance.ts",
+      "kind": "unclassified",
+      "hash": "c9ecb92d7fcc03e6dfc477c7d7a4dcb473b98eeda920aeb765c9dea462a7d8d8",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/importDefer/dynamicImportDefer.ts",
+      "kind": "unclassified",
+      "hash": "344bd9d793c600cfc5e29f5d1f1f4ebf79c972f1c5c2f35b68469df930994ace",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression: Trying to get the type of `import.defer` in `import.defer(...)`"
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/types/rest/genericRestParameters1.ts",
+      "kind": "unclassified",
+      "hash": "9c258d1af1cb96deb9e72007ff09313a76915f38acadf3d4cac2744cb49870ba",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/types/rest/genericRestParameters3.ts",
+      "kind": "unclassified",
+      "hash": "06ccf9b8f3d98195765c6e8b5bfa20e48fe6731f0942d4ae2042d5e935bf87b4",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/types/typeRelationships/bestCommonType/bestCommonTypeOfTuple.ts",
+      "kind": "unclassified",
+      "hash": "976dcda923b414e56af8b9c73aa2588d9383bb2fcb20588302eb2736bb3eb51f",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/types/typeRelationships/subtypesAndSuperTypes/subtypesOfTypeParameter.ts",
+      "kind": "unclassified",
+      "hash": "cd2b537229c61af77dae7947e4f690a34ccd09d0c5de4710e41834fcf299452c",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    },
+    {
+      "path": "tsc/testdata/tests/cases/conformance/types/typeRelationships/subtypesAndSuperTypes/subtypesOfTypeParameterWithConstraints2.ts",
+      "kind": "unclassified",
+      "hash": "4a4d13d1b4a7e334bcaa54017fe88e164eecdb925625086650029b7bc9020949",
+      "diagnostics": [
+        {
+          "message": "The TypeScript compiler failed while analysing this file: Debug Failure. False expression."
+        }
+      ],
+      "invalid": false,
+      "analyzer": null,
+      "loadedBy": null,
+      "resultDataKeys": []
+    }
+  ],
+  "afterBothOptionLocalCertification": {
+    "changed": 286,
+    "recorded": "fd49317eaae750b8b4ffac70a435dfa736741d9e27de5aa4957ded6b633bfb95",
+    "expected": "c1d78ac2b914ce89e5985ce18ac73b56c29cc2ee5536d58604dddf2ff3fe8216",
+    "equal": false,
+    "keptMetadataConsistent": true,
+    "firstRemaining": [
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/decoratorMetadataElidedImport(module=commonjs).js",
+        "kind": "unclassified",
+        "hash": "ef6ecb8a3373f13f4b58e45625a7cc366051ce25b6ff8cfeb0eb0699d488dfd9",
+        "diagnostics": [
+          {
+            "message": "Syntax error at line 4, column 8: The 'declare' modifier can only be used in TypeScript files. Found: \"declare\".",
+            "range": {
+              "start": 100,
+              "end": 107
+            }
+          },
+          {
+            "message": "Syntax error at line 4, column 33: Type parameter declarations can only be used in TypeScript files. Found: \"T\".",
+            "range": {
+              "start": 125,
+              "end": 126
+            }
+          },
+          {
+            "message": "Syntax error at line 9, column 22: Type annotations can only be used in TypeScript files. Found: \"any\".",
+            "range": {
+              "start": 215,
+              "end": 218
+            }
+          },
+          {
+            "message": "Syntax error at line 9, column 30: Type annotations can only be used in TypeScript files. Found: \"any\".",
+            "range": {
+              "start": 223,
+              "end": 226
+            }
+          },
+          {
+            "message": "Syntax error at line 9, column 38: Type annotations can only be used in TypeScript files. Found: \"any\".",
+            "range": {
+              "start": 231,
+              "end": 234
+            }
+          },
+          {
+            "message": "Syntax error at line 13, column 9: Decorators are not valid here. Found: \"@whatever\".",
+            "range": {
+              "start": 270,
+              "end": 279
+            }
+          },
+          {
+            "message": "Syntax error at line 13, column 25: Type annotations can only be used in TypeScript files. Found: \"string\".",
+            "range": {
+              "start": 286,
+              "end": 292
+            }
+          },
+          {
+            "message": "Syntax error at line 14, column 9: Decorators are not valid here. Found: \"@whatever\".",
+            "range": {
+              "start": 302,
+              "end": 311
+            }
+          },
+          {
+            "message": "Syntax error at line 14, column 25: Type annotations can only be used in TypeScript files. Found: \"number\".",
+            "range": {
+              "start": 318,
+              "end": 324
+            }
+          },
+          {
+            "message": "Syntax error at line 15, column 8: Type annotations can only be used in TypeScript files. Found: \"Observable<string>\".",
+            "range": {
+              "start": 332,
+              "end": 350
+            }
+          },
+          {
+            "message": "Syntax error at line 16, column 16: Non-null assertions can only be used in TypeScript files. Found: \"null!\".",
+            "range": {
+              "start": 368,
+              "end": 373
+            }
+          }
+        ],
+        "invalid": true,
+        "analyzer": "58+typescript-5.9.3",
+        "loadedBy": ["(inferred)"],
+        "resultDataKeys": [
+          "analyzer",
+          "failedFilesDigest",
+          "invalid",
+          "loadedBy"
+        ]
+      },
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/decoratorMetadataElidedImport(module=esnext).js",
+        "kind": "unclassified",
+        "hash": "cd8b5e6cba383f264a0b39b09b55a537add65a2a864ab87cda388f8ee0dd8e1c",
+        "diagnostics": [
+          {
+            "message": "Syntax error at line 4, column 8: The 'declare' modifier can only be used in TypeScript files. Found: \"declare\".",
+            "range": {
+              "start": 100,
+              "end": 107
+            }
+          },
+          {
+            "message": "Syntax error at line 4, column 33: Type parameter declarations can only be used in TypeScript files. Found: \"T\".",
+            "range": {
+              "start": 125,
+              "end": 126
+            }
+          },
+          {
+            "message": "Syntax error at line 9, column 22: Type annotations can only be used in TypeScript files. Found: \"any\".",
+            "range": {
+              "start": 215,
+              "end": 218
+            }
+          },
+          {
+            "message": "Syntax error at line 9, column 30: Type annotations can only be used in TypeScript files. Found: \"any\".",
+            "range": {
+              "start": 223,
+              "end": 226
+            }
+          },
+          {
+            "message": "Syntax error at line 9, column 38: Type annotations can only be used in TypeScript files. Found: \"any\".",
+            "range": {
+              "start": 231,
+              "end": 234
+            }
+          },
+          {
+            "message": "Syntax error at line 13, column 9: Decorators are not valid here. Found: \"@whatever\".",
+            "range": {
+              "start": 270,
+              "end": 279
+            }
+          },
+          {
+            "message": "Syntax error at line 13, column 25: Type annotations can only be used in TypeScript files. Found: \"string\".",
+            "range": {
+              "start": 286,
+              "end": 292
+            }
+          },
+          {
+            "message": "Syntax error at line 14, column 9: Decorators are not valid here. Found: \"@whatever\".",
+            "range": {
+              "start": 302,
+              "end": 311
+            }
+          },
+          {
+            "message": "Syntax error at line 14, column 25: Type annotations can only be used in TypeScript files. Found: \"number\".",
+            "range": {
+              "start": 318,
+              "end": 324
+            }
+          },
+          {
+            "message": "Syntax error at line 15, column 8: Type annotations can only be used in TypeScript files. Found: \"Observable<string>\".",
+            "range": {
+              "start": 332,
+              "end": 350
+            }
+          },
+          {
+            "message": "Syntax error at line 16, column 16: Non-null assertions can only be used in TypeScript files. Found: \"null!\".",
+            "range": {
+              "start": 368,
+              "end": 373
+            }
+          }
+        ],
+        "invalid": true,
+        "analyzer": "58+typescript-5.9.3",
+        "loadedBy": ["(inferred)"],
+        "resultDataKeys": [
+          "analyzer",
+          "failedFilesDigest",
+          "invalid",
+          "loadedBy"
+        ]
+      },
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/decoratorMetadataObjectLiteralMethodNoCrash.js",
+        "kind": "unclassified",
+        "hash": "8b910ed6c4ea4af6162f749fb8d8910d5a95d95dde30fed8fa72f92685876a6d",
+        "diagnostics": [
+          {
+            "message": "Syntax error at line 4, column 18: Signature declarations can only be used in TypeScript files. Found: \"dec\".",
+            "range": {
+              "start": 155,
+              "end": 158
+            }
+          },
+          {
+            "message": "Syntax error at line 7, column 7: Decorators are not valid here. Found: \"@dec\".",
+            "range": {
+              "start": 200,
+              "end": 204
+            }
+          },
+          {
+            "message": "Syntax error at line 7, column 15: Type annotations can only be used in TypeScript files. Found: \"string\".",
+            "range": {
+              "start": 208,
+              "end": 214
+            }
+          },
+          {
+            "message": "Syntax error at line 12, column 12: Type annotations can only be used in TypeScript files. Found: \"number\".",
+            "range": {
+              "start": 253,
+              "end": 259
+            }
+          },
+          {
+            "message": "Syntax error at line 16, column 15: Decorators are not valid here. Found: \"@dec\".",
+            "range": {
+              "start": 308,
+              "end": 312
+            }
+          },
+          {
+            "message": "Syntax error at line 16, column 23: Type annotations can only be used in TypeScript files. Found: \"string\".",
+            "range": {
+              "start": 316,
+              "end": 322
+            }
+          },
+          {
+            "message": "Syntax error at line 17, column 19: Decorators are not valid here. Found: \"@dec\".",
+            "range": {
+              "start": 346,
+              "end": 350
+            }
+          },
+          {
+            "message": "Syntax error at line 17, column 27: Type annotations can only be used in TypeScript files. Found: \"number\".",
+            "range": {
+              "start": 354,
+              "end": 360
+            }
+          }
+        ],
+        "invalid": true,
+        "analyzer": "58+typescript-5.9.3",
+        "loadedBy": ["(inferred)"],
+        "resultDataKeys": [
+          "analyzer",
+          "failedFilesDigest",
+          "invalid",
+          "loadedBy"
+        ]
+      }
+    ]
+  },
+  "afterFalseOptionLocalCertification": {
+    "changed": 258,
+    "recorded": "fd49317eaae750b8b4ffac70a435dfa736741d9e27de5aa4957ded6b633bfb95",
+    "expected": "c1d78ac2b914ce89e5985ce18ac73b56c29cc2ee5536d58604dddf2ff3fe8216",
+    "equal": false,
+    "keptMetadataConsistent": true,
+    "firstRemaining": [
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/sourceMapValidationStatements.js",
+        "kind": "transient",
+        "hash": "89c1e1a40a4cfc4972a20a44b817113cdc7a11bd3abf55ce289edeab8cf38c9f",
+        "diagnostics": [
+          {
+            "message": "Internal error in the TypeScript module while reading tsc/testdata/baselines/reference/compiler/sourceMapValidationStatements.js (a defect in pymtheg, not a problem in this file; it is retried on the next index): Cannot read properties of undefined (reading 'kind')"
+          }
+        ],
+        "invalid": false,
+        "analyzer": null,
+        "loadedBy": null,
+        "resultDataKeys": []
+      },
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/taggedTemplateStringsWithCurriedFunction(target=es2015).js",
+        "kind": "transient",
+        "hash": "20dbb1136715bfd3760707a307ac4254f9f55cddacda663d0e29707ebccea7cd",
+        "diagnostics": [
+          {
+            "message": "Internal error in the TypeScript module while reading tsc/testdata/baselines/reference/compiler/taggedTemplateStringsWithCurriedFunction(target=es2015).js (a defect in pymtheg, not a problem in this file; it is retried on the next index): Cannot read properties of undefined (reading 'kind')"
+          }
+        ],
+        "invalid": false,
+        "analyzer": null,
+        "loadedBy": null,
+        "resultDataKeys": []
+      },
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/unusedDestructuringParameters.js",
+        "kind": "transient",
+        "hash": "c50aaa905ac954fe5c8f31b85e5337978860222bfa528a3c01758db1d2644a06",
+        "diagnostics": [
+          {
+            "message": "Internal error in the TypeScript module while reading tsc/testdata/baselines/reference/compiler/unusedDestructuringParameters.js (a defect in pymtheg, not a problem in this file; it is retried on the next index): Cannot read properties of undefined (reading 'kind')"
+          }
+        ],
+        "invalid": false,
+        "analyzer": null,
+        "loadedBy": null,
+        "resultDataKeys": []
+      }
+    ]
+  },
+  "currentGuard": {
+    "changed": 8612,
+    "recorded": "fd49317eaae750b8b4ffac70a435dfa736741d9e27de5aa4957ded6b633bfb95",
+    "expected": "c1d78ac2b914ce89e5985ce18ac73b56c29cc2ee5536d58604dddf2ff3fe8216",
+    "equal": false,
+    "keptMetadataConsistent": true,
+    "firstRemaining": [
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/2dArrays.js",
+        "kind": "unclassified",
+        "hash": "eba00ce4cafe29db7d3b998d8cfd0b0a972ee5dafc0ef3bd995c0bfc37cad373",
+        "diagnostics": [
+          {
+            "message": "Syntax error at line 8, column 13: Type annotations can only be used in TypeScript files. Found: \"boolean\".",
+            "range": {
+              "start": 109,
+              "end": 116
+            }
+          },
+          {
+            "message": "Syntax error at line 12, column 12: Type annotations can only be used in TypeScript files. Found: \"Ship[]\".",
+            "range": {
+              "start": 154,
+              "end": 160
+            }
+          },
+          {
+            "message": "Syntax error at line 13, column 12: Type annotations can only be used in TypeScript files. Found: \"Cell[]\".",
+            "range": {
+              "start": 178,
+              "end": 184
+            }
+          },
+          {
+            "message": "Syntax error at line 15, column 5: The 'private' modifier can only be used in TypeScript files. Found: \"private\".",
+            "range": {
+              "start": 196,
+              "end": 203
+            }
+          }
+        ],
+        "invalid": true,
+        "analyzer": "58+typescript-5.9.3",
+        "loadedBy": ["(inferred)"],
+        "resultDataKeys": [
+          "analyzer",
+          "failedFilesDigest",
+          "invalid",
+          "loadedBy"
+        ]
+      },
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/ArrowFunctionExpression1.js",
+        "kind": "unclassified",
+        "hash": "bb62d60dc7f5c46e85a02eb493be967709ab819d9d31c45dad7be089d076bad6",
+        "diagnostics": [
+          {
+            "message": "Syntax error at line 4, column 10: Parameter modifiers can only be used in TypeScript files. Found: \"public\".",
+            "range": {
+              "start": 109,
+              "end": 115
+            }
+          },
+          {
+            "message": "Syntax error at line 4, column 20: Type annotations can only be used in TypeScript files. Found: \"string\".",
+            "range": {
+              "start": 119,
+              "end": 125
+            }
+          }
+        ],
+        "invalid": true,
+        "analyzer": "58+typescript-5.9.3",
+        "loadedBy": ["(inferred)"],
+        "resultDataKeys": [
+          "analyzer",
+          "failedFilesDigest",
+          "invalid",
+          "loadedBy"
+        ]
+      },
+      {
+        "path": "tsc/testdata/baselines/reference/compiler/ClassDeclaration10.js",
+        "kind": "unclassified",
+        "hash": "8a44ea56c4fb1261c54a9592d207bc16ecd11228373db836f82851f3b26750fc",
+        "diagnostics": [
+          {
+            "message": "Syntax error at line 5, column 4: Signature declarations can only be used in TypeScript files. Found: \"constructor\".",
+            "range": {
+              "start": 101,
+              "end": 112
+            }
+          },
+          {
+            "message": "Syntax error at line 6, column 4: Signature declarations can only be used in TypeScript files. Found: \"foo\".",
+            "range": {
+              "start": 119,
+              "end": 122
+            }
+          }
+        ],
+        "invalid": true,
+        "analyzer": "58+typescript-5.9.3",
+        "loadedBy": ["(inferred)"],
+        "resultDataKeys": [
+          "analyzer",
+          "failedFilesDigest",
+          "invalid",
+          "loadedBy"
+        ]
+      }
+    ]
+  },
+  "contexts": {
+    "count": 4495,
+    "configs": [
+      {
+        "path": "packages/typescript-wasip1-wasm/tsconfig.json",
+        "hash": "04d0027975650c91ca4f079d52e4ac292358cedb1c6268827025e4ea0c77113b",
+        "compilerOptions": {
+          "target": "es2022",
+          "lib": ["es2022", "dom"],
+          "strict": true,
+          "exactOptionalPropertyTypes": true,
+          "composite": true,
+          "forceConsistentCasingInFileNames": true,
+          "rewriteRelativeImportExtensions": true,
+          "verbatimModuleSyntax": true,
+          "module": "node16",
+          "isolatedDeclarations": true,
+          "sourceMap": true,
+          "declaration": true,
+          "declarationMap": true,
+          "rootDir": "src",
+          "outDir": "dist"
+        },
+        "extends": null
+      },
+      {
+        "path": "packages/typescript/schemas/jsconfig.schema.json",
+        "hash": "0ff05b9266b38965aded3f078322a9af2cbd82db4c74f59fdd8da0ca869b7ec1",
+        "compilerOptions": null,
+        "extends": null
+      },
+      {
+        "path": "packages/typescript/schemas/tsconfig.schema.json",
+        "hash": "59e069b0bf8455f722ec97f7be4d842c7a972e1c54e9879e7574100693b56484",
+        "compilerOptions": null,
+        "extends": null
+      },
+      {
+        "path": "packages/typescript/test/tsconfig.json",
+        "hash": "6cc0395fa6f8ea13b6fac3ac4385869d72b6f78f83a2a7581a2c9173745a0391",
+        "jsonOnlyParseable": false
+      },
+      {
+        "path": "packages/typescript/tsconfig.base.json",
+        "hash": "9d65e76293439b958a216269e7af2a2ef1db2ae360d97c778c825ccddca83ce9",
+        "compilerOptions": {
+          "target": "es2022",
+          "lib": ["es2022"],
+          "strict": true,
+          "exactOptionalPropertyTypes": true,
+          "composite": true,
+          "forceConsistentCasingInFileNames": true,
+          "rewriteRelativeImportExtensions": true,
+          "verbatimModuleSyntax": true,
+          "types": ["node"]
+        },
+        "extends": null
+      },
+      {
+        "path": "packages/typescript/tsconfig.dev.json",
+        "hash": "b53e329baf5cae2bfb89a822f34db4d9f0bf4768aea8afb213a949341b1c09d9",
+        "compilerOptions": {
+          "rewriteRelativeImportExtensions": false,
+          "module": "nodenext",
+          "strict": true,
+          "noEmit": true,
+          "verbatimModuleSyntax": true,
+          "allowImportingTsExtensions": true
+        },
+        "extends": "./tsconfig.base.json"
+      },
+      {
+        "path": "packages/typescript/tsconfig.dist.json",
+        "hash": "feb795e4e27e3943a24b1a060d35c6a56e0fe3c0eb7185f8da83c2583869f379",
+        "compilerOptions": {
+          "composite": false,
+          "module": "node16",
+          "noEmit": true,
+          "skipLibCheck": false
+        },
+        "extends": "./tsconfig.base.json"
+      },
+      {
+        "path": "packages/typescript/tsconfig.json",
+        "hash": "5feb99935fd6ad91f37b6751d5e73762f179f2eee6d7f179a9df9caad82c144a",
+        "compilerOptions": {
+          "module": "node16",
+          "isolatedDeclarations": true,
+          "sourceMap": true,
+          "declaration": true,
+          "declarationMap": true,
+          "stripInternal": true,
+          "rootDir": "src",
+          "outDir": "dist"
+        },
+        "extends": "./tsconfig.base.json"
+      },
+      {
+        "path": "packages/vscode-typescript/test/tsconfig.json",
+        "hash": "6e41242c6e94aced590d046a0a5231441e4529b77a69ac43c1dfc10cae9249b7",
+        "compilerOptions": {
+          "rootDir": ".."
+        },
+        "extends": "../tsconfig.json"
+      },
+      {
+        "path": "packages/vscode-typescript/tsconfig.json",
+        "hash": "48fd4f82e9f225d51cda4107d50a0828a4797785ab1113aa510c0ba97d6fc9fd",
+        "compilerOptions": {
+          "rootDir": "src",
+          "outDir": "./dist",
+          "noEmit": true,
+          "target": "es2023",
+          "module": "preserve",
+          "moduleResolution": "bundler",
+          "types": ["node"],
+          "strict": true,
+          "noImplicitOverride": true
+        },
+        "extends": null
+      },
+      {
+        "path": "tools/scripts/gen/tsconfig.json",
+        "hash": "6494e2c2ef474e5caeeeddc62fa8f99b1788a8f5b4065293e957f5f4c8d55f64",
+        "compilerOptions": {
+          "module": "nodenext",
+          "lib": ["esnext"],
+          "noEmit": true,
+          "verbatimModuleSyntax": true,
+          "erasableSyntaxOnly": true,
+          "allowImportingTsExtensions": true,
+          "types": ["node"]
+        },
+        "extends": null
+      },
+      {
+        "path": "tools/scripts/lsp/tsconfig.json",
+        "hash": "c058b0b8fe14f0d5f0fa7d23405504055a0938c027b466e31f34ec4fcb98a0a5",
+        "compilerOptions": {
+          "target": "ESNext",
+          "module": "NodeNext",
+          "allowJs": true,
+          "checkJs": true,
+          "strict": true,
+          "noEmit": true,
+          "allowImportingTsExtensions": true,
+          "erasableSyntaxOnly": true,
+          "verbatimModuleSyntax": true,
+          "types": ["node"],
+          "noUnusedLocals": true,
+          "noUnusedParameters": true
+        },
+        "extends": null
+      },
+      {
+        "path": "tools/scripts/tsc/tsconfig.json",
+        "hash": "001d025f6425c5364226332568f5a86f5b06e36ae986910859555096bb15c3a6",
+        "compilerOptions": {
+          "resolveJsonModule": true
+        },
+        "extends": "../gen/tsconfig.json"
+      },
+      {
+        "path": "tools/scripts/wasm/tsconfig.json",
+        "hash": "12827fc9036bbfa4cd56de737957c2af3cc1c6138ea7b04afaf18f2f403d4ec7",
+        "jsonOnlyParseable": false
+      },
+      {
+        "path": "tsc/testdata/fixtures/compiler/tsconfig.json",
+        "hash": "6330d03c8b8cc75a7beb0ba4279d64a71a5e71f0b17b2a2484c12dfc65eee90f",
+        "compilerOptions": {
+          "types": []
+        },
+        "extends": "../tsconfig-base"
+      },
+      {
+        "path": "tsc/testdata/fixtures/tsconfig-base.json",
+        "hash": "ac1ad7dfda5fcb3abd48a6eaf0142f754ae8dc6fe5538bb17c68166e85c9af37",
+        "compilerOptions": {
+          "rootDir": ".",
+          "outDir": "../built/local",
+          "pretty": true,
+          "lib": ["es2020"],
+          "target": "es2020",
+          "module": "NodeNext",
+          "moduleResolution": "NodeNext",
+          "declaration": true,
+          "declarationMap": true,
+          "sourceMap": true,
+          "composite": true,
+          "emitDeclarationOnly": true,
+          "isolatedDeclarations": true,
+          "strict": true,
+          "strictBindCallApply": false,
+          "useUnknownInCatchVariables": false,
+          "noImplicitOverride": true,
+          "skipLibCheck": true,
+          "alwaysStrict": true,
+          "preserveConstEnums": true,
+          "newLine": "lf",
+          "types": []
+        },
+        "extends": null
+      }
+    ]
+  },
+  "loadedByCounts": {
+    "[\"(inferred)\"]": 8354,
+    "null": 258
+  },
+  "retriedCannotEqualMinimalFailedResult": 8573
+}

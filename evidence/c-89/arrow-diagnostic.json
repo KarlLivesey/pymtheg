@@ -1,0 +1,459 @@
+{
+  "pin": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "node": "24.21.0",
+  "heap": "default",
+  "mode": "source-only",
+  "limit": 12000000,
+  "processExit": 2,
+  "checkpoints": [
+    {
+      "c89": "phase-boundary",
+      "stage": "setup",
+      "calls": 0,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 1000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 1000000,
+          "use": 814084,
+          "glob": 813752,
+          "computed": 128660,
+          "cycles": 528450,
+          "completeHits": 264983,
+          "contextualHits": 77906,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 1000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 2000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 2000000,
+          "use": 1814084,
+          "glob": 1813752,
+          "computed": 271516,
+          "cycles": 1291307,
+          "completeHits": 264983,
+          "contextualHits": 172193,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 2000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 3000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 3000000,
+          "use": 2814084,
+          "glob": 2813752,
+          "computed": 414373,
+          "cycles": 2052832,
+          "completeHits": 264983,
+          "contextualHits": 267811,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 3000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 4000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 4000000,
+          "use": 3814084,
+          "glob": 3813752,
+          "computed": 557231,
+          "cycles": 2813053,
+          "completeHits": 264983,
+          "contextualHits": 364732,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 4000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 5000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 5000000,
+          "use": 4814084,
+          "glob": 4813752,
+          "computed": 700087,
+          "cycles": 3576044,
+          "completeHits": 264983,
+          "contextualHits": 458885,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 5000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 6000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 6000000,
+          "use": 5814084,
+          "glob": 5813752,
+          "computed": 842943,
+          "cycles": 4337570,
+          "completeHits": 264983,
+          "contextualHits": 554503,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 6000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 7000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 7000000,
+          "use": 6814084,
+          "glob": 6813752,
+          "computed": 985797,
+          "cycles": 5099280,
+          "completeHits": 264983,
+          "contextualHits": 649939,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 7000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 8000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 8000000,
+          "use": 7814084,
+          "glob": 7813752,
+          "computed": 1128658,
+          "cycles": 5862112,
+          "completeHits": 264983,
+          "contextualHits": 744246,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 8000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 9000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 9000000,
+          "use": 8814084,
+          "glob": 8813752,
+          "computed": 1271515,
+          "cycles": 6625104,
+          "completeHits": 264983,
+          "contextualHits": 838397,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 9000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 10000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 10000000,
+          "use": 9814084,
+          "glob": 9813752,
+          "computed": 1414371,
+          "cycles": 7389652,
+          "completeHits": 264983,
+          "contextualHits": 930993,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 10000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 11000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 11000000,
+          "use": 10814084,
+          "glob": 10813752,
+          "computed": 1557228,
+          "cycles": 8153966,
+          "completeHits": 264983,
+          "contextualHits": 1023822,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 11000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "checkpoint",
+      "stage": "standard-provenance",
+      "calls": 12000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 12000000,
+          "use": 11814084,
+          "glob": 11813752,
+          "computed": 1700084,
+          "cycles": 8916951,
+          "completeHits": 264983,
+          "contextualHits": 1117981,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 12000000,
+          "final": 0
+        }
+      }
+    },
+    {
+      "c89": "find-limit",
+      "stage": "standard-provenance",
+      "calls": 12000000,
+      "stages": {
+        "setup": {
+          "find": 0,
+          "use": 0,
+          "glob": 0,
+          "computed": 0,
+          "cycles": 0,
+          "completeHits": 0,
+          "contextualHits": 0,
+          "standard": 0,
+          "maxDepth": 0,
+          "early": 0,
+          "final": 0
+        },
+        "standard-provenance": {
+          "find": 12000000,
+          "use": 11814085,
+          "glob": 11813753,
+          "computed": 1700085,
+          "cycles": 8916951,
+          "completeHits": 264983,
+          "contextualHits": 1117981,
+          "standard": 19300,
+          "maxDepth": 22,
+          "early": 12000000,
+          "final": 0
+        }
+      }
+    }
+  ]
+}

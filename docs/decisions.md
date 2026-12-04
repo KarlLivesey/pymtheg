@@ -2565,6 +2565,29 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+**C-86, standard-library slices.** A complete, verified `core` or `alloc`
+SCIP descriptor for an inherent `[T]` method under `slice` supplies the
+declaring path `slice::[T]::method`. The compiler marker establishes the
+standard-library unit. Incomplete descriptions and other structural owners
+provide no slice proof. [Change note](changes/C-86.md)
+
+### D25: declared compiler inputs belong to the machine's trust answer
+
+**Decided (manager, C-109 assignment, 1 December 2026):** prepared contents
+for a checkout's unpopulated Git links, and the native files its build
+reads, may reach the Rust route's compiler copy only through a machine-local,
+per-checkout setting kept with that checkout's trust answer (D22), recorded
+by the owner (`pymtheg trust --rust-inputs`) or by the sweep runner's
+explicit per-pin binding through the same command. Nothing committed and
+nothing implicit can declare them, and nothing is fetched. Every declared
+byte is verified against the parent's recorded Git link and the child's
+commit before each key, and the proof joins the existing route key and
+report; a failed proof leaves the source-only rows. **Why:** the C-103
+prototype showed the Mountpoint Rust links depend on Git links the sweep
+does not hydrate, and supplying them is as trusted as building the project.
+**Rules out:** a repository, an environment variable or a default naming
+compiler inputs.
+
 ### D19: coverage is judged with dependencies installed
 
 **Decided (Karl, 21 November 2026):** "we will assume in 99% of cases
@@ -3077,6 +3100,16 @@ links separately and includes them in Level 2 when they have a checkout target
 or a named library target. A captured macro definition, a competing glob, an
 unproven macro binding and a layout expansion keep their source requirements.
 See [C-12](changes/C-12.md).
+
+### C-96 Rust item presence and tool registration
+
+A clean, uniquely placed Rust 2024 Cargo library or binary root can prove
+item presence through a physical crate-inner `feature(register_tool)` and
+`register_tool` pair with matching valid cfg predicates. The proof clears only
+the opacity contributed by that registration. A competing binding, malformed
+guard or uncertain crate placement keeps the usual opacity. The tool
+namespace lookup and written macro link follow their existing rules.
+[C-96](changes/C-96.md)
 
 ### C-24 Rust determinism, unlocked registry facades, inherent impl crates
 
@@ -4084,6 +4117,16 @@ expression steps (it lost golang/tools' cursor candidates). **Changes:**
 the Go module version is 34; stored links change on the Go pins as listed
 in the note, with no correct target lost. See [C-67](changes/C-67.md).
 
+### Flat Go string concatenations preserve extraction depth (C-70)
+
+The extractor walks a flat left-associative chain with string literal right
+operands iteratively. It visits operands in source order and applies the
+existing 500-level guard to nested expressions. Go module 36 refreshes
+stored parse results, including failures from the earlier walk. The
+SeaweedFS comparison preserves existing definite target identities and
+records the package host moves as recovered files become available.
+[C-70](changes/C-70.md)
+
 ### An index session keeps Go's implements decisions (C-56)
 
 **Decided (C-56):** Go's implements decisions (C-56b's value) are kept in
@@ -4143,3 +4186,136 @@ carries up to eight sorted example paths from the project's failed files.
 The project shares the sample across file extractions and updates it after
 a drop. Known dependence still carries its causal paths.
 [C-52](changes/C-52.md)
+
+### C-69 Deno exclusions route config-owned files; each program parses its own library files
+
+**Decided (C-69):** a Deno config's top-level `exclude` list can move a
+file to its owning TypeScript config's route. All of these must hold:
+
+- the nearest captured Deno config excludes the file, and so does every
+  named variant;
+- a `tsconfig` or `jsconfig` owns the file;
+- no Deno config in the file's ancestor directories binds the specifier
+  through an import, an applicable scope or a derived package subpath;
+- each of those configs is readable and has no unmodelled scope or
+  top-level discovery filter. Deno can reject a workspace's discovery
+  when its root contains an invalid exclusion, even if its member has
+  a valid list;
+- each enclosing Deno config excludes the file or recognizes the nearest
+  config's directory as a workspace member. Membership requires a captured
+  config or package manifest for a literal selection, or a final directory
+  wildcard. The member must have a default Deno config. Unknown or
+  overlapping workspace selections supply no proof;
+- when the governing config is below the checkout root, a default Deno
+  config is captured at the checkout root and satisfies the previous
+  condition. Deno 2.9.8 started at a root without one, including a root
+  with only a `package.json` workspace, discovers the excluded file and
+  rejects its alias.
+
+The written specifier is then resolved by the compiler. A Deno binding for
+such a file is withheld as `deno-import-unverified`.
+
+**Why:** Deno 2.9.8 applies `exclude` to file discovery, not resolution. It
+still runs an excluded file with the import map. It does not type-check an
+excluded file, even when named. It gives no binding for an unmapped bare
+import without a `package.json`. A Deno exclusion is therefore not proof
+for a mapped import, while an unmapped import has no Deno answer to
+disagree with. On the pinned Effect checkout, 295,348 installed links were
+`deno-import-unverified` because the root workspace config excludes
+packages that have their own configs.
+
+**Conservative limits:** an exclusion list is not used if:
+
+- it has a negated entry;
+- any entry falls outside a strict grammar: an optional leading `./`,
+  single-`/` segments that are `**` or ASCII names with `*` and `?`, and
+  one optional trailing `/`. The grammar was audited against Deno 2.9.8.
+  It covers `**` inside a segment and `https://`, which make Deno reject
+  the whole configuration. It also covers spaces, escapes, brackets,
+  empty segments and `.` or `..`, which Deno reads in ways not modelled
+  here. One such entry disables the whole list, whatever the other entries
+  say;
+- the config also has a top-level `include`;
+- it is not an array of strings.
+
+Wildcards match code points. A leading wildcard never matches a dot name,
+and `**` never enters a dot directory, as in Deno. Where Deno's final bare
+`*` or `**` reaches dot names, the graph does not. Each of these limits can
+only leave a file on Deno's route. A workspace member's exclusion
+still needs the root's map to leave the name unbound, because Deno runs
+the excluded file with it. Root discovery can ignore a non-member's
+local filter. Files without proof of exclusion keep Deno's route.
+On Effect, that leaves 133,792 links in `packages/effect` that need
+Deno's `package.json` fallback.
+
+**Program lifetime:** `openSession` clears the cached library files and
+the module's last asked node before it builds each program, not only when
+the analysis returns (C-40). The cached library files carry the last
+checker's facts. A later project with other compiler options does not
+overwrite them. On Effect, the 3.9 GiB tests program stayed alive into the
+inferred project and exhausted the default heap. Each change was measured
+alone on Effect. With only the library release, Effect finished; with only
+the last-node clearing, it exhausted the heap. A small fixture is held
+through the last node instead.
+
+**Trade:** each program parses its library files again. Effect's installed
+cold index took 1,058 s, against 456 s on base, mostly because the
+newly resolved packages are checked against real types. Its peak RSS was
+4.24 GiB.
+
+**Unchanged:** link answers. The default-heap graph equals one built with a
+16 GB heap without the lifetime change. **Known margin:** Effect's tests
+program still peaks at 3,979 MiB live against the worker's 4,288 MiB
+limit. See [C-69](changes/C-69.md).
+
+### C-82 Deno package self-imports
+
+For a Deno-governed import, a readable nearest package manifest can
+prove its own name's module through the selected string export. The
+export must name an exact captured TypeScript source. Applicable
+import-map entries and C-69's TypeScript ownership rule retain
+precedence. An unmodelled scope, invalid discovery filter, conditional
+export, blocked export or missing file leaves the answer open. Other
+workspace packages require their own evidence of the runtime's package
+link. A captured Deno export with the same package name, or an applicable
+local link with unverified providers, also leaves the answer open. Deno
+2.9.8 reads the deprecated `patch` as `links`, so a non-empty or malformed
+value of either key counts as a local link. [C-82](changes/C-82.md)
+
+### C-113 Installed sweeps keep each checkout's pnpm files to itself
+
+An installation in the installed sweep must not change the metadata of
+files that another checkout has installed. With a shared pnpm store, a
+second installation hard-linked the same store files, changed their
+`ctime` and link count in the first checkout, and could leave that
+checkout's warm index with stale declaration contexts. pnpm before 12 now
+copies packages from the shared store. Native pnpm 12.0.0 rejects the
+copy flag and hard-links when the copy setting comes from its environment
+or a project `.npmrc`. Corepack pnpm 12.25.1 accepts the flag and copies
+packages. The sweep uses a separate store per installation directory on
+both pnpm 12 routes so they follow the same policy.
+
+Copies and separate stores use more disk and install time than
+shared hard links. The evidence records the measured costs.
+[C-113](../evidence/c-113/README.md)
+
+### C-117 A directory build's identity covers its graph runtime inputs
+
+The sweep's `--local-build DIRECTORY` digest names the build that produced
+a result. It hashed `package.json`, the lockfile, `dist/` and `grammars/`.
+Go analysis also reads two shipped files outside `dist/`, the toolchain
+helper and the standard-library table, so a directory without them passed
+the expected digest and the trusted Go run then failed on a missing file.
+The digest now carries the scheme `graph-runtime-v2` and hashes both Go
+files. A directory or an installed tarball that lacks the CLI entry, a
+grammar or a Go file fails by name before any repository runs. Every
+digested or required path must resolve inside the real build directory, so
+a link to another checkout cannot supply the Go files. Both build forms
+reject links at or below `dist/` because Node resolves imports and
+`import.meta.url` from the module's real location. Directory provenance
+records the scheme. Earlier directory digests keep their narrower meaning
+and are not upgraded. Studio assets and docs are outside the graph
+boundary. A checkout's node_modules is pinned by its lockfile when one is
+present. An unpacked package directory has no lockfile and does not need
+one.
+[C-117](../evidence/c-117/README.md)

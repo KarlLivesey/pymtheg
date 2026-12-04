@@ -1,0 +1,88 @@
+{
+  "direct-bare": {
+    "compiler": {
+      "exit": 0,
+      "errorCodes": []
+    },
+    "call": {
+      "resolution": "resolved",
+      "target": [
+        "lib.rs",
+        "edge::selected"
+      ],
+      "candidates": []
+    },
+    "orderEqual": true
+  },
+  "direct-absolute": {
+    "compiler": {
+      "exit": 0,
+      "errorCodes": []
+    },
+    "call": {
+      "resolution": "resolved",
+      "target": [
+        "edge/lib.rs",
+        "selected"
+      ],
+      "candidates": []
+    },
+    "orderEqual": true
+  },
+  "glob-bare": {
+    "compiler": {
+      "exit": 1,
+      "errorCodes": [
+        "E0659"
+      ]
+    },
+    "call": {
+      "resolution": "unresolved",
+      "target": null,
+      "candidates": []
+    },
+    "orderEqual": true
+  },
+  "glob-absolute": {
+    "compiler": {
+      "exit": 0,
+      "errorCodes": []
+    },
+    "call": {
+      "resolution": "resolved",
+      "target": [
+        "edge/lib.rs",
+        "selected"
+      ],
+      "candidates": []
+    },
+    "orderEqual": true
+  },
+  "conditional-base": {
+    "compiler": {
+      "default": {
+        "exit": 0,
+        "errorCodes": []
+      },
+      "prefer": {
+        "exit": 0,
+        "errorCodes": []
+      }
+    },
+    "calls": [
+      {
+        "scope": "fallback",
+        "resolution": "unresolved",
+        "target": null,
+        "candidates": []
+      },
+      {
+        "scope": "preferred",
+        "resolution": "unresolved",
+        "target": null,
+        "candidates": []
+      }
+    ],
+    "orderEqual": true
+  }
+}

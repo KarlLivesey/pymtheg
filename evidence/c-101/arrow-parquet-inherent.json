@@ -1,0 +1,53 @@
+{
+  "selection": {
+    "command": "cargo test --locked --offline --no-run -p parquet --lib",
+    "definitionFactsFromWorkspaceLibraries": 14
+  },
+  "compiler": "1.98.1 (48a229cea 2026-09-01)",
+  "typeRelativeCandidates": 4288,
+  "compilerResolution": {
+    "concrete inherent": 3190,
+    "trait selection": 906,
+    "inherent, through a type alias": 192
+  },
+  "outcome": {
+    "withheld": 3888,
+    "receipt": 400
+  },
+  "firstFailure": {
+    "anchor-ambiguous": 599,
+    "written-type-arguments": 73,
+    "not-concrete-inherent": 1098,
+    "additional-macro": 1147,
+    "anchor-absent": 968,
+    "owner-not-fn": 2,
+    "cfg-alternative": 1
+  },
+  "anyFailure": {
+    "anchor-ambiguous": 998,
+    "written-type-arguments": 73,
+    "anchor-absent": 2647,
+    "not-concrete-inherent": 1098,
+    "target-not-in-checkout": 883,
+    "additional-macro": 1413,
+    "owner-not-fn": 2,
+    "cfg-alternative": 1
+  },
+  "concreteInherentFailures": {
+    "anchor-ambiguous": 906,
+    "receipt": 400,
+    "written-type-arguments": 73,
+    "anchor-absent": 1697,
+    "additional-macro": 1148,
+    "owner-not-fn": 2,
+    "cfg-alternative": 1
+  },
+  "acceptedShapes": {
+    "crossCrate": 58,
+    "genericImpl": 2
+  },
+  "acceptedDistinct": {
+    "registeredTests": 190,
+    "targets": 43
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+  "productHead": "f4daa5435098e93ea7c3c7c74a78d09ab13a1878",
+  "base": "77d94ca767e3867220a68560472d983d6566b82c",
+  "buildDigest": "a3a8b60933ae0fe31b95c02753e7806ac32e69ed7c49d5038b9d5afde11dff7a",
+  "heap": "default",
+  "node": "v24.21.0",
+  "limitSeconds": 3600,
+  "pass": { "coreBuild": true, "format": true, "focusedTests": 118 },
+  "rustLinks": 28928,
+  "failedFiles": 0,
+  "sourceOnly": {
+    "coldStatus": "ok",
+    "warmStatus": "ok",
+    "coldSeconds": 26.524,
+    "warmSeconds": 1.023,
+    "wallSeconds": 33.58,
+    "warmUnchanged": 99,
+    "level2": 7940,
+    "assumed": 601
+  },
+  "offline": {
+    "coldStatus": "ok",
+    "warmStatus": "ok",
+    "coldSeconds": 76.709,
+    "warmSeconds": 15.079,
+    "wallSeconds": 97.467,
+    "coldRoute": "used",
+    "warmRoute": "used",
+    "warmCached": true,
+    "warmUnchanged": 99,
+    "scipBytes": 2303523,
+    "scipSha256": "c8aa36233a5ad54be08379a15b8e710e9c2b532136274b2089422bc88466b352",
+    "scipMatchesCacheReceipt": true,
+    "level2": 10965,
+    "assumed": 601,
+    "seen": 2699
+  },
+  "sourceOnlyDefiniteTargetsPreserved": 7940
+}

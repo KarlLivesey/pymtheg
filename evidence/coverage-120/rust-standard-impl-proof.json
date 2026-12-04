@@ -1,0 +1,147 @@
+{
+  "baselineCommit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+  "baselineBuildSha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "control": {
+    "rustcCommit": "48a229ceaefd4985c50990b14116b6d856af0985",
+    "rustAnalyzer": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    "sourceHashes": {
+      "core/src/convert/mod.rs": "95242eb094be9ab087c2bd9673736ff2125abb3430835e6a687d4aecf21625eb",
+      "alloc/src/string.rs": "e3289c812f163ba94b10d43f7fa5ba3bf9133adeaaa7733c4d796380e9aeac1e"
+    },
+    "cargoTestLockedOffline": "passed",
+    "scipBodies": [
+      "core convert/impl#[T][`Into<U>`]into().",
+      "alloc string/impl#[T][ToString]to_string().",
+      "alloc string/impl#[String][Clone]clone()."
+    ],
+    "distinctMonikers": [
+      "local crate impl#[OwnInto][`Into<u16>`]into().",
+      "core iter/traits/iterator/Iterator#map().",
+      "core iter/traits/iterator/Iterator#collect()."
+    ]
+  },
+  "receiverRowsWithoutRecordedOffer": [
+    {
+      "repository": "nushell/nushell",
+      "scipSha256": "6d10f1522d1513dbac9caf8a4261bb820961890893191bdcf4e1829bf19abf56",
+      "unresolvedOrAmbiguousCallRows": 20323,
+      "traitDeclarationMonikers": 9110,
+      "exactBodyMonikers": { "Into": 3486, "ToString": 2703, "String::clone": 488 }
+    },
+    {
+      "repository": "meilisearch/meilisearch",
+      "scipSha256": "c094b05be960dcf155e01c2ca7b35aae0e0dd5b65493ff9d400d839a936505d5",
+      "unresolvedOrAmbiguousCallRows": 8503,
+      "traitDeclarationMonikers": 3404,
+      "exactBodyMonikers": { "Into": 752, "ToString": 930, "String::clone": 329 }
+    },
+    {
+      "repository": "wasmerio/wasmer",
+      "scipSha256": "7d5509c42187bf5ee37ba8e194b97d1e5553d4dc964680b0a496bc87de6d3ef8",
+      "unresolvedOrAmbiguousCallRows": 11397,
+      "traitDeclarationMonikers": 4683,
+      "exactBodyMonikers": { "Into": 1204, "ToString": 1023, "String::clone": 316 },
+      "scope": "Occurrence census from the Rust 1.99.0 run. The declaring sources were verified on Rust 1.98.1."
+    }
+  ],
+  "scratchJoinOnVerifiedRust1981": [
+    {
+      "repository": "nushell/nushell",
+      "sourceFiles": 2015,
+      "libraryOffersBefore": 135849,
+      "libraryOffersAfter": 142580,
+      "addedOnOpenStoredSites": { "Into": 3514, "ToString": 2729, "String::clone": 488 }
+    },
+    {
+      "repository": "meilisearch/meilisearch",
+      "sourceFiles": 725,
+      "libraryOffersBefore": 79150,
+      "libraryOffersAfter": 81241,
+      "addedOnOpenStoredSites": { "Into": 822, "ToString": 940, "String::clone": 329 }
+    }
+  ],
+  "priorCheckoutLocalAndLibraryOffersPreserved": true,
+  "scratchGraphPublished": false,
+  "candidate": {
+    "commit": "72d76cb5ac71bddeeb8be30e161af23b93334ed0",
+    "buildSha256": "35a484c554ef7bf39defb1daffc4f88aaf551843688eb36e074c7dde90059f4e",
+    "rustModule": 65,
+    "coreBuild": true,
+    "format": true,
+    "focusedTestsPassed": 34,
+    "unitSuite": {
+      "tests": 4028,
+      "passed": 4028,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "buildDigestVerifiedAfterSuite": true
+    },
+    "sourceMutation": "Changing the copied core source disables its Into proof. Changing the compiler identity disables all three proofs.",
+    "routeKeyControl": "An unchanged proof reuses the key. Changing the copied declaring file changes the route key and removes that file's proof.",
+    "cliFixture": {
+      "linksInEachGraph": 38,
+      "failedFiles": 0,
+      "coldAndWarmState": "used",
+      "warmCacheHit": true,
+      "callsGained": ["ViaFrom.into", "blanket.to_string", "text.clone"],
+      "confirmedControls": ["local OwnInto implementation", "Iterator trait declarations", "Vec::len"]
+    }
+  },
+  "pinnedProductReplay": {
+    "baselineExportSha256": "7de91458079b3192b54f4b641f72e429075feca210cd5d4f723975a407c28d03",
+    "candidateExportSha256": "66f05dcaf29bb285f8403112c1299bec3ca3375c454b719e855e912d036da9b5",
+    "coldAndWarmStateInBothBuilds": "used",
+    "coldAndWarmExitInBothBuilds": 0,
+    "failedFilesInBothBuilds": 0,
+    "newLevel2Links": 7676,
+    "gainedIdentities": ["Into", "ToString", "String::clone"],
+    "repositories": [
+      {
+        "id": "meilisearch/meilisearch",
+        "pin": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+        "rustLinks": 243760,
+        "baselineLevel2": 170915,
+        "candidateLevel2": 172631,
+        "baselineSeen": 64139,
+        "candidateSeen": 65727,
+        "level2Gain": 1716,
+        "gainedCallLinks": 1639,
+        "gainedValueLinks": 77,
+        "unchangedFileHashes": 725,
+        "warmReusedFiles": 725,
+        "allGraphSites": 243760,
+        "allGraphSiteDigest": "927908c76ea81a25e36ddfd800b3f230c54339736a87c5081783f0a86e96a210",
+        "priorDefiniteTargetsPreserved": 170929,
+        "baselineDefiniteTargetDigest": "b3ee7c40c7323217bfa24024fe97b2dd4cff0ad04f3f8a66a677c2c747af422d",
+        "candidateDefiniteTargetDigest": "d11f4ba65d52a875748883c5d1b0aac5722aa44a414e2d5445a785d451c5cc04",
+        "addedOrRemovedSites": 0,
+        "withdrawnOrRetargeted": 0
+      },
+      {
+        "id": "nushell/nushell",
+        "pin": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+        "rustLinks": 453386,
+        "baselineLevel2": 345368,
+        "candidateLevel2": 351328,
+        "baselineSeen": 164820,
+        "candidateSeen": 169283,
+        "level2Gain": 5960,
+        "gainedCallLinks": 5913,
+        "gainedValueLinks": 47,
+        "unchangedFileHashes": 2016,
+        "warmReusedFiles": 2016,
+        "allGraphSites": 453435,
+        "allGraphSiteDigest": "afe477db61eea6a361056f818a3337f15ed681fdcb0a31aef32368e7059cbafa",
+        "priorDefiniteTargetsPreserved": 345404,
+        "baselineDefiniteTargetDigest": "b6f07799c3ef29a4b314b22ed31bc3a598efd981c8cb71329d4d5d1657eaf0f4",
+        "candidateDefiniteTargetDigest": "71fb7fd3883549f9b0bdf51718a9409a813bcc38656a580b3efd80373b2a8204",
+        "addedOrRemovedSites": 0,
+        "withdrawnOrRetargeted": 0
+      }
+    ]
+  },
+  "scope": "The cached SCIP comparison measures offers. The CLI fixture and two completed trusted offline replays verify product application. They do not establish a cohort score for the candidate."
+}

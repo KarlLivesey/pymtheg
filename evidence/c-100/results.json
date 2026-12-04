@@ -1,0 +1,403 @@
+{
+  "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+  "scoring": {
+    "go": {
+      "links": 0,
+      "level2": 0,
+      "assumed": 0,
+      "seen": 0
+    },
+    "rust": {
+      "links": 4618,
+      "level2": 3534,
+      "assumed": 29,
+      "seen": 0
+    },
+    "typescript": {
+      "links": 132567,
+      "level2": 72882,
+      "assumed": 36474,
+      "seen": 0,
+      "merged": 124
+    }
+  },
+  "scorerNoSymbolCalls": 26996,
+  "preciseSyntax": {
+    "ordinaryDirectProperty": 9220,
+    "dynamicThisElement": 6,
+    "thisRootedChains": 8729,
+    "uniqueMatchedSites": 17955,
+    "files": 29,
+    "implementationSites": 0
+  },
+  "cohorts": {
+    "untyped-plugin-hook": {
+      "all": 58,
+      "directProperty": 58,
+      "chain": 0,
+      "dynamicElement": 0
+    },
+    "generated-parser-expected": {
+      "all": 8942,
+      "directProperty": 4578,
+      "chain": 4364,
+      "dynamicElement": 0
+    },
+    "generated-parser-input": {
+      "all": 8942,
+      "directProperty": 4578,
+      "chain": 4364,
+      "dynamicElement": 0
+    },
+    "deliberately-absent-member": {
+      "all": 4,
+      "directProperty": 4,
+      "chain": 0,
+      "dynamicElement": 0
+    },
+    "generated-shim-expected": {
+      "all": 1,
+      "directProperty": 0,
+      "chain": 1,
+      "dynamicElement": 0
+    },
+    "dynamic-disposal-key": {
+      "all": 6,
+      "directProperty": 0,
+      "chain": 0,
+      "dynamicElement": 6
+    },
+    "missing-generated-type-output": {
+      "all": 2,
+      "directProperty": 2,
+      "chain": 0,
+      "dynamicElement": 0
+    }
+  },
+  "checker": {
+    "queried": 17955,
+    "symbolOrPropertyDeclarationOffers": 0,
+    "programs": [
+      {
+        "config": "test/tsconfig.base.json",
+        "sites": 17951,
+        "queried": 17951,
+        "checkJs": false,
+        "allowJs": true,
+        "noImplicitThis": false,
+        "roots": 10474,
+        "loaded": 10734,
+        "storedFailureInventory": [
+          "test/cli/samples/watch/watch-event-hooks-error/main.js",
+          "test/form/samples/custom-ast/_expected.js",
+          "test/form/samples/source-phase-imports-external/_expected.js",
+          "test/form/samples/source-phase-imports-external/main.js",
+          "test/function/samples/source-phase-format-unsupported/main.js",
+          "test/function/samples/source-phase-import-error/main.js",
+          "test/watch/samples/error/main.js"
+        ],
+        "requestedFailedFiles": [
+          "test/cli/samples/watch/watch-event-hooks-error/main.js",
+          "test/form/samples/custom-ast/_expected.js",
+          "test/form/samples/source-phase-imports-external/_expected.js",
+          "test/form/samples/source-phase-imports-external/main.js",
+          "test/function/samples/source-phase-format-unsupported/main.js",
+          "test/function/samples/source-phase-import-error/main.js",
+          "test/watch/samples/error/main.js"
+        ],
+        "runtimeBaseDeclarations": [],
+        "counts": [
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; buildStart(): void; generateBundle(options: any): void; }"
+            ],
+            "count": 3
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ transform(): void; }"
+            ],
+            "count": 3
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ generateBundle(): void; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; buildStart(): void; }"
+            ],
+            "count": 26
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; buildStart(): void; resolveId(): string; load(): string; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; buildStart(): void; resolveId(): string; load(): string; generateBundle(): void; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; buildStart(): void; resolveId(): string; load(): string; renderChunk(): string; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; buildStart(): void; transform(): void; }"
+            ],
+            "count": 6
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; renderStart(): void; }"
+            ],
+            "count": 3
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "this"
+            ],
+            "count": 9160
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              false,
+              false,
+              false,
+              "any"
+            ],
+            "count": 8729
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ [x: number]: () => void; }"
+            ],
+            "count": 3
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "any"
+            ],
+            "count": 3
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; resolveId(id: any): { id: any; meta: { test: { resolved: any; }; }; }; load(id: any): { code: any; meta: { test: { loaded: any; }; }; }; transform(code: any, id: any): { code: any; meta: { test: { ...; }; }; }; moduleParsed({ id, meta }: { ...; }): void; buildEnd(): void; }"
+            ],
+            "count": 3
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ resolveId: (id: any) => any; load: (id: any) => { code: any; }; shouldTransformCachedModule({ id }: { id: any; }): boolean; transform: (code: any, id: any) => { code: any; meta: { transform: { id: any; }; }; }; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ resolveId(id: any): { id: any; meta: { [x: string]: boolean; }; moduleSideEffects: boolean; syntheticNamedExports: string | boolean; }; load: (id: any) => { code: any; }; transform(code: any, id: any): { ...; }; shouldTransformCachedModule({ id }: { ...; }): boolean; }"
+            ],
+            "count": 2
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ augmentChunkHash(): void; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; resolveId(source: any): unknown; load(id: any): any; }"
+            ],
+            "count": 4
+          }
+        ]
+      },
+      {
+        "config": "test/function/tsconfig.json",
+        "sites": 2,
+        "queried": 2,
+        "checkJs": false,
+        "allowJs": true,
+        "noImplicitThis": false,
+        "roots": 1154,
+        "loaded": 1174,
+        "storedFailureInventory": [
+          "test/cli/samples/watch/watch-event-hooks-error/main.js",
+          "test/form/samples/custom-ast/_expected.js",
+          "test/form/samples/source-phase-imports-external/_expected.js",
+          "test/form/samples/source-phase-imports-external/main.js",
+          "test/function/samples/source-phase-format-unsupported/main.js",
+          "test/function/samples/source-phase-import-error/main.js",
+          "test/watch/samples/error/main.js"
+        ],
+        "requestedFailedFiles": [],
+        "runtimeBaseDeclarations": [],
+        "counts": [
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; resolveId(id: any): unknown; load(id: any): { code: string; meta: { [x: string]: { loaded: any; }; }; }; transform(code: any, id: any): { code: string; meta: { [x: string]: { transformed: any; }; }; }; }"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ name: string; resolveId(source: any): any; load(source: any): string; }"
+            ],
+            "count": 1
+          }
+        ]
+      },
+      {
+        "config": "test/typescript/tsconfig.json",
+        "sites": 2,
+        "queried": 2,
+        "checkJs": false,
+        "allowJs": true,
+        "noImplicitThis": true,
+        "roots": 1,
+        "loaded": 2,
+        "storedFailureInventory": [
+          "test/cli/samples/watch/watch-event-hooks-error/main.js",
+          "test/form/samples/custom-ast/_expected.js",
+          "test/form/samples/source-phase-imports-external/_expected.js",
+          "test/form/samples/source-phase-imports-external/main.js",
+          "test/function/samples/source-phase-format-unsupported/main.js",
+          "test/function/samples/source-phase-import-error/main.js",
+          "test/watch/samples/error/main.js"
+        ],
+        "requestedFailedFiles": [],
+        "runtimeBaseDeclarations": [],
+        "counts": [
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "any"
+            ],
+            "count": 1
+          },
+          {
+            "shape": [
+              "tests-fixtures",
+              true,
+              false,
+              false,
+              "{ handler(source: any, _importer: any, _options: any): any; sequential: boolean; }"
+            ],
+            "count": 1
+          }
+        ]
+      }
+    ]
+  },
+  "guards": {
+    "storedNoUnseenDeclarations": 17951,
+    "failedFiles": [
+      "test/cli/samples/watch/watch-event-hooks-error/main.js",
+      "test/form/samples/custom-ast/_expected.js",
+      "test/form/samples/source-phase-imports-external/_expected.js",
+      "test/form/samples/source-phase-imports-external/main.js",
+      "test/function/samples/source-phase-format-unsupported/main.js",
+      "test/function/samples/source-phase-import-error/main.js",
+      "test/watch/samples/error/main.js"
+    ]
+  },
+  "controls": {
+    "variants": 24,
+    "checkJsValues": [
+      false,
+      true
+    ],
+    "passed": true
+  },
+  "sourceInventorySha256": "8cc734d5e23463058658547e13496d40418d98afe4fb6d233e3e0d77c5ec15cd",
+  "contextInventorySha256": "f2b6bf00376c965027b09a9b795a4691f254103d55242e1281e4816d2174751a",
+  "conclusion": "No target promotion is justified by this captured compiler evidence. Missing runtime bases and untyped plugin callback contexts dominate; changing checkJs alone does not supply those declarations."
+}

@@ -1,0 +1,25 @@
+{
+  "control": [
+    {
+      "file": "tests/oci_registry.rs",
+      "resolution": "unresolved",
+      "uncertainty": "path-type-unverified; conditional module path lacks captured alternatives",
+      "target": null
+    }
+  ],
+  "production": [
+    {
+      "file": "tests/oci_registry.rs",
+      "resolution": "resolved",
+      "uncertainty": null,
+      "target": [
+        "src/server/striped_locks.rs",
+        "impl StripedLocks::new",
+        {
+          "start": 795,
+          "end": 1097
+        }
+      ]
+    }
+  ]
+}

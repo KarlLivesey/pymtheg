@@ -1,0 +1,147 @@
+{
+ "baseline": {
+  "programs": 4,
+  "resolved": 8,
+  "library": 0
+ },
+ "variants": [
+  {
+   "variant": "prop.json",
+   "failedByExperiment": 1,
+   "programs": 2,
+   "resolved": 11,
+   "library": 0,
+   "newlyFailed": [
+    "decl-expando.js: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ"
+   ],
+   "recovered": [
+    "consumer-make.ts",
+    "consumer-new.ts",
+    "consumer-run.js"
+   ],
+   "stillFailedWithAssertion": [],
+   "changedSitesOnFilesAnalysedInBoth": 0,
+   "affectedDefiniteChanges": [],
+   "blockerDefiniteChanges": [],
+   "recoveredBindings": [
+    {
+     "path": "consumer-make.ts",
+     "site": "calls@72-76",
+     "name": "Outer.Inner.make",
+     "withheld": false,
+     "targets": [
+      "decl-namespace.ts#function:Outer.Inner.make"
+     ],
+     "reason": null
+    },
+    {
+     "path": "consumer-new.ts",
+     "site": "calls@73-78",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "consumer-run.js",
+     "site": "calls@92-97",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    }
+   ]
+  },
+  {
+   "variant": "ns.json",
+   "failedByExperiment": 1,
+   "programs": 2,
+   "resolved": 8,
+   "library": 0,
+   "newlyFailed": [
+    "decl-namespace.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ"
+   ],
+   "recovered": [
+    "consumer-make.ts",
+    "consumer-new.ts",
+    "consumer-run.js"
+   ],
+   "stillFailedWithAssertion": [],
+   "changedSitesOnFilesAnalysedInBoth": 0,
+   "affectedDefiniteChanges": [],
+   "blockerDefiniteChanges": [],
+   "recoveredBindings": [
+    {
+     "path": "consumer-make.ts",
+     "site": "calls@72-76",
+     "name": "Outer.Inner.make",
+     "withheld": true,
+     "targets": [],
+     "reason": "no-symbol"
+    },
+    {
+     "path": "consumer-new.ts",
+     "site": "calls@73-78",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "consumer-run.js",
+     "site": "calls@92-97",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    }
+   ]
+  },
+  {
+   "variant": "both.json",
+   "failedByExperiment": 2,
+   "programs": 2,
+   "resolved": 7,
+   "library": 0,
+   "newlyFailed": [
+    "decl-expando.js: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ",
+    "decl-namespace.ts: The TypeScript compiler failed while analysing this file: merged export: a namespace and a property assignment in differ"
+   ],
+   "recovered": [
+    "consumer-make.ts",
+    "consumer-new.ts",
+    "consumer-run.js"
+   ],
+   "stillFailedWithAssertion": [],
+   "changedSitesOnFilesAnalysedInBoth": 0,
+   "affectedDefiniteChanges": [],
+   "blockerDefiniteChanges": [],
+   "recoveredBindings": [
+    {
+     "path": "consumer-make.ts",
+     "site": "calls@72-76",
+     "name": "Outer.Inner.make",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "consumer-new.ts",
+     "site": "calls@73-78",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    },
+    {
+     "path": "consumer-run.js",
+     "site": "calls@92-97",
+     "name": "Outer.Inner",
+     "withheld": true,
+     "targets": [],
+     "reason": "invalid-code"
+    }
+   ]
+  }
+ ]
+}

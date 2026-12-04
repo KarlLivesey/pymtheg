@@ -1,0 +1,1630 @@
+{
+  "id": "jj-vcs/jj",
+  "pin": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+  "build": "b3a8909fc03e791ea43e804732f6e8d8b4dcc296",
+  "releaseSha256": "f6983f38325d474fd96f626d3b2c9c493a06aa35bc9d0468a8b366289b8d87ea",
+  "routeState": "used",
+  "scipSha256": "003854d76eaca9c6aecd9eca85e23a723694cfb25ba2c82f11a9c2505f015d79",
+  "receiptSha256": "c4cf9eadf57673522c380c15a678d6d762c3bc86b625ecf1d50eae23864de76f",
+  "databaseSha256": "c9c0c202ef31b2176f81e18b8dafc9857f9983bd38ba7225c586ae76c343b3c0",
+  "rawDocuments": 449,
+  "withheldFiles": [],
+  "partial": [],
+  "totalFirstReceiverBlockedCalls": 22428,
+  "audited": 22428,
+  "joinCounts": {
+    "unapplied:library-blanket": 4120,
+    "answer": 3867,
+    "unapplied:generated": 4909,
+    "none:trait-declaration": 7580,
+    "library": 1821,
+    "none:file-not-indexed": 81,
+    "none:no-occurrence-at-site": 50
+  },
+  "publicationCounts": {
+    "no-offer-record": 16740,
+    "withheld:opaque-expansion": 3867,
+    "library:withheld:opaque-expansion": 1821
+  },
+  "descriptorCounts": {
+    "method:typeparam": 14717,
+    "method:type": 7580,
+    "none": 131
+  },
+  "sourceSnapshotSha256": "7e10799222d0087a3a876f12066721a2776256b2ebcf91a3c6cc7d91a5db62ec",
+  "failedFiles": [],
+  "categories": {
+    "trait-impl-owner-unproven": 1976,
+    "answer": 3867,
+    "unapplied:generated": 4909,
+    "none:trait-declaration": 7580,
+    "inherent-slice-owner": 1618,
+    "library": 1821,
+    "inherent-qualified-owner": 450,
+    "inherent-dyn-object-owner": 26,
+    "inherent-array-owner": 50,
+    "none:file-not-indexed": 81,
+    "none:no-occurrence-at-site": 50
+  },
+  "gates": {
+    "trait-impl-owner-unproven | no-opaque-or-conditional-set": 1740,
+    "answer | opaque": 3867,
+    "unapplied:generated | no-opaque-or-conditional-set": 3899,
+    "none:trait-declaration | no-opaque-or-conditional-set": 6736,
+    "inherent-slice-owner | no-opaque-or-conditional-set": 1488,
+    "library | opaque": 1821,
+    "inherent-slice-owner | opaque": 130,
+    "none:trait-declaration | opaque": 844,
+    "trait-impl-owner-unproven | opaque": 236,
+    "unapplied:generated | opaque": 1010,
+    "inherent-qualified-owner | opaque": 68,
+    "inherent-dyn-object-owner | no-opaque-or-conditional-set": 26,
+    "inherent-array-owner | no-opaque-or-conditional-set": 46,
+    "none:file-not-indexed | no-opaque-or-conditional-set": 76,
+    "inherent-qualified-owner | no-opaque-or-conditional-set": 382,
+    "none:no-occurrence-at-site | no-opaque-or-conditional-set": 48,
+    "inherent-array-owner | opaque": 4,
+    "none:file-not-indexed | opaque": 5,
+    "none:no-occurrence-at-site | opaque": 2
+  },
+  "spanAccounting": {
+    "absentNameSite": 0,
+    "absentOccurrence": 50,
+    "unindexedFile": 81,
+    "ambiguousSymbols": 0,
+    "definitionCollision": 0
+  },
+  "examples": {
+    "trait-impl-owner-unproven": [
+      {
+        "owner": "get_git_hash_from_git",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/build.rs",
+        "range": {
+          "start": 3051,
+          "end": 3161
+        },
+        "name": "str::from_utf8(&output.stdout)\n                .unwrap()\n                .trim_end()\n                .to_owned",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 3153,
+          "e": 3161
+        },
+        "symbols": [
+          "rust-analyzer cargo alloc https://github.com/rust-lang/rust/library/alloc str/impl#[str][ToOwned]to_owned()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "m",
+              "e": {
+                "k": "p",
+                "p": "str::from_utf8",
+                "s": "get_git_hash_from_git::$block0",
+                "pa": "[]",
+                "c": 1,
+                "cm": 1,
+                "ia": "[]"
+              },
+              "n": "unwrap",
+              "c": 0,
+              "cm": 0
+            },
+            "n": "trim_end",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "str",
+          "trait": "ToOwned"
+        },
+        "category": "trait-impl-owner-unproven"
+      },
+      {
+        "owner": "main",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-backend/main.rs",
+        "range": {
+          "start": 3157,
+          "end": 3302
+        },
+        "name": "CliRunner::init()\n        .add_store_factories(create_store_factories())\n        .add_subcommand(run_custom_command)\n        .run()\n        .into",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 3298,
+          "e": 3302
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core convert/impl#[T][`Into<U>`]into()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "m",
+              "e": {
+                "k": "m",
+                "e": {
+                  "k": "p",
+                  "p": "CliRunner::init",
+                  "s": "main",
+                  "pa": "[]",
+                  "c": 0,
+                  "cm": 0,
+                  "ia": "[]"
+                },
+                "n": "add_store_factories",
+                "c": 1,
+                "cm": 1
+              },
+              "n": "add_subcommand",
+              "c": 1,
+              "cm": 1
+            },
+            "n": "run",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "T",
+          "trait": "Into<U>"
+        },
+        "category": "trait-impl-owner-unproven"
+      },
+      {
+        "owner": "main",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-command/main.rs",
+        "range": {
+          "start": 2075,
+          "end": 2165
+        },
+        "name": "CliRunner::init()\n        .add_subcommand(run_custom_command)\n        .run()\n        .into",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 2161,
+          "e": 2165
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core convert/impl#[T][`Into<U>`]into()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "m",
+              "e": {
+                "k": "p",
+                "p": "CliRunner::init",
+                "s": "main",
+                "pa": "[]",
+                "c": 0,
+                "cm": 0,
+                "ia": "[]"
+              },
+              "n": "add_subcommand",
+              "c": 1,
+              "cm": 1
+            },
+            "n": "run",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "T",
+          "trait": "Into<U>"
+        },
+        "category": "trait-impl-owner-unproven"
+      }
+    ],
+    "answer": [
+      {
+        "owner": "impl Backend for JitBackend::commit_id_length",
+        "insideOpaque": true,
+        "conditionalSet": true,
+        "file": "cli/examples/custom-backend/main.rs",
+        "range": {
+          "start": 4224,
+          "end": 4251
+        },
+        "name": "self.inner.commit_id_length",
+        "join": "answer",
+        "span": {
+          "s": 4235,
+          "e": 4251
+        },
+        "symbols": [
+          "rust-analyzer cargo jj-git-backend 0.47.1 git_backend/impl#[GitBackend][Backend]commit_id_length()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 1,
+        "joinedCheckout": true,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name; conditional-name-may-be-absent; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "type",
+              "t": "JitBackend",
+              "a": "[]",
+              "b": "shared",
+              "mu": true
+            },
+            "n": "inner"
+          }
+        },
+        "category": "answer"
+      },
+      {
+        "owner": "impl Backend for JitBackend::change_id_length",
+        "insideOpaque": true,
+        "conditionalSet": true,
+        "file": "cli/examples/custom-backend/main.rs",
+        "range": {
+          "start": 4311,
+          "end": 4338
+        },
+        "name": "self.inner.change_id_length",
+        "join": "answer",
+        "span": {
+          "s": 4322,
+          "e": 4338
+        },
+        "symbols": [
+          "rust-analyzer cargo jj-git-backend 0.47.1 git_backend/impl#[GitBackend][Backend]change_id_length()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 1,
+        "joinedCheckout": true,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name; conditional-name-may-be-absent; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "type",
+              "t": "JitBackend",
+              "a": "[]",
+              "b": "shared",
+              "mu": true
+            },
+            "n": "inner"
+          }
+        },
+        "category": "answer"
+      },
+      {
+        "owner": "impl Backend for JitBackend::root_commit_id",
+        "insideOpaque": true,
+        "conditionalSet": true,
+        "file": "cli/examples/custom-backend/main.rs",
+        "range": {
+          "start": 4400,
+          "end": 4425
+        },
+        "name": "self.inner.root_commit_id",
+        "join": "answer",
+        "span": {
+          "s": 4411,
+          "e": 4425
+        },
+        "symbols": [
+          "rust-analyzer cargo jj-git-backend 0.47.1 git_backend/impl#[GitBackend][Backend]root_commit_id()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 1,
+        "joinedCheckout": true,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name; conditional-name-may-be-absent; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "type",
+              "t": "JitBackend",
+              "a": "[]",
+              "b": "shared",
+              "mu": true
+            },
+            "n": "inner"
+          }
+        },
+        "category": "answer"
+      }
+    ],
+    "unapplied:generated": [
+      {
+        "owner": "num_digits_in_id",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 1781,
+          "end": 1787
+        },
+        "name": "id.hex",
+        "join": "unapplied:generated",
+        "span": {
+          "s": 1784,
+          "e": 1787
+        },
+        "symbols": [
+          "rust-analyzer cargo jj-core 0.47.1 backend/impl#[CommitId][ObjectId]hex()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "CommitId"
+        },
+        "category": "unapplied:generated"
+      },
+      {
+        "owner": "num_char_in_id",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 1982,
+          "end": 1997
+        },
+        "name": "commit.id().hex",
+        "join": "unapplied:generated",
+        "span": {
+          "s": 1994,
+          "e": 1997
+        },
+        "symbols": [
+          "rust-analyzer cargo jj-core 0.47.1 backend/impl#[CommitId][ObjectId]hex()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "type",
+              "t": "Commit",
+              "a": "[]",
+              "b": "owned",
+              "mu": false
+            },
+            "n": "id",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "unapplied:generated"
+      },
+      {
+        "owner": "num_digits_in_id",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-operation-templater/main.rs",
+        "range": {
+          "start": 1189,
+          "end": 1195
+        },
+        "name": "id.hex",
+        "join": "unapplied:generated",
+        "span": {
+          "s": 1192,
+          "e": 1195
+        },
+        "symbols": [
+          "rust-analyzer cargo jj-core 0.47.1 op_store/impl#[OperationId][ObjectId]hex()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "OperationId"
+        },
+        "category": "unapplied:generated"
+      }
+    ],
+    "none:trait-declaration": [
+      {
+        "owner": "impl MostDigitsInId::count",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 2280,
+          "end": 2566
+        },
+        "name": "RevsetExpression::all()\n                .evaluate(repo)\n                .unwrap()\n                .stream()\n                .try_collect::<Vec<_>>()\n                .block_on()\n                .unwrap()\n                .iter()\n                .map(num_digits_in_id)\n                .max",
+        "join": "none:trait-declaration",
+        "span": {
+          "s": 2563,
+          "e": 2566
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core iter/traits/iterator/Iterator#max()."
+        ],
+        "descriptor": "method:type",
+        "definitionCount": 0,
+        "libraryPath": "iter::traits::iterator::Iterator::max",
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "category": "none:trait-declaration"
+      },
+      {
+        "owner": "impl MostDigitsInId::count",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 2280,
+          "end": 2527
+        },
+        "name": "RevsetExpression::all()\n                .evaluate(repo)\n                .unwrap()\n                .stream()\n                .try_collect::<Vec<_>>()\n                .block_on()\n                .unwrap()\n                .iter()\n                .map",
+        "join": "none:trait-declaration",
+        "span": {
+          "s": 2524,
+          "e": 2527
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core iter/traits/iterator/Iterator#map()."
+        ],
+        "descriptor": "method:type",
+        "definitionCount": 0,
+        "libraryPath": "iter::traits::iterator::Iterator::map",
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "category": "none:trait-declaration"
+      },
+      {
+        "owner": "impl MostDigitsInId::count",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 2280,
+          "end": 2454
+        },
+        "name": "RevsetExpression::all()\n                .evaluate(repo)\n                .unwrap()\n                .stream()\n                .try_collect::<Vec<_>>()\n                .block_on",
+        "join": "none:trait-declaration",
+        "span": {
+          "s": 2446,
+          "e": 2454
+        },
+        "symbols": [
+          "rust-analyzer cargo pollster 1.0.1 FutureExt#block_on()."
+        ],
+        "descriptor": "method:type",
+        "definitionCount": 0,
+        "libraryPath": "FutureExt::block_on",
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "category": "none:trait-declaration"
+      }
+    ],
+    "inherent-slice-owner": [
+      {
+        "owner": "impl MostDigitsInId::count",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 2280,
+          "end": 2504
+        },
+        "name": "RevsetExpression::all()\n                .evaluate(repo)\n                .unwrap()\n                .stream()\n                .try_collect::<Vec<_>>()\n                .block_on()\n                .unwrap()\n                .iter",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 2500,
+          "e": 2504
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core slice/impl#[`[T]`]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "implOwner": {
+          "self": "[T]",
+          "trait": ""
+        },
+        "category": "inherent-slice-owner"
+      },
+      {
+        "owner": "impl PartialSymbolResolver for TheDigitestResolver::resolve_symbol",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 3010,
+          "end": 3254
+        },
+        "name": "RevsetExpression::all()\n            .evaluate(repo)\n            .map_err(|err| RevsetResolutionError::Other(err.into()))?\n            .stream()\n            .try_collect::<Vec<_>>()\n            .block_on()\n            .unwrap()\n            .iter",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 3250,
+          "e": 3254
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core slice/impl#[`[T]`]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "implOwner": {
+          "self": "[T]",
+          "trait": ""
+        },
+        "category": "inherent-slice-owner"
+      },
+      {
+        "owner": "merge_args_with",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/cli_args.rs",
+        "range": {
+          "start": 8638,
+          "end": 8649
+        },
+        "name": "values.iter",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 8645,
+          "e": 8649
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core slice/impl#[`[T]`]iter()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "pattern-binding"
+        },
+        "implOwner": {
+          "self": "[T]",
+          "trait": ""
+        },
+        "category": "inherent-slice-owner"
+      }
+    ],
+    "library": [
+      {
+        "owner": "impl PartialSymbolResolver for TheDigitestResolver::resolve_symbol",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 3010,
+          "end": 3347
+        },
+        "name": "RevsetExpression::all()\n            .evaluate(repo)\n            .map_err(|err| RevsetResolutionError::Other(err.into()))?\n            .stream()\n            .try_collect::<Vec<_>>()\n            .block_on()\n            .unwrap()\n            .iter()\n            .find(|id| num_digits_in_id(id) == self.cache.count(repo))\n            .cloned",
+        "join": "library",
+        "span": {
+          "s": 3341,
+          "e": 3347
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core option/impl#[`Option<&T>`]cloned()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "libraryPath": "option::Option::cloned",
+        "joinedCheckout": false,
+        "joinedLibrary": {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "option::Option::cloned",
+          "scipVersion": "https://github.com/rust-lang/rust/library/core"
+        },
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "library:withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "library:withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "category": "library"
+      },
+      {
+        "owner": "impl PartialSymbolResolver for TheDigitestResolver::resolve_symbol",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 3010,
+          "end": 3274
+        },
+        "name": "RevsetExpression::all()\n            .evaluate(repo)\n            .map_err(|err| RevsetResolutionError::Other(err.into()))?\n            .stream()\n            .try_collect::<Vec<_>>()\n            .block_on()\n            .unwrap()\n            .iter()\n            .find",
+        "join": "library",
+        "span": {
+          "s": 3270,
+          "e": 3274
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core slice/iter/impl#[`Iter<'a, T>`][Iterator]find()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "libraryPath": "<slice::iter::Iter as Iterator>::find",
+        "joinedCheckout": false,
+        "joinedLibrary": {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "<slice::iter::Iter as Iterator>::find",
+          "scipVersion": "https://github.com/rust-lang/rust/library/core"
+        },
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "library:withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "library:withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "category": "library"
+      },
+      {
+        "owner": "impl PartialSymbolResolver for TheDigitestResolver::resolve_symbol",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "cli/examples/custom-commit-templater/main.rs",
+        "range": {
+          "start": 3010,
+          "end": 3234
+        },
+        "name": "RevsetExpression::all()\n            .evaluate(repo)\n            .map_err(|err| RevsetResolutionError::Other(err.into()))?\n            .stream()\n            .try_collect::<Vec<_>>()\n            .block_on()\n            .unwrap",
+        "join": "library",
+        "span": {
+          "s": 3228,
+          "e": 3234
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core result/impl#[`Result<T, E>`]unwrap()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "libraryPath": "result::Result::unwrap",
+        "joinedCheckout": false,
+        "joinedLibrary": {
+          "ecosystem": "rust-std",
+          "unit": "core",
+          "symbol": "result::Result::unwrap",
+          "scipVersion": "https://github.com/rust-lang/rust/library/core"
+        },
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false,
+          "outcome": "library:withheld:opaque-expansion"
+        },
+        "published": {
+          "outcome": "library:withheld:opaque-expansion",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "generic-call"
+        },
+        "category": "library"
+      }
+    ],
+    "inherent-qualified-owner": [
+      {
+        "owner": "impl WorkspaceCommandEnvironment::base_ignores",
+        "insideOpaque": true,
+        "conditionalSet": false,
+        "file": "cli/src/cli_util.rs",
+        "range": {
+          "start": 46182,
+          "end": 46206
+        },
+        "name": "git_repo.config_snapshot",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 46191,
+          "e": 46206
+        },
+        "symbols": [
+          "rust-analyzer cargo gix 0.90.0 repository/config/impl#[`crate::Repository`]config_snapshot()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "pattern-binding"
+        },
+        "implOwner": {
+          "self": "crate::Repository",
+          "trait": ""
+        },
+        "category": "inherent-qualified-owner"
+      },
+      {
+        "owner": "calculate_push_remote",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/commands/gerrit/upload.rs",
+        "range": {
+          "start": 10179,
+          "end": 10200
+        },
+        "name": "git_repo.remote_names",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 10188,
+          "e": 10200
+        },
+        "symbols": [
+          "rust-analyzer cargo gix 0.90.0 repository/config/remote/impl#[`crate::Repository`]remote_names()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "try",
+            "e": {
+              "k": "p",
+              "p": "git::get_git_repo",
+              "s": "calculate_push_remote",
+              "pa": "[]",
+              "c": 1,
+              "cm": 1,
+              "ia": "[]"
+            },
+            "im": true
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "crate::Repository",
+          "trait": ""
+        },
+        "category": "inherent-qualified-owner"
+      },
+      {
+        "owner": "calculate_push_remote",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/commands/gerrit/upload.rs",
+        "range": {
+          "start": 10975,
+          "end": 11003
+        },
+        "name": "git_repo.remote_default_name",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 10984,
+          "e": 11003
+        },
+        "symbols": [
+          "rust-analyzer cargo gix 0.90.0 repository/config/remote/impl#[`crate::Repository`]remote_default_name()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "try",
+            "e": {
+              "k": "p",
+              "p": "git::get_git_repo",
+              "s": "calculate_push_remote",
+              "pa": "[]",
+              "c": 1,
+              "cm": 1,
+              "ia": "[]"
+            },
+            "im": true
+          },
+          "typing": {
+            "gap": "callee-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "crate::Repository",
+          "trait": ""
+        },
+        "category": "inherent-qualified-owner"
+      }
+    ],
+    "inherent-dyn-object-owner": [
+      {
+        "owner": "impl From<RunnerError> for CommandError::from",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/command_error.rs",
+        "range": {
+          "start": 12566,
+          "end": 12578
+        },
+        "name": "err.downcast",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 12570,
+          "e": 12578
+        },
+        "symbols": [
+          "rust-analyzer cargo alloc https://github.com/rust-lang/rust/library/alloc boxed/convert/impl#[`dyn Error + Send + Sync + 'static`]downcast()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "pattern-binding"
+        },
+        "implOwner": {
+          "self": "dyn Error + Send + Sync + 'static",
+          "trait": ""
+        },
+        "category": "inherent-dyn-object-owner"
+      },
+      {
+        "owner": "find_source_parse_error_hint",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/command_error.rs",
+        "range": {
+          "start": 33311,
+          "end": 33330
+        },
+        "name": "source.downcast_ref",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 33318,
+          "e": 33330
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core error/impl#[`dyn Error + 'static`]downcast_ref()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "annotation-shape"
+        },
+        "implOwner": {
+          "self": "dyn Error + 'static",
+          "trait": ""
+        },
+        "category": "inherent-dyn-object-owner"
+      },
+      {
+        "owner": "find_source_parse_error_hint",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/command_error.rs",
+        "range": {
+          "start": 33415,
+          "end": 33434
+        },
+        "name": "source.downcast_ref",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 33422,
+          "e": 33434
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core error/impl#[`dyn Error + 'static`]downcast_ref()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "annotation-shape"
+        },
+        "implOwner": {
+          "self": "dyn Error + 'static",
+          "trait": ""
+        },
+        "category": "inherent-dyn-object-owner"
+      }
+    ],
+    "inherent-array-owner": [
+      {
+        "owner": "impl State::swap_commits",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/commands/arrange.rs",
+        "range": {
+          "start": 11912,
+          "end": 11998
+        },
+        "name": "self\n            .commits\n            .get_disjoint_mut([a_id, b_id])\n            .map",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 11995,
+          "e": 11998
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core array/impl#[`[T; N]`]map()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "f",
+              "e": {
+                "k": "type",
+                "t": "State",
+                "a": "[]",
+                "b": "mutable",
+                "mu": true
+              },
+              "n": "commits"
+            },
+            "n": "get_disjoint_mut",
+            "c": 1,
+            "cm": 1
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "implOwner": {
+          "self": "[T; N]",
+          "trait": ""
+        },
+        "category": "inherent-array-owner"
+      },
+      {
+        "owner": "impl Default for ExternalMergeTool::default",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/merge_tools/external.rs",
+        "range": {
+          "start": 5039,
+          "end": 5062
+        },
+        "name": "[\"$left\", \"$right\"].map",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 5059,
+          "e": 5062
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core array/impl#[`[T; N]`]map()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "literal"
+        },
+        "implOwner": {
+          "self": "[T; N]",
+          "trait": ""
+        },
+        "category": "inherent-array-owner"
+      },
+      {
+        "owner": "impl Default for ExternalMergeTool::default",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/merge_tools/external.rs",
+        "range": {
+          "start": 5162,
+          "end": 5185
+        },
+        "name": "[\"$left\", \"$right\"].map",
+        "join": "unapplied:library-blanket",
+        "span": {
+          "s": 5182,
+          "e": 5185
+        },
+        "symbols": [
+          "rust-analyzer cargo core https://github.com/rust-lang/rust/library/core array/impl#[`[T; N]`]map()."
+        ],
+        "descriptor": "method:typeparam",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "gap": "literal"
+        },
+        "implOwner": {
+          "self": "[T; N]",
+          "trait": ""
+        },
+        "category": "inherent-array-owner"
+      }
+    ],
+    "none:file-not-indexed": [
+      {
+        "owner": "cmd_bench_common_ancestors",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/commands/bench/common_ancestors.rs",
+        "range": {
+          "start": 1329,
+          "end": 1374
+        },
+        "name": "workspace_command\n        .resolve_single_rev",
+        "join": "none:file-not-indexed",
+        "span": {
+          "s": 1356,
+          "e": 1374
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "try",
+            "e": {
+              "k": "await",
+              "e": {
+                "k": "m",
+                "e": {
+                  "k": "type",
+                  "t": "CommandHelper",
+                  "a": "[]",
+                  "b": "shared",
+                  "mu": false
+                },
+                "n": "workspace_helper",
+                "c": 1,
+                "cm": 1
+              }
+            },
+            "im": true
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "none:file-not-indexed"
+      },
+      {
+        "owner": "cmd_bench_common_ancestors",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/commands/bench/common_ancestors.rs",
+        "range": {
+          "start": 1431,
+          "end": 1476
+        },
+        "name": "workspace_command\n        .resolve_single_rev",
+        "join": "none:file-not-indexed",
+        "span": {
+          "s": 1458,
+          "e": 1476
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "try",
+            "e": {
+              "k": "await",
+              "e": {
+                "k": "m",
+                "e": {
+                  "k": "type",
+                  "t": "CommandHelper",
+                  "a": "[]",
+                  "b": "shared",
+                  "mu": false
+                },
+                "n": "workspace_helper",
+                "c": 1,
+                "cm": 1
+              }
+            },
+            "im": true
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "none:file-not-indexed"
+      },
+      {
+        "owner": "cmd_bench_common_ancestors",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/commands/bench/common_ancestors.rs",
+        "range": {
+          "start": 1531,
+          "end": 1561
+        },
+        "name": "workspace_command.repo().index",
+        "join": "none:file-not-indexed",
+        "span": {
+          "s": 1556,
+          "e": 1561
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "try",
+              "e": {
+                "k": "await",
+                "e": {
+                  "k": "m",
+                  "e": {
+                    "k": "type",
+                    "t": "CommandHelper",
+                    "a": "[]",
+                    "b": "shared",
+                    "mu": false
+                  },
+                  "n": "workspace_helper",
+                  "c": 1,
+                  "cm": 1
+                }
+              },
+              "im": true
+            },
+            "n": "repo",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "none:file-not-indexed"
+      }
+    ],
+    "none:no-occurrence-at-site": [
+      {
+        "owner": "duplicate_child_stdin",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/ui.rs",
+        "range": {
+          "start": 25151,
+          "end": 25187
+        },
+        "name": "stdin.as_handle().try_clone_to_owned",
+        "join": "none:no-occurrence-at-site",
+        "span": {
+          "s": 25169,
+          "e": 25187
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "m",
+            "e": {
+              "k": "type",
+              "t": "ChildStdin",
+              "a": "[]",
+              "b": "shared",
+              "mu": false
+            },
+            "n": "as_handle",
+            "c": 0,
+            "cm": 0
+          },
+          "typing": {
+            "gap": "receiver-method-unresolved"
+          }
+        },
+        "category": "none:no-occurrence-at-site"
+      },
+      {
+        "owner": "duplicate_child_stdin",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "cli/src/ui.rs",
+        "range": {
+          "start": 25151,
+          "end": 25166
+        },
+        "name": "stdin.as_handle",
+        "join": "none:no-occurrence-at-site",
+        "span": {
+          "s": 25157,
+          "e": 25166
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "ChildStdin"
+        },
+        "category": "none:no-occurrence-at-site"
+      },
+      {
+        "owner": "impl SecureConfig::update_legacy_config_file",
+        "insideOpaque": false,
+        "conditionalSet": false,
+        "file": "config/src/secure_config.rs",
+        "range": {
+          "start": 11237,
+          "end": 11255
+        },
+        "name": "self.repo_dir.join",
+        "join": "none:no-occurrence-at-site",
+        "span": {
+          "s": 11251,
+          "e": 11255
+        },
+        "symbols": [],
+        "descriptor": "none",
+        "definitionCount": 0,
+        "joinedCheckout": false,
+        "analyzedOffer": {
+          "checkout": false,
+          "library": false
+        },
+        "published": {
+          "outcome": "no-offer-record",
+          "resolution": "unresolved",
+          "uncertainty": "receiver-type-unverified; opaque-item-may-shadow-name"
+        },
+        "receiver": {
+          "type": "",
+          "expr": {
+            "k": "f",
+            "e": {
+              "k": "type",
+              "t": "SecureConfig",
+              "a": "[]",
+              "b": "shared",
+              "mu": true
+            },
+            "n": "repo_dir"
+          }
+        },
+        "category": "none:no-occurrence-at-site"
+      }
+    ]
+  }
+}

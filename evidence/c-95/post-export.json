@@ -1,0 +1,82 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "node": "v24.21.0",
+  "heap": "default",
+  "mode": "source-only",
+  "experiment": "helper-stabilization provider absence with post-export profile",
+  "limit": {
+    "resolverEntries": 6000000,
+    "exitCode": 2
+  },
+  "result": {
+    "complete": false,
+    "analysisErrors": 1,
+    "resolutionErrors": 1
+  },
+  "activeRoot": {
+    "stage": "post-export-decisions",
+    "part": "presence",
+    "ordinal": 269,
+    "file": "pnpm/crates/deps-restorer/src/lib.rs",
+    "scope": "",
+    "name": "serde",
+    "namespace": "macro",
+    "resolverEntries": 5425467,
+    "globBases": 5017336
+  },
+  "priorPresenceRoots": {
+    "complete": 268,
+    "resolverEntries": 275,
+    "globBases": 7
+  },
+  "helperStabilizationSkipped": {
+    "all": 1391,
+    "serde": 1032
+  },
+  "presenceHelperAbsence": {
+    "additionalHelperLookupsSkipped": 707,
+    "presenceRoots": {
+      "complete": 13,
+      "resolverEntries": 15,
+      "globBases": 1
+    },
+    "priorImplOwnerRoots": {
+      "complete": 234,
+      "resolverEntries": 355,
+      "globBases": 3
+    },
+    "activeRoot": {
+      "part": "impl-owner-map",
+      "ordinal": 235,
+      "name": "ResolutionObserver",
+      "namespace": "type",
+      "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+      "resolverEntries": 5425372,
+      "globBases": 5009926
+    },
+    "complete": false,
+    "analysisErrors": 1,
+    "resolutionErrors": 1
+  },
+  "contextMemoVariants": [
+    {
+      "capacity": 16,
+      "contextHits": 513391,
+      "activeCycleReturns": 4594446,
+      "activeRootGlobBases": 5009926
+    },
+    {
+      "capacity": 64,
+      "contextHits": 774761,
+      "activeCycleReturns": 4321845,
+      "activeRootGlobBases": 4873627
+    }
+  ],
+  "memoComparison": {
+    "depthFixAppliedToBoth": true,
+    "activeRootHeldAtLimitInBoth": true,
+    "completedImplOwnerRootsEach": 234,
+    "trackedGlobGuardsEach": 55,
+    "maxSeenEach": 50
+  }
+}

@@ -1,0 +1,540 @@
+{
+  "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+  "evidenceBase": "26eecd09",
+  "seedEvidence": "e001d8ff",
+  "node": "24.21.0",
+  "heap": "default",
+  "variantsPerKey": 16,
+  "correctedContextualDepth": true,
+  "mode": "source-only Rust worker replay with the C-95 helper and presence probe",
+  "input": {
+    "files": 5172,
+    "contexts": 149,
+    "parsedLinks": 1323949,
+    "sha256": "ec0804aa6f7e99056c7f03d69517935000c164b13497b9df0898dd9aab6ee434",
+    "bytes": 533453958
+  },
+  "matchedPrefix": {
+    "implOwnerRoots": 234,
+    "sha256": "4ce5bca5b128d57cfbbd696ae8ff125b2fb2b107c924521d6018bcc9b618fd32"
+  },
+  "countReplay": {
+    "cutoff": 1000000,
+    "result": "find-limit",
+    "root": {
+      "part": "impl-owner-map",
+      "ordinal": 235,
+      "raw": "ResolutionObserver",
+      "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+      "scope": "",
+      "namespace": "type",
+      "allowGlobs": true,
+      "entries": 425372,
+      "globBases": 386118,
+      "helperDepth": 0,
+      "expansions": 0
+    },
+    "entryGuardCount": 182,
+    "distinctGlobBaseGuards": 53,
+    "maxSeen": 50,
+    "outcomes": {
+      "active-cycle": 346827,
+      "computed-incomplete": 15638,
+      "computed-complete": 64,
+      "context-memo": 37722,
+      "complete-memo": 25075
+    },
+    "topCycleGuards": [
+      {
+        "id": 5,
+        "name": "add",
+        "calls": 10831,
+        "globBase": 10831,
+        "cycleReturns": 10830,
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "crate": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "access": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "conditions": [],
+        "accessConditions": [],
+        "edition": "2024",
+        "viaGlobs": [],
+        "noPrelude": false,
+        "libraryLookup": false,
+        "scopeMode": "baseline",
+        "minSeen": 5,
+        "maxSeen": 27
+      },
+      {
+        "id": 6,
+        "name": "build_resolution_verifiers",
+        "calls": 10830,
+        "globBase": 10830,
+        "cycleReturns": 10829,
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "crate": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "access": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "conditions": [],
+        "accessConditions": [],
+        "edition": "2024",
+        "viaGlobs": [],
+        "noPrelude": false,
+        "libraryLookup": false,
+        "scopeMode": "baseline",
+        "minSeen": 6,
+        "maxSeen": 27
+      },
+      {
+        "id": 7,
+        "name": "build_snapshot",
+        "calls": 10829,
+        "globBase": 10829,
+        "cycleReturns": 10828,
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "crate": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "access": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "conditions": [],
+        "accessConditions": [],
+        "edition": "2024",
+        "viaGlobs": [],
+        "noPrelude": false,
+        "libraryLookup": false,
+        "scopeMode": "baseline",
+        "minSeen": 7,
+        "maxSeen": 27
+      },
+      {
+        "id": 8,
+        "name": "catalog_mode",
+        "calls": 10828,
+        "globBase": 10828,
+        "cycleReturns": 10827,
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "crate": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "access": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "conditions": [],
+        "accessConditions": [],
+        "edition": "2024",
+        "viaGlobs": [],
+        "noPrelude": false,
+        "libraryLookup": false,
+        "scopeMode": "baseline",
+        "minSeen": 8,
+        "maxSeen": 27
+      },
+      {
+        "id": 9,
+        "name": "dependencies_graph_to_lockfile",
+        "calls": 10827,
+        "globBase": 10827,
+        "cycleReturns": 10826,
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "crate": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "access": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "conditions": [],
+        "accessConditions": [],
+        "edition": "2024",
+        "viaGlobs": [],
+        "noPrelude": false,
+        "libraryLookup": false,
+        "scopeMode": "baseline",
+        "minSeen": 9,
+        "maxSeen": 27
+      }
+    ]
+  },
+  "bindingReplay": {
+    "cutoff": 575000,
+    "result": "find-limit",
+    "root": {
+      "part": "impl-owner-map",
+      "ordinal": 235,
+      "raw": "ResolutionObserver",
+      "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+      "scope": "",
+      "namespace": "type",
+      "allowGlobs": true,
+      "entries": 372,
+      "globBases": 363,
+      "helperDepth": 0,
+      "expansions": 0
+    },
+    "firstUsePaths": [
+      {
+        "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+        "target": "super::ResolutionObserver",
+        "scope": "",
+        "glob": false,
+        "namespace": "type",
+        "suffix": 0
+      },
+      {
+        "file": "pnpm/crates/cli/src/cli_args/audit.rs",
+        "target": "pnpm_package_manager::ResolutionObserver",
+        "scope": "",
+        "glob": false,
+        "namespace": "type",
+        "suffix": 0
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "target": "add",
+        "scope": "",
+        "glob": true,
+        "namespace": "type",
+        "suffix": 0
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "target": "build_resolution_verifiers",
+        "scope": "",
+        "glob": true,
+        "namespace": "type",
+        "suffix": 0
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "target": "build_snapshot",
+        "scope": "",
+        "glob": true,
+        "namespace": "type",
+        "suffix": 0
+      }
+    ],
+    "firstGuardPath": [
+      {
+        "id": 0,
+        "name": "ResolutionObserver",
+        "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+        "accessScope": "cli_args::audit::remediation",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 1,
+        "name": "super::ResolutionObserver",
+        "file": "pnpm/crates/cli/src/cli_args/audit/remediation.rs",
+        "accessScope": "cli_args::audit::remediation",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 2,
+        "name": "ResolutionObserver",
+        "file": "pnpm/crates/cli/src/cli_args/audit.rs",
+        "accessScope": "cli_args::audit::remediation",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 3,
+        "name": "pnpm_package_manager::ResolutionObserver",
+        "file": "pnpm/crates/cli/src/cli_args/audit.rs",
+        "accessScope": "cli_args::audit",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 4,
+        "name": "ResolutionObserver",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "cli_args::audit",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 5,
+        "name": "add",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 6,
+        "name": "build_resolution_verifiers",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      },
+      {
+        "id": 7,
+        "name": "build_snapshot",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "accessScope": "",
+        "edition": "2024",
+        "conditions": [],
+        "ns": "type"
+      }
+    ],
+    "firstCycleAncestries": [
+      {
+        "guard": 5,
+        "ancestry": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "guard": 5,
+        "ancestry": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      {
+        "guard": 6,
+        "ancestry": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      {
+        "guard": 5,
+        "ancestry": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "guard": 6,
+        "ancestry": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ],
+    "branchChecks": [
+      {
+        "name": "pnpm_package_manager",
+        "file": "pnpm/crates/cli/src/cli_args/audit.rs",
+        "scope": "",
+        "namespace": "type",
+        "declared": 0,
+        "explicit": 0,
+        "failed": 0,
+        "shadowed": true,
+        "fallbackOnly": false,
+        "depth": 4,
+        "dependency": true,
+        "globCount": 0
+      },
+      {
+        "name": "ResolutionObserver",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "namespace": "type",
+        "declared": 0,
+        "explicit": 0,
+        "failed": 0,
+        "shadowed": true,
+        "fallbackOnly": false,
+        "depth": 5,
+        "dependency": false,
+        "globCount": 22
+      },
+      {
+        "name": "add",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "namespace": "type",
+        "declared": 0,
+        "explicit": 0,
+        "failed": 0,
+        "shadowed": true,
+        "fallbackOnly": true,
+        "depth": 6,
+        "dependency": false,
+        "globCount": 22
+      },
+      {
+        "name": "build_resolution_verifiers",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "namespace": "type",
+        "declared": 0,
+        "explicit": 0,
+        "failed": 0,
+        "shadowed": true,
+        "fallbackOnly": true,
+        "depth": 7,
+        "dependency": false,
+        "globCount": 22
+      },
+      {
+        "name": "build_snapshot",
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "scope": "",
+        "namespace": "type",
+        "declared": 0,
+        "explicit": 0,
+        "failed": 0,
+        "shadowed": true,
+        "fallbackOnly": true,
+        "depth": 8,
+        "dependency": false,
+        "globCount": 22
+      }
+    ],
+    "firstFallbackBindings": [
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "name": "add",
+        "depth": 6,
+        "namespace": "type",
+        "inputComplete": false,
+        "inputReason": "item-under-opaque-attribute",
+        "bindings": [
+          [
+            "add",
+            "module"
+          ]
+        ],
+        "placeOpacity": [
+          "register_tool"
+        ],
+        "bound": false,
+        "complete": false,
+        "reason": "item-under-opaque-attribute",
+        "opaqueAttributes": [
+          "register_tool"
+        ]
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "name": "build_resolution_verifiers",
+        "depth": 7,
+        "namespace": "type",
+        "inputComplete": false,
+        "inputReason": "item-under-opaque-attribute",
+        "bindings": [
+          [
+            "build_resolution_verifiers",
+            "module"
+          ]
+        ],
+        "placeOpacity": [
+          "register_tool"
+        ],
+        "bound": false,
+        "complete": false,
+        "reason": "item-under-opaque-attribute",
+        "opaqueAttributes": [
+          "register_tool"
+        ]
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "name": "build_snapshot",
+        "depth": 8,
+        "namespace": "type",
+        "inputComplete": false,
+        "inputReason": "item-under-opaque-attribute",
+        "bindings": [
+          [
+            "build_snapshot",
+            "module"
+          ]
+        ],
+        "placeOpacity": [
+          "register_tool"
+        ],
+        "bound": false,
+        "complete": false,
+        "reason": "item-under-opaque-attribute",
+        "opaqueAttributes": [
+          "register_tool"
+        ]
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "name": "catalog_mode",
+        "depth": 9,
+        "namespace": "type",
+        "inputComplete": false,
+        "inputReason": "item-under-opaque-attribute",
+        "bindings": [
+          [
+            "catalog_mode",
+            "module"
+          ]
+        ],
+        "placeOpacity": [
+          "register_tool"
+        ],
+        "bound": false,
+        "complete": false,
+        "reason": "item-under-opaque-attribute",
+        "opaqueAttributes": [
+          "register_tool"
+        ]
+      },
+      {
+        "file": "pnpm/crates/package-manager/src/lib.rs",
+        "name": "dependencies_graph_to_lockfile",
+        "depth": 10,
+        "namespace": "type",
+        "inputComplete": false,
+        "inputReason": "item-under-opaque-attribute",
+        "bindings": [
+          [
+            "dependencies_graph_to_lockfile",
+            "module"
+          ]
+        ],
+        "placeOpacity": [
+          "register_tool"
+        ],
+        "bound": false,
+        "complete": false,
+        "reason": "item-under-opaque-attribute",
+        "opaqueAttributes": [
+          "register_tool"
+        ]
+      }
+    ]
+  }
+}

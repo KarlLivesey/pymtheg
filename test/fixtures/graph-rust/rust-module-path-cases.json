@@ -206,7 +206,7 @@
       "extra/p/nested.rs": "pub fn picked()->u8{19}"
     },
     "target": "extra/nested.rs",
-    "definite": false
+    "definite": true
   },
   {
     "name": "inner-body-mod-rs",

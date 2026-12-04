@@ -1,0 +1,44 @@
+{
+  "repository": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "mode": "source-only (default)",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "baseline": {
+    "commit": "72d76cb5ac71bddeeb8be30e161af23b93334ed0",
+    "buildSha256": "35a484c554ef7bf39defb1daffc4f88aaf551843688eb36e074c7dde90059f4e",
+    "exportSha256": "bc062ce8f3e4b73903964d8705c57de1e9603e5b69b8e63b42c261e6c1decd90",
+    "links": 250885,
+    "level2BeforeModuleLinks": 124122,
+    "assumptionMarked": 54842
+  },
+  "candidate": {
+    "commit": "92853835",
+    "buildSha256": "ce2050496e6660682e1113e2fd1cc6e06deb722bd021dc9e2305e7da02e81386",
+    "exportSha256": "a318e776669387a3d4e07d5dbd8ef84dfd9a5ce18b75b61d21c76b713c69f938",
+    "links": 252694,
+    "level2BeforeModuleLinks": 127783,
+    "assumptionMarked": 58463
+  },
+  "bothBuilds": {
+    "outcome": "finished",
+    "coldExit": 2,
+    "warmExit": 2,
+    "files": 19195,
+    "warmUnchangedFiles": 18242,
+    "failedFiles": 4247,
+    "partialFiles": 7
+  },
+  "immutableAudit": {
+    "matchingSourceFileHashes": 19195,
+    "existingCallsResolvedToLiterals": 1852,
+    "addedContainmentLinks": 1802,
+    "addedReferences": 7,
+    "removedSites": 0,
+    "existingSitesReattributedToLiteralOwners": 68539,
+    "otherOwnerChanges": 0,
+    "priorDefiniteTargetsPreservedByDeclarationSpan": 125082,
+    "priorDefiniteTargetsWithdrawnOrRetargeted": 0
+  },
+  "scope": "Exact source-only comparison. Both indexes report incomplete file coverage. Counts are for this pin and do not replace the frozen corpus score."
+}

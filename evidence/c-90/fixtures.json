@@ -1,0 +1,1063 @@
+{
+  "firstPass": {
+    "comparisons": 88,
+    "skipped": 64,
+    "checked": 64
+  },
+  "twoPasses": {
+    "comparisons": 88,
+    "skipped": 120,
+    "checked": 120
+  },
+  "cases": {
+    "cyclicAbsence": {
+      "rows": {
+        "files": 1,
+        "symbols": 13,
+        "contexts": 1,
+        "links": 25,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "93ab9e296ef10c4f74265b4ddb956cc30623227b0e9ab3fbf663291b2ba20831",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            9142,
+            9143
+          ],
+          "negative": [
+            5231,
+            5232
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            7222,
+            7223
+          ],
+          "negative": [
+            5231,
+            5232
+          ]
+        }
+      ]
+    },
+    "reverseGlobs": {
+      "rows": {
+        "files": 1,
+        "symbols": 13,
+        "contexts": 1,
+        "links": 25,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "18414024db378ebee555c6f3f6009d6682852596a0edf5d0a22cfc19f19410a1",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            9142,
+            9143
+          ],
+          "negative": [
+            5231,
+            5232
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            7222,
+            7223
+          ],
+          "negative": [
+            5231,
+            5232
+          ]
+        }
+      ]
+    },
+    "explicitAlias": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "5370d03a290452d7029aa0f820a6b887cb4a51d50ed60f5ac2c9a2f8e3ee2518",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "nearest-explicit": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            18,
+            19
+          ],
+          "negative": [
+            18,
+            19
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            18,
+            19
+          ],
+          "negative": [
+            18,
+            19
+          ]
+        }
+      ]
+    },
+    "shadowedAliases": {
+      "rows": {
+        "files": 1,
+        "symbols": 6,
+        "contexts": 1,
+        "links": 12,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "3a28a7e8b0a8c8aefd3da17de454c34a30ad75e20094230e6350d08b4f3b6097",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 2
+          },
+          "positiveSources": {
+            "lookup-symbol": 4,
+            "possible-import-name": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            127,
+            129
+          ],
+          "negative": [
+            127,
+            129
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            119,
+            121
+          ],
+          "negative": [
+            119,
+            121
+          ]
+        }
+      ]
+    },
+    "possibleAliasOnly": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "42fe2582a3a36c5172659d9e9691637c06afde068a634f9728a16442e0796342",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "possible-import-name": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            95,
+            96
+          ],
+          "negative": [
+            95,
+            96
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            87,
+            88
+          ],
+          "negative": [
+            87,
+            88
+          ]
+        }
+      ]
+    },
+    "guardedAlias": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "ff31ea5aaed4ac788189264634cae9aef877abdd15a9e8a82e78e327f01f6008",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "nearest-explicit": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            38,
+            39
+          ],
+          "negative": [
+            38,
+            39
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            38,
+            39
+          ],
+          "negative": [
+            38,
+            39
+          ]
+        }
+      ]
+    },
+    "crossCrateGlob": {
+      "rows": {
+        "files": 2,
+        "symbols": 6,
+        "contexts": 2,
+        "links": 9,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "42fbb9ce89e785b3d5b9a8755f21559aed0af496884ac5c3fca6269aacf29d1c",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2,
+            "possible-import-name": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            26,
+            27
+          ],
+          "negative": [
+            26,
+            27
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            26,
+            27
+          ],
+          "negative": [
+            26,
+            27
+          ]
+        }
+      ]
+    },
+    "macroUse": {
+      "rows": {
+        "files": 2,
+        "symbols": 5,
+        "contexts": 2,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "6e9fb17288171543aa7ef19470692a230f4de549eacf56a8180b16d526dcc9e6",
+      "observed": [
+        {
+          "sources": {
+            "table-macro-rules": 1,
+            "textual": 1
+          },
+          "positiveSources": {},
+          "guards": {
+            "visible-macro": 2
+          },
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            10,
+            12
+          ],
+          "negative": [
+            10,
+            12
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            10,
+            12
+          ],
+          "negative": [
+            10,
+            12
+          ]
+        }
+      ]
+    },
+    "exportedOnly": {
+      "rows": {
+        "files": 2,
+        "symbols": 5,
+        "contexts": 2,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "c7ecff592dd35f5b6bd62dadb92db8fa69d9bb0a20f6b8e74559063902acf6d9",
+      "observed": [
+        {
+          "sources": {
+            "table-macro-rules": 1,
+            "textual": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            31,
+            32
+          ],
+          "negative": [
+            31,
+            32
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            25,
+            26
+          ],
+          "negative": [
+            25,
+            26
+          ]
+        }
+      ]
+    },
+    "textual": {
+      "rows": {
+        "files": 2,
+        "symbols": 10,
+        "contexts": 1,
+        "links": 14,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "1857552a9183a2d225a8fbc8aaf19df5e87811f3d4218eedc0a1f2ca3ca496bc",
+      "observed": [
+        {
+          "sources": {
+            "textual": 1
+          },
+          "positiveSources": {},
+          "guards": {
+            "textual": 4
+          },
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            5,
+            6
+          ],
+          "negative": [
+            5,
+            6
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            5,
+            6
+          ],
+          "negative": [
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    "textualAlias2015": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "6e27de86fa07f26018a6bb3d92804f69b1ec9fba9ca4c8ffc4e8bbfd887d443a",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            31,
+            36
+          ],
+          "negative": [
+            31,
+            36
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            31,
+            36
+          ],
+          "negative": [
+            31,
+            36
+          ]
+        }
+      ]
+    },
+    "textualAliasUnknownEdition": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "eec2184bbb8fb99180a33f2950a909efe7c924c24e92c945a0929a962e90f52f",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            37,
+            38
+          ],
+          "negative": [
+            37,
+            38
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            35,
+            36
+          ],
+          "negative": [
+            35,
+            36
+          ]
+        }
+      ]
+    },
+    "textualAliasModern": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 7,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "f5e2d5f37c5c28503e5ae66c3a5c48b0783d3cdef7667e822d422044ebaa9b02",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            14,
+            15
+          ],
+          "negative": [
+            14,
+            15
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            14,
+            15
+          ],
+          "negative": [
+            14,
+            15
+          ]
+        }
+      ]
+    },
+    "semanticExport": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 9,
+        "candidates": 0,
+        "library_targets": 2,
+        "parse_failures": 0
+      },
+      "sha256": "edc66628c088ae6d1490ad185b115b553d239ae8b15ce3c5315ecd8bc9289bea",
+      "observed": [
+        {
+          "sources": {
+            "table-semantic-macro": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            16,
+            17
+          ],
+          "negative": [
+            16,
+            17
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            16,
+            17
+          ],
+          "negative": [
+            16,
+            17
+          ]
+        }
+      ]
+    },
+    "unverifiedExport": {
+      "rows": {
+        "files": 1,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 9,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "8ef7c0d5a75c982d6a8ad388567e1f67586c89cbaf3b85d38a014b4e4c23ebca",
+      "observed": [
+        {
+          "sources": {
+            "table-unverified": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            13,
+            14
+          ],
+          "negative": [
+            13,
+            14
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            13,
+            14
+          ],
+          "negative": [
+            13,
+            14
+          ]
+        }
+      ]
+    },
+    "failedInput": {
+      "rows": {
+        "files": 2,
+        "symbols": 4,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 1
+      },
+      "sha256": "096c3238eecf1a4409a30a43500b5ea0b96fe3ea2c7c71f99434c9c568e5308b",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            8,
+            9
+          ],
+          "negative": [
+            6,
+            7
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            8,
+            9
+          ],
+          "negative": [
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    "placementGuards": {
+      "rows": {
+        "files": 3,
+        "symbols": 8,
+        "contexts": 1,
+        "links": 11,
+        "candidates": 2,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "eed075a27f99031775c6307cd65b5d93f77223c07ca04af1520692602404de34",
+      "observed": [
+        {
+          "sources": {
+            "explicit": 1
+          },
+          "positiveSources": {
+            "lookup-symbol": 2,
+            "possible-import-name": 2
+          },
+          "guards": {},
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            33,
+            34
+          ],
+          "negative": [
+            33,
+            34
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            33,
+            34
+          ],
+          "negative": [
+            33,
+            34
+          ]
+        }
+      ]
+    },
+    "noStd": {
+      "rows": {
+        "files": 1,
+        "symbols": 2,
+        "contexts": 1,
+        "links": 3,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "70494a2c45ac36f20f6a9b3943642cadbff503c4eeceba08ddf63636595dc35a",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {
+            "unavailable": 2
+          },
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            11,
+            11
+          ],
+          "negative": [
+            10,
+            10
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            11,
+            11
+          ],
+          "negative": [
+            10,
+            10
+          ]
+        }
+      ]
+    },
+    "noPrelude": {
+      "rows": {
+        "files": 1,
+        "symbols": 3,
+        "contexts": 1,
+        "links": 5,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "1ebd117dd9039d89e45fab7f70f250b4ea082123f28b06356b40ba140c41e113",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {
+            "no-prelude": 2
+          },
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            11,
+            11
+          ],
+          "negative": [
+            9,
+            9
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            11,
+            11
+          ],
+          "negative": [
+            9,
+            9
+          ]
+        }
+      ]
+    },
+    "qualifiedShadow": {
+      "rows": {
+        "files": 1,
+        "symbols": 3,
+        "contexts": 1,
+        "links": 4,
+        "candidates": 0,
+        "library_targets": 0,
+        "parse_failures": 0
+      },
+      "sha256": "adea39b7b9fc181c611de71658c19a0ce5490e3034657632a233ade1fc8f24dc",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {
+            "qualified-prefix": 2
+          },
+          "rebinds": {}
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            14,
+            14
+          ],
+          "negative": [
+            14,
+            14
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            14,
+            14
+          ],
+          "negative": [
+            14,
+            14
+          ]
+        }
+      ]
+    },
+    "generatedRebind": {
+      "rows": {
+        "files": 1,
+        "symbols": 5,
+        "contexts": 1,
+        "links": 8,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "83079ac0483fd8dc22e746ed620718db4ccb294982503b65a0df2ef26e3611d8",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {}
+        },
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {
+            "named": 1
+          }
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            6,
+            7
+          ],
+          "negative": [
+            5,
+            6
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            6,
+            7
+          ],
+          "negative": [
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    "generatedWildcard": {
+      "rows": {
+        "files": 1,
+        "symbols": 6,
+        "contexts": 1,
+        "links": 10,
+        "candidates": 0,
+        "library_targets": 1,
+        "parse_failures": 0
+      },
+      "sha256": "ce152d9fec37a0ce5659ad7ceb8aa34dc96f1edcf1dc5681447a463be79ad12e",
+      "observed": [
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {}
+        },
+        {
+          "sources": {},
+          "positiveSources": {},
+          "guards": {},
+          "rebinds": {
+            "wildcard": 2
+          }
+        }
+      ],
+      "find": [
+        {
+          "early": false,
+          "shadow": [
+            6,
+            8
+          ],
+          "negative": [
+            5,
+            7
+          ]
+        },
+        {
+          "early": true,
+          "shadow": [
+            6,
+            8
+          ],
+          "negative": [
+            5,
+            7
+          ]
+        }
+      ]
+    }
+  }
+}

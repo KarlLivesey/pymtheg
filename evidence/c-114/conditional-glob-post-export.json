@@ -1,0 +1,98 @@
+{
+  "scope": "One written Bevy glob, outer post-export decisions",
+  "decisions": [
+    {
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ],
+      "importConditions": [
+        "feature=\"auto_register\"",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")"
+      ],
+      "joint": false,
+      "beforeEntries": 6938198
+    },
+    {
+      "conditions": [
+        "all(not(feature=\"auto_register_inventory\"),not(feature=\"auto_register_static\"))",
+        "feature=\"auto_register\""
+      ],
+      "importConditions": [
+        "feature=\"auto_register\"",
+        "any(feature=\"auto_register_static\",feature=\"auto_register_inventory\")"
+      ],
+      "joint": false,
+      "beforeEntries": 13228618
+    }
+  ],
+  "replay": {
+    "status": "find-limit",
+    "entries": 16000000,
+    "first": {
+      "file": "crates/bevy_sprite/src/picking_backend.rs",
+      "scope": "",
+      "raw": "bevy_image::TextureAccessError",
+      "ns": "importType",
+      "ancestors": 0,
+      "guard": [
+        false,
+        null,
+        "crates/bevy_sprite/src/lib.rs",
+        "crates/bevy_sprite/src/picking_backend.rs",
+        "picking_backend",
+        "",
+        "bevy_image::TextureAccessError",
+        "importType",
+        false,
+        true,
+        "crates/bevy_sprite/src/lib.rs",
+        "picking_backend",
+        null,
+        [
+          "feature=\"bevy_picking\""
+        ],
+        null
+      ]
+    },
+    "query": {
+      "file": "crates/bevy_sprite/src/picking_backend.rs",
+      "scope": "",
+      "raw": "bevy_picking::backend::prelude",
+      "ns": "type",
+      "ancestors": 5
+    },
+    "stages": [
+      {
+        "name": "setup",
+        "entries": 0,
+        "completed": 0
+      },
+      {
+        "name": "standard-provenance",
+        "entries": 5870915,
+        "completed": 11102
+      },
+      {
+        "name": "opacity-accumulation",
+        "entries": 311409,
+        "completed": 7855
+      },
+      {
+        "name": "helper-stabilization",
+        "entries": 13553,
+        "completed": 184
+      },
+      {
+        "name": "captured-exports",
+        "entries": 37,
+        "completed": 12
+      },
+      {
+        "name": "post-export-decisions",
+        "entries": 9804086,
+        "completed": 492317
+      }
+    ]
+  }
+}

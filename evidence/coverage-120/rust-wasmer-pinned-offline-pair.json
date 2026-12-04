@@ -1,0 +1,49 @@
+{
+  "id": "wasmerio/wasmer",
+  "pin": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+  "build": {
+    "commit": "0f0bd38cbdabb95afbdab5e522fb63c8f9c20d2a",
+    "sha256": "fcd6cb20f8e73b2da5b3bc949e4afd40793eeb9d602958ec24dd865856b7dfb8",
+    "node": "v24.21.0",
+    "nodeOptions": null
+  },
+  "sourceOnly": { "links": 308561, "level2": 111583, "assumed": 4478, "coldExit": 0, "warmExit": 0, "warmReuse": 1212, "failedFiles": 0 },
+  "trustedOffline": {
+    "analyzer": "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+    "rustc": "1.99.0 (b940084d7 2026-09-28)",
+    "links": 308561,
+    "level2": 252414,
+    "level2Gain": 140831,
+    "assumed": 4478,
+    "seen": 128514,
+    "coldExit": 0,
+    "warmExit": 0,
+    "warmReuse": 1212,
+    "failedFiles": 0,
+    "coldState": "used",
+    "warmState": "used",
+    "warmScipCacheHit": true,
+    "routeKey": "581b4befeb8ebe33f70b84827083ca86f4271da52d3e8d817448e88fd14bf2d2"
+  },
+  "sameBuildAudit": {
+    "sourceFileHashesEqual": true,
+    "allGraphLinkRows": 308596,
+    "duplicateSiteGroups": 145,
+    "sitesAndMultiplicitiesEqual": true,
+    "priorResolvedAndLibrary": 111623,
+    "preservedPriorTargets": 111623,
+    "withdrawnOrRetargeted": 0
+  },
+  "sharedScratchControl": {
+    "coldState": "partial",
+    "coldReason": "The route reported a failed offline metadata command, with its first Cargo warning as the detail.",
+    "separateMetadataReplay": {
+      "verifiedGitLinks": 3,
+      "exitCode": 0,
+      "workspaceMembers": 36,
+      "hostFilteredPackages": 738,
+      "cargoLockUnchanged": true
+    }
+  },
+  "preparation": "Use the pin's Rust 1.99.0 toolchain, three verified Git links and the prepared locked Cargo cache including all-platform archives. The accepted repeat ran on a separate scratch disk."
+}

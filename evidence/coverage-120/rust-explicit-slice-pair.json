@@ -1,0 +1,47 @@
+{
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "mode": "source-only (default)",
+  "baseline": {
+    "commit": "b3e84951",
+    "buildSha256": "5486972ba9e1b2cea1f516e269059142be01095ef4a7e04834a6ef5825caf211"
+  },
+  "candidate": {
+    "commit": "353d53b4",
+    "buildSha256": "23501434c550e5eaa324cf397a44af57391cd093d8470aaa377b1c6746caa84e",
+    "focusedTestsPassed": 38,
+    "baselineRegressionReproduced": true,
+    "compilerControl": "Rust 1.98.1 selects the inherent method on the explicit slice reference. A competing trait still wins for the array and repeated-reference controls.",
+    "refreshControl": "An ordinary graph search refreshes the Rust index from module 66 to 67 and changes values.len from unresolved to core slice::[T]::len. The next search reports unchanged."
+  },
+  "pairedAudits": [
+    {
+      "repository": "bytecodealliance/rustix",
+      "pin": "4a563ad698b2c20ff848515821023d2265a788d0",
+      "matchingFilesAndWarmReuse": 461,
+      "matchingLinkSites": 68675,
+      "matchingPriorDefiniteTargets": 27606,
+      "addedLibraryCalls": 46,
+      "siteSha256": "8f8d3b13b81a3d167b2abf6244825e626aadb7232d3489e3979ccb2fece1f9e8"
+    },
+    {
+      "repository": "rustls/rustls",
+      "pin": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+      "matchingFilesAndWarmReuse": 172,
+      "matchingLinkSites": 70802,
+      "matchingPriorDefiniteTargets": 23757,
+      "addedLibraryCalls": 22,
+      "siteSha256": "d2e64cf58c7b094850a19d4d2436ec0cf87b63ed3b406da2083f938b2748228b"
+    },
+    {
+      "repository": "embassy-rs/embassy",
+      "pin": "41d7b34f69fa530d30439516dced774eedebcd02",
+      "matchingFilesAndWarmReuse": 2514,
+      "matchingLinkSites": 516430,
+      "matchingPriorDefiniteTargets": 197222,
+      "addedLibraryCalls": 330,
+      "siteSha256": "d975d9dd7dcd3db8b5c6887982422fbf16bf974fefceff67ebc5f04d926fa7a5"
+    }
+  ],
+  "scope": "Both cold and warm indexes exited 0 on each pin, with zero failed files. Every gain names an inherent core slice method at an existing site. The immutable audit matches duplicate sites as multisets. No prior target was withdrawn or retargeted. This compares source-only graphs on three exact pins."
+}

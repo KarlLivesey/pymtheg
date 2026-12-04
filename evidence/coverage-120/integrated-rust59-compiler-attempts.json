@@ -1,0 +1,46 @@
+{
+  "source-only": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+      "node": "v24.21.0"
+    },
+    "exportSha256": "a38ae8c3ccf361bdb4d0905fe72fbf46ba68e1732cab5cfe36fe4fc6e9799801",
+    "id": "microsoft/TypeScript",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "outcome": "wall-limit",
+    "stage": "warm",
+    "wallLimitMinutes": 120,
+    "cold": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "wallSeconds": 5984.972
+    },
+    "warm": {
+      "wallSeconds": 1197.965
+    }
+  },
+  "installed": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "00271ee8f21deb636f5146f771fbb1492c6af00ba891a8d9844ec268b63f33e1",
+      "node": "v24.21.0"
+    },
+    "exportSha256": "2b09353b7948f8d852bcf3af15ca554da8c52d5470e9371557d4d6fe543a39e5",
+    "id": "microsoft/TypeScript",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "outcome": "wall-limit",
+    "stage": "warm",
+    "wallLimitMinutes": 120,
+    "cold": {
+      "status": "incomplete",
+      "exitCode": 2,
+      "wallSeconds": 6548.23
+    },
+    "warm": {
+      "wallSeconds": 625.299
+    }
+  }
+}

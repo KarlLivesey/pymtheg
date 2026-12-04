@@ -1,0 +1,117 @@
+{
+  "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+  "node": "v24.21.0",
+  "compiler": "5.9.3",
+  "build": "1e45e3a83da610691039e85b908590c82b9f71ed8d82843e15d2892f64c3e76d",
+  "unresolvedCalls": {
+    "external-package": {
+      "total": 24727,
+      "integrationTests": 13081
+    },
+    "no-symbol": {
+      "total": 21521,
+      "integrationTests": 19697
+    }
+  },
+  "exportCandidates": 447,
+  "uniqueSourceAliases": 446,
+  "collidingExportKeys": [
+    "drizzle-orm/pg-core/utils"
+  ],
+  "pinned": [
+    {
+      "file": "integration-tests/tests/singlestore/singlestore-common.ts",
+      "line": 199,
+      "callee": "singlestoreTable",
+      "declarations": []
+    },
+    {
+      "file": "integration-tests/tests/seeder/pg.test.ts",
+      "line": 192,
+      "callee": "sql",
+      "declarations": []
+    },
+    {
+      "file": "integration-tests/tests/relational/bettersqlite.test.ts",
+      "line": 5260,
+      "callee": "db.insert",
+      "declarations": []
+    },
+    {
+      "file": "integration-tests/tests/relational/bettersqlite.test.ts",
+      "line": 5260,
+      "callee": "(expression).values",
+      "declarations": []
+    }
+  ],
+  "sourceAliases": [
+    {
+      "file": "integration-tests/tests/singlestore/singlestore-common.ts",
+      "line": 199,
+      "callee": "singlestoreTable",
+      "declarations": [
+        "drizzle-orm/src/singlestore-core/table.ts:208"
+      ]
+    },
+    {
+      "file": "integration-tests/tests/seeder/pg.test.ts",
+      "line": 192,
+      "callee": "sql",
+      "declarations": [
+        "drizzle-orm/src/sql/sql.ts:478",
+        "drizzle-orm/src/sql/sql.ts:485",
+        "drizzle-orm/src/sql/sql.ts:497"
+      ]
+    },
+    {
+      "file": "integration-tests/tests/relational/bettersqlite.test.ts",
+      "line": 5260,
+      "callee": "db.insert",
+      "declarations": []
+    },
+    {
+      "file": "integration-tests/tests/relational/bettersqlite.test.ts",
+      "line": 5260,
+      "callee": "(expression).values",
+      "declarations": []
+    }
+  ],
+  "owningAliases": [
+    {
+      "file": "integration-tests/tests/singlestore/singlestore-common.ts",
+      "line": 199,
+      "callee": "singlestoreTable",
+      "declarations": [
+        "drizzle-orm/src/singlestore-core/table.ts:208"
+      ]
+    },
+    {
+      "file": "integration-tests/tests/seeder/pg.test.ts",
+      "line": 192,
+      "callee": "sql",
+      "declarations": [
+        "drizzle-orm/src/sql/sql.ts:478",
+        "drizzle-orm/src/sql/sql.ts:485",
+        "drizzle-orm/src/sql/sql.ts:497"
+      ]
+    },
+    {
+      "file": "integration-tests/tests/relational/bettersqlite.test.ts",
+      "line": 5260,
+      "callee": "db.insert",
+      "declarations": [
+        "drizzle-orm/src/sqlite-core/db.ts:501"
+      ]
+    },
+    {
+      "file": "integration-tests/tests/relational/bettersqlite.test.ts",
+      "line": 5260,
+      "callee": "(expression).values",
+      "declarations": [
+        "drizzle-orm/src/sqlite-core/query-builders/insert.ts:54",
+        "drizzle-orm/src/sqlite-core/query-builders/insert.ts:55",
+        "drizzle-orm/src/sqlite-core/query-builders/insert.ts:56"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "buildDigest": "a71ec2b803e55d7bd2d0ac69f3fca9cbd6964c7486f5d90d309ba9c48613b142",
+  "node": "v24.21.0",
+  "heap": "default",
+  "limitSeconds": 3600,
+  "lastStage": "cold Rust analysis",
+  "outcome": "wall-limit",
+  "exit": 124,
+  "attempts": [
+    {
+      "id": "bevyengine/bevy",
+      "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+      "lastProgress": "0/2039",
+      "sourceOnlySeconds": 3601.029,
+      "offlineSeconds": 3601.092,
+      "scored": false
+    },
+    {
+      "id": "tikv/tikv",
+      "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+      "lastProgress": "0/1324",
+      "sourceOnlySeconds": 3601.264,
+      "offlineSeconds": 3601.556,
+      "scored": false
+    }
+  ]
+}
