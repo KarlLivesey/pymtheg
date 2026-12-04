@@ -30,6 +30,71 @@ then report a second, conflicting answer for the same code.
 collapsing an ambiguous link to one target; treating a failed file or a
 reader change as "missing".
 
+## Core rule: never one in-memory graph
+
+**Decided (manager, 4 December 2026, owner direction: "fundamentally you
+shouldn't be loading the whole program in memory"):** a graph-projected
+observation is never built as one in-memory object. Peak memory scales with
+the largest file or page, not with the size of the project.
+
+- **Streamed per file.** The projector reads the code-graph store file by
+  file, inside one consistent store read, so every part comes from the same
+  index state. It produces one part per file, validates it and writes it
+  before reading the next. The store already groups several statements into
+  one read snapshot (`src/graph/store.ts:94-99`), but that helper is private
+  and there is no per-file streaming read yet. OBS-6a adds one.
+- **Per-part validation replaces whole-graph validation.** Each part is
+  checked alone: spans inside its file, hashes and byte counts, and edges
+  whose source is in the part. Uniqueness and cross-file facts come from the
+  store, not from sets built over all nodes. Node IDs are unique because the
+  graph's `(path, kind, identity, ordinal)` is unique (see Node identity). An
+  edge's project target exists because the store holds that symbol, which
+  the projector looks up by ID for the file's own targets
+  (`symbolReferences`, `src/graph/types.ts:498`). This replaces, for v2, the
+  checks in `validateObservedGraphProvenance` that build node and file sets
+  over the whole graph (`src/implementation/schema.ts:280-284`,
+  `schema.ts:371-377`).
+- **Consumers read by query.** Gaps, comparison, relationship differences,
+  dependency fingerprints and paging read only the bound nodes and their
+  edges, or one page, through queries. None of them loads every node or
+  edge.
+- **Tests.** OBS-6 (the projector) and OBS-7 (the CLI) each include a test or
+  measurement showing that memory does not grow with file count. The test is
+  deterministic: it counts the nodes held at once (for example, the largest
+  part in memory stays the same while the file count rises). It does not use
+  timing.
+
+### How the existing part storage fits
+
+Stored observations are already split one part per file, at
+`.pymtheg-code-parts/<hash of path>.json` (`src/implementation/storage.ts:106`),
+in the per-file codec (`part-codec.ts`). v2 keeps that layout. What it
+changes is everything around the parts that still handles the whole graph:
+
+| Today (v1)                                                                                     | v2                                                                                  |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `observationDocuments` takes a whole `ObservedGraph` and partitions it (`storage.ts:60-92`).    | Parts arrive one at a time from the projector and are written as they come.         |
+| The manifest keeps global node, edge and diagnostic order as runs across parts (`storage.ts:52-55`, `storage.ts:88-92`, `storage.ts:115`). | No global order runs: the order is file order, then order within each part.           |
+| `decodeObservation` decodes every part and rebuilds one graph, then validates it whole (`storage.ts:135-196`). | Parts are read by path, one at a time or by query.                                  |
+| The architecture store passes a version's documents as one array (`storage.ts:135-137`; callers include `workspace.ts:170`, `src/architecture/history.ts:161`). | Part-at-a-time access. OBS-2 settles where v2 parts are stored, keeping checkpoints and history export lossless. |
+
+### Known gap: the TS reader still holds whole graphs
+
+The existing TypeScript reader still builds whole graphs in memory. It
+builds one `ObservedGraph` (`src/implementation/typescript.ts`), writes it
+through `observationDocuments` (`src/implementation/capture-child.ts:28`),
+and its consumers iterate every node or edge: `comparison.ts:28-48`,
+`relationship-difference.ts:28`, `dependencies.ts:16-20`,
+`dependencies.ts:116-118`, and `workspace.ts:74`, `workspace.ts:272` and
+`workspace.ts:418`. This is a recorded gap, not a pattern to copy. It is
+removed when TypeScript observation moves onto the graph (OBS-11). Until
+then, v1 behaviour is unchanged.
+
+The TypeScript compiler's own `Program` is the one stated exception. It holds
+the whole program in memory where type-checking needs it, because that is
+how the compiler resolves types. The exception covers only the compiler's
+`Program` during analysis. It never covers the observation built from it.
+
 ## Node identity
 
 `lang:path#kind:identity[@ordinal]`
@@ -179,16 +244,46 @@ links:
 The route is part of the reader identity, so a change of route is a new
 observation, not a silent change of meaning.
 
-## Budgets
+## Size limits
 
-v1 bounds 10,000 files, 100,000 nodes and 1,000,000 edges
-(`schema.ts:272-279`) and 16 MiB per expanded file part
-(`src/implementation/part-codec.ts:14`, `part-codec.ts:32-35`). A projection
-that would exceed a bound either refuses with the bound named, or returns a
-partial observation that lists each left-out file in `omittedFiles` with a
-reason (which already forces partial declaration coverage,
-`schema.ts:297-308`). It never truncates silently. Whether restic and Vector
-fit is measured in OBS-8, not assumed here.
+**Decided (manager, 4 December 2026, owner query):** graph-projected
+observations (v2) have **no whole-graph count or byte cap**. Their size is
+bounded only by what the code graph itself indexes. Reads stay bounded per
+request by the existing paging: every implementation query takes
+`limit` 1–100 with an offset (`src/implementation/protocol.ts:8`,
+`protocol.ts:43`, `protocol.ts:70`, `src/implementation/comparison-protocol.ts:10`).
+
+**Why:** the fixed caps below are leftovers from the in-memory TS reader.
+Applied to graph projection, they would refuse ordinary large projects that
+the code graph already indexes (Vector, TiKV, microsoft/TypeScript).
+
+| Cap                                         | Where                                                        | Graph projection (v2)          |
+| ------------------------------------------- | ------------------------------------------------------------ | ------------------------------ |
+| 10,000 files, 100,000 nodes, 1,000,000 edges | `schema.ts:136`, `schema.ts:157`, `schema.ts:201`, `schema.ts:235`, `schema.ts:272-279` | Not applied                    |
+| 10,000 selected files                       | `src/implementation/capture.ts:46-49`, `src/implementation/typescript.ts:23-24` | Not applied                    |
+| 32 MiB of source in total                   | `capture.ts:113-116`, `typescript.ts:38-39`                  | Not applied                    |
+| 2 MiB per file                              | `src/shared/source-limits.ts:2`, used by `capture.ts:99`     | Not applied (see below)        |
+| 64 MiB per stored code version, 10,000 parts | `storage.ts:96-100`, `storage.ts:124-130`, `storage.ts:155-160`, `src/architecture/limits.ts:5`, `storage.ts:51` | Not applied                    |
+
+- **Per file.** The graph has no per-file byte limit of its own: the indexer
+  reads each claimed file whole (`src/graph/indexer.ts:251-253`), and
+  `sourceFileByteLimit` is used only by TS capture, the file listing and the
+  shared source reader (`src/implementation/files.ts:136`,
+  `src/shared/source-read.ts:19`), not by `src/graph/`. So the 2 MiB rule does
+  not apply to graph projection: a file the graph indexed is observed.
+- **Stored parts.** A retained observation stores one part per file, bounded
+  at 16 MiB expanded (`src/implementation/part-codec.ts:14`,
+  `part-codec.ts:32-35`). That is a storage format limit, not a project cap.
+  A file whose part would exceed it is left out with a reason in
+  `omittedFiles`, which makes declaration coverage partial
+  (`schema.ts:297-308`). The rest of the observation is kept, and nothing is
+  dropped silently.
+- **v1 and the TS reader keep their caps for now.** Every v1 graph and every
+  TS-reader capture is validated exactly as today.
+- OBS-1 implements this: v2 validation has no whole-graph count cap, and a
+  test validates a synthetic v2 graph with more than 100,000 nodes.
+- OBS-8 records restic and Vector sizes and timings as observations, not as
+  pass/fail limits.
 
 ## Schema and codec
 
@@ -208,25 +303,25 @@ fit is measured in OBS-8, not assumed here.
 | What gets observed             | Explicit selection: listed files, `--directory`, or one whole language. `--directory` today applies only to `--list` (`src/implementation/cli.ts:74-76`); OBS-7 widens it. |
 | Library edges                  | Count as complete relationship coverage (D20).                                          |
 | TypeScript parity              | Gaps against the TS reader are listed as narrower coverage, not a blocker. Example: the TS reader's lexical dependency facts and `written-by` edges (`schema.ts:38-133`) have no graph source yet. |
-| restic and Vector budgets      | Measured in OBS-8.                                                                      |
+| Size                           | No whole-graph cap on v2; bounded by what the graph indexes, and paged per read (see Size limits). |
 
 ## Chunks
 
 | Chunk  | Scope                                                                                   |
 | ------ | --------------------------------------------------------------------------------------- |
-| OBS-1  | Observed graph v2 schema and validator beside v1.                                       |
-| OBS-2  | Part codec v5 with explicit resolution; older parts still decode.                       |
+| OBS-1  | Observed graph v2 schema and validator beside v1, with no whole-graph count cap; a test validates a synthetic v2 graph above 100,000 nodes. |
+| OBS-2  | Part codec v5 with explicit resolution, and v2 part storage written and read one part at a time; older parts still decode. |
 | OBS-3a | Gap comparison reads v2: the reader-change rule and recorded reader family.             |
 | OBS-3b | Gap comparison for v2 certainty: library, ambiguous and failed never become `missing`.  |
 | OBS-4  | Go body facts in the Go module's parse output.                                          |
 | OBS-5  | Rust body facts, including macro-generated items and macro-affected coverage.           |
-| OBS-6a | Projector: nodes, IDs and kind tables from the store.                                   |
-| OBS-6b | Projector: edges, certainty, budgets and route.                                         |
-| OBS-7  | `observe --reader graph` CLI with explicit selection.                                   |
-| OBS-8  | restic and Vector evidence: coverage, budgets and timings (observations).               |
+| OBS-6a | Projector: a per-file streaming store read under one snapshot; nodes, IDs and kind tables. Includes the memory-does-not-grow test. |
+| OBS-6b | Projector: edges, certainty, oversized-part omissions and route.                        |
+| OBS-7  | `observe --reader graph` CLI with explicit selection, and a memory-does-not-grow test or measurement through the CLI. |
+| OBS-8  | restic and Vector evidence: coverage, sizes and timings (observations).                 |
 | OBS-9  | MCP and Studio show graph observations.                                                 |
 | OBS-10 | TypeScript parity probe: graph observation against the TS reader on the same files.     |
-| OBS-11 | Whether the graph becomes the default TS reader: a later decision, from OBS-10's results. |
+| OBS-11 | Whether the graph becomes the default TS reader: a later decision, from OBS-10's results. Removes the TS reader's whole-graph memory gap. |
 
 Each chunk's brief fixes its owned paths and its "done when". Support for
 Go and Rust observation is advertised only after OBS-7 merges.

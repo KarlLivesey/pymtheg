@@ -192,6 +192,14 @@ the decision ledger and support matrix.
 
 - One snapshot: the projection reads the store's file texts and hashes,
   symbols, links and library targets, and never reparses.
+- Never one in-memory graph: the projector streams one file at a time from a
+  single consistent store read, and validates and writes each per-file part
+  before the next. Store identity and lookups replace whole-graph validation,
+  and consumers read bound nodes or a page by query. Peak memory scales with
+  the largest file or page. OBS-6 and OBS-7 each test that held nodes do not
+  grow with file count. The TS reader still builds whole graphs, a known gap
+  removed at OBS-11. The TypeScript compiler's `Program` is the one stated
+  exception, only while type-checking needs it.
 - IDs are `lang:path#kind:identity[@ordinal]`. Each node keeps its graph kind
   as `languageKind`; each edge keeps its link kind as `graphKind`.
 - Certainty is carried, not flattened: `resolved`, `library` (outside the
@@ -206,18 +214,21 @@ the decision ledger and support matrix.
   `missing`.
 - Each observation records its route: the default source-only read, or the
   trusted toolchain route.
-- Budgets refuse or report partial coverage with the left-out files listed;
-  nothing is silently truncated.
+- Graph-projected (v2) observations have no whole-graph file, node, edge or
+  byte cap: their size is what the code graph indexes, and reads are paged.
+  The graph has no per-file byte limit, so the TS capture's 2 MiB rule does
+  not apply. A file whose stored part would exceed 16 MiB is left out and
+  listed; nothing is silently truncated. v1 and TS-reader caps are unchanged.
 - Observed graph v2 sits beside v1, whose fixtures stay valid. Part codec v5
   stores resolution explicitly instead of deriving it from a null target.
 - Selection is explicit (files, `--directory`, or a whole language). Library
   edges count as complete relationship coverage (D20). TypeScript parity gaps
-  are listed as narrower coverage. restic and Vector budgets are measured in
-  OBS-8.
+  are listed as narrower coverage. OBS-8 records restic and Vector sizes as
+  observations.
 - Out of scope: effects, resource ownership and call outcomes. Observation
   makes no behaviour-conformance claim.
 
-Delivery order: OBS-1 schema v2, OBS-2 codec v5, OBS-3a and OBS-3b gap
+Delivery order: OBS-1 schema v2 (no whole-graph cap), OBS-2 codec v5, OBS-3a and OBS-3b gap
 comparison, OBS-4 Go body facts, OBS-5 Rust body facts, OBS-6a and OBS-6b
 projector, OBS-7 `observe --reader graph`, OBS-8 restic and Vector evidence,
 OBS-9 MCP and Studio, OBS-10 TypeScript parity probe, OBS-11 whether the graph
