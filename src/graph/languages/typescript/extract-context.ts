@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: MIT
+import ts from "typescript";
+import { CheckerInstantiationLimit } from "./checker-bound.js";
+import { globalTypeAvailability } from "./global-types.js";
+import type { LibraryTarget, LinkDraft, SymbolDraft } from "../../types.js";
+import { fromVirtual } from "./project.js";
+import type { entryProvenance, UnbuiltEntry } from "./workspace-entries.js";
+import { libraryReader } from "./library.js";
+import { propertyWrite, staticName } from "./object-producers.js";
+import { nameRestorer, type FreshNames, type Renamed } from "./rename.js";
+import { isScopedDeclaration, keyOf, setKeyNames } from "./symbols.js";
+import type { targetResolution } from "./extract-targets.js";
+import type { unitConflictReaders } from "./extract-conflicts.js";
+import type { checkedResolution } from "./extract-checked.js";
+import type { failedFileCauses } from "./extract-causes.js";
+import type { outsideTargets } from "./extract-outside.js";
+import type { moduleLinks } from "./extract-modules.js";
+import type { nameLookups } from "./extract-lookup.js";
+import type { callLinks } from "./extract-calls.js";
+import type { nodeVisitor } from "./extract-visit.js";
+
+/** Per-file context for module-system names (see rename.ts). */
+export interface RenameContext {
+  fresh: FreshNames;
+  explicitTypes: boolean;
+  /** Present when this file's compiler text was renamed. */
+  renamed?: Renamed | undefined;
+  /** Resolves a module specifier from a file to a captured path, if any. */
+  resolveModule: (
+    specifier: ts.StringLiteralLike,
+  ) =>
+    | { path?: string; reason?: "directory-import-not-allowed-in-esm" }
+    | undefined;
+  hasDenoImports: boolean;
+  selectSpecifier: (
+    specifier: string,
+    from: string,
+    literal?: ts.StringLiteralLike,
+  ) => string | undefined;
+  workspaceReason: (
+    specifier: string,
+    from: string,
+    lookups: readonly string[],
+    includeInstalled?: boolean,
+  ) => string | undefined;
+  workspaceBoundaryKnown: (from: string) => boolean;
+  unbuilt?: ReturnType<typeof entryProvenance>;
+  /** Nodes (and warm-up steps) whose checker lookups overflowed before. */
+  skip: ReadonlySet<string>;
+  /**
+   * What a captured target file is: a module, a script (no exports),
+   * invalid (a syntax error: failed, absent from every program), or
+   * unavailable (failed for another reason).
+   */
+  moduleKind: (path: string) => "module" | "script" | "invalid" | "unavailable";
+  /** Whether this program would include any failed file (taint is computed then). */
+  anyFailed: boolean;
+  /**
+   * Identifier names that occur in the text of the program's failed files,
+   * with those files: an unseen declaration can only introduce such a name.
+   */
+  failedNames: ReadonlyMap<string, readonly string[]>;
+  /** Sorted sample of unseen paths for a dependence a bound left unknown. */
+  failedFileSummary: readonly string[];
+}
+// program-reader: node-evidence (scoped.ts PROGRAM_READERS)
+export const programNodeEvidence = new WeakMap<ts.Program, boolean>();
+
+// These syntax classifiers are exported by the pinned compiler alongside its
+// checker. Assignment targets include updates, destructuring and for-in/of.
+export const syntax = ts as typeof ts & {
+  getAssignmentTargetKind: (node: ts.Node) => number;
+  isInExpressionContext: (node: ts.Node) => boolean;
+};
+
+export function insideWith(node: ts.Node): boolean {
+  return !!ts.findAncestor(
+    node,
+    (at) =>
+      !!at.parent &&
+      ts.isWithStatement(at.parent) &&
+      at.parent.statement === at,
+  );
+}
+
+/** A link target recorded by analysis: a symbol key inside a captured file. */
+export interface TargetFact {
+  file: string;
+  key: string;
+}
+/** What a usage can mean: a call needs something callable, a type position a type. */
+export type Meaning = "call" | "value" | "type" | "any";
+export interface Targets {
+  targets: TargetFact[];
+  unbuiltEntry?: UnbuiltEntry;
+  viaSpecifier?: ts.StringLiteralLike;
+  libraryFacts?: LibraryTarget[];
+  /** Written outside identity independent of missing checker declarations. */
+  lexicalLibrary?: boolean;
+  /** Whether the lookup passed through an import alias. */
+  viaAlias?: boolean;
+  /** The receiver of a member lookup, if any. */
+  receiver?: ts.Expression | undefined;
+  /** For `invalid-code`: the failed file(s) that caused it (never a target). */
+  cause?: readonly string[];
+  /** For `invalid-code`: what in valid code depends on the failed file. */
+  via?: string;
+  /** The declarations recorded as targets (for the own-member test). */
+  declarations?: readonly ts.Node[];
+  /** Unresolved with no declaration found anywhere (not even outside the project). */
+  noAnswer?: boolean;
+  competingTypes?: readonly string[];
+  /**
+   * C-42: the library candidates are the declarations, in several library
+   * units, of one global compiler symbol (a merged environment global).
+   */
+  mergedGlobal?: boolean;
+  /**
+   * Why there is no complete target set: external, local, no-symbol,
+   * missing-module, external-package, unresolved-alias, computed-specifier.
+   */
+  reason?: string;
+}
+// The session retries an instantiation stop at its failed-file walk site.
+export const isLimit = (error: unknown) =>
+  error instanceof RangeError &&
+  !(error instanceof CheckerInstantiationLimit) &&
+  /call stack/i.test(error.message);
+/** Thrown when the checker overflows: retry with `key` in RenameContext.skip. */
+export class CheckerLimit extends Error {
+  constructor(readonly key: string) {
+    super(`The TypeScript checker exhausted its stack at ${key}`);
+  }
+}
+/** Stands for a checker lookup that exhausted the stack. */
+export const LIMIT = Object.freeze({ flags: 0 }) as unknown as ts.Symbol;
+/** moduleReason: the compiler did not type the specifier, but it names a captured file. */
+export const CAPTURED = "\0captured";
+/** A `/// <reference path>` to a failed file is broken, not missing. */
+export const REFERENCE_PATHS = true;
+/** At least one failed file: an `invalid-code` link cannot exist without one. */
+export type Causes = readonly [string, ...string[]];
+export const causesOf = (files: Iterable<string>): Causes | undefined => {
+  const list = [...new Set(files)].sort();
+  return list.length ? (list as unknown as Causes) : undefined;
+};
+/** The one constructor of a failed link: no targets, the cause required. */
+export const invalid = (
+  cause: Causes,
+  via: string,
+  receiver?: ts.Expression,
+): Targets => ({
+  targets: [],
+  reason: "invalid-code",
+  cause: [...cause],
+  via,
+  ...(receiver ? { receiver } : {}),
+});
+/** What a name lookup found: a symbol, or why there is none, and the member's receiver. */
+export interface Lookup {
+  symbol?: ts.Symbol | undefined;
+  /** The member name looked up, when there is a receiver. */
+  name?: string | undefined;
+  reason?: string;
+  receiver?: ts.Expression | undefined;
+  at?: ts.Node;
+  construct?: boolean;
+  memberCall?: boolean;
+  typeQuery?: boolean;
+  recoveredMember?: boolean;
+  /** The one merged declaration of `symbol` that the call's signature selects. */
+  selected?: ts.Declaration;
+}
+export const isEntityChain = (node: ts.Expression): boolean =>
+  ts.isIdentifier(node) ||
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  node.kind === ts.SyntaxKind.SuperKeyword ||
+  (ts.isPropertyAccessExpression(node) && isEntityChain(node.expression)) ||
+  (ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression) &&
+    isEntityChain(node.expression));
+
+export const requiredProperty = (element: ts.BindingElement) =>
+  element.dotDotDotToken || element.initializer
+    ? undefined
+    : staticName(element.propertyName ?? element.name);
+
+// program-reader: fresh-names (scoped.ts PROGRAM_READERS)
+export const namedPrograms = new WeakSet<ts.Program>();
+
+/** Library reads for one importing file (library.ts `forImporter`). */
+export type ImporterReader = ReturnType<
+  ReturnType<typeof libraryReader>["forImporter"]
+>;
+/** The values one file's extraction shares between its parts. */
+export interface ExtractionState {
+  file: ts.SourceFile;
+  checker: ts.TypeChecker;
+  program: ts.Program;
+  captured: ReadonlySet<string>;
+  incompleteConfig: boolean;
+  context: RenameContext;
+  uncertainAt: Set<number>;
+  uncertainReason: (offset: number) => string;
+  freshExportNames: Set<string>;
+  path: string;
+  importer: ImporterReader;
+  globals: ReturnType<typeof globalTypeAvailability>;
+  importerOf: (node: ts.Node) => ImporterReader;
+  symbols: SymbolDraft[];
+  links: LinkDraft[];
+  keys: Set<string>;
+  lexicalReferences: Map<string, Set<ts.Node>>;
+  scopedNames: Set<string>;
+  propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[];
+  moduleKey: string;
+  range: (node: ts.Node) => { start: number; end: number };
+  missingNode: boolean;
+  limitHit: boolean;
+  limited: boolean;
+}
+/** Makes the shared values of one file's extraction. */
+export function extractionState(
+  file: ts.SourceFile,
+  checker: ts.TypeChecker,
+  program: ts.Program,
+  captured: ReadonlySet<string>,
+  incompleteConfig: boolean,
+  context: RenameContext,
+  library: ReturnType<typeof libraryReader>,
+): ExtractionState {
+  // Keys spell the source's names (setKeyNames): every file of the program
+  // learns the program's fresh names before any key of it is made.
+  if (!namedPrograms.has(program)) {
+    namedPrograms.add(program);
+    // Made outside this function (C-64): a closure made here would hold
+    // this program and checker in every file's entry, lib files included.
+    const restorer = nameRestorer(context.fresh);
+    // program-reader: fresh-names (scoped.ts PROGRAM_READERS)
+    for (const source of program.getSourceFiles())
+      setKeyNames(source, restorer);
+  }
+  const uncertainAt = new Set(context.renamed?.uncertain ?? []);
+  const uncertainReason = (offset: number) =>
+    context.renamed?.reasons[offset] ?? "dynamic-scope";
+  const freshExportNames = new Set(Object.values(context.fresh.local));
+  const path = file.fileName.slice(1);
+  const importer = library.forImporter(path);
+  const globals = globalTypeAvailability(
+    program,
+    (source) => library.isNodeTypeFile(source),
+    (name, source) => {
+      const from = fromVirtual(source) ?? path;
+      return (
+        context.selectSpecifier(name, from) === name &&
+        library.forImporter(from).typePackageUnredirected(name)
+      );
+    },
+  );
+  const missingNode =
+    !globals.hasNode &&
+    (globals.expectsNode ||
+      (!context.explicitTypes && library.expectsNode(path)));
+  const importers = new WeakMap<ts.SourceFile, typeof importer>();
+  const importerOf = (node: ts.Node) => {
+    const source = node.getSourceFile();
+    if (source === file) return importer;
+    let reader = importers.get(source);
+    if (!reader) {
+      reader = library.forImporter(fromVirtual(source.fileName) ?? path);
+      importers.set(source, reader);
+    }
+    return reader;
+  };
+  const symbols: SymbolDraft[] = [];
+  const links: LinkDraft[] = [];
+  const keys = new Set<string>();
+  const lexicalReferences = new Map<string, Set<ts.Node>>();
+  const scopedNames = new Set<string>();
+  const propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[] = [];
+  const collectScopedNames = (node: ts.Node): void => {
+    if (isScopedDeclaration(node)) {
+      const name = (node as ts.NamedDeclaration).name;
+      if (name && ts.isIdentifier(name)) scopedNames.add(name.text);
+    }
+    if (
+      node.kind === ts.SyntaxKind.PropertyAccessExpression ||
+      node.kind === ts.SyntaxKind.ElementAccessExpression ||
+      node.kind === ts.SyntaxKind.CallExpression
+    ) {
+      const written = propertyWrite(node, syntax.getAssignmentTargetKind);
+      if (written) propertyWrites.push(written);
+    }
+    ts.forEachChild(node, collectScopedNames);
+  };
+  collectScopedNames(file);
+  const moduleKey = keyOf(file);
+  const range = (node: ts.Node) => ({
+    start: node.getStart(file),
+    end: node.end,
+  });
+  return {
+    file,
+    checker,
+    program,
+    captured,
+    incompleteConfig,
+    context,
+    uncertainAt,
+    uncertainReason,
+    freshExportNames,
+    path,
+    importer,
+    globals,
+    importerOf,
+    symbols,
+    links,
+    keys,
+    lexicalReferences,
+    scopedNames,
+    propertyWrites,
+    moduleKey,
+    range,
+    missingNode,
+
+    // The checker recurses once per inference step and can exhaust the stack.
+    // After an overflow its internal state is not trustworthy (a retried lookup
+    // may silently answer "no symbol"), so an overflow aborts this extraction
+    // with CheckerLimit; the caller rebuilds the program and retries with that
+    // node in `skip`, whose links are then `compiler-limit` without asking.
+    limitHit: false,
+    limited: false,
+  };
+}
+type TargetPart = ReturnType<typeof targetResolution>;
+type ConflictPart = ReturnType<typeof unitConflictReaders>;
+type CheckedPart = ReturnType<typeof checkedResolution>;
+type CausePart = ReturnType<typeof failedFileCauses>;
+type OutsidePart = ReturnType<typeof outsideTargets>;
+type ModulePart = ReturnType<typeof moduleLinks>;
+type LookupPart = ReturnType<typeof nameLookups>;
+type CallPart = ReturnType<typeof callLinks>;
+type VisitPart = ReturnType<typeof nodeVisitor>;
+/** One file's extraction: its shared values and every part's functions. */
+export interface Extraction
+  extends ExtractionState,
+    TargetPart,
+    ConflictPart,
+    CheckedPart,
+    CausePart,
+    OutsidePart,
+    ModulePart,
+    LookupPart,
+    CallPart,
+    VisitPart {}
