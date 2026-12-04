@@ -425,6 +425,54 @@
         "warmToolchainCached": true,
         "warmToolchainSameKey": true
       }
+    },
+    "trustedNativeRetries": {
+      "awslabs/mountpoint-s3": {
+        "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+        "exportSha256": "4c509651b02c1c2e23d05617cb0bad7e23fb0dc4a00bef25966b10ab85db71e7",
+        "outcome": "finished",
+        "toolchainState": "used",
+        "verifiedGitlinks": 12,
+        "inputFingerprint": "927e5651e1a5d43b1cd9098d9ae984ddd577140477268985b935f37e47843ebe",
+        "nativeDigest": "118bb89e0eeb247783adcde563f32ec7ad75dc47233915b273a7dec005d2b6f6",
+        "pkgConfigDigest": "6bdb2bfbb1343f7da14b2a17b5a90e42c8fa06674ecf80e1f8d34119aaf970d8",
+        "fuseVersion": "3.18.3",
+        "packages": [
+          {
+            "name": "fuse3-devel-3.18.3-1.fc44.x86_64.rpm",
+            "sha256": "7dc14901ce9b1d37f34eff866dba2bbd2ba81f29d864c0e23f1f055329bb8233"
+          },
+          {
+            "name": "fuse3-libs-3.18.3-1.fc44.x86_64.rpm",
+            "sha256": "b6948d267a2edee02b410b8884507082f41e7f022ef5a06b8be862a448ea8f35"
+          }
+        ],
+        "signatureVerifiedPackages": 2,
+        "cold": {
+          "wallSeconds": 559.574,
+          "cpuSeconds": 1317.08,
+          "peakRssKiB": 4066544,
+          "exitCode": 0,
+          "status": "ok"
+        },
+        "warm": {
+          "wallSeconds": 34.163,
+          "cpuSeconds": 14.74,
+          "peakRssKiB": 262668,
+          "exitCode": 0,
+          "status": "ok",
+          "unchanged": 361
+        },
+        "warmToolchainState": "used",
+        "warmToolchainCached": true,
+        "warmToolchainSameKey": true,
+        "score": {
+          "links": 94030,
+          "level2": 60988,
+          "assumed": 3267,
+          "seen": 20264
+        }
+      }
     }
   },
   "incompleteAttempts": {
