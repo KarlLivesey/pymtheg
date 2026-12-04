@@ -46,8 +46,10 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
       ...typeFact(p.type, owner.meta.bounds[p.name]),
       bindingId: nodeKey(p.span),
     });
-  for (const pre of owner.meta.requires)
-    ir ? refineResolved(ir, facts, pre, true) : refine(facts, pre, true);
+  for (const pre of owner.meta.requires) {
+    if (ir) refineResolved(ir, facts, pre, true);
+    else refine(facts, pre, true);
+  }
   return facts;
 }
 export function typeFact(type: TypeRef, max: bigint | null = null): Fact {
@@ -295,7 +297,7 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
           amax = a.max,
           bmin = b.min,
           bmax = b.max;
-        let value: boolean | null = null;
+        let value: boolean | null;
         switch (e.op) {
           case ">":
             value =
@@ -395,7 +397,7 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
       const args = new Map(
         d.params.map((p, i) => [
           p.name,
-          e.args[i] ? fact(ir, e.args[i]!.expr, env, depth + 1) : unknown,
+          e.args[i] ? fact(ir, e.args[i].expr, env, depth + 1) : unknown,
         ]),
       );
       // A rule's body is usable only under its own established caller conditions.
@@ -599,8 +601,9 @@ export function refine(
       terms.set(name, (terms.get(name) ?? 0n) - factor);
     const variables = [...terms].filter(([, factor]) => factor !== 0n);
     if (variables.length !== 1) return;
-    let [name, factor] = variables[0]!;
-    let bound = b.constant - a.constant,
+    const [name, signedFactor] = variables[0]!;
+    let factor = signedFactor,
+      bound = b.constant - a.constant,
       op = e.op;
     if (factor < 0n) {
       factor = -factor;

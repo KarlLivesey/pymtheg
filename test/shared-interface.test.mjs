@@ -97,7 +97,7 @@ test("shared type edits retain internal comments and explain their new placement
       },
       revised.sourceHash,
     );
-    assert.match(long.text, /type Customer = \{\n  longField0: String,/);
+    assert.match(long.text, /type Customer = \{\n {2}longField0: String,/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

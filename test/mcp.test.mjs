@@ -182,7 +182,7 @@ test("MCP refuses escaped paths and invalid tool arguments", async () =>
   }));
 
 test("modern MCP discovery supports scaffolds and preserves incomplete independent results", async () =>
-  fixture(async (client, root) => {
+  fixture(async (client) => {
     const source =
       'flow unfinished() -> Unit { unknown "payment decision"; } rule ready(n: Nat) -> Bool = n > 0;';
     const run = await call(client, "check_design", {

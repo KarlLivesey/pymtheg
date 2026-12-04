@@ -18,7 +18,7 @@ export function traceSteps(result: AnalysisResult): TraceStep[] {
     !Array.isArray(witness.events)
   )
     return [];
-  const events = witness.events;
+  const events: unknown[] = witness.events;
   const equal = (a: unknown, b: unknown) =>
     JSON.stringify(a, (_, v: unknown) =>
       typeof v === "bigint" ? v.toString() : v,

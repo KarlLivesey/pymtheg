@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MIT
+/** Saving checkpoints and reading their documents and indexes. */
+import { randomUUID } from "node:crypto";
+import type { DatabaseSync as Database } from "node:sqlite";
+import { hash } from "../shared/identity.js";
+import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
+import type { RecordedHistory } from "../storage/recorded-history.js";
+import { documentSetHash } from "./history.js";
+import { ArchitectureConflict } from "./import-merge.js";
+import { architectureLimits } from "./limits.js";
+import {
+  documentSchema,
+  indexArchitecture,
+  type ArchitectureDocument,
+  type ArchitectureIndex,
+} from "./model.js";
+import {
+  checkpointStorageBytes,
+  retainedBytes,
+  snapshotId,
+} from "./store-accounting.js";
+
+/** Returns the stored view of an index for a checkpoint and its snapshot. */
+export type PresentIndex = (
+  chosen: string,
+  snapshot: string,
+  index: ArchitectureIndex,
+  expectedContentHash?: string,
+) => ArchitectureIndex;
+
+export function saveCheckpoint(
+  db: Database,
+  recorded: RecordedHistory,
+  version: number,
+  projectRoot: string,
+  present: PresentIndex,
+  label: string,
+  source: string,
+  documents: ArchitectureDocument[],
+  prepared?: ArchitectureIndex,
+  expectedRevision?: string | null,
+  options: { skipUnchanged?: boolean } = {},
+) {
+  if (!label.trim() || label.length > 160)
+    throw Error("Choose a revision name of 1–160 characters");
+  source = sharedSourceLabel(projectRoot, source);
+  for (const document of documents)
+    if (sharedProjectPath(projectRoot, document.path) !== document.path)
+      throw Error("Use project-relative shared document paths");
+  const supplied = prepared ?? indexArchitecture(documents);
+  let snapshotId = supplied.snapshotHash ?? supplied.id;
+  const index = { ...supplied, id: snapshotId };
+  delete index.snapshotHash;
+  // The source documents are authoritative. Persist a tiny rebuild marker,
+  // not another multi-megabyte derived projection for every small edit.
+  const hashes = new Map(index.documents.map((d) => [d.path, d.hash]));
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const active =
+      db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value ??
+      null;
+    if (expectedRevision !== undefined && active !== expectedRevision)
+      throw new ArchitectureConflict(
+        "The current architecture changed since this operation began. This operation did not replace the saved version. Refresh the current revision before retrying.",
+      );
+    if (typeof active === "string") {
+      const current = db
+        .prepare("SELECT snapshot FROM checkpoints WHERE id=?")
+        .get(active)?.snapshot;
+      if (typeof current === "string" && current !== snapshotId) {
+        const previous = db
+          .prepare("SELECT path,hash FROM documents WHERE revision=?")
+          .all(current)
+          .map((d) => ({ path: String(d.path), hash: String(d.hash) }));
+        if (documentSetHash(previous) === documentSetHash(index.documents)) {
+          snapshotId = current;
+          index.id = current;
+        }
+      }
+      if (options.skipUnchanged && current === snapshotId) {
+        db.exec("COMMIT");
+        return present(
+          active,
+          snapshotId,
+          index,
+          documentSetHash(index.documents),
+        );
+      }
+    }
+    if (
+      Number(
+        db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n ?? 0,
+      ) >= architectureLimits.maxRevisions
+    )
+      throw Error(
+        "Architecture has 10,000 retained checkpoints. Existing history was preserved.",
+      );
+    const projectionMarker = JSON.stringify({
+      indexVersion: 0,
+      id: snapshotId,
+      contentHash: documentSetHash(index.documents),
+    });
+    const existing = db
+      .prepare("SELECT id FROM revisions WHERE id=?")
+      .get(snapshotId);
+    const existingBlob = db.prepare("SELECT hash FROM blobs WHERE hash=?");
+    const novel = new Map(
+      existing
+        ? []
+        : documents
+            .filter((d) => !existingBlob.get(hashes.get(d.path)!))
+            .map((d) => [hashes.get(d.path)!, d.text]),
+    );
+    const created = recorded.now(),
+      id = hash("checkpoint:" + randomUUID());
+    const additional =
+      [...novel.values()].reduce(
+        (n, text) => n + Buffer.byteLength(text),
+        existing ? 0 : Buffer.byteLength(projectionMarker),
+      ) +
+      checkpointStorageBytes(label, source, created, id, snapshotId) +
+      Buffer.byteLength(id + String(active ?? ""));
+    if (
+      retainedBytes(db, version) + additional >
+      architectureLimits.retainedBytes
+    )
+      throw Error(
+        "Architecture retained-content limit reached (512 MiB). Existing revisions remain readable and exportable; nothing was deleted.",
+      );
+    if (!existing) {
+      const blob = db.prepare("INSERT INTO blobs VALUES(?,?)");
+      for (const [key, text] of novel) blob.run(key, text);
+      db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
+        snapshotId,
+        label,
+        created,
+        source,
+        projectionMarker,
+      );
+      const put = db.prepare("INSERT INTO documents VALUES(?,?,?)");
+      for (const document of documents)
+        put.run(snapshotId, document.path, hashes.get(document.path)!);
+    }
+    db.prepare("INSERT INTO checkpoints VALUES(?,?,?,?,?)").run(
+      id,
+      snapshotId,
+      label,
+      created,
+      source,
+    );
+    db.prepare("INSERT INTO checkpoint_log(checkpoint) VALUES(?)").run(id);
+    db.prepare("INSERT INTO checkpoint_parents VALUES(?,?)").run(id, active);
+    db.prepare(
+      "INSERT INTO meta VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    ).run(id);
+    recorded.capture(index, id, created);
+    db.exec("COMMIT");
+    return present(id, snapshotId, index, documentSetHash(index.documents));
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** The stored index JSON of a checkpoint (default: the active one). */
+export function indexRecord(db: Database, version: number, id?: string) {
+  const chosen =
+    id ?? db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value;
+  if (typeof chosen !== "string") return null;
+  const snapshot = snapshotId(db, version, chosen);
+  if (!snapshot) return null;
+  const row = db
+    .prepare("SELECT index_json FROM revisions WHERE id=?")
+    .get(snapshot);
+  if (typeof row?.index_json !== "string") return null;
+  return { chosen, snapshot, json: row.index_json };
+}
+
+/** Checks a loaded index against its recorded identity, caches it and returns a copy. */
+export function presentIndex(
+  cache: Map<string, ArchitectureIndex>,
+  chosen: string,
+  snapshot: string,
+  index: ArchitectureIndex,
+  expectedContentHash?: string,
+): ArchitectureIndex {
+  const canonical = documentSetHash(index.documents);
+  if (expectedContentHash !== undefined) {
+    if (canonical !== expectedContentHash)
+      throw Error("Stored architecture document identity mismatch");
+  } else if (canonical !== snapshot) {
+    const legacy = hash(
+      JSON.stringify(
+        [...index.documents]
+          .sort((a, b) => a.path.localeCompare(b.path))
+          .map((d) => [d.path, d.hash]),
+      ),
+    );
+    if (legacy !== snapshot)
+      index.warnings.push(
+        "Legacy snapshot ordering was not recorded. Individual document hashes were checked; the original snapshot checksum cannot be reconstructed in this locale. Re-export to retain a portable content checksum.",
+      );
+  }
+  const view = { ...index, id: chosen, snapshotHash: snapshot };
+  cache.set(chosen, view);
+  while (cache.size > 3) cache.delete(cache.keys().next().value!);
+  return structuredClone(view);
+}
+
+export function readDocument(
+  db: Database,
+  version: number,
+  revision: string,
+  path: string,
+): ArchitectureDocument {
+  const snapshot = snapshotId(db, version, revision);
+  if (!snapshot) throw Error("Unknown architecture revision");
+  const row = db
+    .prepare(
+      version === 1
+        ? "SELECT path,text,hash FROM documents WHERE revision=? AND path=?"
+        : "SELECT path,blobs.text AS text,blobs.hash AS hash FROM documents JOIN blobs ON blobs.hash=documents.hash WHERE revision=? AND path=?",
+    )
+    .get(snapshot, path);
+  if (!row) throw Error("Document is not in this architecture revision");
+  if (typeof row.text !== "string" || hash(row.text) !== row.hash)
+    throw Error("Stored architecture document is corrupt");
+  return documentSchema.parse({ path: row.path, text: row.text });
+}
+
+/** One page of documents in a known revision whose path or text contains `query`. */
+export function searchPage(
+  db: Database,
+  version: number,
+  revision: string,
+  query: string,
+  offset = 0,
+  limit = 100,
+) {
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw Error(
+      "Search requires a nonnegative offset and a limit from 1 to 100",
+    );
+  if (!query.trim())
+    return { total: 0, offset, limit, nextOffset: null, matches: [] };
+  if (query.length > 256) throw Error("Search must be at most 256 characters");
+  const source =
+    version === 1
+      ? "documents"
+      : "documents JOIN blobs ON blobs.hash=documents.hash";
+  const where =
+    "WHERE revision=? AND path NOT GLOB '.pymtheg*' AND (instr(pym_lower(path),pym_lower(?))>0 OR instr(pym_lower(text),pym_lower(?))>0)";
+  const args = [snapshotId(db, version, revision)!, query, query];
+  const total = Number(
+    db.prepare(`SELECT count(*) AS total FROM ${source} ${where}`).get(...args)!
+      .total,
+  );
+  const matches = db
+    .prepare(
+      `SELECT path,text FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
+    )
+    .all(...args, limit, offset)
+    .map((row) => {
+      const text = String(row.text),
+        at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
+      return {
+        path: String(row.path),
+        snippet:
+          (at > 80 ? "…" : "") + text.slice(Math.max(0, at - 80), at + 180),
+      };
+    });
+  return {
+    total,
+    offset,
+    limit,
+    matches,
+    nextOffset:
+      offset + matches.length < total ? offset + matches.length : null,
+  };
+}
