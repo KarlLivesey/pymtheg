@@ -28,7 +28,10 @@ import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 
 const production = await discoverLanguages();
-const ENCODING = "Unsupported source encoding: expected valid UTF-8";
+// The TypeScript module also accepts BOM-marked UTF-16, so its decoding
+// failure names both encodings.
+const ENCODING =
+  "Unsupported source encoding: expected valid UTF-8 or UTF-16 with a byte-order mark";
 const files = {
   "package.json": JSON.stringify({ name: "fixture", private: true }),
   "tsconfig.json": JSON.stringify({
@@ -105,7 +108,8 @@ test("C-85: changed undecodable bytes and a valid repair are indexed again and e
   const path = join(base, "graph.sqlite");
   try {
     await index(root, path);
-    writeFileSync(join(root, "src/bad.ts"), Buffer.from([0xfe, 0xff]));
+    // A UTF-16LE byte-order mark followed by half a code unit.
+    writeFileSync(join(root, "src/bad.ts"), Buffer.from([0xff, 0xfe, 0x00]));
     const changed = await index(root, path);
     assert.equal(changed.report.indexed, 1);
     assert.deepEqual(changed.report.failed, ["src/bad.ts"]);

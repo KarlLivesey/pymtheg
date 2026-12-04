@@ -108,6 +108,14 @@ async function measure(store, run) {
     () =>
       function (sql) {
         const statement = nativePrepare(sql);
+        // Rows read lazily through iterate() count as they are yielded.
+        const iterate = statement.iterate.bind(statement);
+        statement.iterate = function* (...args) {
+          for (const row of iterate(...args)) {
+            counts.rows++;
+            yield row;
+          }
+        };
         for (const name of ["all", "get", "run"]) {
           const original = statement[name].bind(statement);
           statement[name] = (...args) => {
