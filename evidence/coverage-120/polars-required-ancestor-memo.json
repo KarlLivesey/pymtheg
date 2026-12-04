@@ -61,6 +61,23 @@
     "result": "Both runs stop inside the same root at the evaluation limit. Recency lowers the number of candidate checks and raises misses without variants and key evictions. The run provides no evidence of faster completion.",
     "scored": false
   },
+  "baselinePhaseDiagnostic": {
+    "parentReleaseSha256": "6faa7a9628569d64318d5e1a8a5d6f73823c15ef91b2fa0b22183aee7f330c2e",
+    "method": "Direct resolver replay with phase, root, guard count and heap observations. The lookup memo is byte-identical to the baseline build.",
+    "rustFiles": 2387,
+    "phase": "early macro lookup",
+    "rootOrdinal": 2023,
+    "lastReportedEvaluations": 15000000,
+    "observedGuardsAtTenAndFifteenMillion": 27645,
+    "heapBytesAtLastSample": 3034236520,
+    "peakRssKiB": 4843396,
+    "wallSeconds": 5401.09,
+    "exitCode": 124,
+    "outcome": "wall-limit",
+    "traceSha256": "b16bdb644060d0c63247285fec49145198abcd56b3126c103ba5eb1eb5fb4216",
+    "graphProduced": false,
+    "scored": false
+  },
   "verification": {
     "memoAndMacroTestsPassed": 35,
     "differentialMemoCheck": {
