@@ -127,7 +127,35 @@
           "retargetedDefiniteOutcomes": 0,
           "comparisonSha256": "4e92ae0443080fa781f594824c42312e18aeb2dce542cffe7bbd44d3c6832756"
         }
+      },
+      "remainingCommonJsCalls": {
+        "sites": 10751,
+        "storedReason": "any-receiver",
+        "storedCallee": "(expression)",
+        "example": "packages/mui-icons-material/lib/Abc.js calls (0, _createSvgIcon.default) after passing require('./utils/createSvgIcon') through the installed interop helper.",
+        "capturedReexport": "The CommonJS bridge defines its default export using a getter. Its require of @mui/material/SvgIcon resolves to the checkout. The bridge's ESM sibling resolves the named re-export to packages/mui-material/src/SvgIcon/createSvgIcon.d.ts.",
+        "compilerControl": "A reduced CommonJS fixture's direct getter call has the leaf function's concrete signature in TypeScript 5.9.3, but Pymtheg reports local. The verified helper's current declaration returns any. A conservative generic return union still leaves the wrapped fixture's default call uncertain. The checker widens the CommonJS __esModule marker to boolean, so a conditional that tests literal true also leaves that union.",
+        "additionalCreditsMeasured": 0
       }
+    }
+  },
+  "sameBuildRustReplays": {
+    "tikv/tikv": {
+      "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+      "lockfileSha256": "465d6013eef79993ee7818f306c796a9ab8ae32bf5c93b9ffac6897d335a052d",
+      "sourceOnly": {
+        "outcome": "finished",
+        "trackedInputsClean": true,
+        "failedFiles": 0,
+        "sites": 634507,
+        "level2": 163558,
+        "assumed": 3967,
+        "coldWallSeconds": 796.45,
+        "warmWallSeconds": 1.819,
+        "warmFilesReused": 1324,
+        "exportSha256": "9b9a7f7816d33535a5c4770dba38022b0dc161de8d1b673446985b7dcfcea269"
+      },
+      "trustedOffline": "started with the verified May nightly toolchain and native inputs"
     }
   },
   "scope": "Candidate integration for same-build replays. The selected tests exercise the combined implementation. Full fixed-corpus verification is outstanding."
