@@ -36,5 +36,21 @@
     },
     "identicalResultsSha256": "ee132860666b73187fe81d51a99c98e3931f4c625cd41338023c258b0c7d1756"
   },
+  "firstPassFollowUp": {
+    "candidateCommit": "af230fe6834915c84d0d20bc465ee33a00da18a5",
+    "releaseSha256": "30aa691bca8a41cb12be9dcc1ead27768718e323d87353f24fdf351fe5eba275",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888,
+    "observedIntegratedHeapBytesAtTwoThousandExtractions": 3956452512,
+    "change": "Pack provisional results as each file is extracted. Keep rebuild rounds, file order, the workspace comparison and final output on the same path.",
+    "verification": {
+      "buildCore": "passed",
+      "changedFileLint": "passed",
+      "format": "passed",
+      "focusedTestsPassed": 11
+    },
+    "exactReplaysStarted": ["swc-project/swc", "drizzle-team/drizzle-orm"]
+  },
   "scope": "Stored-result memory observation. The ordinary full-pin cold and warm measurement is separate."
 }
