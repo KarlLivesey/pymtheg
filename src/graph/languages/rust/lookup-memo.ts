@@ -2,8 +2,6 @@
 
 // An incomplete lookup can replay only while its cycle tests give the same
 // answers. A trace records the ancestor tests the evaluation actually used.
-const reusableEntries = 16_384;
-const reusableVariants = 32;
 // Recorded tests per trace. A larger trace costs matching time and memory: an
 // answer that exceeds it is recomputed, never reused. Workspaces whose
 // cfg-gated glob cycles revisit one module under many condition sets need
@@ -77,8 +75,37 @@ export class LookupTrace {
 
 type Entry<T> = { result: T; cut: boolean; trace: LookupTrace };
 
+export interface LookupMemoLimits {
+  /** Distinct lookup keys kept. */
+  keys: number;
+  /** Variants kept across all keys. */
+  variants: number;
+  /** Variants kept for one key, which `get` scans in order. */
+  keyVariants: number;
+}
+
+// Variants share one budget, the worst case of 32 per key, rather than a
+// fixed share each. A lookup in a cycle of k mutually dependent lookups (k
+// glob imports in one module, whose paths may each be named by the others)
+// stores one variant per set of cut ancestors, up to 2^(k-1). A fixed share
+// smaller than that evicts variants before they are reused, and every miss
+// re-runs the whole cycle.
+export const defaultLookupMemoLimits: LookupMemoLimits = {
+  keys: 16_384,
+  variants: 16_384 * 32,
+  keyVariants: 1_024,
+};
+
 export class LookupMemo<T> {
   private readonly entries = new Map<string, Entry<T>[]>();
+  private readonly keyVariantLimit: number;
+  private stored = 0;
+
+  constructor(
+    private readonly limits: LookupMemoLimits = defaultLookupMemoLimits,
+  ) {
+    this.keyVariantLimit = Math.min(limits.keyVariants, limits.variants);
+  }
 
   get(key: string, seen: Set<string>, expansions: Map<string, number[]>) {
     return this.entries
@@ -87,18 +114,35 @@ export class LookupMemo<T> {
   }
 
   set(key: string, entry: Entry<T>) {
-    const variants = this.entries.get(key);
-    if (variants) {
-      if (variants.length === reusableVariants) variants.shift();
-      variants.push(entry);
-    } else {
-      if (this.entries.size === reusableEntries)
-        this.entries.delete(this.entries.keys().next().value!);
-      this.entries.set(key, [entry]);
+    if (this.keyVariantLimit <= 0 || this.limits.keys <= 0) return;
+    let variants = this.entries.get(key);
+    if (variants?.length === this.keyVariantLimit) {
+      variants.shift();
+      this.stored--;
     }
+    if (!variants) {
+      if (this.entries.size === this.limits.keys) this.evictOldestKey(key);
+      variants = [];
+      this.entries.set(key, variants);
+    }
+    variants.push(entry);
+    this.stored++;
+    while (this.stored > this.limits.variants && this.evictOldestKey(key));
   }
 
   clear() {
     this.entries.clear();
+    this.stored = 0;
+  }
+
+  /** Drops the earliest stored key other than the one being written. */
+  private evictOldestKey(keep: string): boolean {
+    for (const [key, variants] of this.entries) {
+      if (key === keep) continue;
+      this.entries.delete(key);
+      this.stored -= variants.length;
+      return true;
+    }
+    return false;
   }
 }
