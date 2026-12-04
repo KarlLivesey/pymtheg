@@ -163,6 +163,7 @@ import {
   returnedFunction,
   unwrap,
 } from "./symbols.js";
+import { inDuplicateLocalType } from "./local-type-declarations.js";
 
 // These syntax classifiers are exported by the pinned compiler alongside its
 // checker. Assignment targets include updates, destructuring and for-in/of.
@@ -525,6 +526,20 @@ export function extractFile(
     scopedNames,
     syntax.getAssignmentTargetKind,
   );
+  /**
+   * A type name declared twice, incompatibly, in one block is unproven:
+   * the checker returns one declaration without saying which wins.
+   */
+  function unlessDuplicateLocalType(
+    found: Targets,
+    declarations: readonly ts.Declaration[] | undefined,
+  ): Targets {
+    return found.reason === "compiler-limit" ||
+      found.reason === "invalid-code" ||
+      !inDuplicateLocalType(declarations)
+      ? found
+      : { targets: [], reason: "duplicate-local-type" };
+  }
   function targetsOf(
     query: Lookup | ts.Symbol | undefined,
     meaning: Meaning,
@@ -3725,8 +3740,11 @@ export function extractFile(
       const name = node.typeName;
       const at = ts.isQualifiedName(name) ? name.right : name;
       const lookupResult = lookup(at);
-      let found = targetsOf(lookupResult, "type");
       const declarations = lookupResult.symbol?.declarations;
+      let found = unlessDuplicateLocalType(
+        targetsOf(lookupResult, "type"),
+        declarations,
+      );
       const parameter =
         declarations?.length === 1 ? declarations[0] : undefined;
       const extra: { [key: string]: Json } = {};
@@ -3792,6 +3810,8 @@ export function extractFile(
       const type =
         ts.isInterfaceDeclaration(node.parent.parent) || kind === "implements";
       let found = targetsOf(query, type ? "type" : "value");
+      if (type)
+        found = unlessDuplicateLocalType(found, query.symbol?.declarations);
       if (
         !type &&
         file.isDeclarationFile &&

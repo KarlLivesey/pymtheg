@@ -130,12 +130,71 @@ test("a duplicate type identifier cannot inherit the checker's first declaration
     ])
       assert.equal(edge(marker, name).resolution, "unresolved", marker);
     const parameter = edge("type parameter collision", "T");
-    assert.equal(symbols.get(parameter.targetId).name, "run");
+    assert.equal(parameter.resolution, "unresolved");
+    assert.equal(parameter.data.reason, "duplicate-local-type");
     const shadow = edge("nested shadow", "T");
     assert.equal(shadow.resolution, "resolved");
     assert.equal(
       symbols.get(shadow.targetId).range.start,
       source.indexOf("type T = number"),
     );
+  });
+});
+
+test("a type name the checker binds to one of several duplicates stays unresolved", async () => {
+  const source = `
+    export function f() {
+      class Item {}
+      type Item = number;
+      let value: Item; // class then alias
+      class Thing implements Item {} // heritage
+    }
+    export function g<T>() {
+      type T = number;
+      let value: T; // parameter then alias
+    }
+    export function h() {
+      class Pair {}
+      class Pair {}
+      interface Pair { x: number }
+      let value: Pair; // two classes and an interface
+    }
+    export function k() {
+      class Box {}
+      interface Box { size: number }
+      let value: Box; // class and interface
+      interface Note { a: string }
+      interface Note { b: string }
+      let note: Note; // two interfaces
+    }
+  `;
+  await withGraph(source, (symbols, edge) => {
+    for (const [marker, name] of [
+      ["class then alias", "Item"],
+      ["heritage", "Item"],
+      ["parameter then alias", "T"],
+      ["two classes and an interface", "Pair"],
+    ]) {
+      const link = edge(marker, name);
+      assert.equal(link.resolution, "unresolved", marker);
+      assert.equal(link.data.reason, "duplicate-local-type", marker);
+      assert.equal(link.data.localBinding, undefined, marker);
+    }
+    const starts = (link) =>
+      (link.targetId ? [link.targetId] : link.candidates.map(({ id }) => id))
+        .map((id) => symbols.get(id).range.start)
+        .sort((a, b) => a - b);
+    const box = edge("class and interface", "Box");
+    assert.notEqual(box.resolution, "unresolved");
+    assert.deepEqual(starts(box), [
+      source.indexOf("class Box"),
+      source.indexOf("interface Box"),
+    ]);
+    const note = edge("two interfaces", "Note");
+    assert.equal(note.resolution, "ambiguous");
+    assert.deepEqual(starts(note), [
+      source.indexOf("interface Note"),
+      source.lastIndexOf("interface Note"),
+    ]);
   });
 });
