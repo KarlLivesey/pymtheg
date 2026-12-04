@@ -24,6 +24,7 @@ import {
   type CheckerStopSite,
 } from "./checker-bound.js";
 import { recoverCompilerBaseline } from "./compiler-baseline.js";
+import { mapCompilerResults } from "./compiler-results.js";
 import {
   CheckerLimit,
   extractFile,
@@ -872,6 +873,7 @@ function labelled(
   result: ParseResult,
   assumed: ReadonlySet<number>,
 ): ParseResult {
+  if (!assumed.size) return result;
   const links = result.links.map((link, index) => {
     if (!assumed.has(index)) return link;
     const data = { ...((link.data ?? {}) as { [key: string]: Json }) };
@@ -2639,15 +2641,14 @@ export function typescriptModule(
               ),
             });
           };
-          if (assumedTexts.size) {
-            const withoutBundler = differential(assumedTexts, false);
-            analysed = analysed.map(([path, result]) => [
-              path,
-              result.status === "failed"
-                ? result
-                : labelled(result, differing(result, withoutBundler(path))),
-            ]);
-          }
+          if (assumedTexts.size)
+            mapCompilerResults(analysed, () => {
+              const withoutBundler = differential(assumedTexts, false);
+              return (path, result) =>
+                result.status === "failed"
+                  ? result
+                  : labelled(result, differing(result, withoutBundler(path)));
+            });
           if (workspaceAssumed && dependents?.size !== 0) {
             const withoutWorkspace = differential(new Map(), true);
             // A file in the program only because of an assumed route, however
