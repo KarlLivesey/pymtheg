@@ -48,43 +48,8 @@ export function DocumentReader({
         .replace(/^-|-$/g, "") || "section";
     return base;
   };
-  function goToFragment(fragment: string) {
-    if (!fragment) {
-      reader.current?.scrollIntoView({ block: "start" });
-      setNotice("");
-      return;
-    }
-    for (const element of reader.current?.querySelectorAll<HTMLElement>(
-      "[id]",
-    ) ?? [])
-      if (element.id === fragment) {
-        element.scrollIntoView({ block: "start" });
-        element.focus();
-        setNotice("");
-        return;
-      }
-    const used = new Set<string>();
-    for (const heading of reader.current?.querySelectorAll<HTMLElement>(
-      "[data-fragment]",
-    ) ?? []) {
-      const base = heading.dataset.fragment!;
-      let candidate = base,
-        suffix = 2;
-      while (used.has(candidate)) candidate = `${base}-${suffix++}`;
-      used.add(candidate);
-      if (candidate === fragment) {
-        heading.scrollIntoView({ block: "start" });
-        heading.focus();
-        setNotice("");
-        return;
-      }
-    }
-    setNotice(
-      `Section “${fragment}” is not in the reading preview. Use Exact source to find it.`,
-    );
-  }
   useEffect(() => {
-    if (fragment && !source) goToFragment(fragment);
+    if (fragment && !source) setNotice(showFragment(reader.current, fragment));
   }, [fragment, source, text]);
   return (
     <section className="document-reader" aria-label="Retained document">
@@ -206,7 +171,9 @@ export function DocumentReader({
                           onOpen(target.path, target.fragment);
                           return;
                         }
-                        goToFragment(target.fragment);
+                        setNotice(
+                          showFragment(reader.current, target.fragment),
+                        );
                       }}
                     >
                       {children}
@@ -286,4 +253,35 @@ export function DocumentReader({
       )}
     </section>
   );
+}
+
+// Scrolls the reader to a fragment and returns the notice to show: empty when
+// the fragment was found.
+function showFragment(reader: HTMLElement | null, fragment: string): string {
+  if (!fragment) {
+    reader?.scrollIntoView({ block: "start" });
+    return "";
+  }
+  for (const element of reader?.querySelectorAll<HTMLElement>("[id]") ?? [])
+    if (element.id === fragment) {
+      element.scrollIntoView({ block: "start" });
+      element.focus();
+      return "";
+    }
+  const used = new Set<string>();
+  for (const heading of reader?.querySelectorAll<HTMLElement>(
+    "[data-fragment]",
+  ) ?? []) {
+    const base = heading.dataset.fragment!;
+    let candidate = base,
+      suffix = 2;
+    while (used.has(candidate)) candidate = `${base}-${suffix++}`;
+    used.add(candidate);
+    if (candidate === fragment) {
+      heading.scrollIntoView({ block: "start" });
+      heading.focus();
+      return "";
+    }
+  }
+  return `Section “${fragment}” is not in the reading preview. Use Exact source to find it.`;
 }

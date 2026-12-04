@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { ContractLimitsEditor } from "./ContractLimitsEditor";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useEffectEvent,
+} from "react";
 import { api } from "./api";
 import { OperationRulesEditor } from "./OperationRulesEditor";
 import {
@@ -48,29 +54,32 @@ export function OperationContractEditor(props: {
   });
   const generation = useRef(0);
   const mounted = useRef(true);
-  const resumed = useRef(!!props.initialDraft);
+  const [resumed] = useState(!!props.initialDraft);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      generation.current++;
     };
   }, []);
-  useEffect(() => {
-    generation.current++;
+  // Another checked run or operation discards the loaded contract.
+  const loadedFor = `${props.runId}\u0000${props.file}\u0000${props.name}`;
+  const [shownFor, setShownFor] = useState(loadedFor);
+  if (shownFor !== loadedFor) {
+    setShownFor(loadedFor);
     setCurrent(null);
     setPreview(null);
     setBusy(false);
     setError("");
-    if (!props.runId) return;
-    const controller = new AbortController();
+  }
+  // Loads the checked operation; an unfinished form keeps its own baseline.
+  const load = useEffectEvent((runId: string, signal: AbortSignal) => {
     void api(
       "interface",
-      { action: "operation", runId: props.runId, symbolId: props.symbolId },
-      controller.signal,
+      { action: "operation", runId, symbolId: props.symbolId },
+      signal,
     )
       .then((raw) => {
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return;
         const value = operationDescriptionSchema.parse(raw);
         if (!value.definition)
           throw Error(value.unsupported ?? "Edit this operation in Text.");
@@ -84,8 +93,14 @@ export function OperationContractEditor(props: {
         }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!signal.aborted) setError(String(e));
       });
+  });
+  useEffect(() => {
+    generation.current++;
+    if (!props.runId) return;
+    const controller = new AbortController();
+    load(props.runId, controller.signal);
     return () => controller.abort();
   }, [props.runId, props.file, props.name]);
   const conflict =
@@ -180,7 +195,7 @@ export function OperationContractEditor(props: {
           Inputs, effects, provider rules and other clauses stay in the source.
           Apply creates one unsaved edit; you can undo it in Blocks or Text.
         </p>
-        {resumed.current && (
+        {resumed && (
           <p className="message">
             Resumed your unfinished {subject} contract. Review it against the
             current source before applying.
@@ -218,7 +233,8 @@ export function OperationContractEditor(props: {
             <button
               onClick={() => {
                 focus.current = "[data-preview-operation]";
-                const { origins, ...rules } = edit;
+                const rules = { ...edit };
+                delete rules.origins;
                 change(rules, current);
               }}
             >

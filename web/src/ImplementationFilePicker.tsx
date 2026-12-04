@@ -19,13 +19,17 @@ export function ImplementationFilePicker({
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  // The listing request; its outcome is shown only while it is current.
+  const request = `${scope}\u0000${query}\u0000${offset}\u0000${refresh}`;
+  const [settled, setSettled] = useState<{
+    request: string;
+    error: string;
+  } | null>(null);
+  const loading = settled?.request !== request;
+  const error = settled?.request === request ? settled.error : "";
   const inventory = useRef<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
     void api(
       "implementation/files",
       {
@@ -43,16 +47,15 @@ export function ImplementationFilePicker({
         if (!controller.signal.aborted) {
           inventory.current = result.inventoryId;
           setPage(result);
+          setSettled({ request, error: "" });
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(String(error));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted)
+          setSettled({ request, error: String(error) });
       });
     return () => controller.abort();
-  }, [scope, query, offset, refresh]);
+  }, [scope, query, offset, refresh, request]);
   const selected = new Set(
     value
       .split(/\r?\n/)

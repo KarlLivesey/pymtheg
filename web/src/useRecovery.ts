@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { api } from "./api";
 import type { ProjectView } from "../../src/studio/protocol";
 import type { SavedWorkspace } from "../../src/studio/recovery";
@@ -22,20 +22,21 @@ export function useRecovery(
     busy = useRef(false),
     stopped = useRef(false);
   const text = JSON.stringify(workspace);
+  const recoveryEnabled = project?.recovery.enabled;
+  const unavailable =
+    project && !project.recovery.enabled
+      ? (project.recovery.error ??
+        "Local recovery is unavailable. Save your source before closing.")
+      : null;
+  // The first save continues from the revision the project reported.
+  const projectRevision = useEffectEvent(
+    () => project?.recovery.revision ?? null,
+  );
   useEffect(() => {
-    if (!project) return;
-    if (!project.recovery.enabled) {
-      setStatus("error");
-      setError(
-        project.recovery.error ??
-          "Local recovery is unavailable. Save your source before closing.",
-      );
-      return;
-    }
-    if (revision.current === null) revision.current = project.recovery.revision;
+    if (!recoveryEnabled) return;
+    if (revision.current === null) revision.current = projectRevision();
     if (stopped.current) return;
     pending.current = text;
-    setStatus("saving");
     async function save() {
       if (busy.current) return;
       busy.current = true;
@@ -70,9 +71,16 @@ export function useRecovery(
       }
     }
     void save();
-  }, [project?.recovery.enabled, text, retry]);
+  }, [recoveryEnabled, text, retry]);
+  // Saving starts whenever recovery is enabled and the workspace differs from
+  // the last acknowledged copy.
   const effectiveStatus =
-    status === "saved" && acknowledged?.text !== text ? "saving" : status;
+    unavailable !== null
+      ? "error"
+      : (status === "loading" && recoveryEnabled) ||
+          (status === "saved" && acknowledged?.text !== text)
+        ? "saving"
+        : status;
   const hasDraft =
     workspace.drafts.length > 0 ||
     !!workspace.context?.typeDraft ||
@@ -111,10 +119,11 @@ export function useRecovery(
     status: effectiveStatus,
     acknowledgedRevision: acknowledged?.revision ?? null,
     currentAcknowledged: acknowledged?.text === text,
-    error,
+    error: unavailable ?? error,
     resume: (reviewedRevision: number) => {
       revision.current = reviewedRevision;
       stopped.current = false;
+      setStatus("saving");
       setError("");
       setRetry((n) => n + 1);
     },

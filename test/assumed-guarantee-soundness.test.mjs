@@ -57,10 +57,10 @@ test("scalar guarantee narrowing agrees with independently enumerated bounded in
 });
 test("Boolean guarantee conjunctions agree with truth tables including actual input values", () => {
   const rules = [
-    { text: "result", matches: (r, a) => r },
-    { text: "!result", matches: (r, a) => !r },
-    { text: "result == true", matches: (r, a) => r === true },
-    { text: "false == result", matches: (r, a) => r === false },
+    { text: "result", matches: (r) => r },
+    { text: "!result", matches: (r) => !r },
+    { text: "result == true", matches: (r) => r === true },
+    { text: "false == result", matches: (r) => r === false },
     { text: "result != flag", matches: (r, a) => r !== a },
     { text: "result == flag", matches: (r, a) => r === a },
   ];

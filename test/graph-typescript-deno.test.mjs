@@ -446,7 +446,8 @@ test("an update that moves the Deno or TypeScript boundary matches a cold index"
     );
     // The package loses its TypeScript config: no config owns the file.
     await graph.remove("packages/ai/tsconfig.json");
-    const { "packages/ai/tsconfig.json": _, ...unowned } = base;
+    const unowned = { ...base };
+    delete unowned["packages/ai/tsconfig.json"];
     await check(
       { ...unowned, "deno.json": excluded, [file]: edited },
       "unresolved:deno-import-unverified",
