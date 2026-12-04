@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Regressions for the first W2-B review: each case was a confidently wrong link
-// or a candidate set missing the true target. Item numbers follow the review.
+// Method sets and values: promotion depth, ambiguity, external embedded
+// types, pointer receivers, unexported members, function values and
+// values known to come from outside the project. Each case was once a
+// confidently wrong link or a candidate set missing the true target.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { call, project } from "./fixtures/graph-go/harness.mjs";
@@ -16,7 +18,7 @@ const implementsOf = (links) =>
     )
     .sort();
 
-test("1: a reassigned function value is the set of assigned values, or unresolved", async () => {
+test("a reassigned function value is the set of assigned values, or unresolved", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -59,7 +61,7 @@ test("1: a reassigned function value is the set of assigned values, or unresolve
   ]);
 });
 
-test("2: promoted methods follow Go's depth rules; ambiguity and fields remove them", async () => {
+test("promoted methods follow Go's depth rules; ambiguity and fields remove them", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -99,7 +101,7 @@ test("2: promoted methods follow Go's depth rules; ambiguity and fields remove t
   assert.equal(call(links, "p/p.go", "o.M").target, "p/p.go:method:(Own).M");
 });
 
-test("2: interface dispatch takes implementations from the same method sets", async () => {
+test("interface dispatch takes implementations from the same method sets", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -122,7 +124,7 @@ test("2: interface dispatch takes implementations from the same method sets", as
   ]);
 });
 
-test("3: the same method reached by two embedding paths is ambiguous, not definite", async () => {
+test("the same method reached by two embedding paths is ambiguous, not definite", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -145,7 +147,7 @@ test("3: the same method reached by two embedding paths is ambiguous, not defini
   assert.ok(implementsOf(links).includes("Single->I"));
 });
 
-test("4: an external embedded type at or above the match depth stops a definite answer", async () => {
+test("an external embedded type at or above the match depth stops a definite answer", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -191,7 +193,7 @@ test("4: an external embedded type at or above the match depth stops a definite 
   assert.ok(impl.includes("Wrap->Lener"));
 });
 
-test("5: embedded pointers put pointer-receiver methods in the value method set", async () => {
+test("embedded pointers put pointer-receiver methods in the value method set", async () => {
   const { links, symbols } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -214,83 +216,7 @@ test("5: embedded pointers put pointer-receiver methods in the value method set"
   assert.equal(field("ByValue"), false);
 });
 
-test("6: imports resolve in the importing module's context and respect nested modules", async () => {
-  const { links } = await project({
-    "go.mod": lines(
-      "module example.com/m",
-      "require example.com/dep v0.0.0",
-      "replace example.com/dep => ./one",
-    ),
-    "sub/go.mod": "module example.com/sub\n",
-    "sub/s.go": "package sub\nfunc S() {}\n",
-    "nested/go.mod": "module example.com/nest\n",
-    "nested/sub/n.go": "package sub\nfunc N() {}\n",
-    "one/go.mod": "module example.com/dep\n",
-    "one/d.go": "package dep\nfunc F() {}\n",
-    "other/go.mod": lines(
-      "module example.com/other",
-      "require example.com/dep v0.0.0",
-      "replace example.com/dep => ./two",
-    ),
-    "other/two/go.mod": "module example.com/dep\n",
-    "other/two/d.go": "package dep\nfunc F() {}\n",
-    "other/o.go":
-      'package other\nimport "example.com/dep"\nfunc O() { dep.F() }\n',
-    "main.go": lines(
-      "package main",
-      'import (\n\t"example.com/m/sub"\n\t"example.com/m/nested/sub"\n\t"example.com/dep"\n)',
-      "func main() { sub.S(); dep.F() }",
-    ),
-    "nested/x.go":
-      'package nest\nimport "example.com/nest/sub"\nfunc X() { sub.N() }\n',
-  });
-  const imp = (file, path) =>
-    links.find(
-      (link) =>
-        link.kind === "imports" &&
-        link.file === file &&
-        link.targetName === path,
-    ).target;
-  // Negative: those directories belong to other modules.
-  assert.equal(imp("main.go", "example.com/m/sub"), null);
-  assert.equal(imp("main.go", "example.com/m/nested/sub"), null);
-  // Each go.mod's own replace applies to its own files.
-  assert.equal(imp("main.go", "example.com/dep"), "one/d.go:package:dep");
-  assert.equal(call(links, "main.go", "dep.F").target, "one/d.go:function:F");
-  assert.equal(
-    call(links, "other/o.go", "dep.F").target,
-    "other/two/d.go:function:F",
-  );
-  // Positive: the nested module imports its own package.
-  assert.equal(
-    call(links, "nested/x.go", "sub.N").target,
-    "nested/sub/n.go:function:N",
-  );
-});
-
-test("6: go.work makes used modules main modules and its replaces apply", async () => {
-  const { links } = await project({
-    "go.work":
-      "go 1.22\nuse (\n\t./a\n\t./b\n)\nreplace example.com/w => ./w\n",
-    // A replace applies only to a required module (Go: "replaced but not
-    // required"; evidence/c-8/go-import-rules.sh).
-    "a/go.mod": "module example.com/a\nrequire example.com/w v0.0.0\n",
-    "a/a.go":
-      'package a\nimport (\n\t"example.com/b"\n\t"example.com/w"\n)\nfunc A() { b.B(); w.W() }\n',
-    "b/go.mod": "module example.com/b\n",
-    "b/b.go": "package b\nfunc B() {}\n",
-    "w/go.mod": "module example.com/w\n",
-    "w/w.go": "package w\nfunc W() {}\n",
-    "c/go.mod": "module example.com/c\n",
-    "c/c.go": 'package c\nimport "example.com/b"\nfunc C() { b.B() }\n',
-  });
-  assert.equal(call(links, "a/a.go", "b.B").target, "b/b.go:function:B");
-  assert.equal(call(links, "a/a.go", "w.W").target, "w/w.go:function:W");
-  // Negative: c is not in the workspace; b would come from the module cache.
-  assert.equal(call(links, "c/c.go", "b.B").target, null);
-});
-
-test("7: unexported members are only selectable from their own package", async () => {
+test("unexported members are only selectable from their own package", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -344,7 +270,7 @@ test("7: unexported members are only selectable from their own package", async (
   );
 });
 
-test("8: values known to come from outside the project never get project candidates", async () => {
+test("values known to come from outside the project never get project candidates", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/types.go": lines(
@@ -423,158 +349,6 @@ test("8: values known to come from outside the project never get project candida
   ]);
 });
 
-test("9: a call on a type-parameter value includes the constraint method, or is unresolved", async () => {
-  const { links } = await project({
-    "go.mod": MOD,
-    "p/p.go": lines(
-      "package p",
-      "type Closer interface{ Close() error }",
-      "type A struct{}",
-      "func (A) Close() error { return nil }",
-      "type B struct{}",
-      "func (B) Close() error { return nil }",
-      "func Gen[T Closer](v T) { v.Close() }",
-      "func Any[T any](v T, w *T) { v.Close(); w.Close() }",
-      "type Box[T Closer] struct{ v T }",
-      "func (b Box[T]) Shut() { b.v.Close() }",
-    ),
-  });
-  const constrained = links.find(
-    (link) => link.at === "v.Close" && link.data.expr.x.c,
-  );
-  assert.equal(constrained.target, null);
-  assert.deepEqual(constrained.candidates, [
-    "p/p.go:method:(A).Close",
-    "p/p.go:method:(B).Close",
-    "p/p.go:method:Closer.Close",
-  ]);
-  const anyCalls = links.filter(
-    (link) =>
-      link.kind === "calls" &&
-      ["v.Close", "w.Close"].includes(link.at) &&
-      link.data.expr.x.k === "tval" &&
-      !link.data.expr.x.c,
-  );
-  assert.equal(anyCalls.length, 2);
-  for (const link of anyCalls) {
-    assert.equal(link.target, null);
-    assert.deepEqual(link.candidates, []);
-  }
-  // Generic struct field typed by a type parameter: receiver type params carry no constraint here.
-  const field = call(links, "p/p.go", "b.v.Close");
-  assert.equal(field.target, null);
-  assert.ok(
-    !field.candidates.length ||
-      field.candidates.includes("p/p.go:method:Closer.Close"),
-  );
-});
-
-test("10: a file with a syntax error has failed and contributes nothing", async () => {
-  const { links, report, symbols } = await project({
-    "go.mod": MOD,
-    "p/p.go": lines(
-      "package p",
-      "var pw = 1",
-      "func err() {}",
-      "func Broken() {",
-      // A real syntax error (missing `)`). `new(io.NopCloser(x), y)` itself
-      // parses since the vendored grammar (W2-S): a user-declared `new`.
-      "\tterm := new(io.NopCloser(x), y",
-      "\tpw, err := term.Read()",
-      "\t_ = pw",
-      "\terr()",
-      "}",
-      "func Fine() { err() }",
-    ),
-  });
-  assert.deepEqual(report.failed, ["p/p.go"]);
-  assert.deepEqual(symbols, []);
-  assert.deepEqual(links, []);
-});
-
-test("interface dispatch keeps sets up to its own cap; unknown receivers keep the smaller cap", async () => {
-  const types = (prefix, count, method) =>
-    Array.from(
-      { length: count },
-      (_, index) =>
-        `type ${prefix}${index} struct{}\nfunc (${prefix}${index}) ${method}() {}`,
-    ).join("\n");
-  const { links } = await project({
-    "go.mod": MOD,
-    "p/p.go": lines(
-      "package p",
-      "type I interface{ M() }",
-      types("T", 30, "M"),
-      "type J interface{ N() }",
-      types("U", 60, "N"),
-      "func Use(i I, j J) { i.M(); j.N(); for _, x := range []interface{ M() }{} { x.M() } }",
-    ),
-  });
-  // Under the cap: the complete set, with no overflow note.
-  const listed = call(links, "p/p.go", "i.M");
-  assert.equal(listed.candidates.length, 31);
-  assert.equal(listed.data.overflow, undefined);
-  // Over the cap: unresolved, name kept, never a truncated list; the reason is on the link.
-  const dispatch = call(links, "p/p.go", "j.N");
-  assert.equal(dispatch.target, null);
-  assert.deepEqual(dispatch.candidates, []);
-  assert.equal(dispatch.targetName, "j.N");
-  assert.deepEqual(dispatch.data.overflow, { candidates: 61, cap: 50 });
-  // 30 possible methods by name exceed the unknown-receiver cap of 20.
-  const byName = call(links, "p/p.go", "x.M");
-  assert.deepEqual(byName.candidates, []);
-  assert.equal(byName.targetName, "x.M");
-  assert.deepEqual(byName.data.overflow, { candidates: 30, cap: 20 });
-});
-
-test("the overflow reason distinguishes 'too many' from 'nothing found' and follows other files' changes", async () => {
-  const method = (prefix, count) =>
-    Array.from(
-      { length: count },
-      (_, index) =>
-        `type ${prefix}${index} struct{}\nfunc (${prefix}${index}) Close() error { return nil }`,
-    ).join("\n");
-  const use = lines(
-    "package p",
-    'import "os"',
-    "func Use(f *os.File) {",
-    "\tfor _, c := range []interface{ Close() error }{} { c.Close() }",
-    "\tf.Close()",
-    "\tfor _, n := range []interface{ Nothing() }{} { n.Nothing() }",
-    "}",
-  );
-  const [before, after, back] = await project(
-    {
-      "go.mod": MOD,
-      "p/use.go": use,
-      "p/a.go": lines("package p", method("A", 19)),
-    },
-    [
-      { "p/b.go": lines("package p", method("B", 2)) },
-      { "p/b.go": "package p\n" },
-    ],
-  );
-  const close = (state) => call(state.links, "p/use.go", "c.Close");
-  // 19 candidates: listed in full.
-  assert.equal(close(before).candidates.length, 19);
-  assert.equal(close(before).data.overflow, undefined);
-  // Another file adds two more: use.go is unchanged, yet its link is now over the cap.
-  assert.equal(after.report.indexed, 1);
-  assert.deepEqual(close(after).candidates, []);
-  assert.deepEqual(close(after).data.overflow, { candidates: 21, cap: 20 });
-  // And back under the cap: the note disappears and the full list returns.
-  assert.equal(close(back).candidates.length, 19);
-  assert.equal(close(back).data.overflow, undefined);
-  // "Nothing found" and "external receiver" are unresolved without an overflow note.
-  for (const state of [before, after, back])
-    for (const at of ["f.Close", "n.Nothing"]) {
-      const link = call(state.links, "p/use.go", at);
-      assert.equal(link.target, null, at);
-      assert.deepEqual(link.candidates, [], at);
-      assert.equal(link.data.overflow, undefined, at);
-    }
-});
-
 test("range: one variable over a channel is its element; over a slice it is the index", async () => {
   const { links } = await project({
     "go.mod": MOD,
@@ -602,4 +376,83 @@ test("range: one variable over a channel is its element; over a slice it is the 
   assert.deepEqual(call(links, "p/p.go", "i.Use").candidates, []);
   assert.equal(call(links, "p/p.go", "k.Use").target, "p/p.go:method:(R).Use");
   assert.equal(call(links, "p/p.go", "v.Use").target, "p/p.go:method:(R).Use");
+});
+
+test("a type-switch variable has the type of its case", async () => {
+  const { links } = await project({
+    "go.mod": MOD,
+    "p/p.go": lines(
+      "package p",
+      'import "os"',
+      "type A struct{}",
+      "func (*A) Close() error { return nil }",
+      "type B struct{}",
+      "func (*B) Close() error { return nil }",
+      "func TS(x interface{ Close() error }) {",
+      "\tswitch v := x.(type) {",
+      "\tcase *os.File:",
+      "\t\tv.Close()",
+      "\tcase *A:",
+      "\t\tv.Close()",
+      "\tcase *A, *B:",
+      "\t\tv.Close()",
+      "\tdefault:",
+      "\t\tv.Close()",
+      "\t}",
+      "}",
+      "func Known(b *B) {",
+      "\tswitch w := interface{}(b).(type) {",
+      "\tcase nil:",
+      "\t\t_ = w",
+      "\t}",
+      "}",
+    ),
+  });
+  const closes = links.filter(
+    (link) => link.kind === "calls" && link.at === "v.Close",
+  );
+  assert.equal(closes.length, 4);
+  // External case: unresolved, never project candidates.
+  assert.equal(closes[0].target, null);
+  assert.deepEqual(closes[0].candidates, []);
+  // Project case: definite.
+  assert.equal(closes[1].target, "p/p.go:method:(*A).Close");
+  // Several types and default: the operand's own description (an anonymous
+  // interface: the documented by-name set, which includes both).
+  for (const link of closes.slice(2)) {
+    assert.equal(link.target, null);
+    assert.deepEqual(link.candidates, [
+      "p/p.go:method:(*A).Close",
+      "p/p.go:method:(*B).Close",
+    ]);
+  }
+});
+
+test("calling an element of a function container is not a call of the container", async () => {
+  const { links } = await project({
+    "go.mod": MOD,
+    "p/p.go": lines(
+      "package p",
+      "func A() {}",
+      "func B() {}",
+      'var handlers = map[string]func(){"a": A}',
+      "var fns = []func(){A, B}",
+      "func Map[T any](v T) T { return v }",
+      'func Use() { handlers["a"](); fns[0](); Map[int](1) }',
+    ),
+  });
+  for (const at of ['handlers["a"]', "fns[0]"]) {
+    const link = call(links, "p/p.go", at);
+    assert.equal(link.target, null, at);
+    assert.deepEqual(link.candidates, [], at);
+  }
+  const reference = (at) =>
+    links.find((link) => link.kind === "references" && link.at === at);
+  assert.equal(reference("handlers").target, "p/p.go:var:handlers");
+  assert.equal(reference("fns").target, "p/p.go:var:fns");
+  // Positive: an explicit generic instantiation calls the function.
+  const generic = links.find(
+    (link) => link.kind === "calls" && link.at.startsWith("Map"),
+  );
+  assert.equal(generic.target, "p/p.go:function:Map");
 });
