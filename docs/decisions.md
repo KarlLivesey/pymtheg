@@ -3130,7 +3130,11 @@ ancestor tests, never memoised as context-free. The Rust phases take their
 inputs in an order the snapshot fixes, not the store's id order (which
 follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
-through the glob. A module chosen only by `cfg_attr(…, path = …)`, with no
+through the glob. The early check for a rebound standard macro can rule out a
+name when its only captured providers are private named imports outside the
+caller's crates. It keeps the ordinary lookup if a declaration, a re-export
+path, a glob's target path or a type alias could introduce the name. A module
+chosen only by `cfg_attr(…, path = …)`, with no
 plain module file in the checkout, is exactly its captured alternatives: a
 build enabling none of them does not compile (E0583). The first active
 `path` attribute is the module, as in Rust (C-57): each alternative is the

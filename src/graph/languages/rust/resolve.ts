@@ -4277,11 +4277,15 @@ export function resolveRust(
   for (const c of packages)
     for (const name of c.deps.keys()) visiblePrefixes.add(name);
   let standardImportProviders: ReadonlySet<string> | undefined;
+  let privateMacroImportRoots:
+    | ReadonlyMap<string, ReadonlySet<string>>
+    | undefined;
   function importedStandardName(
     file: string,
     scope: string,
     name: string,
   ): boolean {
+    const privateRoots = privateMacroImportRoots?.get(name);
     if (
       standardImportProviders &&
       !libraryLookup &&
@@ -4291,7 +4295,11 @@ export function resolveRust(
       !activeMacroImports.length &&
       /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name) &&
       !["_", "crate", "self", "super"].includes(name) &&
-      !standardImportProviders.has(name)
+      (!standardImportProviders.has(name) ||
+        (privateRoots &&
+          ownerPlace(file, scope).every(
+            (loc) => !privateRoots.has(loc.crate.root),
+          )))
     )
       return false;
     return ownerPlace(file, scope).some((loc) => {
@@ -4907,11 +4915,42 @@ export function resolveRust(
         providers.add(name);
     for (const { named } of textMacrosByFile.values())
       for (const name of named.keys()) providers.add(name);
-    // Named imports can introduce an alias or a possibleImportNames marker
-    // even when the target is unknown. Globs only forward captured names.
-    for (const { explicit } of importsByScope.values())
-      for (const name of explicit.keys()) providers.add(name);
+    // Ordinary lookup retains the caller's crate when it follows a glob.
+    // A named import path can start a new lookup from its own module, so
+    // retain names that could appear as the final segment of such a lookup.
+    const unrestricted = new Set(providers);
+    const privateRoots = new Map<string, Set<string>>();
+    const terminal = (path: string) => base(path).split("::").at(-1)!;
+    for (const symbol of symbols)
+      for (const name of identifiers(str(data(symbol).aliasType)))
+        unrestricted.add(name);
+    for (const { explicit, globs } of importsByScope.values()) {
+      for (const glob of globs)
+        unrestricted.add(terminal(glob.targetName.replace(/::\*$/, "")));
+      for (const [name, links] of explicit) {
+        providers.add(name);
+        for (const link of links) {
+          const target = terminal(link.targetName);
+          if (target !== name) unrestricted.add(target);
+          if (!standardMacroName(name) || unrestricted.has(name)) continue;
+          const locs = ownerPlace(link.file, str(data(link).scope));
+          if (
+            data(link).visibility !== "private" ||
+            data(link).externCrate ||
+            !locs.length
+          ) {
+            unrestricted.add(name);
+            continue;
+          }
+          const roots = privateRoots.get(name) ?? new Set<string>();
+          privateRoots.set(name, roots);
+          for (const loc of locs) roots.add(loc.crate.root);
+        }
+      }
+    }
+    for (const name of unrestricted) privateRoots.delete(name);
     standardImportProviders = providers;
+    privateMacroImportRoots = privateRoots;
   }
   const ecosystemSafe = new Set<string>();
   // These scope facts stay fixed for this pass, and the opacity pass below
@@ -5197,6 +5236,7 @@ export function resolveRust(
   }
   const capturedImportProviders = standardImportProviders;
   standardImportProviders = undefined;
+  privateMacroImportRoots = undefined;
   memo.clear();
   unprovedImports.clear();
   // Only captured dependency edges prove reach. Unknown edges never accuse a
