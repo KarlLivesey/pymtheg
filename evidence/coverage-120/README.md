@@ -582,6 +582,23 @@ all 972 files. Substituting this one measured installed result raises the
 39-pin draft subtotal to 4,264,248 of 4,872,542 (87.52%).
 [Prepared Drizzle replay](integrated-draft-drizzle.json)
 
+Material UI's two lockfile-verified helper declarations add another 21,639
+credited links on the same build and the same 479,965 sites. The replay
+preserves all prior target identities and adds version evidence to 10,890
+existing library records. Warm indexing reused all 28,585 files, with the
+same one failed file as cold. Using both prepared installed results, the
+39-pin draft subtotal is 4,285,887 of 4,872,542 (87.96%), 99,401 credited
+links short of 90% on those pins.
+[Prepared Material UI replay](integrated-draft-mui.json)
+
+Both separate Microsoft TypeScript attempts on this draft hit the
+three-hour wall limit. Source-only completed cold with 1,433 failed and 597
+partial files, then entered full TypeScript analysis again on warm. Its
+retained store has 1,396 certified content failures and 37 retryable
+failures, including 32 with compiler analysis diagnostics. Installed mode
+timed out during the cold pass. Neither attempt contributes to the subtotal.
+[Compiler attempt records](integrated-draft-compiler-attempts.json)
+
 The transcript recovery review at `25a81fd7` found that `src/a.ts` and
 `other/a.js` can appear as `a.ts` and `a.js` in one harness input. Ordinary
 indexing finds the call to their shared global ambiguous. Recovery assigns
