@@ -620,8 +620,12 @@ invalid code stays unresolved. One other call is withheld at the compiler
 limit. The regression fails on module 77, which keeps using one checker.
 The trial build is `5cda5381` with directory digest `f56ec4b3…8181`.
 It passes 156 focused TypeScript checks and 13 graph memory checks.
-Source-only and installed replays of the pinned Babel repository are
-separate attempts on this build.
+The first source-only and installed Babel replays were interrupted by a
+dev-server restart during cold analysis. Both run directories were lost
+with server scratch. The new attempts rebuild the trial at `bbca1870`
+and record digest `de9e934b…1ae3` under `graph-runtime-v2`. They use the
+unchanged Babel pin, Node 24.21.0 and the default heap. The interrupted
+attempts supply no score.
 
 Both separate Microsoft TypeScript attempts on this draft hit the
 three-hour wall limit. Source-only completed cold with 1,433 failed and 597
@@ -709,6 +713,13 @@ receivers and 22,392 reads of receivers for the requested property key.
 The producer cache served 9,631,726 opaque results and 1,746,086 known
 values. The dynamic-write scan remains the main source of repeated work
 in this diagnostic. No sweep result was produced.
+
+The follow-up prunes only dynamic-write receivers that have already
+produced a context-independent opaque result. A focused fixture reduces
+200 receiver reads to 101 while preserving the veto for a proven alias
+and the separate rule for writes to a known key. The unchanged 41-file
+control retains all 360 site outcomes. This subset excludes the two
+minified bundles. [Draft change and receipt](https://github.com/KarlLivesey/pymtheg/pull/121)
 
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
