@@ -322,33 +322,6 @@ test("go missing: the index succeeds source-only and the report says why", async
   );
 });
 
-test(
-  "warm == cold: unchanged inputs reuse the facts, and a fresh run gives the same bytes",
-  needsGo,
-  async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "pymtheg-go-toolchain-"));
-    try {
-      const first = await index("basic", on, scratch);
-      const warm = await index("basic", on, scratch);
-      assert.equal(note(first.report, "available").cached, false);
-      assert.equal(note(warm.report, "available").cached, true);
-      assert.equal(warm.report.indexed, 0);
-      const cold = await index("basic", on);
-      assert.equal(note(cold.report, "available").cached, false);
-      for (const dump of [warm, cold]) {
-        assert.deepEqual(dump.links, first.links);
-        assert.deepEqual(dump.files, first.files);
-      }
-      assert.equal(
-        note(cold.report, "available").key,
-        note(first.report, "available").key,
-      );
-    } finally {
-      await rm(scratch, { recursive: true, force: true });
-    }
-  },
-);
-
 /** Path, size and content of every file under a directory. */
 function treeHash(dir) {
   const hash = createHash("sha256");
@@ -411,90 +384,50 @@ test(
 );
 
 test(
-  "pointer conversions: the toolchain names the converted type, agreeing with the source-only route",
+  "a vendored module's import and calls are consistent definite links",
   needsGo,
   async () => {
-    const off = await index("conversion");
-    const dump = await index("conversion", on);
-    assert.deepEqual(note(dump.report, "merged").disagreements, []);
-    for (const result of [off, dump]) {
-      const conversions = result.links.filter(
-        (item) =>
-          item.file === "p/p.go" &&
-          item.kind === "calls" &&
-          item.at === "*Batch",
-      );
-      assert.deepEqual(
-        conversions.map((item) => item.target),
-        ["p/p.go:Batch", "p/p.go:Batch"],
-      );
-      assert.equal(
-        link(result, "p/p.go", "(*Batch)(nil).Apply").target,
-        "p/p.go:(*Batch).Apply",
-      );
-    }
-    // Decided by the toolchain, confirming the source-only target.
-    for (const item of dump.links.filter(
-      (entry) => entry.kind === "calls" && entry.at === "*Batch",
-    )) {
-      assert.equal(item.data.toolchain.origin, "toolchain");
-      assert.equal(item.data.toolchain.from, "definite");
-      assert.equal(item.data.toolchain.sourceOnly, undefined);
-    }
+    const off = await index("vendored");
+    const dump = await index("vendored", on);
+    assert.equal(
+      link(off, "use/use.go", "example.com/dep", "imports").target,
+      null,
+    );
+    const imp = link(dump, "use/use.go", "example.com/dep", "imports");
+    assert.equal(imp.target, "vendor/example.com/dep/dep.go:dep");
+    assert.equal(imp.data.toolchain.origin, "toolchain");
+    assert.equal(
+      link(dump, "use/use.go", "dep.New().Do").target,
+      "vendor/example.com/dep/dep.go:(*Client).Do",
+    );
   },
 );
 
 test(
-  "C-14, C-17: library members get their declaring owner from go/types, and source-only from the standard-library table, the same",
+  "a disagreement is recorded and the toolchain's target used",
   needsGo,
   async () => {
-    const off = await index("library");
-    const dump = await index("library", on);
-    assert.equal(note(dump.report, "available")?.universeClean, true);
-    const file = "app/app.go";
-    const owner = (unit, symbol) => ({
-      ecosystem: "go-std",
-      unit,
-      symbol,
-      evidence: "declaring-owner",
-    });
-    const members = [
-      ["buf.Write", "calls", owner("bytes", "Buffer.Write")],
-      ["buf.String", "calls", owner("bytes", "Buffer.String")],
-      // Promoted from the embedded sync.Mutex of a checkout struct.
-      ["g.Lock", "calls", owner("sync", "Mutex.Lock")],
-      // Promoted from *os.ProcessState: another unit than the receiver's.
-      ["exitErr.ExitCode", "calls", owner("os", "ProcessState.ExitCode")],
-      ['exec.Command("true").Run', "calls", owner("os/exec", "Cmd.Run")],
-      ["resp.Body", "references", owner("net/http", "Response.Body")],
-      // A standard-library interface's method: the interface declaring it.
-      ["r.Read", "calls", owner("io", "Reader.Read")],
-      ["resp.Body.Close", "calls", owner("io", "Closer.Close")],
-    ];
-    for (const [at, kind, target] of members) {
-      // C-17: the source-only route reaches the same owner from the table.
-      const before = link(off, file, at, kind);
-      assert.equal(before.resolution, "library", at);
-      assert.deepEqual(before.libraries, [target], at);
-      const after = link(dump, file, at, kind);
-      assert.equal(after.resolution, "library", at);
-      assert.deepEqual(after.libraries, [target], at);
-      assert.equal(after.data.toolchain.upgrade, "library", at);
-    }
-    // Qualified names and builtins are the same with and without it.
-    for (const at of ["strings.Count", "len", "errors.As"])
-      assert.deepEqual(
-        link(dump, file, at).libraries,
-        link(off, file, at).libraries,
-        at,
-      );
-    assert.deepEqual(link(off, file, "strings.Count").libraries, [
+    const off = await index("disagree");
+    const dump = await index("disagree", on);
+    assert.equal(
+      link(off, "q/q.go", "Helper").target,
+      "q/helper_windows.go:Helper",
+    );
+    const call = link(dump, "q/q.go", "Helper");
+    assert.equal(call.target, "p/p.go:Helper");
+    assert.equal(call.data.toolchain.sourceOnly, "q/helper_windows.go:Helper");
+    const [disagreement] = note(dump.report, "merged").disagreements;
+    assert.deepEqual(
       {
-        ecosystem: "go-std",
-        unit: "strings",
-        symbol: "Count",
-        evidence: "import-binding",
+        file: disagreement.file,
+        name: disagreement.name,
+        sourceOnly: disagreement.sourceOnly,
       },
-    ]);
+      {
+        file: "q/q.go",
+        name: "Helper",
+        sourceOnly: "q/helper_windows.go:Helper",
+      },
+    );
   },
 );

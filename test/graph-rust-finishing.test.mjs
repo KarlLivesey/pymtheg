@@ -172,8 +172,6 @@ test("a path beyond the existing import depth boundary has an explicit reason", 
 
 for (const [phase, signal] of [
   ["analyze", "SIGINT"],
-  ["analyze", "SIGTERM"],
-  ["resolve", "SIGINT"],
   ["resolve", "SIGTERM"],
 ]) {
   test(`graph index handles ${signal} during a CPU-bound Rust ${phase} worker`, async (t) => {

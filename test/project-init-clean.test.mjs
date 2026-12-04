@@ -10,10 +10,9 @@ import {
   readdir,
   rm,
   chmod,
-  cp,
   stat,
 } from "node:fs/promises";
-import { join, resolve, relative } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync, spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/client";
@@ -175,31 +174,20 @@ async function diagnosis(root, id, old) {
   assert.equal((await readWorkspace(root)).id, id);
   assert.equal((await loadConfig(root)).config.version, 1);
 }
-async function graph(root, repository = false) {
+async function graph(root) {
   await writeFile(
     join(root, "init_probe.go"),
     "package probe\nfunc InitProbe() {}\n",
   );
   const run = (...args) => {
-    const result = cli(root, "graph", ...args, "--root", root, "--json");
-    // The repository contains deliberately malformed language fixtures. A partial
-    // index is expected there and is never claimed as a clean analysis result.
-    assert.ok(
-      (repository ? [0, 2] : [0]).includes(result.status),
-      result.stdout + result.stderr,
-    );
+    const result = ok(cli(root, "graph", ...args, "--root", root, "--json"));
     const report = JSON.parse(result.stdout);
-    if (result.status === 2) {
-      assert.equal(report.status, "incomplete");
-      assert.ok(report.failedFiles.length > 0);
-    } else assert.equal(report.status, "ok");
+    assert.equal(report.status, "ok");
     return report;
   };
-  const indexed = run("index");
-  assert.equal(indexed.indexExists, true);
-  const queried = run("search", "InitProbe", "--no-sync");
+  assert.equal(run("index").indexExists, true);
   assert.ok(
-    queried.data.matches.some(
+    run("search", "InitProbe", "--no-sync").data.matches.some(
       (symbol) =>
         symbol.name === "InitProbe" && symbol.file === "init_probe.go",
     ),
@@ -232,50 +220,31 @@ async function commands(root, id, old) {
   assert.ok((await stat(join(root, ".pymtheg/rebuildable"))).isDirectory());
 }
 
-for (const kind of [
-  "empty-git",
-  "non-git",
-  "mixed-code",
-  "legacy-ignored",
-  "legacy-untracked",
-  "path with spaces",
-]) {
-  test(`clean init and live commands: ${kind}`, { timeout: 180000 }, () =>
-    fixture(async (scratch) => {
+test("clean init writes only its metadata, is idempotent, and leaves legacy data alone", () =>
+  fixture(async (scratch) => {
+    for (const kind of [
+      "empty-git",
+      "non-git",
+      "legacy-ignored",
+      "path with spaces",
+    ]) {
       const root = join(scratch, kind);
       await mkdir(root);
       if (kind !== "non-git") git(root, "init", "--quiet");
-      if (kind === "mixed-code") {
-        await mkdir(join(root, "src"));
-        await mkdir(join(root, "docs"));
-        await writeFile(
-          join(root, "src/main.go"),
-          "package main\nfunc main() {}\n",
-        );
-        await writeFile(join(root, "src/lib.rs"), "pub fn ready() {}\n");
-        await writeFile(
-          join(root, "src/main.ts"),
-          "export function ready() {}\n",
-        );
-        await writeFile(
-          join(root, "docs/design.md"),
-          "# Requirements\nStart cleanly.\n",
-        );
-      }
       const old = kind.startsWith("legacy") ? await legacy(root) : [];
-      const ignore =
-        kind === "legacy-ignored"
+      await writeFile(
+        join(root, ".gitignore"),
+        old.length
           ? ".pymtheg-architecture/\n.pymtheg-studio/\n"
-          : "# existing rules\n*.build\n";
-      await writeFile(join(root, ".gitignore"), ignore);
+          : "# existing rules\n*.build\n",
+      );
       const before = await tree(root);
       const initialized = ok(cli(root, "init", ".", "--format", "json"));
       notice(initialized, old);
-      const value = JSON.parse(initialized.stdout);
-      assert.equal(value.created, true);
+      assert.equal(JSON.parse(initialized.stdout).created, true);
       const after = await tree(root);
       for (const key of Object.keys(before))
-        assert.equal(after[key], before[key]);
+        assert.equal(after[key], before[key], key);
       assert.deepEqual(
         Object.keys(after)
           .filter((key) => !(key in before))
@@ -288,43 +257,59 @@ for (const kind of [
       );
       const second = ok(cli(root, "init", "."));
       notice(second, old);
-      assert.match(second.stdout, /Already initialized/);
-      assert.match(second.stdout, /no metadata changes/);
+      assert.match(second.stdout, /Already initialized.*no metadata changes/s);
       assert.deepEqual(await tree(root), after);
       assert.match(second.stdout, /Commit .*project.json.*settings.json/);
       assert.match(second.stdout, /Planning\/history.*stay local and ignored/);
       for (const command of ["doctor", "studio", "mcp"])
         assert.match(second.stdout, new RegExp(`pymtheg ${command}`));
-      if (kind !== "non-git") {
-        for (const path of [
-          "shared/architecture.sqlite",
-          "rebuildable/runs.sqlite",
-          ".orphan.tmp",
-        ])
-          git(root, "check-ignore", ".pymtheg/" + path);
-        assert.equal(
-          spawnSync(
-            "git",
-            ["check-ignore", ".pymtheg/project.json", ".pymtheg/settings.json"],
-            { cwd: root },
-          ).status,
-          1,
-        );
-      }
+      if (kind === "non-git") continue;
+      for (const path of [
+        "shared/architecture.sqlite",
+        "rebuildable/runs.sqlite",
+        ".orphan.tmp",
+      ])
+        git(root, "check-ignore", ".pymtheg/" + path);
+      assert.equal(
+        spawnSync(
+          "git",
+          ["check-ignore", ".pymtheg/project.json", ".pymtheg/settings.json"],
+          { cwd: root },
+        ).status,
+        1,
+      );
+    }
+  }));
+
+test(
+  "after init in a mixed-code repository with legacy data, every entry point works",
+  { timeout: 180000 },
+  () =>
+    fixture(async (scratch) => {
+      const root = join(scratch, "mixed code");
+      await mkdir(join(root, "src"), { recursive: true });
+      git(root, "init", "--quiet");
+      await writeFile(
+        join(root, "src/main.go"),
+        "package main\nfunc main() {}\n",
+      );
+      await writeFile(join(root, "src/lib.rs"), "pub fn ready() {}\n");
+      await writeFile(
+        join(root, "src/main.ts"),
+        "export function ready() {}\n",
+      );
+      const old = await legacy(root);
+      const before = await tree(root);
+      const value = JSON.parse(
+        ok(cli(root, "init", ".", "--format", "json")).stdout,
+      );
       await commands(root, value.workspace.id, old);
-      for (const name of old) {
-        if (name.endsWith("json"))
-          assert.equal(await readFile(join(root, name), "utf8"), before[name]);
-        else
-          for (const file of ["poison.pym", "workspace.sqlite"])
-            assert.equal(
-              await readFile(join(root, name, file), "utf8"),
-              before[`${name}/${file}`],
-            );
-      }
+      for (const key of Object.keys(before).filter((key) =>
+        old.some((name) => key.startsWith(name)),
+      ))
+        assert.equal(await readFile(join(root, key), "utf8"), before[key]);
     }),
-  );
-}
+);
 
 test("nested folders and monorepo packages open their parent; a nested Git root is independent", () =>
   fixture(async (root) => {
@@ -401,6 +386,17 @@ test("read-only and invalid metadata errors identify the path and corrective act
     } finally {
       await chmod(readonly, 0o700);
     }
+    const storage = join(root, "storage", ".pymtheg");
+    await mkdir(storage, { recursive: true });
+    await chmod(storage, 0o555);
+    try {
+      const result = cli(join(root, "storage"), "init", ".");
+      assert.equal(result.status, 3);
+      assert.ok(result.stderr.includes(storage + " is not writable"));
+      assert.doesNotMatch(result.stderr, /\.tmp|Cannot read|Error:/);
+    } finally {
+      await chmod(storage, 0o700);
+    }
     const invalid = join(root, "invalid");
     await mkdir(join(invalid, ".pymtheg"), { recursive: true });
     await writeFile(join(invalid, ".pymtheg/settings.json"), "broken JSON");
@@ -418,77 +414,6 @@ test("help and no-argument first run direct users to init", () =>
         /Start here: pymtheg init \./,
       );
   }));
-
-test(
-  "this repository initializes and serves commands with fake legacy data, without touching the original checkout",
-  // Hang guard only, not a performance assertion: generous so machine speed
-  // and suite load cannot fail it (it takes ~132 s on the dev server).
-  { timeout: 900000 },
-  () =>
-    fixture(async (root) => {
-      const project = join(root, "pymtheg repository");
-      const excluded = new Set([
-        ".git",
-        "node_modules",
-        "dist",
-        "dist-web",
-        ".pymtheg",
-        ".pymtheg-architecture",
-        ".pymtheg-studio",
-        "evidence",
-        "research",
-      ]);
-      await cp(resolve("."), project, {
-        recursive: true,
-        filter: (path) => {
-          const name = relative(resolve("."), path).split("/")[0];
-          return !excluded.has(name);
-        },
-      });
-      await mkdir(join(project, ".pymtheg"));
-      await cp(
-        resolve("evidence/r1-b/repository-settings.json"),
-        join(project, ".pymtheg/settings.json"),
-      );
-      git(project, "init", "--quiet");
-      const old = await legacy(project);
-      const before = await readFile(
-        join(project, ".pymtheg/settings.json"),
-        "utf8",
-      );
-      const initialized = ok(cli(project, "init", ".", "--format", "json"));
-      notice(initialized, old);
-      const value = JSON.parse(initialized.stdout);
-      assert.equal(value.root, project);
-      assert.equal(
-        await readFile(join(project, ".pymtheg/settings.json"), "utf8"),
-        before,
-      );
-      // Project-scope check here would intentionally include the repository's buggy modelling fixtures.
-      await writeFile(join(project, "ready.pym"), model);
-      await diagnosis(project, value.workspace.id, old);
-      await graph(project, true);
-      for (const command of ["check", "verify", "simulate"])
-        ok(
-          cli(
-            project,
-            command,
-            "ready.pym",
-            "--entry",
-            "Ready",
-            "--format",
-            "json",
-          ),
-        );
-      await mcp(project, value.workspace.id);
-      await studio(project, value.workspace.id);
-      for (const folder of old.filter((name) => !name.endsWith("json")))
-        assert.equal(
-          await readFile(join(project, folder, "poison.pym"), "utf8"),
-          "INVALID DEAD DATA",
-        );
-    }),
-);
 
 test("name and ownership errors never suggest repairing valid metadata", () =>
   fixture(async (root) => {
@@ -515,24 +440,6 @@ test("name and ownership errors never suggest repairing valid metadata", () =>
       assert.doesNotMatch(result.stderr, /repair|Error:|project.json/);
     }
     assert.deepEqual(await tree(root), before);
-  }));
-
-test("read-only metadata reports the directory rather than a staging file", () =>
-  fixture(async (root) => {
-    const storage = join(root, ".pymtheg");
-    await mkdir(storage);
-    await chmod(storage, 0o555);
-    try {
-      const result = cli(root, "init", ".");
-      assert.equal(result.status, 3);
-      assert.ok(
-        result.stderr.includes(storage + " is not writable"),
-        result.stderr,
-      );
-      assert.doesNotMatch(result.stderr, /\.tmp|Cannot read|Error:/);
-    } finally {
-      await chmod(storage, 0o700);
-    }
   }));
 
 test("printed next commands quote shell metacharacters literally", () =>

@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+// Re-indexing a Go project after an edit stores what a cold index of the
+// edited tree stores: body edits, implementers added or removed, signature,
+// embedding and import changes, a failed file, renames, go.mod and go.work.
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { executeGraph } from "../dist/graph/commands.js";
+import {
+  discoverLanguages,
+  indexProject,
+  IndexSession,
+  SqliteGraphStore,
+} from "../dist/graph/index.js";
+import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+
+const files = {
+  "go.mod": "module example.com/m\n\ngo 1.22\n",
+  "shape/shape.go":
+    "package shape\n\ntype Shape interface{ Area() int }\n\ntype Named interface{ Name() string }\n",
+  "box/box.go":
+    'package box\n\nimport "example.com/m/shape"\n\ntype Box struct{ W, H int }\n\nfunc (b Box) Area() int { return b.W * b.H }\n\nfunc Use(s shape.Shape) int { return s.Area() }\n\nfunc Make() int { return Use(Box{1, 2}) }\n',
+  "dot/dot.go":
+    'package dot\n\ntype Dot struct{}\n\nfunc (*Dot) Area() int { return 0 }\n\nfunc (Dot) Name() string { return "dot" }\n',
+  "emb/emb.go":
+    "package emb\n\ntype I interface{ M() }\n\ntype A struct{}\n\nfunc (A) M() {}\n\ntype B struct{}\n\ntype W struct{ A }\n",
+  "imp/i.go":
+    'package imp\n\nimport ext "strings"\n\ntype S struct{ ext.Builder }\n\ntype I interface{ String() string }\n',
+  "loc/loc.go":
+    "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
+  "zz/broken.go": "package box\n\nfunc Broken( {\n",
+  "zz/present.go": "package box\n\nfunc Present() {}\n",
+};
+
+test("every edit re-indexes to what a cold index of the edited tree stores", async () => {
+  const base = mkdtempSync(join(tmpdir(), "go-incremental-"));
+  const root = join(base, "tree");
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  for (const [path, text] of Object.entries(files)) write(path, text);
+  const edit = (path, from, to) => write(path, files[path].replace(from, to));
+  const steps = [
+    ["a body edit", () => edit("box/box.go", "{1, 2}", "{3, 4}")],
+    [
+      "a file declaring an implementer",
+      () =>
+        write(
+          "tri/tri.go",
+          "package tri\n\ntype Tri struct{}\n\nfunc (Tri) Area() int { return 3 }\n",
+        ),
+    ],
+    ["an embedded type changes", () => edit("emb/emb.go", "{ A }", "{ B }")],
+    [
+      "an import's path changes",
+      () => edit("imp/i.go", '"strings"', '"bytes"'),
+    ],
+    [
+      "one local func literal becomes two",
+      () =>
+        edit(
+          "loc/loc.go",
+          "return x }\n",
+          "return x }\n\tf = func(x int) int { return -x }\n",
+        ),
+    ],
+    [
+      "a failed file moves into the implementers' package",
+      () => {
+        rmSync(join(root, "zz/broken.go"));
+        write("box/broken.go", files["zz/broken.go"]);
+      },
+    ],
+    [
+      "a file is renamed",
+      () => renameSync(join(root, "tri/tri.go"), join(root, "tri/triangle.go")),
+    ],
+    [
+      "a signature changes",
+      () => edit("dot/dot.go", "Area() int", "Area() int64"),
+    ],
+    ["a file is deleted", () => rmSync(join(root, "tri/triangle.go"))],
+    [
+      "go.mod's module path changes",
+      () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
+    ],
+    ["go.work appears", () => write("go.work", "go 1.22\n\nuse .\n")],
+  ];
+  try {
+    const registry = await discoverLanguages();
+    const session = new IndexSession({ registry });
+    const index = () => executeGraph({ command: "index", root }, { session });
+    assert.equal((await index()).sync.complete, true);
+    for (const [step, [name, change]] of steps.entries()) {
+      change();
+      assert.equal((await index()).sync.complete, true, name);
+      const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
+      const path = join(base, `cold-${step}.sqlite`);
+      const cold = new SqliteGraphStore(path, rows.project[0]);
+      try {
+        await indexProject(root, registry, cold, {
+          excludeDirectories: [".pymtheg"],
+        });
+      } finally {
+        cold.close();
+      }
+      assert.deepEqual(compareRows(rows, storeRows(path)), [], name);
+      rmSync(path, { force: true });
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});

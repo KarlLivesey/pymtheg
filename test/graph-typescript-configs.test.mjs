@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: MIT
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { project, clean } from "./graph-typescript-fixture.mjs";
+
+test("a broken config fails only the files it governs and is never silently ignored", async () => {
+  await project(
+    {
+      "tsconfig.json": JSON.stringify({
+        extends: "./tsconfig.base.json",
+        compilerOptions: {},
+      }),
+      "a.ts": "export const a = 1;\n",
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.failed, ["a.ts"]);
+      assert.match(
+        graph.store.getFile("a.ts").result.diagnostics[0].message,
+        /extends "\.\/tsconfig\.base\.json".*missing/,
+      );
+      // Adding the base repairs the analysis.
+      await graph.write("tsconfig.base.json", "{}");
+      await graph.write(
+        "tsconfig.json",
+        JSON.stringify({ extends: "./tsconfig.base.json" }),
+      );
+      const repaired = await graph.reindex();
+      clean(repaired);
+      assert.deepEqual(repaired.failed, []);
+      // A malformed config.
+      await graph.write("tsconfig.json", "{ broken");
+      const malformed = await graph.reindex();
+      assert.deepEqual(malformed.failed, ["a.ts"]);
+      assert.match(
+        graph.store.getFile("a.ts").result.diagnostics[0].message,
+        /Unreadable TypeScript config tsconfig\.json/,
+      );
+      // A malformed base config fails the config that extends it.
+      await graph.write(
+        "tsconfig.json",
+        JSON.stringify({ extends: "./tsconfig.base.json" }),
+      );
+      await graph.write("tsconfig.base.json", "{ nope");
+      const badBase = await graph.reindex();
+      assert.deepEqual(badBase.failed, ["a.ts"]);
+      assert.match(
+        graph.store.getFile("a.ts").result.diagnostics[0].message,
+        /extends tsconfig\.base\.json, which is unreadable/,
+      );
+      // A config that is not valid UTF-8 fails capture (core-reported, module-wide).
+      await graph.write("tsconfig.json", Buffer.from([0x7b, 0xff, 0x7d]));
+      const unreadable = await graph.reindex();
+      assert.equal(unreadable.analysisErrors.length, 1);
+      assert.ok(unreadable.failed.includes("tsconfig.json"));
+      // A missing project reference is only a note: references are not used for resolution.
+      await graph.write(
+        "tsconfig.json",
+        JSON.stringify({ references: [{ path: "./pkg" }] }),
+      );
+      const reference = await graph.reindex();
+      clean(reference);
+      assert.deepEqual(reference.failed, []);
+      assert.equal(graph.store.getFile("a.ts").result.status, "clean");
+      assert.match(
+        graph.store.getFile("a.ts").result.data.configNotes[0],
+        /references "\.\/pkg", which is missing/,
+      );
+    },
+  );
+});
+
+// Workspace with two packages; each case breaks only packages/a.
+const twoPackages = (overrides) => ({
+  "package.json": JSON.stringify({ private: true, workspaces: ["packages/*"] }),
+  "packages/a/package.json": JSON.stringify({
+    name: "@w/a",
+    main: "./src/index.ts",
+  }),
+  "packages/a/tsconfig.json": JSON.stringify({ include: ["src"] }),
+  "packages/a/src/index.ts": "export function fromA() {}\n",
+  "packages/b/package.json": JSON.stringify({
+    name: "@w/b",
+    main: "./src/index.ts",
+  }),
+  "packages/b/tsconfig.json": JSON.stringify({ include: ["src"] }),
+  "packages/b/src/index.ts": "export function local() {}\n",
+  "packages/b/src/use.ts":
+    'import { local } from "./index";\nimport { fromA } from "@w/a";\nlocal();\nfromA();\n',
+  ...overrides,
+});
+for (const [name, overrides, cause] of [
+  [
+    "a missing extends",
+    {
+      "packages/a/tsconfig.json": JSON.stringify({
+        extends: "./tsconfig.missing.json",
+        include: ["src"],
+      }),
+    },
+    /extends "\.\/tsconfig\.missing\.json", which is missing/,
+  ],
+  [
+    "an unparsable package manifest",
+    { "packages/a/package.json": "{ not json" },
+    /Unreadable package manifest packages\/a\/package\.json/,
+  ],
+  [
+    "an invalid extends value",
+    {
+      "packages/a/tsconfig.json": JSON.stringify({
+        extends: 7,
+        include: ["src"],
+      }),
+    },
+    /invalid extends value/,
+  ],
+])
+  test(`${name} in one package fails only that package's files`, async () => {
+    await project(twoPackages(overrides), async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.resolutionErrors, []);
+      assert.deepEqual(report.failed, ["packages/a/src/index.ts"]);
+      assert.match(
+        graph.store.getFile("packages/a/src/index.ts").result.diagnostics[0]
+          .message,
+        cause,
+      );
+      assert.equal(
+        graph.store.getFile("packages/b/src/use.ts").result.status,
+        "clean",
+      );
+      assert.equal(
+        graph.target(graph.link("packages/b/src/use.ts", "local", "calls")),
+        "packages/b/src/index.ts#local",
+      );
+      // A link into the failed package keeps its name and stays unresolved.
+      const into = graph.link("packages/b/src/use.ts", "fromA", "calls");
+      assert.equal(into.resolution, "unresolved");
+      assert.equal(into.targetName, "fromA");
+    });
+  });
+
+test("a missing project reference fails nothing", async () => {
+  await project(
+    twoPackages({
+      "packages/a/tsconfig.json": JSON.stringify({
+        include: ["src"],
+        references: [{ path: "../c" }],
+      }),
+    }),
+    async (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, []);
+      assert.equal(
+        graph.target(graph.link("packages/b/src/use.ts", "fromA", "calls")),
+        "packages/a/src/index.ts#fromA",
+      );
+    },
+  );
+});
+
+test("a broken config fails its subtree but not files owned by a deeper valid config", async () => {
+  await project(
+    {
+      "tsconfig.json": "{ broken",
+      "top.ts": "export const top = 1;\n",
+      "inner/tsconfig.json": "{}",
+      "inner/ok.ts": "export const ok = 1;\n",
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.failed, ["top.ts"]);
+      assert.equal(graph.store.getFile("inner/ok.ts").result.status, "clean");
+    },
+  );
+});
+
+test("a config extending an external package is reported as a limitation on its files", async () => {
+  await project(
+    {
+      "tsconfig.json": JSON.stringify({
+        extends: "@tsconfig/node20/tsconfig.json",
+        include: ["src"],
+      }),
+      "src/a.ts": "export const a = 1;\n",
+      "other.ts": "export const b = 1;\n",
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.partial, ["src/a.ts"]);
+      assert.match(
+        graph.store.getFile("src/a.ts").result.diagnostics[0].message,
+        /external package; node_modules is never captured/,
+      );
+      // other.ts is not included by any config: inferred project, clean.
+      assert.equal(graph.store.getFile("other.ts").result.data.project, null);
+    },
+  );
+});
+
+test("several tsconfig projects in one repository each resolve by their own settings", async () => {
+  await project(
+    {
+      "tsconfig.json": JSON.stringify({
+        files: [],
+        references: [{ path: "./packages/a" }, { path: "./packages/b" }],
+      }),
+      "packages/a/tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          composite: true,
+          baseUrl: ".",
+          paths: { "#dep": ["src/dep.ts"] },
+        },
+        include: ["src"],
+      }),
+      "packages/b/tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          composite: true,
+          baseUrl: ".",
+          paths: { "#dep": ["lib/dep.ts"] },
+        },
+        include: ["src", "lib"],
+      }),
+      "packages/a/src/dep.ts": "export function dep() {}\n",
+      "packages/a/src/main.ts": 'import { dep } from "#dep";\ndep();\n',
+      "packages/b/lib/dep.ts": "export function dep() {}\n",
+      "packages/b/src/main.ts": 'import { dep } from "#dep";\ndep();\n',
+    },
+    async (graph, report) => {
+      clean(report);
+      assert.equal(
+        graph.target(graph.link("packages/a/src/main.ts", "dep", "calls")),
+        "packages/a/src/dep.ts#dep",
+      );
+      assert.equal(
+        graph.target(graph.link("packages/b/src/main.ts", "dep", "calls")),
+        "packages/b/lib/dep.ts#dep",
+      );
+      assert.equal(
+        graph.store.getFile("packages/a/src/main.ts").result.data.project,
+        "packages/a/tsconfig.json",
+      );
+      assert.equal(
+        graph.store.getFile("packages/b/src/main.ts").result.data.project,
+        "packages/b/tsconfig.json",
+      );
+    },
+  );
+});
+
+test("unreadable sources are reported failed and never cleaned by analysis", async () => {
+  await project(
+    {
+      "ok.ts": "export const ok = 1;\n",
+      "bad.ts": Buffer.from([0x65, 0xff, 0x0a]),
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.failed, ["bad.ts"]);
+      assert.equal(graph.store.getFile("ok.ts").result.status, "clean");
+    },
+  );
+});
+
+test("a broken workspace root fails only root-package files; members stay analysed without guessed links", async () => {
+  await project(
+    twoPackages({
+      "package.json": "{ broken",
+      "root.ts": "export const r = 1;\n",
+    }),
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.failed, ["root.ts"]);
+      assert.equal(
+        graph.target(graph.link("packages/b/src/use.ts", "local", "calls")),
+        "packages/b/src/index.ts#local",
+      );
+      // The workspace list is unknown, so @w/a is not linked rather than guessed.
+      const cross = graph.link("packages/b/src/use.ts", '"@w/a"');
+      assert.equal(cross.resolution, "unresolved");
+      assert.equal(cross.data.reason, "workspace-manifest-unreadable");
+    },
+  );
+});
+
+test("the nearest containing config owns a file: root depth is zero", async () => {
+  await project(
+    {
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { baseUrl: ".", paths: { "@api": ["root.ts"] } },
+      }),
+      "root.ts": "export function api() {}\n",
+      "z/tsconfig.json": JSON.stringify({
+        compilerOptions: { baseUrl: ".", paths: { "@api": ["local.ts"] } },
+      }),
+      "z/local.ts": "export function api() {}\n",
+      "z/use.ts": 'import { api } from "@api";\napi();\n',
+    },
+    async (graph, report) => {
+      clean(report);
+      assert.equal(
+        graph.store.getFile("z/use.ts").result.data.project,
+        "z/tsconfig.json",
+      );
+      assert.equal(
+        graph.target(graph.link("z/use.ts", "api", "calls")),
+        "z/local.ts#api",
+      );
+    },
+  );
+});
+
+const sharedLayout = (app) => ({
+  [`packages/${app}/tsconfig.json`]: JSON.stringify({
+    include: ["src", "../shared/src"],
+    compilerOptions: { baseUrl: ".", paths: { "@lib/*": ["lib/*"] } },
+  }),
+  [`packages/${app}/lib/util.ts`]: "export function helper() {}\n",
+  [`packages/${app}/src/a.ts`]: "export const a = 1;\n",
+  "packages/shared/tsconfig.json": JSON.stringify({
+    include: ["src", "lib"],
+    compilerOptions: { baseUrl: ".", paths: { "@lib/*": ["lib/*"] } },
+  }),
+  "packages/shared/lib/util.ts": "export function helper() {}\n",
+  "packages/shared/src/s.ts":
+    "import { helper } from '@lib/util';\nhelper();\n",
+});
+for (const app of ["app", "zapp"])
+  test(`a config whose directory contains the file outranks one that includes it from elsewhere (${app})`, async () => {
+    await project(sharedLayout(app), async (graph, report) => {
+      clean(report);
+      assert.equal(
+        graph.store.getFile("packages/shared/src/s.ts").result.data.project,
+        "packages/shared/tsconfig.json",
+      );
+      assert.equal(
+        graph.target(graph.link("packages/shared/src/s.ts", "helper", "calls")),
+        "packages/shared/lib/util.ts#helper",
+      );
+    });
+  });
+
+test("equally ranked configs with different settings give candidates or unresolved, never a pick", async () => {
+  await project(
+    {
+      "pkg/tsconfig.a.json": JSON.stringify({
+        include: ["src"],
+        compilerOptions: {
+          baseUrl: ".",
+          paths: { "@x": ["one.ts"], "@y": ["one.ts"] },
+        },
+      }),
+      "pkg/tsconfig.b.json": JSON.stringify({
+        include: ["src"],
+        compilerOptions: { baseUrl: ".", paths: { "@x": ["two.ts"] } },
+      }),
+      "pkg/one.ts": "export function x() {}\nexport function y() {}\n",
+      "pkg/two.ts": "export function x() {}\n",
+      "pkg/src/use.ts": [
+        'import { x } from "@x";',
+        'import { y } from "@y";',
+        'import { same } from "./same";',
+        "x(); y(); same();",
+        "",
+      ].join("\n"),
+      "pkg/src/same.ts": "export function same() {}\n",
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.analysisErrors, []);
+      const file = graph.store.getFile("pkg/src/use.ts").result;
+      assert.deepEqual(file.data.projects, [
+        "pkg/tsconfig.a.json",
+        "pkg/tsconfig.b.json",
+      ]);
+      // Differs between the configs and both are complete: candidates.
+      const x = graph.link("pkg/src/use.ts", "x", "calls");
+      assert.deepEqual(graph.candidates(x), ["pkg/one.ts#x", "pkg/two.ts#x"]);
+      // Resolves under one config only: unresolved, targets kept.
+      const y = graph.link("pkg/src/use.ts", "y", "calls");
+      assert.equal(y.resolution, "unresolved");
+      assert.equal(y.data.reason, "ambiguous-project");
+      assert.deepEqual(
+        y.data.targets.map((t) => t.file),
+        ["pkg/one.ts"],
+      );
+      // The same under both: definite.
+      assert.equal(
+        graph.target(graph.link("pkg/src/use.ts", "same", "calls")),
+        "pkg/src/same.ts#same",
+      );
+    },
+  );
+});
+
+test("the nearest package manifest governs a file", async () => {
+  await project(
+    {
+      "package.json": "{ broken",
+      "root.ts": "export const r = 1;\n",
+      "z/package.json": JSON.stringify({ name: "z" }),
+      "z/a.ts": "export const a = 1;\n",
+    },
+    async (graph, report) => {
+      assert.deepEqual(report.failed, ["root.ts"]);
+      assert.equal(graph.store.getFile("z/a.ts").result.status, "clean");
+    },
+  );
+});
+
+for (const [label, text] of [
+  ["an array", "[1, 2]"],
+  ["an empty array", "[]"],
+  ["null", "null"],
+  ["a number", "7"],
+  ["a string", '"x"'],
+])
+  test(`a config extending a base whose root is ${label} fails its files`, async () => {
+    await project(
+      {
+        "tsconfig.json": JSON.stringify({ extends: "./tsconfig.mid.json" }),
+        "tsconfig.mid.json": JSON.stringify({
+          extends: "./tsconfig.base.json",
+        }),
+        "tsconfig.base.json": text,
+        "a.ts": "export const a = 1;\n",
+      },
+      async (graph, report) => {
+        assert.deepEqual(report.failed, ["a.ts"]);
+        assert.match(
+          graph.store.getFile("a.ts").result.diagnostics[0].message,
+          /extends tsconfig\.base\.json, which is unreadable: not an object/,
+        );
+      },
+    );
+  });
+
+test("a candidate set never omits a possible target outside the project", async () => {
+  await project(
+    {
+      "u.ts": [
+        "export class Foo { toString() { return 'f'; } }",
+        "export class Bar { toString() { return 'b'; } }",
+        "export function f(x: Foo | Bar | Date) { return x.toString(); }",
+        "export function g(x: Foo | Bar) { return x.toString(); }",
+        "",
+      ].join("\n"),
+    },
+    async (graph) => {
+      const [withDate, inside] = graph
+        .links("u.ts", "toString", "calls")
+        .sort((a, b) => a.range.start - b.range.start);
+      assert.equal(withDate.resolution, "ambiguous");
+      assert.deepEqual(graph.candidates(withDate), [
+        "u.ts#Bar.toString",
+        "u.ts#Foo.toString",
+      ]);
+      assert.equal(withDate.libraries[0].symbol, "Date.prototype.toString");
+      assert.deepEqual(graph.candidates(inside), [
+        "u.ts#Bar.toString",
+        "u.ts#Foo.toString",
+      ]);
+    },
+  );
+});

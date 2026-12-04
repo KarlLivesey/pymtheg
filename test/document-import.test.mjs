@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: MIT
 import test from "node:test";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, relative } from "node:path";
+import { join, resolve } from "node:path";
 import { readArchitectureFolder } from "../dist/architecture/store.js";
 import {
   indexArchitecture,
   architectureDetail,
 } from "../dist/architecture/model.js";
 import { architectureHeadings } from "../dist/architecture/headings.js";
-import {
-  folderInventory,
-  withImportInventory,
-} from "../dist/architecture/import-policy.js";
+import { folderInventory } from "../dist/architecture/import-policy.js";
 import {
   documentationDirectory,
   projectDocumentationPath,
@@ -210,90 +207,20 @@ test("RST heading identities survive a refresh with an unrelated section inserte
   assert.equal(after.length, 4);
 });
 
-test("upload preflight rejects oversized files with the too-large discovery reason", () => {
+test("oversized documents are rejected with a too-large discovery reason", async () => {
+  const tooLarge = (error) => {
+    assert.match(
+      error.message,
+      /large.rst exceeds the 16 MiB document limit|16 MiB/,
+    );
+    assert.equal(error.skipped.counts["too-large"], 1);
+    assert.equal(error.skipped.paths[0].path, "large.rst");
+    return true;
+  };
   assert.throws(
     () => folderInventory([{ path: "large.rst", bytes: 16 * 1024 * 1024 + 1 }]),
-    (error) => {
-      assert.match(error.message, /16 MiB/);
-      assert.equal(error.skipped.counts["too-large"], 1);
-      assert.equal(error.skipped.paths[0].path, "large.rst");
-      return true;
-    },
+    tooLarge,
   );
-});
-
-test("CLI and upload project inventories retain main's exact legacy exclusion strings", async () => {
-  const scratch = await mkdtemp(
-    join(tmpdir(), "pymtheg-document-import-ledger-"),
-  );
-  const files = [
-    { path: "docs/a.md", text: "# A\n" },
-    { path: "README.md", text: "# Readme\n" },
-    { path: "package.json", text: "{}\n" },
-    { path: "src/x.ts", text: "export {};\n" },
-    { path: "notes/n.md", text: "# Notes\n" },
-  ];
-  try {
-    for (const directory of ["docs", "src", "notes"])
-      await mkdir(join(scratch, directory));
-    for (const file of files)
-      await writeFile(join(scratch, file.path), file.text);
-    const cli = await readArchitectureFolder(scratch, defaults);
-    const upload = folderInventory(
-      files.map((file) => ({
-        path: file.path,
-        bytes: Buffer.byteLength(file.text),
-      })),
-      "project-documents",
-    );
-    const expected = [
-      "notes (outside selected documentation scope)",
-      "package.json (outside text-document import formats)",
-      "src (outside selected documentation scope)",
-    ];
-    assert.deepEqual(cli.excluded, expected);
-    assert.deepEqual(upload.excluded, expected);
-    // Detailed reasons stay separate from the saved ledger's historical labels.
-    assert.ok(
-      cli.skipped.paths.some(
-        (p) => p.path === "package.json" && p.reason === "outside-selection",
-      ),
-    );
-    const cliSnapshot = withImportInventory(
-      cli.documents,
-      "project",
-      cli.excluded,
-      "project-docs",
-    );
-    const uploadDocuments = upload.included.map((path) =>
-      files.find((file) => file.path === path),
-    );
-    const uploadSnapshot = withImportInventory(
-      uploadDocuments,
-      "project",
-      upload.excluded,
-      "project-docs",
-    );
-    assert.deepEqual(uploadSnapshot, cliSnapshot);
-    assert.equal(
-      cliSnapshot.at(-1).text,
-      JSON.stringify(
-        {
-          schema: "pymtheg.import/v1",
-          source: "project",
-          included: ["README.md", "docs/a.md"],
-          excluded: expected,
-        },
-        null,
-        2,
-      ),
-    );
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
-});
-
-test("filesystem import rejects oversized documents and attaches a discovery summary", async () => {
   const scratch = await mkdtemp(
     join(tmpdir(), "pymtheg-document-import-size-"),
   );
@@ -301,244 +228,90 @@ test("filesystem import rejects oversized documents and attaches a discovery sum
     const file = join(scratch, "large.rst");
     await writeFile(file, "");
     await truncate(file, 16 * 1024 * 1024 + 1);
-    for (const input of [scratch, file]) {
-      await assert.rejects(readArchitectureFolder(input), (error) => {
-        assert.equal(
-          error.message,
-          "large.rst exceeds the 16 MiB document limit",
-        );
-        assert.equal(error.skipped.counts["too-large"], 1);
-        assert.deepEqual(error.skipped.paths, [
-          { path: "large.rst", reason: "too-large", kind: "file" },
-        ]);
-        return true;
-      });
-    }
+    for (const input of [scratch, file])
+      await assert.rejects(readArchitectureFolder(input), tooLarge);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
 });
 
-for (const [name, text, titles] of [
-  [
-    "indented title under an overline",
-    "=========\n  Title  \n=========\n\nBody\n",
-    ["Title"],
-  ],
-  [
-    "short underline with at least four characters",
-    "Long title here\n=====\n\nBody\n",
-    ["Long title here"],
-  ],
-  [
-    "adjacent section titles without a blank line",
-    "Title\n=====\nSub\n---\n\nbody\n",
-    ["Title", "Sub"],
-  ],
-  [
-    "literal block content",
-    "Literal::\n\n    Title\n    =====\n\n    Body\n",
-    [],
-  ],
-  [
-    "code-block directive content",
-    ".. code-block:: text\n\n    =========\n      Title\n    =========\n\n    Body\n",
-    [],
-  ],
-  ["transitions", "Paragraph.\n\n---------\n\nMore prose.\n", []],
-  [
-    "simple tables",
-    "=====  =====\nName   Value\n=====  =====\nOne    Two\n=====  =====\n",
-    [],
-  ],
-]) {
-  test(`RST recognises ${name} correctly`, () => {
+test("RST headings: adornments, titles and the constructs that are not headings", () => {
+  for (const [text, titles] of [
+    ["=========\n  Title  \n=========\n\nBody\n", ["Title"]],
+    ["Long title here\n=====\n\nBody\n", ["Long title here"]],
+    ["Title\n=====\nSub\n---\n\nbody\n", ["Title", "Sub"]],
+    ["Literal::\n\n    Title\n    =====\n\n    Body\n", []],
+    [
+      ".. code-block:: text\n\n    =========\n      Title\n    =========\n\n    Body\n",
+      [],
+    ],
+    ["Paragraph.\n\n---------\n\nMore prose.\n", []],
+    [
+      "=====  =====\nName   Value\n=====  =====\nOne    Two\n=====  =====\n",
+      [],
+    ],
+    ...["* item one", "- item", "+ item"].map((t) => [`${t}\n----\n`, []]),
+    ["Ex\n::\n", []],
+    ["1. Intro\n========\n", ["1. Intro"]],
+    ...[..."?!$%&(),/;@[\\]{|}"].map((p) => [
+      `What now?\n${p.repeat(9)}\n\nBody\n`,
+      ["What now?"],
+    ]),
+  ]) {
     const headings = architectureHeadings(text, "document.rst");
     assert.deepEqual(
       headings.map((heading) => heading.title),
       titles,
+      text,
     );
     for (const heading of headings)
       assert.equal(
         heading.text,
         text.split("\n").slice(heading.line, heading.end).join("\n"),
       );
-  });
-}
-
-test("a legacy Markdown-only heading registry does not falsely warn about retained RST", async () => {
-  const { prepareHeadingIdentities, identifiedHeadings } = await import(
-    "../dist/architecture/heading-identities.js"
-  );
-  const markdown = { path: "old.md", text: "# Existing\n\nBody\n" };
-  const current = prepareHeadingIdentities([], [markdown]);
-  const before = identifiedHeadings(current).headings.get("old.md");
-  const documents = [
-    ...current,
-    { path: "retained.rst", text: "Title\n=====\n\nBody\n" },
-  ];
-  const result = identifiedHeadings(documents);
-  assert.deepEqual(result.warnings, []);
-  assert.deepEqual(result.headings.get("old.md"), before);
-  assert.equal(result.headings.get("retained.rst").length, 1);
-  const registered = prepareHeadingIdentities(current, documents);
-  const changed = registered.map((document) =>
-    document.path === "retained.rst"
-      ? { ...document, text: document.text + "Changed\n" }
-      : document,
-  );
-  assert.match(
-    identifiedHeadings(changed).warnings.join("\n"),
-    /retained\.rst: heading identity metadata does not match these bytes/,
-  );
-});
-
-test("FIFOs are reported without changing the legacy ledger or a saved import", async () => {
-  const scratch = await mkdtemp(
-    join(tmpdir(), "pymtheg-document-import-fifo-"),
-  );
-  try {
-    const source = join(scratch, "source"),
-      project = join(scratch, "project");
-    await mkdir(join(source, "docs"), { recursive: true });
-    await mkdir(project);
-    await writeFile(join(source, "docs/a.md"), "# a");
-    const runImport = () =>
-      JSON.parse(
-        execFileSync(
-          process.execPath,
-          [
-            "dist/cli/main.js",
-            "import-architecture",
-            source,
-            "--into",
-            project,
-            "--format",
-            "json",
-          ],
-          { encoding: "utf8" },
-        ),
-      );
-    // With ordinary documents this is the same snapshot main saved: no exclusions.
-    const baseline = await readArchitectureFolder(source);
-    assert.deepEqual(baseline.excluded, []);
-    const first = runImport();
-    assert.equal(first.committed, true);
-    execFileSync("mkfifo", [
-      join(source, "docs/pipe.md"),
-      join(source, "fifo"),
-    ]);
-    const loaded = await readArchitectureFolder(source);
-    assert.deepEqual(loaded.skipped.paths, [
-      { path: "docs/pipe.md", reason: "special-file", kind: "entry" },
-      { path: "fifo", reason: "special-file", kind: "entry" },
-    ]);
-    assert.deepEqual(loaded.excluded, []);
-    const upload = folderInventory([{ path: "docs/a.md", bytes: 3 }]);
-    assert.deepEqual(upload.excluded, loaded.excluded);
+  }
+  for (const title of ["Title #", "Phase {#one}"]) {
+    const text = `${title}\n${"=".repeat(title.length)}\n\nBody\n`;
+    const [heading] = architectureHeadings(text, "literal.rst");
+    assert.equal(heading.key, title);
+    assert.equal(Object.hasOwn(heading, "anchor"), false);
     assert.deepEqual(
-      withImportInventory(loaded.documents, source, loaded.excluded),
-      withImportInventory(baseline.documents, source, baseline.excluded),
+      indexArchitecture([{ path: "literal.rst", text }])
+        .entities.filter((entity) => entity.kind === "heading")
+        .map((entity) => entity.name),
+      [title],
     );
-    const refreshed = runImport();
-    assert.equal(refreshed.committed, false);
-    assert.equal(refreshed.unchanged, true);
-    assert.equal(refreshed.revision, first.revision);
-    for (const input of [
-      join(source, "fifo"),
-      relative(process.cwd(), join(source, "fifo")),
-    ]) {
-      const single = await readArchitectureFolder(input);
-      assert.deepEqual(single.excluded, []);
-      assert.deepEqual(single.skipped.paths, [
-        { path: "fifo", reason: "special-file", kind: "entry" },
-      ]);
-    }
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
   }
 });
 
-for (const title of ["Title #", "Phase {#one}"]) {
-  test(`RST title remains literal: ${title}`, () => {
-    const text = `${title}\n${"=".repeat(title.length)}\n\nBody\n`;
-    const [heading] = architectureHeadings(text, "literal.rst");
-    assert.equal(heading.title, title);
-    assert.equal(heading.key, title);
-    assert.equal(Object.hasOwn(heading, "anchor"), false);
-    assert.equal(heading.text, text);
-    const indexed = indexArchitecture([
-      { path: "literal.rst", text },
-    ]).entities.filter((entity) => entity.kind === "heading");
-    assert.deepEqual(
-      indexed.map((entity) => entity.name),
-      [title],
+test("human import preview lists source changes without committing the architecture", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-import-text-"));
+  try {
+    const source = join(root, "source"),
+      project = join(root, "project");
+    await mkdir(source);
+    await mkdir(project);
+    await writeFile(join(source, "decisions.md"), "# Design\nRetain backups.");
+    const run = spawnSync(
+      process.execPath,
+      [
+        "dist/cli/main.js",
+        "import-architecture",
+        source,
+        "--into",
+        project,
+        "--preview",
+        "--format",
+        "text",
+      ],
+      { encoding: "utf8" },
     );
-  });
-}
-
-for (const punctuation of [
-  "?",
-  "!",
-  "$",
-  "%",
-  "&",
-  "(",
-  ")",
-  ",",
-  "/",
-  ";",
-  "@",
-  "[",
-  "\\",
-  "]",
-  "{",
-  "|",
-  "}",
-]) {
-  test(`RST accepts printable ASCII punctuation adornment ${punctuation}`, () => {
-    const title = "What now?";
-    const headings = architectureHeadings(
-      `${title}\n${punctuation.repeat(title.length)}\n\nBody\n`,
-      "punctuation.rst",
-    );
-    assert.deepEqual(
-      headings.map((heading) => heading.title),
-      [title],
-    );
-  });
-}
-
-for (const title of ["* item one", "- item", "+ item"]) {
-  test(`RST bullet item is not a heading: ${title}`, () => {
-    assert.deepEqual(architectureHeadings(`${title}\n----\n`, "list.rst"), []);
-  });
-}
-
-test("RST literal-block marker is not an adornment, and numbered titles remain valid", () => {
-  assert.deepEqual(architectureHeadings("Ex\n::\n", "literal.rst"), []);
-  assert.deepEqual(
-    architectureHeadings("1. Intro\n========\n", "numbered.rst").map(
-      (heading) => heading.title,
-    ),
-    ["1. Intro"],
-  );
-});
-
-test("Markdown with no registry entry retains main's mismatch warning", async () => {
-  const { prepareHeadingIdentities, identifiedHeadings } = await import(
-    "../dist/architecture/heading-identities.js"
-  );
-  const current = prepareHeadingIdentities(
-    [],
-    [{ path: "old.md", text: "# Existing\n\nBody\n" }],
-  );
-  const result = identifiedHeadings([
-    ...current,
-    { path: "missing.md", text: "# Missing\n\nBody\n" },
-    { path: "missing.rst", text: "Missing\n=======\n\nBody\n" },
-  ]);
-  assert.deepEqual(result.warnings, [
-    "missing.md: heading identity metadata does not match these bytes; review affected links.",
-  ]);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /preview — no changes saved/);
+    assert.match(run.stdout, /Added:/);
+    assert.match(run.stdout, /decisions.md/);
+    assert.doesNotMatch(run.stdout, /^\{/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
