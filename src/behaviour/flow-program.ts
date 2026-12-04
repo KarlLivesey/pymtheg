@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT
+// Flow programs: the explored state shapes and the compilation of
+// structured flows into instruction lists with their protocol links.
+import type { Callable, Stmt, Machine } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
+import {
+  blockedSymbols,
+  callable,
+  resourceResult,
+  type ProjectIR,
+} from "../semantic/core.js";
+import type { Span } from "../shared/identity.js";
+import type { Value, Environment } from "./values.js";
+export class FlowUnsupported extends Error {}
+export interface FlowScope {
+  inputs?: Record<string, unknown[]>;
+  results?: Record<string, unknown[]>;
+  maxStates?: number;
+}
+interface Instruction {
+  op:
+    | "statement"
+    | "for-enter"
+    | "for-test"
+    | "for-next"
+    | "retry-enter"
+    | "retry-test"
+    | "end";
+  stmt: Stmt | null;
+  next: number;
+  yes?: number;
+  no?: number;
+  arms?: Record<string, { target: number; binding: string | null }>;
+  loop?: number;
+}
+interface Program {
+  flow: Callable;
+  code: Instruction[];
+  entry: number;
+  cancel: number | null;
+}
+export interface Frame {
+  owner: number;
+  flow: string;
+  pc: number;
+  env: Environment;
+  binding: string | null;
+  lastTag: string | null;
+  loops: Record<string, { index: bigint; values: Value[] | bigint }>;
+  cancelling: boolean;
+  pending?: { op: string; binding: string | null };
+}
+export interface RuntimeResource {
+  type: string;
+  state: string;
+  owner: number;
+  settled: boolean;
+}
+export interface FlowState {
+  protocols: Record<string, Environment>;
+  resources: Record<string, RuntimeResource>;
+  nextResource: number;
+  nextOwner: number;
+  frames: Frame[];
+  status: "running" | "returned" | "cancelled" | "violated";
+  result: Value;
+  error: { code: string; message: string; span: Span; condition?: Span } | null;
+}
+export interface FlowEdge {
+  state: FlowState;
+  operation: string;
+  span: Span;
+}
+export interface FlowProgram {
+  ir: ProjectIR;
+  entry: Callable;
+  programs: Map<string, Program>;
+  scope: FlowScope;
+  assumptions: Set<string>;
+  protocols: Map<string, { machine: Machine; submits: Set<string> }>;
+  operationProtocols: Map<string, string>;
+  usedScope: Set<string>;
+}
+export interface FlowGraph {
+  scopeIssues?: string[];
+  states: FlowState[];
+  initial: number[];
+  edges: { from: number; to: number; operation: string; span: Span }[];
+  assumptions: string[];
+  entryId: string;
+}
+function program(flow: Callable): Program {
+  const code: Instruction[] = [];
+  const add = (i: Instruction): number => (code.push(i), code.length - 1);
+  const end = add({ op: "end", stmt: null, next: -1 });
+  function block(body: Stmt[], next: number): number {
+    for (const stmt of [...body].reverse()) {
+      if (stmt.kind === "if") {
+        next = add({
+          op: "statement",
+          stmt,
+          next,
+          yes: block(stmt.yes, next),
+          no: block(stmt.no, next),
+        });
+      } else if (stmt.kind === "match") {
+        const arms: Record<string, { target: number; binding: string | null }> =
+          Object.create(null) as Record<
+            string,
+            { target: number; binding: string | null }
+          >;
+        for (const arm of stmt.arms)
+          arms[arm.tag] = {
+            target: block(arm.body, next),
+            binding: arm.binding,
+          };
+        next = add({ op: "statement", stmt, next, arms });
+      } else if (stmt.kind === "for") {
+        const test = add({ op: "for-test", stmt, next }),
+          increment = add({ op: "for-next", stmt, next: test, loop: test }),
+          bodyEntry = block(stmt.body, increment);
+        code[test]!.yes = bodyEntry;
+        code[test]!.loop = test;
+        next = add({ op: "for-enter", stmt, next: test, loop: test });
+      } else if (stmt.kind === "retry") {
+        const test = add({ op: "retry-test", stmt, next }),
+          bodyEntry = block(stmt.body, test);
+        code[test]!.yes = bodyEntry;
+        code[test]!.loop = test;
+        next = add({
+          op: "retry-enter",
+          stmt,
+          next: bodyEntry,
+          no: next,
+          loop: test,
+        });
+      } else next = add({ op: "statement", stmt, next });
+    }
+    return next;
+  }
+  return {
+    flow,
+    code,
+    entry: block(flow.body ?? [], end),
+    cancel: flow.cancel ? block(flow.cancel, end) : null,
+  };
+}
+export function compileFlow(
+  ir: ProjectIR,
+  name: string,
+  rawScope: unknown = {},
+  inspection: { allowHoles?: boolean } = {},
+): FlowProgram {
+  const entries = ir.declarations.filter(
+    (d) => d.id === name || d.name === name,
+  );
+  const entry = entries[0];
+  if (entries.length !== 1 || entry?.kind !== "flow")
+    throw new FlowUnsupported("Select a unique structured flow");
+  if (blockedSymbols(ir, !inspection.allowHoles).has(entry.id))
+    throw new FlowUnsupported("Flow has unresolved source/type dependencies");
+  if (
+    typeof rawScope !== "object" ||
+    rawScope === null ||
+    Array.isArray(rawScope)
+  )
+    throw new FlowUnsupported("Flow scope must be an object");
+  const scope = rawScope as FlowScope;
+  for (const key of Object.keys(scope))
+    if (!["inputs", "results", "maxStates"].includes(key))
+      throw new FlowUnsupported(`Unknown flow scope setting ${key}`);
+  for (const key of ["inputs", "results"] as const) {
+    const value = scope[key];
+    if (
+      value !== undefined &&
+      (typeof value !== "object" ||
+        value === null ||
+        Array.isArray(value) ||
+        !Object.values(value).every(Array.isArray))
+    )
+      throw new FlowUnsupported(
+        `${key} must map names to arrays of finite values`,
+      );
+  }
+  if (
+    scope.maxStates !== undefined &&
+    (!Number.isSafeInteger(scope.maxStates) ||
+      scope.maxStates < 1 ||
+      scope.maxStates > 100000)
+  )
+    throw new FlowUnsupported("maxStates must be 1..100000");
+  const programs = new Map(
+    ir.declarations
+      .filter((d): d is Callable => d.kind === "flow")
+      .map((d) => [d.id, program(d)]),
+  );
+  const reachable = new Set<string>(),
+    queue = [entry.id];
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!;
+    if (reachable.has(id)) continue;
+    reachable.add(id);
+    for (const edge of ir.edges)
+      if (edge.from === id && ["call", "assumption"].includes(edge.kind))
+        queue.push(edge.to);
+  }
+  for (const d of ir.declarations)
+    if (
+      d.kind === "op" &&
+      reachable.has(d.id) &&
+      !d.meta.protocol &&
+      !d.meta.atomic &&
+      d.meta.effects.some((e) => !e.startsWith("state."))
+    )
+      throw new FlowUnsupported(
+        `Operation ${d.name} has external effects: declare an explicit atomic assumption or link a protocol before behavioural checking`,
+      );
+  const protocols = new Map<
+      string,
+      { machine: Machine; submits: Set<string> }
+    >(),
+    operationProtocols = new Map<string, string>();
+  for (const d of ir.declarations)
+    if (callable(d) && d.meta.protocol && reachable.has(d.id)) {
+      const machine = ir.declarations.find(
+        (m) =>
+          m.kind === "machine" &&
+          m.name === d.meta.protocol!.machine &&
+          ir.edges.some((e) => e.from === d.id && e.to === m.id),
+      );
+      if (machine?.kind !== "machine")
+        throw new FlowUnsupported("Unresolved operation protocol");
+      if (
+        d.params.length ||
+        resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
+      )
+        throw new FlowUnsupported(
+          "Linked protocol operations currently require no parameters and no resource-valued result",
+        );
+      if (scope.results?.[d.name])
+        throw new FlowUnsupported(
+          "Linked protocol outcomes cannot be replaced by a result scope",
+        );
+      const instance = protocols.get(machine.id) ?? {
+        machine,
+        submits: new Set<string>(),
+      };
+      instance.submits.add(d.meta.protocol.submit);
+      protocols.set(machine.id, instance);
+      operationProtocols.set(d.id, machine.id);
+    }
+  return {
+    ir,
+    protocols,
+    operationProtocols,
+    usedScope: new Set(),
+    entry,
+    programs,
+    scope,
+    assumptions: new Set([
+      "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
+    ]),
+  };
+}

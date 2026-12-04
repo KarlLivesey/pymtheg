@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: MIT
+// One ordinary execution step of the top flow frame.
+import type { Expr } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
+import { callable, resourceResult } from "../semantic/core.js";
+import { expressionValue } from "./values.js";
+import {
+  FlowUnsupported,
+  type FlowEdge,
+  type FlowProgram,
+  type FlowState,
+} from "./flow-program.js";
+import { domain } from "./flow-domain.js";
+import {
+  applyProtocolEvent,
+  clone,
+  fail,
+  materialize,
+  resourceIds,
+  returned,
+} from "./flow-state.js";
+export function ordinarySuccessors(
+  plan: FlowProgram,
+  state: FlowState,
+): FlowEdge[] {
+  if (state.status !== "running") return [];
+  const f = state.frames.at(-1)!,
+    program = plan.programs.get(f.flow)!,
+    instruction = program.code[f.pc]!,
+    stmt = instruction.stmt,
+    span = stmt?.span ?? program.flow.span;
+  const next = clone(state),
+    frame = next.frames.at(-1)!;
+  const value = (e: Expr) => expressionValue(plan.ir, e, frame.env);
+  const edge = (
+    s: FlowState,
+    operation: string = stmt?.kind ?? "return",
+  ): FlowEdge => ({ state: s, operation, span });
+  if (frame.pending) {
+    const pending = frame.pending,
+      d = plan.ir.symbols.get(pending.op);
+    if (!d || !callable(d) || !d.meta.protocol)
+      throw new FlowUnsupported("Invalid pending protocol call");
+    const env = state.protocols[plan.operationProtocols.get(d.id)!]!;
+    return d.meta.protocol.outcomes
+      .filter((o) => expressionValue(plan.ir, o.guard, env) === true)
+      .map((o) => {
+        const response = clone(state),
+          current = response.frames.at(-1)!;
+        const output = expressionValue(plan.ir, o.value, env);
+        if (pending.binding) current.env[pending.binding] = output;
+        current.lastTag =
+          output &&
+          typeof output === "object" &&
+          !Array.isArray(output) &&
+          "tag" in output
+            ? output.tag
+            : null;
+        delete current.pending;
+        current.pc = instruction.next;
+        return {
+          state: response,
+          operation: d.name + " response",
+          span: o.span,
+        };
+      });
+  }
+  if (instruction.op === "end") {
+    returned(plan, next, null);
+    return [edge(next)];
+  }
+  if (!stmt) throw new FlowUnsupported("Missing flow instruction");
+  if (stmt.kind === "unknown" || stmt.kind === "move")
+    throw new FlowUnsupported(
+      `Flow execution does not yet support ${stmt.kind}`,
+    );
+  if (instruction.op === "for-enter" && stmt.kind === "for") {
+    const values = value(stmt.count);
+    if (typeof values !== "bigint" && !Array.isArray(values))
+      throw new FlowUnsupported("Invalid loop cardinality");
+    frame.loops[String(instruction.loop)] = { index: 0n, values };
+    frame.pc = instruction.next;
+    return [edge(next, "for")];
+  }
+  if (instruction.op === "for-test" && stmt.kind === "for") {
+    const loop = frame.loops[String(instruction.loop)]!,
+      length =
+        typeof loop.values === "bigint"
+          ? loop.values
+          : BigInt(loop.values.length);
+    if (loop.index < length) {
+      frame.env[stmt.name] =
+        typeof loop.values === "bigint"
+          ? loop.index
+          : loop.values[Number(loop.index)]!;
+      frame.pc = instruction.yes!;
+    } else frame.pc = instruction.next;
+    return [edge(next, "for")];
+  }
+  if (instruction.op === "for-next") {
+    frame.loops[String(instruction.loop)]!.index++;
+    frame.pc = instruction.next;
+    return [edge(next, "for")];
+  }
+  if (instruction.op === "retry-enter" && stmt.kind === "retry") {
+    const count = value(stmt.count);
+    if (typeof count !== "bigint")
+      throw new FlowUnsupported("Retry bound must be Nat");
+    frame.loops[String(instruction.loop)] = { index: 1n, values: count };
+    frame.pc = count === 0n ? instruction.no! : instruction.next;
+    return [edge(next, "retry")];
+  }
+  if (instruction.op === "retry-test" && stmt.kind === "retry") {
+    const loop = frame.loops[String(instruction.loop)]!;
+    if (
+      frame.lastTag === stmt.outcome &&
+      loop.index < (loop.values as bigint)
+    ) {
+      loop.index++;
+      frame.pc = instruction.yes!;
+    } else frame.pc = instruction.next;
+    return [edge(next, "retry")];
+  }
+  frame.pc = instruction.next;
+  switch (stmt.kind) {
+    case "let":
+      frame.env[stmt.name] = value(stmt.expr);
+      break;
+    case "own": {
+      const resource = plan.ir.declarations.find(
+        (d) => d.kind === "resource" && d.name === stmt.resource,
+      );
+      if (!resource) throw new FlowUnsupported("Unknown resource");
+      frame.env[stmt.name] = materialize(
+        plan,
+        next,
+        { resource: "@new:" + resource.id },
+        frame.owner,
+      );
+      break;
+    }
+    case "transition": {
+      const ref = frame.env[stmt.name];
+      if (!ref && frame.cancelling) break;
+      if (
+        !ref ||
+        typeof ref !== "object" ||
+        Array.isArray(ref) ||
+        !("resource" in ref)
+      )
+        throw new FlowUnsupported("Invalid resource reference");
+      const resource = next.resources[ref.resource],
+        type = resource ? plan.ir.symbols.get(resource.type) : undefined;
+      if (!resource || type?.kind !== "resource")
+        throw new FlowUnsupported("Unknown resource state");
+      // Cancellation handler transitions are conditional on acquisition and
+      // caller ownership (docs/support.md), matching the ownership analysis.
+      if (frame.cancelling && resource.owner !== frame.owner) break;
+      if (
+        resource.owner !== frame.owner ||
+        !type.transitions.some(
+          (t) => t.from === resource.state && t.to === stmt.state,
+        )
+      ) {
+        fail(
+          next,
+          "resource",
+          "Invalid ownership or lifecycle transition",
+          stmt.span,
+        );
+        break;
+      }
+      resource.state = stmt.state;
+      break;
+    }
+    case "assert":
+      if (value(stmt.expr) !== true)
+        fail(next, "assertion", "Source assertion failed", stmt.span);
+      break;
+    case "if":
+      frame.pc = value(stmt.test) === true ? instruction.yes! : instruction.no!;
+      break;
+    case "match": {
+      const outcome = value(stmt.expr);
+      if (
+        !outcome ||
+        typeof outcome !== "object" ||
+        Array.isArray(outcome) ||
+        !("tag" in outcome)
+      )
+        throw new FlowUnsupported("Match requires a tagged value");
+      const arm = instruction.arms?.[outcome.tag];
+      if (!arm)
+        throw new FlowUnsupported("Unhandled runtime outcome " + outcome.tag);
+      if (arm.binding) frame.env[arm.binding] = outcome.value;
+      frame.pc = arm.target;
+      break;
+    }
+    case "return":
+    case "propagate":
+      returned(plan, next, value(stmt.expr));
+      break;
+    case "invoke": {
+      const id = plan.ir.info.get(nodeKey(stmt.span))?.target,
+        d = id ? plan.ir.symbols.get(id) : undefined;
+      if (!d || !callable(d)) throw new FlowUnsupported("Unknown callee");
+      if (
+        frame.cancelling &&
+        stmt.args.some(
+          (a, i) =>
+            a.expr.kind === "name" &&
+            !Object.hasOwn(frame.env, a.expr.name) &&
+            d.params[i] &&
+            resourceResult(
+              plan.ir,
+              plan.ir.types.get(nodeKey(d.params[i].type.span)),
+            ),
+        )
+      )
+        return [edge(next, d.name)];
+      const args = stmt.args.map((a) => value(a.expr)),
+        env = Object.fromEntries(d.params.map((p, i) => [p.name, args[i]!]));
+      for (const [name, bound] of Object.entries(d.meta.bounds))
+        if (name !== "result") {
+          const v = env[name],
+            size =
+              typeof v === "bigint"
+                ? v
+                : Array.isArray(v)
+                  ? BigInt(v.length)
+                  : null;
+          if (size !== null && size > bound) {
+            fail(
+              next,
+              "precondition",
+              `Call exceeds ${name} bound ${bound}`,
+              stmt.span,
+            );
+            return [edge(next, d.name)];
+          }
+        }
+      for (const pre of d.meta.requires)
+        if (expressionValue(plan.ir, pre, env) !== true) {
+          fail(next, "precondition", "Call precondition failed", stmt.span);
+          next.error!.condition = pre.span;
+          return [edge(next, d.name)];
+        }
+      if (d.meta.protocol) {
+        const machineId = plan.operationProtocols.get(d.id)!,
+          machine = plan.protocols.get(machineId)!.machine;
+        const event = machine.events.find(
+          (e) => e.name === d.meta.protocol!.submit,
+        )!;
+        const env = state.protocols[machineId]!;
+        if (expressionValue(plan.ir, event.guard, env) !== true) return [];
+        frame.pc = f.pc;
+        frame.pending = { op: d.id, binding: stmt.binding };
+        applyProtocolEvent(plan, next, machine, event);
+        return [edge(next, d.name + " submit")];
+      }
+      if (d.kind === "flow") {
+        if (next.frames.length > 64)
+          throw new FlowUnsupported("Call depth exceeds the supported bound");
+        const child = plan.programs.get(d.id)!;
+        const owner = next.nextOwner++;
+        for (let i = 0; i < args.length; i++)
+          if (d.params[i]?.mode === "take")
+            for (const id of resourceIds(args[i]!)) {
+              const r = next.resources[id];
+              if (r) r.owner = owner;
+            }
+        next.frames.push({
+          owner,
+          flow: d.id,
+          pc: child.entry,
+          env,
+          binding: stmt.binding,
+          lastTag: null,
+          loops: {},
+          cancelling: false,
+        });
+        return [edge(next, d.name)];
+      }
+      if (d.kind === "rule") {
+        const result = expressionValue(plan.ir, d.expr!, env);
+        if (stmt.binding) frame.env[stmt.binding] = result;
+        return [edge(next, d.name)];
+      }
+      if (
+        resourceResult(plan.ir, plan.ir.types.get(nodeKey(d.result.span))) &&
+        !d.meta.creates
+      )
+        throw new FlowUnsupported(`${d.name} must declare creates result`);
+      plan.assumptions.add(
+        `Abstract outcomes/effects of ${d.id} are environment contracts${d.meta.atomic ? "; atomic boundary explicitly assumed in source" : ""}`,
+      );
+      if (d.meta.ensures.length)
+        plan.assumptions.add(
+          `Postconditions of ${d.id} are assumed; the external implementation is not verified`,
+        );
+      const outputs = domain(
+        plan,
+        plan.ir.types.get(nodeKey(d.result.span))!,
+        d.name,
+        d.meta.bounds.result,
+      ).filter((output) =>
+        d.meta.ensures.every(
+          (post) =>
+            expressionValue(plan.ir, post, { ...env, result: output }) === true,
+        ),
+      );
+      if (!outputs.length)
+        throw new FlowUnsupported(
+          `No feasible contract result for ${d.name} in selected scope`,
+        );
+      return outputs.map((output) => {
+        const branch = clone(next),
+          current = branch.frames.at(-1)!;
+        const outcome =
+          output &&
+          typeof output === "object" &&
+          !Array.isArray(output) &&
+          "tag" in output
+            ? output.tag
+            : d.result.name === "Unit"
+              ? "Unit"
+              : "Return";
+        for (let i = 0; i < args.length; i++)
+          if (d.params[i]?.mode === "take") {
+            const param = d.params[i]!;
+            if (
+              !d.meta.settles.some(
+                (summary) =>
+                  summary.param === param.name &&
+                  summary.outcomes.includes(outcome),
+              )
+            )
+              throw new FlowUnsupported(
+                `No settlement contract for ${d.name}.${param.name} on ${outcome}`,
+              );
+            for (const id of resourceIds(args[i]!)) {
+              const resource = branch.resources[id];
+              if (resource) {
+                resource.owner = -2;
+                resource.settled = true;
+              }
+            }
+          }
+        const returned = materialize(plan, branch, output, current.owner);
+        if (stmt.binding) current.env[stmt.binding] = returned;
+        current.lastTag =
+          output &&
+          typeof output === "object" &&
+          !Array.isArray(output) &&
+          "tag" in output
+            ? output.tag
+            : null;
+        return edge(branch, d.name);
+      });
+    }
+    case "for":
+    case "retry":
+      throw new FlowUnsupported("Unexpected structured instruction");
+  }
+  return [edge(next)];
+}
