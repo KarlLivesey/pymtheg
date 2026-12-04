@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import {
+  annexBHolder,
+  esmSyntax,
+  isFunctionScope,
+  strictness,
+} from "./strict-code.js";
 import { rootDeclaration } from "./symbols.js";
 
 /**
@@ -113,8 +119,6 @@ interface Binding {
   mutable: boolean;
 }
 
-const isFunctionScope = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
-  ts.isFunctionLike(node) && !!(node as ts.FunctionLikeDeclaration).body;
 const bindingNames = (name: ts.BindingName): ts.Identifier[] =>
   ts.isIdentifier(name)
     ? [name]
@@ -158,53 +162,8 @@ export function classify(
     true,
     path.endsWith(".jsx") ? ts.ScriptKind.JSX : ts.ScriptKind.JS,
   );
-  const esm =
-    options.esm ??
-    (path.endsWith(".mjs") ||
-      (!path.endsWith(".cjs") &&
-        file.statements.some(
-          (statement) =>
-            ts.isImportDeclaration(statement) ||
-            ts.isExportDeclaration(statement) ||
-            ts.isExportAssignment(statement) ||
-            (ts.canHaveModifiers(statement) &&
-              !!ts
-                .getModifiers(statement)
-                ?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)),
-        )));
-
-  // ----- strictness -----
-  const useStrict = (statements: readonly ts.Statement[]) => {
-    for (const statement of statements) {
-      if (
-        !ts.isExpressionStatement(statement) ||
-        !ts.isStringLiteral(statement.expression)
-      )
-        return false;
-      if (statement.expression.getText(file).slice(1, -1) === "use strict")
-        return true;
-    }
-    return false;
-  };
-  const strictMemo = new Map<ts.Node, boolean>();
-  const isStrict = (node: ts.Node): boolean => {
-    if (esm) return true;
-    const known = strictMemo.get(node);
-    if (known !== undefined) return known;
-    let result: boolean;
-    if (ts.isSourceFile(node)) result = useStrict(node.statements);
-    else if (ts.isClassLike(node)) result = true;
-    else if (
-      isFunctionScope(node) &&
-      node.body &&
-      ts.isBlock(node.body) &&
-      useStrict(node.body.statements)
-    )
-      result = true;
-    else result = isStrict(node.parent);
-    strictMemo.set(node, result);
-    return result;
-  };
+  const esm = options.esm ?? esmSyntax(path, file);
+  const isStrict = strictness(file, esm);
 
   // ----- declarations -----
   /** let/const/class (and, when asked, function) declarations directly in a statement list. */
@@ -288,28 +247,10 @@ export function classify(
         if (
           !hoisted &&
           ts.isFunctionDeclaration(node) &&
-          node.name?.text === name &&
-          node.body &&
-          !node.asteriskToken &&
-          !ts
-            .getModifiers(node)
-            ?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+          node.name?.text === name
         ) {
-          let holder: ts.Node = node.parent;
-          while (ts.isLabeledStatement(holder)) holder = holder.parent;
-          if (
-            holder !== body &&
-            (ts.isBlock(holder) ||
-              ts.isCaseClause(holder) ||
-              ts.isDefaultClause(holder) ||
-              // B.3.4: a function declaration as an `if` branch (no braces)
-              // behaves as if it were in a block of its own.
-              (ts.isIfStatement(holder) &&
-                (holder.thenStatement === node ||
-                  holder.elseStatement === node))) &&
-            !conflicts(node, holder, body, name)
-          )
-            hoisted = node;
+          const holder = annexBHolder(node);
+          if (holder && !conflicts(node, holder, body, name)) hoisted = node;
         }
         return;
       }

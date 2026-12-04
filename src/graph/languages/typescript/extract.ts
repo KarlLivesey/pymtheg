@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { annexBBindings } from "./annex-b.js";
 import { localCallableGuard } from "./local-call-writes.js";
+import { annexBHolder } from "./strict-code.js";
 import {
   isDeferredImportCallee,
   isDynamicImportCallee,
@@ -442,11 +444,14 @@ export function extractFile(
   const lexicalReferences = new Map<string, Set<ts.Node>>();
   const scopedNames = new Set<string>();
   const propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[] = [];
+  const blockFunctions: ts.FunctionDeclaration[] = [];
   const collectScopedNames = (node: ts.Node): void => {
     if (isScopedDeclaration(node)) {
       const name = (node as ts.NamedDeclaration).name;
       if (name && ts.isIdentifier(name)) scopedNames.add(name.text);
     }
+    if (ts.isFunctionDeclaration(node) && annexBHolder(node))
+      blockFunctions.push(node);
     if (
       node.kind === ts.SyntaxKind.PropertyAccessExpression ||
       node.kind === ts.SyntaxKind.ElementAccessExpression ||
@@ -525,6 +530,7 @@ export function extractFile(
     scopedNames,
     syntax.getAssignmentTargetKind,
   );
+  const annexB = annexBBindings(file, checker, blockFunctions);
   function targetsOf(
     query: Lookup | ts.Symbol | undefined,
     meaning: Meaning,
@@ -1188,6 +1194,7 @@ export function extractFile(
         found.construct &&
         ts.isArrowFunction(unwrap(anchor.initializer!))
       ) &&
+      !annexB.replaced(symbol) &&
       provenLocalCall(declaration, symbol);
     const record = (
       declaration: ts.Declaration,
@@ -1229,6 +1236,9 @@ export function extractFile(
           isLocalCallable(anchor) &&
           (found.receiver || !usableLocalCall(anchor, declaration, symbol))
         )
+          return false;
+        // A sloppy block declaration may replace the name's binding here.
+        if (!found.receiver && annexB.replacedAt(symbol, found.at))
           return false;
       }
       const key = anchor ? keyOf(anchor) : member!.key;

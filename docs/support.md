@@ -872,6 +872,11 @@ positions. Project configuration files continue to use UTF-8.
   its descendants leaves the call unresolved. A direct `eval` in a disjoint
   function does not affect the binding. A written reassignment or a possible
   same-named parameter alias still withholds the call.
+  In sloppy code (no `"use strict"`, not an ES module, not a class body;
+  every `.cjs` file unless it says so), a function declared in a block may
+  replace the same-named `var` of its enclosing function or script (Annex B).
+  A bare-name call in that scope stays unresolved, unless the compiler already
+  lists both declarations as candidates.
 - **Generic references:** a recorded type reference to a type parameter links
   to its enclosing graph symbol. `data.localBinding` gives the parameter's name
   and declaration span, including when an inner signature shadows an outer
