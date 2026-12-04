@@ -21,6 +21,21 @@ const input = lines(
 const output = lines("function answer(value) { return value; }", "answer(42);");
 const transcript = (js = output) =>
   heading("//// [case.ts]", input, "", "//// [case.js]", js, "");
+const annotated = input.replace(") {", "): number {");
+const declaration = "declare function answer(value: number): number;";
+const declarationInput = lines("// @declaration: true", annotated);
+const declarationTranscript = (js = output, dts = declaration) =>
+  heading(
+    "//// [case.ts]",
+    annotated,
+    "",
+    "//// [case.js]",
+    js,
+    "",
+    "//// [case.d.ts]",
+    dts,
+    "",
+  );
 
 const calls = (links) =>
   links.filter(({ file, kind }) => file === baseline && kind === "calls");
@@ -75,6 +90,45 @@ test("the shared-scope check stands if input, layout or emit does not match", as
   }
 });
 
+test("a declaration transcript separates scopes only after reproducing both outputs", async () => {
+  const positive = calls(
+    await indexLinks({
+      [baseline]: declarationTranscript(),
+      [witness]: declarationInput,
+    }),
+  );
+  assert.equal(positive.length, 2);
+  assert.ok(positive.every(({ resolution }) => resolution === "resolved"));
+  assert.equal(new Set(positive.map(({ target }) => target)).size, 2);
+  for (const [authored, fixture] of [
+    [annotated, declarationTranscript()],
+    [declarationInput, declarationTranscript(output.replace("42", "43"))],
+    [
+      declarationInput,
+      declarationTranscript(
+        output,
+        declaration.replace(": number;", ": string;"),
+      ),
+    ],
+    [
+      declarationInput,
+      declarationTranscript().replace("[case.d.ts]", "[foreign.d.ts]"),
+    ],
+    [declarationInput, declarationTranscript().split("//// [case.d.ts]")[0]],
+  ]) {
+    const links = calls(
+      await indexLinks({ [baseline]: fixture, [witness]: authored }),
+    );
+    assert.equal(links.length, 2);
+    assert.ok(
+      links.every(
+        ({ data }) => data?.reason === "compiler-baseline-shared-scope",
+      ),
+      fixture,
+    );
+  }
+});
+
 test("adding, editing and removing a witness refreshes the unchanged baseline", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-baseline-emit-"));
   const root = join(scratch, "project");
@@ -105,6 +159,12 @@ test("adding, editing and removing a witness refreshes the unchanged baseline", 
     await write(witness, input);
     await outcomes("resolved");
     await rm(join(root, witness));
+    await outcomes(shared);
+    await write(baseline, declarationTranscript());
+    await outcomes(shared);
+    await write(witness, declarationInput);
+    await outcomes("resolved");
+    await write(witness, annotated);
     await outcomes(shared);
   } finally {
     store.close();

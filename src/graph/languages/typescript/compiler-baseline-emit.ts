@@ -31,6 +31,7 @@ const scalarOptions = new Map(
     "importHelpers",
     "preserveConstEnums",
     "newLine",
+    "declaration",
   ].map((key) => [key.toLowerCase(), key]),
 );
 
@@ -90,37 +91,63 @@ function nativeDefaults(options: ts.CompilerOptions): ts.CompilerOptions {
 function matchesEmit(
   raw: string,
   input: string,
-  output: string,
+  outputs: { javascript: string; declaration?: string },
   fileName: string,
 ): boolean {
-  if (!input || !output || input.length > maxSourceCharacters) return false;
+  if (
+    !input ||
+    !outputs.javascript ||
+    outputs.declaration === "" ||
+    input.length > maxSourceCharacters
+  )
+    return false;
   try {
     const authored = authoredCase(raw);
-    if (!authored || authored.body !== input) return false;
+    if (
+      !authored ||
+      authored.body !== input ||
+      (authored.options.declaration === true) !==
+        (outputs.declaration !== undefined)
+    )
+      return false;
     return [authored.options, nativeDefaults(authored.options)].some(
       (compilerOptions) => {
-        const emit = ts.transpileModule(input, {
-          compilerOptions,
+        const { declaration: _declaration, ...javascriptOptions } =
+          compilerOptions;
+        const javascript = ts.transpileModule(input, {
+          compilerOptions: javascriptOptions,
           fileName,
           reportDiagnostics: true,
         });
-        return (
-          !emit.diagnostics?.some(
-            ({ category }) => category === ts.DiagnosticCategory.Error,
-          ) && normalize(emit.outputText) === output
+        if (!exactOutput(javascript, outputs.javascript)) return false;
+        if (outputs.declaration === undefined) return true;
+        return exactOutput(
+          ts.transpileDeclaration(input, {
+            compilerOptions,
+            fileName,
+            reportDiagnostics: true,
+          }),
+          outputs.declaration,
         );
       },
     );
   } catch {
-    // An unsupported compiler input cannot prove that the second section is emit.
+    // An unsupported compiler input cannot prove the outputs.
     return false;
   }
 }
 
+function exactOutput(emit: ts.TranspileOutput, expected: string): boolean {
+  return (
+    !emit.diagnostics?.some(
+      ({ category }) => category === ts.DiagnosticCategory.Error,
+    ) && normalize(emit.outputText) === expected
+  );
+}
+
 /**
- * A matching checkout test can establish that the second section is emitted
- * JavaScript. The header and names locate a candidate case. Its entire input
- * and independently reproduced output must both match.
+ * The header and names locate a single-file checkout test. Its entire input
+ * and every independently reproduced output must match.
  */
 export function compilerBaselineEmit(
   path: string,
@@ -130,22 +157,30 @@ export function compilerBaselineEmit(
 ): { witness: string; separated: boolean } | undefined {
   const header = heading.exec(text);
   const layout = baselinePath.exec(path);
-  if (!header || !layout || header[2] !== layout[2] || sections.length !== 2)
+  if (
+    !header ||
+    !layout ||
+    header[2] !== layout[2] ||
+    (sections.length !== 2 && sections.length !== 3)
+  )
     return undefined;
   const testPath = header[1]!;
   if (testPath.split("/").some((part) => part === "." || part === ".."))
     return undefined;
   const tsName = posix.basename(testPath);
-  const jsName = tsName.slice(0, -3) + ".js";
+  const stem = tsName.slice(0, -3);
+  const jsName = stem + ".js";
   const first = sections[0]!;
   const second = sections[1]!;
+  const third = sections[2];
   if (
     tsName.endsWith(".d.ts") ||
     posix.basename(path) !== jsName ||
     first.name !== tsName ||
     second.name !== jsName ||
     !first.source ||
-    !second.source
+    !second.source ||
+    (third !== undefined && (!third.source || third.name !== stem + ".d.ts"))
   )
     return undefined;
 
@@ -157,12 +192,14 @@ export function compilerBaselineEmit(
       : testPath,
   );
   const raw = capturedText(witness);
+  const body = (section: Section) =>
+    normalize(text.slice(section.start, section.end));
   const separated =
     raw !== undefined &&
     matchesEmit(
       raw,
-      normalize(text.slice(first.start, first.end)),
-      normalize(text.slice(second.start, second.end)),
+      body(first),
+      { javascript: body(second), ...(third && { declaration: body(third) }) },
       tsName,
     );
   // Even a missing or mismatching case can prove the same baseline after an edit.

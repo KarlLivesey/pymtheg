@@ -846,10 +846,11 @@ ordinary JavaScript does. Where input sections share a global scope, an
 answer gets no definite target when another section could merge with its
 target or reopen a namespace or enum that the lookup passes through. The
 harness uses the same delimiters for inputs and emitted output. A
-two-section TypeScript and JavaScript baseline can establish separate
-scopes when its captured authored test matches the full input section
-and the compiler reproduces the full JavaScript section. For other
-baselines, every source section participates in the shared-scope check.
+single-file TypeScript case can establish separate scopes when its
+captured authored test matches the full input and the compiler reproduces
+the full JavaScript output. With a written declaration option, the
+compiler must also reproduce the full declaration output under the same
+options. Otherwise every source section participates in the shared-scope check.
 
 TypeScript and JavaScript source files can use UTF-8 or valid UTF-16 with
 a byte-order mark. The graph keeps original-byte hashes and UTF-16 source
