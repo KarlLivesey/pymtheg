@@ -588,6 +588,10 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   would-be target), and so are `use` and `mod` declarations under one. Links
   written **inside** such an item (for example the body of a `#[tokio::main]`
   function) are resolved as written.
+  At a verified Rust 2024 Cargo library or binary root, matching guarded
+  crate-inner `feature(register_tool)` and `register_tool` attributes can
+  prove item presence for that registration alone. Malformed or competing
+  registrations keep the ordinary opacity rule. [C-96](changes/C-96.md)
 - **Macros:** a macro invoked as a statement of a block, or as the block's
   tail, withholds links in that block, including nested blocks and closures
   inside it (`opaque-item-may-shadow-name`), unless it is proved unable to

@@ -3122,6 +3122,16 @@ or a named library target. A captured macro definition, a competing glob, an
 unproven macro binding and a layout expansion keep their source requirements.
 See [C-12](changes/C-12.md).
 
+### C-96 Rust item presence and tool registration
+
+A clean, uniquely placed Rust 2024 Cargo library or binary root can prove
+item presence through a physical crate-inner `feature(register_tool)` and
+`register_tool` pair with matching valid cfg predicates. The proof clears only
+the opacity contributed by that registration. A competing binding, malformed
+guard or uncertain crate placement keeps the usual opacity. The tool
+namespace lookup and written macro link follow their existing rules.
+[C-96](changes/C-96.md)
+
 ### C-24 Rust determinism, unlocked registry facades, inherent impl crates
 
 A Rust lookup that meets a cycle cut at a lookup still on the stack is an
@@ -4434,3 +4444,24 @@ source starts with its byte-order mark. The command inventory and indexer
 validate the same encoding without changing the original-byte hash. Keep
 the mark in the stored text so graph spans use the original UTF-16 code
 units. Invalid sequences remain capture errors. Context files use UTF-8.
+
+### C-117 A directory build's identity covers its graph runtime inputs
+
+The sweep's `--local-build DIRECTORY` digest names the build that produced
+a result. It hashed `package.json`, the lockfile, `dist/` and `grammars/`.
+Go analysis also reads two shipped files outside `dist/`, the toolchain
+helper and the standard-library table, so a directory without them passed
+the expected digest and the trusted Go run then failed on a missing file.
+The digest now carries the scheme `graph-runtime-v2` and hashes both Go
+files. A directory or an installed tarball that lacks the CLI entry, a
+grammar or a Go file fails by name before any repository runs. Every
+digested or required path must resolve inside the real build directory, so
+a link to another checkout cannot supply the Go files. Both build forms
+reject links at or below `dist/` because Node resolves imports and
+`import.meta.url` from the module's real location. Directory provenance
+records the scheme. Earlier directory digests keep their narrower meaning
+and are not upgraded. Studio assets and docs are outside the graph
+boundary. A checkout's node_modules is pinned by its lockfile when one is
+present. An unpacked package directory has no lockfile and does not need
+one.
+[C-117](../evidence/c-117/README.md)
