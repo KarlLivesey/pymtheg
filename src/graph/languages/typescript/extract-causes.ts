@@ -46,6 +46,7 @@ export interface Dependence {
   weak?: boolean;
 }
 
+/** Which failed files a usage depends on, and why (taint.ts). */
 export function failedFileCauses(state: ExtractionState) {
   const ex = state as Extraction;
   const { captured, checker, context, file, globals, program } = state;

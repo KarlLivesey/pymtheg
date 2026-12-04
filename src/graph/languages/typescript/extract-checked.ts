@@ -66,6 +66,7 @@ export const TYPE_ONLY = new Set([
   ts.SyntaxKind.TypeParameter,
 ]);
 
+/** The checker's symbol for a usage, resolved to targets or a reason. */
 export function checkedResolution(state: ExtractionState) {
   const ex = state as Extraction;
   const {

@@ -12,6 +12,7 @@ import {
   requiredProperty,
 } from "./extract-context.js";
 
+/** Name lookups: the checker's symbol for a name, member or loader call. */
 export function nameLookups(state: ExtractionState) {
   const ex = state as Extraction;
   const {

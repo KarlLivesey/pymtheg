@@ -30,6 +30,7 @@ import {
 /** A library unit (library.ts), as its readers return it. */
 type Unit = NonNullable<ReturnType<typeof packageUnit>>;
 
+/** Targets outside the checkout: installed packages, library units and unbuilt entries. */
 export function outsideTargets(state: ExtractionState) {
   const ex = state as Extraction;
   const {

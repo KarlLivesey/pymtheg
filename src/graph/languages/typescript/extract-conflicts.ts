@@ -52,6 +52,7 @@ export function checkingDeclarations(program: ts.Program): NodeDiagnostics {
   return known;
 }
 
+/** C-42: library units whose global declarations conflict, and environment declarations. */
 export function unitConflictReaders(state: ExtractionState) {
   const { checker, importer, program } = state;
 

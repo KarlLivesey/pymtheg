@@ -32,6 +32,7 @@ import {
   syntax,
 } from "./extract-context.js";
 
+/** Visits the file's nodes and records each one's symbols and links. */
 export function nodeVisitor(state: ExtractionState) {
   const ex = state as Extraction;
   const {
