@@ -650,12 +650,14 @@ coverage score.
 The file trace reached Babel's 17,336-root inferred program. Its failed-file
 dependence walk stopped while scanning seeds in the 14,146-file rebuilt
 program. Extraction reported the stop as a stack overflow in the Yarn
-release plugin, losing the location where the walk needed to resume.
+release plugin, losing the occurrence whose dependence needed to remain
+unknown on the next walk.
 Preserving that location reduces the regression fixture from 11 compiler
 programs to four. The triggering `consume` call keeps its control target,
 and the member whose dependence remains unknown is withheld.
-The updated fixture fails on `5ec8e2a8` and passes on `835701a2`.
-The installed-pin comparison is a separate attempt.
+The updated fixture fails on `5ec8e2a8`. On `835701a2`, it passes with
+all 125 other focused TypeScript checks. The installed-pin comparison is a
+separate attempt.
 [Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
 
 An installed Rollup replay on `bbca1870` finishes cold and warm and
