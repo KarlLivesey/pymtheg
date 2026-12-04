@@ -4556,12 +4556,18 @@ The harness writes input and output sections with the same delimiters and
 can shorten both paths to basenames. An authored `a.js` or `a.d.ts` can
 follow `a.ts` in the inputs. The lookup proof therefore treats every
 source section in the transcript as a possible contributor to the shared
-scope. This can withhold a target when an actual output repeats an input
-declaration. Lexical and unaugmented module targets keep their ordinary
-proof.
+scope unless it can prove the output boundary. For a two-section baseline
+that identifies a captured single-file TypeScript test in the corresponding
+harness layout, compare its whole input and independently reproduce its
+whole JavaScript output. The comparison allows the harness's line endings
+and separator lines, and only recognized scalar compiler metadata is
+removed from the authored case. Both sections still have their own graph
+identities and positions. Lexical and unaugmented module targets keep their
+ordinary proof.
 
 A recovered transcript still fails for every program. Scoped re-indexing
-treats it as the invalid file it was recovered from.
+treats it as the invalid file it was recovered from and declines when the
+candidate authored test changes, appears or disappears.
 
 ### UTF-16 TypeScript and JavaScript sources
 
