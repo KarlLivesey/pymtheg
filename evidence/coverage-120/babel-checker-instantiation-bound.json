@@ -1,0 +1,569 @@
+{
+  "id": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "basis": "2a9df1c2",
+  "node": "v24.21.0",
+  "typescript": "5.9.3",
+  "stockCompilerSha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+  "heapSizeLimitBytes": 4496293888,
+  "installation": "Copy of the retained Yarn 4.17.0 installation; checkout HEAD equals the pin and yarn.lock is byte-identical to the pin's (sha256 ffb277d15c841701f36fe24d8a7faafd13eb05920bd2d6ff106c66b3f91c13fb). Read-only bind, fresh graph store, isolated network.",
+  "remedy": "Each checker call made by the warm-up or the failed-file dependence walk may perform at most 400,000 type instantiations (the compiler's own counter, checked at type creation through the object allocator). Past it the call throws the stack-limit RangeError both phases already handle conservatively. Extraction lookups are not bounded. No modified compiler; default heap.",
+  "observationHook": "A scratch --import hook logged bound stops and checker calls of at least 20,000 instantiations. Diagnostic runs changed only the bound constant in a scratch runtime copy.",
+  "comparison": "Link-by-link with evidence/coverage-120/compare-effect-links.py from the evidence branch: same sites, outcomes, targets, library targets, candidates and notes.",
+  "final": {
+    "runtimeBuiltFrom": "237c614e; later commits add only the reader registration, comments and evidence",
+    "cold": {
+      "exitCode": 2,
+      "status": "incomplete",
+      "wall": "16:52",
+      "peakRssKiB": 4496468,
+      "stops": 12,
+      "analyzed": 19195,
+      "links": 252767,
+      "unresolved": 120843,
+      "ambiguous": 1414,
+      "library": 10801,
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "compilerLimitLinks": 0,
+      "normalizedLinkSha256": "dc9b7baeae6ab2bb83b35e92019f3d095f631ac5e60580dcd43af815d775f4c6",
+      "storedFileHashesSha256": "9dc88a3192c46395dd766d1da7e5aedb6591c9a96e620c117f88d80c4a257958"
+    },
+    "warm": {
+      "exitCode": 2,
+      "wall": "16:01",
+      "peakRssKiB": 4210020,
+      "stops": 12,
+      "indexed": 953,
+      "unchanged": 18242,
+      "identicalToCold": true
+    },
+    "reducedHeapControl": {
+      "maxOldSpaceMiB": 3584,
+      "exitCode": 2,
+      "wall": "21:13",
+      "peakRssKiB": 3966164,
+      "stops": 12,
+      "identicalToCold": true,
+      "scope": "Diagnostic margin check; production keeps the default heap."
+    },
+    "versusSameBuildSourceOnly": {
+      "sourceOnlyNormalizedLinkSha256": "7c7fe7d4d88b071fcce7439861d0a4c8ec77f8e5337fa3b42ba3766cf04fb954",
+      "addedOrRemovedSites": 0,
+      "gainedResolvedOrLibraryOutcomes": 1855,
+      "lostResolvedOrLibraryOutcomes": 161,
+      "changedDefiniteTargets": 3187,
+      "outcomeTransitions": [
+        [
+          [
+            "unresolved",
+            "library"
+          ],
+          1601
+        ],
+        [
+          [
+            "unresolved",
+            "resolved"
+          ],
+          250
+        ],
+        [
+          [
+            "resolved",
+            "unresolved"
+          ],
+          136
+        ],
+        [
+          [
+            "ambiguous",
+            "unresolved"
+          ],
+          105
+        ],
+        [
+          [
+            "library",
+            "ambiguous"
+          ],
+          14
+        ],
+        [
+          [
+            "library",
+            "unresolved"
+          ],
+          11
+        ],
+        [
+          [
+            "ambiguous",
+            "library"
+          ],
+          4
+        ],
+        [
+          [
+            "resolved",
+            "library"
+          ],
+          4
+        ],
+        [
+          [
+            "unresolved",
+            "ambiguous"
+          ],
+          3
+        ]
+      ],
+      "note": "Same totals as the earlier scratch-compiler audit of the installed graph."
+    }
+  },
+  "stopSites": {
+    "warmUp": [
+      {
+        "file": "packages/babel-traverse/src/path/family.ts",
+        "start": 18630,
+        "method": "getTypeAtLocation",
+        "text": "const child = id.get(key)"
+      }
+    ],
+    "dependenceWalk": [
+      {
+        "file": "packages/babel-helper-create-class-features-plugin/src/fields.ts",
+        "start": 13404,
+        "method": "getContextualType"
+      },
+      {
+        "file": "packages/babel-helper-create-class-features-plugin/src/fields.ts",
+        "start": 16666,
+        "method": "getContextualType"
+      },
+      {
+        "file": "packages/babel-helper-create-class-features-plugin/src/fields.ts",
+        "start": 33341,
+        "method": "getSymbolAtLocation"
+      },
+      {
+        "file": "packages/babel-helper-create-class-features-plugin/src/decorators.ts",
+        "start": 8101,
+        "method": "getSymbolAtLocation"
+      },
+      {
+        "file": "packages/babel-plugin-transform-classes/src/transformClass.ts",
+        "start": 11606,
+        "method": "getTypeAtLocation"
+      }
+    ],
+    "note": "Traced with a 250,000 bound on every call: 2 warm-up stops, then the 5 walk sites in each of two successive programs (12 stops). No stop was in an extraction lookup."
+  },
+  "attempts": [
+    {
+      "scope": "every checker call",
+      "bound": 250000,
+      "babelInstalled": "completes (30:12, peak RSS 4,294,088 KiB, 12 stops, 0 compiler-limit links)",
+      "otherPins": "Drizzle withdrew 10 definite links (9 tx.execute, 1 release), Material UI 1 (theme.palette.augmentColor), Vitest 1,494; t3code reached the 3600 s wall with 59 stops",
+      "rejected": true
+    },
+    {
+      "scope": "every checker call",
+      "bound": 400000,
+      "babelInstalled": "completes (29:50, peak RSS 4,508,612 KiB), graph identical to 250,000",
+      "rejected": "extraction lookups of 558,205 (Material UI) would still stop"
+    },
+    {
+      "scope": "every checker call",
+      "bound": 1000000,
+      "babelInstalled": "heap exhausted at 16:04 after 4 stops; one call completed at 509,690",
+      "rejected": true
+    },
+    {
+      "scope": "warm-up only",
+      "bound": 250000,
+      "babelInstalled": "heap exhausted at 11:29 after 2 stops",
+      "otherPins": "Drizzle, Material UI, t3code identical in outcomes",
+      "rejected": true
+    },
+    {
+      "scope": "warm-up and dependence walk",
+      "bound": 250000,
+      "babelInstalled": "completes (21:58, peak RSS 4,464,272 KiB)",
+      "otherPins": "Vitest withdrew the same 1,494 links: its walk stops on getContextualType at test/unit/test/immutable.test.ts:202",
+      "rejected": true
+    },
+    {
+      "scope": "warm-up and dependence walk",
+      "bound": 400000,
+      "babelInstalled": "completes (18:51, peak RSS 4,386,632 KiB)",
+      "selected": true
+    }
+  ],
+  "noStopBaselines": {
+    "scope": "The same build with the bound raised to 5,000,000 in a scratch runtime; zero stops, so outcomes equal the build without the bound.",
+    "largestCall": {
+      "drizzle-team/drizzle-orm": 254160,
+      "mui/material-ui": 558205,
+      "pingdotgg/t3code": 322403,
+      "vitest-dev/vitest": 311879,
+      "babel/babel source-only": 509690
+    }
+  },
+  "selectedBoundOnPinsThatEverStopped": [
+    {
+      "id": "mui/material-ui",
+      "stops": 6,
+      "links": 479965,
+      "identicalIncludingNotes": true
+    },
+    {
+      "id": "drizzle-team/drizzle-orm",
+      "stops": 0,
+      "links": 189060,
+      "identicalIncludingNotes": true
+    },
+    {
+      "id": "pingdotgg/t3code",
+      "stops": 0,
+      "links": 162086,
+      "identicalIncludingNotes": true
+    },
+    {
+      "id": "vitest-dev/vitest",
+      "stops": 0,
+      "links": 116156,
+      "identicalIncludingNotes": true
+    },
+    {
+      "id": "babel/babel source-only",
+      "stops": 2,
+      "links": 252767,
+      "identicalIncludingNotes": true
+    }
+  ],
+  "observationSweep": {
+    "scope": "The other 38 retained installed pins, cold, 3600 s wall, with the broader bound (every checker call, 250,000). A pin with no stop there has none under the narrower selected scope and a larger bound, so its outcomes are unchanged.",
+    "pins": [
+      {
+        "id": "changesets/changesets",
+        "pin": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "0:20.73"
+      },
+      {
+        "id": "colinhacks/zod",
+        "pin": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 76667,
+        "wall": "2:25.33"
+      },
+      {
+        "id": "date-fns/date-fns",
+        "pin": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 69079,
+        "wall": "1:28.00"
+      },
+      {
+        "id": "denoland/fresh",
+        "pin": "86d6cdeb331a719cf8b1c85bf5e43c8ffa889b3b",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "0:13.38"
+      },
+      {
+        "id": "dexie/Dexie.js",
+        "pin": "95666bf5370a222a21d7f53130d87b42e9b7bac7",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "1:29.10"
+      },
+      {
+        "id": "directus/directus",
+        "pin": "be1c30679d9f6625310a03505b895b7fa4ce9df2",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 78001,
+        "wall": "9:31.12"
+      },
+      {
+        "id": "drizzle-team/drizzle-orm",
+        "pin": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+        "exitCode": 2,
+        "stops": 19,
+        "largestCallObserved": 250016,
+        "wall": "9:04.99"
+      },
+      {
+        "id": "effect-ts/effect",
+        "pin": "4d6ba15caf0df09d5b8c4f23e5b745f80e94baa4",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 177937,
+        "wall": "42:47.17"
+      },
+      {
+        "id": "excalidraw/excalidraw",
+        "pin": "680f58ccfdaa1ae5b7f606ad4568f6df46acacb5",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "3:39.77"
+      },
+      {
+        "id": "floating-ui/floating-ui",
+        "pin": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "1:31.92"
+      },
+      {
+        "id": "honojs/hono",
+        "pin": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 138018,
+        "wall": "2:21.35"
+      },
+      {
+        "id": "ionic-team/ionic-framework",
+        "pin": "5a3edc359bd8df184a5e59ed4ec8dd87d96f176d",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "2:26.24"
+      },
+      {
+        "id": "mermaid-js/mermaid",
+        "pin": "e5fdf81d222d9e011ca75d9e4363f3bd7bf99616",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 37591,
+        "wall": "5:26.42"
+      },
+      {
+        "id": "mui/material-ui",
+        "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+        "exitCode": 2,
+        "stops": 15,
+        "largestCallObserved": 254900,
+        "wall": "35:40.59"
+      },
+      {
+        "id": "nestjs/nest",
+        "pin": "085f83a168e9edbedfe9560428dcfd270073ae00",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 197465,
+        "wall": "11:07.50"
+      },
+      {
+        "id": "nuxt/nuxt",
+        "pin": "d5833b14fe2eb1469fdedc31241fbaaab6615432",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 42658,
+        "wall": "3:40.65"
+      },
+      {
+        "id": "oclif/core",
+        "pin": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "1:00.50"
+      },
+      {
+        "id": "pingdotgg/t3code",
+        "pin": "ea20e800216417c8d3b5dfc54a863bbd9e0b3e20",
+        "exitCode": 124,
+        "stops": 59,
+        "largestCallObserved": 250352,
+        "wall": "1:00:00"
+      },
+      {
+        "id": "pmndrs/zustand",
+        "pin": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "0:30.74"
+      },
+      {
+        "id": "pnpm/pnpm",
+        "pin": "ca0618973bc421cbf8a76e30d897ecf43d12029c",
+        "exitCode": 124,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "1:00:00"
+      },
+      {
+        "id": "puppeteer/puppeteer",
+        "pin": "e82d656004488cc2f635f878da7cede1b4631235",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 21561,
+        "wall": "2:37.57"
+      },
+      {
+        "id": "radix-ui/primitives",
+        "pin": "eb3a2b7091293e27df8f9ba906632d8daa3d81a3",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 63185,
+        "wall": "3:48.87"
+      },
+      {
+        "id": "react-hook-form/react-hook-form",
+        "pin": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 37794,
+        "wall": "1:01.30"
+      },
+      {
+        "id": "reduxjs/redux-toolkit",
+        "pin": "1a7d3b5251ceda61b77928e357a22086b45aaab1",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 100682,
+        "wall": "2:21.67"
+      },
+      {
+        "id": "remix-run/react-router",
+        "pin": "f670432f30e36837d66b59393ea7a53ce2c1fce7",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 97680,
+        "wall": "3:24.45"
+      },
+      {
+        "id": "rollup/rollup",
+        "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "5:11.06"
+      },
+      {
+        "id": "storybookjs/storybook",
+        "pin": "06e4cde51db96a61c70cc76dac75920e1d805110",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 143719,
+        "wall": "24:14.11"
+      },
+      {
+        "id": "sveltejs/svelte",
+        "pin": "26a7166e2303bf321b2806b735149977f28dd5bd",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 35934,
+        "wall": "1:55.99"
+      },
+      {
+        "id": "TanStack/query",
+        "pin": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 46407,
+        "wall": "9:32.63"
+      },
+      {
+        "id": "trpc/trpc",
+        "pin": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 85189,
+        "wall": "7:12.68"
+      },
+      {
+        "id": "typescript-eslint/typescript-eslint",
+        "pin": "904973196321a8b480ae4da7414c7dfbd2dbc9ac",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 20373,
+        "wall": "2:43.29"
+      },
+      {
+        "id": "unjs/nitro",
+        "pin": "925c1355988810051163e76baccf361270037ecd",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "1:55.04"
+      },
+      {
+        "id": "vercel/turborepo",
+        "pin": "eda8172408e89671cf71c39a2ffe4e05e07624bf",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "29:13.39"
+      },
+      {
+        "id": "vitejs/vite",
+        "pin": "60c260dea1fa9f628c22e32b14dddf6ca3088f2b",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "1:58.15"
+      },
+      {
+        "id": "vitest-dev/vitest",
+        "pin": "161e25f663a838f6a30890f8a6827ff83ff1b3c7",
+        "exitCode": 2,
+        "stops": 4,
+        "largestCallObserved": 250007,
+        "wall": "6:29.28"
+      },
+      {
+        "id": "vuejs/core",
+        "pin": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": 20550,
+        "wall": "1:36.09"
+      },
+      {
+        "id": "withastro/astro",
+        "pin": "3ac5ad3ae05ddc461bcc7748f0c55fd6da056652",
+        "exitCode": 2,
+        "stops": 0,
+        "largestCallObserved": 84678,
+        "wall": "9:28.90"
+      },
+      {
+        "id": "yargs/yargs",
+        "pin": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+        "exitCode": 0,
+        "stops": 0,
+        "largestCallObserved": "<20000",
+        "wall": "0:17.01"
+      }
+    ],
+    "unverifiedTail": "pnpm/pnpm reached the 3600 s wall with no stop; its remaining work was not observed."
+  },
+  "outsideScope": "Microsoft TypeScript was not run.",
+  "tests": {
+    "head": "4b760828",
+    "unit": {
+      "tests": 4041,
+      "pass": 4040,
+      "fail": 1,
+      "failing": "graph-core-scaling: first/repeat work is linear (decoded files 0 !== 400); fails identically on the base 2a9df1c2"
+    },
+    "sweepScripts": {
+      "tests": 59,
+      "pass": 59
+    }
+  }
+}

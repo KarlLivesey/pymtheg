@@ -3728,6 +3728,19 @@ The index report (`sync.report.analysisPaths`, and one line of the text
 output) names the path each module took, `reused`, `scoped` or `full`,
 and in order why a scoped analysis was not used.
 
+An unchanged snapshot can reuse the stored analysis when only failed
+JavaScript files are retried and each complete syntax diagnostic set is
+reproduced by a single-file compiler program. The check tries both
+decorator settings and retains the stored results and their retryability.
+It requires the current analyzer version, an unchanged file hash, and
+unchanged source, config and installed declaration inputs elsewhere.
+Every other stored result must pass the scoped analysis's completeness
+check: a compiler limit, a stack overflow diagnostic or another failure
+than the file's own syntax errors takes the full analysis, because a cold
+index might not reproduce it. A failure certified as content, such as a
+tied config's merged syntax failure, is reproduced from the file alone and
+is kept.
+
 Every place where the module, producing one file's result, reads other
 files other than through the checker is marked in the code and registered
 (`PROGRAM_READERS` in `scoped.ts`) with the surface parts that hold what it
@@ -4460,6 +4473,47 @@ source starts with its byte-order mark. The command inventory and indexer
 validate the same encoding without changing the original-byte hash. Keep
 the mark in the stored text so graph spans use the original UTF-16 code
 units. Invalid sequences remain capture errors. Context files use UTF-8.
+
+### TypeScript warm-up and dependence-walk instantiation bound
+
+Two phases of TypeScript analysis ask the checker questions that no link
+depends on directly: the warm-up, which computes declaration types in
+source order before extraction, and the walk that finds which links depend
+on failed files (C-52). The type allocator checks the compiler's counter
+and stops a call in either phase once it observes more than 400,000 type
+instantiations. A stop can
+leave TypeScript's internal instantiation state partly updated, so the
+module discards that checker. Warm-up retries with the stopped file
+skipped. The failed-file walk restarts with a fresh checker and remembers
+the stopped traversal phase and source node. Extraction preserves that
+location when it propagates the stop to the session. When that site is visited
+again, the walk handles its dependence as unknown before asking the
+checker. Bindings in the same destructuring pattern share the query for
+the pattern's type and reuse that stop. They also share a stop while
+reading references in their common initializer. Each property lookup
+retains its own stop site. The walk reads a type's call or construct
+signatures and a pattern's property through the checker
+(`getSignaturesOfType`, `getPropertyOfType`), never through the type
+object: a type's own methods call the compiler's checker directly, outside
+the bound, and resolving a large mapped type's members there took 1,728,071
+instantiations in one unbounded lookup. A repeated stop, a stop without a recorded
+node, or exhaustion of
+the compiler retry budget leaves the whole walk unknown on a fresh
+checker. Extraction lookups are unbounded. The count depends on the snapshot and
+the order of queries, not on machine speed or heap size. The bound is
+enforced at type creation through the compiler's object allocator; the
+installed TypeScript package is unchanged and the default heap is kept.
+
+On Babel's installed checkout, warm-up queries through NodePath's
+overloaded `get` and walk queries in the class-features helper took the
+checker out of the default heap; with the bound the index completes.
+**Trade:** a bound on every checker call was measured and rejected:
+Drizzle and Material UI have extraction lookups of 254,160 and 558,205
+instantiations, and a 250,000 bound withdrew 10 and 1 of their definite
+links. A 250,000 walk bound withdrew 1,494 Vitest links whose walk query
+needs 311,879; 1,000,000 on every call exhausted Babel's heap.
+**Rules out:** raising the heap, shipping a modified compiler, and
+heap-size triggers, which depend on garbage-collection timing.
 
 ### Rust `use` heads that name a dependency crate
 

@@ -1,0 +1,124 @@
+{
+  "id": "babel/babel",
+  "pin": "3e887fb0745da8aeaeb519a15434c189c355a2ba",
+  "node": "24.21.0",
+  "heapSizeLimitBytes": 4496293888,
+  "mode": "source-only",
+  "basis": {
+    "commit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+    "runtimeSha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "warmWallSeconds": 729.796,
+    "analyzed": 19195,
+    "outcome": "finished"
+  },
+  "audit": {
+    "reproducedWithEitherDecoratorSetting": 953,
+    "reproducedWithBothDecoratorSettings": 941,
+    "reproducedWithOnlyOneDecoratorSetting": 12,
+    "failedFiles": 4247,
+    "certifiedContentFailures": 3294
+  },
+  "trial": {
+    "setup": "The unchanged original checkout was mounted read-only in the trial process. Its copied graph directory was mounted separately for writes. The trial syntax reuse patch was applied to the integration basis and kept the same analyzer version and stored result format.",
+    "outcome": "finished",
+    "path": "reused",
+    "observedWallSeconds": 30.85,
+    "peakRssKiB": 970324,
+    "analyzed": 953,
+    "unchanged": 18242,
+    "identicalStoredGraphTables": {
+      "files": {
+        "rows": 19195,
+        "sha256": "aea32b5e2b57a0a662f9b465e9150ac8d200a2f5d7b36c3395edd0388f593ba7"
+      },
+      "symbols": {
+        "rows": 75435,
+        "sha256": "e71954ce9a7ae21a9400ea8c1c0b1bebff641898ff3681a29722b2c7cdc57670"
+      },
+      "links": {
+        "rows": 252767,
+        "sha256": "4af6cd1d66336fb62ba6e9a329340cf93ff0c6acb5a8796c7b03f4af6bffc49e"
+      },
+      "candidates": {
+        "rows": 18494,
+        "sha256": "74a0cdf568b007d89a9fe598aed781a8d76a774bcc357ca257880f2b5bb27ec3"
+      },
+      "libraryTargets": {
+        "rows": 9263,
+        "sha256": "cb0f302d130aa99b80ffe9708166c2c3e4534a0956a3d9f96066aadf68061002"
+      },
+      "parseFailures": {
+        "rows": 3294,
+        "sha256": "6fd7a173e6d3a3122a3304b2c3c638170359963fb9774d9c965c5b0025b74fdc"
+      }
+    }
+  },
+  "excludedAttempt": {
+    "setup": "A relocated copy of the checkout changed five recorded dependency fingerprints for fixture paths, so the re-index correctly used the full path.",
+    "outcome": "wall-limit",
+    "limitSeconds": 180
+  },
+  "completenessReplay": {
+    "reason": "Review fix: reuse now requires every other stored result to pass the scoped analysis's completeness check, or to be a failure the module certified as content.",
+    "setup": "Fresh pinned checkout and graph store on the dev server, source-only, shared machine (load average above 100), default heap.",
+    "cold": {
+      "runtimeCommit": "3a62d0a6",
+      "exitCode": 2,
+      "status": "incomplete",
+      "observedWallSeconds": 1539.36,
+      "peakRssKiB": 3750724,
+      "analyzed": 19195,
+      "failedFiles": 4247,
+      "partialFiles": 7,
+      "links": 252767
+    },
+    "strictCheckWarm": {
+      "runtimeCommit": "3a62d0a6",
+      "path": "full",
+      "declined": [
+        "a stored result it cannot stand on"
+      ],
+      "observedWallSeconds": 1564.0,
+      "peakRssKiB": 3329900,
+      "cause": "161 certified content failures carry no analyzer data: tied configs merge their syntax failures (mergeTied). Every other stored result passed the check: no compiler-limit link, stack diagnostic or compiler baseline."
+    },
+    "finalWarm": {
+      "runtimeCommit": "30b4b49a",
+      "path": "reused",
+      "exitCode": 2,
+      "observedWallSeconds": 127.75,
+      "peakRssKiB": 959840,
+      "analyzed": 953,
+      "unchanged": 18242,
+      "graphTablesBeforeEqualAfter": true,
+      "digestMethod": "sha256 over each table's rows as JSON lines, ordered by the first two columns; not comparable with the trial digests above.",
+      "tables": {
+        "files": {
+          "rows": 19195,
+          "sha256": "cdd397e430af5e98e62db8d2b965b3744b94916cbe9ef91c079fa7df29f0a2f5"
+        },
+        "symbols": {
+          "rows": 75435,
+          "sha256": "96f31ee48721cf1e9bc88893561753e585e80f99c991bd1215ef79d488a024f2"
+        },
+        "links": {
+          "rows": 252767,
+          "sha256": "817465c21280ed1c3195802d9915f33aeeeb8819118970789115a32975fc0b8e"
+        },
+        "candidates": {
+          "rows": 18494,
+          "sha256": "2ed96e157d3de4288e5628fefde9d572e658074fced27856b05c63c60f6f09f1"
+        },
+        "libraryTargets": {
+          "rows": 9263,
+          "sha256": "80aae58838599adc212f450e3d3d8baa0e065458c1e4f5a3504b4e08fef5f288"
+        },
+        "parseFailures": {
+          "rows": 3294,
+          "sha256": "04384bbb9aad300272a74e1878137eeb1702d1e83f56aef602c2288ff8666106"
+        }
+      },
+      "storeBefore": "Written by the strict-check warm index, a full analysis of the same snapshot."
+    }
+  }
+}

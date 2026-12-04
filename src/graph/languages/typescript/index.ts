@@ -16,6 +16,13 @@ import type {
   ParseResult,
   ScopedAnalysis,
 } from "../../types.js";
+import {
+  boundedPhase,
+  checkerCall,
+  CheckerInstantiationLimit,
+  setCallBound,
+  type CheckerStopSite,
+} from "./checker-bound.js";
 import { recoverCompilerBaseline } from "./compiler-baseline.js";
 import {
   CheckerLimit,
@@ -35,7 +42,9 @@ import {
   receiverSurface,
   wholeFileSurface,
 } from "./scoped.js";
+import { diagnosticSet, reproducesJavaScriptFailure } from "./syntax-retry.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
+import { rememberTaintStop, setTaintRetrySites } from "./taint-retry.js";
 import {
   judgeStatistics,
   setGraphBudgets,
@@ -197,6 +206,8 @@ export interface TypeScriptModuleOptions {
   programCharacters?: number;
   /** Called before every checker call the module makes; may throw. */
   checkerFault?: (method: string, node: ts.Node | undefined) => void;
+  /** Instantiations per warm-up or failed-file walk query (QUERY_INSTANTIATIONS otherwise). */
+  checkerInstantiations?: number;
   /** Called before each file's syntax-phase check; may throw. */
   syntaxFault?: (path: string) => void;
   /**
@@ -231,9 +242,8 @@ function attributed(
                 : undefined;
             if (node) lastAsked = node;
             fault?.(key, node);
-            return (value as (...inner: unknown[]) => unknown).apply(
-              checker,
-              args,
+            return checkerCall(checker, () =>
+              (value as (...inner: unknown[]) => unknown).apply(checker, args),
             );
           }
         : value;
@@ -262,7 +272,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `72+typescript-${ts.version}`;
+const MODULE_VERSION = `88+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -434,6 +444,8 @@ function openSession(
     });
     try {
       const checker = attributed(program.getTypeChecker(), hooks.checkerFault);
+      if (hooks.checkerInstantiations !== undefined)
+        setCallBound(checker, hooks.checkerInstantiations);
       if (hooks.taintSteps !== undefined)
         setTaintBudget(checker, hooks.taintSteps);
       if (hooks.judgeSteps !== undefined)
@@ -505,7 +517,9 @@ function openSession(
       };
       lastAsked = undefined;
       try {
-        warm(source);
+        // A query past its instantiation bound stops as a stack limit does:
+        // this file's warm-up is skipped (checker-bound.ts).
+        boundedPhase(checker, () => warm(source));
       } catch (error) {
         return { path, blame: askedFile(), ...thrown(error) };
       }
@@ -1462,6 +1476,22 @@ export function typescriptModule(
           )
         );
       }
+      /** A complete stored result with the programs that loaded it. */
+      function stored(result: ParseResult): boolean {
+        return (
+          complete(result) &&
+          Array.isArray((result.data as { loadedBy?: unknown }).loadedBy)
+        );
+      }
+      /** A failure for the file's own syntax errors (stored as invalid code). */
+      function invalid(result: ParseResult): boolean {
+        return (
+          result.status === "failed" &&
+          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
+            ?.analyzer === MODULE_VERSION &&
+          (result.data as { invalid?: unknown }).invalid === true
+        );
+      }
       function taintLimited(result: ParseResult): boolean {
         return result.links.some((link) => {
           const data = link.data as
@@ -1549,9 +1579,6 @@ export function typescriptModule(
         const previous = previousFiles.get(path);
         if (!previous || !files.some((file) => file.path === path))
           return declined("no previous facts");
-        const stored = (result: ParseResult) =>
-          complete(result) &&
-          Array.isArray((result.data as { loadedBy?: unknown }).loadedBy);
         // Structural judgements and dependence graph queries each share
         // memo entries and a program budget (C-47, C-52).
         if (
@@ -1563,11 +1590,6 @@ export function typescriptModule(
         // Another file may have failed for its own syntax errors (stored
         // as invalid code): the programs this analysis builds must then not
         // load it (checked there). Any other failure: no scoped analysis.
-        const invalid = (result: ParseResult) =>
-          result.status === "failed" &&
-          (result.data as { analyzer?: unknown; invalid?: unknown } | undefined)
-            ?.analyzer === MODULE_VERSION &&
-          (result.data as { invalid?: unknown }).invalid === true;
         if (
           !stored(previous.result) ||
           // The edited file itself was not renamed for the compiler (rename.ts).
@@ -1662,24 +1684,41 @@ export function typescriptModule(
       function retriedOnly(
         retried: readonly GraphFile[],
       ): ScopedAnalysis | undefined {
-        // This path can only reproduce the single diagnostic from a failed
-        // config. Richer failures still take the full analysis.
+        // Every kept result must be one a cold index gives again: a compiler
+        // limit, for one, may not recur, as for a scoped analysis. A failure
+        // certified as content (its whole diagnostic set reproduced from the
+        // file alone, as a tied config's merged failure is) recurs, and
+        // nothing is extracted again here for it to change.
+        const retriedPaths = new Set(retried.map((old) => old.path));
         if (
-          retried.some(({ result }) => {
-            const message = result.diagnostics[0]?.message;
-            return (
-              message === undefined ||
-              JSON.stringify(result) !== JSON.stringify(failed(message))
-            );
-          })
+          files.some(
+            (file) =>
+              !retriedPaths.has(file.path) &&
+              !stored(file.result) &&
+              !invalid(file.result) &&
+              !(
+                file.result.status === "failed" &&
+                file.result.failureKind === "content"
+              ),
+          )
         )
-          return declined("a retried failure");
-        const model = buildModel();
+          return declined("a stored result it cannot stand on");
+        let model: ReturnType<typeof buildModel> | undefined;
         const again: AnalyzedFile[] = [];
         for (const old of retried) {
-          const message = model.failures.get(old.path);
-          const result = message === undefined ? undefined : failed(message);
-          if (!result || JSON.stringify(result) !== JSON.stringify(old.result))
+          const { result } = old;
+          if (invalid(result) && reproducesJavaScriptFailure(old)) {
+            again.push({ path: old.path, result });
+            continue;
+          }
+          const message = result.diagnostics[0]?.message;
+          if (
+            message === undefined ||
+            JSON.stringify(result) !== JSON.stringify(failed(message))
+          )
+            return declined("a retried failure");
+          model ??= buildModel();
+          if (model.failures.get(old.path) !== message)
             return declined("a retried failure");
           again.push({ path: old.path, result });
         }
@@ -2179,11 +2218,13 @@ export function typescriptModule(
           ):
             | { result: ParseResult }
             | { limit: string }
+            | { taintStop: CheckerStopSite | undefined }
             | { drop: string; blame: string | undefined }
             | { internal: string } => {
             lastAsked = undefined;
             if (exhaustedSessions.has(session))
               markTaintExhausted(session.checker);
+            else setTaintRetrySites(session, session.checker);
             try {
               if (injectedExtractionFaults.has(path))
                 throw new TypeError("injected internal fault (test)");
@@ -2310,6 +2351,8 @@ export function typescriptModule(
               }
               return { result: withoutUnknownCauses(result) };
             } catch (error) {
+              if (error instanceof CheckerInstantiationLimit)
+                return { taintStop: error.site };
               if (error instanceof CheckerLimit) return { limit: error.key };
               if (isCompilerAssertion(error))
                 return { drop: compilerFailure(error), blame: askedFile() };
@@ -2341,6 +2384,17 @@ export function typescriptModule(
               if ("result" in outcome) return outcome.result;
               // A rebuild below inherits a walk that reached its budget.
               noteExhausted(session);
+              if ("taintStop" in outcome) {
+                if (
+                  attempt >= MAX_LIMIT_RETRIES ||
+                  session.rebuilds >= MAX_PROGRAM_REBUILDS ||
+                  !outcome.taintStop ||
+                  !rememberTaintStop(session, outcome.taintStop)
+                )
+                  exhaustedSessions.add(session);
+                session.rebuild();
+                continue;
+              }
               if ("limit" in outcome) {
                 if (
                   attempt < MAX_LIMIT_RETRIES &&
@@ -2711,10 +2765,6 @@ export function typescriptModule(
         // exceptions and diagnostics added by a Program remain retryable. Compare
         // the whole diagnostic set: a local syntax error must not hide another,
         // context-dependent failure. Tied configs may order diagnostics differently.
-        const diagnosticSet = (diagnostics: readonly Diagnostic[]) =>
-          JSON.stringify(
-            diagnostics.map((item) => JSON.stringify(item)).sort(),
-          );
         for (const item of results) {
           if (
             item.result.status !== "failed" ||
