@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: MIT
+import { agentLimits } from "./limits.js";
+import { emissionSections } from "./emissions.js";
+import { interfaceOutput, agentSource, propertyOutput } from "./identities.js";
+import { contractDocument } from "../contracts/document.js";
+import {
+  emitImplementationCheck,
+  implementationCheckOptionsSchema,
+} from "../contracts/implementation-check.js";
+import {
+  scaffoldBodyModes,
+  outputModes,
+  defaultScaffoldBodyMode,
+} from "../shared/outputs.js";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { json } from "../shared/identity.js";
+import { traceSteps } from "../reporting/trace.js";
+import { findingPresenter } from "../reporting/explain.js";
+import type { AgentWorkspace } from "./workspace.js";
+import { page, output, annotations } from "./server-shared.js";
+// Generated implementation checks and scaffolds, and paged run results.
+export function registerResultTools(
+  server: McpServer,
+  workspace: AgentWorkspace,
+) {
+  server.registerTool(
+    "emit_implementation_check",
+    {
+      description:
+        "Generate a separate compiler-check file for a named handwritten implementation and its generated contracts. TypeScript checks exact inputs; Go checks pointer method signatures; Rust checks its trait bound. Include this file in the normal build. No files are written and no compiler result is claimed.",
+      inputSchema: implementationCheckOptionsSchema
+        .extend({ runId: z.string() })
+        .strict(),
+      annotations,
+    },
+    async (a, ctx) => {
+      const run = await workspace.get(a.runId, ctx.mcpReq.signal);
+      if (!run.ir)
+        throw Error(
+          run.report.diagnostics.some((d) => d.severity === "error")
+            ? "This run has error findings and no typed model. Fix the design, check it again and use the new runId."
+            : "The typed model for this run is no longer retained (only the three newest are kept). Check the design again and use the new runId.",
+        );
+      const errors = run.report.diagnostics.filter(
+        (d) => d.severity === "error",
+      ).length;
+      if (errors)
+        throw Error(
+          `This run has ${errors} error finding${errors === 1 ? "" : "s"}. Fix them, check the design again, then generate its implementation check from the new runId.`,
+        );
+      const contracts = await workspace.outputs.emit(
+        contractDocument(run.ir),
+        a.target,
+        "fail-fast",
+        ctx.mcpReq.signal,
+        "contracts",
+      );
+      return output(emitImplementationCheck(contracts, a));
+    },
+  );
+  server.registerTool(
+    "emit_scaffold",
+    {
+      description:
+        "Generate TypeScript, Rust or Go types and function signatures with fail-fast stubs by default (or explicitly empty bodies) from an existing checked run. Does not write files or invent unresolved contracts. This is incomplete scaffolding, not working or verified application code. Large outputs return an emissionId; retrieve exact text with read_scaffold.",
+      inputSchema: z
+        .object({
+          runId: z.string(),
+          target: z
+            .string()
+            .regex(/^[a-z][a-z0-9_-]{0,39}$/)
+            .default("typescript"),
+          body: z.enum(scaffoldBodyModes).default(defaultScaffoldBodyMode),
+          mode: z.enum(outputModes).default("stubs"),
+        })
+        .strict(),
+      annotations,
+    },
+    async (a, ctx) => {
+      const run = await workspace.get(a.runId, ctx.mcpReq.signal);
+      if (!run.ir)
+        throw Error(
+          "No typed model is available for this run. Re-run check_design, then use the new run ID.",
+        );
+      const emitted = await workspace.outputs.emit(
+        contractDocument(run.ir, a.body),
+        a.target,
+        a.body,
+        ctx.mcpReq.signal,
+        a.mode,
+      );
+      const generated = {
+        ...emitted,
+        symbols: emitted.symbols.map((symbol) => ({
+          ...symbol,
+          symbolId: agentSource(workspace.root, symbol.symbolId),
+          span: {
+            ...symbol.span,
+            file: agentSource(workspace.root, symbol.span.file),
+          },
+        })),
+      };
+      if (ctx.mcpReq.signal.aborted)
+        throw Error("Scaffold generation cancelled");
+      const artifact = workspace.emissions.put(run.id, generated);
+      const errorCount = run.report.diagnostics.filter(
+        (d) => d.severity === "error",
+      ).length;
+      const omitted = generated.contractManifest?.omitted ?? [];
+      const baselineReady =
+        generated.contractManifest !== undefined &&
+        omitted.length === 0 &&
+        errorCount === 0;
+      const partialReasons = [
+        ...(errorCount
+          ? [
+              `the design has ${errorCount} error finding${errorCount === 1 ? "" : "s"}`,
+            ]
+          : []),
+        ...(generated.contractManifest === undefined
+          ? ["this target produced no contract manifest"]
+          : []),
+        ...(omitted.length
+          ? [
+              `${omitted.length} declaration${omitted.length === 1 ? " is" : "s are"} omitted from it (${omitted
+                .slice(0, 5)
+                .map((o) => `${o.name}: ${o.reason}`)
+                .join("; ")}${omitted.length > 5 ? "; …" : ""})`,
+            ]
+          : []),
+      ];
+      const baseline = {
+        complete: baselineReady,
+        meaning: baselineReady
+          ? "Complete declared-interface coverage. This does not establish implementation behaviour."
+          : `Partial contract baseline: ${partialReasons.join(", and ")}. Keep this limitation when comparing later versions.`,
+      };
+      const complete = {
+        ...generated,
+        baseline,
+        emissionId: artifact.emissionId,
+        requiresPaging: false,
+        run: workspace.summary(run),
+      };
+      if (
+        Buffer.byteLength(
+          json({ viewSchema: "pymtheg.agent/v1", ...complete }),
+        ) <= agentLimits.responseBytes
+      )
+        return output(complete);
+      return output({
+        ...artifact,
+        baseline,
+        requiresPaging: true,
+        readTool: "read_scaffold",
+        message:
+          "Retrieve source, manifest and details with read_scaffold. Concatenate text pages in nextOffset order; use contentHash to check the complete text.",
+        run: workspace.summary(run),
+      });
+    },
+  );
+  server.registerTool(
+    "read_scaffold",
+    {
+      description:
+        "Read exact pages from an immutable generated artifact. Sections: source text, manifest JSON, or details JSON (symbol mappings, notes, dependencies and omissions). This never executes the emitter or writes files. Use nextOffset until null; contentHash covers the complete UTF-8 section.",
+      inputSchema: z
+        .object({
+          emissionId: z.string().min(1).max(80),
+          section: z.enum(emissionSections).default("source"),
+          offset: z.number().int().nonnegative().default(0),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(agentLimits.textPageCharacters)
+            .default(agentLimits.textPageCharacters),
+        })
+        .strict(),
+      annotations,
+    },
+    (a) =>
+      output(
+        workspace.emissions.read(a.emissionId, a.section, a.offset, a.limit),
+      ),
+  );
+  server.registerTool(
+    "read_run",
+    {
+      description:
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace.",
+      inputSchema: z
+        .object({
+          runId: z.string(),
+          section: z
+            .enum([
+              "summary",
+              "findings",
+              "properties",
+              "costs",
+              "trace",
+              "consumer_findings",
+              "consumer_properties",
+              "plan_impact",
+            ])
+            .default("summary"),
+          propertyId: z.string().optional(),
+          ...page,
+        })
+        .strict(),
+      annotations,
+    },
+    async (a, ctx) => {
+      const run = await workspace.get(a.runId, ctx.mcpReq.signal),
+        summary = workspace.summary(run);
+      if (a.section === "summary") return output(summary);
+      if (a.section === "plan_impact") {
+        if (!run.planImpact)
+          return output({
+            complete: false,
+            reason:
+              run.planImpactError ??
+              "Planning impact was not checked for this run.",
+          });
+        const { items, ...details } = run.planImpact;
+        return output({
+          ...details,
+          total: items.length,
+          offset: a.offset,
+          items: items.slice(a.offset, a.offset + a.limit),
+          nextOffset:
+            a.offset + a.limit < items.length ? a.offset + a.limit : null,
+        });
+      }
+      const properties = (
+        a.section === "consumer_properties"
+          ? (run.report.consumers?.results ?? [])
+          : run.report.results
+      ).filter(
+        (r) =>
+          !a.propertyId ||
+          agentSource(workspace.root, r.propertyId) === a.propertyId ||
+          r.propertyId === a.propertyId,
+      );
+      if (a.propertyId && !properties.length)
+        throw Error("Property does not belong to this run");
+      let items: unknown[];
+      if (a.section === "findings")
+        items = run.report.diagnostics.map((d) =>
+          interfaceOutput(
+            workspace.root,
+            findingPresenter(run.report)(d) as unknown as Record<
+              string,
+              unknown
+            >,
+          ),
+        );
+      else if (a.section === "consumer_findings")
+        items = (run.report.consumers?.diagnostics ?? []).map((d) =>
+          interfaceOutput(
+            workspace.root,
+            findingPresenter(run.report)(d) as unknown as Record<
+              string,
+              unknown
+            >,
+          ),
+        );
+      else if (a.section === "costs")
+        items = properties
+          .filter((r) => r.analysisKind === "cost")
+          .map((r) => propertyOutput(workspace.root, r));
+      else if (a.section === "trace") {
+        const property = properties.find(
+          (r) =>
+            r.witnessOrDerivation &&
+            typeof r.witnessOrDerivation === "object" &&
+            "states" in r.witnessOrDerivation,
+        );
+        if (!property)
+          throw Error(
+            "No counterexample trace is available for this selection",
+          );
+        const steps = traceSteps(property);
+        return output({
+          summary,
+          propertyId: agentSource(workspace.root, property.propertyId),
+          witnessValidation: property.witnessValidation,
+          total: steps.length,
+          offset: a.offset,
+          steps: steps.slice(a.offset, a.offset + a.limit).map((step) => ({
+            ...step,
+            span: step.span
+              ? {
+                  ...step.span,
+                  file: agentSource(workspace.root, step.span.file),
+                }
+              : null,
+          })),
+          nextOffset:
+            a.offset + a.limit < steps.length ? a.offset + a.limit : null,
+        });
+      } else items = properties.map((r) => propertyOutput(workspace.root, r));
+      return output({
+        summary,
+        total: items.length,
+        offset: a.offset,
+        items: items.slice(a.offset, a.offset + a.limit),
+        nextOffset:
+          a.offset + a.limit < items.length ? a.offset + a.limit : null,
+      });
+    },
+  );
+}
