@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// C-99 (provisional): Deno's manual node_modules lookup for a linked
-// workspace package. Expected answers follow Deno 2.9.8 controls in
-// evidence/c-99/presence-controls.sh.
+// Deno import routes: a manual node_modules link to a workspace package
+// (expected answers follow Deno 2.9.8 controls in
+// evidence/c-99/presence-controls.sh), package aliases, scoped maps and
+// dynamic imports through the captured specifier map.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -9,7 +10,6 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
-  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -17,15 +17,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  checkDependencyInputs,
-  DependencyInputs,
-} from "../dist/graph/dependency-inputs.js";
-import {
   indexProject,
   LanguageRegistry,
   SqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import { clean, project } from "./graph-typescript-fixture.mjs";
 
 const kit = (label) => ({
   "package.json": JSON.stringify({
@@ -60,195 +57,6 @@ async function scratch(run) {
     rmSync(base, { recursive: true, force: true });
   }
 }
-
-// ---------------------------------------------------------------------------
-// The installed lookup.
-
-test("the installed provider lookup gives present, absent and unverified answers", async () => {
-  await scratch(async (base) => {
-    const cases = [
-      ["root link", {}, { state: "present", path: "libs/root" }],
-      [
-        "nearer link inside the checkout",
-        { "app/node_modules/@trial/kit": { link: "../../../libs/closer" } },
-        { state: "present", path: "libs/closer" },
-      ],
-      [
-        "nearer link outside the checkout",
-        { "app/node_modules/@trial/kit": { link: join(base, "outside") } },
-        { state: "unverified", reason: "escapes-checkout" },
-      ],
-      [
-        "nearer dangling link",
-        { "app/node_modules/@trial/kit": { link: "../../../libs/missing" } },
-        { state: "present", path: "libs/root" },
-      ],
-      [
-        "nearer plain file",
-        { "app/node_modules/@trial/kit": "x\n" },
-        { state: "unverified", reason: "not-a-directory" },
-      ],
-      [
-        "nearer directory without a manifest",
-        { "app/node_modules/@trial/kit/index.ts": "x\n" },
-        { state: "unverified", reason: "no-manifest" },
-      ],
-      [
-        "nearer link loop",
-        {
-          "app/node_modules/@trial/kit": { link: "kit2" },
-          "app/node_modules/@trial/kit2": { link: "kit" },
-        },
-        { state: "unverified", reason: "link-loop" },
-      ],
-    ];
-    for (const [index, [label, extra, expected]] of cases.entries()) {
-      const root = join(base, `lookup-${index}`);
-      write(root, {
-        ...under("libs/root", kit("root")),
-        ...under("libs/closer", kit("closer")),
-        "node_modules/@trial/kit": { link: "../../libs/root" },
-        ...extra,
-      });
-      const inputs = new DependencyInputs(root, "typescript");
-      assert.deepEqual(
-        inputs.installedProvider("app", "@trial/kit"),
-        expected,
-        label,
-      );
-    }
-  });
-});
-
-test("link text is followed physically, not lexically", async () => {
-  await scratch(async (base) => {
-    const root = join(base, "physical");
-    write(root, {
-      ...under("libs/root", kit("lexical")),
-      ...under("libs/deep/root", kit("physical")),
-      "libs/deep/inner/.keep": "",
-      "libs/sym": { link: "deep/inner" },
-      "libs/plain/.keep": "",
-      "libs/deep/file.txt": "",
-      "libs/file-link": { link: "deep/file.txt" },
-      "node_modules/@trial/kit": { link: "../../libs/sym/../root" },
-    });
-    // Deno 2.9.8 runs libs/deep/root (parent-after-symlink).
-    assert.deepEqual(
-      new DependencyInputs(root, "typescript").installedProvider(
-        ".",
-        "@trial/kit",
-      ),
-      { state: "present", path: "libs/deep/root" },
-    );
-    unlinkSync(join(root, "node_modules/@trial/kit"));
-    symlinkSync(
-      "../../libs/missing/../root",
-      join(root, "node_modules/@trial/kit"),
-    );
-    // Deno 2.9.8: "not a dependency" (parent-after-missing).
-    assert.equal(
-      new DependencyInputs(root, "typescript").installedProvider(
-        ".",
-        "@trial/kit",
-      ).state,
-      "unverified",
-    );
-    unlinkSync(join(root, "node_modules/@trial/kit"));
-    symlinkSync(
-      "../../libs/plain/../root",
-      join(root, "node_modules/@trial/kit"),
-    );
-    assert.deepEqual(
-      new DependencyInputs(root, "typescript").installedProvider(
-        ".",
-        "@trial/kit",
-      ),
-      { state: "present", path: "libs/root" },
-    );
-    const provider = join(root, "node_modules/@trial/kit");
-    unlinkSync(provider);
-    symlinkSync("../../libs/file-link/../root", provider);
-    assert.throws(() => statSync(provider), { code: "ENOTDIR" });
-    assert.equal(
-      new DependencyInputs(root, "typescript").installedProvider(
-        ".",
-        "@trial/kit",
-      ).state,
-      "unverified",
-    );
-  });
-});
-
-test("a recorded provider lookup notices every change that moves Deno's answer", async () => {
-  await scratch(async (base) => {
-    const close = "app/node_modules/@trial/kit";
-    const mutations = [
-      [
-        "nearer link outside the checkout",
-        (root) => symlinkSync(join(base, "outside"), join(root, close)),
-        true,
-      ],
-      [
-        "nearer link inside the checkout",
-        (root) => symlinkSync("../../../libs/closer", join(root, close)),
-        true,
-      ],
-      [
-        "nearer node_modules made an outside link",
-        (root) => {
-          rmSync(join(root, "app/node_modules"), { recursive: true });
-          symlinkSync(join(base, "outside-nm"), join(root, "app/node_modules"));
-        },
-        true,
-      ],
-      [
-        "root link retargeted outside",
-        (root) => {
-          unlinkSync(join(root, "node_modules/@trial/kit"));
-          symlinkSync(
-            join(base, "outside"),
-            join(root, "node_modules/@trial/kit"),
-          );
-        },
-        true,
-      ],
-      [
-        "unrelated package added",
-        (root) =>
-          write(root, { "node_modules/@trial/other/package.json": "{}" }),
-        false,
-      ],
-    ];
-    write(base, { "outside-nm/@trial/kit": { link: join(base, "outside") } });
-    for (const [index, [label, mutate, changes]] of mutations.entries()) {
-      const root = join(base, `trace-${index}`);
-      write(root, {
-        ...under("libs/root", kit("root")),
-        ...under("libs/closer", kit("closer")),
-        "node_modules/@trial/kit": { link: "../../libs/root" },
-        "app/node_modules/@trial/.keep": "",
-      });
-      const inputs = new DependencyInputs(root, "typescript");
-      assert.equal(
-        inputs.installedProvider("app", "@trial/kit").state,
-        "present",
-      );
-      const records = inputs.records();
-      assert.deepEqual(checkDependencyInputs(root, records).changed, [], label);
-      mutate(root);
-      assert.equal(
-        checkDependencyInputs(root, records).changed.length > 0,
-        changes,
-        label,
-      );
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The graph.
-
 const registry = () => new LanguageRegistry([typescript]);
 const manual = { workspace: ["./packages/*"], nodeModulesDir: "manual" };
 const appUser = `import { helper } from "@trial/kit/helper";
@@ -518,5 +326,124 @@ test("the linked route applies to checkout modules, not to an npm package's own 
       "packages/app/node_modules/lib/index.d.ts",
     ),
     undefined,
+  );
+});
+
+const libraryTarget = (link) => {
+  assert.equal(
+    link.resolution,
+    "library",
+    `${link.targetName} ${JSON.stringify(link.data)}`,
+  );
+  assert.equal(link.libraries.length, 1);
+  const { id, ...target } = link.libraries[0];
+  return target;
+};
+
+test("Deno package aliases and scoped maps select the actual registry or checkout file", async () => {
+  await project(
+    {
+      // Hono runtime-tests/deno/deno.json uses this registry mapping.
+      "deno/tsconfig.json":
+        '{"compilerOptions":{"module":"esnext","allowImportingTsExtensions":false}}',
+      "deno/deno.jsonc": `{
+        // Deno expands inline package-root aliases to package subpaths.
+        "imports": {
+          "@std/assert": "jsr:@std/assert@^1.0.3",
+          "fs": "node:fs",
+          "helper": "./helper.ts",
+          "remote": "https://example.test/mod.ts"
+        },
+        "scopes": { "./legacy/": { "@std/assert": "npm:assert@^2.0.0" } }
+      }`,
+      "deno/helper.ts": "export function here() {}",
+      "deno/main.ts": `import { assertEquals as equal } from '@std/assert';
+        import { assertRejects } from '@std/assert/assert-rejects';
+        import * as fs from 'fs';
+        import { here } from 'helper';
+        import { go } from 'remote';
+        import { fail } from 'unmapped';
+        equal(1, 1); assertRejects(() => Promise.reject()); fs.readFileSync('x');
+        here(); go(); fail();`,
+      "deno/legacy/main.ts": `import { equal } from '@std/assert'; equal(1, 1);`,
+      "separate/deno.json": '{"importMap":"./maps/import-map.json"}',
+      "separate/maps/import-map.json":
+        '{"imports":{"package/":"npm:@scope/other@2.0.0/"}}',
+      "separate/main.ts": `import { load } from 'package/client'; load();`,
+      "variants/deno.precompile.json":
+        '{"imports":{"@std/assert":"jsr:@std/assert@^1.0.3","only":"node:fs"}}',
+      "variants/deno.react-jsx.json":
+        '{"imports":{"@std/assert":"jsr:@std/assert@^1.0.3","only":"npm:fs"}}',
+      "variants/main.ts": `import { assertEquals } from '@std/assert';
+        import { readFileSync } from 'only';
+        assertEquals(1, 1); readFileSync('x');`,
+      "uncaptured/deno.json": '{"importMap":"../unavailable.json"}',
+      "uncaptured/main.ts": `import { load } from 'package'; load();`,
+    },
+    async (graph, report) => {
+      clean(report);
+      const call = (name) => graph.link("deno/main.ts", name, "calls");
+      assert.deepEqual(libraryTarget(call("equal")), {
+        ecosystem: "jsr",
+        unit: "@std/assert",
+        symbol: "assertEquals",
+        evidence: "import-binding",
+      });
+      assert.equal(
+        libraryTarget(call("assertRejects")).symbol,
+        "assert-rejects:assertRejects",
+      );
+      assert.equal(libraryTarget(call("readFileSync")).ecosystem, "node");
+      assert.equal(graph.target(call("here")), "deno/helper.ts#here");
+      assert.equal(call("go").resolution, "unresolved");
+      assert.equal(call("fail").resolution, "unresolved");
+      assert.deepEqual(
+        libraryTarget(graph.link("deno/legacy/main.ts", "equal", "calls")),
+        {
+          ecosystem: "npm",
+          unit: "assert",
+          symbol: "equal",
+          evidence: "import-binding",
+        },
+      );
+      assert.deepEqual(
+        libraryTarget(graph.link("separate/main.ts", "load", "calls")),
+        {
+          ecosystem: "npm",
+          unit: "@scope/other",
+          symbol: "client:load",
+          evidence: "import-binding",
+        },
+      );
+      assert.equal(
+        libraryTarget(graph.link("variants/main.ts", "assertEquals", "calls"))
+          .ecosystem,
+        "jsr",
+      );
+      assert.equal(
+        graph.link("variants/main.ts", "readFileSync", "calls").resolution,
+        "unresolved",
+      );
+      assert.equal(
+        graph.link("uncaptured/main.ts", "load", "calls").resolution,
+        "unresolved",
+      );
+    },
+  );
+});
+
+test("deferred dynamic imports use the captured Deno specifier map", async () => {
+  await project(
+    {
+      "deno.json": '{"imports":{"shim":"./dep.ts"}}',
+      "main.ts": 'import.defer("shim").then(ns => ns.run());',
+      "dep.ts": "export function run() {}",
+    },
+    (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, []);
+      const imported = graph.link("main.ts", '"shim"', "imports");
+      assert.equal(graph.target(imported)?.split("#")[0], "dep.ts");
+    },
   );
 });
