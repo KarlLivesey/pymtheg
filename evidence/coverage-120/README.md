@@ -664,6 +664,14 @@ from a fresh checker. The diagnostic
 later reached its 24-minute cap after 17 stops, with no published graph.
 Several stops were in different parts of the same `fields.ts` file.
 The production installed replay on the new checkpoint is separate.
+
+A follow-up isolated a stop shared by five sibling bindings in
+`fields.ts`. They all read the same destructuring pattern type. The
+corrected diagnostic stopped once at the pattern and next stopped in a
+different declaration. The product change shares the stopped type and
+initializer queries and keeps the per-property lookup distinct. A
+regression uses a fresh checker and verifies that all affected siblings
+have unknown dependence while an unrelated declaration stays clear.
 [Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
 
 An installed Rollup replay on `bbca1870` finishes cold and warm and
@@ -818,6 +826,24 @@ symbol, checkout-candidate and library-target tables. The digests agree
 after mapping project-specific IDs and sorting unresolved target ID
 sets. The comparison found zero changes in resolution or definite
 targets. The bounded Polars runs are unscored. [Guard invalidation draft](https://github.com/KarlLivesey/pymtheg/pull/124)
+
+Without the import-head rule, a separate Polars probe stayed at the
+`polars_bail` lookup in `polars-cli` through four million evaluations.
+At the 600,000-evaluation comparison point, the 4,096-test limit had
+discarded 134,715 traces. The 8,192-test candidate reached 1,459 evaluated
+root lookups and discarded 11,521 traces. The 16,384-test candidate
+reached 1,458 roots at the same Polars Python group with zero discards.
+Its peak RSS was 3,600,848 KiB under the default Node heap.
+
+Draft `a022d240` applies the larger limit only during early macro lookup.
+All 43 focused tests pass, and the normalized Vector tables still match
+the integration checkpoint. The Polars source-only replay uses
+graph-runtime-v2 digest
+`6faa7a9628569d64318d5e1a8a5d6f73823c15ef91b2fa0b22183aee7f330c2e`.
+The declared Polars nightly completed the locked dependency fetch. Three
+Python-runtime build scripts then tried to write in the read-only
+diagnostic checkout. A retry uses a disposable writable copy at the same
+pin. [Early trace fix](https://github.com/KarlLivesey/pymtheg/pull/124)
 
 On the 43-file SWC declaration-blame subset that retains both
 `wrap-contracts` bundles, the control and intrinsic producer-miss cache
