@@ -13,8 +13,16 @@
   means unresolved evidence, explicitly reported; never a passed property.
 - Keep one typed ProjectIR and source snapshot. Analyses and lowering must not
   reparse sources or implement conflicting outcome, cost or ownership semantics.
-- Preserve historical research and logs. Put new implementation evidence in evidence/.
-- Update the support matrix and decision ledger when contracts or support change.
+- Preserve historical research and logs. Keep new evidence small: the command,
+  the result and what it shows, under evidence/.
+- Keep documentation minimal (Karl, 4 December 2026): change docs/support.md or
+  the decision ledger only when what a user can rely on changes, in a few lines.
+  Do not spend time polishing notes, descriptions or evidence write-ups; they
+  go stale quickly. Wording is never a review blocker.
+- Merge bar (Karl, 4 December 2026): a pull request merges when it builds, its
+  checks pass and the commands it touches work. Reviews block only for a broken
+  command, a crash or hang, a failed check, or a wrong result shown by a
+  reproducer; everything else is a follow-up.
 - Keep control flow clear, name things for their roles, and reuse existing
   mechanisms where they fit. Review handling of supported inputs, failures,
   retries and concurrent operations. Verify changed behavior through the normal
