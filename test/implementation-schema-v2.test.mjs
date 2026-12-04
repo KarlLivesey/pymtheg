@@ -562,15 +562,13 @@ test("observed graph v2 has no whole-graph count cap and holds one part at a tim
       const nodes = Array.from({ length: perFile }, (_, i) =>
         node(path, "function", `f${i}`, "function"),
       );
-      const edges = nodes
-        .slice(1)
-        .map((target, i) =>
-          edge(nodes[i].id, {
-            to: target.id,
-            availability: "observed",
-            resolution: "resolved",
-          }),
-        );
+      const edges = nodes.slice(1).map((target, i) =>
+        edge(nodes[i].id, {
+          to: target.id,
+          availability: "observed",
+          resolution: "resolved",
+        }),
+      );
       built++;
       largestPart = Math.max(largestPart, nodes.length);
       yield part(path, nodes, edges);
