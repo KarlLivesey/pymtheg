@@ -1,0 +1,153 @@
+{
+  "pin": {
+    "id": "pola-rs/polars",
+    "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28"
+  },
+  "baseline": {
+    "commit": "a022d240",
+    "releaseSha256": "6faa7a9628569d64318d5e1a8a5d6f73823c15ef91b2fa0b22183aee7f330c2e"
+  },
+  "candidate": {
+    "commit": "7ef00bf6",
+    "releaseSha256": "0fc711c001f6bd0dbcd783865977acf94edab4a6c8ca06a6524421fc837e8ef1",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "boundedDiagnostic": {
+    "input": "Disposable copies of the tracked Polars pin. The diagnostic instruments the compiled Rust resolver and memo. The grouping prototype uses the same representative-ancestor test and first-match ordering as the candidate.",
+    "root": "crates/polars/tests/it/io/parquet/read/mod.rs panic",
+    "phase": "early macro lookup",
+    "rootOrdinal": 2023,
+    "evaluationsAtRootStart": 697469,
+    "comparedEvaluations": 1000000,
+    "baselineVariantChecks": 118505337,
+    "prototypeVariantChecks": 54086839,
+    "bothRuns": {
+      "memoGets": 4031775,
+      "hits": 3031776,
+      "missesWithVariants": 607357,
+      "missesWithoutVariants": 392642,
+      "insertions": 965370,
+      "keyEvictions": 341683
+    },
+    "prototypeIndexedGets": 1199730,
+    "scored": false
+  },
+  "boundedRecencyDiagnostic": {
+    "phase": "early macro lookup",
+    "rootOrdinal": 2023,
+    "evaluationsAtRootStart": 697469,
+    "comparedEvaluations": 1000000,
+    "change": "Promote a bucket to the newest key after a memo hit within this root. Both runs use the required-ancestor index and start with the same eviction policy.",
+    "indexedBaseline": {
+      "variantChecks": 54086839,
+      "hits": 3031776,
+      "missesWithVariants": 607357,
+      "missesWithoutVariants": 392642,
+      "insertions": 965370,
+      "keyEvictions": 341683,
+      "observedWallSecondsAtPrefix": 310.446
+    },
+    "indexedWithRecency": {
+      "variantChecks": 29575067,
+      "hits": 2626297,
+      "missesWithVariants": 556686,
+      "missesWithoutVariants": 443313,
+      "insertions": 925578,
+      "keyEvictions": 352524,
+      "observedWallSecondsAtPrefix": 330.023
+    },
+    "result": "Both runs stop inside the same root at the evaluation limit. Recency lowers the number of candidate checks and raises misses without variants and key evictions. The run provides no evidence of faster completion.",
+    "scored": false
+  },
+  "baselinePhaseDiagnostic": {
+    "parentReleaseSha256": "6faa7a9628569d64318d5e1a8a5d6f73823c15ef91b2fa0b22183aee7f330c2e",
+    "method": "Direct resolver replay with phase, root, guard count and heap observations. The lookup memo is byte-identical to the baseline build.",
+    "rustFiles": 2387,
+    "phase": "early macro lookup",
+    "rootOrdinal": 2023,
+    "lastReportedEvaluations": 15000000,
+    "observedGuardsAtTenAndFifteenMillion": 27645,
+    "heapBytesAtLastSample": 3034236520,
+    "peakRssKiB": 4843396,
+    "wallSeconds": 5401.09,
+    "exitCode": 124,
+    "outcome": "wall-limit",
+    "traceSha256": "b16bdb644060d0c63247285fec49145198abcd56b3126c103ba5eb1eb5fb4216",
+    "graphProduced": false,
+    "scored": false
+  },
+  "boundedKeyBudgetDiagnostic": {
+    "inputSha256": "6c17579732bb48124bc499c197f4ca01c34c4a7fedc7d87af308ee32916ca28c",
+    "rootOrdinal": 2023,
+    "evaluationsAtRootStart": 697469,
+    "comparedEvaluations": 250000,
+    "method": "Replay the captured Rust analysis input with the same instrumented ancestor index in both runs. Only the maximum number of distinct memo keys within the measured root changes. Variant budgets and trace matching stay fixed.",
+    "originalKeyLimit": {
+      "keys": 16384,
+      "peakVariants": 45700,
+      "variantChecks": 12297534,
+      "keyEvictions": 62866,
+      "variantEvictions": 0,
+      "peakRssKiB": 4260480,
+      "observedRootWallSeconds": 82.906
+    },
+    "doubledKeyLimit": {
+      "keys": 32768,
+      "peakVariants": 89174,
+      "variantChecks": 9649911,
+      "keyEvictions": 39467,
+      "variantEvictions": 0,
+      "peakRssKiB": 4659532,
+      "observedRootWallSeconds": 87.324
+    },
+    "outcome": "Both replays stopped in the same root at the diagnostic evaluation limit. The larger budget reduced evictions and variant checks and retained almost twice as many variants. Neither replay returned an analysis result.",
+    "scored": false
+  },
+  "verification": {
+    "memoAndMacroTestsPassed": 35,
+    "differentialMemoCheck": {
+      "seed": "5e217fbd",
+      "orderedLookupsCompared": 52761,
+      "matchingHits": 10490,
+      "matchingMisses": 42271,
+      "insertions": 22582,
+      "invalidations": 1937,
+      "clears": 120,
+      "differences": 0
+    },
+    "vectorExactGraphComparison": {
+      "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "mode": "source-only",
+      "links": 423728,
+      "normalizedTablesCompared": 6,
+      "changedTables": [],
+      "unmappedReferences": 0,
+      "comparisonSha256": "bf6c04d64cd24f633bcc21a846e2a6c8ee1fb81ed03f86da310b1cac6dbea0ad"
+    },
+    "polarsSourceOnlySweep": "started",
+    "polarsSweepWallLimitMinutes": 180
+  },
+  "fullSourceAttempt": {
+    "release": {
+      "package": "pymtheg@0.1.0",
+      "source": "local build",
+      "sha256": "0fc711c001f6bd0dbcd783865977acf94edab4a6c8ca06a6524421fc837e8ef1",
+      "digestScheme": "graph-runtime-v2",
+      "node": "v24.21.0"
+    },
+    "mode": "source-only (default)",
+    "attempt": {
+      "id": "pola-rs/polars",
+      "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+      "outcome": "wall-limit",
+      "limitSeconds": 10800,
+      "stage": "cold",
+      "exitCode": 124,
+      "lastProgress": "graph analyze rust: 0/2387",
+      "wallSeconds": 10796.408,
+      "peakRssKiB": 5487296
+    }
+  }
+}

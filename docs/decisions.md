@@ -2820,7 +2820,16 @@ an edit leaves indistinguishable siblings. Existing references to plain local
 bindings record the enclosing symbol and the binding's name and span. Plain
 locals grant no additional symbol or link rows. Parameter values, import
 shadows and local callable declarations with detected writes stay unresolved
-at call sites.
+at call sites. Direct `eval` in a function's lexical subtree can change a
+callable declared within that function, either by writing it or introducing
+a shadow. A direct `eval` outside that subtree does not by itself withhold
+the call. If a same-named parameter could alias the writable binding,
+the call stays unresolved.
+In sloppy code (no `"use strict"`, not an ES module, not a class body;
+every `.cjs` file unless it says so), a function declared in a block may
+replace the same-named `var` of its enclosing function or script (Annex B).
+A bare-name call in that scope stays unresolved, unless the compiler already
+lists both declarations as candidates.
 
 The snapshot host supplies virtual links for proven local package installs.
 TypeScript resolves the entry point with the importing file's compiler options
@@ -3130,7 +3139,28 @@ ancestor tests, never memoised as context-free. The Rust phases take their
 inputs in an order the snapshot fixes, not the store's id order (which
 follows the random project id). A glob imports only names its own module
 can see, so a private `use` in the globbed module is never resolved
-through the glob. A module chosen only by `cfg_attr(…, path = …)`, with no
+through the glob. A private module that is present also prevents a glob
+in its scope from substituting a public binding of the same name. The rule
+uses the declaration's own file and conditions and leaves unrelated
+glob providers eligible. Same-named private modules count together, so
+complementary `cfg` declarations shadow the glob in every configuration;
+when they are present in only some configurations the name stays
+unresolved rather than taking the glob's binding. [Native controls and Polars trace](../evidence/coverage-120/polars-private-module-binding.md)
+
+A proven extern-prelude crate takes precedence over a competing glob at
+the lexical head of a `use` path. A glob that supplies a different name
+binding conflicts with the crate (E0659). Expressions and types can use
+the alternative glob binding, so their lookup is unchanged. A glob that
+reaches a file that could not be read has unknown exports, so it keeps
+the head unresolved instead. The Rust
+module version refreshes stored graphs after this resolution change.
+[Compiler controls](https://github.com/KarlLivesey/pymtheg/tree/c29f2bf31703b0cc3e2cd37ca656ca8b789bc7a3/evidence/rust-use-head-extern-prelude)
+
+The early check for a rebound standard macro can rule out a
+name when its only captured providers are private named imports outside the
+caller's crates. It keeps the ordinary lookup if a declaration, a re-export
+path, a glob's target path or a type alias could introduce the name. A module
+chosen only by `cfg_attr(…, path = …)`, with no
 plain module file in the checkout, is exactly its captured alternatives: a
 build enabling none of them does not compile (E0583). The first active
 `path` attribute is the module, as in Rust (C-57): each alternative is the

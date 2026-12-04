@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -13,7 +13,9 @@ import rust from "../dist/graph/languages/rust/index.js";
 import {
   LookupMemo,
   LookupTrace,
+  earlyLookupTraceLimit,
   lookupDepth,
+  lookupInvalidationWindow,
   lookupTraceLimit,
 } from "../dist/graph/languages/rust/lookup-memo.js";
 import { graphWork } from "../dist/graph/work.js";
@@ -61,6 +63,45 @@ test("Rust memo keeps a key's trace-checked variants and evicts the oldest", () 
   assert.equal(lookup(capacity), undefined);
 });
 
+test("ancestor groups skip impossible variants and preserve memo order and refreshes", () => {
+  const memo = new LookupMemo({ keys: 2, variants: 64, keyVariants: 32 });
+  const expansions = new Map();
+  const checked = [];
+  function store(result, ancestor, excluded) {
+    class ObservedTrace extends LookupTrace {
+      matches(...args) {
+        checked.push(result);
+        return super.matches(...args);
+      }
+    }
+    const trace = new ObservedTrace();
+    if (ancestor) trace.required.add(ancestor);
+    if (excluded) trace.excluded.add(excluded);
+    memo.set("glob", { result, trace, cut: true });
+  }
+  store(0, "a", "excluded");
+  store(1, "b");
+  store(2, "a");
+  for (let i = 3; i < 32; i++) store(i, `missing-${i}`);
+  const seen = new Set(["a", "b", "excluded"]);
+  const read = (ancestors) => memo.get("glob", ancestors, expansions)?.result;
+  assert.equal(read(seen), 1, "the oldest matching variant wins across groups");
+  checked.length = 0;
+  assert.equal(read(new Set(["missing-31"])), 31);
+  assert.deepEqual(checked, [31]);
+  store(32, undefined);
+  assert.equal(read(new Set(["a"])), 2, "the evicted variant is unavailable");
+  assert.equal(read(new Set()), 32, "an empty requirement can always match");
+
+  memo.invalidate("unrelated");
+  assert.equal(read(new Set()), 32, "the scan refreshes earlier misses");
+  for (let i = 0; i < lookupInvalidationWindow; i++)
+    memo.invalidate(`other-${i}`);
+  assert.equal(read(seen), 1);
+  memo.invalidate("b");
+  assert.equal(read(seen), undefined, "the remaining histories have expired");
+});
+
 test("Rust memo variants share one budget and evict the oldest other key", () => {
   const memo = new LookupMemo({ keys: 8, variants: 6, keyVariants: 4 });
   const seen = new Set();
@@ -98,6 +139,43 @@ test("Rust memo variants share one budget and evict the oldest other key", () =>
   assert.equal(lookup("retain", 0), 0);
 });
 
+test("Rust memo invalidates lookups that read a changed guard", () => {
+  const memo = new LookupMemo();
+  const related = new LookupTrace();
+  related.required.add("ancestor");
+  related.excluded.add("own-guard");
+  const parent = new LookupTrace();
+  parent.absorb(related);
+  memo.set("child", { trace: related, result: "child", cut: true });
+  memo.set("parent", { trace: parent, result: "parent", cut: true });
+  memo.set("independent", {
+    trace: new LookupTrace(),
+    result: "independent",
+    cut: false,
+  });
+
+  const get = (key) => memo.get(key, new Set(["ancestor"]), new Map())?.result;
+  memo.invalidate("unrelated-guard");
+  assert.equal(get("child"), "child");
+  assert.equal(get("parent"), "parent");
+  memo.invalidate("own-guard");
+  assert.equal(get("child"), undefined);
+  assert.equal(get("parent"), undefined);
+  assert.equal(get("independent"), "independent");
+
+  memo.set("after-change", { trace: related, result: "fresh", cut: true });
+  assert.equal(get("after-change"), "fresh");
+  memo.invalidate("ancestor");
+  assert.equal(get("after-change"), undefined);
+  for (let i = 0; i < lookupInvalidationWindow; i++)
+    memo.invalidate(`other-${i}`);
+  assert.equal(
+    get("independent"),
+    undefined,
+    "its revision fell out of history",
+  );
+});
+
 test("Rust lookup traces stay reusable up to the trace limit", () => {
   // A parent absorbs each child's tests; one past the limit stops reuse.
   const child = (from, count) => {
@@ -124,6 +202,16 @@ test("Rust lookup traces stay reusable up to the trace limit", () => {
   parent.absorb(child(lookupTraceLimit, 1));
   assert.equal(parent.valid, false);
   assert.equal(parent.fits(), false);
+
+  const early = new LookupTrace(earlyLookupTraceLimit);
+  early.absorb(child(0, lookupTraceLimit + 1));
+  assert.equal(early.fits(), true);
+  memo.set("early", { trace: early, result: "kept", cut: true });
+  assert.equal(memo.get("early", new Set(), expansions)?.result, "kept");
+  assert.equal(
+    memo.get("early", new Set([`guard-${lookupTraceLimit}`]), expansions),
+    undefined,
+  );
 });
 
 const registry = new LanguageRegistry([rust]);
@@ -248,6 +336,75 @@ pub fn check() { println!("{}", target()); }
     }
   } finally {
     store.close();
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("Rust standard macro lookup skips a private import in another crate", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-rust-private-macro-import-"));
+  const deps = Array.from({ length: 5 }, (_, i) => `external${i}`);
+  async function index(binding) {
+    await writeFile(
+      join(root, "dep/lib.rs"),
+      `#[macro_export]
+macro_rules! replacement { ($($tokens:tt)*) => {{}} }
+${binding}
+`,
+    );
+    const store = new SqliteGraphStore(":memory:", "private-macro-import");
+    const cuts = () => graphWork.counts["analyze.rust.lookupCuts"] ?? 0;
+    try {
+      const before = cuts();
+      const report = await indexProject(root, registry, store);
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.resolutionErrors, []);
+      return {
+        cuts: cuts() - before,
+        links: store.links().filter((link) => link.file === "lib.rs"),
+      };
+    } finally {
+      store.close();
+    }
+  }
+  try {
+    await mkdir(join(root, "dep"));
+    await writeFile(
+      join(root, "Cargo.toml"),
+      [
+        '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"',
+        '[lib]\npath = "lib.rs"',
+        '[dependencies]\ndep = { path = "dep" }',
+        ...deps.map((name) => `${name} = "1"`),
+      ].join("\n"),
+    );
+    await writeFile(
+      join(root, "dep/Cargo.toml"),
+      '[package]\nname = "dep"\nversion = "0.1.0"\nedition = "2021"\n[lib]\npath = "lib.rs"\n',
+    );
+    await writeFile(
+      join(root, "lib.rs"),
+      [
+        "use dep::*;",
+        ...deps.map((name) => `use ${name}::*;`),
+        "fn target() -> u8 { 1 }",
+        'pub fn run() { println!("{}", target()); }',
+      ].join("\n"),
+    );
+    const absent = await index("");
+    const hidden = await index("use crate::replacement as println;");
+    const exposed = await index("pub use crate::replacement as println;");
+    const call = (result) =>
+      result.links.find(
+        (link) => link.kind === "calls" && link.targetName === "target",
+      );
+    assert.equal(call(absent)?.resolution, "resolved");
+    assert.deepEqual(hidden.links, absent.links);
+    assert.ok(
+      hidden.cuts <= absent.cuts + 10,
+      `${hidden.cuts} vs ${absent.cuts} cuts`,
+    );
+    assert.equal(call(exposed)?.resolution, "unresolved");
+  } finally {
     await rm(root, { force: true, recursive: true });
   }
 });

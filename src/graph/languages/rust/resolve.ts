@@ -65,6 +65,7 @@ import {
 import {
   LookupMemo,
   LookupTrace,
+  earlyLookupTraceLimit,
   lookupDepth,
   type ImportExpansion,
 } from "./lookup-memo.js";
@@ -2674,6 +2675,7 @@ export function resolveRust(
     allowGlobs: boolean,
     accessFrom?: Place,
     fallbackOnly = false,
+    useHead = false,
   ): Found | null {
     const headNs: Namespace = rest.length ? "type" : ns;
     const uses = importsByScope.get(`${loc.file}|${local}`);
@@ -2686,30 +2688,56 @@ export function resolveRust(
     if (opaqueLibraryScope && (!protectModuleImports || local !== loc.local))
       return opaqueLibraryBinding(scopeKey);
 
-    const declared = fallbackOnly
+    const candidates = fallbackOnly
       ? []
-      : (
-          table.get(
-            key(loc.crate.root, [q, name].filter(Boolean).join("::")),
-          ) ?? []
-        ).filter(
-          (s) =>
-            acceptsAt(
-              s,
-              headNs,
-              name,
-              loc.crate.root,
-              (accessFrom ?? loc).crate.root,
-            ) &&
-            macroIdentityAccepts(s, headNs) &&
-            possible([
-              ...(loc.conditions ?? []),
-              ...conditionsFor(s, loc.crate.root),
-              ...(s.file === loc.file ? [] : placementOf(s.file)),
-            ]) &&
-            (!accessFrom ||
-              visibleThroughGlobs(str(data(s).visibility), loc, accessFrom)),
-        );
+      : (table.get(key(loc.crate.root, [q, name].filter(Boolean).join("::"))) ??
+        []);
+    const declared = candidates.filter(
+      (s) =>
+        acceptsAt(
+          s,
+          headNs,
+          name,
+          loc.crate.root,
+          (accessFrom ?? loc).crate.root,
+        ) &&
+        macroIdentityAccepts(s, headNs) &&
+        possible([
+          ...(loc.conditions ?? []),
+          ...conditionsFor(s, loc.crate.root),
+          ...(s.file === loc.file ? [] : placementOf(s.file)),
+        ]) &&
+        (!accessFrom ||
+          visibleThroughGlobs(str(data(s).visibility), loc, accessFrom)),
+    );
+    // A present private module shadows a same-named glob binding, even
+    // though this accessor cannot see it. Other glob providers can still
+    // supply the name when their own scopes are searched. The modules count
+    // together, so complementary cfg declarations are present in every
+    // configuration; one that may be present leaves the binding unproved.
+    const hiddenModules =
+      !declared.length &&
+      accessFrom &&
+      (headNs === "type" || headNs === "importType")
+        ? candidates.filter(
+            (s) =>
+              s.kind === "module" &&
+              s.file === loc.file &&
+              !visibleThroughGlobs(str(data(s).visibility), loc, accessFrom) &&
+              possible([
+                ...(loc.conditions ?? []),
+                ...conditionsFor(s, loc.crate.root),
+              ]),
+          )
+        : [];
+    if (hiddenModules.length)
+      return present(hiddenModules, loc)
+        ? { ...empty(), bound: true }
+        : {
+            ...empty(false),
+            bound: true,
+            reason: "conditional-binding-may-shadow-name",
+          };
     // First-segment presence is independent of member-lookup completeness.
     // A present local/explicit binding shadows globs even when its member is
     // unresolved (for example, A::default or an unexpanded imported item).
@@ -2860,6 +2888,7 @@ export function resolveRust(
           allowGlobs,
           accessFrom,
           true,
+          useHead,
         ) ?? empty();
       // This route is only possible while the primary namespace is unproved.
       // Its failed module cannot establish which binding the name actually uses.
@@ -3077,6 +3106,10 @@ export function resolveRust(
             visibleThroughGlobs(str(data(l).visibility), loc, accessFrom),
         )
       : [];
+    // A `use` head naming a proven dependency crate skips the globs, unless
+    // a glob reaches code that could not be read: its exports are unknown.
+    const useHeadOuter =
+      useHead && useHeadHasOuterBinding(name, headNs, loc, seen);
     if (
       globs.length &&
       !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc)
@@ -3159,20 +3192,30 @@ export function resolveRust(
           : perGlob,
       );
       result = conditional(result, suppliers, loc);
-      if (libraryProbe && !result.symbols.length && !scopeFailures.length)
-        return null;
-      if (libraryLookup && !result.complete && !result.reason)
-        result = { ...result, reason: "glob-import-unverified" };
-      if (result.symbols.length || !result.complete)
-        return shadowed && !result.failedFiles?.length
-          ? {
-              ...result,
-              complete: false,
-              reason: scopeFailures.length
-                ? "failed-file-unseen-declarations"
-                : "opaque-item-may-shadow-name",
-            }
-          : result;
+      if (useHeadOuter) {
+        // The dependency crate binds the head and readable globs cannot
+        // compete, but an unreadable one could bind it in compiling code.
+        if (perGlob.some(unreadableThroughGlob))
+          return {
+            ...empty(false),
+            reason: "failed-file-unseen-declarations",
+          };
+      } else {
+        if (libraryProbe && !result.symbols.length && !scopeFailures.length)
+          return null;
+        if (libraryLookup && !result.complete && !result.reason)
+          result = { ...result, reason: "glob-import-unverified" };
+        if (result.symbols.length || !result.complete)
+          return shadowed && !result.failedFiles?.length
+            ? {
+                ...result,
+                complete: false,
+                reason: scopeFailures.length
+                  ? "failed-file-unseen-declarations"
+                  : "opaque-item-may-shadow-name",
+              }
+            : result;
+      }
     }
     if (scopeFailures.length)
       return {
@@ -3228,7 +3271,16 @@ export function resolveRust(
           ? `${loc.crate.root}|${qualified(loc, scope)}`
           : undefined;
       try {
-        return find(path, loc, scope, namespace, seen, allowGlobs);
+        return find(
+          path,
+          loc,
+          scope,
+          namespace,
+          seen,
+          allowGlobs,
+          undefined,
+          mayNameExternCrate(path, loc.crate),
+        );
       } finally {
         libraryImportScope = previous;
       }
@@ -3456,6 +3508,9 @@ export function resolveRust(
     seen = new Set<string>(),
     allowGlobs = true,
     accessFrom: Place = loc,
+    // A lexical `use` path head that may name an extern-prelude crate: globs
+    // do not compete with that crate there (see useHeadHasOuterBinding).
+    useHead = false,
   ): Found {
     if (loc.conditions?.length)
       loc = { ...loc, conditions: [...new Set(loc.conditions)].sort() };
@@ -3463,7 +3518,7 @@ export function resolveRust(
     if (ns === "import")
       return merge(
         (["importType", "value", "macro"] as Namespace[]).map((n) =>
-          find(raw, loc, scope, n, seen, allowGlobs, accessFrom),
+          find(raw, loc, scope, n, seen, allowGlobs, accessFrom, useHead),
         ),
       );
     const name = base(raw);
@@ -3511,6 +3566,7 @@ export function resolveRust(
       accessSensitiveCrates.has(accessFrom.crate.root)
         ? [...new Set(accessFrom.conditions)].sort()
         : undefined,
+      useHead,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;
@@ -3584,7 +3640,10 @@ export function resolveRust(
     const revision = lookupRevision;
     const cutsBefore = cycleCuts;
     const next = new Set(seen).add(guard);
-    const trace = state === undefined ? undefined : new LookupTrace();
+    const trace =
+      state === undefined
+        ? undefined
+        : new LookupTrace(earlyLookupEpoch ? earlyLookupTraceLimit : undefined);
     if (!trace && outer) outer.trace.valid = false;
     activeLookup = trace
       ? { trace, seen: next, expansion: undefined }
@@ -3598,7 +3657,16 @@ export function resolveRust(
     const outerDeepest = deepestLookup;
     deepestLookup = seen.size;
     try {
-      result = lookupPath(name, loc, scope, ns, next, allowGlobs, accessFrom);
+      result = lookupPath(
+        name,
+        loc,
+        scope,
+        ns,
+        next,
+        allowGlobs,
+        accessFrom,
+        useHead,
+      );
       const scopeTrace = capturedScopeTrace(readStart);
       if (scopeTrace) result = attachScopeTrace(result, scopeTrace);
     } finally {
@@ -3636,7 +3704,13 @@ export function resolveRust(
     } else if (result.complete) {
       // A complete entry preempts a previous incomplete result or cycle cut,
       // including when another saved lookup depended on that answer.
-      if (observedIncompleteGuards.has(cacheKey)) clearIncompleteLookups();
+      if (observedIncompleteGuards.delete(cacheKey)) {
+        if (lookupFactsFinal) {
+          // Parent traces include the guard of every incomplete child.
+          incompleteLookups.invalidate(guard);
+          lookupRevision++;
+        } else clearIncompleteLookups();
+      }
       lookupHeights.set(result, height);
       if (scopeMode === "baseline") memo.set(guard, result);
       else retryMemo.set(cacheKey, result);
@@ -3665,6 +3739,7 @@ export function resolveRust(
     seen: Set<string>,
     allowGlobs: boolean,
     accessFrom: Place,
+    useHead: boolean,
   ): Found {
     const absolute = name.startsWith("::");
     const parts = name.replace(/^::/, "").split("::");
@@ -3740,6 +3815,8 @@ export function resolveRust(
             seen,
             allowGlobs,
             accessFrom,
+            false,
+            useHead,
           );
           if (
             found &&
@@ -4267,11 +4344,15 @@ export function resolveRust(
   for (const c of packages)
     for (const name of c.deps.keys()) visiblePrefixes.add(name);
   let standardImportProviders: ReadonlySet<string> | undefined;
+  let privateMacroImportRoots:
+    | ReadonlyMap<string, ReadonlySet<string>>
+    | undefined;
   function importedStandardName(
     file: string,
     scope: string,
     name: string,
   ): boolean {
+    const privateRoots = privateMacroImportRoots?.get(name);
     if (
       standardImportProviders &&
       !libraryLookup &&
@@ -4281,7 +4362,11 @@ export function resolveRust(
       !activeMacroImports.length &&
       /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name) &&
       !["_", "crate", "self", "super"].includes(name) &&
-      !standardImportProviders.has(name)
+      (!standardImportProviders.has(name) ||
+        (privateRoots &&
+          ownerPlace(file, scope).every(
+            (loc) => !privateRoots.has(loc.crate.root),
+          )))
     )
       return false;
     return ownerPlace(file, scope).some((loc) => {
@@ -4897,11 +4982,42 @@ export function resolveRust(
         providers.add(name);
     for (const { named } of textMacrosByFile.values())
       for (const name of named.keys()) providers.add(name);
-    // Named imports can introduce an alias or a possibleImportNames marker
-    // even when the target is unknown. Globs only forward captured names.
-    for (const { explicit } of importsByScope.values())
-      for (const name of explicit.keys()) providers.add(name);
+    // Ordinary lookup retains the caller's crate when it follows a glob.
+    // A named import path can start a new lookup from its own module, so
+    // retain names that could appear as the final segment of such a lookup.
+    const unrestricted = new Set(providers);
+    const privateRoots = new Map<string, Set<string>>();
+    const terminal = (path: string) => base(path).split("::").at(-1)!;
+    for (const symbol of symbols)
+      for (const name of identifiers(str(data(symbol).aliasType)))
+        unrestricted.add(name);
+    for (const { explicit, globs } of importsByScope.values()) {
+      for (const glob of globs)
+        unrestricted.add(terminal(glob.targetName.replace(/::\*$/, "")));
+      for (const [name, links] of explicit) {
+        providers.add(name);
+        for (const link of links) {
+          const target = terminal(link.targetName);
+          if (target !== name) unrestricted.add(target);
+          if (!standardMacroName(name) || unrestricted.has(name)) continue;
+          const locs = ownerPlace(link.file, str(data(link).scope));
+          if (
+            data(link).visibility !== "private" ||
+            data(link).externCrate ||
+            !locs.length
+          ) {
+            unrestricted.add(name);
+            continue;
+          }
+          const roots = privateRoots.get(name) ?? new Set<string>();
+          privateRoots.set(name, roots);
+          for (const loc of locs) roots.add(loc.crate.root);
+        }
+      }
+    }
+    for (const name of unrestricted) privateRoots.delete(name);
     standardImportProviders = providers;
+    privateMacroImportRoots = privateRoots;
   }
   const ecosystemSafe = new Set<string>();
   // These scope facts stay fixed for this pass, and the opacity pass below
@@ -5187,6 +5303,7 @@ export function resolveRust(
   }
   const capturedImportProviders = standardImportProviders;
   standardImportProviders = undefined;
+  privateMacroImportRoots = undefined;
   memo.clear();
   unprovedImports.clear();
   // Only captured dependency edges prove reach. Unknown edges never accuse a
@@ -7553,6 +7670,62 @@ export function resolveRust(
     // their globs, and a Cargo edge must be available in this configuration.
     if (!rest.length)
       return name === macroIdentityPrelude && !activeMacroImports.length;
+    return provenExternPreludeCrate(name, loc, seen, accessFrom);
+  }
+
+  /**
+   * A `use` path whose lexical head could name an extern-prelude crate. Only
+   * such heads are keyed apart from ordinary lookups of the same path.
+   */
+  function mayNameExternCrate(path: string, crate: Place["crate"]): boolean {
+    if (/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path))
+      return false;
+    const head = path.split("::")[0]!;
+    return (
+      crate.deps.has(head) ||
+      sysroot.has(head) ||
+      !!crate.dependencies?.some((edge) => edge.name === head)
+    );
+  }
+
+  function useHeadHasOuterBinding(
+    name: string,
+    headNs: Namespace,
+    loc: Place,
+    seen: Set<string>,
+  ): boolean {
+    // During import resolution rustc also rejects a glob-supplied name that
+    // competes with a different extern-prelude crate (E0659, glob vs outer),
+    // and a reexport of the same crate resolves alike. So the head of a
+    // lexical `use` path never comes from a glob when it names a proven
+    // dependency crate. Extern-prelude crates bind only the type namespace.
+    if (headNs !== "type" && headNs !== "importType") return false;
+    return (
+      !loc.libraryModuleMember && provenExternPreludeCrate(name, loc, seen, loc)
+    );
+  }
+
+  /** A glob lookup whose answer depends on code that could not be read. */
+  function unreadableThroughGlob(found: Found): boolean {
+    return (
+      !!found.failedFiles?.length ||
+      !!found.reason
+        ?.split(/;\s*/)
+        .some(
+          (reason) =>
+            reason === "failed-file-unseen-declarations" ||
+            reason === "module-layout-unverified",
+        )
+    );
+  }
+
+  /** A lexical head that names exactly one proven extern-prelude crate. */
+  function provenExternPreludeCrate(
+    name: string,
+    loc: Place,
+    seen: Set<string>,
+    accessFrom: Place,
+  ): boolean {
     if (
       !loc.crate.edition ||
       loc.crate.edition === "2015" ||

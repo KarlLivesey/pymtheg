@@ -494,8 +494,18 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   candidate set or stays unresolved, never that alternative as one definite
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
-  glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
-  condition cannot hold together with the lookup's conditions.
+  glob ([C-24](changes/C-24.md)). A written private module that is present
+  still shadows a same-named glob binding in its own scope; same-named
+  cfg declarations count together, and one that may be present leaves the
+  name unresolved. A different glob can supply the name from its own scope.
+  A lexical `use` head naming a proven extern-prelude crate skips competing
+  globs unless a glob reaches a file that could not be read, which leaves
+  the head unresolved. Ordinary expression and type paths keep their glob
+  lookup. The lookup skips a glob whose effective
+  condition cannot hold together with the lookup's conditions. During the
+  early standard macro check, a private import in another crate cannot supply
+  the name through a glob. A declaration or a written path that could supply
+  that name still gets ordinary lookup.
 - **Cancellation:** the graph CLI can interrupt analysis and resolution in
   every language, Rust included, with SIGINT, SIGTERM, SIGHUP or SIGQUIT;
   the `graph` and `link` commands then exit 130 (see "CLI cancellation"
@@ -867,7 +877,16 @@ positions. Project configuration files continue to use UTF-8.
   Existing `typeof` references to plain local bindings identify the enclosing
   symbol and record the binding name and declaration span in `data.localBinding`.
   Plain locals add zero symbol rows and zero new reference sites. Name lookup
-  lists top-level and exported declarations ahead of scoped ones.
+  lists top-level and exported declarations ahead of scoped ones. For a
+  mutable local callable, direct `eval` in the enclosing function or one of
+  its descendants leaves the call unresolved. A direct `eval` in a disjoint
+  function does not affect the binding. A written reassignment or a possible
+  same-named parameter alias still withholds the call.
+  In sloppy code (no `"use strict"`, not an ES module, not a class body;
+  every `.cjs` file unless it says so), a function declared in a block may
+  replace the same-named `var` of its enclosing function or script (Annex B).
+  A bare-name call in that scope stays unresolved, unless the compiler already
+  lists both declarations as candidates.
 - **Generic references:** a recorded type reference to a type parameter links
   to its enclosing graph symbol. `data.localBinding` gives the parameter's name
   and declaration span, including when an inner signature shadows an outer
