@@ -82,7 +82,28 @@
     "grpcHeader": "absl/strings/internal/str_format/extension.h",
     "standaloneHeaderControlExit": 1,
     "standaloneHeaderWithCstdintExit": 0,
-    "scope": "Both nightly checks moved beyond gRPC's CMake configuration and hit a missing uint8_t declaration in the vendored Abseil headers. The standalone check reproduced that failure under the same system C++ compiler and accepted the exact header with -include cstdint. Full native checks remain separate from this header control."
+    "scope": "Both nightly checks moved beyond gRPC's CMake configuration and hit a missing uint8_t declaration in the vendored Abseil headers. The standalone check reproduced that failure under the same system C++ compiler and accepted the exact header with -include cstdint.",
+    "fullCstdintRetries": [
+      {
+        "toolchain": "nightly-2026-01-30",
+        "exit": 101,
+        "observedWallSeconds": 325.14,
+        "failure": "gRPC compiled past the Abseil header and failed when it could not find openssl/engine.h."
+      },
+      {
+        "toolchain": "nightly-2026-12-03",
+        "exit": 101,
+        "observedWallSeconds": 326.33,
+        "failure": "The same gRPC header was missing, and tikv_alloc was incompatible with this toolchain's test library API."
+      }
+    ],
+    "vendoredOpenSslControl": {
+      "version": "3.5.2",
+      "engineHeaderSha256": "9fd9863831c6871d927103abf61bd11a7ba3059ff8b0f8f1db03f0d83cde31e1",
+      "libsslSha256": "2b764a87801a0c2abb7359733fecf7164ec1e5ac063ae6fa62c0f1227d22787b",
+      "libcryptoSha256": "2c8af0b625d4872a56e0d861eacc8bcd382bf33d5316a2c5c3d834f8c3bca1e2",
+      "result": "A standalone CMake build selected the headers and static libraries from TiKV's lockfile-pinned openssl-src build. The linked binary called ENGINE_by_id and initialized SSL successfully."
+    }
   },
   "scored": false,
   "followUp": "The finished SCIP files allow a production-route replay. The missing Cargo artifacts still have to be proved before any trusted result can replace the source-only fallback."

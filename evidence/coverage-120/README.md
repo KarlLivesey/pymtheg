@@ -722,8 +722,10 @@ requirements, a missing Perl module for vendored OpenSSL and a CMake
 compatibility error. The native check with signed Perl modules and a
 CMake policy floor reached gRPC's C++ compilation, where a standalone
 vendored header reproduced the missing `uint8_t` declaration. Including
-`cstdint` cleared that header check. These diagnostics supply no coverage
-score.
+`cstdint` moved the full Cargo retries past that header. Both retries
+then failed on the system's missing `openssl/engine.h`. A CMake control
+compiled and linked against the lockfile's vendored OpenSSL 3.5.2 with
+that header. These diagnostics supply no coverage score.
 [Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json)
 
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
