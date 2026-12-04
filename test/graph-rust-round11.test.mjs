@@ -688,6 +688,46 @@ test("a qualified macro with a test_runner crate head stays opaque", async () =>
   const link = g.links.find((l) => l.targetName === "test_runner::rewrite");
   assert.equal(link?.kind, "macros");
 });
+
+test("a private module blocks its own glob substitute and leaves sibling exports visible", async () => {
+  const nested = "mod nested { pub mod candidate { pub fn x() {} } }";
+  const exporting = (privateModule) => `${nested}
+mod exporting {
+    pub use crate::nested::*;
+    ${privateModule}
+}`;
+  const privateModule = "mod candidate { pub fn internal() {} }";
+  const direct = await graph(
+    lib(`${exporting(privateModule)}
+fn run() { exporting::candidate::x(); }
+`),
+  );
+  direct.unknown("exporting::candidate::x");
+  const glob = await graph(
+    lib(`${exporting(privateModule)}
+use exporting::*;
+fn run() { candidate::x(); }
+`),
+  );
+  glob.unknown("candidate::x");
+  const sibling = await graph(
+    lib(`${exporting(privateModule)}
+mod other { pub use crate::nested::*; }
+use exporting::*;
+use other::*;
+fn run() { candidate::x(); }
+`),
+  );
+  sibling.one("candidate::x", "nested::candidate::x");
+  const inactive = await graph(
+    lib(`${exporting(`#[cfg(any())] ${privateModule}`)}
+use exporting::*;
+fn run() { candidate::x(); }
+`),
+  );
+  inactive.one("candidate::x", "nested::candidate::x");
+});
+
 test("round 11 contradictory nested cfg_attr payload is inert", async () => {
   const g = await graph(
     lib(

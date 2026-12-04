@@ -1,0 +1,142 @@
+{
+  "build": {
+    "commit": "75e95e4c2b605e5823cac8985aef00070a9fe08f",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "score": {
+    "source-only": {
+      "base": {
+        "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 5398.62,
+          "cpuSeconds": 3206.27,
+          "peakRssKiB": 4876740,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 1983.648,
+          "cpuSeconds": 2386.94,
+          "peakRssKiB": 4718796,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 653955,
+        "assumed": 216666,
+        "seen": 0,
+        "libraryModuleCredit": 291,
+        "credited": 654246
+      },
+      "candidate": {
+        "release": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 4604.457,
+          "cpuSeconds": 3209.87,
+          "peakRssKiB": 4992876,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 1970.546,
+          "cpuSeconds": 2430.15,
+          "peakRssKiB": 4736188,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 673198,
+        "assumed": 216666,
+        "seen": 0,
+        "libraryModuleCredit": 291,
+        "credited": 673489
+      }
+    },
+    "installed": {
+      "base": {
+        "release": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 5294.998,
+          "cpuSeconds": 3232.73,
+          "peakRssKiB": 4892248,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 2110.73,
+          "cpuSeconds": 2538.43,
+          "peakRssKiB": 4895552,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 655490,
+        "assumed": 216653,
+        "seen": 0,
+        "libraryModuleCredit": 288,
+        "credited": 655778
+      },
+      "candidate": {
+        "release": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+        "commit": "21ba970871efd2766ee46813d0bb67253e7878fa",
+        "failed": 1447,
+        "cold": {
+          "wallSeconds": 4861.358,
+          "cpuSeconds": 3437.88,
+          "peakRssKiB": 4825000,
+          "exitCode": 2,
+          "status": "incomplete"
+        },
+        "warm": {
+          "wallSeconds": 1957.849,
+          "cpuSeconds": 2472.33,
+          "peakRssKiB": 4812952,
+          "exitCode": 2,
+          "status": "incomplete",
+          "unchanged": 32411
+        },
+        "links": 857598,
+        "level2": 674733,
+        "assumed": 216653,
+        "seen": 0,
+        "libraryModuleCredit": 288,
+        "credited": 675021
+      }
+    }
+  },
+  "audit": {
+    "source-only": {
+      "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+      "baselineRelease": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "candidateRelease": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+      "files": 32448,
+      "existingDefiniteWithdrawn": 0,
+      "existingDefiniteRetargeted": 0,
+      "gainedDefinite": 19243,
+      "gainedFromSharedScope": 19243,
+      "sitePopulationDifferences": 0
+    },
+    "installed": {
+      "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+      "baselineRelease": "cf6f4774ca838e3b03cbe360981d2ca3847a818067e465a1c35f685f4e2725c4",
+      "candidateRelease": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+      "files": 32448,
+      "existingDefiniteWithdrawn": 0,
+      "existingDefiniteRetargeted": 0,
+      "gainedDefinite": 19243,
+      "gainedFromSharedScope": 19243,
+      "sitePopulationDifferences": 0
+    }
+  },
+  "method": "Match persisted TypeScript link sites by path, kind, written name and span. Compare prior definite checkout and named library targets to the candidate targets. Count gains from the baseline shared-scope guard separately."
+}

@@ -1,0 +1,83 @@
+{
+  "candidate": {
+    "commit": "75e95e4c2b605e5823cac8985aef00070a9fe08f",
+    "releaseSha256": "e5e07002a050e81d2be677099c7791d017434ad9cad13b0c3dbf879a1b443dd1",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "heapSizeLimitBytes": 4496293888,
+    "typescript": "5.9.3",
+    "moduleVersion": 84
+  },
+  "storedReference": {
+    "repository": "microsoft/TypeScript",
+    "pin": "21ba970871efd2766ee46813d0bb67253e7878fa",
+    "mode": "installed",
+    "implementationCommit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+    "producerPaths": [
+      "tsc/internal/testrunner/test_case_parser.go",
+      "tsc/internal/testutil/tsbaseline/js_emit_baseline.go"
+    ],
+    "trackedInputsClean": true
+  },
+  "verification": {
+    "buildCore": "passed",
+    "compilerBaselineTests": {
+      "passed": 38,
+      "failed": 0
+    },
+    "scopeOracleAndResolutionTests": {
+      "passed": 192,
+      "failed": 0
+    },
+    "fullPinColdWarm": "started in source-only and installed modes"
+  },
+  "sectionReplay": {
+    "method": "Read paths with shared-scope misses in the retained installed store. Replay recovery with and without captured authored tests, comparing symbols, diagnostics and link drafts by position.",
+    "changedExistingDefiniteSites": 0,
+    "stats": {
+      "storedFiles": 3257,
+      "storedWithheld": 46408,
+      "filesReproducingStoredCount": 3257,
+      "filesWithGains": 2035,
+      "newlyDefinite": 19243,
+      "newlyAmbiguous": 133,
+      "unchangedReasonsWithRestoredCandidates": 26
+    },
+    "comparedLinksSha256": "27b30fdcad37a0fd6fed7e8bac28748ef48e43d0b60100d855dfac4a2f497ee9",
+    "examples": [
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/2dArrays.js",
+        "gained": 2
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/ClassDeclaration25.js",
+        "gained": 2
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/abstractClassUnionInstantiation.js",
+        "gained": 4
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/abstractPropertyInConstructor.js",
+        "gained": 26
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/acceptableAlias1.js",
+        "gained": 2
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/accessOverriddenBaseClassMember1.js",
+        "gained": 6
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/accessorDeclarationOrder.js",
+        "gained": 4
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/accessorsEmit.js",
+        "gained": 1
+      }
+    ]
+  },
+  "scope": "Section recovery comparison. Full-pin normal indexing and coverage use separate cold and warm receipts."
+}

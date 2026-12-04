@@ -1,0 +1,127 @@
+{
+  "scope": "Read-only probes of unresolved sites in the completed installed Microsoft TypeScript graph.",
+  "build": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "da679ca740a7a8ae167d4e87dc54ed2a5cb8e4f30d53e75b3afee9449d9317ce",
+    "digestScheme": "graph-runtime-v2",
+    "node": "v24.21.0",
+    "commit": "f8f9bc6ae78d92d92b713b21814f8a7e50bbe93f",
+    "heapSizeLimitBytes": 4496293888
+  },
+  "pin": {
+    "id": "microsoft/TypeScript",
+    "commit": "21ba970871efd2766ee46813d0bb67253e7878fa"
+  },
+  "fullDeclarationEmit": {
+    "method": "Require the captured single-file input and JavaScript output to match. Try ordinary declaration emit in a compiler host restricted to the input and the pinned compiler library assets. The host clears isolatedModules for the diagnostic and requires zero error diagnostics and exact declaration output.",
+    "groups": {
+      "compiler diagnostic": {
+        "files": 65,
+        "links": 7065
+      },
+      "authored input or options unproved": {
+        "files": 48,
+        "links": 1651
+      },
+      "other section layout": {
+        "files": 859,
+        "links": 6974
+      },
+      "JavaScript bytes differ": {
+        "files": 4,
+        "links": 666
+      },
+      "declaration bytes differ": {
+        "files": 15,
+        "links": 1026
+      },
+      "full program reproduces declaration output": {
+        "files": 82,
+        "links": 1794
+      },
+      "other witness": {
+        "files": 71,
+        "links": 1114
+      }
+    },
+    "matchingExamples": [
+      {
+        "file": "tsc/testdata/baselines/reference/conformance/genericContextualTypes1.js",
+        "links": 183
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/conformance/mappedTypesArraysTuples.js",
+        "links": 152
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/conformance/mappedTypes2.js",
+        "links": 110
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/conformance/mappedTypes4.js",
+        "links": 108
+      },
+      {
+        "file": "tsc/testdata/baselines/reference/compiler/strictFunctionTypes1.js",
+        "links": 88
+      }
+    ]
+  },
+  "multifileInputMatch": {
+    "method": "Compare the recorded input prefix with the authored filename sections by name and text. Count existing unresolved sites in the matched input sections. The probe neither reconstructs the harness compiler options nor checks which target each lookup chooses.",
+    "files": {
+      "multiple": 1805,
+      "match": 1667,
+      "unsupportedInputs": 88,
+      "mismatchingInputs": 50
+    },
+    "unresolvedSites": 14809,
+    "siteKinds": {
+      "missing-module imports": 4964,
+      "workspace-manifest-unreadable imports": 4027,
+      "workspace-manifest-unreadable references": 167,
+      "no-symbol calls": 984,
+      "workspace-manifest-unreadable calls": 111,
+      "missing-module extends": 48,
+      "missing-module references": 460,
+      "missing-module calls": 357,
+      "missing-module exports": 448,
+      "external references": 727,
+      "compiler-baseline-shared-scope calls": 160,
+      "no-symbol extends": 58,
+      "compiler-baseline-section-boundary imports": 243,
+      "compiler-baseline-section-boundary calls": 15,
+      "local extends": 3,
+      "compiler-baseline-shared-scope exports": 33,
+      "compiler-baseline-shared-scope extends": 14,
+      "target-unavailable imports": 200,
+      "external-package imports": 78,
+      "no-symbol references": 16,
+      "compiler-baseline-shared-scope references": 601,
+      "local calls": 22,
+      "workspace-manifest-unreadable exports": 484,
+      "no-symbol exports": 37,
+      "external exports": 15,
+      "compiler-baseline-shared-scope implements": 7,
+      "no-symbol implements": 1,
+      "compiler-baseline-section-boundary exports": 51,
+      "external-package calls": 1,
+      "any-receiver calls": 27,
+      "external calls": 12,
+      "computed-specifier imports": 59,
+      "missing-module implements": 5,
+      "workspace-manifest-unreadable extends": 96,
+      "compiler-baseline-section-boundary extends": 1,
+      "deno-import-unverified imports": 1,
+      "local references": 18,
+      "external imports": 5,
+      "unresolved-alias imports": 242,
+      "unresolved-alias calls": 1,
+      "target-unavailable exports": 2,
+      "local exports": 7,
+      "compiler-baseline-section-boundary references": 1
+    }
+  },
+  "newCoverageCredit": 0
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -336,6 +336,75 @@ pub fn check() { println!("{}", target()); }
     }
   } finally {
     store.close();
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("Rust standard macro lookup skips a private import in another crate", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-rust-private-macro-import-"));
+  const deps = Array.from({ length: 5 }, (_, i) => `external${i}`);
+  async function index(binding) {
+    await writeFile(
+      join(root, "dep/lib.rs"),
+      `#[macro_export]
+macro_rules! replacement { ($($tokens:tt)*) => {{}} }
+${binding}
+`,
+    );
+    const store = new SqliteGraphStore(":memory:", "private-macro-import");
+    const cuts = () => graphWork.counts["analyze.rust.lookupCuts"] ?? 0;
+    try {
+      const before = cuts();
+      const report = await indexProject(root, registry, store);
+      assert.deepEqual(report.analysisErrors, []);
+      assert.deepEqual(report.resolutionErrors, []);
+      return {
+        cuts: cuts() - before,
+        links: store.links().filter((link) => link.file === "lib.rs"),
+      };
+    } finally {
+      store.close();
+    }
+  }
+  try {
+    await mkdir(join(root, "dep"));
+    await writeFile(
+      join(root, "Cargo.toml"),
+      [
+        '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"',
+        '[lib]\npath = "lib.rs"',
+        '[dependencies]\ndep = { path = "dep" }',
+        ...deps.map((name) => `${name} = "1"`),
+      ].join("\n"),
+    );
+    await writeFile(
+      join(root, "dep/Cargo.toml"),
+      '[package]\nname = "dep"\nversion = "0.1.0"\nedition = "2021"\n[lib]\npath = "lib.rs"\n',
+    );
+    await writeFile(
+      join(root, "lib.rs"),
+      [
+        "use dep::*;",
+        ...deps.map((name) => `use ${name}::*;`),
+        "fn target() -> u8 { 1 }",
+        'pub fn run() { println!("{}", target()); }',
+      ].join("\n"),
+    );
+    const absent = await index("");
+    const hidden = await index("use crate::replacement as println;");
+    const exposed = await index("pub use crate::replacement as println;");
+    const call = (result) =>
+      result.links.find(
+        (link) => link.kind === "calls" && link.targetName === "target",
+      );
+    assert.equal(call(absent)?.resolution, "resolved");
+    assert.deepEqual(hidden.links, absent.links);
+    assert.ok(
+      hidden.cuts <= absent.cuts + 10,
+      `${hidden.cuts} vs ${absent.cuts} cuts`,
+    );
+    assert.equal(call(exposed)?.resolution, "unresolved");
+  } finally {
     await rm(root, { force: true, recursive: true });
   }
 });
