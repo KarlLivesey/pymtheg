@@ -382,8 +382,63 @@ export function classify(
   };
 
   // ----- resolution -----
+  // File scope is shared by every occurrence that reaches it. Its bindings
+  // depend only on the parsed file, its module mode and the queried name.
+  const fileBindings = new Map<string, Binding>();
+  const resolveFile = (node: ts.SourceFile, name: string): Binding => {
+    if (esm) {
+      for (const statement of node.statements) {
+        if (ts.isImportDeclaration(statement) && statement.importClause) {
+          const clause = statement.importClause;
+          if (clause.name?.text === name)
+            return { declaration: clause, scope: node, mutable: false };
+          const bindings = clause.namedBindings;
+          if (
+            bindings &&
+            ts.isNamespaceImport(bindings) &&
+            bindings.name.text === name
+          )
+            return { declaration: bindings, scope: node, mutable: false };
+          if (bindings && ts.isNamedImports(bindings)) {
+            const element = bindings.elements.find((e) => e.name.text === name);
+            if (element)
+              return { declaration: element, scope: node, mutable: false };
+          }
+        }
+        if (
+          ts.isImportEqualsDeclaration(statement) &&
+          statement.name.text === name
+        )
+          return { declaration: statement, scope: node, mutable: false };
+      }
+      const declared =
+        lexicalIn(node.statements, name, true) ?? varIn(node, name);
+      if (declared)
+        return {
+          declaration: declared,
+          scope: node,
+          mutable:
+            !isConstBinding(declared) && !ts.isClassDeclaration(declared),
+        };
+      return { scope: node, free: true, mutable: true };
+    }
+    // CommonJS: the file body is Node's wrapper function body, whose
+    // parameters include `exports`, `require` and `module`. Annex B never
+    // hoists a parameter name; a top-level `let`/`const`/`class` of one
+    // is an early error; a top-level `function` replaces its value; a
+    // top-level `var` re-declares the same binding.
+    const lexical = lexicalIn(node.statements, name, false);
+    if (lexical) return { declaration: lexical, scope: node, mutable: true };
+    const fn = topFunction(node.statements, name);
+    if (fn) return { declaration: fn, scope: node, mutable: true };
+    if (WRAPPER_PARAMS.has(name))
+      return { scope: node, wrapper: true, mutable: true };
+    const declared = varIn(node, name);
+    if (declared) return { declaration: declared, scope: node, mutable: true };
+    return { scope: node, free: true, mutable: true };
+  };
+
   const resolve = (occurrence: ts.Identifier, name: string): Binding => {
-    const wrapperName = WRAPPER_PARAMS.has(name);
     let child: ts.Node = occurrence;
     for (let node = occurrence.parent; node; child = node, node = node.parent) {
       if (ts.isBlock(node) || ts.isModuleBlock(node)) {
@@ -486,59 +541,12 @@ export function classify(
         )
           return { declaration: node, scope: node, mutable: false };
       } else if (ts.isSourceFile(node)) {
-        if (esm) {
-          for (const statement of node.statements) {
-            if (ts.isImportDeclaration(statement) && statement.importClause) {
-              const clause = statement.importClause;
-              if (clause.name?.text === name)
-                return { declaration: clause, scope: node, mutable: false };
-              const bindings = clause.namedBindings;
-              if (
-                bindings &&
-                ts.isNamespaceImport(bindings) &&
-                bindings.name.text === name
-              )
-                return { declaration: bindings, scope: node, mutable: false };
-              if (bindings && ts.isNamedImports(bindings)) {
-                const element = bindings.elements.find(
-                  (e) => e.name.text === name,
-                );
-                if (element)
-                  return { declaration: element, scope: node, mutable: false };
-              }
-            }
-            if (
-              ts.isImportEqualsDeclaration(statement) &&
-              statement.name.text === name
-            )
-              return { declaration: statement, scope: node, mutable: false };
-          }
-          const declared =
-            lexicalIn(node.statements, name, true) ?? varIn(node, name);
-          if (declared)
-            return {
-              declaration: declared,
-              scope: node,
-              mutable:
-                !isConstBinding(declared) && !ts.isClassDeclaration(declared),
-            };
-          return { scope: node, free: true, mutable: true };
+        let binding = fileBindings.get(name);
+        if (!binding) {
+          binding = resolveFile(node, name);
+          fileBindings.set(name, binding);
         }
-        // CommonJS: the file body is Node's wrapper function body, whose
-        // parameters include `exports`, `require` and `module`. Annex B never
-        // hoists a parameter name; a top-level `let`/`const`/`class` of one
-        // is an early error; a top-level `function` replaces its value; a
-        // top-level `var` re-declares the same binding.
-        const lexical = lexicalIn(node.statements, name, false);
-        if (lexical)
-          return { declaration: lexical, scope: node, mutable: true };
-        const fn = topFunction(node.statements, name);
-        if (fn) return { declaration: fn, scope: node, mutable: true };
-        if (wrapperName) return { scope: node, wrapper: true, mutable: true };
-        const declared = varIn(node, name);
-        if (declared)
-          return { declaration: declared, scope: node, mutable: true };
-        return { scope: node, free: true, mutable: true };
+        return binding;
       }
     }
     return { scope: file, free: true, mutable: true };

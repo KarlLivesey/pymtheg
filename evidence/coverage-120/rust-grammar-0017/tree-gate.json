@@ -1,0 +1,452 @@
+[
+  {
+    "id": "BurntSushi/ripgrep",
+    "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+    "files": 102,
+    "identical": 102,
+    "parsedBoth": 102,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "DioxusLabs/dioxus",
+    "commit": "97adf7915e1adfef4e2da436c9bd0b6add0dfa39",
+    "files": 884,
+    "identical": 884,
+    "parsedBoth": 884,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "EmbarkStudios/cargo-deny",
+    "commit": "a3bae08d718f3ae263ebaccc58672c1694101819",
+    "files": 108,
+    "identical": 108,
+    "parsedBoth": 108,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "Peternator7/strum",
+    "commit": "a078a782bb30d1b13e57494bb08ac0a249acfced",
+    "files": 49,
+    "identical": 49,
+    "parsedBoth": 49,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "RustCrypto/hashes",
+    "commit": "c50eeb468b26629bbd1177620733a32a084d6f86",
+    "files": 162,
+    "identical": 162,
+    "parsedBoth": 162,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "actix/actix-web",
+    "commit": "3c6ea6acf52d9e6f41207222b672774246be7205",
+    "files": 328,
+    "identical": 328,
+    "parsedBoth": 328,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "alacritty/alacritty",
+    "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+    "files": 88,
+    "identical": 88,
+    "parsedBoth": 88,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "apache/arrow-rs",
+    "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+    "files": 760,
+    "identical": 760,
+    "parsedBoth": 760,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "awslabs/mountpoint-s3",
+    "commit": "64a54c55b9db9fcd5b69910920e07e30cacaab87",
+    "files": 358,
+    "identical": 358,
+    "parsedBoth": 358,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "bevyengine/bevy",
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "files": 2039,
+    "identical": 2036,
+    "parsedBoth": 2036,
+    "treeChanged": [],
+    "newlyParsing": [
+      "crates/bevy_pbr/src/render/mesh.rs",
+      "examples/time/virtual_time.rs",
+      "examples/ui/scroll_and_overflow/drag_to_scroll.rs"
+    ],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "bytecodealliance/rustix",
+    "commit": "4a563ad698b2c20ff848515821023d2265a788d0",
+    "files": 460,
+    "identical": 460,
+    "parsedBoth": 460,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "cberner/redb",
+    "commit": "357f8bf3f554e85bff1c6c605713ae57c3901006",
+    "files": 98,
+    "identical": 98,
+    "parsedBoth": 98,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "clap-rs/clap",
+    "commit": "db86ef6eccb2ed5ae16d3035982907692ecb10ef",
+    "files": 337,
+    "identical": 337,
+    "parsedBoth": 337,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "crossbeam-rs/crossbeam",
+    "commit": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+    "files": 114,
+    "identical": 114,
+    "parsedBoth": 114,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "embassy-rs/embassy",
+    "commit": "41d7b34f69fa530d30439516dced774eedebcd02",
+    "files": 2514,
+    "identical": 2513,
+    "parsedBoth": 2513,
+    "treeChanged": [],
+    "newlyParsing": [
+      "embassy-executor/tests/ui/where_clause.rs"
+    ],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "fish-shell/fish-shell",
+    "commit": "45befb89ed7f102f7a7ea3fcb7d6f38e099219dd",
+    "files": 218,
+    "identical": 218,
+    "parsedBoth": 218,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "fjall-rs/fjall",
+    "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+    "files": 119,
+    "identical": 119,
+    "parsedBoth": 119,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "helix-editor/helix",
+    "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+    "files": 251,
+    "identical": 251,
+    "parsedBoth": 251,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "hyperium/hyper",
+    "commit": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+    "files": 99,
+    "identical": 99,
+    "parsedBoth": 99,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "jj-vcs/jj",
+    "commit": "52ecf893e3f1a71b515ad50e4d8276a454357241",
+    "files": 462,
+    "identical": 462,
+    "parsedBoth": 462,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "meilisearch/meilisearch",
+    "commit": "d90220d80c4f94fd647e7353a9b66a75a700a3fe",
+    "files": 725,
+    "identical": 725,
+    "parsedBoth": 725,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "nix-rust/nix",
+    "commit": "d160098658225be1dc9242b5d009e8ac361089ea",
+    "files": 119,
+    "identical": 119,
+    "parsedBoth": 119,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "nushell/nushell",
+    "commit": "5e19fc357da07eb56dfe4d9ee6b361d62b24d19d",
+    "files": 2015,
+    "identical": 2015,
+    "parsedBoth": 2015,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "pola-rs/polars",
+    "commit": "3894d7fadefad72cb327d34f94a7fbcc106a8a28",
+    "files": 2387,
+    "identical": 2387,
+    "parsedBoth": 2387,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "ratatui/ratatui",
+    "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+    "files": 250,
+    "identical": 250,
+    "parsedBoth": 250,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "rayon-rs/rayon",
+    "commit": "599425d4a4c64714632817f48496dbc53f656a90",
+    "files": 191,
+    "identical": 191,
+    "parsedBoth": 191,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "rust-embedded/cortex-m",
+    "commit": "b79801ce4884fe46105b562f701a7d2fd5c586c7",
+    "files": 132,
+    "identical": 132,
+    "parsedBoth": 132,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "rust-lang/mdBook",
+    "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+    "files": 102,
+    "identical": 100,
+    "parsedBoth": 100,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 2
+  },
+  {
+    "id": "rustls/rustls",
+    "commit": "53db4d1398f16d5bac98eacf02f0dff4b242fd92",
+    "files": 172,
+    "identical": 172,
+    "parsedBoth": 172,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "serde-rs/serde",
+    "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+    "files": 208,
+    "identical": 208,
+    "parsedBoth": 208,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "smol-rs/async-executor",
+    "commit": "a75cad623bd5c6c80ab19a5befb3d9b93a79bfcd",
+    "files": 11,
+    "identical": 11,
+    "parsedBoth": 11,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "starship/starship",
+    "commit": "7240474c4bec474deee9cf80ca7fd3e4ec6e6109",
+    "files": 258,
+    "identical": 258,
+    "parsedBoth": 258,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "swc-project/swc",
+    "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+    "files": 1523,
+    "identical": 1523,
+    "parsedBoth": 1523,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "tauri-apps/tauri",
+    "commit": "f5578bc1e07cc2e87a6b4526bc20299aaba3495e",
+    "files": 331,
+    "identical": 323,
+    "parsedBoth": 323,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 8
+  },
+  {
+    "id": "tikv/tikv",
+    "commit": "2c38416a1ff57dc9eddaf627d862d4295e3a5347",
+    "files": 1324,
+    "identical": 1321,
+    "parsedBoth": 1321,
+    "treeChanged": [],
+    "newlyParsing": [
+      "components/api_version/src/keyspace.rs",
+      "components/tidb_query_expr/src/lib.rs",
+      "components/tikv_kv/src/lib.rs"
+    ],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "tokio-rs/axum",
+    "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+    "files": 305,
+    "identical": 305,
+    "parsedBoth": 305,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "tower-rs/tower",
+    "commit": "df06d70dbea345facbffb5881fe8647f53bf424d",
+    "files": 133,
+    "identical": 133,
+    "parsedBoth": 133,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "tree-sitter/tree-sitter",
+    "commit": "564fa307125d78d51479b12dc079ac69abe46a30",
+    "files": 113,
+    "identical": 113,
+    "parsedBoth": 113,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "vectordotdev/vector",
+    "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+    "files": 1582,
+    "identical": 1582,
+    "parsedBoth": 1582,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  },
+  {
+    "id": "wasmerio/wasmer",
+    "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+    "files": 1209,
+    "identical": 1209,
+    "parsedBoth": 1209,
+    "treeChanged": [],
+    "newlyParsing": [],
+    "newlyFailing": [],
+    "failedBoth": 0
+  }
+]

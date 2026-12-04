@@ -1,0 +1,92 @@
+{
+  "baseHead": "f1bb0e3a415637dc1b247ab2b60019c5b51d485e",
+  "grammarCommit": "c81bcabb2dc06ab72fa7e132f104585577b03938",
+  "builtHead": "d0c0101aa43c76c9edd3a432d4a2d608561a2d54",
+  "defaultNodeHeap": true,
+  "focused": {
+    "passed": 61,
+    "failed": 0,
+    "skipped": 0
+  },
+  "node": "v24.21.0",
+  "grammar": {
+    "before": "421c975a56284d9277490d31ee455285d0a23a769490f4bc3a0dbcaeae57a4a2",
+    "after": "2cd71c12b45737af049958f1ce0577cd8e903d2fbc9cf269d33c5cf10df7a4cb"
+  },
+  "original": {
+    "exit": 2,
+    "mode": "index",
+    "indexed": 2,
+    "failed": [
+      "src/lib.rs"
+    ]
+  },
+  "before": {
+    "files": [
+      {
+        "path": "src/diagnostic.rs",
+        "status": "clean",
+        "version": "58"
+      },
+      {
+        "path": "src/lib.rs",
+        "status": "failed",
+        "version": "58"
+      }
+    ],
+    "failures": [
+      {
+        "path": "src/lib.rs",
+        "version": "58"
+      }
+    ],
+    "links": []
+  },
+  "unchanged": {
+    "exit": 2,
+    "mode": "unchanged"
+  },
+  "refreshed": {
+    "exit": 0,
+    "mode": "updated",
+    "indexed": 2,
+    "failed": []
+  },
+  "after": {
+    "files": [
+      {
+        "path": "src/diagnostic.rs",
+        "status": "clean",
+        "version": "59"
+      },
+      {
+        "path": "src/lib.rs",
+        "status": "clean",
+        "version": "59"
+      }
+    ],
+    "failures": [],
+    "links": [
+      {
+        "resolution": "resolved",
+        "targetFile": "src/diagnostic.rs",
+        "targetName": "RenderDiagnosticsPlugin",
+        "conditions": [
+          "feature=\"tracing-tracy\""
+        ]
+      }
+    ]
+  },
+  "repeated": {
+    "exit": 0,
+    "mode": "unchanged"
+  },
+  "cold": {
+    "exit": 0,
+    "mode": "index",
+    "indexed": 2,
+    "failed": []
+  },
+  "coldEqualsRefreshed": true,
+  "repeatEqualsRefreshed": true
+}

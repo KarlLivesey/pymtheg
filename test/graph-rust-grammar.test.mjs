@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // W2-V, C-21: Rust shapes the vendored grammar (tree-sitter-rust v0.24.2 + PRs
 // #319, #271, #317, #312, #283, #281 + our patches 0007 `raw`, 0008 `safe`
-// and 0009-0014 from C-21) reads, and the ones it still cannot read. Every
+// and 0009-0014 from C-21, 0015 from C-112) reads, and the ones it still
+// cannot read. Patch 0015's graph regression is graph-rust-tuple-attributes;
+// its fixture here is only compiled. Every
 // fixture is valid Rust: checked with rustc below when the toolchain is
 // installed (edition from the fixture's first line; a fixture marked
 // "nightly" is checked with RUSTC_BOOTSTRAP=1 for its feature gate).
@@ -413,6 +415,76 @@ test("patch 0014: a turbofish struct pattern names the struct and binds its fiel
     "function:describe",
     "function:f",
   ]);
+});
+
+test("patch 0016: primitive-named functions take a turbofish", async () => {
+  const { report, links } = await index("fixed", "turbofish_primitive_name.rs");
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "calls", "char"), ["function:char"]);
+  const others = await index("fixed", "turbofish_primitive_others.rs");
+  assert.deepEqual(others.report.failed, []);
+  assert.deepEqual(targets(others.links, "calls", "u8"), ["function:u8"]);
+  assert.deepEqual(targets(others.links, "calls", "str"), ["function:str"]);
+});
+
+test("patch 0016: impl and dyn bounds read a later higher-ranked bound", async () => {
+  const { report, links } = await index("fixed", "impl_plus_for_bound.rs");
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "types", "B"), ["trait:B", "trait:B"]);
+  const dyn = await index("fixed", "dyn_plus_for_bound.rs");
+  assert.deepEqual(dyn.report.failed, []);
+  assert.deepEqual(targets(dyn.links, "types", "B"), ["trait:B"]);
+});
+
+test("patch 0016: numbered fields bind the inner pattern", async () => {
+  const { report, links } = await index("fixed", "numbered_field_pattern.rs");
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "patterns", "Hex"), ["struct:Hex"]);
+  assert.deepEqual(targets(links, "values", "value"), ["function:f"]);
+});
+
+test("patch 0017: type-position turbofish and negative const arguments keep their type targets", async () => {
+  const generic = await index("fixed", "turbofish_in_type.rs");
+  assert.deepEqual(generic.report.failed, []);
+  assert.deepEqual(targets(generic.links, "types", "Wrapper"), [
+    "struct:Wrapper",
+  ]);
+  const absolute = await index("fixed", "leading_colon_generic_arg.rs");
+  assert.deepEqual(absolute.report.failed, []);
+  assert.deepEqual(own(absolute.symbols), ["function:f"]);
+  const constant = await index("fixed", "negative_const_generic_arg.rs");
+  assert.deepEqual(constant.report.failed, []);
+  assert.deepEqual(targets(constant.links, "types", "R"), [
+    "struct:R",
+    "struct:R",
+  ]);
+});
+
+test("patch 0017: associated defaults and unit predicates keep their bounds", async () => {
+  const { report, links } = await index(
+    "fixed",
+    "bounded_associated_default.rs",
+  );
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "types", "Bound"), [
+    "trait:Bound",
+    "trait:Bound",
+  ]);
+  const unit = await index("fixed", "unit_type_where_bound.rs");
+  assert.deepEqual(unit.report.failed, []);
+  assert.deepEqual(targets(unit.links, "types", "Tr"), [
+    "trait:Tr",
+    "trait:Tr",
+  ]);
+});
+
+test("patch 0017: a closure with a trailing parameter comma keeps its calls", async () => {
+  const { report, links } = await index(
+    "fixed",
+    "closure_trailing_parameter_comma.rs",
+  );
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(targets(links, "calls", "one"), ["function:one"]);
 });
 
 test("ordinary Rust keeps exactly the tree the grammar before C-21 gave", async () => {

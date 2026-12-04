@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { boundedPhase, CheckerInstantiationLimit } from "./checker-bound.js";
+import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual, toVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
+import { TaintRetry } from "./taint-retry.js";
 
 /**
  * Taint: a failure with a failed-file cause is a value that passes through
@@ -151,12 +154,16 @@ class DirectCauses extends Map<ts.Symbol, Set<string>> {
  * read.
  */
 const unanswered = (error: unknown): never => {
+  if (error instanceof CheckerInstantiationLimit) throw error;
   if (error instanceof RangeError) throw STACK_LIMIT;
   throw error;
 };
 const BUDGET_REACHED = Symbol("taint budget reached");
-/** The compiler ran out of stack answering one question (C-52). */
-const STACK_LIMIT = Symbol("taint stack limit");
+/**
+ * The compiler ran out of stack answering one question (C-52). The walk
+ * compares it by identity; it never leaves the walk.
+ */
+const STACK_LIMIT = new Error("taint stack limit");
 /**
  * The cause of a declaration whose parts could not be read (the compiler ran
  * out of stack on one of them, C-52): whether it depends on a failed file is
@@ -521,7 +528,14 @@ export function taintOf(input: TaintInput, failed: boolean): Taint {
   lastStop = undefined;
   let result: Taint | undefined;
   try {
-    return (result = computeTaint(input, step, grow));
+    // Each checker call has an instantiation bound; past it the call stops
+    // as a stack limit does (checker-bound.ts).
+    const retry = new TaintRetry(input.checker);
+    return (result = boundedPhase(
+      input.checker,
+      () => computeTaint(input, step, grow, retry),
+      () => retry.site(),
+    ));
   } finally {
     taintStatistics.maxSteps = Math.max(taintStatistics.maxSteps, steps);
     if (budget) {
@@ -574,6 +588,7 @@ function computeTaint(
   input: TaintInput,
   step: () => void,
   grow: (edges: number) => void,
+  retry: TaintRetry,
 ): Taint {
   const { program, checker, captured, resolveModule, invalid, failedNames } =
     input;
@@ -719,7 +734,7 @@ function computeTaint(
         ts.isCallExpression(value) &&
         ((ts.isIdentifier(value.expression) &&
           value.expression.text === "require") ||
-          value.expression.kind === ts.SyntaxKind.ImportKeyword) &&
+          isDynamicImportCallee(value.expression)) &&
         value.arguments.length >= 1
       )
         return moduleCauses(value.arguments[0], false);
@@ -773,10 +788,13 @@ function computeTaint(
         visitSeed(node);
       }
     }
+    retry.leave();
     function visitSeed(node: ts.Node): void {
       try {
+        if (retry.enter("seed", node)) throw STACK_LIMIT;
         readSeed(node);
       } catch (error) {
+        if (error instanceof CheckerInstantiationLimit) throw error;
         if (!(error === STACK_LIMIT || error instanceof RangeError))
           throw error;
         // A stack limit on this node: its binding (if it has one) is
@@ -817,7 +835,7 @@ function computeTaint(
           ts.isCallExpression(node) &&
           ((ts.isIdentifier(node.expression) &&
             node.expression.text === "require") ||
-            node.expression.kind === ts.SyntaxKind.ImportKeyword) &&
+            isDynamicImportCallee(node.expression)) &&
           node.arguments.length >= 1
         ) {
           const causes = moduleCauses(node.arguments[0], false);
@@ -928,9 +946,14 @@ function computeTaint(
     const argumentsMatter = (call: ts.CallExpression | ts.NewExpression) => {
       try {
         const type = checker.getTypeAtLocation(call.expression);
-        const signatures = ts.isNewExpression(call)
-          ? type.getConstructSignatures()
-          : type.getCallSignatures();
+        // Through the checker, not the type object: a type's own lookup
+        // calls the compiler's checker directly, outside the call bound.
+        const signatures = checker.getSignaturesOfType(
+          type,
+          ts.isNewExpression(call)
+            ? ts.SignatureKind.Construct
+            : ts.SignatureKind.Call,
+        );
         return (
           signatures.length > 1 ||
           signatures.some((signature) => !!signature.typeParameters?.length)
@@ -1054,8 +1077,10 @@ function computeTaint(
     for (const node of declarations) {
       let symbol: ts.Symbol | undefined;
       try {
+        if (retry.enter("declaration-symbol", node)) throw STACK_LIMIT;
         symbol = symbolOfDeclaration(node, checker);
       } catch (error) {
+        if (error instanceof CheckerInstantiationLimit) throw error;
         // No symbol to mark: the walk is unknown, as before.
         if (error === STACK_LIMIT || error instanceof RangeError)
           throw STACK_LIMIT;
@@ -1063,8 +1088,10 @@ function computeTaint(
       }
       if (!symbol) continue;
       try {
+        if (retry.enter("declaration", node)) throw STACK_LIMIT;
         readDeclaration(node, symbol);
       } catch (error) {
+        if (error instanceof CheckerInstantiationLimit) throw error;
         // The compiler (or this walk's own recursion) ran out of stack on
         // one of its parts: this declaration's dependence is unknown, and
         // only what depends on it (C-52).
@@ -1074,24 +1101,30 @@ function computeTaint(
         continue;
       }
     }
+    retry.leave();
     function readDeclaration(node: ts.Node, symbol: ts.Symbol): void {
+      const binding = ts.isBindingElement(node);
       for (const parts of Object.values(DEPENDENCIES))
-        for (const part of parts(node, checker)) reference(symbol, part);
-      // `const { job } = tree`: the destructured property's own taint.
-      if (
-        DESTRUCTURED &&
-        ts.isBindingElement(node) &&
-        ts.isObjectBindingPattern(node.parent)
-      ) {
-        const key = node.propertyName ?? node.name;
-        let property: ts.Symbol | undefined;
-        try {
-          property = ts.isIdentifier(key)
-            ? checker.getTypeAtLocation(node.parent).getProperty(key.text)
-            : undefined;
-        } catch (error) {
-          property = unanswered(error);
+        for (const part of parts(node, checker)) {
+          // Sibling bindings can read the same initializer. Its references
+          // are determined by its syntax and checker, so share its stop.
+          if (binding && retry.enter("binding-input", part)) {
+            add(all, symbol, [UNKNOWN_CAUSE]);
+            continue;
+          }
+          reference(symbol, part);
+          if (binding) retry.enter("declaration", node);
         }
+      // `const { job } = tree`: the destructured property's own taint.
+      if (DESTRUCTURED && binding && ts.isObjectBindingPattern(node.parent)) {
+        const key = node.propertyName ?? node.name;
+        if (!ts.isIdentifier(key)) return;
+        // Each binding asks for the same pattern type. A stop there is shared,
+        // while a stop reading one property is specific to that binding.
+        if (retry.enter("destructuring-type", node.parent)) throw STACK_LIMIT;
+        const type = checker.getTypeAtLocation(node.parent);
+        if (retry.enter("destructuring-property", node)) throw STACK_LIMIT;
+        const property = checker.getPropertyOfType(type, key.text);
         if (property)
           depend(property, {
             target: symbol,

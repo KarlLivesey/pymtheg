@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import {
+  isDeferredImportCallee,
+  isDynamicImportCallee,
+} from "./import-syntax.js";
 import { count } from "../../work.js";
+import { CheckerInstantiationLimit } from "./checker-bound.js";
 import {
   competingTestNames,
   globalTypeAvailability,
@@ -154,6 +159,7 @@ import {
   objectMember,
   overloadHead,
   rangeOf,
+  returnedFunction,
   unwrap,
 } from "./symbols.js";
 
@@ -284,8 +290,11 @@ function checkingDeclarations(program: ts.Program): NodeDiagnostics {
   }
   return known;
 }
+// The session retries an instantiation stop at its failed-file walk site.
 const isLimit = (error: unknown) =>
-  error instanceof RangeError && /call stack/i.test(error.message);
+  error instanceof RangeError &&
+  !(error instanceof CheckerInstantiationLimit) &&
+  /call stack/i.test(error.message);
 /** Thrown when the checker overflows: retry with `key` in RenameContext.skip. */
 export class CheckerLimit extends Error {
   constructor(readonly key: string) {
@@ -1577,7 +1586,10 @@ export function extractFile(
       !installedType &&
       libraryFacts?.size &&
       receiver &&
-      found.name !== undefined
+      found.name !== undefined &&
+      // Qualified types use the compiler's namespace lookup. The value type
+      // of that namespace can be `any` even when the type reference is known.
+      !(meaning === "type" && ts.isQualifiedName(receiver.parent))
     ) {
       // A transient union symbol can omit an arm answered by an index
       // signature or by no declaration. Recheck each member before accepting
@@ -2049,7 +2061,13 @@ export function extractFile(
           ts.isSatisfiesExpression(node) ||
           ts.isAwaitExpression(node)
         ) {
-          if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+          if (
+            (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+            !(
+              ts.isCallExpression(node) &&
+              isDeferredImportCallee(node.expression)
+            )
+          ) {
             symbolCauses(
               checker.getSymbolAtLocation(node.expression),
               "callee",
@@ -3132,11 +3150,10 @@ export function extractFile(
       return { reason: "index-signature", receiver };
     return symbol ? member(symbol) : previous;
   }
-  function calleeTarget(callee: ts.Expression): {
-    at: ts.Node;
-    symbol: Lookup;
-  } {
-    const expression = unwrap(callee);
+  function calleeTarget(
+    callee: ts.Expression,
+    expression: ts.Expression,
+  ): { at: ts.Node; symbol: Lookup } {
     if (ts.isPropertyAccessExpression(expression))
       return {
         at: expression.name,
@@ -3200,17 +3217,53 @@ export function extractFile(
     extra: { [key: string]: Json } = {},
     call?: ts.CallExpression | ts.NewExpression,
   ) {
-    const { at, symbol } = calleeTarget(callee);
     const expression = unwrap(callee);
+    // Emitters use (0, module.member)() to call the property value without
+    // passing the module as `this`. The right-hand lookup still selects that
+    // property. Keep the original call and source span for both decisions.
+    const detached =
+      call &&
+      ts.isCallExpression(call) &&
+      ts.isBinaryExpression(expression) &&
+      expression.operatorToken.kind === ts.SyntaxKind.CommaToken &&
+      ts.isNumericLiteral(expression.left) &&
+      expression.left.text === "0" &&
+      ts.isPropertyAccessExpression(expression.right)
+        ? expression.right
+        : undefined;
+    const { at, symbol } = calleeTarget(callee, detached ?? expression);
     const name = isEntityChain(expression)
       ? expression.getText(file)
       : ts.isPropertyAccessExpression(expression)
         ? `(expression).${expression.name.text}`
         : "(expression)";
-    let found = targetsOf(
-      { ...symbol, at, construct: extra.construct === true },
-      "call",
-    );
+    // The literal itself is the callable. The checker's contextual type
+    // or a type assertion on the expression cannot replace its identity.
+    const literal =
+      !limited &&
+      call &&
+      ts.isCallExpression(call) &&
+      (ts.isArrowFunction(expression) || ts.isFunctionExpression(expression)) &&
+      anchorOf(expression) === expression;
+    let found: Targets = literal
+      ? { targets: [{ file: path, key: keyOf(expression) }] }
+      : targetsOf(
+          { ...symbol, at, construct: extra.construct === true },
+          "call",
+        );
+    if (
+      !limited &&
+      !incompleteConfig &&
+      !context.anyFailed &&
+      call &&
+      ts.isCallExpression(call) &&
+      ts.isCallExpression(expression) &&
+      found.reason === "no-symbol" &&
+      !found.targets.length
+    ) {
+      const target = returnedFunctionTarget(expression);
+      if (target) found = target;
+    }
     // The callee decides a call; its arguments only pick between distinct
     // overload targets. With two or more, a tainted argument fails the link.
     if (
@@ -3275,7 +3328,44 @@ export function extractFile(
           found = narrowed;
       }
     }
-    link(owner, "calls", name, at, found, extra);
+    link(owner, "calls", name, detached ? callee : at, found, extra);
+  }
+
+  function returnedFunctionTarget(
+    call: ts.CallExpression,
+  ): Targets | undefined {
+    if (insideWith(call) || ts.isOptionalChain(call)) return undefined;
+    const callee = unwrap(call.expression);
+    if (ts.isPropertyAccessExpression(callee)) {
+      if (!ts.isIdentifier(callee.expression)) return undefined;
+      const receiver = symbolOf(callee.expression);
+      if (
+        !receiver ||
+        receiver === LIMIT ||
+        !(receiver.flags & ts.SymbolFlags.Alias)
+      )
+        return undefined;
+      const declarations = checker.getAliasedSymbol(receiver).declarations;
+      if (declarations?.length !== 1 || !ts.isSourceFile(declarations[0]!))
+        return undefined;
+    } else if (!ts.isIdentifier(callee)) return undefined;
+    const { at, symbol } = calleeTarget(call.expression, callee);
+    const checked = targetsOf({ ...symbol, at }, "call");
+    if (
+      checked.reason ||
+      checked.targets.length !== 1 ||
+      checked.libraryFacts?.length ||
+      checked.unbuiltEntry ||
+      checked.declarations?.length !== 1
+    )
+      return undefined;
+    const result = returnedFunction(checked.declarations[0]!);
+    const target = checked.targets[0]!;
+    if (!result || anchorOf(result) !== result) return undefined;
+    return {
+      ...checked,
+      targets: [{ file: target.file, key: keyOf(result) }],
+    };
   }
   function selectedMergedDeclaration(
     found: Lookup,
@@ -3573,7 +3663,7 @@ export function extractFile(
     }
     if (ts.isCallExpression(node)) {
       const argument = node.arguments[0];
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      if (isDynamicImportCallee(node.expression)) {
         if (argument && ts.isStringLiteralLike(argument))
           moduleLink(owner, argument, { dynamic: true });
         else
@@ -3908,7 +3998,7 @@ export function extractFile(
               )
                 return true;
               if (
-                callee.kind === ts.SyntaxKind.ImportKeyword ||
+                isDynamicImportCallee(callee) ||
                 ((isCommonJsRequire(node) || requireForm(node, source)) &&
                   !insideWith(node))
               )

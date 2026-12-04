@@ -233,3 +233,85 @@ The probe build exits 1 by design after printing its `C107_PLACEMENTS`
 line. Save that line's JSON as `$S/probe-<request>.json`. Write the build
 hashes to `$S/grammar-build.json`, then run `node evidence/c-112/summarize.mjs
 $S > evidence/c-112/receipts.json`.
+
+## Production candidate
+
+The scratch correction became own patch
+`grammars/rust/patches/0015-own-tuple-element-attributes.patch`, on main
+`1300302d`. The grammar rule is the scratch rule with a Pymtheg comment. Its
+corpus file has 11 cases: a later element, a scoped later element with a
+trailing comma, several attributes on a final element, a middle and a last
+element, the first element, an ordinary tuple, attributed array elements,
+and four `:error` cases for the malformed shapes. The sections above are
+unchanged. `production.sh` ran the checks below in one dev-server mirror,
+and `production-summary.mjs` wrote
+[`production-receipts.json`](production-receipts.json). The base build root
+is `git archive` of `1300302d`. The candidate root is this checkout. Both
+use the same product source, so only the grammar differs.
+
+| Check | Result |
+| ----- | ------ |
+| Base manifest, `grammars/build.mjs rust` | `421c975a…`, the shipped bytes |
+| Candidate `--write`, then verify build | `2cd71c12…` both times; corpus passes |
+| Third build (`grammar-build.mjs`) | `2cd71c12…`; all 11 tuple corpus cases pass |
+| Dedicated regression on base | fails: `src/lib.rs` fails to parse |
+| Dedicated regression on candidate | passes 3 of 3 |
+| Bevy `ce95f3ce`, 2,039 Rust files, no local changes | 24 failed → clean; 2,015 identical; 3 still fail |
+| Parser controls | first element and ordinary tuple byte-identical |
+| Graph controls | condition on the decorated element's link |
+| rustc 1.98.1 controls | 9 shapes compile and run; 4 malformed rejected |
+| Build, format check, focused (5 files) | pass; 54 of 54 tests |
+| Full `npm test`, default heap | 3,990 of 3,990 pass |
+
+The first `checks` run failed the format check on the new test and the
+licence inventory test, which did not yet list patch 0015. The test was
+formatted and `scripts/licences/inventory.mjs --write` regenerated both
+notices. The second run is the receipt.
+
+`2cd71c12…` is the same file the scratch diagnostic built. The malformed
+shapes fail under both grammars. For three of them the reported position
+moves from the attribute to the token after it, so their result digests
+differ. The graph controls' malformed root fails under both.
+
+The regression indexes a crate shaped like `bevy_render`. Its root declares
+`mod diagnostic;` and holds a Bevy-shaped tuple, two attributes on a final
+element, a first-element attribute, an ordinary tuple and an attributed
+array element. On the candidate the root parses and owns `diagnostic`.
+`diagnostic::RenderDiagnosticsPlugin` resolves into `src/diagnostic/mod.rs`
+with `feature="tracing-tracy"`, and the elements around it have no
+condition. On base the root file fails.
+
+Not changed: `src/graph/languages/rust`, the Rust module version (C-96) and
+any resolver lookup. Bevy completion and scoring stay separate.
+
+```sh
+git archive 1300302d > base.tar   # upload to $PYM_SCRATCH/base.tar
+bash evidence/c-112/production.sh grammar
+bash evidence/c-112/production.sh controls
+bash evidence/c-112/production.sh checks
+node evidence/c-112/production-summary.mjs "$PYM_SCRATCH" \
+  > evidence/c-112/production-receipts.json
+```
+
+## Integrated Rust refresh
+
+The preview joins C-112 with corrected C-96 and main. The core build,
+formatting and 61 focused tests pass on the pinned dev server at the
+default Node heap. The Rust 58 store contains a cached failure for the
+tuple fixture. Running an ordinary graph search with the new grammar
+and the same module version leaves it cached. With Rust 59, the same
+search reindexes the two files, clears the failure and links the tuple
+element to `RenderDiagnosticsPlugin` with `feature="tracing-tracy"`.
+The repeated query is unchanged. A fresh index using the same project
+ID produces identical stored rows.
+[Refresh proof](integrated-refresh.json)
+
+Build the base and candidate on the pinned server. For the control,
+copy the base's `dist` and `package.json` beside the candidate's
+`grammars` directory and link the locked `node_modules`. Give the
+driver the three build roots and a disposable fixture directory.
+
+```sh
+node --import ./test/isolated-config.mjs evidence/c-112/refresh.mjs \
+  "$BASE" "$NO_BUMP" "$CANDIDATE" "$PYM_SCRATCH"
+```

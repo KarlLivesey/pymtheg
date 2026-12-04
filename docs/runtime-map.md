@@ -42,7 +42,7 @@ The language is a bounded design tool, not a universal proof engine.
 | Built-in engines `src/behaviour/explore.ts`, `explore-worker.ts`, `explore-runner.ts` | `GeneratedModel` (+ `ProjectIR` for flow replay) -> `ExploreResult` (per-property verdicts, `state-domains`, measurements) | exhaustive BFS (`stateBudget`, default 1,000,000) or seeded sampler; runs in an owned worker with a readiness handshake, signal and timeout; the runner awaits worker termination on every exit; uses the existing `initial`/`step`/`replay` semantics, never reparses |
 | Storage boundary `src/storage/local.ts`, `layout.ts`, `graph.ts` | `storagePath(root, item, create?)`, `openDatabase`, `findProjectRoot`, `openProjectGraph`, `writeAheadLogSafe`, `openWriteAheadLog`, `closeWriteAheadLog` | only module that chooses project paths and opens SQLite; refuses old layouts and symlinked storage; creates `.pymtheg/rebuildable/.gitignore`; decides where a write-ahead log is safe (Linux local filesystems) and switches a connection into and out of it without waiting; feature stores keep their schemas and transactions |
 | Recorded history `src/storage/recorded-history.ts`, `writer.ts`, `paths.ts` | checkpoint/acknowledgement/withdrawal/draft transactions -> UUID registrations + receipts; `exportRecordedHistory()` | additive tables in the planning database, written inside the feature transaction; writer identity in `.pymtheg/local/writer.json`; order `(sequence, machine, actor, change UUID)` |
-| Graph core `src/graph/` (`indexer.ts`, `store.ts`, `registry.ts`, `analysis.ts`, `identity.ts`, `tree-sitter.ts`, `conformance.ts`) | `indexProject(root, registry, store)` -> `IndexReport`; queries `findSymbols`, `outgoing`, `incoming`, `links`, `unresolved`, `ambiguous`, `neighbourhood` | language-neutral; strict UTF-8 capture; per-file atomic replacement (one commit per file; from the first write a writable store uses a write-ahead log with unsynced commits on a local disk, a fully synced completion record, and the rollback journal again when its last writer closes: C-6); validates every module result before writing; SQLite schema 4 (library targets, below) |
+| Graph core `src/graph/` (`indexer.ts`, `store.ts`, `registry.ts`, `analysis.ts`, `identity.ts`, `tree-sitter.ts`, `conformance.ts`) | `indexProject(root, registry, store)` -> `IndexReport`; queries `findSymbols`, `outgoing`, `incoming`, `links`, `unresolved`, `ambiguous`, `neighbourhood` | language-neutral; strict UTF-8 capture with BOM-marked UTF-16 for modules that declare support; per-file atomic replacement (one commit per file; from the first write a writable store uses a write-ahead log with unsynced commits on a local disk, a fully synced completion record, and the rollback journal again when its last writer closes: C-6); validates every module result before writing; SQLite schema 4 (library targets, below) |
 | Language modules `src/graph/languages/{go,rust,typescript}/` | default-exported `LanguageModule`: claims, context files, `parse`/`analyze`/`resolve` | discovered from the folder, no core list; Go and Rust parse with tree-sitter WASM grammars, TypeScript with the compiler over the captured snapshot; none runs a toolchain or project code |
 | Vendored grammars `grammars/<lang>/` | `manifest.json`, patches, built `.wasm`, licence; `grammars/build.mjs` | Go only so far; the module loads the `.wasm` relative to its compiled file; `test/grammar-vendored.test.mjs` checks sha256, ABI and licence; rebuilding is a maintainer step |
 
@@ -1467,7 +1467,7 @@ run cache separately, so a damaged run cache cannot disable draft recovery.
 
 **Graph indexing.** `indexProject` walks the root (skipping `.git`,
 `node_modules`, `.codegraph` and supplied exclusions; symlinks are not
-followed), captures bytes and strict UTF-8 text, assigns each path to one module
+followed), captures original bytes and text in a supported encoding, assigns each path to one module
 by claim specificity, then per module: `parse` for changed files and for failed
 files without a stored content-failure marker (`graph_parse_failures`, keyed by
 hash, module and version), `analyze` over the whole snapshot on every run, and
@@ -1690,6 +1690,10 @@ record nor the store has symbols or links for it.
 one content inventory with its completed checkpoint and checks the checkpoint
 again in the response's SQLite read snapshot. A verified explicit source-only
 index can return the stored counts without an index run or a journal switch.
+An explicit index with only the Rust toolchain enabled can also reuse a
+completed trusted graph. It verifies the current toolchain inputs, the exact
+cache metadata and SCIP bytes recorded for that graph, and the completion
+record again before returning.
 The edited path still captures source under index ownership and rechecks it
 before publishing completion. The indexer compares file headers first. Go's
 scoped resolve reads file facts and embedding links from a projection of
@@ -1769,6 +1773,11 @@ retain precedence. [C-82](changes/C-82.md)
 The fallback withholds when a captured Deno export uses the same package
 name or an applicable local link can provide a Deno package. A non-empty
 or malformed `links` or deprecated `patch` counts as a local link.
+Module 61 can prove a linked workspace provider through the installed
+lookup for a checkout module in Deno manual mode. Provider lookups record
+the probed entry kinds and link text as dependency context. Refresh
+checks that trace, including nearer entries previously found missing.
+[C-99](changes/C-99.md)
 A captured outside declaration package needs installation, type-package or
 dependency evidence. Literal CommonJS binding names use their written keys.
 Same-file writes to a module object suppress that member's export name.

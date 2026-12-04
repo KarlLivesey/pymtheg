@@ -4,6 +4,7 @@ import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { compare } from "./identity.js";
+import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { count, stage } from "./work.js";
 import { matchesPattern, type LanguageRegistry } from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
@@ -45,6 +46,7 @@ export async function captureInventory(
   // One reusable read buffer for the inventory. Each file is still opened
   // without following symlinks, checked, and read to EOF.
   const buffer = Buffer.allocUnsafe(64 * 1024);
+  const prefix = Buffer.allocUnsafe(2);
   async function walk(relative: string) {
     signal.throwIfAborted();
     count("inventory.directories");
@@ -70,12 +72,16 @@ export async function captureInventory(
       if (listing) listing.discovered++;
       let module: string | null = null;
       let reason: string | null = null;
+      let utf16Source = false;
       try {
-        module = registry.claim(path)?.id ?? null;
+        const owner = registry.claim(path);
+        module = owner?.id ?? null;
+        utf16Source = owner?.utf16Source === true;
       } catch (error) {
         reason = String(error);
       }
       const context = needsContext(registry, path);
+      const utf16 = utf16Source && !context;
       if (!module && !context && !reason) {
         listing?.unclaimed.push(path);
         continue;
@@ -91,7 +97,8 @@ export async function captureInventory(
           if (!(await stage("inventory.stat", () => file.stat())).isFile())
             throw Error("Expected a regular source file");
           const digest = createHash("sha256");
-          const decoder = new TextDecoder("utf-8", { fatal: true });
+          let decoder = utf16 ? undefined : graphSourceDecoder(prefix, false);
+          let prefixLength = 0;
           let valid = true;
           for (;;) {
             signal.throwIfAborted();
@@ -103,20 +110,36 @@ export async function captureInventory(
             count("inventory.bytesHashed", chunk.length);
             if (valid)
               try {
-                decoder.decode(chunk, { stream: true });
+                let offset = 0;
+                if (!decoder) {
+                  offset = chunk.copy(
+                    prefix,
+                    prefixLength,
+                    0,
+                    2 - prefixLength,
+                  );
+                  prefixLength += offset;
+                  if (prefixLength < 2) continue;
+                  decoder = graphSourceDecoder(prefix, true);
+                  decoder.decode(prefix, { stream: true });
+                }
+                decoder.decode(chunk.subarray(offset), { stream: true });
               } catch {
                 valid = false;
               }
           }
           if (valid)
             try {
-              decoder.decode();
+              if (decoder) decoder.decode();
+              else {
+                const leading = prefix.subarray(0, prefixLength);
+                graphSourceDecoder(leading, utf16).decode(leading);
+              }
             } catch {
               valid = false;
             }
           hash = digest.digest("hex");
-          if (!valid)
-            reason = "Unsupported source encoding: expected valid UTF-8";
+          if (!valid) reason = sourceEncodingError(utf16);
         } finally {
           await file.close();
         }

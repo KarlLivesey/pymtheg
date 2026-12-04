@@ -96,7 +96,26 @@ request:
 14. `0014-own-struct-pattern-turbofish.patch`: a turbofish in a struct pattern
     (`let S::<T> { .. } = ..`), the struct-pattern line of upstream PR #301.
 
-All eight own patches carry their own `test/corpus` cases, which run with
+Then one from C-112 (`docs/changes/C-112.md`):
+
+15. `0015-own-tuple-element-attributes.patch`: outer attributes on later
+    elements of a tuple expression (`(a, #[cfg(feature = "x")] b,)`, Bevy's
+    plugin tuples), as array elements already allow. Upstream reads them
+    only before the first element. The first element and ordinary tuples
+    keep their trees; malformed shapes stay errors (corpus `:error` cases).
+
+Patch 0016 reads a value-position turbofish on a primitive spelling
+(`char::<_, E>(…)`), a higher-ranked bound after a plus
+(`impl A + for<'a> B<'a>`), and a numbered field in a struct pattern
+(`S { 0: x }`). It keeps primitive type nodes in type positions and
+requires a colon and a pattern after a decimal field index.
+
+Patch 0017 reads a turbofish in type position, a negative integer as a
+const argument, a bounded associated type default, a unit type in a where
+predicate and a trailing comma in closure parameters. The existing
+type and pattern tree shapes are retained for forms already parsed.
+
+All eleven own patches carry their own `test/corpus` cases, which run with
 upstream's in the build. v0.24.2 itself already reads `&raw` on a variable named `raw` and
 `unsafe extern` blocks. Not taken: PR #256 (it makes `safe` a reserved word,
 and 29 registry files that use `safe` as a parameter, field or macro name
@@ -105,3 +124,5 @@ Built with the same tools as Go. W2-V's three builds of patches 0001–0008 gave
 the same bytes (`evidence/w2-v/build-verify.txt`). With 0009–0014 the
 `--write` build and the verify run gave the same bytes, sha256 `421c975a…`
 (`evidence/c-21/build-verify.txt`); the corpus scans used that file.
+With 0015 (C-112) three builds gave sha256 `2cd71c12…`, and the base
+manifest still gave `421c975a…` (`evidence/c-112/production-receipts.json`).

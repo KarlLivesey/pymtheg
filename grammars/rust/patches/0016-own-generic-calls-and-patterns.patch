@@ -1,0 +1,225 @@
+Pymtheg patch 0016: primitive-named generic calls, higher-ranked
+bounds after a plus and numbered fields in struct patterns.
+
+Keep primitive spellings as value identifiers before an expression
+turbofish. Read higher-ranked bounds after a plus as their own bound.
+Accept the decimal tuple index before a colon in a field pattern.
+
+References:
+https://doc.rust-lang.org/reference/paths.html#paths-in-expressions
+https://doc.rust-lang.org/reference/trait-bounds.html#higher-ranked-trait-bounds
+https://doc.rust-lang.org/reference/patterns.html#struct-patterns
+
+diff --git a/grammar.js b/grammar.js
+--- a/grammar.js
++++ b/grammar.js
+@@ -824,6 +824,7 @@
+     generic_function: $ => prec(1, seq(
+       field('function', choice(
+         $.identifier,
++        alias(choice(...primitiveTypes), $.identifier),
+         $.scoped_identifier,
+         $.field_expression,
+       )),
+@@ -855,5 +856,5 @@
+     bounded_type: $ => prec.left(-1, seq(
+       choice($.lifetime, $._type, $.use_bounds),
+       '+',
+-      choice($.lifetime, $._type, $.use_bounds),
++      choice($.lifetime, $._type, $.use_bounds, $.higher_ranked_trait_bound),
+     )),
+@@ -1506,7 +1507,10 @@
+       choice(
+         field('name', alias($.identifier, $.shorthand_field_identifier)),
+         seq(
+-          field('name', $._field_identifier),
++          field('name', choice(
++            $._field_identifier,
++            alias(token(/0|[1-9][0-9]*/), $.integer_literal),
++          )),
+           ':',
+           field('pattern', $._pattern),
+         ),
+diff --git a/test/corpus/pymtheg_generic_calls_and_patterns.txt b/test/corpus/pymtheg_generic_calls_and_patterns.txt
+new file mode 100644
+--- /dev/null
++++ b/test/corpus/pymtheg_generic_calls_and_patterns.txt
+@@ -0,0 +1,178 @@
++================================================================================
++Primitive spelling in a value-position turbofish
++================================================================================
++
++fn example(c: char) {
++    char::<_, E>(c);
++    parser::char::<_, E>(c);
++    u8::<E>();
++}
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (function_item
++    (identifier)
++    (parameters
++      (parameter
++        (identifier)
++        (primitive_type)))
++    (block
++      (expression_statement
++        (call_expression
++          (generic_function
++            (identifier)
++            (type_arguments
++              (type_identifier)
++              (type_identifier)))
++          (arguments
++            (identifier))))
++      (expression_statement
++        (call_expression
++          (generic_function
++            (scoped_identifier
++              (identifier)
++              (identifier))
++            (type_arguments
++              (type_identifier)
++              (type_identifier)))
++          (arguments
++            (identifier))))
++      (expression_statement
++        (call_expression
++          (generic_function
++            (identifier)
++            (type_arguments
++              (type_identifier)))
++          (arguments))))))
++
++================================================================================
++Higher-ranked bounds after plus
++================================================================================
++
++fn example() -> impl Subscriber + for<'a> registry::LookupSpan<'a> + Send {
++    subscriber()
++}
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (function_item
++    (identifier)
++    (parameters)
++    (bounded_type
++      (bounded_type
++        (abstract_type
++          (type_identifier))
++        (higher_ranked_trait_bound
++          (type_parameters
++            (lifetime_parameter
++              (lifetime
++                (identifier))))
++          (generic_type
++            (scoped_type_identifier
++              (identifier)
++              (type_identifier))
++            (type_arguments
++              (lifetime
++                (identifier))))))
++      (type_identifier))
++    (block
++      (call_expression
++        (identifier)
++        (arguments)))))
++
++================================================================================
++Numbered fields in tuple struct and variant patterns
++================================================================================
++
++fn example() {
++    let Struct { 0: first, 12: last, .. } = source;
++    match value {
++        E::V { 1: right, 0: left } => use_both(left, right),
++    }
++}
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (function_item
++    (identifier)
++    (parameters)
++    (block
++      (let_declaration
++        (struct_pattern
++          (type_identifier)
++          (field_pattern
++            (integer_literal)
++            (identifier))
++          (field_pattern
++            (integer_literal)
++            (identifier))
++          (remaining_field_pattern))
++        (identifier))
++      (expression_statement
++        (match_expression
++          (identifier)
++          (match_block
++            (match_arm
++              (match_pattern
++                (struct_pattern
++                  (scoped_type_identifier
++                    (identifier)
++                    (type_identifier))
++                  (field_pattern
++                    (integer_literal)
++                    (identifier))
++                  (field_pattern
++                    (integer_literal)
++                    (identifier))))
++              (call_expression
++                (identifier)
++                (arguments
++                  (identifier)
++                  (identifier))))))))))
++
++================================================================================
++A tuple field number needs a colon and a pattern
++:error
++================================================================================
++
++let Struct { 0 } = source;
++
++--------------------------------------------------------------------------------
++
++
++
++================================================================================
++A tuple field number cannot have a suffix
++:error
++================================================================================
++
++let Struct { 0u32: item } = source;
++
++--------------------------------------------------------------------------------
++
++
++
++================================================================================
++A tuple field number cannot have a leading zero
++:error
++================================================================================
++
++let Struct { 01: item } = source;
++
++--------------------------------------------------------------------------------
++
++
++
++================================================================================
++A higher-ranked bound needs a trait
++:error
++================================================================================
++
++fn example() -> impl Subscriber + for<'a> { subscriber() }
++
++--------------------------------------------------------------------------------
++
++

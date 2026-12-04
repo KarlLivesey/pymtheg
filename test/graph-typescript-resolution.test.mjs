@@ -104,6 +104,157 @@ const clean = (report) => {
   assert.deepEqual(report.resolutionErrors, []);
 };
 
+test("a directly invoked function literal owns its body and receives the call", async () => {
+  const source = `function local() {}
+function run() {}
+(function run() { local(); })();
+((() => 1) as () => number)();
+(() => () => 2)()();`;
+  await project(
+    { "direct.ts": source, "direct.cjs": "(() => 3)();" },
+    async (graph, report) => {
+      clean(report);
+      const call = graph.link(
+        "direct.ts",
+        "(function run() { local(); })",
+        "calls",
+      );
+      const literal = graph.symbol(
+        "direct.ts",
+        "[function literal].run",
+        "function",
+      );
+      assert.equal(call.targetId, literal.id);
+      assert.equal(
+        graph.link("direct.ts", "local", "calls").sourceId,
+        literal.id,
+      );
+      assert.notEqual(
+        literal.id,
+        graph.symbol("direct.ts", "run", "function").id,
+      );
+      for (const [file, expression] of [
+        ["direct.ts", "((() => 1) as () => number)"],
+        ["direct.ts", "(() => () => 2)"],
+        ["direct.cjs", "(() => 3)"],
+      ]) {
+        const direct = graph.link(file, expression, "calls");
+        assert.equal(direct.resolution, "resolved");
+        assert.match(graph.target(direct), /\[function literal\]/);
+      }
+      assert.equal(
+        graph.link("direct.ts", "(() => () => 2)()", "calls").resolution,
+        "unresolved",
+      );
+      await graph.write("direct.ts", "// added line\n" + source);
+      clean(await graph.reindex());
+      assert.equal(
+        graph.symbol("direct.ts", "[function literal].run", "function").id,
+        literal.id,
+      );
+    },
+  );
+});
+
+test("calls to a constant factory can select its single returned literal", async () => {
+  await project(
+    {
+      "api.ts": `export const make = <N extends number>(n: N) => (delta: number) => n + delta;
+export const block = (n: number) => { return (delta: number) => n + delta; };
+export const wrapped = function(n: number) { return function(delta: number) { return n + delta; }; };
+export let mutable = () => () => 1;
+export const choice = (flag: boolean) => flag ? () => 1 : () => 2;
+export const promised = async () => () => 1;
+export const generator = function*() { return () => 1; };
+export const branches = (flag: boolean) => { if (flag) return () => 1; return () => 2; };`,
+      "use.ts": `import * as api from "./api";
+import { make, wrapped } from "./api";
+api.make(1)(2);
+make(3)(4);
+api.block(5)(6);
+wrapped(7)(8);
+api.mutable()();
+api.choice(true)();
+api.promised()();
+api.generator()();
+api.branches(true)();`,
+    },
+    async (graph, report) => {
+      clean(report);
+      const target = "api.ts#make.[function literal].(anonymous function)";
+      assert.equal(
+        graph.target(graph.link("use.ts", "api.make(1)", "calls")),
+        target,
+      );
+      assert.equal(
+        graph.target(graph.link("use.ts", "make(3)", "calls")),
+        target,
+      );
+      for (const [call, factory] of [
+        ["api.block(5)", "block"],
+        ["wrapped(7)", "wrapped"],
+      ])
+        assert.equal(
+          graph.target(graph.link("use.ts", call, "calls")),
+          `api.ts#${factory}.[function literal].(anonymous function)`,
+        );
+      for (const call of [
+        "api.mutable()",
+        "api.choice(true)",
+        "api.promised()",
+        "api.generator()",
+        "api.branches(true)",
+      ])
+        assert.equal(
+          graph.link("use.ts", call, "calls").resolution,
+          "unresolved",
+        );
+    },
+  );
+});
+
+test("qualified TypeScript types use the compiler's namespace declaration", async () => {
+  await project(
+    {
+      "global.ts": `export type A = ReadonlyArray<number>;
+export type B = globalThis.ReadonlyArray<number>;
+export type C = globalThis.UnknownType<number>;`,
+      "shadowed.ts": `export namespace globalThis {
+  export type ReadonlyArray<T> = T;
+}
+export type A = globalThis.ReadonlyArray<number>;`,
+      "runtime.ts": `declare const receiver: Math | Record<string, unknown>;
+receiver.max(1, 2);`,
+    },
+    async (graph, report) => {
+      clean(report);
+      const bare = graph.link("global.ts", "ReadonlyArray", "references");
+      const qualified = graph.link(
+        "global.ts",
+        "globalThis.ReadonlyArray",
+        "references",
+      );
+      assert.equal(libraryTarget(bare).symbol, "ReadonlyArray");
+      assert.deepEqual(libraryTarget(qualified), libraryTarget(bare));
+      assert.equal(
+        graph.link("global.ts", "globalThis.UnknownType", "references")
+          .resolution,
+        "unresolved",
+      );
+      assert.equal(
+        graph.target(
+          graph.link("shadowed.ts", "globalThis.ReadonlyArray", "references"),
+        ),
+        "shadowed.ts#globalThis.ReadonlyArray",
+      );
+      assert.equal(
+        graph.link("runtime.ts", "max", "calls").resolution,
+        "unresolved",
+      );
+    },
+  );
+});
+
 const libraryTarget = (link) => {
   assert.equal(
     link.resolution,
@@ -2530,7 +2681,7 @@ test("a generator callback calls the local emitRemoved in its enclosing generato
       );
       assert.equal(
         graph.store.getSymbol(call.sourceId)?.identity,
-        "makeSessionCredentialService.[local].revoke",
+        "makeSessionCredentialService.[local].revoke.[function literal].(anonymous function)",
       );
     },
   );
@@ -8192,7 +8343,10 @@ test("default-deny: each explicit case, in both directions", async () => {
       "declare const arrF: Failed[];",
       "arrF.forEach((x) => x.m()); // c-call-fail",
       "class Runner<T> { constructor(run: (x: T) => void, a: (y: A) => void) {} }",
-      "new Runner<Failed>((x) => x.m(), (y) => y.m()); // c-new",
+      "new Runner<Failed>(",
+      "  (x) => x.m(), // c-new-fail",
+      "  (y) => y.m(), // c-new-keep",
+      ");",
       "const cbf: (x: Failed) => void = (x) => x.m(); // c-variable-fail",
       "const cba: (x: A) => void = (x) => x.m(); // c-variable-keep",
       // Elements.
@@ -8214,7 +8368,6 @@ test("default-deny: each explicit case, in both directions", async () => {
     [...line.matchAll(/\/\/ ([a-z]-[a-z0-9-]+)/g)].map((m) => m[1]),
   );
   for (const marker of markers) {
-    if (marker === "c-new") continue;
     const at =
       marker.startsWith("t-array-keep") || marker.startsWith("t-readonly-keep")
         ? "toFixed"
@@ -8226,13 +8379,6 @@ test("default-deny: each explicit case, in both directions", async () => {
       isFailed(link, { file: "bad.ts" }, marker);
     else keeps(link, marker);
   }
-  // A constructor's callback parameters: the first is the failed type.
-  const runner = [...broken.links.values()].filter(
-    (l) => l.file === "use.ts" && l.line.includes("// c-new") && l.text === "m",
-  );
-  assert.equal(runner.length, 2);
-  isFailed(runner[0], { file: "bad.ts" }, "c-new x");
-  keeps(runner[1], "c-new y");
 });
 
 test("default-deny: each default branch fails a kind it does not handle", async () => {
@@ -9188,4 +9334,96 @@ test("a callee annotated typeof a function is judged as a direct call to it, and
     );
     assert.deepEqual(fixed.targets, repaired, name);
   }
+});
+
+test("deferred dynamic imports resolve literal modules and keep ordinary calls", async () => {
+  const config = JSON.stringify({
+    compilerOptions: {
+      module: "preserve",
+      moduleResolution: "bundler",
+      target: "ES2022",
+      allowJs: true,
+      checkJs: true,
+    },
+  });
+  const source = (specifier) => `
+    import.defer("${specifier}").then(ns => ns.run());
+    const loader = { defer() {} };
+    loader.defer();
+  `;
+  await project(
+    {
+      "tsconfig.json": config,
+      "main.js": source("./dep.js"),
+      "dep.js": "export function run() {}",
+      "other.js": "export function run() {}",
+    },
+    async (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, []);
+      assert.equal(
+        graph
+          .target(graph.link("main.js", '"./dep.js"', "imports"))
+          ?.split("#")[0],
+        "dep.js",
+      );
+      assert.equal(
+        graph.target(graph.link("main.js", "run", "calls")),
+        "dep.js#run",
+      );
+      assert.equal(
+        graph.target(graph.link("main.js", "defer", "calls")),
+        "main.js#loader.defer",
+      );
+      await graph.write("main.js", source("./other.js"));
+      const warm = await graph.reindex();
+      clean(warm);
+      assert.deepEqual(warm.failed, []);
+      assert.equal(
+        graph.target(graph.link("main.js", "run", "calls")),
+        "other.js#run",
+      );
+    },
+  );
+});
+
+test("deferred dynamic imports withhold targets for missing and failed modules", async () => {
+  for (const [reason, dependency] of [
+    ["missing-module", {}],
+    ["invalid-code", { "dep.js": "export const = ;" }],
+  ]) {
+    await project(
+      {
+        ...dependency,
+        "main.js": 'import.defer("./dep.js").then(ns => ns.run());',
+      },
+      (graph, report) => {
+        clean(report);
+        assert.deepEqual(
+          report.failed,
+          reason === "invalid-code" ? ["dep.js"] : [],
+        );
+        const imported = graph.link("main.js", '"./dep.js"', "imports");
+        assert.equal(imported.resolution, "unresolved");
+        assert.equal(imported.data?.reason, reason);
+        assert.equal(graph.target(graph.link("main.js", "run", "calls")), null);
+      },
+    );
+  }
+});
+
+test("deferred dynamic imports use the captured Deno specifier map", async () => {
+  await project(
+    {
+      "deno.json": '{"imports":{"shim":"./dep.ts"}}',
+      "main.ts": 'import.defer("shim").then(ns => ns.run());',
+      "dep.ts": "export function run() {}",
+    },
+    (graph, report) => {
+      clean(report);
+      assert.deepEqual(report.failed, []);
+      const imported = graph.link("main.ts", '"shim"', "imports");
+      assert.equal(graph.target(imported)?.split("#")[0], "dep.ts");
+    },
+  );
 });

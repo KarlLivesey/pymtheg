@@ -2565,6 +2565,12 @@ reports its toolchain provenance and keeps the open-link facts in
 `toolchainLibrary.routeOff`. See [owner evidence](changes/C-43-owner.md)
 and [library settlement](changes/C-43-library-settlement.md).
 
+The trusted route also accepts exact monikers for three standard-library
+implementation bodies with verified sources. The selected rustc commit,
+rust-analyzer version and hashes of the two declaring `rust-src` files
+establish which bodies the descriptors name. The proof is part of the
+route key and must still match after indexing.
+
 **C-86, standard-library slices.** A complete, verified `core` or `alloc`
 SCIP descriptor for an inherent `[T]` method under `slice` supplies the
 declaring path `slice::[T]::method`. The compiler marker establishes the
@@ -2639,6 +2645,27 @@ upstream issue or PR. Nightly-only syntax that real crates write (`box`
 patterns) is accepted and documented as nightly. C-21 adds 0009–0014: on the 20
 Rust pins, turborepo's Rust and Vector, every file that parsed before keeps an
 identical tree and 48 files are newly read.
+**Extension (C-112, 1 December 2026):** own patch 0015 reads outer attributes
+on later tuple elements, as array elements already allow, so a `#[cfg]` on
+the last element of Bevy's plugin tuple no longer fails the crate root. It is
+a grammar correction only. The attribute stays a sibling directly before its
+element, where the existing attribute walk already finds it for array
+elements, so the cfg condition attaches to that element's link with no
+parser or resolver change. Gate on the exact pinned Bevy source: 24 files go
+from failed to clean, and the other 2,015 Rust files give identical results.
+The Rust module version stays with C-96; the refreshed grammar is bound to a
+module version when the candidate is integrated.
+
+**Extension (coverage sweep):** patch 0016 reads primitive-named generic
+calls, higher-ranked bounds after a plus, and numbered fields in struct
+patterns. The Rust module advances to 61 so existing stores refresh their
+file results with the rebuilt grammar.
+
+**Extension (coverage sweep):** patch 0017 reads type-position turbofish,
+negative integer const arguments, bounded associated type defaults, unit
+where predicates and trailing commas in closure parameters. The 40 Rust
+pins retain all 22,623 previously clean syntax trees and recover seven
+files. Rust module version 62 refreshes existing stores.
 
 ### Code links store identity, never a resolved target
 
@@ -3165,6 +3192,13 @@ namespace facets. A re-export needs registry provenance for both the
 facade and its implementation. Unverified implementations leave the
 expansion opaque without a supported output proof. Verified identities feed the C-12 effect rules and its existing
 external effect assumption. [C-18](changes/C-18.md)
+
+The Rust source record retains the guards on each `cfg_attr` application
+through full and warm analysis. The registry catalogue describes
+`defmt::Format` as both a type and a derive. Its expansion uses the C-12
+scope assumption only when the existing registry checks establish
+`defmt-macros` as the implementation. Rust module 63 refreshes stored
+attribute links. [Compiler and package audit](../evidence/coverage-120/defmt-format-audit.md)
 
 ### C-34 Fixed impl items in Rust macro transcribers
 
@@ -3693,6 +3727,19 @@ the same run.
 The index report (`sync.report.analysisPaths`, and one line of the text
 output) names the path each module took, `reused`, `scoped` or `full`,
 and in order why a scoped analysis was not used.
+
+An unchanged snapshot can reuse the stored analysis when only failed
+JavaScript files are retried and each complete syntax diagnostic set is
+reproduced by a single-file compiler program. The check tries both
+decorator settings and retains the stored results and their retryability.
+It requires the current analyzer version, an unchanged file hash, and
+unchanged source, config and installed declaration inputs elsewhere.
+Every other stored result must pass the scoped analysis's completeness
+check: a compiler limit, a stack overflow diagnostic or another failure
+than the file's own syntax errors takes the full analysis, because a cold
+index might not reproduce it. A failure certified as content, such as a
+tied config's merged syntax failure, is reproduced from the file alone and
+is kept.
 
 Every place where the module, producing one file's result, reads other
 files other than through the checker is marked in the code and registered
@@ -4282,6 +4329,17 @@ local link with unverified providers, also leaves the answer open. Deno
 2.9.8 reads the deprecated `patch` as `links`, so a non-empty or malformed
 value of either key counts as a local link. [C-82](changes/C-82.md)
 
+### C-99 Deno workspace providers
+
+Installed analysis can use the nearest physically verified package entry
+as the manual Deno provider. The checkout-root default config must set
+`nodeModulesDir` to `"manual"`, and other captured Deno configs must
+be readable and leave it unset. A matching captured package name and
+string source export establish the module after the C-82 route checks.
+Record missing paths, entry kinds and link text so that a changed
+installation invalidates both positive and withheld provider answers.
+[C-99](changes/C-99.md)
+
 ### C-113 Installed sweeps keep each checkout's pnpm files to itself
 
 An installation in the installed sweep must not change the metadata of
@@ -4298,6 +4356,181 @@ both pnpm 12 routes so they follow the same policy.
 Copies and separate stores use more disk and install time than
 shared hard links. The evidence records the measured costs.
 [C-113](../evidence/c-113/README.md)
+
+### C-116 Deferred dynamic import bindings
+
+A written `import.defer(...)` uses the dynamic import route for module
+resolution, failed-file dependency tracking and the incremental source
+surface. The compiler provides the type of the full import expression.
+Generic callee and signature probes stop at the deferred import syntax,
+where the pinned compiler can throw. The receiver walk treats that call
+producer as unknown and retains existing conservative target rules.
+
+### Manual Deno installed declarations
+
+An unmapped bare ESM package name may use installed declarations under a
+captured root Deno configuration with `nodeModulesDir: "manual"`. Apply
+the existing checks on all captured configuration choices, import maps,
+workspace package names and local links. Require a verified installed
+provider with the same package name. Its default ESM import export must
+identify explicit declaration and runtime files. Verify the runtime path
+inside the provider and require the TypeScript compiler to select the
+same declaration. Record those installed probes and reads for freshness.
+Alternate conditions and unresolved configuration choices leave the
+fallback unavailable. Installed declarations supply library targets under
+the existing ownership and scoring rules.
+
+### Rust glob imports under incompatible cfg conditions
+
+The Rust resolver skips a glob before resolving its module path when the
+existing cfg solver proves that the lookup's conditions and the glob's
+effective import conditions cannot hold together. The lookup conditions
+already include the relevant module placement and are part of the lookup
+cache key. Feasible and unknown combinations continue through the ordinary
+glob lookup. Rust module 60 refreshes existing graphs for this decision.
+[Compiler and graph controls](../evidence/c-114/general-glob-method.md)
+
+### Detached calls to TypeScript and JavaScript members
+
+For a call written as `(0, receiver.member)(...)`, the compiler's
+right-hand member lookup supplies the candidate declarations. Apply
+the ordinary member-resolution gates. Use the actual call expression
+for overload selection and keep the full callee span in the graph.
+The zero literal introduces no receiver effects. Other comma callee
+forms continue through the generic expression lookup.
+
+### Direct calls of TypeScript and JavaScript function literals
+
+A function or arrow literal used directly as a callee has a function symbol.
+The literal's written body owns its links. Grouping and type annotations
+around the callee preserve its runtime identity. Calls through values
+returned by a call still require independent evidence of the selected
+function.
+
+### Rust 1.99.0 standard-library implementation evidence
+
+Rust 1.99.0 can supply the same three implementation-body identities as
+Rust 1.98.1. Each compiler and analyzer pair has its own declaring-source
+hashes. The join still requires the exact recorded descriptor and applies
+the existing expansion and target checks.
+
+### Calls of functions returned by a constant factory
+
+A constant synchronous arrow or non-generator function expression can give
+its returned literal a symbol. Its body is either the literal itself or a
+block containing one return of that literal. Calling the result can target
+the literal when the checker identifies that single factory through a direct
+binding or module namespace. Conditional returns and mutable factory
+bindings leave the result open.
+
+### Explicit reuse of a completed trusted Rust index
+
+An unchanged explicit index can reuse a completed `used` Rust graph when
+Rust is the only enabled toolchain. The completion records a digest of the
+compiler cache metadata and SCIP bytes it used. The command verifies that
+pair and recomputes the route key against current inputs, then reads the
+completion again. Missing cache evidence and stale or partial routes follow
+the ordinary explicit indexing path. A verified reuse returns the stored
+counts without analysing or resolving files.
+
+### Cargo per-unit build artifacts
+
+The trusted Rust route checks both Cargo artifact layouts. In a per-unit
+directory the completed script's fingerprint and stdout prove it ran. A
+proc-macro library must have its unit's filename hash and matching library
+fingerprint. Read `rerun-if-changed` declarations from the same completed
+scripts for cache freshness. A missing artifact still leaves the route
+partial.
+
+### Rust slice methods on an explicit reference
+
+A receiver proved to be a reference to a written slice of a simple type
+can name an inherent method in `core::slice`. Apply the existing first
+receiver probe and minimum Rust release checks. Arrays, repeated reference
+levels and methods requiring a different receiver form need separate proof.
+
+### TypeScript compiler-test baseline sections
+
+A compiler-test baseline can contain original inputs and emitted outputs in
+one physical file. When standalone syntax fails and harness delimiters or
+filename directives identify the source sections, recover each section with
+the compiler in its own program. Embedded configuration, other inputs and
+declarations are unavailable in that program. Names and ranges in recovered
+sections have separate symbol identities and refer to the original physical
+file. Preserve syntax diagnostics for sections that cannot be analysed.
+Ordinary analysis continues to treat the standalone transcript as invalid
+as a dependency, including when a section could be recovered for inspection.
+Filename directives can follow line comments and blank lines. Source code
+before the first directive prevents this recovery.
+Command-line baselines have a different format. Recover source entries in
+the initial workspace snapshot before the command, exit status and output
+markers. A virtual symlink or later output cannot supply a declaration.
+
+### UTF-16 TypeScript and JavaScript sources
+
+The TypeScript module accepts either UTF-16 byte order when the captured
+source starts with its byte-order mark. The command inventory and indexer
+validate the same encoding without changing the original-byte hash. Keep
+the mark in the stored text so graph spans use the original UTF-16 code
+units. Invalid sequences remain capture errors. Context files use UTF-8.
+
+### TypeScript warm-up and dependence-walk instantiation bound
+
+Two phases of TypeScript analysis ask the checker questions that no link
+depends on directly: the warm-up, which computes declaration types in
+source order before extraction, and the walk that finds which links depend
+on failed files (C-52). The type allocator checks the compiler's counter
+and stops a call in either phase once it observes more than 400,000 type
+instantiations. A stop can
+leave TypeScript's internal instantiation state partly updated, so the
+module discards that checker. Warm-up retries with the stopped file
+skipped. The failed-file walk restarts with a fresh checker and remembers
+the stopped traversal phase and source node. Extraction preserves that
+location when it propagates the stop to the session. When that site is visited
+again, the walk handles its dependence as unknown before asking the
+checker. Bindings in the same destructuring pattern share the query for
+the pattern's type and reuse that stop. They also share a stop while
+reading references in their common initializer. Each property lookup
+retains its own stop site. The walk reads a type's call or construct
+signatures and a pattern's property through the checker
+(`getSignaturesOfType`, `getPropertyOfType`), never through the type
+object: a type's own methods call the compiler's checker directly, outside
+the bound, and resolving a large mapped type's members there took 1,728,071
+instantiations in one unbounded lookup. A repeated stop, a stop without a recorded
+node, or exhaustion of
+the compiler retry budget leaves the whole walk unknown on a fresh
+checker. Extraction lookups are unbounded. The count depends on the snapshot and
+the order of queries, not on machine speed or heap size. The bound is
+enforced at type creation through the compiler's object allocator; the
+installed TypeScript package is unchanged and the default heap is kept.
+
+On Babel's installed checkout, warm-up queries through NodePath's
+overloaded `get` and walk queries in the class-features helper took the
+checker out of the default heap; with the bound the index completes.
+**Trade:** a bound on every checker call was measured and rejected:
+Drizzle and Material UI have extraction lookups of 254,160 and 558,205
+instantiations, and a 250,000 bound withdrew 10 and 1 of their definite
+links. A 250,000 walk bound withdrew 1,494 Vitest links whose walk query
+needs 311,879; 1,000,000 on every call exhausted Babel's heap.
+**Rules out:** raising the heap, shipping a modified compiler, and
+heap-size triggers, which depend on garbage-collection timing.
+
+### Rust `use` heads that name a dependency crate
+
+In edition 2018 and later, the first segment of a lexical `use` path is
+taken from the extern prelude, without reading module globs, when it names
+exactly one proven dependency crate, or a standard crate such as `std` that
+the library lookup proves available. rustc rejects a glob that supplies a
+different item for that segment during import resolution (E0659), and a
+glob reexport of the same crate resolves alike. Expression and type paths
+keep the glob lookup, because rustc lets a glob shadow the crate there.
+Edition 2015, `#![no_implicit_prelude]`, a dependency edge not proven
+under the lookup's conditions and other namespaces keep the previous
+lookup. E0659 covers only globs that can be read, so a crate with a file
+that failed to parse, in itself or in a checkout crate it depends on, also
+keeps the full glob lookup, which reports the failed file. Rust module
+69 refreshes existing graphs for this decision.
+[Compiler controls](../evidence/rust-use-head-extern-prelude/README.md)
 
 ### C-117 A directory build's identity covers its graph runtime inputs
 

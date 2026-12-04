@@ -79,7 +79,7 @@ import {
 } from "../../../backends/process.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-9";
+export const ROUTE_VERSION = "c43-10";
 /** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
 const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
@@ -88,6 +88,52 @@ const OUTPUT_LIMIT = 256 * 1024 * 1024;
 const SCIP_LIMIT = 1024 * 1024 * 1024;
 /** Cached indexes kept in the rebuildable folder. */
 const KEEP = 2;
+
+const standardImplToolchains = [
+  {
+    compiler: "48a229ceaefd4985c50990b14116b6d856af0985",
+    analyzer: "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    hashes: {
+      core: "95242eb094be9ab087c2bd9673736ff2125abb3430835e6a687d4aecf21625eb",
+      alloc: "e3289c812f163ba94b10d43f7fa5ba3bf9133adeaaa7733c4d796380e9aeac1e",
+    },
+  },
+  {
+    compiler: "b940084d7eb6a299eb4bfeb8e34901bc051e7ac4",
+    analyzer: "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+    hashes: {
+      core: "e3e2314f58cede71077d46befcab3a381f2082130e0672b1bf01f79b5199347c",
+      alloc: "3e9e19850a540af6378741210bdf62ef06946b1d0ba6ab34b1bb68330505bb72",
+    },
+  },
+] as const;
+
+// These SCIP descriptors name impl bodies in the verified sysroot sources.
+// Other bare trait-impl owners still have no proof: a nominal owner and a
+// blanket parameter can have the same spelling in a SCIP descriptor.
+const standardImplSources = [
+  {
+    file: "core/src/convert/mod.rs",
+    crate: "core",
+    methods: [
+      ["convert/impl#[T][`Into<U>`]into().", "convert::<T as Into<U>>::into"],
+    ],
+  },
+  {
+    file: "alloc/src/string.rs",
+    crate: "alloc",
+    methods: [
+      [
+        "string/impl#[T][ToString]to_string().",
+        "string::<T as ToString>::to_string",
+      ],
+      [
+        "string/impl#[String][Clone]clone().",
+        "<string::String as Clone>::clone",
+      ],
+    ],
+  },
+] as const;
 
 export type Unavailable = { unavailable: string };
 
@@ -111,6 +157,51 @@ export interface RustInstallation extends RustProbe {
   cargoHome: string;
   /** Environment shared by every process (PATH, HOME, rustup's own). */
   base: Record<string, string>;
+}
+
+export async function verifiedStandardImpls(
+  install: Pick<RustProbe, "sysroot" | "identity" | "analyzerVersion">,
+  signal?: AbortSignal,
+) {
+  const methods = new Map<string, string>();
+  const stamps: string[] = [];
+  const commit = /^commit-hash: ([a-f0-9]{40})$/m.exec(install.identity)?.[1];
+  const toolchain = standardImplToolchains.find(
+    ({ compiler, analyzer }) =>
+      compiler === commit && analyzer === install.analyzerVersion,
+  );
+  if (!toolchain) return { methods, stamp: "" };
+  // Watch the verified inputs across the analyzer run as well as the read.
+  const fileStamp = async (path: string) => {
+    const { dev, ino, mtimeNs, ctimeNs } = await stat(path, { bigint: true });
+    return [dev, ino, mtimeNs, ctimeNs].join(":");
+  };
+  for (const source of standardImplSources) {
+    const path = join(
+      install.sysroot,
+      "lib/rustlib/src/rust/library",
+      source.file,
+    );
+    try {
+      const before = await fileStamp(path);
+      const { hash } = await readCacheFile(path, 1024 * 1024, false, signal);
+      if (
+        hash !== toolchain.hashes[source.crate] ||
+        before !== (await fileStamp(path))
+      )
+        continue;
+      stamps.push(`${source.file}:${before}`);
+    } catch {
+      signal?.throwIfAborted();
+      continue;
+    }
+    for (const [descriptor, target] of source.methods)
+      methods.set(
+        `rust-analyzer cargo ${source.crate} https://github.com/rust-lang/rust/library/${source.crate} ${descriptor}`,
+        target,
+      );
+  }
+  return { methods, stamp: stamps.join("\n") };
 }
 
 /** The rust-analyzer settings of the one configuration. */
@@ -816,33 +907,70 @@ async function profileDirs(target: string): Promise<string[]> {
   return dirs;
 }
 
+/** Collect completed build scripts and proc-macro libraries in the run's Cargo profiles. */
+async function cargoArtifacts(target: string) {
+  const scripts: { name: string; output: string }[] = [];
+  const libraries: string[] = [];
+  const directories = async (path: string) =>
+    (await readdir(path, { withFileTypes: true }).catch(() => [])).filter(
+      (entry) => entry.isDirectory(),
+    );
+  const regularFile = (path: string) =>
+    lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  for (const profile of await profileDirs(target)) {
+    const build = join(profile, "build");
+    for (const { name } of await directories(build)) {
+      const folder = join(build, name);
+      const legacyOutput = join(folder, "output");
+      if (regularFile(legacyOutput))
+        scripts.push({
+          name: name.replace(/-[0-9a-f]{16}$/, ""),
+          output: legacyOutput,
+        });
+      // Cargo's per-unit build layout keeps the success fingerprint, the
+      // build script's stdout and the compiler artifacts beside each other.
+      for (const { name: hash } of await directories(folder)) {
+        if (!/^[0-9a-f]{16}$/.test(hash)) continue;
+        const unit = join(folder, hash);
+        const fingerprints = join(unit, "fingerprint");
+        const stdout = join(unit, "run", "stdout");
+        if (
+          regularFile(stdout) &&
+          regularFile(join(fingerprints, "run-build-script-build-script-build"))
+        )
+          scripts.push({ name, output: stdout });
+        const artifacts = await readdir(join(unit, "out"), {
+          withFileTypes: true,
+        }).catch(() => []);
+        for (const artifact of artifacts) {
+          if (!artifact.isFile()) continue;
+          const [, library, libraryHash, windows, windowsHash] =
+            /^(?:lib(.+)-([0-9a-f]{16})\.(?:so|dylib)|(.+)-([0-9a-f]{16})\.dll)$/.exec(
+              artifact.name,
+            ) ?? [];
+          if (
+            (libraryHash ?? windowsHash) === hash &&
+            regularFile(join(fingerprints, `lib-${library ?? windows}`))
+          )
+            libraries.push(artifact.name);
+        }
+      }
+    }
+    libraries.push(...(await readdir(join(profile, "deps")).catch(() => [])));
+  }
+  return { scripts, libraries };
+}
+
 /**
  * Expected build scripts that did not finish and expected proc macros that
- * were not built, read from the run's target directory (rust-analyzer exits
- * 0 and says nothing when either fails). A build script has finished when
- * one of its run directories holds `output`; a proc macro when its library
- * exists. Counted per name, so two versions of one package need two.
+ * were not built (rust-analyzer can return 0 when either fails). Counted per
+ * name, so two versions of one package need two.
  */
 async function unfinished(target: string, units: ExpectedUnits) {
+  const { scripts: completed, libraries } = await cargoArtifacts(target);
   const finished = new Map<string, number>();
-  const libraries: string[] = [];
-  for (const profile of await profileDirs(target)) {
-    try {
-      const build = join(profile, "build");
-      for (const dir of await readdir(build)) {
-        if (!existsSync(join(build, dir, "output"))) continue;
-        const name = dir.replace(/-[0-9a-f]{16}$/, "");
-        finished.set(name, (finished.get(name) ?? 0) + 1);
-      }
-    } catch {
-      /* no build directory */
-    }
-    try {
-      libraries.push(...(await readdir(join(profile, "deps"))));
-    } catch {
-      /* nothing built */
-    }
-  }
+  for (const { name } of completed)
+    finished.set(name, (finished.get(name) ?? 0) + 1);
   const scripts: string[] = [];
   const macros: string[] = [];
   for (const [name, count] of Object.entries(units.buildScripts).sort())
@@ -1119,6 +1247,8 @@ export interface AnalyzerRun {
   facts: CargoFacts;
   /** Read from the rebuildable folder, not run (inputs unchanged). */
   cached: boolean;
+  /** Digest of the exact metadata and SCIP bytes used by a cached result. */
+  cacheIdentity?: string;
   key: string;
   /** An observation only. */
   elapsedMs: number;
@@ -1509,12 +1639,20 @@ export async function routeKey(
   const manifest = prepared.manifest;
   const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
+  const standardImpls = await verifiedStandardImpls(install, signal);
   const key = sha(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
     ...(prepared.macroConfigs ? ["c80", prepared.macroConfigs] : []),
     // C-109: absent without declared inputs, so such a key is unchanged.
     ...(prepared.inputs ? ["c109", prepared.inputs.fingerprint] : []),
+    ...(standardImpls.methods.size
+      ? [
+          "standard-impls",
+          standardImpls.stamp,
+          JSON.stringify([...standardImpls.methods]),
+        ]
+      : []),
     install.analyzer,
     install.analyzerVersion,
     install.stamp,
@@ -1537,7 +1675,7 @@ export async function routeKey(
     await treeListing(root, captured, signal),
     crateCache,
   );
-  return { key, crateCache, ...prepared };
+  return { key, crateCache, ...prepared, standardImpls };
 }
 
 const lockPath = (manifest?: string) =>
@@ -1827,7 +1965,10 @@ async function readAnalyzerCache(
   retain: boolean,
   signal?: AbortSignal,
   controls: RunControls = {},
-): Promise<{ record: CacheRecord; scip: Buffer | undefined } | undefined> {
+): Promise<
+  | { record: CacheRecord; scip: Buffer | undefined; identity: string }
+  | undefined
+> {
   try {
     // Preserve all metadata sizes the writer supports. The opened size still
     // bounds this read, and cancellation is checked between chunks.
@@ -1849,7 +1990,11 @@ async function readAnalyzerCache(
     );
     signal?.throwIfAborted();
     if (scip.hash !== record.scipHash) return undefined;
-    return { record, scip: scip.bytes };
+    return {
+      record,
+      scip: scip.bytes,
+      identity: sha(metadata.hash, scip.hash),
+    };
   } catch {
     signal?.throwIfAborted();
     return undefined;
@@ -1865,7 +2010,8 @@ export async function resolvedKey(
   key: string,
   controls: RunControls = {},
   signal?: AbortSignal,
-): Promise<string> {
+  expectedCacheIdentity?: string,
+): Promise<string | null> {
   try {
     const entry = await readAnalyzerCache(
       join(
@@ -1876,13 +2022,18 @@ export async function resolvedKey(
       signal,
       controls,
     );
+    if (
+      expectedCacheIdentity !== undefined &&
+      entry?.identity !== expectedCacheIdentity
+    )
+      return null;
     if (!entry) return key;
     return entry.record.inputs
       ? sha(key, inputsFingerprint(entry.record.inputs))
       : key;
   } catch {
     signal?.throwIfAborted();
-    return key;
+    return expectedCacheIdentity === undefined ? key : null;
   }
 }
 
@@ -1986,6 +2137,7 @@ export async function runAnalyzer(
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
           cached: true,
+          cacheIdentity: entry.identity,
           key: current,
           elapsedMs: 0,
         };
@@ -2537,39 +2689,27 @@ export async function runAnalyzer(
     // outside the checkout and the run (inside them the key sees it).
     const resolvedFiles = new Set<string>();
     const rootReal = await realpath(root).catch(() => root);
-    for (const profile of await profileDirs(target)) {
-      let dirs: string[] = [];
+    for (const { name, output } of (await cargoArtifacts(target)).scripts) {
+      let text: string;
       try {
-        dirs = await readdir(join(profile, "build"));
+        text = await readFile(output, "utf8");
       } catch {
         continue;
       }
-      for (const dir of dirs) {
-        let output: string;
-        try {
-          output = await readFile(
-            join(profile, "build", dir, "output"),
-            "utf8",
+      for (const declared of rerunIfChanged(text)) {
+        const bases = isAbsolute(declared)
+          ? [""]
+          : (packageDirs.get(name) ?? []);
+        for (const base of bases) {
+          const path = await realpath(resolve(base, declared)).catch(() =>
+            resolve(base, declared),
           );
-        } catch {
-          continue;
-        }
-        const name = dir.replace(/-[0-9a-f]{16}$/, "");
-        for (const declared of rerunIfChanged(output)) {
-          const bases = isAbsolute(declared)
-            ? [""]
-            : (packageDirs.get(name) ?? []);
-          for (const base of bases) {
-            const path = await realpath(resolve(base, declared)).catch(() =>
-              resolve(base, declared),
-            );
-            const inside = (b: string) => {
-              const r = relative(b, path);
-              return !r.startsWith("..") && !isAbsolute(r);
-            };
-            if (inside(run) || inside(runReal) || inside(rootReal)) continue;
-            resolvedFiles.add(path);
-          }
+          const inside = (b: string) => {
+            const r = relative(b, path);
+            return !r.startsWith("..") && !isAbsolute(r);
+          };
+          if (inside(run) || inside(runReal) || inside(rootReal)) continue;
+          resolvedFiles.add(path);
         }
       }
     }
@@ -2601,24 +2741,25 @@ export async function runAnalyzer(
           "the declared native inputs changed during the Rust toolchain run",
       };
     const fingerprint = inputsFingerprint(inputs);
+    let cacheIdentity: string | undefined;
     if (!partial.length && !failures.files.size) {
       const tmp = randomUUID();
+      const metadata = JSON.stringify({
+        partial,
+        facts,
+        withheld,
+        target: buildFor,
+        cfgFlags,
+        inputs,
+        inputsFingerprint: fingerprint,
+        scipHash: captured.hash,
+      });
       await writeFile(`${stem}.${tmp}.partial`, scip);
       await rename(`${stem}.${tmp}.partial`, `${stem}.scip`);
-      await writeFile(
-        `${stem}.json.${tmp}.partial`,
-        JSON.stringify({
-          partial,
-          facts,
-          withheld,
-          target: buildFor,
-          cfgFlags,
-          inputs,
-          inputsFingerprint: fingerprint,
-          scipHash: captured.hash,
-        }),
-      );
+      await writeFile(`${stem}.json.${tmp}.partial`, metadata);
       await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);
+      const metadataHash = createHash("sha256").update(metadata).digest("hex");
+      cacheIdentity = sha(metadataHash, captured.hash);
       await prune(workDir, stem);
     }
     return {
@@ -2630,6 +2771,7 @@ export async function runAnalyzer(
       cfgFlags,
       facts,
       cached: false,
+      ...(cacheIdentity ? { cacheIdentity } : {}),
       key: sha(key, fingerprint),
       elapsedMs,
     };
