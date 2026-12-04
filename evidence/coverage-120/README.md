@@ -627,6 +627,14 @@ and record digest `de9e934b…1ae3` under `graph-runtime-v2`. They use the
 unchanged Babel pin, Node 24.21.0 and the default heap. The interrupted
 attempts supply no score.
 
+An installed Rollup replay on `bbca1870` finishes cold and warm and
+reproduces its earlier aggregate of 77,124 credited links across 133,578
+sites. Two generated parser fixtures account for 19,650 of its 25,957
+`no-symbol` call misses. Their parser class extends an unbound base and the
+lockfile provides no ANTLR package. The separate `external` examples for
+`console.log` and `Object.freeze` carry the failed-file assumption in the
+test program. [Replay and miss audit](integrated-trial-rollup-miss-audit.json)
+
 Both separate Microsoft TypeScript attempts on this draft hit the
 three-hour wall limit. Source-only completed cold with 1,433 failed and 597
 partial files, then entered full TypeScript analysis again on warm. Its
