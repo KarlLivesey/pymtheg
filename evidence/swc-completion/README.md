@@ -177,10 +177,12 @@ end to end.
 | | namespace side | 2 | 3 | 24 | 38 withheld, 0 bound | 0 |
 | | both sides | 2 | 7 | 15 | 28 withheld, 0 bound | 0 |
 
-No variant leaves the assertion behind. No definite target changed anywhere,
-and the unrelated controls are unchanged. The only other site changes are
-`Outer` candidate sets, which grow as recovered scripts rejoin C-13's
-common scope. Both controls stay unflagged, with one program: the order
+No variant leaves the assertion behind. No definite target changed at any
+site analysed in both runs, and the unrelated controls are unchanged. The
+other site changes are `Outer` candidate sets, which grow as recovered
+scripts rejoin C-13's common scope; the namespace variant also moves one
+`Outer.i.messages` site from no-symbol to invalid-code (see
+`otherSiteChanges` in the receipt). Both controls stay unflagged, with one program: the order
 control (namespace first) and the no-collision control (expando removed).
 
 **Recommendation:** fail the namespace side. It fails the fewest files,
