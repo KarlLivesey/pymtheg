@@ -102,7 +102,7 @@ export function validateInterfaceType(
         push(value.element, label + " item");
         break;
       case "record": {
-        typeName(value.name, "Record");
+        const recordName = typeName(value.name, "Record");
         if (
           !Array.isArray(value.fields) ||
           !value.fields.length ||
@@ -116,7 +116,7 @@ export function validateInterfaceType(
           if (!options.draft && seen.has(key))
             throw Error("Record fields need distinct names: " + key);
           seen.add(key);
-          push(field.type, `Field “${field.name}” of “${value.name}”`);
+          push(field.type, `Field “${key}” of “${recordName}”`);
         }
         break;
       }
@@ -136,7 +136,7 @@ export function validateInterfaceType(
             throw Error("Outcomes need distinct names: " + key);
           seen.add(key);
           if (variant.payload !== undefined)
-            push(variant.payload, `Value carried by “${variant.name}”`);
+            push(variant.payload, `Value carried by “${key}”`);
         }
         break;
       }

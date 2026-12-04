@@ -146,8 +146,8 @@ export function describeSignature(
     headerHash: hash(
       JSON.stringify(
         [
-          declaration.nameSpan!,
-          declaration.paramsSpan!,
+          declaration.nameSpan,
+          declaration.paramsSpan,
           declaration.result.span,
           ...(declaration.meta.effectSpans ?? []),
         ].map((span) =>
