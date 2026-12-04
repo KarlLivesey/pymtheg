@@ -4440,12 +4440,17 @@ units. Invalid sequences remain capture errors. Context files use UTF-8.
 Two phases of TypeScript analysis ask the checker questions that no link
 depends on directly: the warm-up, which computes declaration types in
 source order before extraction, and the walk that finds which links depend
-on failed files (C-52). Each checker call in these phases may perform at
-most 400,000 type instantiations, counted by the compiler's own counter.
-Past that count the call stops as a compiler stack limit does, and each
-phase already handles that conservatively: the warm-up of that file is
-skipped, and the walk marks that declaration's dependence unknown.
-Extraction lookups are not bounded. The count depends on the snapshot and
+on failed files (C-52). The type allocator checks the compiler's counter
+and stops a call in either phase once it observes more than 400,000 type
+instantiations. A stop can
+leave TypeScript's internal instantiation state partly updated, so the
+module discards that checker. Warm-up retries with the stopped file
+skipped. The failed-file walk restarts with a fresh checker and remembers
+the stopped traversal phase and source node. When that site is visited
+again, the walk handles its dependence as unknown before asking the
+checker. A repeated stop, a stop without a recorded node, or exhaustion of
+the compiler retry budget leaves the whole walk unknown on a fresh
+checker. Extraction lookups are unbounded. The count depends on the snapshot and
 the order of queries, not on machine speed or heap size. The bound is
 enforced at type creation through the compiler's object allocator; the
 installed TypeScript package is unchanged and the default heap is kept.

@@ -16,7 +16,13 @@ import type {
   ParseResult,
   ScopedAnalysis,
 } from "../../types.js";
-import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
+import {
+  boundedPhase,
+  checkerCall,
+  CheckerInstantiationLimit,
+  setCallBound,
+  type CheckerStopSite,
+} from "./checker-bound.js";
 import { recoverCompilerBaseline } from "./compiler-baseline.js";
 import {
   CheckerLimit,
@@ -37,6 +43,7 @@ import {
   wholeFileSurface,
 } from "./scoped.js";
 import { markTaintExhausted, setTaintBudget, taintExhausted } from "./taint.js";
+import { rememberTaintStop, setTaintRetrySites } from "./taint-retry.js";
 import {
   judgeStatistics,
   setGraphBudgets,
@@ -264,7 +271,7 @@ import { CAUSE_CAP, UNKNOWN_CAUSE } from "./taint.js";
  * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
  */
 // Bump the leading number whenever extraction or resolution semantics change.
-const MODULE_VERSION = `73+typescript-${ts.version}`;
+const MODULE_VERSION = `79+typescript-${ts.version}`;
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
 export { receiverStatistics };
@@ -2185,11 +2192,13 @@ export function typescriptModule(
           ):
             | { result: ParseResult }
             | { limit: string }
+            | { taintStop: CheckerStopSite | undefined }
             | { drop: string; blame: string | undefined }
             | { internal: string } => {
             lastAsked = undefined;
             if (exhaustedSessions.has(session))
               markTaintExhausted(session.checker);
+            else setTaintRetrySites(session, session.checker);
             try {
               if (injectedExtractionFaults.has(path))
                 throw new TypeError("injected internal fault (test)");
@@ -2316,6 +2325,8 @@ export function typescriptModule(
               }
               return { result: withoutUnknownCauses(result) };
             } catch (error) {
+              if (error instanceof CheckerInstantiationLimit)
+                return { taintStop: error.site };
               if (error instanceof CheckerLimit) return { limit: error.key };
               if (isCompilerAssertion(error))
                 return { drop: compilerFailure(error), blame: askedFile() };
@@ -2347,6 +2358,17 @@ export function typescriptModule(
               if ("result" in outcome) return outcome.result;
               // A rebuild below inherits a walk that reached its budget.
               noteExhausted(session);
+              if ("taintStop" in outcome) {
+                if (
+                  attempt >= MAX_LIMIT_RETRIES ||
+                  session.rebuilds >= MAX_PROGRAM_REBUILDS ||
+                  !outcome.taintStop ||
+                  !rememberTaintStop(session, outcome.taintStop)
+                )
+                  exhaustedSessions.add(session);
+                session.rebuild();
+                continue;
+              }
               if ("limit" in outcome) {
                 if (
                   attempt < MAX_LIMIT_RETRIES &&

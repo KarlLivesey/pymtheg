@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
-import { boundedPhase } from "./checker-bound.js";
+import { boundedPhase, CheckerInstantiationLimit } from "./checker-bound.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual, toVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
+import { TaintRetry } from "./taint-retry.js";
 
 /**
  * Taint: a failure with a failed-file cause is a value that passes through
@@ -153,6 +154,7 @@ class DirectCauses extends Map<ts.Symbol, Set<string>> {
  * read.
  */
 const unanswered = (error: unknown): never => {
+  if (error instanceof CheckerInstantiationLimit) throw error;
   if (error instanceof RangeError) throw STACK_LIMIT;
   throw error;
 };
@@ -525,8 +527,11 @@ export function taintOf(input: TaintInput, failed: boolean): Taint {
   try {
     // Each checker call has an instantiation bound; past it the call stops
     // as a stack limit does (checker-bound.ts).
-    return (result = boundedPhase(input.checker, () =>
-      computeTaint(input, step, grow),
+    const retry = new TaintRetry(input.checker);
+    return (result = boundedPhase(
+      input.checker,
+      () => computeTaint(input, step, grow, retry),
+      () => retry.site(),
     ));
   } finally {
     taintStatistics.maxSteps = Math.max(taintStatistics.maxSteps, steps);
@@ -580,6 +585,7 @@ function computeTaint(
   input: TaintInput,
   step: () => void,
   grow: (edges: number) => void,
+  retry: TaintRetry,
 ): Taint {
   const { program, checker, captured, resolveModule, invalid, failedNames } =
     input;
@@ -779,10 +785,13 @@ function computeTaint(
         visitSeed(node);
       }
     }
+    retry.leave();
     function visitSeed(node: ts.Node): void {
       try {
+        if (retry.enter("seed", node)) throw STACK_LIMIT;
         readSeed(node);
       } catch (error) {
+        if (error instanceof CheckerInstantiationLimit) throw error;
         if (!(error === STACK_LIMIT || error instanceof RangeError))
           throw error;
         // A stack limit on this node: its binding (if it has one) is
@@ -1060,8 +1069,10 @@ function computeTaint(
     for (const node of declarations) {
       let symbol: ts.Symbol | undefined;
       try {
+        if (retry.enter("declaration-symbol", node)) throw STACK_LIMIT;
         symbol = symbolOfDeclaration(node, checker);
       } catch (error) {
+        if (error instanceof CheckerInstantiationLimit) throw error;
         // No symbol to mark: the walk is unknown, as before.
         if (error === STACK_LIMIT || error instanceof RangeError)
           throw STACK_LIMIT;
@@ -1069,8 +1080,10 @@ function computeTaint(
       }
       if (!symbol) continue;
       try {
+        if (retry.enter("declaration", node)) throw STACK_LIMIT;
         readDeclaration(node, symbol);
       } catch (error) {
+        if (error instanceof CheckerInstantiationLimit) throw error;
         // The compiler (or this walk's own recursion) ran out of stack on
         // one of its parts: this declaration's dependence is unknown, and
         // only what depends on it (C-52).
@@ -1080,6 +1093,7 @@ function computeTaint(
         continue;
       }
     }
+    retry.leave();
     function readDeclaration(node: ts.Node, symbol: ts.Symbol): void {
       for (const parts of Object.values(DEPENDENCIES))
         for (const part of parts(node, checker)) reference(symbol, part);
