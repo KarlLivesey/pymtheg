@@ -4393,6 +4393,11 @@ Rust 1.98.1. Each compiler and analyzer pair has its own declaring-source
 hashes. The join still requires the exact recorded descriptor and applies
 the existing expansion and target checks.
 
+The nightly-2026-05-24 compiler used for the TiKV pin has its own hashes
+for those declaring files. It also supplies an exact descriptor for
+`str`'s `ToOwned` method and a hash of its declaring file. Each source
+file independently proves the descriptors it supplies.
+
 ### Calls of functions returned by a constant factory
 
 A constant synchronous arrow or non-generator function expression can give

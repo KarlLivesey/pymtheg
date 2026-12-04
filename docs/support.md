@@ -1550,11 +1550,11 @@ and keep the open-link facts in the saved route-off data. Fields, crate
 roots and impls with unproved self types take no library answer. Bare
 trait-impl descriptors spell a concrete self type and a type parameter in
 the same form, so the descriptor alone cannot prove the owner.
-The trusted route recognises three standard-library implementations when the
-compiler commit, analyzer version and two installed `rust-src` file hashes
-match either verified toolchain, Rust 1.98.1 or 1.99.0. Exact descriptors
-name the bodies of the blanket `Into` and `ToString` implementations and
-`String`'s `Clone` implementation.
+The trusted route can name the bodies of the blanket `Into` and `ToString`
+implementations and `String`'s `Clone` implementation on Rust 1.98.1,
+1.99.0 and nightly-2026-05-24. The May nightly can also name
+`str`'s `ToOwned` implementation. Each answer requires the exact compiler
+commit, analyzer version, installed `rust-src` file hash and descriptor.
 These offers pass the same expansion, candidate and source-only target checks.
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
