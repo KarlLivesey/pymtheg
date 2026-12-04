@@ -1396,10 +1396,13 @@ class GoResolver {
   private index(): void {
     // incremental.ts fingerprints the facts used by cross-file lookups here.
     // New cross-file inputs must participate in that proof or force a full pass.
-    for (const file of this.context.files) {
-      this.fileDirectories.add(directoryOf(file.path));
-      const parts = file.path.split("/");
-      for (let index = 0; index < parts.length - 1; index++)
+    // The directories of every stored file, Go or not (C1: the indexer
+    // supplies them; a direct caller's files stand in for them).
+    for (const directory of this.context.directories ??
+      this.context.files.map((file) => directoryOf(file.path))) {
+      this.fileDirectories.add(directory);
+      const parts = directory ? directory.split("/") : [];
+      for (let index = 0; index < parts.length; index++)
         if (parts[index] === "vendor")
           this.vendorRoots.add(parts.slice(0, index).join("/"));
     }
@@ -3593,7 +3596,7 @@ class GoResolver {
           [file.path, file.hash, file.status, file.dependency ?? null] as const,
       )
       .sort((a, b) => compareText(a[0], b[0]));
-    // Facts derived from every file this resolver is given, Go or not
+    // Facts derived from every stored file's directory, Go or not
     // (review: a TypeScript fixture in testdata/src/io makes `io` a checkout
     // directory, not the standard library).
     const directories = [...this.fileDirectories].sort(compareText);

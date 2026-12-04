@@ -1078,15 +1078,20 @@ async function runResolve(
     resolutionFiles && module.scopedFileLinkKinds && store.resolutionFiles
       ? module.scopedFileLinkKinds
       : undefined;
+  // C1: a module reads only its own files and symbols; the one fact it may
+  // take from other modules' files is their directories, by declaration.
+  const mine = <T extends { module: string }>(list: T[]): T[] =>
+    list.filter((item) => item.module === module.id);
+  const ownPaths = async () =>
+    mine(await read(() => store.fileSummaries!(module.id))).map(
+      (file) => file.path,
+    );
   const fromKept = keptInput
     ? await stage(`resolve.${module.id}.input`, async () => {
         const value = await keptInput.resolverInput(
           scopedKinds,
           {
-            allPaths: async () =>
-              (await read(() => store.fileSummaries!())).map(
-                (file) => file.path,
-              ),
+            allPaths: ownPaths,
             projection: async (paths) =>
               await read(() => store.resolutionFiles!(scopedKinds!, paths)),
             symbols: async (paths) =>
@@ -1116,9 +1121,7 @@ async function runResolve(
               (keptInput && !scopedKinds
                 ? await input("Files", async () =>
                     keptInput.allRecords(
-                      (await read(() => store.fileSummaries!())).map(
-                        (file) => file.path,
-                      ),
+                      await ownPaths(),
                       async (paths) => await read(() => store.filesAt!(paths)),
                       (mark) => store.pathsWrittenSince!(mark),
                     ),
@@ -1128,12 +1131,18 @@ async function runResolve(
                 frozenFor(
                   module,
                   own(
-                    await read(() =>
-                      resolutionFiles &&
-                      module.scopedFileLinkKinds &&
-                      store.resolutionFiles
-                        ? store.resolutionFiles(module.scopedFileLinkKinds)
-                        : store.files(),
+                    mine(
+                      await read(() =>
+                        resolutionFiles &&
+                        module.scopedFileLinkKinds &&
+                        store.resolutionFiles
+                          ? store.resolutionFiles(
+                              module.scopedFileLinkKinds,
+                              undefined,
+                              module.id,
+                            )
+                          : store.files(module.id),
+                      ),
                     ),
                   ),
                 ),
@@ -1142,8 +1151,24 @@ async function runResolve(
         symbols:
           fromKept?.symbols ??
           (await input("Symbols", async () =>
-            frozenFor(module, own(await read(() => store.findSymbols()))),
+            frozenFor(
+              module,
+              own(
+                mine(
+                  await read(() => store.findSymbols({ module: module.id })),
+                ),
+              ),
+            ),
           )),
+        ...(module.resolutionDirectories
+          ? {
+              directories: await input("Directories", async () =>
+                store.fileDirectories
+                  ? await read(() => store.fileDirectories!())
+                  : directoriesOf(await summaries(store)),
+              ),
+            }
+          : {}),
         // Only the parsed link records: their targets are cleared below anyway.
         // Presented unresolved: no target, candidates or library targets
         // from the previous run.
@@ -1177,6 +1202,16 @@ async function read<T>(action: () => T | Promise<T>): Promise<T> {
   } catch (error) {
     throw new StorageRead("Storage read failed", { cause: error });
   }
+}
+/** The distinct directories of these files, sorted ("" for the root). */
+function directoriesOf(files: readonly { path: string }[]): string[] {
+  const directories = new Set(
+    files.map((file) => {
+      const slash = file.path.lastIndexOf("/");
+      return slash < 0 ? "" : file.path.slice(0, slash);
+    }),
+  );
+  return [...directories].sort(compare);
 }
 async function summaries(store: GraphStorage) {
   return (

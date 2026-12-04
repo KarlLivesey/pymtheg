@@ -804,12 +804,14 @@ export class SqliteGraphStore implements GraphStorage {
       .prepare("SELECT value FROM graph_meta WHERE key='index-run'")
       .get()?.value as string | undefined;
   }
-  files(): GraphFile[] {
+  files(module?: string): GraphFile[] {
     // One stored body at a time: never every body string and its decoding at once.
     const files: GraphFile[] = [];
     for (const row of this.db
-      .prepare("SELECT body FROM graph_files ORDER BY path")
-      .iterate())
+      .prepare(
+        `SELECT body FROM graph_files ${module === undefined ? "" : `WHERE ${FILE_MODULE}=?`} ORDER BY path`,
+      )
+      .iterate(...(module === undefined ? [] : [module])))
       files.push(this.decodeFile(row.body as string));
     return files.sort((a, b) => compare(a.path, b.path));
   }
@@ -825,7 +827,12 @@ export class SqliteGraphStore implements GraphStorage {
   resolutionFiles(
     linkKinds: readonly string[],
     paths?: readonly string[],
+    module?: string,
   ): ResolutionFile[] {
+    const where = [
+      ...(paths ? ["path IN (SELECT value FROM json_each(?))"] : []),
+      ...(module === undefined ? [] : [`${FILE_MODULE}=?`]),
+    ];
     return this.db
       .prepare(
         `SELECT path,status,body ->> '$.module' AS module,
@@ -833,11 +840,12 @@ export class SqliteGraphStore implements GraphStorage {
       (SELECT json_group_array(json(value) ORDER BY key)
        FROM json_each(f.body,'$.result.links')
        WHERE value ->> '$.kind' IN (SELECT value FROM json_each(?))) AS links
-      FROM graph_files f ${paths ? "WHERE path IN (SELECT value FROM json_each(?))" : ""} ORDER BY path`,
+      FROM graph_files f ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY path`,
       )
       .all(
         JSON.stringify(linkKinds),
         ...(paths ? [JSON.stringify([...new Set(paths)])] : []),
+        ...(module === undefined ? [] : [module]),
       )
       .map((row) => {
         const diagnostics = row.diagnostics as string;
@@ -865,8 +873,8 @@ export class SqliteGraphStore implements GraphStorage {
         return projected;
       });
   }
-  /** Path, module and status of every stored file, without decoding records. */
-  fileSummaries(): {
+  /** Path, module and status of every stored file (or one module's), without decoding records. */
+  fileSummaries(module?: string): {
     path: string;
     module: string;
     status: GraphFile["result"]["status"];
@@ -877,9 +885,9 @@ export class SqliteGraphStore implements GraphStorage {
       .prepare(
         `SELECT path,status,json_extract(body,'$.module') AS module,
           json_extract(body,'$.hash') AS hash,json_extract(body,'$.version') AS version
-        FROM graph_files ORDER BY path`,
+        FROM graph_files ${module === undefined ? "" : `WHERE ${FILE_MODULE}=?`} ORDER BY path`,
       )
-      .all()
+      .all(...(module === undefined ? [] : [module]))
       .map((row) => ({
         path: row.path as string,
         module: row.module as string,
@@ -888,6 +896,20 @@ export class SqliteGraphStore implements GraphStorage {
         version: row.version as string,
       }))
       .sort((a, b) => compare(a.path, b.path));
+  }
+  /**
+   * The directory of every stored file of any module, distinct and sorted
+   * ("" for the project root), read from the path index alone.
+   */
+  fileDirectories(): string[] {
+    return this.db
+      .prepare(
+        `SELECT DISTINCT rtrim(rtrim(path, replace(path, '/', '')), '/') AS directory
+        FROM graph_files`,
+      )
+      .all()
+      .map((row) => row.directory as string)
+      .sort(compare);
   }
   getFile(path: string): GraphFile | undefined {
     const row = this.db
@@ -1139,6 +1161,10 @@ export class SqliteGraphStore implements GraphStorage {
         conditions.push(`${key}=?`);
         values.push(query[key]);
       }
+    if (query.module !== undefined) {
+      conditions.push(`${SYMBOL_MODULE}=?`);
+      values.push(query.module);
+    }
     return this.db
       .prepare(
         `SELECT body FROM graph_symbols ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY id`,
@@ -2322,6 +2348,13 @@ const libraryTables = `CREATE TABLE IF NOT EXISTS graph_library_targets(link TEX
   END;`;
 
 /** Every table, index and trigger a writable connection creates when missing. */
+/**
+ * A record's module, indexed by expression (C1): each module's resolve input
+ * is read through these without decoding other modules' rows. An expression
+ * index, not a column, so builds without it still write the same rows.
+ */
+const FILE_MODULE = "json_extract(body,'$.module')";
+const SYMBOL_MODULE = "json_extract(body,'$.module')";
 const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS graph_parse_failures(path TEXT PRIMARY KEY REFERENCES graph_files(path) ON DELETE CASCADE,hash TEXT,module TEXT,version TEXT);
   CREATE TABLE IF NOT EXISTS graph_contexts(path TEXT PRIMARY KEY,body TEXT NOT NULL);
@@ -2343,7 +2376,9 @@ const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KE
   ${libraryTables}
   CREATE INDEX IF NOT EXISTS graph_link_source ON graph_links(source,kind);
   CREATE INDEX IF NOT EXISTS graph_link_target ON graph_links(target,kind);
-  CREATE INDEX IF NOT EXISTS graph_file_status ON graph_files(path,status);`;
+  CREATE INDEX IF NOT EXISTS graph_file_status ON graph_files(path,status);
+  CREATE INDEX IF NOT EXISTS graph_file_module ON graph_files(${FILE_MODULE},path);
+  CREATE INDEX IF NOT EXISTS graph_symbol_module ON graph_symbols(${SYMBOL_MODULE},id);`;
 const graphObjects = [
   ...graphTables.matchAll(
     /CREATE (?:TABLE|INDEX|TRIGGER) IF NOT EXISTS (\w+)/g,

@@ -35,7 +35,7 @@ export interface KeptInput {
   /** Resolver projection rows by path, for the module's link kinds. */
   readonly projection: ReadonlyMap<string, ResolutionFile> | undefined;
   readonly projectionKinds: string;
-  /** Every path's symbols. */
+  /** Each of the module's paths' symbols. */
   readonly symbols: ReadonlyMap<string, readonly GraphSymbol[]> | undefined;
   /** Paths written after the resolver input was read (in that run). */
   readonly resolverStale: ReadonlySet<string>;
@@ -134,7 +134,7 @@ export class KeptInputs {
     return [...records.values()].sort((a, b) => compare(a.path, b.path));
   }
 
-  /** The resolver projection (by path) and every symbol (by id). */
+  /** The resolver projection (by path) and symbols (by id) of `allPaths`, the module's own paths. */
   async resolverInput(
     kinds: readonly string[] | undefined,
     reads: {
@@ -154,7 +154,7 @@ export class KeptInputs {
     ]);
     const paths = await reads.allPaths();
     const keep = (path: string) => !stale.has(path);
-    // Symbols: every stored path's.
+    // Symbols: every listed path's.
     const oldSymbols = previous?.symbols;
     const symbolReads = paths.filter(
       (path) => !oldSymbols?.has(path) || !keep(path),
@@ -220,10 +220,10 @@ export class KeptInputs {
   }
 
   /**
-   * Every stored file's record, for a resolver given no scope: this run's
-   * analysis records where nothing has written them since they were read,
-   * fresh reads for the rest (other modules' files, and files written
-   * since), in the order `files()` returns them.
+   * The records of `paths` (the module's stored files), for a resolver given
+   * no scope: this run's analysis records where nothing has written them
+   * since they were read, fresh reads for the rest (files written since),
+   * in the order `files()` returns them.
    */
   async allRecords(
     paths: readonly string[],

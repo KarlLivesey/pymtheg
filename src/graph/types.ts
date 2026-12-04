@@ -190,12 +190,21 @@ export type ResolutionFile = Pick<GraphFile, "path" | "module"> & {
 export interface ResolutionContext {
   projectId: string;
   signal?: AbortSignal;
-  /** Entire captured graph. Resolve from facts or the program constructed by analyze, never disk. */
+  /**
+   * This module's stored files (C1: never another module's). Resolve from
+   * facts or the program constructed by analyze, never disk.
+   */
   files: readonly ResolutionFile[];
   contextFiles: readonly ContextFile[];
+  /** This module's symbols. */
   symbols: readonly GraphSymbol[];
   /** Parsed links to decide, presented unresolved. Other files' parse facts remain available in files. */
   links: readonly GraphLink[];
+  /**
+   * For a module that declares `resolutionDirectories`: the directory of
+   * every stored file of any module, distinct and sorted ("" for the root).
+   */
+  directories?: readonly string[];
   /** If present, return decisions and derived links only for these files. */
   resolutionFiles?: ReadonlySet<string>;
   /**
@@ -321,6 +330,8 @@ export interface LanguageModule {
   scopedFileLinkKinds?: readonly string[];
   /** This resolver uses symbol and link facts without reading file records. */
   resolutionNeedsFiles?: false;
+  /** This resolver reads which directories hold stored files of any module (`directories`). */
+  resolutionDirectories?: true;
   parse?: (source: SourceInput) => ParseResult | Promise<ParseResult>;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */
   analyze?: (
@@ -340,6 +351,7 @@ export interface SymbolQuery {
   name?: string;
   kind?: string;
   file?: string;
+  module?: string;
 }
 /** The stored origin and validity of a symbol, used to validate decisions. */
 export type SymbolReference = Pick<
@@ -377,7 +389,8 @@ export interface GraphStorage {
    * module as they are; otherwise it hands the module a deep copy.
    */
   readonly independentReads?: true;
-  files(): StorageResult<GraphFile[]>;
+  /** Every stored file, or only `module`'s. */
+  files(module?: string): StorageResult<GraphFile[]>;
   getFile(path: string): StorageResult<GraphFile | undefined>;
   /** Optional: the stored files at these paths (absent paths are skipped), decoding no others. */
   filesAt?(paths: readonly string[]): StorageResult<GraphFile[]>;
@@ -386,7 +399,11 @@ export interface GraphStorage {
     linkKinds: readonly string[],
     /** C-55: only these paths (all when absent). */
     paths?: readonly string[],
+    /** Only this module's files (all when absent). */
+    module?: string,
   ): StorageResult<ResolutionFile[]>;
+  /** The directory of every stored file, distinct and sorted ("" for the root). */
+  fileDirectories?(): StorageResult<string[]>;
   /**
    * C-55: a point in this connection's `replaceFile` calls, and the paths
    * written after one. Every file-level fact (record, symbols, resolver
@@ -400,10 +417,11 @@ export interface GraphStorage {
     paths: readonly string[],
   ): StorageResult<Map<string, GraphSymbol[]>>;
   /**
-   * Optional light listing (path, module, status) that decodes no records.
-   * The indexer otherwise derives it from files().
+   * Optional light listing (path, module, status) that decodes no records,
+   * of every stored file or only `module`'s. The indexer otherwise derives
+   * it from files().
    */
-  fileSummaries?(): StorageResult<
+  fileSummaries?(module?: string): StorageResult<
     {
       path: string;
       module: string;

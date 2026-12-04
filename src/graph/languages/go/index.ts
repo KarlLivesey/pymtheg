@@ -485,6 +485,8 @@ const go: LanguageModule = {
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
   scopedFileLinkKinds: ["embeds"],
+  // C-14: vendor roots and captured test-data trees count every file.
+  resolutionDirectories: true,
   parse,
   analyze,
   resolve: (context) => {

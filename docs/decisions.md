@@ -4319,3 +4319,17 @@ boundary. A checkout's node_modules is pinned by its lockfile when one is
 present. An unpacked package directory has no lockfile and does not need
 one.
 [C-117](../evidence/c-117/README.md)
+
+### C1 A module's resolve input is its own module
+
+Each module's `resolve` was handed every stored file and every symbol of
+every language, and every resolver filtered them down to its own module.
+On Vector, Go's resolver for one Go file decoded every Rust and TypeScript
+record. The indexer now reads only the module's files and symbols, through
+store queries on indexed `json_extract(body,'$.module')` expressions. An
+expression index needs no new column, so a store written by an earlier
+build is indexed on its next writable open and an earlier build can still
+write it. Go's library-origin rules read whether a directory holds stored
+files of any language (vendor roots, `testdata/src` trees); it declares
+`resolutionDirectories` and receives the distinct directories from the path
+index, not other modules' records. No stored row changes.
