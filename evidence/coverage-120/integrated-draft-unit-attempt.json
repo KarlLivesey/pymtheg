@@ -1,0 +1,24 @@
+{
+  "candidateCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "legacyBuildSha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+  "node": "v24.21.0",
+  "nodeOptions": null,
+  "fullAttempt": {
+    "outcome": "interrupted",
+    "transportExitCode": 255,
+    "suiteExitCode": null,
+    "suiteSummaryPresent": false,
+    "loggedPasses": 2413,
+    "loggedFailures": 1,
+    "logSha256": "e55e7e5b85730b71013635ad6e2f405ebcdf220a5e028b4f8fa6801e94ddab33"
+  },
+  "focusedReplay": {
+    "command": "node --import ./test/isolated-config.mjs --test --test-name-pattern='first/repeat work is linear' test/graph-core-scaling.test.mjs",
+    "exitCode": 1,
+    "assertionLine": 225,
+    "returnedRows": 400,
+    "expectedCountedRows": 400,
+    "actualCountedRows": 0,
+    "observation": "The query result length assertion passes. The test counts rows from all() and get() but the streamed query yields its rows through iterate()."
+  }
+}

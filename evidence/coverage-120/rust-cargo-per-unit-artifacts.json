@@ -63,6 +63,11 @@
   },
   "bevyEarlierAttempt": {
     "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "buildSha256": "994560263e66909501cb41f27dae2e86989b18d2a75b9cef52d107168fc764fd",
+    "limitSeconds": 10800,
+    "outcome": "wall-limit",
+    "coldExitCode": 0,
+    "coldWallSeconds": 5964.741,
     "coldLinksAllLanguages": 600592,
     "coldFailedFiles": 0,
     "coldToolchainState": "partial",
@@ -70,7 +75,88 @@
     "distinctScriptNamesObservedOnWarm": 67,
     "procMacroLibraryUnitsObservedOnWarm": 47,
     "distinctProcMacroNamesObservedOnWarm": 46,
-    "legacyCompletionMarkersObservedOnWarm": 0
+    "legacyCompletionMarkersObservedOnWarm": 0,
+    "warmFailure": {
+      "exitCode": 124,
+      "wallSeconds": 4830.526,
+      "peakRssKiB": 11324788,
+      "lastPhase": "Rust resolution"
+    }
   },
-  "scope": "Real offline CLI fixtures and a read-only observation of a live Bevy run. The corrected exact Bevy replay is a separate attempt."
+  "bevyPerUnitReplay": {
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "limitSeconds": 10800,
+    "outcome": "finished",
+    "runSha256": "2704fe02359088d98bb07061424dabfe3cdb58a4fad9c4ea0820bb398079897c",
+    "exportSha256": "7f4721793637f5dcaff9231886ce8171d4c327dc1b1b67a45d720f1751649c70",
+    "rustInputDeclarationSha256": "bfc7e551e3b00b3cd4f654d1fb47a8f508b37b5b7b7abf484409c8a095a7a2e7",
+    "cold": {
+      "status": "ok",
+      "exitCode": 0,
+      "wallSeconds": 7994.327,
+      "peakRssKiB": 11292480,
+      "toolchainState": "used"
+    },
+    "warm": {
+      "status": "ok",
+      "exitCode": 0,
+      "wallSeconds": 4.285,
+      "unchangedFiles": 2043,
+      "failedFiles": 0,
+      "partialFiles": 0,
+      "toolchainState": "used",
+      "sameToolchainKey": true,
+      "cachedToolchain": true
+    },
+    "rustLinks": {
+      "links": 600546,
+      "level2": 521014,
+      "libraryModuleLinks": 0,
+      "level2Seen": 305975,
+      "misses": 79532,
+      "percent": 86.7567
+    },
+    "upgradedLinks": 217187,
+    "upgradedSeen": 203172,
+    "upgradedNoneSeen": 14015,
+    "disagreements": 18,
+    "scope": "Single-pin result on the first per-unit proof. The later Cargo identity correction is under review in PR 113."
+  },
+  "integratedBevyReplay": {
+    "commit": "ce95f3ce555058954f0f2c031ab3fbe117971010",
+    "buildCommit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+    "releaseDigestScheme": "graph-runtime-v2",
+    "releaseSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+    "node": "v24.21.0",
+    "heapBytes": 4496293888,
+    "sourceOnly": {
+      "outcome": "finished",
+      "runSha256": "d7301d731224c6576cd3f7af5675e0d7d99cc688c419d50d80186fb7c35c6d1e",
+      "exportSha256": "7ceab1c2f96df00081b5e6bc33bc50ff897a720408001f615f84727d5fea27f8",
+      "cold": { "wallSeconds": 1711.446, "peakRssKiB": 5156588, "exitCode": 0 },
+      "warm": {
+        "wallSeconds": 1.811,
+        "peakRssKiB": 183288,
+        "exitCode": 0,
+        "unchanged": 2043
+      },
+      "rustLinks": {
+        "links": 600546,
+        "level2": 193070,
+        "libraryModuleLinks": 0,
+        "percent": 32.1491
+      },
+      "checkoutMatchesPin": true,
+      "trackedFilesChanged": 0
+    },
+    "trustedPreparation": {
+      "cargo": "1.100.1",
+      "trackedCargoLock": false,
+      "firstPreparation": "The locked fetch stopped before indexing because the pin has no Cargo.lock.",
+      "retry": "Fetch dependencies in a disposable copy, then verify that its generated lockfile works offline. The sweep checks out the unchanged pin and uses the prepared Cargo cache.",
+      "generatedLockSha256": "bf97803832e595d3f92f2e76de662b5221b6a341c64c6b26cd32fa1fa55d381b"
+    },
+    "trustedOffline": { "state": "started", "scored": false }
+  },
+  "scope": "Real offline CLI fixtures and exact-pin Bevy attempts. Per-unit replay results belong to the candidate and build recorded for each attempt."
 }

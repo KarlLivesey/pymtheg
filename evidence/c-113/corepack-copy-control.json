@@ -1,0 +1,181 @@
+{
+  "control": "C-113 two-install metadata control",
+  "label": "corepack-copy-review",
+  "installerSha256": "9c8af7b72ce0470a831fcdeb461d63e9af973ee5a8eda2426b33272c3c02431d",
+  "node": "v24.21.0",
+  "routes": [
+    {
+      "name": "pnpm-12.25.1-corepack-shared-default",
+      "status": "measured",
+      "isolated": false,
+      "first": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-default/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            2,
+            3
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [
+        "index.d.ts",
+        "index.js",
+        "package.json"
+      ],
+      "changes": {
+        "index.d.ts": {
+          "ctimeNs": [
+            "1796165344324497196",
+            "1796165344679499809"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "index.js": {
+          "ctimeNs": [
+            "1796165344324497196",
+            "1796165344679499809"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        },
+        "package.json": {
+          "ctimeNs": [
+            "1796165344324497196",
+            "1796165344679499809"
+          ],
+          "nlink": [
+            2,
+            3
+          ]
+        }
+      },
+      "diskKiB": {
+        "checkoutOne": 44,
+        "checkoutTwo": 44,
+        "installCache": 66668
+      }
+    },
+    {
+      "name": "pnpm-12.25.1-corepack-shared-copy",
+      "status": "measured",
+      "isolated": true,
+      "first": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-copy/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "second": {
+        "version": "12.25.1",
+        "expected": "12.25.1",
+        "native": false,
+        "args": [
+          "install",
+          "--frozen-lockfile",
+          "--ignore-scripts",
+          "--ignore-pnpmfile",
+          "--package-import-method=copy",
+          "--store-dir",
+          "$CONTROL/pnpm-12.25.1-corepack-shared-copy/scratch/install-cache/pnpm"
+        ],
+        "exitCode": 0,
+        "missing": []
+      },
+      "sameStore": true,
+      "files": {
+        "index.d.ts": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "62cbd427a39528ba9db529bf6018de1fbe7ea354c9e4aad1d714ba1e9437662b"
+        },
+        "index.js": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "6512b1c1a66da9d5ad54aeb8ccb1bffd221abd101cabe5cc9ab7f80f32c3b3bb"
+        },
+        "package.json": {
+          "linkCount": [
+            1,
+            1
+          ],
+          "sha256": "5386ecf5ebd1325f9935628697d8794ae0d35bd4c2993ebecc16ccad53a05790"
+        }
+      },
+      "sharedInodes": [],
+      "changes": {
+        "index.d.ts": {},
+        "index.js": {},
+        "package.json": {}
+      },
+      "diskKiB": {
+        "checkoutOne": 44,
+        "checkoutTwo": 44,
+        "installCache": 66668
+      }
+    }
+  ]
+}

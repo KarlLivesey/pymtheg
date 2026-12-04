@@ -1,0 +1,71 @@
+{
+  "id": "mui/material-ui",
+  "pin": "63c1adaf0e2713bf772f07356c568441f310ad46",
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "c074ff3d5abb676dc155f761048240af948f151db075978734e8cbf31321743f",
+    "node": "v24.21.0"
+  },
+  "baseline": {
+    "links": 479965,
+    "level2": 367111,
+    "assumed": 10722,
+    "moduleLinks": 50360,
+    "credited": 417471
+  },
+  "prepared": {
+    "links": 479965,
+    "level2": 388750,
+    "assumed": 10722,
+    "moduleLinks": 50360,
+    "credited": 439110
+  },
+  "gain": 21639,
+  "cold": {
+    "status": "incomplete",
+    "exit": 2,
+    "analyzed": 28585,
+    "unchanged": 0,
+    "failed": 1,
+    "partial": 0
+  },
+  "warm": {
+    "status": "incomplete",
+    "exit": 2,
+    "analyzed": 0,
+    "unchanged": 28585,
+    "failed": 1,
+    "partial": 0
+  },
+  "buildCommit": "2a9df1c22ad59daa773a27a6aadc7b7a5e28786f",
+  "preparation": {
+    "package": "@babel/runtime",
+    "version": "8.1.2",
+    "trackedLockIntegrity": "sha512-Ay6HdEKZJAeGs6KKJ/ezCK5ssjFmkvUiR0TEGv/B1abyjLWrQ2RU+M507Ppk0NikhvVFhlEFC1/rHfCiYqSUcw==",
+    "sha256": {
+      "interopRequireDefault.js": "4e497a6a7048bbe827fe117069a750d71e951b7deee44e5c7866adb7287d23bb",
+      "interopRequireDefault.d.ts": "00be35892b585e6259c5bd0a8551788c2424abcca317dabaccd1a16a917e83b4",
+      "interopRequireWildcard.js": "766083fd5bfec927600a5e85b7084734619a59cb0b83388a958b732ac1787db5",
+      "interopRequireWildcard.d.ts": "e6d54f4bf86b923f4509f0ce1b43ba9e1add3293507cc57116d3ff3ada308a8e"
+    }
+  },
+  "audit": {
+    "storedFileHashes": {
+      "files": 28585,
+      "sha256": "cfd84ced314eb101b09e291f0124922900df524a79b444ec5bb4083538fc9e88"
+    },
+    "normalizedLinks": {
+      "baseline": "c676b05150a9a1b0e1422e83f36e8a3a0908898aee9b3e9a463b40b04446111b",
+      "candidate": "6f549f06acfab79df9240629540b6a00239a64e6f90ae3354198b77fc8679d6a"
+    },
+    "duplicatedSites": 0,
+    "auditedSites": 479965,
+    "changedNotesOnly": 10750,
+    "sameLibraryIdentityNewProvenance": 10890,
+    "gained": 21639,
+    "withdrawn": 0,
+    "retargeted": 0,
+    "unresolvedToLibrary": 21639
+  }
+}

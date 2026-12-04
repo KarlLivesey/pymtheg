@@ -68,6 +68,12 @@ export function formatGraph(response: GraphResponse): string {
               ? `Toolchain rust: stale (${rust.reason}). Run graph index to refresh.`
               : "Toolchain rust: on, not indexed yet",
     );
+  // C-109: the declared compiler inputs the route verified and used.
+  const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
+  if (declared)
+    lines.push(
+      `  Declared compiler inputs: ${declared.gitlinks?.length ?? 0} Git link(s) verified against their recorded commits`,
+    );
   lines.push(`Failed files (${response.failedFiles.length}):`);
   for (const file of response.failedFiles)
     lines.push(

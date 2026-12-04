@@ -1,0 +1,49 @@
+{
+  "id": "rollup/rollup",
+  "pin": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+  "buildCommit": "bbca187091979f2d1a52c398959c7898d17e28d4",
+  "release": {
+    "sha256": "de9e934b9c308ce8beac963c23ca94493754229a9980120c6ac52e50048b1ae3",
+    "digestScheme": "graph-runtime-v2",
+    "node": "24.21.0",
+    "heap": "default"
+  },
+  "mode": "installed",
+  "npm": "11.19.0",
+  "outcome": "finished",
+  "failedFiles": 7,
+  "unchangedOnWarm": 13423,
+  "typescript": {
+    "links": 133578,
+    "level2": 74909,
+    "libraryModuleCredit": 2215,
+    "credited": 77124,
+    "assumed": 38490,
+    "comparison": "These totals equal the earlier installed draft replay."
+  },
+  "exportSha256": "2acdd08c669a6410c8ec757ba43e2d31b10ff12539b06163564597cb36071aa3",
+  "readOnlyWarmStoreAudit": {
+    "typescriptCallMissesWithNoSymbol": 25957,
+    "generatedParserDirectory": "test/form/samples/object-tree-shaking-issue-5734",
+    "generatedParserCallMissesWithNoSymbol": {
+      "module.js": 9825,
+      "_expected.js": 9825
+    },
+    "example": "MySqlParser extends the unbound SQLParserBase. Many missing calls are inherited lookups such as this.match and this.errorHandler.sync. The checkout lockfile supplies no antlr package.",
+    "globalExternalExamples": {
+      "console.log": 7540,
+      "Object.defineProperty": 690,
+      "Object.freeze": 614,
+      "Promise.resolve": 360
+    },
+    "globalControl": "Inspected console.log and Object.freeze sites belong to test/tsconfig.base.json and carry no-unseen-declarations. The existing failed-file library guard applies."
+  },
+  "publishedPackageControl": {
+    "version": "4.69.1",
+    "gitHead": "c728cb2481bc0ef4cc29f59c5a3df2ca01f8e5c1",
+    "integrity": "sha512-vWe2JWir6FmmYA78Af6xZABpkYGvuKcgy6gZuOxa7PXNayPQ/lJqkqUgeiZelX8q2Djgu5XKP0qk77y0WXn2JQ==",
+    "declarationFiles": 4,
+    "sourceOrDeclarationMaps": 0,
+    "usedAsGraphInput": false
+  }
+}

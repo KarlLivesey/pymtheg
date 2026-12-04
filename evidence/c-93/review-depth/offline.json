@@ -1,0 +1,100 @@
+{
+  "release": {
+    "package": "pymtheg@0.1.0",
+    "source": "local build",
+    "sha256": "2ec3f83308cc14a64d388b938c5d02e571b51a67272229659d23dcfee815fb0d",
+    "node": "v24.21.0"
+  },
+  "mode": "rust-toolchain",
+  "id": "apache/arrow-rs",
+  "commit": "5e2595eac90f715c07ea602e46b1ae21b40b8891",
+  "outcome": "finished",
+  "limitSeconds": 3600,
+  "wallSeconds": 3270.692,
+  "peakRssKiB": 5941212,
+  "cold": {
+    "wallSeconds": 2031.526,
+    "cpuSeconds": 2577.52,
+    "peakRssKiB": 5941212,
+    "exitCode": 0,
+    "status": "ok",
+    "complete": true
+  },
+  "warm": {
+    "wallSeconds": 1229.976,
+    "cpuSeconds": 1558.08,
+    "peakRssKiB": 5449800,
+    "exitCode": 0,
+    "status": "ok",
+    "unchanged": 761,
+    "complete": true
+  },
+  "countsEqual": true,
+  "reportedCounts": {
+    "files": 761,
+    "symbols": 32296,
+    "links": 512155,
+    "failed": 0,
+    "partial": 0,
+    "unresolved": 140774,
+    "ambiguous": 9,
+    "library": 132113
+  },
+  "failedFiles": 0,
+  "rust": {
+    "links": 511934,
+    "level2": 371120,
+    "assumed": 4401,
+    "seen": 164602
+  },
+  "toolchain": {
+    "state": "used",
+    "version": "rust-analyzer 1.98.1 (48a229c 2026-09-01)",
+    "configuration": "x86_64-unknown-linux-gnu (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline",
+    "upgradedLinks": 111772,
+    "upgradedSeen": 96115,
+    "upgradedNoneSeen": 15657,
+    "confirmedLinks": 81285,
+    "disagreements": 54,
+    "withheld": {
+      "opaque-expansion": 39710,
+      "import-namespaces": 36
+    },
+    "libraryAnswers": 161288
+  },
+  "coldRoute": {
+    "state": "used",
+    "cached": false,
+    "upgradedLinks": 111772,
+    "confirmedLinks": 81285,
+    "disagreements": 54,
+    "libraryAnswers": 161288
+  },
+  "warmRoute": {
+    "state": "used",
+    "cached": true,
+    "upgradedLinks": 111772,
+    "confirmedLinks": 81285,
+    "disagreements": 54,
+    "libraryAnswers": 161288
+  },
+  "rustLevel2WithoutSeen": 206518,
+  "artifact": {
+    "bytes": 95401283,
+    "sha256": "43777fe6cf44c447f12dbc540ba4f2e975eada02e1b21ae3c902e84cc961324e",
+    "partialCount": 0
+  },
+  "targetAudit": {
+    "build": "2ec3f83308cc14a64d388b938c5d02e571b51a67272229659d23dcfee815fb0d",
+    "source": {
+      "links": 511934,
+      "definite": 173319
+    },
+    "offline": {
+      "links": 511934,
+      "definite": 371120
+    },
+    "previousTargetsNotPreserved": 0,
+    "examples": []
+  }
+}

@@ -1,0 +1,16 @@
+deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)
+--- run an excluded file with a mapped import
+deno-map
+--- run an excluded file with an unmapped bare import
+error: Import "@y/unmapped" not a dependency and not in import map from "file:///<fixture>/bare.ts"
+--- deno check discovers files
+Check other/helper.ts
+Check src/helper.ts
+--- deno check names the excluded file
+Warning No matching files found.
+--- a negated entry discovers the file again
+Check other/helper.ts
+Check pkg/main.ts
+Check src/helper.ts
+--- package.json with nodeModulesDir manual resolves an unmapped bare import
+node_modules

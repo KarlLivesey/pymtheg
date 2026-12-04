@@ -1,0 +1,25 @@
+head f21ae4ae
+v24.21.0
+go version go1.27.4 linux/amd64
+npm ci: 0
+Checking formatting...
+All matched files use Prettier code style!
+tsc --noEmit: 0
+✔ nested init reuses the parent identity and keeps SQLite out of Git (176.796577ms)
+ℹ tests 4013
+ℹ suites 0
+ℹ pass 4013
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4264495.405784
+
+head 590accaf (merges main e5bd395d, ESLint)
+npm run lint: exit 0
+eslint --max-warnings 0 toolchain-route.ts decision.ts graph-go-toolchain-route.test.mjs: exit 0
+eslint . --prune-suppressions: no entry of eslint-suppressions.json would be removed
+npm run format:check: All matched files use Prettier code style!
+tsc --noEmit: 0
+test/graph-go-toolchain-route.test.mjs: tests 10, pass 10, fail 0
+dist/ built from f21ae4ae and from 590accaf: identical (909 files, diff -rq)

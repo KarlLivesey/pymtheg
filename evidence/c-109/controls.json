@@ -1,0 +1,58 @@
+{
+  "base": "0855aa70503c1bc81b28b620d6059f9d83344e92",
+  "baseFailing": {
+    "file": "test/graph-rust-toolchain.test.mjs",
+    "results": [
+      {
+        "test": "C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before",
+        "passed": false,
+        "baseError": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+      },
+      {
+        "test": "C-109: an edited, removed, extra or unreadable byte, a wrong commit, an escaping link or a populated nested Git link is refused; source-only rows stand",
+        "passed": false,
+        "baseError": "AssertionError [ERR_ASSERTION]: /vendor\\/child contents do not match commit/"
+      },
+      {
+        "test": "C-109: confinement: unclean, overlapping, unrecorded, staged, populated and in-checkout declarations are refused",
+        "passed": false,
+        "baseError": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+      },
+      {
+        "test": "C-109: the declared native files and the effective pkg-config are in the key; a change runs the route again, a different pkg-config is refused",
+        "passed": false,
+        "baseError": "TypeError: Cannot read properties of undefined (reading 'native')"
+      },
+      {
+        "test": "C-109: only this machine's trusted answer holds declared inputs; committed settings and other forms cannot",
+        "passed": false,
+        "baseError": "TypeError: readRustInputs is not a function"
+      },
+      {
+        "test": "C-109: the command's warm freshness and checkpoint follow the declaration and its bytes",
+        "passed": false,
+        "baseError": "TypeError: writeRustInputs is not a function"
+      }
+    ]
+  },
+  "baseFailingRunner": {
+    "file": "scripts/sweep/run.test.mjs",
+    "test": "C-109: --rust-inputs binds one selected Rust pin exactly to an absolute declaration",
+    "passed": false
+  },
+  "candidate": {
+    "where": "workstation fallback (dev server unreachable)",
+    "files": [
+      "test/graph-rust-toolchain.test.mjs",
+      "test/graph-rust-local-toolchain.test.mjs",
+      "test/graph-rust-toolchain-integrity.test.mjs",
+      "test/graph-command-trust-fingerprint.test.mjs",
+      "test/graph-command-toolchain.test.mjs",
+      "test/project-trust.test.mjs"
+    ],
+    "tests": 158,
+    "pass": 158,
+    "fail": 0,
+    "skipped": 0
+  }
+}
