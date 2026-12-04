@@ -134,6 +134,25 @@
       }
     }
   },
+  "mixedAnalyzerDiagnostic": {
+    "rustAnalyzer": "1.98.1 (48a229c)",
+    "cargoAndRustc": "nightly-2026-01-30",
+    "configuration": "Run the stable analyzer with the declared compiler, Cargo and proc-macro server. The source is read-only and the network isolated. The probe writes to copies of the prepared target and locked cache.",
+    "initialExit": 101,
+    "initialEnvironmentIssue": "The proc-macro server's temporary directory was read-only.",
+    "writableTemporaryDirectoryControl": {
+      "exit": 101,
+      "observedWallSeconds": 136.48,
+      "failure": "The analyzer panicked while inferring a closure's Fn, FnMut or FnOnce implementation. The temporary-directory error did not recur.",
+      "scip": null
+    }
+  },
+  "stableCompilerFeatureDiagnostic": {
+    "rustc": "1.98.1 (48a229cea)",
+    "mode": "Scratch-only locked offline Cargo check with the same native inputs and an explicit RUSTC_BOOTSTRAP setting.",
+    "tikvAllocAllTargetsExit": 0,
+    "workspaceCheck": "Started after the allocator check succeeded. This configuration is diagnostic."
+  },
   "scored": false,
-  "followUp": "The stable analyzer replay uses the completed locked dependency cache. Its production graph needs an accepted trusted route before it can replace the source-only fallback. The declared nightly's Cargo success does not resolve its analyzer panic."
+  "followUp": "The production replay with rust-analyzer 1.98.1 finished the cold graph with route state partial: ten unproved build scripts, one unbuilt proc macro and zero upgraded links. The warm attempt was still in progress. The partial result cannot replace the source-only fallback."
 }
