@@ -24,6 +24,9 @@ const versionsSchema = z.object({
   offset: z.number(),
   nextOffset: z.number().nullable(),
 });
+async function fetchVersions() {
+  return versionsSchema.parse(await api("implementation/versions"));
+}
 const statusLabels: Record<string, string> = {
   unlinked: "No code linked",
   missing: "Linked code missing",
@@ -103,20 +106,38 @@ export function ImplementationGraph({
   const [reviewed, setReviewed] = useState(false);
   const [detailOffset, setDetailOffset] = useState(0);
   const [candidateOffset, setCandidateOffset] = useState(0);
-  async function reloadVersions() {
-    const next = versionsSchema.parse(await api("implementation/versions"));
+  function showVersions(next: z.infer<typeof versionsSchema>) {
     setVersions(next);
     setPlanVersion((v) => v || next.activeRevision || "");
     setCodeVersion((v) => v || next.observations[0]?.id || "");
     return next;
   }
+  async function reloadVersions() {
+    return showVersions(await fetchVersions());
+  }
   useEffect(() => {
-    void reloadVersions().catch((e) => setError(String(e)));
+    void fetchVersions()
+      .then(showVersions)
+      .catch((e) => setError(String(e)));
   }, []);
+  // A new listing request clears the previous error.
+  const pageRequest = JSON.stringify([
+    versions?.activeRevision,
+    planVersion,
+    codeVersion,
+    mode,
+    query,
+    offset,
+    refresh,
+  ]);
+  const [pageRequested, setPageRequested] = useState(pageRequest);
+  if (pageRequested !== pageRequest) {
+    setPageRequested(pageRequest);
+    if (versions?.activeRevision) setError("");
+  }
   useEffect(() => {
     if (!versions?.activeRevision) return;
     const abort = new AbortController();
-    setError("");
     void api(
       "implementation",
       {
@@ -145,21 +166,33 @@ export function ImplementationGraph({
     offset,
     refresh,
   ]);
-  useEffect(() => {
+  // Another view or version starts without a selected record.
+  const view = JSON.stringify([mode, planVersion, codeVersion]);
+  const [selectionView, setSelectionView] = useState(view);
+  if (selectionView !== view) {
+    setSelectionView(view);
     setSelected("");
-  }, [mode, planVersion, codeVersion]);
+  }
   const item = page?.items.find((i) => i.id === selected);
-  useEffect(() => {
+  // Another selected record starts its detail from the beginning.
+  const planDetailFor = JSON.stringify([selected, view]);
+  const [shownPlanDetail, setShownPlanDetail] = useState(planDetailFor);
+  if (shownPlanDetail !== planDetailFor) {
+    setShownPlanDetail(planDetailFor);
     setInspectedLink("");
     setDetailOffset(0);
     setPlanDetail(null);
     setReviewed(false);
-  }, [selected, mode, planVersion, codeVersion]);
-  useEffect(() => {
+  }
+  // Another link target starts its candidate detail from the beginning.
+  const codeDetailFor = JSON.stringify([linkTarget, codeVersion]);
+  const [shownCodeDetail, setShownCodeDetail] = useState(codeDetailFor);
+  if (shownCodeDetail !== codeDetailFor) {
+    setShownCodeDetail(codeDetailFor);
     setCandidateOffset(0);
     setCodeDetail(null);
     setReviewed(false);
-  }, [linkTarget, codeVersion]);
+  }
   useEffect(() => {
     if (!selected) return;
     const abort = new AbortController();
@@ -215,8 +248,9 @@ export function ImplementationGraph({
     page.offset === offset &&
     page.query === query &&
     (!codeVersion || page.codeRevision === codeVersion);
+  const itemShown = !!item;
   useEffect(() => {
-    if (!item || mode === "existing" || !codeVersion) return;
+    if (!itemShown || mode === "existing" || !codeVersion) return;
     const abort = new AbortController();
     void api(
       "implementation",
@@ -241,7 +275,15 @@ export function ImplementationGraph({
         if (!abort.signal.aborted) setError(String(e));
       });
     return () => abort.abort();
-  }, [selected, codeSearch, codeOffset, codeVersion, mode, planVersion]);
+  }, [
+    itemShown,
+    selected,
+    codeSearch,
+    codeOffset,
+    codeVersion,
+    mode,
+    planVersion,
+  ]);
   function editLink(
     patch: Partial<Pick<ImplementationDraft, "nodeId" | "note">>,
   ) {
