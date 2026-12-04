@@ -542,7 +542,53 @@
       }
     }
   },
+  "preparedRustRetries": {
+    "wasmerio/wasmer": {
+      "commit": "b18eb1c480f313708b1b3b350d8cb81e71242993",
+      "preparation": "Fetch all locked target dependencies in the isolated Cargo cache. Offline metadata for wasmer-c-api then resolves with mach2 0.7.0.",
+      "analyzer": "rust-analyzer 1.99.0 (b940084 2026-09-28)",
+      "inputFingerprint": "f420257fd1287c7998b102a70e2d2047c641e89403cd4aa788051b85198b1f37",
+      "runSha256": "d25e5beaabda8a5f921394fbc06d1c81465d4e439fd1b7f7c22c57c7227f562e",
+      "exportSha256": "c31fb8b120e38822e5f35e2ff40db5fb7cd2a2178c6ff525d589dcea99f9686d",
+      "outcome": "finished",
+      "cold": {
+        "wallSeconds": 1222.356,
+        "cpuSeconds": 1959.65,
+        "peakRssKiB": 8182588,
+        "exitCode": 0,
+        "status": "ok"
+      },
+      "warm": {
+        "wallSeconds": 3.861,
+        "cpuSeconds": 4.41,
+        "peakRssKiB": 276920,
+        "exitCode": 0,
+        "status": "ok",
+        "unchanged": 1212
+      },
+      "warmToolchainState": "used",
+      "warmToolchainCached": true,
+      "warmToolchainSameKey": true,
+      "score": {
+        "links": 308561,
+        "level2": 254837,
+        "assumed": 4478,
+        "seen": 130787
+      }
+    }
+  },
   "incompleteAttempts": {
+    "vectordotdev/vector": {
+      "commit": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "runSha256": "42fc443bd0cca58a0d723fb8a85e5f9452cfcdd8057fdaffcf967e67e7c52120",
+      "exportSha256": "181c72727ed89adad4086429a1a0238e57bcd031d755aea1e19c609e1fc1f53b",
+      "mode": "rust-toolchain",
+      "outcome": "finished",
+      "warmToolchainState": "partial",
+      "failedBuildScripts": 17,
+      "reason": "build script of curl-sys did not finish (and 16 more)",
+      "scored": false
+    },
     "swc-project/swc": {
       "commit": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
       "mode": "source-only",

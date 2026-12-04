@@ -34,6 +34,35 @@ body calls the same `super::original()` function.
 A fifth case importing the replacement through `use attr::*` made Cargo
 exit 101. SCIP selected the local macro at that attribute.
 
+
+## Exact definition controls
+
+The follow-up used Rust 1.98.1 (`48a229cea`) and TiKV's May nightly
+(`23a3312d9`). For each case it compared the exact SCIP span of the written
+attribute, the definition role at the function name, and the exact reference
+to the written callee. Cargo ran all six registered tests offline on both
+toolchains and all passed. In the negative cases the written callee panics
+when executed.
+
+| Case | SCIP at the written `test` | Name definition | Written callee in SCIP | Written call ran |
+| --- | --- | --- | --- | --- |
+| Direct builtin test | Builtin | Yes | Yes | Yes |
+| Test under `#[cfg(test)]` | Builtin | Yes | Yes | Yes |
+| Test under `#[cfg(any())]` | Builtin | Absent | Yes | No |
+| Test supplied by `cfg_attr(test, test)` | No direct attribute | Yes | Yes | Yes |
+| Stacked proc macro preserving the name | Builtin | Yes | Yes | No |
+| Enclosing module proc macro preserving the name | Builtin | Yes | Yes | No |
+| Proc macro imported as `test` | Local proc macro | Yes | Yes | No |
+| Plain builtin test with `#[cfg(any())]` on the call | Builtin | Yes | Yes | No |
+
+The replacement macros retain the original function name token and change
+only its braced body. In the enclosing-module case the macro keeps the
+written module and function names and replaces the function body inside it.
+The last control needs only a builtin attribute on the function. Rust
+removes the attributed statement while SCIP still reports its callee.
+The function definition therefore strengthens the inactive-function check
+but cannot prove that a specific call survives expansion and cfg selection.
+The existing opaque-expansion guard stays in force.
 The two negative cases with a built-in identity show that the exact SCIP
 attribute and call spans can both exist after compiler selection discards
 the written body. They block using those spans alone to lift the guard.
