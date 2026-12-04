@@ -25,7 +25,12 @@ import { LanguageRegistry } from "../dist/graph/registry.js";
 import { SqliteGraphStore } from "../dist/graph/store.js";
 import go from "../dist/graph/languages/go/index.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
-import { trustFile } from "../dist/project/local-trust.js";
+import {
+  revokeTrust,
+  trustFile,
+  writeLocalTrust,
+} from "../dist/project/local-trust.js";
+import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 
 const FIXTURES = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/", import.meta.url),
@@ -306,3 +311,32 @@ test(
     }
   },
 );
+
+test("a change of trust re-syncs the next query, without source edits", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-trust-fingerprint-"));
+  try {
+    await writeFile(join(root, "a.k"), "k=alpha");
+    await initializeWorkspace(root, undefined, { trust: "source-only" });
+    const registry = new LanguageRegistry([tableModule]);
+    const search = (noSync = false) =>
+      executeGraph(
+        { command: "search", root, noSync, args: ["alpha"] },
+        { registry },
+      );
+    assert.equal((await search()).sync.complete, true);
+    for (const trust of ["trusted", "source-only", "unanswered"]) {
+      if (trust === "unanswered") await revokeTrust(root);
+      else await writeLocalTrust(root, trust);
+      const historical = await search(true);
+      assert.equal(historical.trust, trust);
+      assert.equal(historical.sync.complete, false);
+      const current = await search();
+      assert.equal(current.trust, trust);
+      assert.equal(current.sync.mode, "updated");
+      assert.equal(current.sync.complete, true);
+      assert.equal((await search()).sync.mode, "unchanged");
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
