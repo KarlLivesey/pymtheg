@@ -829,6 +829,14 @@ more resolved-to-unresolved transitions than the earlier isolated Babel
 candidate had against the same source-only graph.
 [Paired Babel receipt](integrated-checkpoint-babel.json)
 
+Microsoft TypeScript also finished both cold and warm passes on
+`1c18ccf4` at the default heap. Its 857,598 TypeScript and JavaScript sites
+contain 654,202 credited Level 2 links source-only and 655,734 with
+installed declarations. Both modes reported 1,447 failed files and 599
+partial files. The warm passes both spent over 35 minutes in the index.
+The two older wall-limit attempts retain their separate receipt.
+[Paired Microsoft TypeScript receipt](integrated-checkpoint-microsoft-typescript.json)
+
 The local-call draft tracks direct `eval` by enclosing function. On the
 tracked Yarn release within Babel, an isolated replay resolves 7,165
 previously unresolved calls across the same 51,608 sites. Every earlier
