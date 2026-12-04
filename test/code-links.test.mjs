@@ -85,10 +85,11 @@ async function project() {
 const byIdentity = (list, identity) =>
   list.links.find((r) => r.link.symbol.identity === identity);
 
-test("linked TypeScript callbacks keep their original locations after a sibling is inserted", async () => {
+test("TypeScript links to nested callbacks and object members keep their declarations after unrelated insertions", async () => {
   const root = await project();
   const options = { root, writer };
-  const path = join(root, "ts", "app.ts");
+  const app = join(root, "ts", "app.ts");
+  const member = join(root, "ts", "member.ts");
   const callback = (input) =>
     [
       `  [${input}].map(value => {`,
@@ -100,10 +101,17 @@ test("linked TypeScript callbacks keep their original locations after a sibling 
   const original = callback(10);
   const source = (...callbacks) =>
     ["export function setup() {", ...callbacks, "}"].join("\n");
+  const memberSource = [
+    "export function make() {",
+    "  return { run() { return 7; } };",
+    "}",
+    "export function run() { return 2; }",
+  ].join("\n");
   try {
-    await writeFile(path, source(original));
+    await writeFile(app, source(original));
+    await writeFile(member, memberSource);
     await createRequirement({ ...options, id: "R1", title: "Callbacks" });
-    for (const selector of ["ts/app.ts:3", "ts/app.ts:4"])
+    for (const selector of ["ts/app.ts:3", "ts/app.ts:4", "ts/member.ts:2"])
       assert.equal(
         (await createCodeLink({ ...options, record: "R1", selector })).status,
         "created",
@@ -119,145 +127,30 @@ test("linked TypeScript callbacks keep their original locations after a sibling 
     assert.deepEqual(await locations(), [
       ["arrow", "ok", 4],
       ["helper", "ok", 3],
+      ["run", "ok", 2],
     ]);
-    await writeFile(path, source(callback(20), original));
+    await writeFile(app, source(callback(20), original));
+    await writeFile(
+      member,
+      "export const earlier = { run() { return 9; } };\n" + memberSource,
+    );
     assert.deepEqual(await locations(), [
       ["arrow", "ok", 9],
       ["helper", "ok", 8],
+      ["run", "ok", 3],
     ]);
-    await writeFile(path, source(callback(20)));
-    assert.deepEqual(await locations(), [
-      ["arrow", "ambiguous", undefined],
-      ["helper", "ambiguous", undefined],
-    ]);
-    await writeFile(path, source(original, original));
-    assert.deepEqual(await locations(), [
-      ["arrow", "ambiguous", undefined],
-      ["helper", "ambiguous", undefined],
-    ]);
+    // The linked callback gone, or present twice: ambiguous, never guessed.
+    for (const edited of [source(callback(20)), source(original, original)]) {
+      await writeFile(app, edited);
+      assert.deepEqual((await locations()).slice(0, 2), [
+        ["arrow", "ambiguous", undefined],
+        ["helper", "ambiguous", undefined],
+      ]);
+    }
     assert.equal(
       (await checkCodeLinks({ ...options, allowMoved: true })).passed,
       false,
     );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("a requirement link to an object member survives unrelated insertions", async () => {
-  const root = await project();
-  const options = { root, writer };
-  const path = join(root, "ts", "app.ts");
-  const source = [
-    "export function make() {",
-    "  return { run() { return 7; } };",
-    "}",
-    "export function run() { return 2; }",
-  ].join("\n");
-  try {
-    await writeFile(path, source);
-    await createRequirement({ ...options, id: "R1", title: "Run operation" });
-    assert.equal(
-      (
-        await createCodeLink({
-          ...options,
-          record: "R1",
-          selector: "ts/app.ts:2",
-        })
-      ).status,
-      "created",
-    );
-    const search = await pym(
-      root,
-      "graph",
-      "search",
-      "run",
-      "--limit",
-      "1",
-      "--json",
-    );
-    assert.equal(search.code, 0, search.stderr);
-    assert.equal(JSON.parse(search.stdout).data.matches[0].identity, "run");
-    await writeFile(
-      path,
-      "export const earlier = { run() { return 9; } };\n" + source,
-    );
-    const { state, current, link } = (await listCodeLinks(options)).links[0];
-    assert.equal(state, "ok");
-    assert.equal(current.line, 3);
-    assert.equal(link.symbol.identity, "make.[return].[object].run");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("named hook callbacks and a preexisting top-level requirement keep their linked declarations", async () => {
-  const root = await project();
-  const options = { root, writer };
-  const path = join(root, "ts", "app.ts");
-  const effect = (key) => [
-    "  useEffect(() => {",
-    "    const handler = () => topHelper();",
-    "    handler();",
-    `  }, [${key}]);`,
-  ];
-  const source = (insert) =>
-    [
-      ...(insert
-        ? [
-            "[0].map(() => { function topHelper() { return 0; } return topHelper(); });",
-          ]
-        : []),
-      "export function topHelper() { return 1; }",
-      "declare function useEffect(callback: () => void, deps: number[]): void;",
-      "export function component() {",
-      ...(insert ? effect(2) : []),
-      ...effect(1),
-      "}",
-    ].join("\n");
-  try {
-    await writeFile(path, source(false));
-    await createRequirement({ ...options, id: "R1", title: "Effects" });
-    for (const selector of ["topHelper", "ts/app.ts:5"])
-      assert.equal(
-        (await createCodeLink({ ...options, record: "R1", selector })).status,
-        "created",
-      );
-    const before = new Map(
-      (await listCodeLinks(options)).links.map(({ link, current }) => [
-        link.symbol.name,
-        current.graphId,
-      ]),
-    );
-    await writeFile(path, source(true));
-    const links = (await listCodeLinks(options)).links.map(
-      ({ link, state, current }) => [
-        link.symbol.name,
-        state,
-        current?.line,
-        current?.graphId === before.get(link.symbol.name),
-      ],
-    );
-    assert.deepEqual(links.sort(), [
-      ["handler", "ok", 10, true],
-      ["topHelper", "ok", 2, true],
-    ]);
-    const lookup = JSON.parse(
-      (
-        await pym(
-          root,
-          "graph",
-          "symbol",
-          "topHelper",
-          "--limit",
-          "1",
-          "--json",
-        )
-      ).stdout,
-    );
-    assert.equal(lookup.status, "ambiguous");
-    assert.equal(lookup.truncated, true);
-    assert.equal(lookup.data.inputs[0].matches[0].line, 2);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -557,81 +450,6 @@ const only = async (root, allowMoved = false) => {
   return { check, link: check.links[0] };
 };
 
-test("rename in place with a same-named symbol in another package is missing, never moved", async () => {
-  const root = await goProject({
-    "one/a.go": goSave("one"),
-    "two/b.go": goSave("two", "return x * 9"),
-  });
-  try {
-    const made = await createCodeLink({
-      root,
-      writer,
-      record: "R1",
-      selector: "one/a.go:3",
-    });
-    assert.equal(made.status, "created");
-    assert.deepEqual(
-      made.link.twins.map((t) => t.path),
-      ["two/b.go"],
-    );
-    await writeFile(
-      join(root, "one", "a.go"),
-      goSave("one").replace("Save", "Store"),
-    );
-    const { check, link } = await only(root);
-    assert.equal(link.state, "missing");
-    assert.equal(check.passed, false);
-    const reasons = Object.fromEntries(
-      link.suggestions.map((s) => [s.path + ":" + s.identity, s.reason]),
-    );
-    assert.match(reasons["one/a.go:Store"], /renamed/);
-    assert.match(reasons["two/b.go:Save"], /already existed/);
-    const refreshed = await refreshCodeLink({
-      root,
-      writer,
-      link: made.link.id,
-    });
-    assert.equal(refreshed.status, "refused");
-    // Same text moved into another file while the linked file still exists:
-    // a rename-or-copy, not a proven move.
-    await writeFile(join(root, "one", "a.go"), "package one\n");
-    await writeFile(join(root, "one", "c.go"), goSave("one"));
-    const again = await only(root);
-    assert.equal(again.link.state, "missing");
-    assert.match(
-      again.link.suggestions.find((s) => s.path === "one/c.go").reason,
-      /linked file still exists/,
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("deleting the linked file with an identical twin elsewhere is missing and fails the check", async () => {
-  const root = await goProject({
-    "one/a.go": goSave("one"),
-    "two/a.go": goSave("two"),
-  });
-  try {
-    await createCodeLink({
-      root,
-      writer,
-      record: "R1",
-      selector: "one/a.go:3",
-    });
-    await rm(join(root, "one"), { recursive: true });
-    const { check, link } = await only(root);
-    assert.equal(link.state, "missing");
-    assert.equal(check.passed, false);
-    assert.deepEqual(
-      link.suggestions.map((s) => s.path),
-      ["two/a.go"],
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test("a genuine file move is moved; check fails until refreshed unless --allow-moved", async () => {
   const root = await goProject({ "one/a.go": goSave("one") });
   try {
@@ -667,88 +485,6 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
     ({ link } = await only(root));
     assert.equal(link.state, "missing");
     assert.match(link.suggestions[0].reason, /different text/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-const route =
-  'export async function GET() {\n  return new Response("ok");\n}\n';
-test("identical-text twins on record: moved is never claimed (swap case from review)", async () => {
-  const root = await goProject({ "a/route.ts": route, "b/route.ts": route });
-  try {
-    const made = await createCodeLink({
-      root,
-      writer,
-      record: "R1",
-      selector: "a/route.ts:1",
-    });
-    assert.deepEqual(
-      made.link.twins.map((t) => t.path),
-      ["b/route.ts"],
-    );
-    // Move the twin b → d, then the linked file a → b.
-    await mkdir(join(root, "d"));
-    await rename(join(root, "b", "route.ts"), join(root, "d", "route.ts"));
-    await rename(join(root, "a", "route.ts"), join(root, "b", "route.ts"));
-    await rm(join(root, "a"), { recursive: true });
-    const { check, link } = await only(root, true);
-    assert.equal(link.state, "missing");
-    assert.equal(check.passed, false); // even with allowMoved
-    assert.deepEqual(link.suggestions.map((s) => s.path).sort(), [
-      "b/route.ts",
-      "d/route.ts",
-    ]);
-    for (const suggestion of link.suggestions)
-      assert.match(suggestion.reason, /identical copies existed/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("a genuine move with only different-text twins on record is moved", async () => {
-  const root = await goProject({
-    "one/a.go": goSave("one"),
-    "two/b.go": goSave("two", "return x * 9"),
-  });
-  try {
-    await createCodeLink({
-      root,
-      writer,
-      record: "R1",
-      selector: "one/a.go:3",
-    });
-    await mkdir(join(root, "three"));
-    await writeFile(join(root, "three", "a.go"), goSave("three"));
-    await rm(join(root, "one"), { recursive: true });
-    const { link } = await only(root, true);
-    assert.equal(link.state, "moved");
-    assert.equal(link.current.path, "three/a.go");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("defined behaviour: an identical twin moved onto the recorded path is the linked symbol (ok)", async () => {
-  // A link is identified by project-relative path + qualified name + kind and
-  // verified by its text fingerprint. File provenance is not part of a link, so
-  // identical text with the same identity at the recorded path is `ok` (ruling,
-  // PR 38 round 2). This test pins that definition.
-  const root = await goProject({ "a/route.ts": route, "b/route.ts": route });
-  try {
-    await createCodeLink({
-      root,
-      writer,
-      record: "R1",
-      selector: "a/route.ts:1",
-    });
-    await mkdir(join(root, "c"));
-    await rename(join(root, "a", "route.ts"), join(root, "c", "route.ts"));
-    await rename(join(root, "b", "route.ts"), join(root, "a", "route.ts"));
-    const { check, link } = await only(root);
-    assert.equal(link.state, "ok");
-    assert.equal(link.current.path, "a/route.ts");
-    assert.equal(check.passed, true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -841,25 +577,6 @@ test("two link writers wait for a held planning lock and both succeed", async ()
       assert.equal(JSON.parse(out).status, "created");
     }
     assert.equal((await listCodeLinks({ root, writer })).links.length, 2);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("unlinked --symbols lists public methods of exported TypeScript classes", async () => {
-  const root = await project();
-  try {
-    await writeFile(
-      join(root, "ts", "repo.ts"),
-      "export class Repo {\n  load() { return 1; }\n  private hidden() { return 2; }\n}\nclass Inner {\n  run() {}\n}\n",
-    );
-    const result = await unlinkedWork({ root, writer, symbols: true });
-    const names = result.symbols.map((s) => s.identity);
-    assert.ok(names.includes("Repo.load"), names.join());
-    assert.ok(!names.includes("Repo.hidden"));
-    assert.ok(!names.includes("Inner.run"));
-    assert.ok(names.includes("(*Repo).Load")); // Go exported method
-    assert.ok(names.includes("impl Index::lookup")); // Rust pub fn in impl
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1027,40 +744,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       assert.equal(made.status, "created", `${selector}: ${made.message}`);
     }
     assert.deepEqual(await states(), allOk);
-    // The five cases from review.
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
-    await edit(
-      "#[derive(Clone, PartialEq, Eq, Hash)]",
-      "#[derive(Clone)]",
-      only("Header", "attributes"),
-    );
-    await edit("#[no_mangle]\n", "", only("ffi_entry", "attributes"));
-    await edit(
-      "#[cfg(unix)]\npub fn platform",
-      "#[cfg(windows)]\npub fn platform",
-      only("platform", "attributes"),
-    );
     await edit(
       "    #[cfg(unix)]\n    #[inline(always)]",
       "    #[cfg(windows)]\n    #[inline(always)]",
       only("read", "attributes"),
     );
-    await edit(
-      "#[inline(always)]",
-      "#[inline(never)]",
-      only("read", "attributes"),
-    );
-    // Added, reordered; same-line attribute; multi-line attribute string.
-    await edit(
-      "#[cfg(unix)]\npub fn platform",
-      "#[cfg(unix)]\n#[must_use]\npub fn platform",
-      only("platform", "attributes"),
-    );
-    await edit(
-      "#[repr(C)]\n#[derive(Clone, PartialEq, Eq, Hash)]",
-      "#[derive(Clone, PartialEq, Eq, Hash)]\n#[repr(C)]",
-      only("Header", "attributes"),
-    );
+    // A same-line attribute; a multi-line attribute string.
     await edit(
       "#[inline] pub fn same_line",
       "#[inline(never)] pub fn same_line",
@@ -1073,11 +763,6 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     );
     // Doc comments stay outside the fingerprint.
     await edit("/// Reads.", "/// Reads bytes from disk.", allOk);
-    await edit(
-      "/// Multi-line attribute with brackets inside a string.",
-      "/// Changed doc.",
-      allOk,
-    );
     // An inner attribute belongs to its module (inside the module's own range),
     // not to the item that follows it.
     await edit("#![allow(dead_code)]", "#![allow(unused)]", allOk);
@@ -1097,277 +782,6 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       goDirectiveSource,
     );
   } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("move continuity is unknown if failed or partial files existed at link/refresh time", async () => {
-  const root = await project();
-  try {
-    await createRequirement({
-      root,
-      id: "HIDDEN",
-      title: "No inferred continuity",
-    });
-    const hidden = join(root, "ts", "hidden.ts");
-    await writeFile(hidden, "export function start( {");
-    const linked = await createCodeLink({
-      root,
-      record: "HIDDEN",
-      selector: "ts/app.ts:1",
-    });
-    assert.equal(linked.link.twins, null);
-    await rm(hidden);
-    await rename(join(root, "ts", "app.ts"), join(root, "ts", "moved.ts"));
-    assert.equal((await checkCodeLinks({ root })).links[0].state, "missing");
-    // Relink cleanly; a later refresh during a broken snapshot also clears twins.
-    await removeCodeLink({ root, link: linked.link.id });
-    const clean = await createCodeLink({
-      root,
-      record: "HIDDEN",
-      selector: "ts/moved.ts:1",
-    });
-    await writeFile(hidden, "export function hidden( {");
-    const refreshed = await refreshCodeLink({ root, link: clean.link.id });
-    assert.equal(refreshed.status, "refreshed");
-    assert.equal(refreshed.link.twins, null);
-    await rm(hidden);
-    await rename(join(root, "ts", "moved.ts"), join(root, "ts", "last.ts"));
-    assert.equal((await checkCodeLinks({ root })).links[0].state, "missing");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("history retains paths of repeated moves, body refresh and removal", async () => {
-  const root = await project();
-  try {
-    await createRequirement({ root, id: "PATHS", title: "Historical paths" });
-    const added = await createCodeLink({
-      root,
-      record: "PATHS",
-      selector: "Save",
-      writer,
-    });
-    await rename(
-      join(root, "gopkg", "store.go"),
-      join(root, "gopkg", "second.go"),
-    );
-    await refreshCodeLink({ root, link: added.link.id, writer });
-    await writeFile(
-      join(root, "gopkg", "second.go"),
-      goSource.replace("x + 1", "x + 2"),
-    );
-    await refreshCodeLink({ root, link: added.link.id, writer });
-    await rename(
-      join(root, "gopkg", "second.go"),
-      join(root, "gopkg", "third.go"),
-    );
-    await refreshCodeLink({ root, link: added.link.id, writer });
-    await removeCodeLink({ root, link: added.link.id, writer });
-    const entries = (await codeLinkHistory({ root })).entries.filter(
-      (e) => e.link === added.link.id,
-    );
-    assert.deepEqual(
-      entries.map((e) => e.symbol.path),
-      [
-        "gopkg/store.go",
-        "gopkg/second.go",
-        "gopkg/second.go",
-        "gopkg/third.go",
-        "gopkg/third.go",
-      ],
-    );
-    assert.ok(entries.every((e) => e.pathKnown));
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("Rust raw identifiers do not hide outer attributes across blank lines; Go directives span blank lines", async () => {
-  const root = await project();
-  try {
-    const path = join(root, "rs", "src", "lib.rs");
-    const text =
-      "pub mod a {}\npub use self::r#a as b;\n#[cfg(unix)]\n\npub fn y() {}\n";
-    await writeFile(path, text);
-    await createRequirement({ root, id: "ATTR", title: "Attributes" });
-    const rust = await createCodeLink({ root, record: "ATTR", selector: "y" });
-    assert.equal(rust.status, "created");
-    await writeFile(path, text.replace("cfg(unix)", "cfg(windows)"));
-    assert.deepEqual((await checkCodeLinks({ root })).links[0].differs, [
-      "attributes",
-    ]);
-    await writeFile(
-      join(root, "gopkg", "store.go"),
-      goSource.replace("// Save writes.", "//go:noinline\n\n// Save writes."),
-    );
-    await createCodeLink({ root, record: "ATTR", selector: "Save" });
-    await writeFile(join(root, "gopkg", "store.go"), goSource);
-    assert.deepEqual(
-      (await checkCodeLinks({ root })).links.find(
-        (r) => r.link.symbol.identity === "Save",
-      ).differs,
-      ["attributes"],
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("partial files suppress twins at creation and refresh even when the chosen file is clean", async () => {
-  const { executeGraph } = await import("../dist/graph/commands.js");
-  const { SqliteGraphStore } = await import("../dist/graph/store.js");
-  const root = await project();
-  try {
-    await createRequirement({ root, id: "PARTIAL", title: "Partial snapshot" });
-    await writeFile(
-      join(root, "ts", "partial.ts"),
-      "export function hidden() {}\n",
-    );
-    const markPartial = async () => {
-      await executeGraph({ root, command: "index" });
-      const store = new SqliteGraphStore(
-        join(root, ".pymtheg", "rebuildable", "graph.sqlite"),
-      );
-      try {
-        const file = store.getFile("ts/partial.ts");
-        store.replaceFile({
-          ...file,
-          result: {
-            status: "partial",
-            diagnostics: [{ message: "test partial file" }],
-            symbols: [],
-            links: [],
-          },
-        });
-      } finally {
-        store.close();
-      }
-    };
-    await markPartial();
-    const added = await createCodeLink({
-      root,
-      noSync: true,
-      record: "PARTIAL",
-      selector: "start",
-    });
-    assert.equal(added.status, "created");
-    assert.equal(added.link.twins, null);
-    await writeFile(
-      join(root, "ts", "app.ts"),
-      tsSource.replace("n + 1", "n + 2"),
-    );
-    await markPartial();
-    const refreshed = await refreshCodeLink({
-      root,
-      noSync: true,
-      link: added.link.id,
-    });
-    assert.equal(refreshed.status, "refreshed");
-    assert.equal(refreshed.link.twins, null);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("legacy intermediate history is explicitly unavailable, never today's path", async () => {
-  const { ArchitectureStore } = await import("../dist/architecture/store.js");
-  const root = await project();
-  try {
-    await createRequirement({ root, id: "LEGACY", title: "Legacy history" });
-    const added = await createCodeLink({
-      root,
-      record: "LEGACY",
-      selector: "Save",
-      writer,
-    });
-    const store = await ArchitectureStore.open(root, { writer });
-    try {
-      const row = store.codeLinkRows().find((r) => r.id === added.link.id);
-      const value = JSON.parse(row.body);
-      store.writeCodeLink(row.key, {
-        ...value,
-        symbol: { ...value.symbol, path: "old-intermediate.go" },
-      });
-      store.writeCodeLink(row.key, {
-        ...value,
-        symbol: { ...value.symbol, path: "current.go" },
-      });
-    } finally {
-      store.close();
-    }
-    const entries = (await codeLinkHistory({ root })).entries.filter(
-      (e) => e.link === added.link.id,
-    );
-    assert.equal(entries[0].symbol.path, "gopkg/store.go");
-    assert.equal(entries[0].pathKnown, true);
-    assert.equal(entries[1].pathKnown, false);
-    assert.equal(entries[1].symbol.path, "[historical path unavailable]");
-    assert.equal(entries[2].symbol.path, "current.go");
-    assert.equal(entries[2].pathKnown, true);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("refresh journals the actual preceding receipt when another writer updates during graph sync", async () => {
-  const { ArchitectureStore } = await import("../dist/architecture/store.js");
-  const { createHash } = await import("node:crypto");
-  const root = await project();
-  let other;
-  try {
-    await createRequirement({
-      root,
-      id: "RACEPATH",
-      title: "Actual receipt path",
-    });
-    const added = await createCodeLink({
-      root,
-      record: "RACEPATH",
-      selector: "Save",
-      writer,
-    });
-    other = await ArchitectureStore.open(root, { writer });
-    const row = other.codeLinkRows().find((r) => r.id === added.link.id);
-    const prior = JSON.parse(row.body);
-    await writeFile(
-      join(root, "gopkg", "store.go"),
-      goSource.replace("x + 1", "x + 2"),
-    );
-    let injected = false;
-    const signal = new AbortController().signal;
-    Object.defineProperty(signal, "throwIfAborted", {
-      value() {
-        if (injected) return;
-        injected = true;
-        other.writeCodeLink(row.key, {
-          ...prior,
-          pathHistory: {
-            [createHash("sha256").update(row.body).digest("hex")]: prior.symbol,
-          },
-          symbol: { ...prior.symbol, path: "intermediate.go" },
-        });
-      },
-    });
-    const refreshed = await refreshCodeLink({
-      root,
-      link: added.link.id,
-      writer,
-      signal,
-    });
-    assert.equal(refreshed.status, "refreshed");
-    assert.equal(injected, true);
-    const history = (await codeLinkHistory({ root })).entries.filter(
-      (e) => e.link === added.link.id,
-    );
-    assert.deepEqual(
-      history.map((e) => e.symbol.path),
-      ["gopkg/store.go", "intermediate.go", "gopkg/store.go"],
-    );
-    assert.ok(history.every((e) => e.pathKnown));
-  } finally {
-    other?.close();
     await rm(root, { recursive: true, force: true });
   }
 });

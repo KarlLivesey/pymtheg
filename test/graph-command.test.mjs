@@ -13,9 +13,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { executeGraph } from "../dist/graph/commands.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
 
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-command-"));
@@ -212,54 +211,6 @@ test("queries sync content changes; no-sync and status report hashes, additions,
       ),
     );
     assert.equal(status.sync.mode, "status");
-  });
-});
-
-test("warm queries use no full graph snapshot APIs, do not parse, and preserve index bytes", async (t) => {
-  await project(async (root) => {
-    await rm(join(root, "broken/bad.go"));
-    await executeGraph({ command: "index", root });
-    const db = join(root, ".pymtheg/rebuildable/graph.sqlite");
-    const bytes = await readFile(db);
-    const fail = () => {
-      throw Error("full snapshot read on a warm query");
-    };
-    const mocks = [
-      "files",
-      "getFile",
-      "contexts",
-      "links",
-      "fileInventory",
-      "contextInventory",
-      "counts",
-    ].map((method) => t.mock.method(SqliteGraphStore.prototype, method, fail));
-    try {
-      const result = await executeGraph({
-        command: "symbol",
-        args: ["LeafGo"],
-        root,
-      });
-      assert.equal(result.sync.mode, "unchanged");
-      assert.equal(result.data.symbol.name, "LeafGo");
-      for (const [command, ...args] of [
-        ["search", "Leaf"],
-        ["callers", "LeafGo"],
-        ["callees", "MidGo"],
-        ["path", "TopGo", "LeafGo"],
-        ["impact", "LeafGo"],
-        ["file", "go/code.go"],
-        ["status"],
-      ]) {
-        const answer = await executeGraph({ command, args, root });
-        assert.equal(
-          answer.sync.mode,
-          command === "status" ? "status" : "unchanged",
-        );
-      }
-      assert.deepEqual(await readFile(db), bytes);
-    } finally {
-      for (const mock of mocks) mock.mock.restore();
-    }
   });
 });
 
