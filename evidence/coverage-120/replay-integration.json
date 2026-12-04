@@ -31,9 +31,47 @@
   "sameBuildPreparedReplays": {
     "drizzle-team/drizzle-orm": {
       "commit": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
-      "baseline": "installed, verified independently of prepared declarations",
-      "preparation": "verified published declaration inputs",
-      "state": "started"
+      "state": "finished",
+      "preparation": {
+        "package": "drizzle-orm@0.45.4",
+        "attestedCommit": "eab8bedbb65d5429c54e612ddbd88aa23091d398",
+        "archiveSha512": "362335619a49d94c72784ebb0e90c367e4ecc3860b5f7b6b4a590d4fb4e6f5e2a850d6f52ef680690cd781842c5acf8043d4d49a6c0c9813825eeaaac5458a29",
+        "script": "https://github.com/KarlLivesey/pymtheg/blob/fc61543d7c22a4626b7e33bc434de82ce48b6233/evidence/coverage-120/drizzle-verified-declarations.sh",
+        "scriptSha256": "d111bd897756bf3c0b7408f9c2f1f7bc2054caed98cd692bf24b2e0a63a62449"
+      },
+      "trackedInputsCleanInAllThreeRuns": true,
+      "sitesPerRun": 189060,
+      "counts": {
+        "sourceOnly": {
+          "level2": 110219,
+          "libraryModuleCredit": 1040,
+          "credited": 111259,
+          "exportSha256": "c3e1250ea842e963876b696383b56a5e622a33aa4b5024c619bdb5c250f7f895"
+        },
+        "installed": {
+          "level2": 128493,
+          "libraryModuleCredit": 977,
+          "credited": 129470,
+          "exportSha256": "1475ad16483545fff549f3f6537b9bcb53d49eedcbb31eaa52e93e8991ce10dc"
+        },
+        "preparedInstalled": {
+          "level2": 179524,
+          "libraryModuleCredit": 1684,
+          "credited": 181208,
+          "exportSha256": "f5b7a878fa2eacd6b38d537f5a99ac2aea5883205de1bbf579c9391634280fb4"
+        }
+      },
+      "warmFilesReusedPerRun": 972,
+      "creditGainOverOrdinaryInstall": 51738,
+      "linkAuditAgainstOrdinaryInstall": {
+        "matchingFileHashes": 972,
+        "fileHashesSha256": "1f5c14f82c470e154c65c6441c9f4ef8c7aa881f989a21aac2d74cf97d3360b5",
+        "gainedDefiniteOutcomes": 51738,
+        "withdrawnDefiniteOutcomes": 0,
+        "retargetedDefiniteOutcomes": 0,
+        "notesOnlyChanges": 363,
+        "comparisonSha256": "cecb86917dec944e876c3a6c5a452f91de7ceef2afd1e3e32b297688d2a75c7d"
+      }
     },
     "mui/material-ui": {
       "commit": "63c1adaf0e2713bf772f07356c568441f310ad46",
