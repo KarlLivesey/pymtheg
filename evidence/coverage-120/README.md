@@ -123,7 +123,11 @@ limits during TypeScript analysis. A bounded probe on the draft found 26
 rebuilds of the inferred TypeScript program before its first extraction,
 followed by repeated taint walks. The probe attributes only some of the
 rebuilds to individual files and supplies no coverage score.
-[Pinned SWC phase probe](../swc-completion/README.md)
+The follow-up reproduced all 26 initial compiler assertions in a smaller
+pinned subset and isolated a merged global whose property and namespace
+declarations make TypeScript 5.9.3 throw. Extraction reaches the same
+compiler assertion, so delaying warm-up alone leaves the rebuilds in place.
+[SWC phase probe and minimal reproducer](../swc-completion/README.md)
 
 Explicit slice receivers recover 398 named Rust calls across Embassy,
 Rustix and rustls in matched source-only replays. The audit preserved every
