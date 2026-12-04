@@ -195,7 +195,8 @@ export function satisfiableOrdinary(given: Formula[]): boolean | undefined {
       for (const name of KNOWN_GOOS) preset.set(name, false);
       for (const name of KNOWN_GOARCH) preset.set(name, false);
       preset.set(goos, true);
-      if (IMPLIED_GOOS[goos]) preset.set(IMPLIED_GOOS[goos]!, true);
+      const implied = IMPLIED_GOOS[goos];
+      if (implied) preset.set(implied, true);
       preset.set(goarch, true);
       preset.set("unix", UNIX_GOOS.has(goos));
       preset.set("cgo", cgo);
