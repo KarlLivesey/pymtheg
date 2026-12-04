@@ -169,6 +169,31 @@
       "mode": "workspace, all targets, locked and offline",
       "exit": 0,
       "observedWallSeconds": 224.01
+    },
+    "scip": {
+      "exit": 0,
+      "observedWallSeconds": 619.77,
+      "peakRssKiB": 10374972,
+      "bytes": 125187622,
+      "sha256": "752661161f7a9752b6ca3db1747d19ae3b4025a656dddd36cb513816002db823",
+      "documents": 1293,
+      "occurrences": 1290271
+    },
+    "artifactAudit": {
+      "matcher": "6b36fbc3",
+      "expectedUnits": 149,
+      "unprovedBuildScripts": [],
+      "unprovedProcMacros": []
+    },
+    "productionReplay": {
+      "commit": "1c18ccf48a0c0bc2194bd24c265ec3c8dfe34b20",
+      "releaseDigestScheme": "graph-runtime-v2",
+      "releaseSha256": "12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943",
+      "node": "v24.21.0",
+      "heapBytes": 4496293888,
+      "setup": "The sweep uses the configured analyzer from an isolated toolchain and a copy of the locked Cargo cache. Its declared native inputs include the analyzer wrapper, verified Perl modules and lockfile-pinned OpenSSL headers and static libraries. The production route runs its artifact and proc-macro checks normally.",
+      "state": "started",
+      "scored": false
     }
   },
   "scored": false,

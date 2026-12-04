@@ -758,6 +758,21 @@ offline workspace check. Its analyzer still panicked while resolving
 expected units from that exact Cargo target. Both results are diagnostics.
 [Toolchain comparison and artifact audit](tikv-analyzer-toolchains.json) · [Cargo proof correction](https://github.com/KarlLivesey/pymtheg/pull/113)
 
+The May 24 nightly predates Rust's incompatible `BorrowedBuf` change. It
+passes the locked offline workspace check with the prepared native inputs.
+Its SCIP index decodes to 1,293 documents and 1,290,271 occurrences. The
+artifact proof accepts all 149 expected units from that target. The
+production offline replay uses the same inputs with the standard trust
+and diagnostics checks. This direct SCIP result supplies no score.
+[Toolchain receipt](tikv-analyzer-toolchains.json)
+
+The next integration checkpoint is `1c18ccf4`. Its
+`graph-runtime-v2` digest is
+`12533f184ae85dac314cafdd0b384e5a4a660cf29748c34d68260f18525a1943`.
+The build passed all 27 focused checks with Node 24.21.0 at the default
+heap. The Babel and TiKV pairs run on this checkpoint with the original
+pins. [Integration draft](https://github.com/KarlLivesey/pymtheg/pull/123)
+
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
 warm with zero failed files. Its 163,558 credited Rust links across
 634,507 sites match the earlier Rust memo-only subtotal. The warm pass
