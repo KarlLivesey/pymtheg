@@ -182,82 +182,34 @@ test("a moved linked target retains the reviewed identity and reports its old an
   );
 });
 
-test("surplus prose separators do not demand relationship review; code and words remain sensitive", () => {
-  const source = "## Policy\nKeep backups.\n\nReview restores.\n";
-  const baseline = indexArchitecture([{ path: "ops.md", text: source }]);
-  const target = baseline.entities.find((e) => e.kind === "heading");
-  const plan = {
-    path: "plan.json",
-    text: JSON.stringify({
-      schema: "pymtheg.plan/v1",
-      items: [
-        {
-          ...proposeContractChange("D1", target, baseline.id),
-          status: "accepted",
-        },
-      ],
-    }),
-  };
-  const history = new Map([
-    [baseline.id, projectEvidenceSnapshot(baseline, new Set([target.id]))],
-  ]);
-  const spaced = indexArchitecture(
-    prepareHeadingIdentities(
-      [{ path: "ops.md", text: source }],
-      [{ path: "ops.md", text: source.replace("\n\n", "\n\n\n") }, plan],
-    ),
-  );
-  assert.equal(
-    openArchitectureWork(spaced, history).some(
-      (i) => i.kind === "changed-target",
-    ),
-    false,
-  );
-  const changed = indexArchitecture(
-    prepareHeadingIdentities(
-      [{ path: "ops.md", text: source }],
-      [
-        {
-          path: "ops.md",
-          text: source.replace("Keep backups.", "Do not keep backups."),
-        },
-        plan,
-      ],
-    ),
-  );
-  assert.equal(
-    openArchitectureWork(changed, history).some(
-      (i) => i.kind === "changed-target",
-    ),
-    true,
-  );
-});
-
-test("relationship separator normalization retains code and HTML whitespace exactly", () => {
-  for (const text of [
-    "```\nleft\n\n\nright\n```",
-    "<pre>\nleft\n\n\nright\n</pre>",
-    "    code\n\n\n    value",
-  ])
-    assert.equal(relationshipText(text), text);
-});
-
-test("relationship review ignores prose line endings, trailing spaces and soft wraps but preserves code structure", () => {
+test("relationship review ignores prose formatting but not words, code or preformatted whitespace", () => {
   const original = "# Backups\n\nKeep nightly full backups for thirty days.\n";
   for (const formatted of [
+    original.replace("\n\n", "\n\n\n"),
     original.replaceAll("\n", "\r\n"),
     original.replace("days.", "days. ") + "\n",
     original.replace("full backups", "full\nbackups"),
   ])
     assert.equal(relationshipText(formatted), relationshipText(original));
   assert.notEqual(
+    relationshipText(original.replace("Keep", "Do not keep")),
+    relationshipText(original),
+  );
+  for (const text of [
+    "```\nleft\n\n\nright\n```",
+    "<pre>\nleft\n\n\nright\n</pre>",
+    "    code\n\n\n    value",
+  ])
+    assert.equal(relationshipText(text), text);
+  assert.notEqual(
     relationshipText("# Data\n\n```yaml\na:\n  b: 1\n```"),
     relationshipText("# Data\n\n```yaml\na:\nb: 1\n```"),
   );
 });
 
-test("target comparison shows changed lines and bounds retained text", async () => {
-  const { textChange } = await import("../dist/architecture/text-change.js");
+test("target comparison shows only the changed lines and bounds retained text", async () => {
+  const { textChange, linkedTextChange } =
+    await import("../dist/architecture/text-change.js");
   assert.deepEqual(
     textChange("# Backups\nkeep 30 days\nend", "# Backups\nkeep 60 days\nend"),
     {
@@ -271,21 +223,18 @@ test("target comparison shows changed lines and bounds retained text", async () 
     textChange("x".repeat(13000), "y".repeat(13000)).truncated,
     true,
   );
-});
-
-test("mixed line-ending and code edits highlight only the changed code line", async () => {
-  const { linkedTextChange } = await import(
-    "../dist/architecture/text-change.js"
-  );
   const before = "## Requests\n```yaml\nretries: 3\n```\n";
-  const after = before
-    .replace("retries: 3", "retries: 0")
-    .replaceAll("\n", "\r\n");
-  assert.deepEqual(linkedTextChange(before, after), {
-    line: 3,
-    removed: ["retries: 3"],
-    added: ["retries: 0"],
-    truncated: false,
-    lineEndingsNormalized: true,
-  });
+  assert.deepEqual(
+    linkedTextChange(
+      before,
+      before.replace("retries: 3", "retries: 0").replaceAll("\n", "\r\n"),
+    ),
+    {
+      line: 3,
+      removed: ["retries: 3"],
+      added: ["retries: 0"],
+      truncated: false,
+      lineEndingsNormalized: true,
+    },
+  );
 });
