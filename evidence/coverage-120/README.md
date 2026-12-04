@@ -832,8 +832,10 @@ candidate had against the same source-only graph.
 The local-call draft tracks direct `eval` by enclosing function. On the
 tracked Yarn release within Babel, an isolated replay resolves 7,165
 previously unresolved calls across the same 51,608 sites. Every earlier
-target and all other site outcomes match. The same-build full Babel
-replays cover source-only and installed declarations.
+target and all other site outcomes match. The full Babel source-only
+replay gains 7,180 credits across the same 252,767 sites, with zero
+withdrawals, retargets or other site changes. The installed replay is
+still running on that build.
 [Local-call draft and receipt](https://github.com/KarlLivesey/pymtheg/pull/126)
 
 On the integrated `bbca1870` build, TiKV source-only finishes cold and
