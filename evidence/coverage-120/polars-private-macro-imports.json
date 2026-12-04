@@ -29,7 +29,38 @@
     "graphControl": "A foreign private macro import preserves every consumer link. The public control keeps the target inside the macro invocation unresolved. On the baseline the foreign private import raises analysis cycle cuts from 967 to 2,899, failing the new test.",
     "focusedTestsPassed": 36,
     "buildCore": "passed",
-    "format": "passed for the changed source and test"
+    "format": "passed for the changed source and test",
+    "vectorControl": {
+      "pin": "62db166791160b8fc567e127fc2bd4de55cfe665",
+      "mode": "source-only",
+      "outcome": "finished",
+      "graphExitCodePerPass": 2,
+      "warmFilesReused": 1605,
+      "comparedLinks": 423728,
+      "comparedTables": 6,
+      "changedTables": [],
+      "unmappedReferences": 0,
+      "comparisonSha256": "bf6c04d64cd24f633bcc21a846e2a6c8ee1fb81ed03f86da310b1cac6dbea0ad",
+      "runSha256": "6a40b5f6bca84e9140920b8137f23a1adc819d82852b74e02503e201d7babe27"
+    }
+  },
+  "finalLookupCensus": {
+    "inputSha256": "6c17579732bb48124bc499c197f4ca01c34c4a7fedc7d87af308ee32916ca28c",
+    "phase": "post-export source-only type lookup",
+    "root": "crates/polars-python/src/conversion/chunked_array.rs IntoPyObject",
+    "evaluationsAtRootStart": 889518,
+    "evaluationsInsideRoot": 150000,
+    "observedMaxDepth": 78,
+    "mostRepeatedPaths": {
+      "frame/mod.rs anonymous_scan": 28691,
+      "frame/mod.rs file_list_reader": 28691,
+      "frame/mod.rs polars_core::prelude": 14584,
+      "prelude.rs polars_expr::prelude": 14360,
+      "prelude.rs polars_core::prelude": 14334
+    },
+    "traceSha256": "af4d64667e71f25c3778e319fe7445eced730edcdbf6c93253a3371c3746c98a",
+    "outcome": "diagnostic evaluation limit",
+    "scored": false
   },
   "fullPinnedReplay": {
     "sourceOnly": "started",
