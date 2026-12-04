@@ -61,6 +61,14 @@ test("an actual instantiation stop in the failed-file walk rebuilds the checker"
   assert.ok(taintStatistics.log.slice(walks).some((walk) => walk.exhausted));
   assert.ok(control.get("ok").targets.length);
   assert.deepEqual(result.get("ok").targets, control.get("ok").targets);
+  // The call triggered the walk, but the walk stopped on a different node.
+  assert.ok(control.get("consume").targets.length);
+  assert.deepEqual(
+    result.get("consume").targets,
+    control.get("consume").targets,
+  );
+  assert.equal(result.get("parameter.run").reason, "taint-budget-exhausted");
+  assert.equal(result.get("parameter.run").targets?.length ?? 0, 0);
   assert.equal(result.get("value.m").reason, "invalid-code");
   assert.equal(result.get("value.m").targets?.length ?? 0, 0);
   for (const [name, data] of result) {
