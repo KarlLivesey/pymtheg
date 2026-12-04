@@ -106,3 +106,78 @@ Replaying the same 12,456 stored inputs gives identical results for all
 11,013 recovered files on `71e47285` and on the correction: no file changes
 and none is declined. The counts against the base stay as in the table
 above.
+
+## Follow-up: maximal munch, JSX, lookup ownership and output evidence
+
+Reviews of `cce62062` reproduced four more false definite answers:
+
+- **CDO before `url(`.** A CSS line `<!--url(foo` before a delimiter is a
+  CDO token followed by an unclosed url. The old lexer read `--url` as one
+  name.
+- **Open JSX element.** A section `const x = <div>` leaves its next
+  delimiter in JSX text.
+- **Reopened namespace.** A global namespace `N` that another section
+  reopens lies between a reference to `g` and the module's own `g`.
+- **Declaration file grouped as output.** An input `a.d.ts` beside `a.ts`
+  was grouped as emitted output only because the stems match.
+
+The corrections:
+
+- The CSS check now follows CSS Syntax "consume a token" for every code
+  point (`compiler-baseline-css.ts`).
+- A source section that ends inside JSX leaves its boundary unproved.
+- Shared-scope answers rest on one lookup-ownership proof
+  (`compiler-baseline-scope.ts`). Merged scopes are compared by qualified
+  key.
+- Output starts only after JavaScript emitted from an earlier TypeScript
+  source of the same stem.
+
+To keep each file to one responsibility, the transcript layout and its
+boundary proofs moved to `compiler-baseline-sections.ts`. The tests are
+split the same way. Boundary tests stay in
+`test/graph-typescript-compiler-baseline.test.mjs`. The lookup-ownership
+matrix is in `test/graph-typescript-compiler-baseline-scope.test.mjs`,
+and each of its rows is compared with ordinary indexing. Shared fixtures
+are in `test/compiler-baseline-fixtures.mjs`.
+
+On `cce62062` the six new reproductions fail: the CDO entry-point test,
+the CSS table, the JSX test, and the reopened global namespace, reopened
+enum and same-stem declaration rows. Every control passes. The corrected
+tree passes all 33 tests in both files.
+
+[`replay-module-75.json`](replay-module-75.json) records the replay of the
+same 12,456 stored inputs, with input and outcome digests.
+
+Against `cce62062`:
+
+- **Newly declined: 5 files.** All end a source section inside open JSX:
+  `errorSpanForUnclosedJsxTag`, `jsxCheckJsxNoTypeArgumentsAllowed`,
+  `jsxParsingError2` (baseline and test case) and `tsxFragmentErrors`.
+- **Newly withheld: 212 definite answers in 44 files.** Most come from
+  declaration outputs that now stay with their JavaScript inputs, because
+  no output boundary is proved there. One example is
+  `jsDeclarationsFunctionKeywordPropExhaustive` with 46. One more call,
+  which already had the reason `local`, also loses its target.
+- **Restored: 601 answers in 8 files.** Each keeps the same target as
+  before. The flat name set had withheld them only because a same-named
+  declaration existed in an unrelated namespace. 589 of them are in
+  `complexRecursiveCollections`, whose global `interface Collection` never
+  merges with `Immutable.Collection`.
+
+The file split changes no outcome: a build after the split gives the same
+outcome digest. The seven compiler baseline, large, reindex, scope oracle,
+main and keys test files pass 165 of 165.
+
+Against base `2a9df1c2`:
+
+| | Base | Candidate |
+|---|---:|---:|
+| Recovered files | 11,022 | 11,008 |
+| Clean | 10,426 | 10,410 |
+| Partial | 596 | 598 |
+| Definite answers | 276,107 | 275,620 |
+| Definite, excluding `contains` | 101,331 | 100,928 |
+
+Fourteen files are declined: the five JSX files above, the earlier JSX
+attribute case and the eight Vue or TOML workspaces. 399 answers are
+withheld as `compiler-baseline-shared-scope`.
