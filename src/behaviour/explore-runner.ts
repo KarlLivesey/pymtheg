@@ -12,6 +12,10 @@ export type ExploreRequest = { model: GeneratedModel; ir?: ProjectIR } & (
   | { method: "exhaustive"; options?: ExploreOptions }
   | { method: "sample"; options: SampleOptions }
 );
+/** Messages explore-worker.ts posts to the coordinator. */
+type ExploreWorkerMessage =
+  | { type: "ready" }
+  | { type: "result"; result: ExploreResult };
 export interface ExploreClock {
   now(): number;
   setTimeout(callback: () => void, ms: number): unknown;
@@ -80,7 +84,7 @@ export async function runExplore(
           failure("engine_error", `Worker exited without result (${code})`),
         ),
       );
-      worker.on("message", (message) => {
+      worker.on("message", (message: ExploreWorkerMessage) => {
         if (settled) return;
         if (message.type === "ready") {
           try {
@@ -89,8 +93,7 @@ export async function runExplore(
             finish(failure("engine_error", String(error)));
           }
           if (!settled) worker.postMessage({ type: "start" });
-        } else if (message.type === "result")
-          finish(message.result as ExploreResult);
+        } else if (message.type === "result") finish(message.result);
         else finish(failure("engine_error", "Unknown worker message"));
       });
       options.signal?.addEventListener("abort", cancel, { once: true });

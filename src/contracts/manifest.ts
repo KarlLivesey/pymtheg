@@ -170,13 +170,13 @@ function contractDelta(before: unknown, after: unknown): string[] {
           items.length;
       if (named(a) && named(b)) {
         const before = new Map(
-          a.map((v, i) => [
+          a.map((v: unknown, i) => [
             (v as { name: string }).name,
             { value: v, index: i },
           ]),
         );
         const after = new Map(
-          b.map((v, i) => [
+          b.map((v: unknown, i) => [
             (v as { name: string }).name,
             { value: v, index: i },
           ]),
@@ -199,7 +199,7 @@ function contractDelta(before: unknown, after: unknown): string[] {
         return;
       }
       for (let i = 0; i < Math.max(a.length, b.length); i++) {
-        const item = a[i] ?? b[i];
+        const item: unknown = a[i] ?? b[i];
         const name =
           object(item) && typeof item.name === "string"
             ? item.name
