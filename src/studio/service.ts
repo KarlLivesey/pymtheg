@@ -5,27 +5,6 @@ import { errorMessage } from "../shared/error-message.js";
 import { decodeObservation } from "../implementation/storage.js";
 import { implementationDesignPlans } from "../implementation/design-attention.js";
 import {
-  describeOperationContract,
-  rewriteOperationContract,
-} from "./operation-contract.js";
-import { isAbsolute } from "node:path";
-import {
-  declarationTypeQuerySchema,
-  type DeclarationTypeInventory,
-} from "./declaration-type-protocol.js";
-import { declarationTypePage } from "./declaration-type-inventory.js";
-import { queryDeclarationTypes } from "../implementation/query-runner.js";
-import { declarationTypeSelectionsSchema } from "./declaration-data.js";
-import {
-  previewDeclarationImports,
-  normalizeDeclarationSymbols,
-  DeclarationImportConflict,
-} from "./declaration-imports.js";
-import {
-  describeResourceDefinition,
-  rewriteResourceDefinition,
-} from "./resource-authoring.js";
-import {
   versionCatalog,
   VersionCatalogChanged,
 } from "../implementation/versions.js";
@@ -62,7 +41,6 @@ import {
   unlinkCodeSchema,
   implementationQuerySchema,
 } from "../implementation/protocol.js";
-import { describeBlocks } from "./block-model.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
 import { preserveInventoryLocation } from "../architecture/import-policy.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
@@ -89,19 +67,7 @@ import { decodeUtf8 } from "../shared/text.js";
 import { textPage } from "../shared/text-pages.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
 import { bundleContentMatches } from "../architecture/manifest.js";
-import {
-  describeSignature,
-  describeInterfaceTypes,
-  describeTypeDefinition,
-  resumeSignature,
-  rewriteSignature,
-} from "./signature.js";
-import { readSignatureEdit, readInterfaceDraft } from "./interface-data.js";
-import {
-  createDeclaration,
-  declarationContext,
-} from "./declaration-authoring.js";
-import { rewriteType } from "./type-edit.js";
+import { createDeclaration } from "./declaration-authoring.js";
 import { OutputRegistry } from "../contracts/registry.js";
 import {
   emitImplementationCheck,
@@ -164,38 +130,27 @@ import { runBackend } from "../backends/adapter.js";
 import { staleSourcesAsync, sourceFileByteLimit } from "../language/project.js";
 import { hash, identity, json } from "../shared/identity.js";
 import { atomicWrite } from "../reporting/publish.js";
-import {
-  callable,
-  typeKey,
-  type Type,
-  type ProjectIR,
-} from "../semantic/core.js";
+import type { ProjectIR } from "../semantic/core.js";
 import type {
   ProjectView,
   RunRequest,
   StudioEvent,
   StudioFile,
   StudioRun,
-  SymbolView,
 } from "./protocol.js";
-import { valueShape, guidedShapeLimits } from "./shapes.js";
 import {
   contractDocument,
   type ContractDocument,
 } from "../contracts/document.js";
 import { emitDocument, type BuiltinTarget } from "../contracts/scaffold.js";
-import { nodeKey } from "../language/ast.js";
 import { scenario } from "../shared/config.js";
 import type { RecoveryStore, RecoveryView } from "./recovery.js";
 import { loadConfig } from "../project/config.js";
-export class StudioError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+import { StudioError } from "./errors.js";
+import { describeRunSymbols } from "./run-symbols.js";
+import * as editing from "./interface-editing.js";
+import { DeclarationQueries } from "./declaration-queries.js";
+export { StudioError };
 export class StudioService {
   /** MCP and link commands: initialise an uninitialised project (as
    * `pymtheg init` would) before the first architecture write. */
@@ -2370,41 +2325,26 @@ export class StudioService {
   } | null = null;
   private contracts = new Map<string, ContractDocument>();
   private models = new Map<string, ProjectIR>();
-  async blockDocument(runId: string, file: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source to open its blocks.",
-      );
-    return describeBlocks(ir, await this.path(file, true));
+  private readonly resolveFile = (file: string) => this.path(file, true);
+  blockDocument(runId: string, file: string) {
+    return editing.blockDocument(
+      this.models.get(runId),
+      this.resolveFile,
+      file,
+    );
   }
   private trials = new Set<{
     abort: AbortController;
     done: Promise<unknown>;
   }>();
-  async declarationContext(runId: string, file: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before adding a declaration.",
-      );
-    const context = declarationContext(ir, await this.path(file, true));
-    return {
-      ...context,
-      types: context.types.map((type) => ({
-        ...type,
-        file: relative(this.root, type.file).split(sep).join("/"),
-        symbolId:
-          relative(this.root, type.file).split(sep).join("/") + "#" + type.name,
-      })),
-    };
+  declarationContext(runId: string, file: string) {
+    return editing.declarationContext(
+      this.models.get(runId),
+      this.root,
+      this.resolveFile,
+      file,
+    );
   }
-  private declarationInventories = new Map<
-    string,
-    { base: string; directory: string; value: DeclarationTypeInventory }
-  >();
   async declarationTypes(runId: string, raw: unknown, signal: AbortSignal) {
     const ir = this.models.get(runId),
       run = this.runs.find((r) => r.id === runId);
@@ -2418,175 +2358,20 @@ export class StudioService {
       buffers[await this.path(file, "buffer")] = text;
     return this.declarationTypesForModel(ir, buffers, raw, signal);
   }
-  async declarationTypesForModel(
+  declarationTypesForModel(
     ir: ProjectIR,
     buffers: Record<string, string>,
     raw: unknown,
     signal: AbortSignal,
   ) {
-    const query = declarationTypeQuerySchema.parse(raw);
-    if (query.inventoryId) {
-      const prior = this.declarationInventories.get(query.inventoryId);
-      if (!prior || prior.base !== ir.snapshot.id)
-        throw new StudioError(
-          409,
-          "The project type list expired or belongs to an older check. Refresh it; your selections are retained.",
-        );
-      return {
-        ...declarationTypePage(prior.value, query),
-        directory: prior.directory,
-      };
-    }
-    if (query.offset)
-      throw new StudioError(400, "Continue type pages with their inventoryId.");
-    const directory = relative(this.root, resolve(this.root, query.directory))
-      .split(sep)
-      .join("/");
-    if (
-      directory === ".." ||
-      directory.startsWith("../") ||
-      isAbsolute(directory)
-    )
-      throw new StudioError(400, "Search a directory inside this project.");
-    if (!query.refresh) {
-      const cached = [...this.declarationInventories.values()]
-        .reverse()
-        .find(
-          (item) =>
-            item.base === ir.snapshot.id &&
-            item.directory === (directory || "."),
-        );
-      if (cached)
-        return {
-          ...declarationTypePage(cached.value, query),
-          directory: cached.directory,
-        };
-    }
-    const abort = new AbortController(),
-      combined = AbortSignal.any([signal, abort.signal]);
-    const done = (async () => {
-      combined.throwIfAborted();
-      if (this.closed) throw new StudioError(503, "Studio is closing");
-      const inventory = await this.inventory(undefined, combined);
-      const files = new Map(
-        inventory.files.map((file) => [
-          file.path,
-          {
-            file: file.path,
-            ...(file.loaded === false ? {} : { text: file.text }),
-          },
-        ]),
-      );
-      for (const [file, text] of Object.entries({
-        ...buffers,
-        ...Object.fromEntries(ir.snapshot.sources.map((s) => [s.file, s.text])),
-      })) {
-        const path = relative(this.root, file).split(sep).join("/");
-        if (path === ".." || path.startsWith("../") || isAbsolute(path))
-          throw new StudioError(400, "Type source is outside this project.");
-        files.set(path, { file: path, text });
-      }
-      const inputs = [...files.values()].filter(
-        (item) => !directory || item.file.startsWith(directory + "/"),
-      );
-      const value = await queryDeclarationTypes(
-        this.root,
-        inputs,
-        inventory.complete ? [] : inventory.warnings,
-        combined,
-      );
-      combined.throwIfAborted();
-      this.declarationInventories.set(value.id, {
-        base: ir.snapshot.id,
-        directory: directory || ".",
-        value,
-      });
-      while (this.declarationInventories.size > 3)
-        this.declarationInventories.delete(
-          this.declarationInventories.keys().next().value!,
-        );
-      return {
-        ...declarationTypePage(value, query),
-        directory: directory || ".",
-      };
-    })();
-    const job = { abort, done };
-    this.implementationQueries.add(job);
-    try {
-      return await done;
-    } finally {
-      this.implementationQueries.delete(job);
-    }
+    return this.declarationQueries.typesForModel(ir, buffers, raw, signal);
   }
-  async validateDeclarationSources(
+  validateDeclarationSources(
     value: unknown,
     rawBuffers: unknown,
     signal: AbortSignal,
   ) {
-    const abort = new AbortController(),
-      combined = AbortSignal.any([signal, abort.signal]);
-    const done = (async () => {
-      combined.throwIfAborted();
-      if (this.closed) throw new StudioError(503, "Studio is closing");
-      if (!Array.isArray(value) || value.length > 2048)
-        throw new StudioError(400, "Invalid imported source expectations.");
-      const buffers =
-        rawBuffers &&
-        typeof rawBuffers === "object" &&
-        !Array.isArray(rawBuffers)
-          ? (rawBuffers as Record<string, unknown>)
-          : {};
-      let totalBytes = 0;
-      const supplied = new Map<string, string>();
-      for (const [name, text] of Object.entries(buffers)) {
-        if (typeof text !== "string")
-          throw new StudioError(400, "Source buffers must be text.");
-        totalBytes += Buffer.byteLength(text);
-        if (totalBytes > 8 * 1024 * 1024)
-          throw new StudioError(413, "Source buffers exceed 8 MiB.");
-        supplied.set(await this.path(name, "buffer"), text);
-      }
-      const seen = new Set<string>();
-      for (const raw of value) {
-        combined.throwIfAborted();
-        if (
-          !raw ||
-          typeof raw !== "object" ||
-          typeof raw.file !== "string" ||
-          typeof raw.hash !== "string" ||
-          !/^[a-f0-9]{64}$/.test(raw.hash)
-        )
-          throw new StudioError(400, "Invalid imported source expectation.");
-        const file = await this.path(raw.file, "buffer");
-        if (seen.has(file))
-          throw new StudioError(400, "Each imported source must occur once.");
-        seen.add(file);
-        const text = supplied.get(file);
-        const actual =
-          text === undefined
-            ? await this.sourceFile(raw.file, combined)
-            : { hash: hash(text), text };
-        totalBytes += Buffer.byteLength(actual.text);
-        if (totalBytes > 40 * 1024 * 1024)
-          throw new StudioError(
-            413,
-            "Imported source validation exceeds its byte budget.",
-          );
-        if (actual.hash !== raw.hash)
-          throw new StudioError(
-            409,
-            "An imported type source changed after this preview. Check the current source, refresh the type choices and preview again.",
-          );
-      }
-      return { valid: true };
-    })();
-    const job = { abort, done };
-    this.implementationQueries.add(job);
-    try {
-      return await done;
-    } finally {
-      this.implementationQueries.delete(job);
-    }
+    return this.declarationQueries.validateSources(value, rawBuffers, signal);
   }
   async previewDeclaration(
     runId: string,
@@ -2616,7 +2401,7 @@ export class StudioService {
       signal,
     );
   }
-  async previewDeclarationForModel(
+  previewDeclarationForModel(
     ir: ProjectIR,
     buffers: Record<string, string>,
     file: string,
@@ -2625,102 +2410,33 @@ export class StudioService {
     selections: unknown,
     signal: AbortSignal,
   ) {
-    const path = await this.path(file, true);
-    const resolveSymbol = async (id: string) => {
-      const split = id.lastIndexOf("#");
-      if (split < 1 || !/^\w+$/.test(id.slice(split + 1)))
-        throw new StudioError(
-          400,
-          "Choose a type by its file and symbol identity.",
-        );
-      return (await this.path(id.slice(0, split), "buffer")) + id.slice(split);
-    };
-    const normalized = await normalizeDeclarationSymbols(value, resolveSymbol);
-    const selected = [];
-    for (const item of declarationTypeSelectionsSchema.parse(selections))
-      selected.push({
-        ...item,
-        file: await this.path(item.file, "buffer"),
-        symbolId: await resolveSymbol(item.symbolId),
-      });
-    const abort = new AbortController(),
-      combined = AbortSignal.any([signal, abort.signal]);
-    combined.throwIfAborted();
-    if (this.closed) throw new StudioError(503, "Studio is closing");
-    const done = previewDeclarationImports({
+    return this.declarationQueries.previewForModel(
       ir,
-      root: this.root,
-      file: path,
-      value: normalized,
-      sourceHash,
-      selections: selected,
       buffers,
-      sourcePolicy: (await loadConfig(this.root)).config.sources ?? {},
-      signal: combined,
-    });
-    const job = { abort, done };
-    this.implementationQueries.add(job);
-    try {
-      return await done;
-    } catch (error) {
-      throw new StudioError(
-        error instanceof DeclarationImportConflict ? 409 : 400,
-        error instanceof Error ? error.message : String(error),
-      );
-    } finally {
-      this.implementationQueries.delete(job);
-    }
+      file,
+      value,
+      sourceHash,
+      selections,
+      signal,
+    );
   }
   interfaceTypes(runId: string, file: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the source to load its available types.",
-      );
-    return {
-      types: describeInterfaceTypes(ir, file),
-      snapshotId: ir.snapshot.id,
-    };
+    return editing.interfaceTypes(this.models.get(runId), file);
   }
-  async resourceContext(runId: string, file: string, name: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before editing its resource lifecycle.",
-      );
-    const path = await this.path(file, true);
-    const matches = ir.declarations.filter(
-      (d) => d.kind === "resource" && d.name === name && d.span.file === path,
+  resourceContext(runId: string, file: string, name: string) {
+    return editing.resourceContext(
+      this.models.get(runId),
+      this.resolveFile,
+      file,
+      name,
     );
-    if (matches.length !== 1)
-      throw new StudioError(
-        409,
-        "The resource was removed, renamed or is ambiguous. Your saved form is kept; restore the resource in Text or discard the form explicitly.",
-      );
-    return describeResourceDefinition(ir, matches[0]!.id);
   }
   operationContract(runId: string, symbolId: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before inspecting this operation contract.",
-      );
-    if (!["op", "flow"].includes(ir.symbols.get(symbolId)?.kind ?? "")) {
-      const split = symbolId.lastIndexOf("#");
-      const name = symbolId.slice(split + 1);
-      const file =
-        split >= 0
-          ? relative(this.root, symbolId.slice(0, split)).replaceAll("\\", "/")
-          : "this design";
-      throw new StudioError(
-        409,
-        `The operation ${name} is no longer available in ${file}; it may have been renamed or removed. Your saved form is kept. Download it before discarding, or restore the original operation in Text and check again.`,
-      );
-    }
-    return describeOperationContract(ir, symbolId);
+    return editing.operationContract(
+      this.models.get(runId),
+      this.root,
+      symbolId,
+    );
   }
   previewOperationContract(
     runId: string,
@@ -2728,35 +2444,16 @@ export class StudioService {
     value: unknown,
     sourceHash: string,
   ) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before editing this operation contract.",
-      );
-    const description = this.operationContract(runId, symbolId);
-    if (description.sourceHash !== sourceHash)
-      throw new StudioError(
-        409,
-        "The operation source changed. Check it before previewing.",
-      );
-    try {
-      return rewriteOperationContract(ir, symbolId, value, sourceHash);
-    } catch (error) {
-      throw new StudioError(
-        400,
-        error instanceof Error ? error.message : String(error),
-      );
-    }
+    return editing.previewOperationContract(
+      this.models.get(runId),
+      this.root,
+      symbolId,
+      value,
+      sourceHash,
+    );
   }
   interfaceResource(runId: string, symbolId: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before inspecting its resource lifecycle.",
-      );
-    return describeResourceDefinition(ir, symbolId);
+    return editing.interfaceResource(this.models.get(runId), symbolId);
   }
   previewResource(
     runId: string,
@@ -2764,53 +2461,21 @@ export class StudioService {
     value: unknown,
     sourceHash: string,
   ) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before editing its resource lifecycle.",
-      );
-    const description = describeResourceDefinition(ir, symbolId);
-    if (description.sourceHash !== sourceHash)
-      throw new StudioError(
-        409,
-        "The resource source changed. Check it again before previewing.",
-      );
-    try {
-      return rewriteResourceDefinition(ir, symbolId, value, sourceHash);
-    } catch (error) {
-      throw new StudioError(
-        400,
-        error instanceof Error ? error.message : String(error),
-      );
-    }
+    return editing.previewResource(
+      this.models.get(runId),
+      symbolId,
+      value,
+      sourceHash,
+    );
   }
   interfaceType(runId: string, symbolId: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source to inspect its type.",
-      );
-    return describeTypeDefinition(ir, symbolId);
+    return editing.interfaceType(this.models.get(runId), symbolId);
   }
   resumeInterface(runId: string, value: unknown) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before resuming this interface.",
-      );
-    return resumeSignature(ir, readInterfaceDraft(value));
+    return editing.resumeInterface(this.models.get(runId), value);
   }
   describeInterface(runId: string, symbolId: string) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before editing its interface.",
-      );
-    return describeSignature(ir, symbolId);
+    return editing.describeInterface(this.models.get(runId), symbolId);
   }
   previewInterface(
     runId: string,
@@ -2818,31 +2483,12 @@ export class StudioService {
     value: unknown,
     sourceHash: string,
   ) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before editing its interface.",
-      );
-    const description = describeSignature(ir, symbolId);
-    if (description.sourceHash !== sourceHash)
-      throw new StudioError(
-        409,
-        "The interface source changed. Check it again before applying this edit.",
-      );
-    try {
-      return rewriteSignature(
-        ir,
-        symbolId,
-        readSignatureEdit(value),
-        sourceHash,
-      );
-    } catch (error) {
-      throw new StudioError(
-        400,
-        error instanceof Error ? error.message : String(error),
-      );
-    }
+    return editing.previewInterface(
+      this.models.get(runId),
+      symbolId,
+      value,
+      sourceHash,
+    );
   }
   previewType(
     runId: string,
@@ -2850,26 +2496,12 @@ export class StudioService {
     value: unknown,
     sourceHash: string,
   ) {
-    const ir = this.models.get(runId);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check the current source before editing its data shape.",
-      );
-    const description = describeTypeDefinition(ir, symbolId);
-    if (description.sourceHash !== sourceHash)
-      throw new StudioError(
-        409,
-        "The data shape belongs to a different source snapshot. Check it again before applying this edit.",
-      );
-    try {
-      return rewriteType(ir, symbolId, value, sourceHash);
-    } catch (error) {
-      throw new StudioError(
-        400,
-        error instanceof Error ? error.message : String(error),
-      );
-    }
+    return editing.previewType(
+      this.models.get(runId),
+      symbolId,
+      value,
+      sourceHash,
+    );
   }
   async tryInputs(
     id: string,
@@ -2959,7 +2591,25 @@ export class StudioService {
     readonly root: string,
     readonly initialFile: string | null = null,
     readonly outputRegistry: OutputRegistry = OutputRegistry.empty(),
-  ) {}
+  ) {
+    this.declarationQueries = new DeclarationQueries(root, {
+      isClosed: () => this.closed,
+      path: (name, allowNew) => this.path(name, allowNew),
+      sourceFile: (name, signal) => this.sourceFile(name, signal),
+      inventory: (signal) => this.inventory(undefined, signal),
+      track: (abort, done) => this.trackQuery(abort, done),
+    });
+  }
+  private readonly declarationQueries: DeclarationQueries;
+  private async trackQuery<T>(abort: AbortController, done: Promise<T>) {
+    const job = { abort, done };
+    this.implementationQueries.add(job);
+    try {
+      return await done;
+    } finally {
+      this.implementationQueries.delete(job);
+    }
+  }
   async initializeRecovery() {
     try {
       const { RecoveryStore } = await import("./recovery.js");
@@ -3502,129 +3152,9 @@ export class StudioService {
       this.emit({ kind: "run", run });
     }
   }
-  private async symbols(
-    ir: ProjectIR,
-    signal: AbortSignal,
-  ): Promise<SymbolView[]> {
-    await yieldToCoordinator();
-    signal.throwIfAborted();
-    let visits = 0;
-    const typeText = (t: import("../language/ast.js").TypeRef): string =>
-      t.name +
-      (t.args.length ? "<" + t.args.map(typeText).join(", ") + ">" : "");
-    const references = new Map<
-      string,
-      import("../shared/identity.js").Span[]
-    >();
-    function* targets() {
-      for (const [key, info] of ir.info)
-        if (ir.types.get(key)?.kind !== "nominal")
-          yield [key, info.target] as const;
-      for (const [key, type] of ir.types)
-        if (type.kind === "nominal") yield [key, type.id] as const;
-    }
-    for (const [key, target] of targets()) {
-      if (++visits % 256 === 0) {
-        await yieldToCoordinator();
-        signal.throwIfAborted();
-      }
-      if (target) {
-        const endAt = key.lastIndexOf(":"),
-          startAt = key.lastIndexOf(":", endAt - 1);
-        const span = {
-          file: key.slice(0, startAt),
-          start: Number(key.slice(startAt + 1, endAt)),
-          end: Number(key.slice(endAt + 1)),
-        };
-        const list = references.get(target) ?? [];
-        list.push(span);
-        references.set(target, list);
-      }
-    }
-
-    const visibleFrom = new Map<string, string[]>();
-    for (const [file, names] of ir.visibleSymbols)
-      for (const ids of names.values()) {
-        if (++visits % 256 === 0) {
-          await yieldToCoordinator();
-          signal.throwIfAborted();
-        }
-        if (ids.length !== 1) continue;
-        const files = visibleFrom.get(ids[0]!) ?? [];
-        files.push(file);
-        visibleFrom.set(ids[0]!, files);
-      }
-    const budget = { remaining: Number(guidedShapeLimits.perRun) };
-    const shapeCache = new Map<string, ReturnType<typeof valueShape>>();
-    const shape = (type: Type | undefined) => {
-      const key = type ? typeKey(type) : "unresolved";
-      let known = shapeCache.get(key);
-      if (!known) {
-        known = valueShape(ir, type, budget);
-        shapeCache.set(key, known);
-      }
-      return known;
-    };
-    const output: SymbolView[] = [];
-    for (let i = 0; i < ir.declarations.length; i++) {
-      if (i % guidedShapeLimits.metadataChunk === 0) {
-        await yieldToCoordinator();
-        signal.throwIfAborted();
-      }
-      const d = ir.declarations[i]!;
-      output.push({
-        visibleFrom: visibleFrom.get(d.id) ?? [],
-        id: d.id,
-        name: d.name,
-        kind: d.kind,
-        span: d.span,
-        references: references.get(d.id) ?? [],
-        signature: callable(d)
-          ? `${d.name}(${d.params.map((p) => `${p.mode === "value" ? "" : p.mode + " "}${p.name}: ${typeText(p.type)}`).join(", ")}) → ${typeText(d.result)}`
-          : d.name,
-        ...(callable(d)
-          ? {
-              headerEnd: d.result.span.end,
-              callable: {
-                parameters: d.params.map((p) => ({
-                  name: p.name,
-                  mode: p.mode,
-                  shape: shape(ir.types.get(nodeKey(p.type.span))),
-                  ...(ir.types.get(nodeKey(p.type.span))?.kind !== "error" &&
-                  ir.types.has(nodeKey(p.type.span))
-                    ? { typeKey: typeKey(ir.types.get(nodeKey(p.type.span))!) }
-                    : {}),
-                  ...(d.meta.bounds[p.name] !== undefined
-                    ? { bound: String(d.meta.bounds[p.name]) }
-                    : {}),
-                })),
-                result: shape(ir.types.get(nodeKey(d.result.span))),
-                abstract: d.kind === "op",
-                protocol: !!d.meta.protocol,
-              },
-            }
-          : {}),
-        ...(d.kind === "machine"
-          ? {
-              machineDomains: Object.fromEntries(
-                d.states.map((s) => [
-                  s.name,
-                  s.type.name === "Bool" ? "Bool" : `${s.min}..${s.max}`,
-                ]),
-              ),
-            }
-          : {}),
-        ...(d.kind === "resource"
-          ? {
-              states: d.states,
-              terminal: d.terminal,
-              initial: d.initial,
-              transitions: d.transitions,
-            }
-          : {}),
-      });
-    }
-    return output;
+  /** The run's guided symbol views; tests replace this to inject failures. */
+  private symbols(ir: ProjectIR, signal: AbortSignal) {
+    return describeRunSymbols(ir, signal);
   }
   cancel(id: string): void {
     if (this.active?.run.id !== id)
