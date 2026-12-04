@@ -656,8 +656,11 @@ Preserving that location reduces the regression fixture from 11 compiler
 programs to four. The triggering `consume` call keeps its control target,
 and the member whose dependence remains unknown is withheld.
 The updated fixture fails on `5ec8e2a8`. On `835701a2`, it passes with
-all 125 other focused TypeScript checks. The installed-pin comparison is a
-separate attempt.
+all 125 other focused TypeScript checks. With the classifier correction,
+the installed diagnostic preserves the first stop as a seed in
+`packages/babel-helper-create-class-features-plugin/src/fields.ts`
+at UTF-16 offset 13,420. It restarts from a fresh checker. The diagnostic
+has yet to finish its graph.
 [Stop-location fix](https://github.com/KarlLivesey/pymtheg/pull/120)
 
 An installed Rollup replay on `bbca1870` finishes cold and warm and
