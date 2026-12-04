@@ -32,7 +32,7 @@
  */
 import ts from "typescript";
 import { isDeferredImportCallee } from "./import-syntax.js";
-import { staticName } from "./object-producers.js";
+import { staticName } from "./property-writes.js";
 
 interface Arm {
   readonly type: ts.Type;

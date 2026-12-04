@@ -1,0 +1,23 @@
+{
+  "pin": "52efb5cb2c50c8348a7dc54ed42aeb35c675009a",
+  "node": "24.21.0",
+  "heap": "default",
+  "scored": false,
+  "scope": "Producer write reuse. The three namespace files follow the existing scratch fault injection from the SWC declaration-blame experiment.",
+  "fixture": {
+    "lookups": 100,
+    "dynamicWriteReceiverReadsBefore": 200,
+    "dynamicWriteReceiverReadsAfter": 101,
+    "control": "The receiver proved to alias a written object still withholds its member. An opaque same-key write still withholds the member. A context-dependent depth cut can still recover."
+  },
+  "matchedSubset": {
+    "pathsSha256": "31d4ae0ffa44cd4cd61255a2e2387ff7c6b48af7a32fa6ae2c72ba5e56f593df",
+    "faultPathsSha256": "42bbc004c78efa338a46c8cd1dd7f989586cb22e307991da2ffd72b1c1fe7990",
+    "files": 41,
+    "extracted": 38,
+    "programs": 2,
+    "sites": 360,
+    "normalizedOutcomesSha256": "ba9021aae0cea6988a360826f5a744eadf3f2d62d56ca3582c0e6193d8368e98",
+    "comparison": "The baseline with intrinsic miss caching and pruning disabled and the final build give identical JSON after removing elapsed seconds and sorting keys. This subset excludes both wrap-contracts bundles."
+  }
+}
