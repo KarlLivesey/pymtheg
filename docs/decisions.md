@@ -3135,6 +3135,13 @@ in its scope from substituting a public binding of the same name. The rule
 uses the declaration's own file and conditions and leaves unrelated
 glob providers eligible. [Native controls and Polars trace](../evidence/coverage-120/polars-private-module-binding.md)
 
+A proven extern-prelude crate takes precedence over a competing glob at
+the lexical head of a `use` path. A glob that supplies a different name
+binding conflicts with the crate (E0659). Expressions and types can use
+the alternative glob binding, so their lookup is unchanged. The Rust
+module version refreshes stored graphs after this resolution change.
+[Compiler controls](https://github.com/KarlLivesey/pymtheg/tree/c29f2bf31703b0cc3e2cd37ca656ca8b789bc7a3/evidence/rust-use-head-extern-prelude)
+
 The early check for a rebound standard macro can rule out a
 name when its only captured providers are private named imports outside the
 caller's crates. It keeps the ordinary lookup if a declaration, a re-export

@@ -2675,6 +2675,7 @@ export function resolveRust(
     allowGlobs: boolean,
     accessFrom?: Place,
     fallbackOnly = false,
+    useHead = false,
   ): Found | null {
     const headNs: Namespace = rest.length ? "type" : ns;
     const uses = importsByScope.get(`${loc.file}|${local}`);
@@ -2875,6 +2876,7 @@ export function resolveRust(
           allowGlobs,
           accessFrom,
           true,
+          useHead,
         ) ?? empty();
       // This route is only possible while the primary namespace is unproved.
       // Its failed module cannot establish which binding the name actually uses.
@@ -3094,7 +3096,8 @@ export function resolveRust(
       : [];
     if (
       globs.length &&
-      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc)
+      !macroGlobHasOuterBinding(name, rest, loc, seen, accessFrom ?? loc) &&
+      !(useHead && useHeadHasOuterBinding(name, headNs, loc, seen))
     ) {
       // A failed glob has unknown exports. It is never evidence that this
       // particular name traverses the failed file (the prelude may supply it).
@@ -3243,7 +3246,16 @@ export function resolveRust(
           ? `${loc.crate.root}|${qualified(loc, scope)}`
           : undefined;
       try {
-        return find(path, loc, scope, namespace, seen, allowGlobs);
+        return find(
+          path,
+          loc,
+          scope,
+          namespace,
+          seen,
+          allowGlobs,
+          undefined,
+          mayNameExternCrate(path, loc.crate),
+        );
       } finally {
         libraryImportScope = previous;
       }
@@ -3471,6 +3483,9 @@ export function resolveRust(
     seen = new Set<string>(),
     allowGlobs = true,
     accessFrom: Place = loc,
+    // A lexical `use` path head that may name an extern-prelude crate: globs
+    // do not compete with that crate there (see useHeadHasOuterBinding).
+    useHead = false,
   ): Found {
     if (loc.conditions?.length)
       loc = { ...loc, conditions: [...new Set(loc.conditions)].sort() };
@@ -3478,7 +3493,7 @@ export function resolveRust(
     if (ns === "import")
       return merge(
         (["importType", "value", "macro"] as Namespace[]).map((n) =>
-          find(raw, loc, scope, n, seen, allowGlobs, accessFrom),
+          find(raw, loc, scope, n, seen, allowGlobs, accessFrom, useHead),
         ),
       );
     const name = base(raw);
@@ -3526,6 +3541,7 @@ export function resolveRust(
       accessSensitiveCrates.has(accessFrom.crate.root)
         ? [...new Set(accessFrom.conditions)].sort()
         : undefined,
+      useHead,
     ]);
     const guard = baselineGuard;
     const cacheKey = scopeMode === "baseline" ? guard : `${scopeMode}:${guard}`;
@@ -3616,7 +3632,16 @@ export function resolveRust(
     const outerDeepest = deepestLookup;
     deepestLookup = seen.size;
     try {
-      result = lookupPath(name, loc, scope, ns, next, allowGlobs, accessFrom);
+      result = lookupPath(
+        name,
+        loc,
+        scope,
+        ns,
+        next,
+        allowGlobs,
+        accessFrom,
+        useHead,
+      );
       const scopeTrace = capturedScopeTrace(readStart);
       if (scopeTrace) result = attachScopeTrace(result, scopeTrace);
     } finally {
@@ -3689,6 +3714,7 @@ export function resolveRust(
     seen: Set<string>,
     allowGlobs: boolean,
     accessFrom: Place,
+    useHead: boolean,
   ): Found {
     const absolute = name.startsWith("::");
     const parts = name.replace(/^::/, "").split("::");
@@ -3764,6 +3790,8 @@ export function resolveRust(
             seen,
             allowGlobs,
             accessFrom,
+            false,
+            useHead,
           );
           if (
             found &&
@@ -7617,6 +7645,48 @@ export function resolveRust(
     // their globs, and a Cargo edge must be available in this configuration.
     if (!rest.length)
       return name === macroIdentityPrelude && !activeMacroImports.length;
+    return provenExternPreludeCrate(name, loc, seen, accessFrom);
+  }
+
+  /**
+   * A `use` path whose lexical head could name an extern-prelude crate. Only
+   * such heads are keyed apart from ordinary lookups of the same path.
+   */
+  function mayNameExternCrate(path: string, crate: Place["crate"]): boolean {
+    if (/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path))
+      return false;
+    const head = path.split("::")[0]!;
+    return (
+      crate.deps.has(head) ||
+      sysroot.has(head) ||
+      !!crate.dependencies?.some((edge) => edge.name === head)
+    );
+  }
+
+  function useHeadHasOuterBinding(
+    name: string,
+    headNs: Namespace,
+    loc: Place,
+    seen: Set<string>,
+  ): boolean {
+    // During import resolution rustc also rejects a glob-supplied name that
+    // competes with a different extern-prelude crate (E0659, glob vs outer),
+    // and a reexport of the same crate resolves alike. So the head of a
+    // lexical `use` path never comes from a glob when it names a proven
+    // dependency crate. Extern-prelude crates bind only the type namespace.
+    if (headNs !== "type" && headNs !== "importType") return false;
+    return (
+      !loc.libraryModuleMember && provenExternPreludeCrate(name, loc, seen, loc)
+    );
+  }
+
+  /** A lexical head that names exactly one proven extern-prelude crate. */
+  function provenExternPreludeCrate(
+    name: string,
+    loc: Place,
+    seen: Set<string>,
+    accessFrom: Place,
+  ): boolean {
     if (
       !loc.crate.edition ||
       loc.crate.edition === "2015" ||

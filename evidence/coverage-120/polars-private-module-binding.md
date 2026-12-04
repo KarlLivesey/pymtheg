@@ -29,3 +29,16 @@ Most baseline frame repeats had one identical set of cfg predicates.
 The candidate hits the diagnostic limit too. Its most repeated lookups
 are for `polars_io::prelude` and `polars_ops::prelude` from Polars's
 root prelude. The result supplies no end-to-end score.
+
+## Combined with the extern-prelude rule
+
+The follow-up adds the compiler-backed lexical `use` rule from
+`a8219ab9` in the original Polars candidate. It uses the same captured
+analysis request and default Node heap. The first observed
+`IntoPyObject` lookup returns after 14,971 uncached evaluations.
+Seven later entries return in six or seven evaluations. The
+private-module rule alone had reached the 150,000 evaluation cap on
+its first entry. At the three-million-evaluation cap the combined
+candidate had reached 172,556 post-export lookup roots. The trace is
+`88d17d82e3f48e4011b9114069463e04d9332fb4657c7a3c68c6c87ef38b2775`.
+The ordinary full-pin replay is measured separately.
