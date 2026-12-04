@@ -57,7 +57,8 @@ function commandWords(segment: string) {
   return (segment.match(shellTokens) ?? []).map((word) =>
     word.replace(
       /"([^"]*)"|'([^']*)'/g,
-      (_whole, double, single) => double ?? single,
+      (_whole: string, double?: string, single?: string) =>
+        double ?? single ?? "",
     ),
   );
 }
@@ -70,10 +71,11 @@ function scriptCommands(manifest: Manifest) {
       if (typeof command === "string") commands.push(command);
   const wireit = manifest.json.wireit;
   if (wireit && typeof wireit === "object")
-    for (const script of Object.values(wireit))
+    for (const script of Object.values(wireit as Record<string, unknown>))
       if (
         script &&
         typeof script === "object" &&
+        "command" in script &&
         typeof script.command === "string"
       )
         commands.push(script.command);
