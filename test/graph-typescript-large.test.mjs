@@ -397,7 +397,7 @@ test("the program budget counts the checkout files a program imports, not only i
   assert.ok(own.assumes.includes("no-unseen-declarations"));
 });
 
-test("compiler baselines recover isolated TypeScript and emitted JavaScript sections", async () => {
+test("compiler baselines preserve section symbols and withhold shared globals", async () => {
   const path = "transcript.js";
   const text = [
     "//// [tests/cases/compiler/transcript.ts] ////",
@@ -406,6 +406,7 @@ test("compiler baselines recover isolated TypeScript and emitted JavaScript sect
     "function same(arg: number) { return arg; }",
     "same(1); // input-call",
     "function sourceOnly() {}",
+    "sourceOnly(); // own-section",
     "",
     "//// [transcript.js]",
     "function same(arg) { return arg; }",
@@ -423,13 +424,14 @@ test("compiler baselines recover isolated TypeScript and emitted JavaScript sect
     sections: 2,
   });
   assert.deepEqual(result.report.failed, []);
-  assert.match(
-    linkOn(result, path, "// input-call", "same").target,
-    /transcript\.ts/,
-  );
-  assert.match(
-    linkOn(result, path, "// emitted-call", "same").target,
-    /transcript\.js/,
+  for (const marker of ["// input-call", "// emitted-call"]) {
+    const link = linkOn(result, path, marker, "same");
+    assert.equal(link.resolution, "unresolved");
+    assert.equal(link.reason, "compiler-baseline-shared-scope");
+  }
+  assert.equal(
+    linkOn(result, path, "// own-section", "sourceOnly").resolution,
+    "resolved",
   );
   const same = recovered.symbols.filter((symbol) => symbol.name === "same");
   assert.equal(same.length, 2);
