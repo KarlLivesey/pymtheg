@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

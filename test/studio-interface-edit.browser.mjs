@@ -3,7 +3,7 @@ import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { waitForRecovery } from "./recovery-ack.mjs";
 // Execute only through pc-tools headless; all waits use observable UI state.
-import { chromium, expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";

@@ -97,7 +97,8 @@ const stuck = {
     return base.parse(input);
   },
 };
-const { parse: _parse, ...analysed } = base;
+const analysed = { ...base };
+delete analysed.parse;
 const cleanup = {
   ...analysed,
   async analyze(context) {

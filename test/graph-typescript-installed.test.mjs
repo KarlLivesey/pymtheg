@@ -67,7 +67,8 @@ async function project() {
 
 const target = (link) => {
   assert.equal(link.resolution, "library", JSON.stringify(link.data));
-  const [{ id, ...rest }] = link.libraries;
+  const rest = { ...link.libraries[0] };
+  delete rest.id;
   return rest;
 };
 
