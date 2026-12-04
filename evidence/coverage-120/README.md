@@ -611,6 +611,18 @@ that extraction only uses an intact checker. The probe establishes the
 failure mechanism with a lower test bound. It supplies no corpus score.
 [Stock-compiler probe](babel-checker-state-probe.mjs)
 
+The module-78 trial discards the checker if the failed-file walk hits the
+instantiation bound. It retries on a fresh checker and uses the existing
+unknown-dependence rule at the stopped source site. A reduced-bound fixture
+stops ten times and builds eleven programs. The member target and an
+unrelated call match the uncapped control, and the call that depends on
+invalid code stays unresolved. One other call is withheld at the compiler
+limit. The regression fails on module 77, which keeps using one checker.
+The trial build is `5cda5381` with directory digest `f56ec4b3…8181`.
+It passes 156 focused TypeScript checks and 13 graph memory checks.
+Source-only and installed replays of the pinned Babel repository are
+separate attempts on this build.
+
 Both separate Microsoft TypeScript attempts on this draft hit the
 three-hour wall limit. Source-only completed cold with 1,433 failed and 597
 partial files, then entered full TypeScript analysis again on warm. Its
@@ -690,6 +702,13 @@ trial each hit the 45-minute diagnostic limit. The cache reduced repeated
 checker reads from 100 to one in a focused opaque-receiver fixture, and
 the TypeScript resolution and re-index suites passed 266 checks. The
 subset results remain incomplete and unscored.
+
+An instrumented copy of that trial stopped at 20 million producer reads
+on the same SWC subset. It counted 10,926,214 reads of dynamic-write
+receivers and 22,392 reads of receivers for the requested property key.
+The producer cache served 9,631,726 opaque results and 1,746,086 known
+values. The dynamic-write scan remains the main source of repeated work
+in this diagnostic. No sweep result was produced.
 
 TypeScript module 64 uses the compiler's property lookup for emitted
 detached calls such as `(0, runtime.jsx)(...)`. A matched installed
