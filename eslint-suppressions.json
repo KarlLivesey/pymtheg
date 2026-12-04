@@ -323,25 +323,6 @@
       "count": 2
     }
   },
-  "src/graph/languages/typescript/entry-build.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "src/graph/languages/typescript/entry-convention.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "no-empty": {
-      "count": 1
-    }
-  },
   "src/graph/languages/typescript/extract.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
@@ -353,48 +334,12 @@
       "count": 4
     }
   },
-  "src/graph/languages/typescript/index.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/graph/languages/typescript/judge.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 6
     },
     "no-useless-assignment": {
       "count": 2
-    }
-  },
-  "src/graph/languages/typescript/library.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "src/graph/languages/typescript/project.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "src/graph/languages/typescript/receiver-arms.ts": {
@@ -418,11 +363,6 @@
     },
     "no-useless-assignment": {
       "count": 1
-    }
-  },
-  "src/graph/languages/typescript/scoped.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
     }
   },
   "src/graph/registry.ts": {
@@ -449,62 +389,6 @@
       "count": 2
     }
   },
-  "src/mcp/check-findings.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
-    }
-  },
-  "src/mcp/graph-jobs.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
-  "src/mcp/graph-view.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 26
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 28
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    }
-  },
-  "src/mcp/links-jobs.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    }
-  },
   "src/mcp/links-view.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
@@ -523,33 +407,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 32
-    }
-  },
-  "src/mcp/links-worker.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    }
-  },
-  "src/mcp/server.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "src/mcp/workspace.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/assumed-guarantee-soundness.test.mjs": {
