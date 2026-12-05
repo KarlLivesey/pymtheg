@@ -1168,7 +1168,9 @@ positions. Project configuration files continue to use UTF-8.
   kept the last program alive after the analysis.
 - **A program that contains a failed file:** the failed file is absent;
   `invalid-code` with a cause is best-effort attribution. Links computed
-  without the failed file carry `assumes: ["no-unseen-declarations"]`.
+  without the failed file carry `assumes: ["no-unseen-declarations"]`,
+  library answers included, unless a failed file declares the answer's
+  global root name (then `invalid-code`).
   A lexical outside binding whose module selection is already established
   by the snapshot can independently prove its written library identity.
 - Known limits: JavaScript early errors the compiler does not report without
