@@ -67,6 +67,16 @@ function cause(reason, feature, outcome) {
   }
 }
 
+/** Where a fix for the cause would come from. */
+function route(key) {
+  if (/bundle scope/.test(key)) return "scope (scoreboard)";
+  if (/package whose declarations|type package is not installed|library unit is not identified|named only by its package|written member of a library/.test(key))
+    return "declaration files";
+  if (/unbuilt entry|module missing from the checkout|untyped require/.test(key)) return "package source";
+  if (/project configuration/.test(key)) return "project configuration";
+  return "TS semantics";
+}
+
 for (const pin of scan.pins) {
   const mode = pin.installed?.outcome === "finished" ? "installed" : pin.bare?.outcome === "finished" ? "bare" : null;
   const row = { id: pin.id, bare: pin.bare?.outcome ?? "pending", installed: pin.installed?.outcome ?? "pending", scored: mode };
@@ -87,12 +97,13 @@ for (const pin of scan.pins) {
     const sum = ambiguous.byReason[reason] ??= {};
     for (const [field, n] of Object.entries(entry)) sum[field] = (sum[field] ?? 0) + n;
   }
-  for (const [lang, kind, outcome, reason, feature, count, samples] of graph.buckets) {
+  for (const [lang, kind, outcome, reason, feature, count, samples, only = 0] of graph.buckets) {
     const scoped = lang.endsWith("-minified") ? "file in the bundle scope (minified bundle)" : null;
     const key = scoped && by === "cause" ? scoped : by === "reason" ? `${reason}` : by === "both" ? `${group(feature)} | ${reason}` :
       by === "cause" ? cause(reason, feature, outcome) : group(feature);
-    const bucket = buckets.get(key) ?? { key, count: 0, langs: {}, kinds: {}, outcomes: {}, reasons: {}, repos: new Set(), samples: [] };
+    const bucket = buckets.get(key) ?? { key, count: 0, only: 0, langs: {}, kinds: {}, outcomes: {}, reasons: {}, repos: new Set(), samples: [] };
     bucket.count += count;
+    bucket.only += only;
     bucket.langs[lang] = (bucket.langs[lang] ?? 0) + count;
     bucket.kinds[kind] = (bucket.kinds[kind] ?? 0) + count;
     bucket.outcomes[outcome] = (bucket.outcomes[outcome] ?? 0) + count;
@@ -113,7 +124,7 @@ const ranked = [...buckets.values()].sort((a, b) => b.count - a.count).map((buck
   // Spread samples over repositories: the first sample of each repo, in a fixed order.
   const seen = new Set();
   const samples = bucket.samples.filter((s) => !seen.has(s.repo) && seen.add(s.repo)).slice(0, 5);
-  return { rank: i + 1, feature: bucket.key, count: bucket.count, percentOfLinks: +(100 * bucket.count / total.links).toFixed(3),
+  return { rank: i + 1, feature: bucket.key, route: route(bucket.key), count: bucket.count, onlyBlocker: bucket.only, percentOfLinks: +(100 * bucket.count / total.links).toFixed(3),
     cumulativeLevel2: +(100 * cumulative / total.links).toFixed(2), repos: bucket.repos.size,
     topRepos: top(bucket.perRepo, 3),
     langs: bucket.langs, kinds: top(bucket.kinds), outcomes: top(bucket.outcomes), reasons: top(bucket.reasons, 6),
