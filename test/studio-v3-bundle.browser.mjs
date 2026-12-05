@@ -6,23 +6,28 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  exportStoreBundle,
+} from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-v3-ui-"));
 let app, browser, store;
 try {
   for (const name of ["source", "target"]) await mkdir(join(root, name));
-  store = await ArchitectureStore.open(join(root, "source"));
+  store = await openArchitectureStore(join(root, "source"));
   const original =
     "## NFR-7 Règles\nRetain café, Welsh and emoji 🌍 exactly.\n";
-  const saved = store.save("Original architecture", "test", [
+  const saved = saveStoreCheckpoint(store, "Original architecture", "test", [
     { path: "règles.md", text: original },
     { path: "z.md", text: "Second document" },
   ]);
-  const bundle = store.export(saved.id);
+  const bundle = exportStoreBundle(store, saved.id);
   assert.equal(bundle.schema, "pymtheg.architecture-bundle/v3");
-  store.close();
+  closeArchitectureStore(store);
   store = null;
   app = await startStudio({ path: join(root, "target") });
   browser = await browserType().launch({
@@ -97,7 +102,7 @@ try {
     "v3 bundle GUI imports and exports non-ASCII paths/text exactly; mismatched content is refused without changing the current architecture.",
   );
 } finally {
-  store?.close();
+  if (store) closeArchitectureStore(store);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

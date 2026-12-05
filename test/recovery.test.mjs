@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { RecoveryStore } from "../dist/studio/recovery.js";
 import { StudioService } from "../dist/studio/service.js";
-import { DraftWriter } from "../dist/architecture/draft-writer.js";
+import {
+  createDraftWriter,
+  persistDraft,
+  flushDraft,
+  finishCommittedDraft,
+} from "../dist/architecture/draft-writer.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 
 // ---- recovery
@@ -193,11 +198,11 @@ for (const competing of [false, true])
         item: changed,
         target,
       };
-      const writer = new DraftWriter(0, null, (version, value) =>
+      const writer = createDraftWriter(0, null, (version, value) =>
         app.saveArchitectureDraft(version, value),
       );
-      writer.persist(draft);
-      await writer.flush();
+      persistDraft(writer, draft);
+      await flushDraft(writer);
       if (competing)
         await app.saveArchitectureDraft(1, {
           kind: "plan",
@@ -212,7 +217,7 @@ for (const competing of [false, true])
         target,
       );
       let reload = false;
-      const warning = await writer.finishCommitted(() => {
+      const warning = await finishCommittedDraft(writer, () => {
         reload = true;
       });
       assert.equal(

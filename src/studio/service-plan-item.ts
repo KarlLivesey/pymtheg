@@ -34,6 +34,11 @@ import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
+import {
+  readStoreDocument,
+  readStoreIndexAsync,
+  saveStoreCheckpoint,
+} from "../architecture/store.js";
 
 export async function savePlanItem(
   architecture: ArchitectureAccess,
@@ -52,8 +57,8 @@ export async function savePlanItem(
   const item = planItemSchema.parse(raw);
   return architecture.write(signal, async (owned) => {
     const store = (await architecture.open(true))!,
-      head = await store.readAsync();
-    const base = revision ? await store.readAsync(revision) : null;
+      head = await readStoreIndexAsync(store);
+    const base = revision ? await readStoreIndexAsync(store, revision) : null;
     const path = target?.document ?? nativePlanPath,
       originalId = target?.originalId ?? item.id;
     const logicalId = "plan:" + item.id;
@@ -92,7 +97,9 @@ export async function savePlanItem(
       index: import("../architecture/schema.js").ArchitectureIndex | null,
     ) =>
       index?.documents.some((d) => d.path === path)
-        ? planSchema.parse(JSON.parse(store.document(index.id, path).text))
+        ? planSchema.parse(
+            JSON.parse(readStoreDocument(store, index.id, path).text),
+          )
         : {
             schema: "pymtheg.plan/v1" as const,
             items: [] as import("../architecture/schema.js").PlanItem[],
@@ -248,7 +255,9 @@ export async function savePlanItem(
     ) {
       try {
         legacyCatalogue = sourceCatalogueSchema.parse(
-          JSON.parse(store.document(head.id, sourceContractsPath).text),
+          JSON.parse(
+            readStoreDocument(store, head.id, sourceContractsPath).text,
+          ),
         );
       } catch {
         /* Preserve conservative recorded baselines if old metadata cannot be decoded. */
@@ -292,7 +301,7 @@ export async function savePlanItem(
     }
     if (
       item.evidenceRevision &&
-      !(await store.readAsync(item.evidenceRevision))
+      !(await readStoreIndexAsync(store, item.evidenceRevision))
     )
       throw new StudioError(
         400,
@@ -303,7 +312,10 @@ export async function savePlanItem(
     const newlyReviewed =
       !!item.linkReviewRevision &&
       item.linkReviewRevision !== now?.linkReviewRevision;
-    if (newlyReviewed && !(await store.readAsync(item.linkReviewRevision)))
+    if (
+      newlyReviewed &&
+      !(await readStoreIndexAsync(store, item.linkReviewRevision))
+    )
       throw new StudioError(
         409,
         "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again; the draft was preserved.",
@@ -346,7 +358,7 @@ export async function savePlanItem(
     else current.items[position] = item;
     const documents = (head?.documents ?? [])
       .filter((d) => d.path !== path)
-      .map((d) => store.document(head!.id, d.path));
+      .map((d) => readStoreDocument(store, head!.id, d.path));
     documents.push({ path, text: JSON.stringify(current, null, 2) });
     if (captured) {
       const oldDocument = documents.find((d) => d.path === sourceContractsPath);
@@ -372,7 +384,9 @@ export async function savePlanItem(
       ? withNativeDocuments(documents, nativePaths)
       : documents;
     const prepared = await prepareAndIndexInWorker(
-      (head?.documents ?? []).map((d) => store.document(head!.id, d.path)),
+      (head?.documents ?? []).map((d) =>
+        readStoreDocument(store, head!.id, d.path),
+      ),
       next,
       owned,
     );
@@ -397,7 +411,8 @@ export async function savePlanItem(
         owned.throwIfAborted();
       }
     }
-    return store.save(
+    return saveStoreCheckpoint(
+      store,
       label,
       "Edited planning record",
       prepared.documents,

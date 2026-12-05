@@ -24,6 +24,10 @@ import {
   sourceMetadata,
   type SourceCatalogues,
 } from "./service-source-catalogue.js";
+import {
+  readStoreDocument,
+  readStoreIndexAsync,
+} from "../architecture/store.js";
 
 export async function sourceContractDetail(
   sources: SourceCatalogues,
@@ -78,10 +82,14 @@ export async function sourceContractDetail(
   let recorded: SourceCatalogue | undefined;
   if (revision) {
     const store = await architecture.open();
-    const index = await store?.readAsync(revision);
+    const index = store
+      ? await readStoreIndexAsync(store, revision)
+      : undefined;
     if (index?.documents.some((d) => d.path === sourceContractsPath))
       recorded = sourceCatalogueSchema.parse(
-        JSON.parse(store!.document(index.id, sourceContractsPath).text),
+        JSON.parse(
+          readStoreDocument(store!, index.id, sourceContractsPath).text,
+        ),
       );
   }
   const preview = (entry: SourceCatalogue["entries"][number] | undefined) => {

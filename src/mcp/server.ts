@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { registerGraphTools } from "./graph.js";
 import { registerImplementationTools } from "./implementation.js";
-import { OutputRegistry } from "../contracts/registry.js";
+import {
+  emptyOutputRegistry,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import { registerLinkTools } from "./links.js";
 import { registerArchitectureTools } from "./architecture.js";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -101,7 +104,7 @@ export function createAgentServer(workspace: AgentWorkspace) {
 export async function runAgentStdio(
   root: string,
   signal: AbortSignal,
-  outputs: OutputRegistry = OutputRegistry.empty(),
+  outputs: OutputRegistry = emptyOutputRegistry(),
 ) {
   const workspace = await AgentWorkspace.open(root, outputs);
   let resolveClosed: () => void = () => {};

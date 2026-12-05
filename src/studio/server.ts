@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { findWorkspace } from "../project/workspace.js";
-import { OutputRegistry } from "../contracts/registry.js";
+import {
+  emptyOutputRegistry,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import { createServer, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -33,7 +36,7 @@ export async function startStudio(options: {
   const service = new StudioService(
       root,
       (await stat(input)).isFile() ? relative(root, input) : null,
-      options.outputRegistry ?? OutputRegistry.empty(),
+      options.outputRegistry ?? emptyOutputRegistry(),
     ),
     token = randomBytes(32).toString("hex"),
     assets =
