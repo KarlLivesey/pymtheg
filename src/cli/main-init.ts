@@ -161,7 +161,9 @@ export async function initCommand(run: CliRun): Promise<void> {
                   : []),
               ]
             : []),
-          ...("files" in documentation
+          // The changes above already name the documents; list them once.
+          ...("files" in documentation &&
+          !("changes" in documentation && documentation.changes)
             ? documentation.files.map((path) => "  " + path)
             : []),
           ...("warnings" in documentation
