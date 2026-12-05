@@ -431,7 +431,7 @@ test("two project configs that bind different test globals stay undecided, even 
   });
 });
 
-test("a config extended by package name through an installed workspace link is read; an absent one stays incomplete", async () => {
+test("a config extended by package name through an installed workspace link is read, in any folder; an absent one stays incomplete", async () => {
   const cases = {
     "workspace config package": {
       extendsName: "@scope/tsconfig/library.json",
@@ -442,6 +442,24 @@ test("a config extended by package name through an installed workspace link is r
           version: "0.0.0",
         }),
         "packages/tsconfig/library.json": JSON.stringify({
+          compilerOptions: { strict: true, types: [] },
+        }),
+      },
+      complete: true,
+    },
+    // No pattern names the folder: the extends chain names the file.
+    "workspace config package in any folder": {
+      extendsName: "@scope/shared/library.json",
+      link: ["packages/app/node_modules/@scope/shared", "../../../shared"],
+      files: {
+        "packages/shared/package.json": JSON.stringify({
+          name: "@scope/shared",
+          version: "0.0.0",
+        }),
+        "packages/shared/library.json": JSON.stringify({
+          extends: "./options/base.json",
+        }),
+        "packages/shared/options/base.json": JSON.stringify({
           compilerOptions: { strict: true, types: [] },
         }),
       },

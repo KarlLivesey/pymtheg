@@ -67,3 +67,25 @@ declare `dist/index.d.ts`, `dist/query/index.d.ts` and
 
 The bundler-built packages in vite, trpc and vitest declare no emitting
 tsconfig, so their 1,814 convention links stay withheld.
+
+## Configs an extends chain names (follow-up pull request)
+
+The `**/typescript-config/*.json` capture pattern is gone. The module names
+the files that captured configs' `extends` reach, and the core captures them
+to a fixpoint (`followContexts`). Main `12a4ce45` against this branch, same
+commands. The ten pins above are identity-neutral: 627,508 / 688,570 Level 2
+(91.13%) on both, with no site changing Level 2 state or target. Turborepo
+goes from 76.14% to 76.34% (40,699 to 40,804 of 53,453): nothing is lost and
+105 links are gained. Its 61 shared configs that the pattern matched are now
+followed. Ten more are captured, among them kitchen-sink's
+`@repo/typescript-config`, which lives in `packages/config-typescript`. The
+gained links were `incomplete-config` and now take the compiler's answer under
+the complete config. A sample of 12 (seed 20261205) checked out: explicit
+imports of `@jest/globals`, supertest, express and react, and checkout modules.
+
+Reproducer for freshness: a `tsconfig.json` extends `./settings/base.json`,
+which no pattern matches. After indexing, the base is captured
+(`followedBy: typescript`), and the call resolves through its `paths` to
+`right.ts`. After the base is edited, `graph status --json` lists
+`settings/base.json` (`change: context`) under `staleFiles`. The next index
+resolves the call to `service.ts`.
