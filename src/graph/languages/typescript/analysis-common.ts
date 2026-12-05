@@ -15,7 +15,7 @@ export type AnalyzeContext = Parameters<
 
 // The leading number is a readable label; bumping it is no longer required:
 // the module version carries a hash of its source (../module-version.ts).
-export const MODULE_VERSION = `${moduleVersion("typescript", "99")}+typescript-${ts.version}`;
+export const MODULE_VERSION = `${moduleVersion("typescript", "100")}+typescript-${ts.version}`;
 
 /** Observation counters for tests (programs built, files extracted). Not a correctness input. */
 export const statistics = {

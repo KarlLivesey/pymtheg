@@ -33,7 +33,7 @@ async function sourcesFor(contextFiles: Parameters<typeof cargoInputs>[0]) {
 const rust: LanguageModule = {
   id: "rust",
   // The leading number is a readable label; bumping it is no longer required.
-  version: moduleVersion("rust", "81"),
+  version: moduleVersion("rust", "82"),
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
