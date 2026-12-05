@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { installation } from "../dist/graph/languages/rust/toolchain.js";
+import { ownCargoHome } from "./rust-toolchain-harness.mjs";
 
 async function scratch(use) {
   const dir = await mkdtemp(join(tmpdir(), "pym-rust-integrity-"));
@@ -150,7 +151,8 @@ const haveTools = ["rustc", "cargo", "rust-analyzer"].every(
 test(
   "with real tools: a warm index reuses only the verified graph and exact compiler cache",
   { skip: !haveTools },
-  async () => {
+  async (t) => {
+    await ownCargoHome(t);
     await scratch(async (root) => {
       const { executeGraph } = await import("../dist/graph/commands.js");
       const { initializeWorkspace } = await import(
