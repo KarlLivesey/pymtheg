@@ -15,7 +15,12 @@ import { graphPageSchema } from "../dist/implementation/protocol.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  readStoreIndex,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { StudioService } from "../dist/studio/service.js";
 import { Client } from "@modelcontextprotocol/client";
@@ -162,13 +167,13 @@ test("administrative plan review updates preserve code intent while acceptance c
   const root = await mkdtemp(join(tmpdir(), "pym-plan-intent-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
+    store = await openArchitectureStore(root);
     const item = {
       ...newPlanItem("P"),
       title: "Compute result",
       acceptance: "Return a positive number",
     };
-    let saved = store.save("Plan", "fixture", [
+    let saved = saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [item] }),
@@ -202,7 +207,8 @@ test("administrative plan review updates preserve code intent while acceptance c
     );
     state = await readImplementation(store);
     const update = async (value) => {
-      store.save(
+      saveStoreCheckpoint(
+        store,
         "Update",
         "fixture",
         state.documents.map((d) =>
@@ -231,7 +237,7 @@ test("administrative plan review updates preserve code intent while acceptance c
     await update({ ...item, acceptance: "Return a negative number" });
     assert.equal(compareImplementation(state, state)[0].status, "plan-changed");
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -435,7 +441,7 @@ test("link draft recovery is bounded, per-record and never persists review appro
   let store;
   try {
     store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    saveStoreCheckpoint(store, 0, {
       drafts: [],
       context: {
         file: "",
@@ -454,14 +460,14 @@ test("link draft recovery is bounded, per-record and never persists review appro
         ],
       },
     });
-    store.close();
+    closeArchitectureStore(store);
     store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.implementationDrafts, [
+    assert.deepEqual(readStoreIndex(store).context.implementationDrafts, [
       draft,
       { ...draft, planId: "R2", note: "Another plan" },
     ]);
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });

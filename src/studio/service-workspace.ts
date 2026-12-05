@@ -8,7 +8,13 @@ import { fileURLToPath } from "node:url";
 import { storagePath } from "../storage/local.js";
 import { checkoutTrust, readWorkspace } from "../project/workspace.js";
 import { loadConfig } from "../project/config.js";
-import { OutputRegistry } from "../contracts/registry.js";
+import {
+  emitOutput,
+  emptyOutputRegistry,
+  outputRegistryLaunchArguments,
+  outputRegistryTargets,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import {
   emitImplementationCheck,
   type ImplementationCheckOptions,
@@ -52,7 +58,7 @@ export class StudioWorkspace {
   constructor(
     readonly root: string,
     readonly initialFile: string | null = null,
-    readonly outputRegistry: OutputRegistry = OutputRegistry.empty(),
+    readonly outputRegistry: OutputRegistry = emptyOutputRegistry(),
   ) {
     const isClosed = () => this.closed;
     const emit = (event: StudioEvent) => this.emit(event);
@@ -305,7 +311,14 @@ export class StudioWorkspace {
         409,
         "Check this source again to generate a scaffold; this older run has no retained contract model.",
       );
-    return this.outputRegistry.emit(document, target, body, signal, mode);
+    return emitOutput(
+      this.outputRegistry,
+      document,
+      target,
+      body,
+      signal,
+      mode,
+    );
   }
   async implementationCheck(
     id: string,
@@ -380,7 +393,7 @@ export class StudioWorkspace {
       workspace,
       ...(workspace ? { trust: await checkoutTrust(this.root) } : {}),
       root: this.root,
-      outputTargets: this.outputRegistry.targets(),
+      outputTargets: outputRegistryTargets(this.outputRegistry),
       architectureAvailable: existsSync(storagePath(this.root, "planning")),
       agentConnection: {
         command: process.execPath,
@@ -388,7 +401,7 @@ export class StudioWorkspace {
           fileURLToPath(new URL("../cli/main.js", import.meta.url)),
           "mcp",
           this.root,
-          ...this.outputRegistry.launchArguments(),
+          ...outputRegistryLaunchArguments(this.outputRegistry),
         ],
       },
       files: inventory.files,

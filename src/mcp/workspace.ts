@@ -13,7 +13,12 @@ import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
 import { traceSteps } from "../reporting/trace.js";
-import { OutputRegistry } from "../contracts/registry.js";
+import {
+  closeOutputRegistry,
+  emptyOutputRegistry,
+  outputRegistryTargets,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import { realpath, stat } from "node:fs/promises";
 import { extname, relative } from "node:path";
 import { identity } from "../shared/identity.js";
@@ -61,7 +66,7 @@ export class AgentWorkspace {
   constructor(
     readonly root: string,
     private analyse: typeof analyseInWorker = analyseInWorker,
-    readonly outputs: OutputRegistry = OutputRegistry.empty(),
+    readonly outputs: OutputRegistry = emptyOutputRegistry(),
   ) {
     this.access = new StudioService(root);
     this.access.initializeOnFirstWrite = true;
@@ -148,7 +153,7 @@ export class AgentWorkspace {
   }
   static async open(
     path: string,
-    outputs: OutputRegistry = OutputRegistry.empty(),
+    outputs: OutputRegistry = emptyOutputRegistry(),
   ) {
     const input = await realpath(path);
     const root = (await findWorkspace(input))?.root ?? input;
@@ -196,7 +201,7 @@ export class AgentWorkspace {
       },
       capabilities: {
         sourceWrites: false,
-        scaffolds: this.outputs.targets().map((t) => t.id),
+        scaffolds: outputRegistryTargets(this.outputs).map((t) => t.id),
         transport: "stdio",
       },
     };
@@ -470,7 +475,7 @@ export class AgentWorkspace {
     this.shutdown.abort();
     try {
       await Promise.all([this.links.close(), this.graph.close()]);
-      await this.outputs.close();
+      await closeOutputRegistry(this.outputs);
       await this.active?.catch(() => {});
       await this.access.close();
     } finally {

@@ -4,14 +4,18 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 test("evidence reviewed at earlier revisions is stale only where its target changed", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-evidence-retention-test-"));
   let store, app;
   try {
-    store = await ArchitectureStore.open(root);
+    store = await openArchitectureStore(root);
     const baselineCount = 3;
     const types = Object.fromEntries(
       Array.from({ length: 5 }, (_, i) => [
@@ -26,7 +30,7 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
     const revisions = [];
     for (let i = 0; i < baselineCount; i++)
       revisions.push(
-        store.save("Baseline " + i, "test", [
+        saveStoreCheckpoint(store, "Baseline " + i, "test", [
           api,
           { path: "note.md", text: "Version " + i },
         ]).id,
@@ -42,7 +46,7 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
     }));
     const changed = structuredClone(types);
     changed.T1.fields = { changed: "Bool" };
-    const current = store.save("Reviewed targets", "test", [
+    const current = saveStoreCheckpoint(store, "Reviewed targets", "test", [
       {
         path: "api.json",
         text: JSON.stringify({ functions: [], types: changed }),
@@ -52,7 +56,7 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
         text: JSON.stringify({ schema: "pymtheg.plan/v1", items }),
       },
     ]);
-    store.close();
+    closeArchitectureStore(store);
     store = null;
     app = new StudioService(root);
     const work = await app.architectureWork(current.id);
@@ -61,7 +65,7 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
       [{ id: "plan:R1", kind: "stale-evidence" }],
     );
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await app?.close();
     await rm(root, { recursive: true, force: true });
   }

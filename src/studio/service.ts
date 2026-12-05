@@ -4,10 +4,18 @@
 // design editing; this class adds source contracts and architecture and
 // implementation records, each kept in a service-*.ts collaborator, and owns
 // closing them in order.
-import { ImplementationFileCatalog } from "../implementation/files.js";
+import {
+  clearImplementationFileCatalog,
+  createImplementationFileCatalog,
+  implementationFilePage,
+  type ImplementationFileCatalog,
+} from "../implementation/files.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import type { SourceSelection } from "../shared/source-contracts.js";
-import type { OutputRegistry } from "../contracts/registry.js";
+import {
+  closeOutputRegistry,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import type { ProjectTrust } from "../shared/config.js";
 import type { ImportSource } from "../architecture/import-merge.js";
 import type { ArchitectureDocument } from "../architecture/schema.js";
@@ -22,6 +30,7 @@ import { savePlanItem } from "./service-plan-item.js";
 import { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceContractDetail } from "./service-source-detail.js";
 import { StudioWorkspace } from "./service-workspace.js";
+import { saveStoreDraft } from "../architecture/store.js";
 export { StudioError };
 export class StudioService extends StudioWorkspace {
   /** MCP and link commands: initialise an uninitialised project (as
@@ -295,7 +304,7 @@ export class StudioService extends StudioWorkspace {
     if (this.closed) throw new StudioError(503, "Studio is closing");
     const store = await this.architecture.open(true);
     if (this.closed) throw new StudioError(503, "Studio is closing");
-    return store!.saveDraft(version, draft);
+    return saveStoreDraft(store!, version, draft);
   }
   async savePlanItem(
     revision: string,
@@ -325,11 +334,13 @@ export class StudioService extends StudioWorkspace {
     if (this.closed) throw new StudioError(503, "Studio is closing");
     const abort = new AbortController(),
       combined = AbortSignal.any([signal, abort.signal]);
-    this.implementationFileCatalog ??= new ImplementationFileCatalog(this.root);
+    this.implementationFileCatalog ??= createImplementationFileCatalog(
+      this.root,
+    );
     try {
       return await this.trackQuery(
         abort,
-        this.implementationFileCatalog.page(raw, combined),
+        implementationFilePage(this.implementationFileCatalog, raw, combined),
       );
     } catch (error) {
       if (combined.aborted) throw error;
@@ -379,8 +390,9 @@ export class StudioService extends StudioWorkspace {
     await Promise.allSettled(
       [...this.implementationQueries].map((job) => job.done),
     );
-    this.implementationFileCatalog?.clear();
-    await this.outputRegistry.close();
+    if (this.implementationFileCatalog)
+      clearImplementationFileCatalog(this.implementationFileCatalog);
+    await closeOutputRegistry(this.outputRegistry);
     for (const trial of this.trials) trial.abort.abort();
     await Promise.allSettled([...this.trials].map((job) => job.done));
     await this.runner.stop();

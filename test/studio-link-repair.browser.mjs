@@ -6,7 +6,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
 import { startStudio } from "../dist/studio/server.js";
@@ -14,13 +18,13 @@ const root = await mkdtemp(join(tmpdir(), "pym-link-repair-")),
   expect = baseExpect.configure({ timeout: 0 });
 let store, app, browser;
 try {
-  store = await ArchitectureStore.open(root);
+  store = await openArchitectureStore(root);
   const original = {
     path: "ops.md",
     text: "# Ops\n## Backups\nnightly full backup kept 30 days\n",
   };
   const first = prepareHeadingIdentities([], [original]),
-    base = store.save("Original", "test", first),
+    base = saveStoreCheckpoint(store, "Original", "test", first),
     target = base.entities.find(
       (e) => e.kind === "heading" && e.name === "Backups",
     );
@@ -37,7 +41,7 @@ try {
       text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [plan] }),
     },
   ]);
-  store.save("Planned", "test", planned);
+  saveStoreCheckpoint(store, "Planned", "test", planned);
   const next = prepareHeadingIdentities(planned, [
     {
       path: "ops.md",
@@ -49,7 +53,7 @@ try {
     },
     planned.find((d) => d.path === "plan.json"),
   ]);
-  const index = store.save("Moved with edit", "test", next),
+  const index = saveStoreCheckpoint(store, "Moved with edit", "test", next),
     replacement = index.entities.find(
       (e) =>
         e.kind === "heading" &&
@@ -57,7 +61,7 @@ try {
         e.name === "Backups",
     );
   assert.ok(index.edges.some((e) => e.from === "plan:D1" && e.unresolved));
-  store.close();
+  closeArchitectureStore(store);
   store = null;
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -114,7 +118,7 @@ try {
     "Moved-and-edited heading stays unresolved until explicit repair; old and chosen content remain comparable and the repaired plan persists.",
   );
 } finally {
-  store?.close();
+  if (store) closeArchitectureStore(store);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

@@ -6,31 +6,38 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  exportStoreHistory,
+  importStoreHistory,
+  saveStoreDraft,
+} from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-foreign-draft-ui-"));
 let a, b, app, browser;
 try {
   for (const path of ["local", "remote"]) await mkdir(join(root, path));
-  a = await ArchitectureStore.open(join(root, "local"));
-  b = await ArchitectureStore.open(join(root, "remote"));
-  const current = a.save("Local design", "This machine", [
+  a = await openArchitectureStore(join(root, "local"));
+  b = await openArchitectureStore(join(root, "remote"));
+  const current = saveStoreCheckpoint(a, "Local design", "This machine", [
     { path: "local.md", text: "Keep local decisions." },
   ]);
-  const origin = b.save("Remote review", "Other machine", [
+  const origin = saveStoreCheckpoint(b, "Remote review", "Other machine", [
     { path: "remote.md", text: "Original remote text." },
   ]);
-  b.saveDraft(0, {
+  saveStoreDraft(b, 0, {
     kind: "document",
     baseRevision: origin.id,
     label: "Finish remote decision",
     document: { path: "remote.md", text: "Unfinished remote decision." },
   });
-  a.importHistory(b.exportHistory());
-  a.close();
+  importStoreHistory(a, exportStoreHistory(b));
+  closeArchitectureStore(a);
   a = null;
-  b.close();
+  closeArchitectureStore(b);
   b = null;
   app = await startStudio({ path: join(root, "local") });
   browser = await browserType().launch({
@@ -87,8 +94,8 @@ try {
     "Foreign draft shows its origin and saves explicitly as a new current document while preserving local work.",
   );
 } finally {
-  a?.close();
-  b?.close();
+  if (a) closeArchitectureStore(a);
+  if (b) closeArchitectureStore(b);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

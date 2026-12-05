@@ -7,7 +7,12 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { StudioService } from "../dist/studio/service.js";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  readStoreIndex,
+  readStoreDocument,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 
 const signal = new AbortController().signal;
@@ -82,14 +87,14 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       cli(moved, "--into", into).json().revision,
       refreshed.json().revision,
     );
-    const store = await ArchitectureStore.open(into, { readOnly: true });
+    const store = await openArchitectureStore(into, { readOnly: true });
     try {
       assert.equal(
-        store.document(store.read().id, "req.md").text,
+        readStoreDocument(store, readStoreIndex(store).id, "req.md").text,
         "Changed after move",
       );
     } finally {
-      store.close();
+      closeArchitectureStore(store);
     }
   }));
 

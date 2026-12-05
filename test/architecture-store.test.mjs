@@ -7,7 +7,20 @@ import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  storeRevisions,
+  readStoreIndex,
+  readStoreDocument,
+  exportStoreBundle,
+  exportStoreHistory,
+  importStoreHistory,
+  searchStore,
+  readStoreDraft,
+  saveStoreDraft,
+} from "../dist/architecture/store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
@@ -23,7 +36,10 @@ async function inRoot(run) {
   try {
     await run(root, track);
   } finally {
-    for (const x of open.reverse()) await x.close();
+    for (const x of open.reverse())
+      await (x instanceof StudioService
+        ? x.close()
+        : closeArchitectureStore(x));
     await chmod(join(root, ".pymtheg/shared"), 0o700).catch(() => {});
     await chmod(database(root), 0o600).catch(() => {});
     await rm(root, { recursive: true, force: true });
@@ -57,68 +73,71 @@ test("saved versions keep their exact documents, names and order across reopen",
       path: "catalogue.json",
       text: '{"futureField":{"must":"survive"},"types":{},"functions":[]}',
     };
-    let store = await ArchitectureStore.open(root);
-    const a = store.save("Initial", "local", [
+    let store = await openArchitectureStore(root);
+    const a = saveStoreCheckpoint(store, "Initial", "local", [
         catalogue,
         { path: "d.md", text: "Proposed" },
       ]),
-      b = store.save("Accept", "local", [
+      b = saveStoreCheckpoint(store, "Accept", "local", [
         catalogue,
         { path: "d.md", text: "Accepted" },
       ]),
-      named = store.save("Release review", "local", [
+      named = saveStoreCheckpoint(store, "Release review", "local", [
         catalogue,
         { path: "d.md", text: "Accepted" },
       ]),
-      reopened = store.save("Reopen", "local", [
+      reopened = saveStoreCheckpoint(store, "Reopen", "local", [
         catalogue,
         { path: "d.md", text: "Proposed" },
       ]);
     assert.notEqual(named.id, b.id, "a new name is a new version");
     assert.equal(named.snapshotHash, b.snapshotHash);
     assert.notEqual(reopened.id, a.id);
-    store.close();
-    store = await ArchitectureStore.open(root);
+    closeArchitectureStore(store);
+    store = await openArchitectureStore(root);
     try {
-      assert.equal(store.read().id, reopened.id);
-      assert.equal(store.revisions()[0].label, "Reopen");
+      assert.equal(readStoreIndex(store).id, reopened.id);
+      assert.equal(storeRevisions(store)[0].label, "Reopen");
       assert.deepEqual(
-        new Set(store.revisions().map((r) => r.label)),
+        new Set(storeRevisions(store).map((r) => r.label)),
         new Set(["Reopen", "Release review", "Accept", "Initial"]),
       );
-      assert.equal(store.document(a.id, "catalogue.json").text, catalogue.text);
-      assert.equal(store.document(b.id, "d.md").text, "Accepted");
-      assert.equal(store.export(a.id).documents.length, 2);
+      assert.equal(
+        readStoreDocument(store, a.id, "catalogue.json").text,
+        catalogue.text,
+      );
+      assert.equal(readStoreDocument(store, b.id, "d.md").text, "Accepted");
+      assert.equal(exportStoreBundle(store, a.id).documents.length, 2);
     } finally {
-      store.close();
+      closeArchitectureStore(store);
     }
   }));
 
 test("a recovery draft survives restart and refuses a competing session", () =>
   inRoot(async (root, track) => {
-    let first = await ArchitectureStore.open(root);
-    const second = track(await ArchitectureStore.open(root));
+    let first = await openArchitectureStore(root);
+    const second = track(await openArchitectureStore(root));
     const draft = {
       kind: "document",
       baseRevision: "",
       label: "Draft",
       document: { path: "", text: "An unfinished decision" },
     };
-    assert.equal(first.saveDraft(0, draft).version, 1);
-    assert.throws(() => second.saveDraft(0, draft), /another session/);
-    first.close();
-    first = track(await ArchitectureStore.open(root));
+    assert.equal(saveStoreDraft(first, 0, draft).version, 1);
+    assert.throws(() => saveStoreDraft(second, 0, draft), /another session/);
+    closeArchitectureStore(first);
+    first = track(await openArchitectureStore(root));
     assert.equal(
-      first.readDraft().draft.document.text,
+      readStoreDraft(first).draft.document.text,
       "An unfinished decision",
     );
-    assert.equal(first.saveDraft(1, null).draft, null);
+    assert.equal(saveStoreDraft(first, 1, null).draft, null);
   }));
 
 test("search is case-insensitive for Unicode and hides internal registry files", () =>
   inRoot(async (root, track) => {
-    const store = track(await ArchitectureStore.open(root));
-    const index = store.save("Docs", "test", [
+    const store = track(await openArchitectureStore(root));
+    const index = saveStoreCheckpoint(store, "Docs", "test", [
       {
         path: "decision.md",
         text: "CAFÉ policy: retain résumé fields. Searchneedle.",
@@ -130,7 +149,7 @@ test("search is case-insensitive for Unicode and hides internal registry files",
     ]);
     for (const query of ["café", "RÉSUMÉ", "searchneedle"])
       assert.deepEqual(
-        store.search(index.id, query).map((d) => d.path),
+        searchStore(store, index.id, query).map((d) => d.path),
         ["decision.md"],
         query,
       );
@@ -168,21 +187,27 @@ test("an older database opens with its revision IDs, documents and draft intact"
       }),
     );
     db.close();
-    const store = track(await ArchitectureStore.open(root));
-    assert.equal(store.read().id, index.id);
-    assert.equal(store.read().indexVersion, architectureIndexVersion);
-    assert.equal(store.readDraft().draft.baseRevision, index.id);
-    assert.equal(store.document(index.id, "design.md").text, "Legacy design");
-    assert.notEqual(store.save("New checkpoint", "legacy", [doc]).id, index.id);
-    assert.equal(store.revisions().length, 2);
+    const store = track(await openArchitectureStore(root));
+    assert.equal(readStoreIndex(store).id, index.id);
+    assert.equal(readStoreIndex(store).indexVersion, architectureIndexVersion);
+    assert.equal(readStoreDraft(store).draft.baseRevision, index.id);
+    assert.equal(
+      readStoreDocument(store, index.id, "design.md").text,
+      "Legacy design",
+    );
+    assert.notEqual(
+      saveStoreCheckpoint(store, "New checkpoint", "legacy", [doc]).id,
+      index.id,
+    );
+    assert.equal(storeRevisions(store).length, 2);
   }));
 
 test("read-only browsing of an outdated database changes no bytes or permissions", () =>
   inRoot(async (root) => {
-    let store = await ArchitectureStore.open(root);
+    let store = await openArchitectureStore(root);
     const docs = [{ path: "notes.md", text: "A retained decision" }],
-      index = store.save("Legacy", "test", docs);
-    store.close();
+      index = saveStoreCheckpoint(store, "Legacy", "test", docs);
+    closeArchitectureStore(store);
     const db = new DatabaseSync(database(root));
     db.prepare("UPDATE revisions SET index_json=?").run(
       JSON.stringify({ ...index, indexVersion: 3 }),
@@ -192,11 +217,14 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     await chmod(join(root, ".pymtheg/shared"), 0o555);
     const before = await readFile(database(root)),
       mode = (await stat(database(root))).mode;
-    store = await ArchitectureStore.open(root, { readOnly: true });
-    assert.equal(store.read().indexVersion, architectureIndexVersion);
-    assert.equal(store.search(index.id, "retained").length, 1);
-    assert.throws(() => store.save("Write", "bad", docs), /read-only/);
-    store.close();
+    store = await openArchitectureStore(root, { readOnly: true });
+    assert.equal(readStoreIndex(store).indexVersion, architectureIndexVersion);
+    assert.equal(searchStore(store, index.id, "retained").length, 1);
+    assert.throws(
+      () => saveStoreCheckpoint(store, "Write", "bad", docs),
+      /read-only/,
+    );
+    closeArchitectureStore(store);
     const service = new StudioService(root);
     try {
       assert.equal((await service.architectureOverview()).index.id, index.id);
@@ -215,37 +243,37 @@ test("portable history round-trips versions and drafts; a corrupt archive change
   inRoot(async (root, track) => {
     await mkdir(join(root, "a"));
     await mkdir(join(root, "b"));
-    const a = track(await ArchitectureStore.open(join(root, "a")));
-    const v1 = a.save("First", "origin", [
+    const a = track(await openArchitectureStore(join(root, "a")));
+    const v1 = saveStoreCheckpoint(a, "First", "origin", [
         { path: "note.md", text: "Original" },
       ]),
-      v2 = a.save("Second", "origin", [
+      v2 = saveStoreCheckpoint(a, "Second", "origin", [
         { path: "note.md", text: "Original" },
         { path: "new.md", text: "New decision" },
       ]);
-    a.saveDraft(0, {
+    saveStoreDraft(a, 0, {
       kind: "plan",
       baseRevision: v1.id,
       item: { ...newPlanItem("Draft"), title: "Unfinished", owner: "design" },
     });
-    const archive = a.exportHistory();
-    const b = track(await ArchitectureStore.open(join(root, "b")));
+    const archive = exportStoreHistory(a);
+    const b = track(await openArchitectureStore(join(root, "b")));
     const corrupt = structuredClone(archive);
     corrupt.blobs[0].text += "corrupt";
-    assert.throws(() => b.importHistory(corrupt), /hash/);
-    assert.equal(b.revisions().length, 0);
-    b.importHistory(archive);
-    assert.deepEqual(b.revisions(), a.revisions());
-    assert.equal(b.read().id, v2.id);
-    assert.equal(b.document(v1.id, "note.md").text, "Original");
-    assert.equal(b.readDraft().draft.item.title, "Unfinished");
-    assert.deepEqual(b.exportHistory(), archive);
-    const local = b.save("Local newer work", "local", [
+    assert.throws(() => importStoreHistory(b, corrupt), /hash/);
+    assert.equal(storeRevisions(b).length, 0);
+    importStoreHistory(b, archive);
+    assert.deepEqual(storeRevisions(b), storeRevisions(a));
+    assert.equal(readStoreIndex(b).id, v2.id);
+    assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
+    assert.equal(readStoreDraft(b).draft.item.title, "Unfinished");
+    assert.deepEqual(exportStoreHistory(b), archive);
+    const local = saveStoreCheckpoint(b, "Local newer work", "local", [
       { path: "l.md", text: "Keep" },
     ]);
-    b.importHistory(archive);
+    importStoreHistory(b, archive);
     assert.equal(
-      b.read().id,
+      readStoreIndex(b).id,
       local.id,
       "importing again keeps newer local work",
     );

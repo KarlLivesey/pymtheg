@@ -5,7 +5,13 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  exportStoreHistory,
+  saveStoreDraft,
+} from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -16,20 +22,20 @@ try {
     target = join(root, "target");
   await (await import("node:fs/promises")).mkdir(source);
   await (await import("node:fs/promises")).mkdir(target);
-  store = await ArchitectureStore.open(source);
-  const first = store.save("First architecture", "author", [
+  store = await openArchitectureStore(source);
+  const first = saveStoreCheckpoint(store, "First architecture", "author", [
     {
       path: "règles.md",
       text: "## R03 Keep plans\nRetain prior decisions.",
     },
   ]);
-  const second = store.save("Reviewed architecture", "author", [
+  const second = saveStoreCheckpoint(store, "Reviewed architecture", "author", [
     {
       path: "règles.md",
       text: "## R03 Keep plans\nRetain prior decisions.\nReview changes.",
     },
   ]);
-  store.saveDraft(0, {
+  saveStoreDraft(store, 0, {
     kind: "plan",
     baseRevision: first.id,
     item: {
@@ -38,9 +44,9 @@ try {
       owner: "architecture",
     },
   });
-  const archive = store.exportHistory();
+  const archive = exportStoreHistory(store);
   assert.equal(archive.schema, "pymtheg.architecture-history/v3");
-  store.close();
+  closeArchitectureStore(store);
   store = null;
   app = await startStudio({ path: target });
   browser = await browserType().launch({
@@ -98,7 +104,7 @@ try {
     "Architecture history GUI: reviewed import preserves both named revisions and exact export; recovered unfinished plan remains available.",
   );
 } finally {
-  store?.close();
+  if (store) closeArchitectureStore(store);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
