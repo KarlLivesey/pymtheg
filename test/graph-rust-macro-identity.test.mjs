@@ -132,9 +132,11 @@ test("a renamed Tokio facade needs registry evidence for the macro implementatio
     "// test by import",
     "// test by path",
   ]) {
+    // `use runtime::test` competes with the built-in `#[test]`; the import's
+    // namespace is unknown without the crate's source.
     assert.deepEqual(
       registry("types", "Option", marker),
-      assumed("option::Option"),
+      marker === "// test by import" ? proved(null) : assumed("option::Option"),
     );
     assert.deepEqual(patched("types", "Option", marker), proved(null));
     assert.deepEqual(configured("types", "Option", marker), proved(null));
@@ -155,7 +157,7 @@ test("without a lockfile a plain registry requirement identifies the facade macr
   for (const marker of ["// main by path", "// test by import"]) {
     assert.deepEqual(
       unlocked("types", "Option", marker),
-      assumed("option::Option"),
+      marker === "// test by import" ? proved(null) : assumed("option::Option"),
     );
     for (const withheld of [patched, configSource])
       assert.deepEqual(withheld("types", "Option", marker), proved(null));
@@ -236,7 +238,7 @@ test("an uncatalogued export needs registry provenance through the dependency ch
   );
 });
 
-test("the Ratatui bitflags import identifies the namespace of its invocation", async () => {
+test("a registry macro imported by name withholds its scope without the crate's source", async () => {
   const at = await observations(
     `
     use bitflags::bitflags;
@@ -249,10 +251,7 @@ test("the Ratatui bitflags import identifies the namespace of its invocation", a
   `,
     'bitflags = "=2.13.2"',
   );
-  assert.deepEqual(
-    at("types", "Option", "// named bang import"),
-    assumed("option::Option"),
-  );
+  assert.deepEqual(at("types", "Option", "// named bang import"), proved(null));
   assert.deepEqual(at("types", "Borders", "// name from input"), proved(null));
 });
 

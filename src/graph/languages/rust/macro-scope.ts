@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { consumingBuiltins, formatStandardMacros } from "./macro-rules.js";
+export { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import type { GraphLink, GraphSymbol } from "../../types.js";
 
 export type MacroScopeBlocker = {
@@ -48,11 +48,6 @@ export function identifierComponents(name: string): string {
     .join("_");
   return separated ? `_${separated}_` : "";
 }
-
-export const isScopeNeutralMacro = (name: string): boolean =>
-  formatStandardMacros.has(name) ||
-  consumingBuiltins.has(name) ||
-  name === "matches";
 
 // These macros can construct identifiers or bring declarations from outside
 // the input tokens. Keep the exclusion even through an explicit import alias.
