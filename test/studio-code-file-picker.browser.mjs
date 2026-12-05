@@ -19,7 +19,7 @@ const root = await mkdtemp(join(tmpdir(), "pym-code-file-picker-"));
 let app, browser;
 try {
   const store = await openArchitectureStore(root);
-  saveStoreCheckpoint(store, "Plan", "fixture", [
+  await saveStoreCheckpoint(store, "Plan", "fixture", [
     {
       path: "plan.json",
       text: JSON.stringify({

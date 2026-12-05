@@ -8,21 +8,22 @@ import {
 import { z } from "zod";
 import { sourceSelectionSchema } from "../shared/source-contracts.js";
 /** A project-relative folder or file path, with "/" separators. */
-const projectPath = z
-  .string()
-  .min(1)
-  .max(4096)
-  .refine(
-    (s) =>
-      !s.startsWith("/") &&
-      !s.split("/").includes("..") &&
-      !s.includes("\\") &&
-      !s.includes("\0"),
-    "Use a project-relative path with / separators",
-  );
+const projectPath = (message: string) =>
+  z
+    .string()
+    .min(1)
+    .max(4096)
+    .refine(
+      (s) =>
+        !s.startsWith("/") &&
+        !s.split("/").includes("..") &&
+        !s.includes("\\") &&
+        !s.includes("\0"),
+      message,
+    );
 export const documentSchema = z
   .object({
-    path: projectPath,
+    path: projectPath("Use a relative document path"),
     // Browser-safe shape bound. Import/index/history enforce UTF-8 byte limits;
     // code capture additionally checks each part before worker submission.
     text: z.string().max(architectureLimits.documentBytes),
@@ -403,7 +404,9 @@ export type PlanConnectionKind = (typeof planConnectionKinds)[number];
  * A plan, never a claim: built still comes from code links. */
 export const planLocationSchema = z
   .object({
-    path: projectPath.optional(),
+    path: projectPath(
+      "Use a project-relative path with / separators",
+    ).optional(),
     symbol: z.string().min(1).max(1000).optional(),
     signature: z.string().min(1).max(2000).optional(),
   })

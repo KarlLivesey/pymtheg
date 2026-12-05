@@ -7,7 +7,7 @@ import {
   openWriteAheadLog,
 } from "../storage/local.js";
 import { accessSync, constants } from "node:fs";
-import { beginImmediate } from "./store-lock.js";
+import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
 import { GraphIndexTakenOver } from "./store-errors.js";
 import {

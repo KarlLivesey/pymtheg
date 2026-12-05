@@ -15,6 +15,7 @@ import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { argumentsProven, libraryAt } from "./resolve-library.js";
+import { sourceAliasStd } from "./library-registry.js";
 import { parentScope } from "./resolve-methods.js";
 import type { RustResolver } from "./resolve-state.js";
 import { checkoutTraitAt } from "./resolve-std-checkout.js";
@@ -153,6 +154,24 @@ export function coreReceiver(
         !preludePath(owner, t.loc.crate.edition, "type")))
   )
     return;
+  // A dependency's alias of a standard type, read from its source.
+  const lib = binding.library;
+  if (lib?.unit.ecosystem === "cargo") {
+    const alias =
+      followAlias && lib.source && lib.parts.length
+        ? sourceAliasStd(lib.source, lib.parts)
+        : undefined;
+    const items = alias ? stdPathItems(alias.unit, alias.parts.join("::")) : [];
+    if (items.length !== 1 || !["s", "S", "e", "u"].includes(items[0]!.kind))
+      return;
+    const target = withoutLifetimes(alias!.text);
+    const args =
+      (target.includes("<")
+        ? splitArguments(st, target.slice(target.indexOf("<")))
+        : []) ?? [];
+    const key = items[0]!.key;
+    return { key, args, borrow, self: stdText(key, args) };
+  }
   const target = libraryAt(
     st,
     { kind: "types", targetName: owner, file: t.loc.file } as GraphLink,

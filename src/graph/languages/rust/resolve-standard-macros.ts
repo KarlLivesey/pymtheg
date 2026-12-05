@@ -7,9 +7,11 @@ import {
   attributeRules,
   knownAttributeName,
   type MacroUseImport,
-  scopeNeutralStandardMacros,
-  standardMacroName,
 } from "./parse.js";
+import {
+  neutralStandardMacros,
+  standardMacroName,
+} from "./resolve-standard-names.js";
 import { standardMacroUnits } from "./library-std.js";
 import { implies } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
@@ -83,7 +85,7 @@ export function indexStandardMacroUses(st: RustResolver) {
           continue;
         for (const name of request.names ?? []) st.visibleMacroNames.add(name);
         if (!request.names)
-          for (const name of scopeNeutralStandardMacros)
+          for (const name of neutralStandardMacros(st))
             if (readableMacroUseBinds(st, name, f.path, "", [request]))
               st.visibleMacroNames.add(name);
       }
@@ -389,10 +391,10 @@ export function standardUnsafe(
     !standardAvailable(st, entry, { ...loc, file }) ||
     (entry.name.includes("::")
       ? st.visiblePrefixes.has(entry.name.replace(/^::/, "").split("::")[0]!)
-      : st.visibleMacroNames.has(standardMacroName(entry.name)!) ||
+      : st.visibleMacroNames.has(standardMacroName(st, entry.name)!) ||
         textualStandardBinding(
           st,
-          standardMacroName(entry.name)!,
+          standardMacroName(st, entry.name)!,
           entry,
           file,
           loc,

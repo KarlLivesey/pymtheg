@@ -8,6 +8,10 @@ import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
+import {
+  codeKinds,
+  keptCodeStatuses,
+} from "../../src/architecture/plan-status";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
@@ -160,11 +164,27 @@ export function PlanEditor({
               "implemented",
               "reviewed",
               "superseded",
-            ].map((k) => (
-              <option key={k} value={k}>
-                {k.replaceAll("-", " ")}
-              </option>
-            ))}
+            ]
+              // A code item's progress comes from its code links, not its
+              // status: offer only the statuses it keeps (and show an older
+              // stored one, which cannot be saved again).
+              .filter(
+                (k) =>
+                  !codeKinds.has(item.kind) ||
+                  keptCodeStatuses.has(k) ||
+                  k === item.status,
+              )
+              .map((k) => (
+                <option
+                  key={k}
+                  value={k}
+                  disabled={
+                    codeKinds.has(item.kind) && !keptCodeStatuses.has(k)
+                  }
+                >
+                  {k.replaceAll("-", " ")}
+                </option>
+              ))}
           </select>
         </label>
         <label>
