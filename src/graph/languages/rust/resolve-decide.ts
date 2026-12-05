@@ -10,10 +10,8 @@ import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
-import { ecosystemProven } from "./resolve-ecosystem.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
-import { libraryFor } from "./resolve-library.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
 import {
   definiteMacro,
@@ -247,25 +245,16 @@ export function assessMacro(
   if (attribute) {
     const sites = st.attributesByStart.get(`${loc.file}|${start}`) ?? [];
     if (sites.length)
-      result = sites.map((site) => {
-        const target = libraryFor(st, site, data(site));
-        return {
-          file: loc.file,
-          name: site.targetName,
-          start: site.range.start,
-          ...(target?.unit === "thiserror" &&
-          target.symbol === "#[derive(Error)]"
-            ? { known: "thiserror derive" as const }
-            : {}),
-        };
-      });
+      result = sites.map((site) => ({
+        file: loc.file,
+        name: site.targetName,
+        start: site.range.start,
+      }));
   } else {
     const site = st.macroSites.get(`${loc.file}|${start}`);
     if (site) {
       const at = siteLoc(st, site, loc);
       if (standardSafe(st, name, site, at, scope)) macro.known = "standard";
-      else if (ecosystemProven(st, { name, scope, start }, loc))
-        macro.known = "audited dependency";
       else if (
         definiteMacro(st, name, site, at, scope) &&
         projectNeutral(st, name, site, at, scope, undefined, new Set(), true)
