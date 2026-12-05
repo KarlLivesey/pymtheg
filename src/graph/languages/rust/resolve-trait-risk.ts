@@ -50,6 +50,7 @@ export function traitRisk(
     const risk: TraitRisk = {
       other: false,
       names: new Set(),
+      checkout: new Set(),
       standard: new Set(),
       standardGlob: false,
       glob: false,
@@ -63,6 +64,7 @@ export function traitRisk(
       if (known) {
         risk.other ||= known.other;
         for (const n of known.names) risk.names.add(n);
+        for (const n of known.checkout) risk.checkout.add(n);
         risk.standardGlob ||= known.standardGlob;
         risk.glob ||= known.glob;
         for (const n of known.standard) risk.standard.add(n);
@@ -74,6 +76,9 @@ export function traitRisk(
           st.opaqueScopes.has(`${place.crate.root}|${qualified(st, place, s)}`)
         )
           risk.other = true;
+        // A trait declared in this scope is in scope here.
+        for (const t of declaredTraits(st).get(`${place.file}|${s}`) ?? [])
+          addCheckoutTrait(st, t, risk);
         for (const l of st.importsInScope.get(`${place.file}|${s}`) ?? []) {
           const d = data(l);
           if (d.externCrate) continue;
@@ -128,6 +133,8 @@ export function traitRisk(
           } finally {
             st.activeMacroImports.pop();
           }
+          for (const t of r.symbols)
+            if (t.kind === "trait") addCheckoutTrait(st, t, risk);
           if (
             (!r.complete ||
               !r.symbols.length ||
@@ -168,6 +175,22 @@ export function traitRisk(
     visit(scope, place);
     return risk;
   });
+}
+
+/** Checkout traits by the file and scope that declare them. */
+function declaredTraits(st: RustResolver): Map<string, GraphSymbol[]> {
+  if (st.declaredTraits) return st.declaredTraits;
+  const traits = new Map<string, GraphSymbol[]>();
+  for (const s of st.symbols)
+    if (s.kind === "trait") {
+      const key = `${s.file}|${str(data(s).scope)}`;
+      traits.set(key, [...(traits.get(key) ?? []), s]);
+    }
+  return (st.declaredTraits = traits);
+}
+
+function addCheckoutTrait(st: RustResolver, t: GraphSymbol, risk: TraitRisk) {
+  for (const m of scopedMembers(st, t)) risk.checkout.add(m.name);
 }
 
 /**
@@ -310,19 +333,14 @@ export function autorefClear(
 ): boolean {
   if (blanketMethods().value.has(name)) return false;
   if (form === "mutable" && blanketMethods().ref.has(name)) return false;
-  st.checkoutTraitMethodNames ??= new Set(
-    st.symbols
-      .filter((s) => s.kind === "trait")
-      .flatMap((s) => scopedMembers(st, s))
-      .map((m) => m.name),
-  );
-  if (st.checkoutTraitMethodNames.has(name)) return false;
   if (unknownMethods(st, loc.crate.root, name).length) return false;
   // Unreadable code in reach could declare or import a candidate.
   if (relevantFailures(st, loc.crate.root).length) return false;
   if (loc.file !== site.file) return false;
+  // A trait method competes only when its trait is in scope (E0599).
   const risk = traitRisk(st, site.scope, loc);
-  if (risk.other || risk.names.has(name)) return false;
+  if (risk.other || risk.names.has(name) || risk.checkout.has(name))
+    return false;
   for (const t of types) {
     // A written impl of a trait whose methods are not known (it resolves
     // neither to the checkout nor to a known standard trait) is unproved.
