@@ -106,7 +106,8 @@ const BROKEN_FILES = {
   ].join("\n"),
   "other.ts": "export const other = () => 1;\n",
   "barrel.ts": 'export * from "./maths";\nexport * from "./other";\n',
-  "globals.js": "function scriptHelper() {}\nfunction RangeError() {}\nvar broken = (;\n",
+  "globals.js":
+    "function scriptHelper() {}\nfunction RangeError() {}\nvar broken = (;\n",
   "use.ts": [
     'import { pi, phi, absolute } from "./maths";',
     'import { other } from "./barrel";',
