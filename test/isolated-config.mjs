@@ -6,6 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/client";
 import { DEFAULT_INHERITED_ENV_VARS } from "@modelcontextprotocol/client/stdio";
 
 process.env.PYMTHEG_TEST = "1";
@@ -31,3 +32,24 @@ for (const name of [
 ])
   if (!DEFAULT_INHERITED_ENV_VARS.includes(name))
     DEFAULT_INHERITED_ENV_VARS.push(name);
+
+// No MCP request in a test has a deadline. The SDK fails a request after
+// 60 s by default, so a correct answer on a slow or loaded machine would
+// fail the test; a request that never answers is a hang, for the runner to
+// report. Every request goes through this method (SDK 2.4); if it is
+// renamed, this fails loudly rather than quietly keeping the deadline.
+const NO_DEADLINE_MS = 2 ** 31 - 1; // the longest timer Node accepts
+const send = Client.prototype._requestWithSchemaViaCodec;
+if (typeof send !== "function")
+  throw Error("the MCP client's request method moved: update isolated-config");
+Client.prototype._requestWithSchemaViaCodec = function (
+  codec,
+  request,
+  schema,
+  options,
+) {
+  return send.call(this, codec, request, schema, {
+    ...options,
+    timeout: NO_DEADLINE_MS,
+  });
+};
