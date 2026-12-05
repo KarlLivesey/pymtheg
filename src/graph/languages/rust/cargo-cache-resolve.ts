@@ -2,22 +2,10 @@
 // What the local registry cache holds, for the dependency check
 // (dependency-check.ts): the cached versions of each package and what a
 // manifest entry asks for. Versions for links come only from Cargo.
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, posix } from "node:path";
-import type { ContextFile } from "../../types.js";
-import {
-  dependencyTables,
-  type ManifestDoc,
-  string,
-  strings,
-  workspaceFor,
-} from "./cargo-manifest.js";
-import { matchesVersion } from "./cargo-requirement.js";
-import { readToml, table, type TomlTable } from "./toml.js";
-
-type Context = Pick<ContextFile, "path" | "status" | "text">;
-const CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { string, strings } from "./cargo-manifest.js";
+import { table, type TomlTable } from "./toml.js";
 
 export type Listing = {
   /** Package name -> versions with a cached archive, highest first. */
@@ -79,14 +67,6 @@ type Request = {
   requirement: string;
   features: string[];
   defaults: boolean;
-};
-type Chosen = {
-  name: string;
-  version: string;
-  checksum: string;
-  manifest: TomlTable;
-  features: Set<string>;
-  deps: string[];
 };
 
 /** One dependency table entry as a registry request, or undefined. */
