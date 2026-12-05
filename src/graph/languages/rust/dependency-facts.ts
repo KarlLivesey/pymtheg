@@ -13,6 +13,11 @@ import { compact, field, receiverInfo, useTree } from "./parse-syntax.js";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { macroProfile } from "./macro-rules.js";
 import { macroInput } from "./macro-rules-scope.js";
+import {
+  genericCount,
+  inherentImpl,
+  type InherentImpl,
+} from "./dependency-inherent.js";
 import type { MacroScopeProfile } from "./macro-rules-scope.js";
 
 /** What an exported `macro_rules!` emits into the scope it is invoked in. */
@@ -53,6 +58,8 @@ export type Binding = {
     /** How each method takes `self`: owned, shared, mutable, none, unknown. */
     forms?: Record<string, string>;
   };
+  /** For a struct, enum or union: how many generic parameters it declares. */
+  params?: number;
   /** An attribute macro on the item itself may rewrite or remove it. */
   rewritten?: true;
 };
@@ -63,8 +70,21 @@ export type ModuleFacts = {
   open: boolean;
   /** Names a local `macro_rules!` expansion here may define; not read. */
   expanded?: Set<string>;
+  /** Inherent impls here, by the plain type name they are written for. */
+  inherent?: Map<string, InherentImpl[]>;
   /** Its file did not parse cleanly, so even its own items are unsure. */
   failed?: true;
+  /**
+   * In a proc-macro crate: every identifier its local `macro_rules!`
+   * invocations can emit (a macro they declare is named by one of them),
+   * whether those and attribute macros are the only reason it is open, and
+   * whether one of them could emit others.
+   */
+  procWords?: Set<string>;
+  procWordsOnly?: true;
+  procWordsUnbounded?: true;
+  /** An attribute or derive here may be a macro, which adds names. */
+  attributeOpen?: true;
 };
 export type FileFacts = {
   /** Module facts by path below the file's own module (`""` is the file). */
@@ -282,6 +302,35 @@ export function fileFacts(
     }
     return names;
   };
+  /**
+   * Every identifier an invocation of a macro in textual scope can emit:
+   * `macro_rules!` transcribes only tokens of its definition and its input,
+   * and a nested macro in textual scope does the same. Undefined when it
+   * may call another macro, which could build new ones.
+   */
+  const emitted = (
+    macro: string,
+    input: string,
+    textual: ReadonlyMap<string, Node>,
+    depth: number,
+  ): Set<string> | undefined => {
+    const definition = textual.get(macro);
+    if (!definition || depth > 8 || /\$\w+\s*!/.test(definition.text))
+      return undefined;
+    // The definition's own name is not in its rules.
+    const rules = definition.text.replace(/^macro_rules\s*!\s*\w+/, "");
+    const words = new Set(
+      `${rules} ${input}`.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [],
+    );
+    for (const nested of macroProfile(definition).nested) {
+      if (textual.has(nested)) {
+        const inner = emitted(nested, "", textual, depth + 1);
+        if (!inner) return undefined;
+        for (const word of inner) words.add(word);
+      } else if (!isScopeNeutralMacro(nested)) return undefined;
+    }
+    return words;
+  };
   const walk = (
     container: Node,
     path: string,
@@ -297,15 +346,18 @@ export function fileFacts(
       facts.modules.set(path, module);
     }
     const join = (name: string) => (path ? `${path}::${name}` : name);
+    // Opened by an attribute or derive macro, or a local `macro_rules!`.
+    let textualOpen = false,
+      attributeOpen = false;
     for (const item of container.namedChildren) {
       if (item.type === "inner_attribute_item") {
-        if (attributeMayAddNames(meta(item), module)) module.open = true;
+        if (attributeMayAddNames(meta(item), module)) attributeOpen = true;
         continue;
       }
       if (/comment$|^attribute_item$/.test(item.type)) continue;
       const attrs = attributesBefore(item);
       if (attrs.some((m) => attributeMayAddNames(m, module)))
-        module.open = true;
+        attributeOpen = true;
       // A derive only adds items; any other macro attribute takes the item.
       const rewritten = attrs.some(
         (m) => m.name !== "derive" && attributeMayAddNames(m, module),
@@ -337,10 +389,26 @@ export function fileFacts(
               0,
             )
           : undefined;
+        const words =
+          procMacroCrate && textual.has(macro)
+            ? emitted(
+                macro,
+                invocation.namedChildren.find((c) => c.type === "token_tree")
+                  ?.text ?? "",
+                textual,
+                0,
+              )
+            : undefined;
+        if (words) {
+          module.procWords ??= new Set();
+          for (const word of words) module.procWords.add(word);
+        } else if (procMacroCrate && textual.has(macro))
+          module.procWordsUnbounded = true;
         if (expanded) {
           module.expanded ??= new Set();
           for (const added of expanded) module.expanded.add(added);
-        } else if (!isScopeNeutralMacro(macro.split("::").at(-1)!))
+        } else if (words) textualOpen = true;
+        else if (!isScopeNeutralMacro(macro.split("::").at(-1)!))
           module.open = true;
       } else if (item.type === "mod_item" && name) {
         bind(name, { kind: "module", public: pub });
@@ -377,6 +445,7 @@ export function fileFacts(
         bind(name, {
           kind: body?.type === "field_declaration_list" ? "type" : "type-value",
           public: pub,
+          params: genericCount(item),
         });
       } else if (item.type === "trait_item" && name)
         bind(name, {
@@ -385,7 +454,13 @@ export function fileFacts(
           trait: traitFacts(item),
         });
       else if (typeItems.has(item.type) && name)
-        bind(name, { kind: "type", public: pub });
+        bind(name, {
+          kind: "type",
+          public: pub,
+          ...(item.type === "enum_item" || item.type === "union_item"
+            ? { params: genericCount(item) }
+            : {}),
+        });
       else if (valueItems.has(item.type) && name) {
         const proc = procMacroCrate
           ? attrs.find((m) => m.name.startsWith("proc_macro"))
@@ -451,8 +526,20 @@ export function fileFacts(
         }
       } else if (item.type === "macro_definition") {
         if (name) textual.set(compact(name), item);
-      } else if (!["impl_item", "empty_statement"].includes(item.type))
-        module.open = true;
+      } else if (item.type === "impl_item") {
+        const found = inherentImpl(item);
+        if (found) {
+          module.inherent ??= new Map();
+          const list = module.inherent.get(found.name);
+          if (list) list.push(found.impl);
+          else module.inherent.set(found.name, [found.impl]);
+        }
+      } else if (item.type !== "empty_statement") module.open = true;
+    }
+    if (textualOpen || attributeOpen) {
+      if (!module.open) module.procWordsOnly = true;
+      if (attributeOpen) module.attributeOpen = true;
+      module.open = true;
     }
   };
   pending = (root) => {

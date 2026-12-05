@@ -20,6 +20,7 @@ import { grouped, LIB_ROOT, libFile, toVirtual } from "./project-paths.js";
 import {
   beginProgram,
   keepParse,
+  optionsKey,
   parseKey,
   reuseParse,
   type SharedParses,
@@ -109,6 +110,7 @@ export function createHost(
   // Only a project's own program shares parses with the next project's.
   const parses = variant ? undefined : state.parses;
   if (parses) beginProgram(parses, group);
+  const options = parses && optionsKey(group);
   const requested = new Set<string>();
   const created: ts.CompilerHost & {
     useSourceOfProjectReferenceRedirect: () => boolean;
@@ -133,7 +135,7 @@ export function createHost(
             return undefined;
           }
         }
-        const key = parses && parseKey(group, languageVersion);
+        const key = options && parseKey(options, languageVersion);
         const reused =
           parses && key ? reuseParse(parses, name, key, text) : undefined;
         if (reused) {
@@ -182,7 +184,7 @@ export function createHost(
         }
       }
       // An unchanged file reuses the base host's parse (and binding).
-      const key = parses && parseKey(group, languageVersion);
+      const key = options && parseKey(options, languageVersion);
       let file =
         sources.get(path) ??
         (override === undefined ? shared?.get(path) : undefined) ??

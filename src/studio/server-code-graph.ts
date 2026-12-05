@@ -3,6 +3,7 @@
 import {
   planItemDetail,
   planVersionStatus,
+  requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -132,14 +133,30 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
  */
 async function plan(root: string, version: string | undefined) {
   try {
-    return await planVersionStatus({
+    const status = await planVersionStatus({
       root,
       noSync: true,
       ...(version ? { version } : {}),
     });
+    // The planned connections between the version's items, as their
+    // records state them (the graph draws them between planned nodes).
+    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
+    const inVersion = new Set(status.version?.items.map((i) => i.item) ?? []);
+    const connections = snapshot.plan.items
+      .filter((record) => inVersion.has(record.id))
+      .flatMap((record) =>
+        record.links
+          .filter((l) => inVersion.has(l.target.replace(/^plan:/, "")))
+          .map((l) => ({
+            from: record.id,
+            to: l.target.replace(/^plan:/, ""),
+            kind: l.kind,
+          })),
+      );
+    return { ...status, connections };
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      return { version: null, versions: [] };
+      return { version: null, versions: [], connections: [] };
     throw error;
   }
 }
