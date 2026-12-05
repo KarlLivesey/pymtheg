@@ -49,6 +49,10 @@ test("an expected missing global type package withholds global answers", async (
       "browser/tsconfig.json":
         '{"extends":"./tsconfig.base.json","files":["use.ts"]}',
       "browser/use.ts": source,
+      "declared/package.json": '{"devDependencies":{"@types/jest":"^29"}}',
+      "declared/tsconfig.json":
+        '{"compilerOptions":{"target":"es2022"},"files":["use.ts"]}',
+      "declared/use.ts": source,
       "web/tsconfig.json":
         '{"compilerOptions":{"target":"es2022"},"files":["use.ts"]}',
       "web/use.ts": source,
@@ -67,10 +71,12 @@ test("an expected missing global type package withholds global answers", async (
             libraryTarget(graph.link(root + "/use.ts", name, "calls")).unit,
             "dom",
           );
-      // An expected type entry that is missing, node's included, may
-      // declare or merge into any global: every global answer is withheld.
+      // An expected type entry that is missing, from tsconfig `types`, a
+      // reference or a declared `@types/*` package, may declare or merge
+      // into any global: every global answer is withheld.
       for (const root of [
         "manifest",
+        "declared",
         "options",
         "reference",
         "other",
