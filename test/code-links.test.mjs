@@ -912,6 +912,16 @@ test("plan versions: built comes from code links; finish needs every item built,
       [["plan:R3", "plan:R1"]],
       JSON.stringify(drift),
     );
+    // CLI: status text, finish, and a refused finish (exit 1, items named).
+    assert.match(
+      (await pym(root, "plan", "status")).stdout,
+      /^Version v2 \(open\): 2 of 2 built/,
+    );
+    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    assert.equal((await pym(root, "plan", "add", "R3")).code, 0);
+    const refused = await pym(root, "plan", "finish", "v4", "--json");
+    assert.equal(refused.code, 1);
+    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
