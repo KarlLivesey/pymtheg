@@ -14,6 +14,7 @@ import {
 import { rustPhases } from "./index-phases.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
+import { dependencyFactsFolder } from "./dependency-cache.js";
 import { moduleVersion } from "../module-version.js";
 
 export {
@@ -24,16 +25,22 @@ export {
 } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";
 
+// The leading number is a readable label; bumping it is no longer required.
+const VERSION = moduleVersion("rust", "82");
+
 /** The locked dependency sources the phases may read (docs/decisions.md). */
 async function sourcesFor(contextFiles: Parameters<typeof cargoInputs>[0]) {
   await prepareDependencyParser();
-  return dependencySources(cargoInputs(contextFiles), cargoHome(process.env));
+  const factsFolder = dependencyFactsFolder(VERSION);
+  return {
+    ...dependencySources(cargoInputs(contextFiles), cargoHome(process.env)),
+    ...(factsFolder ? { factsFolder } : {}),
+  };
 }
 
 const rust: LanguageModule = {
   id: "rust",
-  // The leading number is a readable label; bumping it is no longer required.
-  version: moduleVersion("rust", "82"),
+  version: VERSION,
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
