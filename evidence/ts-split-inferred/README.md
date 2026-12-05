@@ -33,9 +33,15 @@ head with the object-producer change, merged with main `9d3854b1`.
   bundles: `three.js` is 1.2 MB and `typescript.js` 11 MB. Each is its own
   one-file program, so splitting cannot make it smaller. `three.js` alone runs
   over 8 minutes, all in `object-producers.ts` `mayWrite`. Remembering cut-free
-  `mayWrite` answers did not help, because minified code cuts often. That is
-  left as further work: a write index or a reported step budget. Main ran out
-  of memory on swc; with the split, peak RSS stays at 3.2 GB.
+  `mayWrite` answers did not help, because minified code cuts often. Leaving
+  that directory out does not finish swc either. 42 more checked-in library
+  bundles over 500 KB remain, under `swc_ecma_parser/benches` and the
+  minifier tests. A traced run reached group 33,791 of 47,263 in 18 minutes,
+  then stalled on `swc_ecma_parser/benches/files/typescript.js` (8 MB).
+  `wrap-contracts/input.js` alone took 204 s. Fixing this is further work: a
+  write index or a reported step budget in `object-producers.ts`. Main ran
+  out of memory on swc in the sweep. With the split, peak RSS stayed at
+  3.2 GB over 57 minutes.
 
 ## Memory bounded by the largest program
 
