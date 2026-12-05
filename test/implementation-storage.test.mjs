@@ -84,7 +84,7 @@ test("hash-consistent corrupt code is refused before history commit and existing
       }
       record.contentHash = documentSetHash(record.documents);
     }
-    assert.throws(
+    await assert.rejects(
       () => importStoreHistory(store, bad, first.id),
       /invalid code version.*Nothing was imported/,
     );
@@ -169,7 +169,7 @@ test("retained parts deduplicate repeated captures and survive portable history 
     );
     assert.equal(partHashes.size, 3, "two original files and one changed file");
     imported = await openArchitectureStore(importedRoot);
-    importStoreHistory(imported, archive);
+    await importStoreHistory(imported, archive);
     for (const version of versions)
       assert.deepEqual(
         (await readImplementation(imported, version.revision)).graph,
@@ -220,7 +220,7 @@ test("legacy damaged active code does not block plan metadata, healthy historica
         ? { ...d, text: '{"schema":"broken"}' }
         : d,
     );
-    const bad = saveStoreCheckpoint(
+    const bad = await saveStoreCheckpoint(
       store,
       "Legacy damaged version",
       "old importer",

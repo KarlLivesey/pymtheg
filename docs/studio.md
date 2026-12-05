@@ -218,8 +218,9 @@ import that JSON bundle to move the snapshot. Other retained revisions remain in
 the local database; the snapshot export does not include the entire history.
 
 The database is `.pymtheg/shared/architecture.sqlite`. Unchanged document
-content is shared between revisions. Limits are explicit: 64 MiB/import,
-16 MiB/document, 10,000 revisions and 512 MiB retained content/indexes, plus one
+content is shared between revisions. There is no limit on the number of
+revisions or reviews. Limits are explicit: 64 MiB/import,
+16 MiB/document and 512 MiB retained content/indexes, plus one
 16 MiB recovery draft. Quotas reject new writes; they do not evict old designs.
 
 From a stored contract, **Propose a change** creates a linked decision with its

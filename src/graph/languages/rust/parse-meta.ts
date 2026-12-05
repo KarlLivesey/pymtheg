@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Attribute syntax: the `#[name = value]` / `#[name(args)]` shape of one
 // attribute and the cfg predicate it spells.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { compact } from "./parse-syntax.js";
 
 export type Meta = {

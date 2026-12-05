@@ -23,19 +23,19 @@ try {
   for (const path of ["local", "remote"]) await mkdir(join(root, path));
   a = await openArchitectureStore(join(root, "local"));
   b = await openArchitectureStore(join(root, "remote"));
-  const current = saveStoreCheckpoint(a, "Local design", "This machine", [
+  const current = await saveStoreCheckpoint(a, "Local design", "This machine", [
     { path: "local.md", text: "Keep local decisions." },
   ]);
-  const origin = saveStoreCheckpoint(b, "Remote review", "Other machine", [
+  const origin = await saveStoreCheckpoint(b, "Remote review", "Other machine", [
     { path: "remote.md", text: "Original remote text." },
   ]);
-  saveStoreDraft(b, 0, {
+  await saveStoreDraft(b, 0, {
     kind: "document",
     baseRevision: origin.id,
     label: "Finish remote decision",
     document: { path: "remote.md", text: "Unfinished remote decision." },
   });
-  importStoreHistory(a, exportStoreHistory(b));
+  await importStoreHistory(a, exportStoreHistory(b));
   closeArchitectureStore(a);
   a = null;
   closeArchitectureStore(b);

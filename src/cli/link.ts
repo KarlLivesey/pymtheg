@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg link …`: requirement ↔ code-symbol links. Formatting only; logic is in
  * src/architecture/code-links.ts. */
+import { planKinds, type PlanKind } from "../architecture/schema.js";
 import {
   checkCodeLinks,
   CodeLinkError,
@@ -22,7 +23,7 @@ import {
 import { runGraphInWorker } from "./graph-runner.js";
 
 export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
-  requirement ID --title TITLE [--text TEXT] [--kind requirement|decision|component|risk|milestone|test]
+  requirement ID --title TITLE [--text TEXT] [--kind ${planKinds.join("|")}]
   add RECORD SELECTOR [--note TEXT]      SELECTOR as for "graph symbol": name, identity, symbol:ID, path:line[:column]
   remove LINK_ID                         LINK_ID or a unique prefix of 8+ characters
   refresh LINK_ID [--to SELECTOR]        accept the current symbol of a changed/moved link;
@@ -135,14 +136,9 @@ export async function linkCommand(
     if (sub === "requirement") {
       arity(1);
       if (!values.get("--title")?.trim()) throw usage("--title is required");
-      const kind = values.get("--kind") as
-        | "requirement"
-        | "decision"
-        | "component"
-        | "risk"
-        | "milestone"
-        | "test"
-        | undefined;
+      const kind = values.get("--kind") as PlanKind | undefined;
+      if (kind !== undefined && !planKinds.includes(kind))
+        throw usage(`--kind must be one of: ${planKinds.join(", ")}`);
       const result = await createRequirement({
         ...common,
         id: positional[0]!,
@@ -291,6 +287,23 @@ export async function linkCommand(
         `Requirements with no code link (${result.requirements.length}):`,
         ...result.requirements.map((r) => `  ${r.id} “${r.title}”`),
       ];
+      if (result.planned.length) {
+        text.push(
+          `Planned code items with no code link (${result.planned.length}); link one with "link add RECORD symbol:…":`,
+        );
+        for (const p of result.planned) {
+          text.push(
+            `  ${p.id} ${p.kind} “${p.title}”${p.suggestions.length ? "" : " (no symbol of that name yet)"}`,
+          );
+          for (const s of p.suggestions)
+            text.push(
+              `    suggestion: ${s.language} ${s.kind} ${s.identity} at ${where(s)} ${s.graphId} (${s.reason})`,
+            );
+          if (p.suggestionsTruncated) text.push("    (more matches not shown)");
+        }
+      }
+      if (result.symbols || result.planned.length)
+        text.push(...graphLines(result.graph));
       if (result.symbols) {
         text.push(
           `Public symbols with no link (${result.symbols.length}${result.symbolsTruncated ? ", truncated" : ""}):`,
@@ -299,7 +312,6 @@ export async function linkCommand(
           ),
           `Rule: ${result.publicRule}`,
         );
-        text.push(...graphLines(result.graph));
       }
       out = { exitCode: 0, data: result, text };
     } else if (sub === "history") {

@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -265,6 +265,7 @@ export const metadata = (extra = {}) => ({
       id: "gates 0.1.0",
       name: "gates",
       version: "0.1.0",
+      ...(extra.manifest ? { manifest_path: extra.manifest } : {}),
       targets: [
         { kind: ["lib"], name: "gates", src_path: "@ROOT@/src/lib.rs" },
         ...(extra.targets ?? []),
@@ -383,7 +384,7 @@ export async function index(project, work, options = {}) {
   try {
     const report = await indexProject(
       project,
-      new LanguageRegistry([rust]),
+      languageRegistry([rust]),
       graphStore.graphStorage(store),
       {
         toolchainDirectory: join(

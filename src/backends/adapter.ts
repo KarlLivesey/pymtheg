@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
-import { hash, finding, json, identity } from "../shared/identity.js";
+import { hash, finding, json } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
@@ -21,7 +22,8 @@ export interface BackendOptions {
   seed: string;
   maxSteps: number;
   maxSamples: number;
-  timeoutMs: number;
+  /** A time budget the user chose; none by default. */
+  timeoutMs?: number;
   scopeFile: string | null;
   scope?: unknown;
 }
@@ -100,7 +102,13 @@ export async function runBackend(
           method,
           options: { stateBudget: options.stateBudget ?? 1_000_000 },
         },
-    { ...exploreOptions, signal, timeoutMs: options.timeoutMs },
+    {
+      ...exploreOptions,
+      signal,
+      ...(options.timeoutMs === undefined
+        ? {}
+        : { timeoutMs: options.timeoutMs }),
+    },
   );
   const scopeIssue = scopeIssueResult(ir, model);
   const reason =
@@ -234,7 +242,7 @@ export async function runBackend(
               ]
             : [],
         toolVersions: {
-          pymtheg: identity.version,
+          pymtheg: packageVersion,
           engine: "builtin",
           node: process.versions.node,
         },

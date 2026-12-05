@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
-import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (name, version) =>
@@ -19,7 +19,7 @@ async function project() {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-installed-types-"));
   const root = join(scratch, "checkout");
   await mkdir(root);
-  const registry = new LanguageRegistry([typescript]);
+  const registry = languageRegistry([typescript]);
   return {
     root,
     request: (command, args = []) =>
@@ -401,5 +401,43 @@ test("an augmentation does not own a synthetic default export", async () => {
     assert.equal(target(binding).unit, "react");
     assert.equal(target(binding).version, "1.2.3");
     assert.equal(target(call("main.ts", "React.open")).unit, "react");
+  });
+});
+
+test("Node expected but left out of the program: its installed declarations say which globals stay withheld", async () => {
+  const { request, read, write } = await project();
+  for (const [path, text] of Object.entries({
+    "tsconfig.json": config({
+      target: "es2022",
+      lib: ["es2022", "dom"],
+      types: [],
+    }),
+    "src/main.ts": [
+      "process.exitCode = 1;",
+      "Math.max(1, 2);",
+      'new Error("x");',
+      'console.log("x");',
+      "",
+    ].join("\n"),
+    ...typesPackage(
+      "@types/node",
+      [
+        "declare var process: { exitCode?: number };",
+        "interface Console { log(...data: any[]): void }",
+        "interface ErrorConstructor { captureStackTrace(target: object): void }",
+      ].join("\n"),
+    ),
+  }))
+    await write(path, text);
+  await request("index");
+  read((store) => {
+    // Node declares neither `Math` nor a construct signature of `Error`.
+    for (const name of ["Math.max", "Error"])
+      assert.deepEqual(units(linkAt(store, name)), ["typescript-lib:es"], name);
+    // Node merges `log` into `Console`: the DOM answer alone is not the set.
+    assert.equal(
+      linkAt(store, "console.log").data.reason,
+      "missing-global-types",
+    );
   });
 });

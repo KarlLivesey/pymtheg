@@ -27,6 +27,11 @@ export interface CodeSymbolRef {
 
 /** Whitespace-normalised source hashes of the symbol at link (or refresh) time. */
 export interface CodeFingerprint {
+  /** `tokens`: signature and body hash the symbol's syntax-tree tokens
+   * (formatting and comments ignored; see src/graph/token-fingerprint.ts).
+   * Absent: they hash its normalised text (links made before tokens were
+   * recorded, or code whose module records none). */
+  basis?: "tokens";
   /** Text before the first `{` (the declaration head/signature). */
   signature: string;
   /** Text from the first `{` (the body); empty if none. */

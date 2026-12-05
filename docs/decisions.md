@@ -2681,7 +2681,13 @@ directly above it. TypeScript ranges already include `export` and decorators.
 Doc comments are never included. In that text, CRLF is read as LF and trailing
 spaces/tabs at line ends are dropped; every other character counts. A formatter
 run therefore reads as `changed` (cleared by refresh), and a change inside a
-literal or an attribute is never `ok`. The
+literal or an attribute is never `ok`. **Revised 5 December 2026 (what
+"built" means):** for Go and Rust a new link's signature and body hash the
+symbol's syntax-tree tokens, extra nodes (comments, doc comments) skipped, so a
+formatter run or a comment edit reads `ok`; text-basis links are still read by
+text and gain tokens on refresh. TypeScript/JavaScript hashes the compiler
+tree's node kinds and leaf values (literal contents, not spelling), because a
+formatter there also adds semicolons, trailing commas and changes quotes. The
 link does not store a graph row; the graph's symbol ID is a hint only. State is
 recomputed against the current graph each time.
 

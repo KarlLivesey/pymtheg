@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { identity } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import { rustRouteCheck } from "./doctor-rust-route.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
@@ -60,7 +61,6 @@ async function engines(signal: AbortSignal): Promise<Check[]> {
     seed: "42",
     maxSteps: 6,
     maxSamples: 20,
-    timeoutMs: 30000,
     scopeFile: null,
   };
   const run = async (
@@ -313,7 +313,7 @@ export async function doctor(
   }
   return {
     schema: "pymtheg.doctor/v1",
-    version: identity.version,
+    version: packageVersion,
     /**
      * Every required check ready; the CLI exits 3 otherwise. The Studio build is
      * reported but optional: check, verify, simulate, MCP and the graph work
