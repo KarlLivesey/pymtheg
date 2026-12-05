@@ -73,7 +73,9 @@ changes.
 | yargs/yargs | 101 | 81 / 31 | 9,017 (2,187) | 0 | 0 |
 | rollup/rollup | 13,310 | 46 / 34 | 559 (406) | 0 TypeScript rows | 0 |
 
-Both the split and the final build were checked. On rollup the final build's
+Both the split and the final build were checked against main `bdda2036`.
+After merging main `7379ecea`, all five pins were checked again against
+`7379ecea`: every row is identical and no link changed. On rollup the final build's
 only differing rows are Rust rows (module 69 → 70). They come from main's
 PR 239 in the merge, not from this change. Main did not finish any of the
 three big repositories, so they have no changed-link count.
