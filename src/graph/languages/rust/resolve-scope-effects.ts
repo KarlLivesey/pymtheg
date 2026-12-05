@@ -6,7 +6,6 @@ import { identifierComponents, type MacroScopeEffect } from "./macro-scope.js";
 import { standardMacroName } from "./parse.js";
 import { decided, helperShadowed } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
-import { ecosystemProven, standardUnsafe } from "./resolve-ecosystem.js";
 import { captureExports } from "./resolve-exports.js";
 import { libraryOpaque, ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -14,7 +13,7 @@ import { reachable } from "./resolve-lookup-path.js";
 import { projectNeutral, siteLoc } from "./resolve-macro-safety.js";
 import { conditionsFor } from "./resolve-places.js";
 import { clearIncompleteLookups } from "./resolve-scope-reads.js";
-import { opaqueAttribute } from "./resolve-standard-macros.js";
+import { opaqueAttribute, standardUnsafe } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { OpaqueOrigin, Place, ScopeRead } from "./resolve-types.js";
 
@@ -49,7 +48,6 @@ export function prepareScopeEffects(st: RustResolver) {
               )
             );
           }
-          if (ecosystemProven(st, entry, loc)) return true;
           const site = st.macroSites.get(`${f.path}|${entry.start}`);
           return (
             !!site &&

@@ -10,7 +10,6 @@ import {
 import { standardMacroName } from "./parse.js";
 import { implies } from "./resolve-attributes.js";
 import { accepts, compact, data, unique } from "./resolve-common.js";
-import { standardUnsafe } from "./resolve-ecosystem.js";
 import { readableMacroUseBinds } from "./resolve-exports.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
@@ -20,6 +19,7 @@ import { conditionsFor } from "./resolve-places.js";
 import {
   canonicalSysrootImport,
   standardAvailable,
+  standardUnsafe,
 } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import { macroLookup, textualMacro } from "./resolve-text-macros.js";

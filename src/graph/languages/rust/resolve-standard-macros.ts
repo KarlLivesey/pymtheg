@@ -2,14 +2,13 @@
 /** Standard and imported macro names in scope. */
 import type { GraphLink } from "../../types.js";
 import type { Crate } from "./cargo.js";
-import { cargoMacroSourceKnown, dependencyUnit } from "./library.js";
-import { auditedMacro } from "./macro-catalog.js";
 import {
   attributeBindingShadows,
   attributeRules,
   knownAttributeName,
   type MacroUseImport,
   scopeNeutralStandardMacros,
+  standardMacroName,
 } from "./parse.js";
 import { implies } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
@@ -290,27 +289,26 @@ export function importedStandardName(
   });
 }
 
-// E4: failed/unverified textual entries are unseen code. Assume they do
-// not rebind the standard names; ordinary textual macro lookup stays strict.
-export function dependencyMacro(
+/** The standard-macro exemption's checks, for one name at one site. */
+export function standardUnsafe(
   st: RustResolver,
-  alias: string,
-  name: string,
+  entry: { name: string; scope: string; start?: number },
+  file: string,
   loc: Place,
 ): boolean {
-  const unit = dependencyUnit(
-    loc.crate,
-    alias,
-    loc.conditions ?? [],
-    (conditions) => possible(st, conditions),
-    (caller, condition) => implies(st, caller, condition),
-  );
   return (
-    !!unit &&
-    !!unit.registry?.length &&
-    unit.registry.every(({ version, requirement }) =>
-      auditedMacro(unit.unit.unit, version, name, requirement),
-    ) &&
-    cargoMacroSourceKnown({ ...unit, parts: [name] })
+    !standardAvailable(st, entry, { ...loc, file }) ||
+    (entry.name.includes("::")
+      ? st.visiblePrefixes.has(entry.name.replace(/^::/, "").split("::")[0]!)
+      : st.visibleMacroNames.has(standardMacroName(entry.name)!) ||
+        textualStandardBinding(
+          st,
+          standardMacroName(entry.name)!,
+          entry,
+          file,
+          loc,
+        ) ||
+        importedStandardName(st, file, entry.scope, entry.name)) ||
+    ownerPlace(st, file, entry.scope).some((p) => p.noImplicitPrelude)
   );
 }

@@ -2,8 +2,7 @@
 /** Library targets for names that resolve outside the checkout. */
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
-  cargoMacroFacadeKnown,
-  cargoMacroReexport,
+  cargoCrateReplaced,
   exportNamespace,
   importExportNamespace,
   type LibraryPath,
@@ -14,13 +13,12 @@ import {
 } from "./library.js";
 import { standardFormatName } from "./macro-rules.js";
 import { compact, data, str } from "./resolve-common.js";
-import { standardUnsafe } from "./resolve-ecosystem.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { findUsePath } from "./resolve-lookup-path.js";
 import { forwardShadow, rebound, siteLoc } from "./resolve-macro-safety.js";
-import { macroUseDerive } from "./resolve-standard-macros.js";
+import { macroUseDerive, standardUnsafe } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import { textualMacro } from "./resolve-text-macros.js";
 import type { Data, Found, Place } from "./resolve-types.js";
@@ -240,11 +238,7 @@ export function libraryAt(
       !st.libraryProbe &&
       namespace === "macro" &&
       path.unit.ecosystem === "cargo" &&
-      cargoMacroReexport(path) &&
-      // C-24: the name is the facade's export once the facade is a
-      // verified registry release; expansion proofs still need the
-      // implementing crate's source (scopeMacroExport).
-      !cargoMacroFacadeKnown(path)
+      cargoCrateReplaced(path)
     )
       return refuseLibrary(st, "macro facade source unverified");
     const exported =

@@ -117,16 +117,8 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
       versionSource: "Cargo.lock",
     },
   ]);
-  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [
-    {
-      ecosystem: "cargo",
-      unit: "regex-automata",
-      symbol: "meta::Regex",
-      version: "0.4.14",
-      versionSource: "Cargo.lock",
-      evidence: "qualified-path",
-    },
-  ]);
+  // A registry crate's item namespace is unknown without its source.
+  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [null]);
   const serde = (symbol) => ({
     ecosystem: "cargo",
     unit: "serde",
@@ -252,9 +244,9 @@ test("exact library queries include imports and invocations of known macros", as
     ["core", "assert_eq!", ["imports", "macros"]],
     ["core", "panic!", ["macros"]],
     ["core", "panic", []],
-    ["syn", "parse_macro_input!", ["imports", "macros"]],
-    ["thiserror", "#[derive(Error)]", ["imports", "imports", "macros"]],
-    ["tokio", "#[main]", ["imports", "macros"]],
+    ["syn", "parse_macro_input!", ["macros"]],
+    ["thiserror", "#[derive(Error)]", ["macros"]],
+    ["tokio", "#[main]", ["macros"]],
     ["unknown", "Export", []],
   ]) {
     assert.deepEqual(

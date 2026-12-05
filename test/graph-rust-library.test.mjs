@@ -418,7 +418,10 @@ test("Rust links name shared prelude and known imports or explain the blocker", 
   assert.deepEqual(target("imports", "core::cell::RefCell"), [
     ["core", "cell::RefCell"],
   ]);
-  assert.deepEqual(target("imports", "wire::Bytes"), [["bytes", "Bytes"]]);
+  assert.equal(
+    ref("imports", "wire::Bytes").data.uncertainty,
+    "import-export-namespace-unverified",
+  );
   assert.equal(ref("patterns", "Some", "shadow::f").resolution, "resolved");
   assert.equal(ref("types", "Result", "shadow").resolution, "resolved");
   for (const [scope, reason] of [

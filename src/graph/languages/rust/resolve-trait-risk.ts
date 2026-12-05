@@ -169,7 +169,7 @@ export function implementedOutsideUncached(
       const inner = a.replace(/^#!?\[\s*cfg_attr\s*\(/, "");
       const parts = inner.slice(inner.indexOf(",") + 1);
       if (
-        /\b(?!derive\b|serde\b|doc\b|allow\b)[A-Za-z_]\w*\s*[([\]]/.test(
+        /\b(?!derive\b|doc\b|allow\b)[A-Za-z_]\w*\s*[([\]]/.test(
           parts.replace(/derive\s*\([^()]*\)/g, ""),
         ) ||
         !/\(/.test(parts)

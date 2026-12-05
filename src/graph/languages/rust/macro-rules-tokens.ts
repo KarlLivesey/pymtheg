@@ -66,6 +66,11 @@ export const consumingBuiltins = new Set([
 ]);
 /** `matches!(expr, pattern)`: only the first piece is an expression. */
 export const FIRST_PIECE_ONLY = new Set(["matches"]);
+/** Standard macros whose expansion cannot bind a name in its scope. */
+export const isScopeNeutralMacro = (name: string): boolean =>
+  formatStandardMacros.has(name) ||
+  consumingBuiltins.has(name) ||
+  FIRST_PIECE_ONLY.has(name);
 
 export const standardFormatName = (path: string): string | null => {
   const m = /^(?:(?:::)?(?:std|core|alloc)::)?([a-z_]+)$/.exec(path);

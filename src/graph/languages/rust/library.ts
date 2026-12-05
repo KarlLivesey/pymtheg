@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { LibraryTarget } from "../../types.js";
 import type { Crate, MacroRegistry } from "./cargo.js";
-import { auditedMacro } from "./macro-catalog.js";
-import {
-  macroNamespace,
-  registryFamily,
-  registryImportTypes,
-} from "./library-registry.js";
 import {
   allocImportTypes,
   constructors,
@@ -21,11 +15,6 @@ import {
   variants,
 } from "./library-std.js";
 
-export {
-  cargoMacroFacadeKnown,
-  cargoMacroReexport,
-  cargoMacroSourceKnown,
-} from "./library-registry.js";
 export { preludePath, sharedCorePrelude } from "./library-std.js";
 
 export type LibraryUnit = Omit<LibraryTarget, "evidence" | "symbol">;
@@ -129,15 +118,46 @@ export type ExportNamespace =
   | "attribute"
   | "multiple";
 
+/**
+ * A registry crate's macro source is fixed published text when Cargo takes
+ * the crate and every package it depends on from the registry, and no
+ * captured Cargo config in the checkout replaces the crate.
+ */
+export function cargoMacroSourceKnown(path: LibraryPath): boolean {
+  return (
+    !!path.registry?.length &&
+    path.registry.every(
+      ({ macroRegistry }) =>
+        !!macroRegistry?.facade && macroRegistry.registryOnly,
+    )
+  );
+}
+
+/**
+ * C-24: a registry dependency whose registry source is not verified, for
+ * example because a captured Cargo config replaces it. The names it exports
+ * may not be the registry release's.
+ */
+export function cargoCrateReplaced(path: LibraryPath): boolean {
+  return !!path.registry?.some(
+    ({ version, requirement, macroRegistry }) =>
+      (version !== undefined || requirement !== undefined) &&
+      !macroRegistry?.facade,
+  );
+}
+
 /** Known macro facets for the expansion-time probe. */
 export function scopeMacroExport(
   path: LibraryPath,
 ): ExportNamespace | undefined {
-  return path.unit.ecosystem === "cargo"
-    ? (macroNamespace(path) ?? exportNamespace(path))
-    : exportNamespace(path);
+  return exportNamespace(path);
 }
 
+/**
+ * The namespace of a std, core, alloc or proc_macro export. A registry
+ * crate's exports are not known without reading its source, so they stay
+ * unknown.
+ */
 export function exportNamespace(
   path: LibraryPath,
 ): ExportNamespace | undefined {
@@ -146,61 +166,7 @@ export function exportNamespace(
     parts,
   } = path;
   const name = parts.join("::");
-  if (ecosystem === "cargo") {
-    if (
-      auditedMacro(
-        unit,
-        path.registry?.[0]?.version,
-        name,
-        path.registry?.[0]?.requirement,
-      ) ||
-      (unit === "thiserror" && name === "Error") ||
-      (unit === "syn" && name === "parse_macro_input") ||
-      (unit === "tokio" && ["test", "main"].includes(name))
-    )
-      return macroNamespace(path);
-    if (
-      unit === "regex-automata" &&
-      name === "meta::Regex" &&
-      registryFamily(path, "0.4.0")
-    )
-      return "type";
-    if (
-      unit === "serde" &&
-      registryFamily(path, "1.0.0") &&
-      /^(?:(?:de|ser)(?:::(?:Error|Visitor|SeqAccess|MapAccess|EnumAccess|VariantAccess|DeserializeSeed|SerializeSeq|SerializeMap|SerializeStruct|SerializeTuple|SerializeTupleStruct|SerializeTupleVariant|SerializeStructVariant|Impossible|Unexpected))?|Serializer|Deserializer)$/.test(
-        name,
-      )
-    )
-      return "type";
-    if (
-      unit === "serde_test" &&
-      name === "Token" &&
-      registryFamily(path, "1.0.0")
-    )
-      return "type";
-    if (
-      unit === "proc-macro2" &&
-      /^(?:TokenStream|TokenTree|Span|Group|Ident|Punct|Literal|Delimiter|Spacing)$/.test(
-        name,
-      ) &&
-      registryFamily(path, "1.0.0")
-    )
-      return "type";
-    if (
-      unit === "syn" &&
-      (registryFamily(path, "1.0.0") || registryFamily(path, "2.0.0"))
-    ) {
-      if (name === "parse") return "multiple";
-      if (
-        /^(?:punctuated|spanned|Ident|Type|Path|Expr|Item|DeriveInput|Attribute|Field|Fields|Generics|Visibility|Result|Error)$/.test(
-          name,
-        )
-      )
-        return "type";
-    }
-    return;
-  }
+  if (ecosystem === "cargo") return;
   if (
     unit === "proc_macro" &&
     [
@@ -266,16 +232,6 @@ export function importExportNamespace(
       (unit === "std" && stdImportTypes.has(name))
     )
       return "type";
-  } else if (
-    path.registry?.length &&
-    path.registry.every(
-      ({ version, macroRegistry }) =>
-        version &&
-        macroRegistry &&
-        registryImportTypes.get(`${unit}@${version}`)?.has(name),
-    )
-  ) {
-    return "type";
   }
 }
 
