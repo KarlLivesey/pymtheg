@@ -4636,4 +4636,5 @@ that is not present locally is withheld exactly as before; `cargo fetch`
 would make it available, and nothing is fetched automatically. Library
 links decided from it name the lock entry's package and version. Git
 dependencies are not read yet. Rust module 74; reading
-exported `macro_rules!` bodies is module 75.
+exported `macro_rules!` bodies is module 75, and re-exports and item
+kinds module 76.
