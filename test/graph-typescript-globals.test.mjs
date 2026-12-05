@@ -82,8 +82,7 @@ test("an expected missing global type package withholds global answers", async (
             "missing-global-types",
           );
         assert.equal(
-          graph.link(root + "/use.ts", "RequestInit", "references").data
-            .reason,
+          graph.link(root + "/use.ts", "RequestInit", "references").data.reason,
           "missing-global-types",
         );
       }
