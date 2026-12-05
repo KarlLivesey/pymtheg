@@ -458,6 +458,12 @@ test("an unverified receiver keeps the interface declaration and withholds the c
         "async function inspect() {",
         "  for await (const store of stores) store.getState();",
         "}",
+        // An open computed write leaves an escaping instance's field unverified;
+        // `new Logger()` still writes its type, as `: Logger` would.
+        "function fill(items: unknown[], i: number) { const copy = items.slice(); copy[i] = 1; }",
+        "class Logger { error() {} }",
+        "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } }",
+        "export function makeAdapter() { return new Adapter(); }",
         "",
       ].join("\n"),
     },
@@ -475,5 +481,9 @@ test("an unverified receiver keeps the interface declaration and withholds the c
   assert.equal(
     got["for await (const store of stores) store.getState(); @store.getState"],
     "unresolved:receiver-unverified",
+  );
+  assert.equal(
+    got["class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } } @this.logger.error"],
+    "src/use.ts#Logger.error",
   );
 });
