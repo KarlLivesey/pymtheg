@@ -395,10 +395,17 @@ export function methods(
       )
         return false;
     }
-    return autorefClear(st, name, "mutable", type.symbols, loc, site ?? {
-      file: loc.file,
-      scope,
-    });
+    return autorefClear(
+      st,
+      name,
+      "mutable",
+      type.symbols,
+      loc,
+      site ?? {
+        file: loc.file,
+        scope,
+      },
+    );
   };
   if (instance) {
     if (
