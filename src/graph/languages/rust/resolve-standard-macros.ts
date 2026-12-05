@@ -10,6 +10,7 @@ import {
   scopeNeutralStandardMacros,
   standardMacroName,
 } from "./parse.js";
+import { standardMacroUnits } from "./library-std.js";
 import { implies } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
 import { readableMacroUseBinds } from "./resolve-exports.js";
@@ -307,10 +308,12 @@ export function standardAvailable(
     if (parts[0] === "std" && noStd) return imported("std", false);
     return true;
   }
-  if (!noStd || st.coreStatementMacros.has(name)) return true;
+  // Where the macro is defined: core's are always there, alloc's and std's
+  // only through their crate.
+  const units = standardMacroUnits(name);
+  if (!noStd || units.has("core")) return true;
   return (
-    imported("std", true) ||
-    (["vec", "format"].includes(name) && imported("alloc", true))
+    imported("std", true) || (units.has("alloc") && imported("alloc", true))
   );
 }
 
