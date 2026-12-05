@@ -105,6 +105,28 @@ export function withoutGoSurface(rows) {
   };
 }
 
+/**
+ * Cold comparisons across builds: each module version carries a hash of the
+ * module's source, so a changed module's version string differs; everything
+ * else is compared.
+ */
+export function withoutVersions(rows) {
+  return {
+    ...rows,
+    graph_files: rows.graph_files.map((line) => {
+      const row = JSON.parse(line);
+      const file = JSON.parse(row.body);
+      file.version = "*";
+      return JSON.stringify({ ...row, body: JSON.stringify(file) });
+    }),
+    graph_parse_failures: rows.graph_parse_failures.map((line) => {
+      const row = JSON.parse(line);
+      row.version = "*";
+      return JSON.stringify(row);
+    }),
+  };
+}
+
 /** C-36 cold comparisons across a Rust module version change compare everything else. */
 export function withRustVersion(rows, from, to) {
   return {
