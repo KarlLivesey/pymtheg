@@ -113,6 +113,9 @@ test("a call on a member of a type literal links to that member, as an interface
         "  query();",
         "  go();",
         "}",
+        'export function g({ query: ask }: import("./api").Api) {',
+        "  ask();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -131,6 +134,8 @@ test("a call on a member of a type literal links to that member, as an interface
     // A const destructured name is the member it takes.
     "query();": "src/api.ts#Api.[type].query",
     "go();": "src/api.ts#Api.[type].run",
+    // So is one destructured from a parameter with a written type.
+    "ask();": "src/api.ts#Api.[type].query",
   });
 });
 
