@@ -27,7 +27,13 @@ export interface TargetReads<T, O> {
   readonly read: (target: T) => readonly O[] | undefined;
   /** Targets being read now: reading one again is cut. */
   readonly active: ReadonlySet<unknown>;
-  readonly cut: () => void;
+  /** A read of `target` was cut because it is being read now. */
+  readonly cut: (target: T) => void;
+  /**
+   * The answer depended on which settled targets up to `end` (a position,
+   * or Infinity for all) are being read now.
+   */
+  readonly examined: (index: WriteTargets<T, O>, end: number) => void;
 }
 
 export function writeTargets<T, O>(targets: Iterable<T>): WriteTargets<T, O> {
@@ -126,12 +132,14 @@ export function reachedBy<T, O>(
   index.pending = next ? [...kept, ...pending.slice(next)] : pending;
   const end = Math.min(reached, stop);
   // Settled targets being read now, before the end, were cut there.
-  for (const at of activeIndexed) if (at < end && at !== stop) reads.cut();
+  for (const at of activeIndexed)
+    if (at < end && at !== stop) reads.cut(index.targets[at]!);
   if (
     end === stop &&
     stop !== Infinity &&
     reads.active.has(index.targets[stop])
   )
-    reads.cut();
+    reads.cut(index.targets[stop]!);
+  reads.examined(index, end);
   return end !== Infinity;
 }
