@@ -30,6 +30,11 @@ import {
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
+import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+} from "../dist/architecture/store.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -844,6 +849,7 @@ test("plan versions: built comes from code links; finish needs every item built,
           item: "R1",
           title: "Start",
           note: "Starts the count.",
+          kind: "function",
           group: "core",
         },
         { item: "R2", title: "Later" },
@@ -854,10 +860,9 @@ test("plan versions: built comes from code links; finish needs every item built,
         },
       ],
     });
-    assert.equal(
-      (await planItemDetail({ ...options, item: "R1" })).note,
-      "Starts the count.",
-    );
+    const r1 = await planItemDetail({ ...options, item: "R1" });
+    // A plan names a code kind directly; R2 and R3 keep the default kind.
+    assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
@@ -989,6 +994,117 @@ test("plan versions: built comes from code links; finish needs every item built,
       rustSource.replace("k * 2", "k * 3"),
     );
     assert.equal(await r6(), "built");
+    // Two records linking the same symbol both own its connections: R7
+    // shares R1's `start`, which R2's `inner` calls, so R7 depends-on R2 holds.
+    await createRequirement({ ...options, id: "R7", title: "Shared start" });
+    await createCodeLink({ ...options, record: "R7", selector: "start" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R7", connections: [{ kind: "depends-on", to: "R2" }] }],
+    });
+    assert.deepEqual(
+      (await planDrift(options)).missing.map((d) => [d.from, d.to]),
+      [["plan:R3", "plan:R1"]],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions have no entry limit: 10,001 items page from the store", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await createRequirement({ ...options, id: "R1", title: "Start" });
+    const store = await openArchitectureStore(root, { writer });
+    try {
+      const items = Array.from({ length: 10001 }, (_, i) => ({
+        item: "N" + i,
+        group: i % 2 ? "odd" : "even",
+      }));
+      startVersionRows(store, { id: "v1", startedFrom: "" }, items, () => []);
+    } finally {
+      closeArchitectureStore(store);
+    }
+    const page = await planVersionStatus({
+      ...options,
+      offset: 10000,
+      limit: 5,
+    });
+    assert.equal(page.version.itemsTotal, 10001);
+    assert.deepEqual(
+      page.version.items.map((i) => i.item),
+      ["N10000"],
+    );
+    assert.equal(page.version.nextOffset, null);
+    assert.equal(page.version.toBuildTotal, 10001);
+    assert.deepEqual(
+      page.version.groups.map((g) => [g.group, g.progress.total]),
+      [
+        ["even", 5001],
+        ["odd", 5000],
+      ],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built", async () => {
+  const root = await project();
+  const options = { root, writer };
+  const states = async () =>
+    Object.fromEntries(
+      (await planVersionStatus(options)).version.items.map((i) => [
+        i.item,
+        i.state,
+      ]),
+    );
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "D1", title: "Count from one", kind: "decision" },
+        { item: "K1", title: "Overflow", kind: "risk" },
+        { item: "R1", title: "Starts the count" },
+        {
+          item: "F1",
+          title: "start()",
+          kind: "function",
+          connections: [{ kind: "satisfies", to: "R1" }],
+        },
+      ],
+    });
+    assert.deepEqual(await states(), {
+      D1: "planned",
+      K1: "planned",
+      R1: "planned",
+      F1: "planned",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "D1", status: "accepted" },
+        { item: "K1", status: "implemented" },
+      ],
+    });
+    await createCodeLink({ ...options, record: "F1", selector: "start" });
+    assert.deepEqual(await states(), {
+      D1: "built",
+      K1: "built",
+      R1: "built",
+      F1: "built",
+    });
+    const next = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+    });
+    assert.equal(next.version.id, "v2");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

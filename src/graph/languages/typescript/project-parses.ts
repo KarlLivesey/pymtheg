@@ -71,12 +71,11 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
 export const optionsKey = (group: ProjectGroup): string =>
   keyFor({ ...group.options, pathsBasePath: undefined }, affecting);
 
-/** What a file is parsed and bound with in `group`'s program. */
+/** What a file is parsed and bound with, under a program's `options` key. */
 export function parseKey(
-  group: ProjectGroup,
+  options: string,
   parse: ts.ScriptTarget | ts.CreateSourceFileOptions,
 ): string {
-  const options = optionsKey(group);
   const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
     typeof parse === "object" ? parse : { languageVersion: parse };
   return `${options}|${languageVersion}|${impliedNodeFormat}|${jsDocParsingMode}`;
