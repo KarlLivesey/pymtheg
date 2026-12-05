@@ -83,7 +83,13 @@ export function computeCalledVariants(
 export function constraintOf(r: GoResolver, path: string): Formula | undefined {
   if (!r.constraints.has(path)) {
     const info = r.files.get(path);
-    const formula = info ? fileConstraint(info.fact) : undefined;
+    // The go command ignores files whose names begin with `_` or `.`.
+    const ignored = /^[_.]/.test(path.slice(path.lastIndexOf("/") + 1));
+    const formula = !info
+      ? undefined
+      : ignored
+        ? ({ k: "not", x: { k: "t" } } as Formula)
+        : fileConstraint(info.fact);
     r.constraints.set(
       path,
       formula && info ? releaseFloor(r, formula, info.directory) : formula,
