@@ -268,7 +268,13 @@ export function typescriptModule(
       return run(buildModel());
       function run(model: ProjectModel, scope?: Scope): AnalyzedFile[] {
         return runAnalysis(
-          { files, dependencyInputs: context.dependencyInputs, hooks, quiet },
+          {
+            files,
+            dependencyInputs: context.dependencyInputs,
+            hooks,
+            quiet,
+            progress: context.progress,
+          },
           model,
           scope,
         );
