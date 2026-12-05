@@ -92,7 +92,10 @@ const EARLIER_LINK_FACTS = new Set([
   // failed or off.
   "toolchainLibrary",
 ]);
-const EARLIER_SYMBOL_FACTS = new Set(["underOpaqueAttribute", "opaqueAttributes"]);
+const EARLIER_SYMBOL_FACTS = new Set([
+  "underOpaqueAttribute",
+  "opaqueAttributes",
+]);
 
 /**
  * A copy of `fields` without the `dropped` names, in the same key order as
