@@ -275,3 +275,41 @@ export function branchOf(
       }
     : null;
 }
+
+/** Which of `ids` are separate branches relative to `active` (one ancestry walk). */
+export function branchesAmong(
+  db: Database,
+  version: number,
+  active: string | null,
+  ids: readonly string[],
+): BranchRow[] {
+  if (!ids.length) return [];
+  const wanted = new Set(ids);
+  if (!paged(version))
+    return branchReview(listRevisions(db, version, false), active).filter((b) =>
+      wanted.has(b.id),
+    );
+  return db
+    .prepare(
+      `${tips} SELECT id,label,recorded,reviewed FROM tips WHERE id IN (SELECT value FROM json_each(?2))`,
+    )
+    .all(active ?? "", JSON.stringify([...wanted]))
+    .map((row) => ({
+      id: String(row.id),
+      label: String(row.label),
+      reviewed: !!row.reviewed,
+      lineage: row.recorded ? ("recorded" as const) : ("unknown" as const),
+    }));
+}
+
+/** How many saved versions continue directly from `id`. */
+export function childCount(db: Database, version: number, id: string) {
+  if (!paged(version))
+    return listRevisions(db, version, false).filter((r) => r.parentId === id)
+      .length;
+  return Number(
+    db
+      .prepare("SELECT count(*) AS n FROM checkpoint_parents WHERE parent=?")
+      .get(id)?.n ?? 0,
+  );
+}

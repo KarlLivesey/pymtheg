@@ -7,7 +7,10 @@
  * readers, and the functions here take it as their first argument. */
 import {
   branchCounts,
+  branchesAmong,
+  branchOf,
   branchPage,
+  childCount,
   listRevisions,
   revisionPage,
   revisionsById,
@@ -278,6 +281,23 @@ export function storeBranchPage(
 }
 export function storeBranchCounts(store: ArchitectureStore) {
   return branchCounts(store.db, version(store), activeRevisionId(store.db));
+}
+export function storeBranchesAmong(
+  store: ArchitectureStore,
+  ids: readonly string[],
+) {
+  return branchesAmong(
+    store.db,
+    version(store),
+    activeRevisionId(store.db),
+    ids,
+  );
+}
+export function storeBranchOf(store: ArchitectureStore, id: string) {
+  return branchOf(store.db, version(store), activeRevisionId(store.db), id);
+}
+export function storeChildCount(store: ArchitectureStore, id: string) {
+  return childCount(store.db, version(store), id);
 }
 export function storeReviewHistory(
   store: ArchitectureStore,

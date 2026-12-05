@@ -3,13 +3,22 @@
  * Inherent methods of a dependency's types: `file.path()` with a receiver
  * of type `tempfile::NamedTempFile`. The method is read from the type's own
  * crate source: one public method of the name in an impl block written for
- * every instance of the type, with no bounds to prove. rustc's probe reaches
+ * every instance of the type. A bounded impl (`impl<R: Read> Decoder<R>`)
+ * counts when each bound is one the caller declares on the type parameter
+ * written in its place (`fn f<P: Read>(d: Decoder<P>)`): the impl's
+ * predicates then hold, so the candidate is not dropped. rustc's probe reaches
  * it before any trait method when it takes `self` the way the value is held,
  * or at the autoref step when no trait in scope comes first
  * (`inherentReached`). Anything else is withheld.
  */
 import type { GraphLink, LibraryTarget } from "../../types.js";
-import { sourceInherentMethod } from "./library-registry.js";
+import {
+  sourceInherentMethod,
+  sourceTraitIdentity,
+  type InherentMethod,
+  type SourceRef,
+} from "./library-registry.js";
+import { splitArguments } from "./resolve-arguments.js";
 import { compact, str } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { sitePlaces } from "./resolve-layout.js";
@@ -71,7 +80,17 @@ export function dependencyMethodFor(
       if (!isGap(st, t) && !t.future) typed = t;
     }
     return (
-      typed && inherentTarget(st, typed, name, loc, { file: l.file, scope })
+      typed &&
+      inherentTarget(
+        st,
+        typed,
+        name,
+        loc,
+        { file: l.file, scope },
+        str(d.receiverType)
+          ? (d.receiverArgumentBounds as ArgumentBounds | undefined)
+          : undefined,
+      )
     );
   });
   const first = targets[0];
@@ -81,12 +100,16 @@ export function dependencyMethodFor(
     : undefined;
 }
 
+/** Parse-time bounds of a receiver type's parameter arguments, by name. */
+type ArgumentBounds = Record<string, { bounds: string[][]; unsized: boolean }>;
+
 function inherentTarget(
   st: RustResolver,
   typed: Typed,
   name: string,
   loc: Place,
   site: { file: string; scope: string },
+  argumentBounds: ArgumentBounds | undefined,
 ): LibraryTarget | undefined {
   const ref = splitReference(st, typed.text);
   if (!ref || (ref.borrow !== "owned" && typed.borrow !== "owned"))
@@ -121,12 +144,85 @@ function inherentTarget(
     !lib.source
   )
     return undefined;
-  const form = sourceInherentMethod(lib.source, lib.parts, name);
-  if (!form || !inherentReached(st, name, form, borrow, undefined, loc, site))
+  const method = sourceInherentMethod(lib.source, lib.parts, name);
+  if (
+    !method ||
+    (method.proof &&
+      !predicatesHold(
+        st,
+        method.proof,
+        lib.source,
+        ref.text,
+        typed,
+        argumentBounds,
+      )) ||
+    !inherentReached(st, name, method.form, borrow, undefined, loc, site)
+  )
     return undefined;
   return {
     ...lib.unit,
     symbol: [...lib.parts, name].join("::"),
     evidence: "declaring-owner",
   };
+}
+
+/**
+ * A bounded impl's predicates hold for the receiver's arguments: each bound
+ * on an impl parameter names the same dependency trait as a bound the site
+ * declares on the type parameter written in its place, and a parameter the
+ * impl keeps `Sized` is not relaxed by `?Sized` there.
+ */
+function predicatesHold(
+  st: RustResolver,
+  proof: NonNullable<InherentMethod["proof"]>,
+  source: SourceRef,
+  receiver: string,
+  typed: Typed,
+  argumentBounds: ArgumentBounds | undefined,
+): boolean {
+  const text = compact(receiver);
+  const open = text.indexOf("<");
+  const args = open < 0 ? [] : splitArguments(st, text.slice(open));
+  if (!args || !argumentBounds || args.length !== proof.args.length)
+    return false;
+  const at = (p: string) => compact(args[proof.args.indexOf(p)] ?? "");
+  const siteTrait = (path: string, scope: string): string | undefined => {
+    if (find(st, path, typed.loc, scope, "type").symbols.length) return;
+    const previous = st.libraryLookup;
+    st.libraryLookup = true;
+    try {
+      const f = find(st, path, typed.loc, scope, "type");
+      const lib = f.library;
+      return f.complete &&
+        !f.failedFiles?.length &&
+        lib?.unit.ecosystem === "cargo" &&
+        lib.source &&
+        lib.parts.length
+        ? sourceTraitIdentity(lib.source, { parts: lib.parts })
+        : undefined;
+    } finally {
+      st.libraryLookup = previous;
+    }
+  };
+  for (const [p, path] of proof.bounds) {
+    const declared = argumentBounds[at(p!)];
+    const wanted = sourceTraitIdentity(source, {
+      at: proof.place,
+      written: path!,
+    });
+    if (
+      !declared ||
+      !wanted ||
+      !declared.bounds.some(([b, scope]) => siteTrait(b!, scope!) === wanted)
+    )
+      return false;
+  }
+  return proof.args.every(
+    (p) =>
+      p.startsWith("'") ||
+      proof.unsized.includes(p) ||
+      (argumentBounds[at(p)]
+        ? !argumentBounds[at(p)]!.unsized
+        : !/^(?:str|\[|dyn\b)/.test(at(p))),
+  );
 }

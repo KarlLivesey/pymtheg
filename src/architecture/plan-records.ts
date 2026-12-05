@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-/** Records written while planning a version: a new record, a changed note or
- * title, and planned connections to other records, applied to the native
- * plan's items in the same checkpoint as the version change. */
+/** Records written while planning a version: a new record; a changed title,
+ * kind, note, acceptance, owner, parent or location; and planned connections
+ * added or removed, applied to the native plan's items in the same
+ * checkpoint as the version change. */
 import { newPlanItem } from "./planning.js";
 import { parentLoops } from "./planning-integrity.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -15,8 +16,11 @@ export interface PlanRecordInput {
   title?: string | undefined;
   /** What the item is for (the record's detail); replaces the old note. */
   note?: string | undefined;
-  /** Kind of a new record; default `requirement`. */
+  /** Kind of a new record (default `requirement`), or a changed kind. */
   kind?: PlanItem["kind"] | undefined;
+  /** How we will know it is done; replaces the old text. */
+  acceptance?: string | undefined;
+  owner?: string | undefined;
   /** The record this one is part of (`R1` or `plan:R1`); null removes it. */
   parent?: string | null | undefined;
   /** Where it is meant to live in code and its intended name; replaces the
@@ -26,6 +30,8 @@ export interface PlanRecordInput {
   status?: PlanItem["status"] | undefined;
   /** Planned connections from this record, added to those it has. */
   connections?: { kind: ConnectionKind; to: string }[] | undefined;
+  /** Planned connections from this record, removed. Each must exist. */
+  disconnect?: { kind: ConnectionKind; to: string }[] | undefined;
 }
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -55,11 +61,35 @@ export function planRecords(
     const id = bare(input.item);
     let record = next.find((i) => i.id === id);
     if (!record) {
-      record = { ...newPlanItem(id), kind: input.kind ?? "requirement" };
+      record = newPlanItem(id);
       next.push(record);
     }
+    if (input.kind) record.kind = input.kind;
     if (input.title?.trim()) record.title = input.title.trim();
     if (input.note !== undefined) record.detail = input.note;
+    if (input.acceptance !== undefined) record.acceptance = input.acceptance;
+    if (input.owner?.trim()) record.owner = input.owner.trim();
+    for (const gone of input.disconnect ?? []) {
+      const target = "plan:" + bare(gone.to);
+      const at = record.links.findIndex(
+        (l) => l.kind === gone.kind && l.target === target,
+      );
+      if (at < 0)
+        throw new PlanVersionError(
+          "invalid-input",
+          `${id} has no ${gone.kind} connection to ${bare(gone.to)}; nothing was saved.`,
+          [id],
+        );
+      record.links.splice(at, 1);
+      if (
+        record.linkBaselines?.[target] &&
+        !record.links.some((l) => l.target === target)
+      ) {
+        const rest = { ...record.linkBaselines };
+        delete rest[target];
+        record.linkBaselines = rest;
+      }
+    }
     if (input.parent === null) delete record.parent;
     else if (input.parent !== undefined)
       record.parent = "plan:" + bare(input.parent);

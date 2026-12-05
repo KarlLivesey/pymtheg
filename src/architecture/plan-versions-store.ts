@@ -150,7 +150,7 @@ async function firstRecordIfNoPlan(input: ChangePlanVersionInput) {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {
-    const head = (await studio.architectureOverview(service))?.index?.id ?? "";
+    const head = (await studio.architectureHead(service)) ?? "";
     const id = first.item.replace(/^plan:/, "");
     await studio.savePlanItem(
       service,
