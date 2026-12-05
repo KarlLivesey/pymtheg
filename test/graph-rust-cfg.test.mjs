@@ -210,6 +210,9 @@ test("conditional names cannot silently fall back to a different value", async (
     ),
   );
   assert.equal(twins.targets("f")[0].length, 2);
+  // Nothing else can bind `f`: where it is absent the call does not build.
+  const only = await graph(lib('#[cfg(feature="x")]fn f(){}fn run(){f();}'));
+  only.one("f", "f");
 });
 
 const workspace = {
@@ -271,16 +274,16 @@ test("cfg declaration and import alternatives both survive", async () => {
       .sort(),
     ["g", "other::g"],
   );
-  // Non-complementary conditions: neither is proved to be compiled.
+  // Non-complementary conditions: where neither is compiled nothing else
+  // binds `g` and the call does not build, so both are still the targets.
   const partial = await graph(
     lib(
       "mod other{pub fn g(){}}#[cfg(a)]fn g(){}#[cfg(b)]use other::g;fn r(){g();}",
     ),
   );
-  partial.unknown("g");
   assert.deepEqual(
     partial
-      .would("g")[0]
+      .targets("g")[0]
       .map((s) => s.identity)
       .sort(),
     ["g", "other::g"],

@@ -14,7 +14,7 @@ import {
   withoutFailedFiles,
   withoutLifetimes,
 } from "./resolve-common.js";
-import { dependencyLookup, find } from "./resolve-find.js";
+import { absenceBreaksBuild, dependencyLookup, find } from "./resolve-find.js";
 import { inScope } from "./resolve-in-scope.js";
 import { broken, ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -296,6 +296,13 @@ export function lookupPath(
             },
           ])
         : dependencyResult;
+      if (
+        found &&
+        absenceBreaksBuild(st, found, dependencyResult, first, loc, ns)
+      ) {
+        result = { ...found, complete: true };
+        delete result.reason;
+      }
     }
   }
   if (absolute && !loc.crate.edition) {
