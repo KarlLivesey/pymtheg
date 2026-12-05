@@ -483,7 +483,9 @@ test("an unverified receiver keeps the interface declaration and withholds the c
     "unresolved:receiver-unverified",
   );
   assert.equal(
-    got["class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } } @this.logger.error"],
+    got[
+      "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } } @this.logger.error"
+    ],
     "src/use.ts#Logger.error",
   );
 });
