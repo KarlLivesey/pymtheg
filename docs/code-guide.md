@@ -248,7 +248,9 @@ Raise `limit` on the `code_graph` call itself. When `summary.truncated` is true
 the query kept only `limit` items and further pages cannot recover the rest:
 ask again with a larger `limit` (up to 100) or a narrower selector. Replies are
 capped at 64 KiB, so pages may hold fewer items than `limit`; always follow
-`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000.
+`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000. A `path` or `explore`
+route search reads up to 1,000 call links whatever `limit` is, so a small
+`limit` never hides a short route; `limit` bounds only the links returned.
 
 ## Requirements linked to code
 
@@ -271,7 +273,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust` |
 | `add`              | `record`, `selector` (both required), `note`, `trust` |
 | `remove`           | `link` (required)                                  |
-| `refresh`          | `link` (required)                                  |
+| `refresh`          | `link` (required), `to`                            |
 | `list`             | `record`, `symbol`, `file`                         |
 | `check`            | `allowMoved`                                       |
 | `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth` |
@@ -306,7 +308,9 @@ expect(clean.summary.passed === true && clean.items[0].state === "ok");
 
 Edit the linked code and `check` reports the link `changed` with what differs.
 `refresh` accepts the current code after you have reviewed it; it never runs on
-its own, and suggestions are never applied.
+its own, and suggestions are never applied. After a rename the link is
+`missing`; `refresh` with `to` (a selector, or a suggestion's `ref`) relinks it
+and keeps its ID and history.
 
 ```js
 // verified-mcp
