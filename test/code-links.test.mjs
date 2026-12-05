@@ -938,6 +938,20 @@ test("plan versions: built comes from code links; finish needs every item built,
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
     );
     await createCodeLink({ ...options, record: "R1", selector: "start" });
+    // A code item's status is read from its code (R1 is a function); a
+    // progress status written on it is refused.
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R1" })).status,
+      "built",
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", status: "implemented" }],
+      }),
+      /built when its code is linked/,
+    );
     await changePlanVersion({ ...options, action: "drop", item: "R3" });
     const v1 = await changePlanVersion({
       ...options,
