@@ -259,11 +259,17 @@ export function inactiveRanges(
 ): InactiveRanges {
   const ranges: InactiveRanges = {};
   const line =
-    /file (.+?): \w+ Ra\("inactive-code", \w+\) from LineCol \{ line: (\d+), col: (\d+) \} to LineCol \{ line: (\d+), col: (\d+) \}/;
+    /file (.+?): \w+ Ra\("inactive-code", \w+\) from LineCol \{ line: (\d+), col: (\d+) \} to LineCol \{ line: (\d+), col: (\d+) \}: (.*)$/;
   for (const text of output.split(/\r?\n|\r/)) {
     const match = line.exec(text);
     if (!match) continue;
-    const [, path, ...numbers] = match;
+    const [, path, l0, c0, l1, c1, why] = match;
+    // The diagnostics command does not set cfg(test), which the index sets
+    // (ANALYZER_CONFIG): code inactive only because `test` is off is
+    // indexed and active in the route's configuration.
+    if (!/is (enabled|disabled)/.test(why!.replaceAll("test is disabled", "")))
+      continue;
+    const numbers = [l0, c0, l1, c1];
     const rel = path!.startsWith(project + sep)
       ? path!.slice(project.length + 1)
       : path!;
