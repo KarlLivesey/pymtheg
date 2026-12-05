@@ -11,7 +11,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
@@ -100,7 +100,7 @@ if (scenario === "stuck") {
   // The store is left as a killed run leaves it; the next index (without
   // the file that cannot be analysed) repairs it to the rows of a cold one.
   await rm(join(root, "z.x"));
-  const registry = () => new LanguageRegistry([fixtureModule()]);
+  const registry = () => languageRegistry([fixtureModule()]);
   const after = await executeGraph(
     { command: "index", root },
     { registry: registry() },

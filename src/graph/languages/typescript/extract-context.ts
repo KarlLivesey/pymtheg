@@ -20,11 +20,14 @@ import type { callLinks } from "./extract-calls.js";
 import type { nodeVisitor } from "./extract-visit.js";
 import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
+import type { NodeGlobals } from "./node-type-globals.js";
 
 /** Per-file context for module-system names (see rename.ts). */
 export interface RenameContext {
   fresh: FreshNames;
   explicitTypes: boolean;
+  /** The installed `@types/node`'s global names, when one is above the config. */
+  nodeGlobals?: NodeGlobals | undefined;
   /** Present when this file's compiler text was renamed. */
   renamed?: Renamed | undefined;
   /** Resolves a module specifier from a file to a captured path, if any. */
@@ -253,10 +256,14 @@ export function extractionState(
   const globals = globalTypeAvailability(program, (source) =>
     library.isNodeTypeFile(source),
   );
+  // A declared `@types/*` package the program does not have (automatic
+  // type entries, when `types` is not set) may declare or merge any global.
   const missingNode =
-    !globals.hasNode &&
-    (globals.expectsNode ||
-      (!context.explicitTypes && library.expectsNode(path)));
+    (!globals.hasNode && globals.expectsNode) ||
+    (!context.explicitTypes &&
+      [...library.declaredTypePackages(path)].some(
+        (name) => !globals.available.has(name),
+      ));
   const importers = new WeakMap<ts.SourceFile, typeof importer>();
   const importerOf = (node: ts.Node) => {
     const source = node.getSourceFile();

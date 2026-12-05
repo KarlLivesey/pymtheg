@@ -9,7 +9,10 @@ import type {
 import type { Level, LevelData } from "./code-graph-draw";
 
 export type PlanStatus = Pick<PlanVersionStatus, "version" | "versions"> &
-  Partial<Pick<PlanVersionStatus, "revision">>;
+  Partial<Pick<PlanVersionStatus, "revision">> & {
+    /** Planned connections between the version's items (record IDs). */
+    connections?: { from: string; to: string; kind: string }[];
+  };
 /** A planned item's node id at the project level. */
 export const plannedNode = (item: PlanVersionItem) => "plan:" + item.item;
 
@@ -46,10 +49,29 @@ export function planByNode(
   return byNode;
 }
 
-/** Items of the version still waiting for code (planned, no code link). */
+/**
+ * Kinds that are code: a planned item of one of them is drawn as a node.
+ * Requirements, decisions, risks and the like are not code; they appear in
+ * the panel's plan sections instead.
+ */
+const CODE_KINDS = new Set([
+  "component",
+  "module",
+  "type",
+  "interface",
+  "function",
+  "method",
+  "field",
+  "constant",
+]);
+
+/** Items of the version still waiting for code (planned, no code link) that are code. */
 export function plannedOnly(plan: PlanStatus | null): PlanVersionItem[] {
   return (plan?.version?.items ?? []).filter(
-    (item) => item.state === "planned" && item.links.length === 0,
+    (item) =>
+      item.state === "planned" &&
+      item.links.length === 0 &&
+      CODE_KINDS.has(item.kind),
   );
 }
 

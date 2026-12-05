@@ -3,7 +3,9 @@
 type Version = [number, number, number];
 const compare = (a: Version, b: Version) =>
   a.reduce((d, n, i) => d || n - b[i]!, 0);
-const versionTuple = (s: string): Version | undefined => {
+const versionTuple = (version: string): Version | undefined => {
+  // Build metadata (`+spec-1.1.0`) takes no part in matching (SemVer 2.0).
+  const s = version.replace(/\+[0-9A-Za-z.-]+$/, "");
   if (!/^\d+\.\d+\.\d+$/.test(s)) return undefined;
   const ns = s.split(".").map(Number);
   return ns.every(Number.isSafeInteger) ? (ns as Version) : undefined;

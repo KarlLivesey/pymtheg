@@ -16,7 +16,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
@@ -138,8 +138,17 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
       versionSource: "Cargo.lock",
     },
   ]);
-  // A registry crate's item namespace is unknown without its source.
-  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [null]);
+  // A registry crate's item namespace is unknown without its source: the
+  // crate alone, since its source is not downloaded.
+  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [
+    {
+      ecosystem: "cargo",
+      unit: "regex-automata",
+      version: "0.4.14",
+      versionSource: "Cargo.lock",
+      evidence: "import-path",
+    },
+  ]);
   const serde = (symbol) => ({
     ecosystem: "cargo",
     unit: "serde",
@@ -450,7 +459,10 @@ test("Cargo vendor uses the locked Git source and selector", async (t) => {
   assert.equal(links.get("unlocked::Type").resolution, "unresolved");
 });
 
-test("an independent type reference is credited without claiming its unproven associated member", async () => {
+test("an independent type reference is credited without claiming its unproven associated member", async (t) => {
+  // An empty Cargo cache of the test's own: `serde_test` is not downloaded,
+  // whatever the machine's cache holds.
+  await registrySource(t, []);
   const lookup = await graph(
     {
       "src/lib.rs":
@@ -466,7 +478,10 @@ test("an independent type reference is credited without claiming its unproven as
       evidence: "import-binding",
     },
   ]);
-  assert.deepEqual(lookup("calls", "Token::Str"), [null]);
+  // The crate, never the unproven member: its source is not downloaded.
+  assert.deepEqual(lookup("calls", "Token::Str"), [
+    { ecosystem: "cargo", unit: "serde_test", evidence: "import-binding" },
+  ]);
 });
 
 test("workspace overrides only withhold the named dependency", async () => {
@@ -602,7 +617,7 @@ mod inherent {
   assert.deepEqual(lookup("calls", "u.path"), [null]);
 });
 
-test("without Cargo.lock, dependency versions come from the local cache", async (t) => {
+test("without Cargo.lock, no dependency version is chosen without Cargo's resolution", async (t) => {
   await registrySource(t, [
     [
       "ext",
@@ -622,12 +637,12 @@ fn f(s: String) { s.len(); }`,
     },
     { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
   );
-  const [thing] = lookup("imports", "ext::Thing");
-  // The version is the cache's, not one the checkout states.
-  assert.equal(thing?.unit, "ext");
-  assert.equal(thing?.version, undefined);
-  // The source read through the derived lock shows `Helper` has no `len`.
-  assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
+  // A cached `ext` is not Cargo's answer for `ext = "1"`: its source is
+  // not read, so no version is chosen and no symbol in it is claimed.
+  for (const target of lookup("imports", "ext::Thing")) {
+    assert.equal(target?.version, undefined);
+    assert.equal(target?.symbol, undefined);
+  }
 });
 
 test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
@@ -685,7 +700,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       });
       const report = await indexProject(
         root,
-        new LanguageRegistry([rust]),
+        languageRegistry([rust]),
         graphStore.graphStorage(store),
       );
       assert.deepEqual(
