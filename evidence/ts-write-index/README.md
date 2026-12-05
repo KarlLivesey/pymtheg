@@ -22,6 +22,33 @@ Dev server, shared and under load, so wall times are observations. Main is
   `receiver-arms-parameters.ts` `callSiteArms`, which walked the whole file
   once per parameter.
 
+## swc (TypeScript-only cold index, 60-minute limit)
+
+**It still does not finish: the JavaScript heap runs out at 34:16, peak RSS
+4.64 GB.** Before this change it was still analysing at the limit.
+
+Trace of the run, heap after a full GC:
+
+| Group | Elapsed | Heap | Results held |
+| --- | ---: | ---: | ---: |
+| 2,000 of 47,275 | 90 s | 657 MiB | 2,069 |
+| 22,000 | 508 s | 854 MiB | 24,485 |
+| after `antd.js`, `echarts.js`, `three.js` | 582 s | 944 MiB | 25,501 |
+
+The run then fails inside group 23,017,
+`swc_ecma_minifier/benches/full/typescript.js` (11 MB). Analysed alone, that
+one file takes 15:00 with a 4.36 GB peak. 86,939 links, 55,671 at Level 2,
+none `analysis-budget`. Its time is in the compiler's own flow analysis
+(`getTypeAtFlowNode`, `getTypeAtFlowArrayMutation`), not in this module's
+walks. Its program alone nearly fills Node's default heap. The roughly
+1 GB of results already held from earlier files then takes the run over it.
+
+What remains is outside the object-producer lookups:
+- the TypeScript module still holds every result until it returns (memory
+  plan T1/T2: hand results over through `emit`);
+- a bound on one checker call's flow analysis, which the existing
+  instantiation bound (`checker-bound.ts`) does not cover.
+
 ## Budget
 
 The most reads by one finished lookup, with no budget:
