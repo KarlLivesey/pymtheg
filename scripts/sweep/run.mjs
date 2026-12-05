@@ -92,10 +92,11 @@ async function main() {
     "install-roots": { type: "string", default: fileURLToPath(new URL("../../sweep/install-roots.json", import.meta.url)) },
   } });
   const parallel = Number(values.parallel);
-  const limitSeconds = 60 * Number(values["wall-minutes"]);
+  // `none`: every pin runs to completion, so the result does not depend on machine speed.
+  const limitSeconds = values["wall-minutes"] === "none" ? Infinity : 60 * Number(values["wall-minutes"]);
   if (!values.scratch || !Number.isInteger(parallel) || parallel < 1 || parallel > 12 ||
-      !Number.isFinite(limitSeconds) || limitSeconds <= 0) {
-    throw Error("Use --scratch (or PYM_SCRATCH), --parallel 1..12 and a positive --wall-minutes");
+      Number.isNaN(limitSeconds) || limitSeconds <= 0) {
+    throw Error("Use --scratch (or PYM_SCRATCH), --parallel 1..12 and a positive --wall-minutes or none");
   }
   const scratch = resolve(values.scratch);
   const opted = ["installed", "go-toolchain", "rust-toolchain"].filter((name) => values[name]);
