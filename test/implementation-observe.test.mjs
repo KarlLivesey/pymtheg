@@ -17,7 +17,15 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { captureImplementation } from "../dist/implementation/capture.js";
-import { discoverImplementationFiles } from "../dist/implementation/files.js";
+import { walkImplementationFiles } from "../dist/implementation/files.js";
+/** Every candidate path of a walk, with its summary. */
+async function discover(root, directory, signal) {
+  const files = [];
+  const walk = await walkImplementationFiles(root, directory, signal, (path) =>
+    files.push(path),
+  );
+  return { ...walk, files };
+}
 import {
   observationDocuments,
   decodeObservation,
@@ -252,7 +260,7 @@ test("oversized code is named and omitted while good files retain exact source a
     const good = "export function ready(){return true;}";
     await writeFile(join(root, "good.ts"), good);
     await writeFile(join(root, "vendor.js"), " ".repeat(2 * 1024 * 1024 + 1));
-    const inventory = await discoverImplementationFiles(root, ".", signal);
+    const inventory = await discover(root, ".", signal);
     assert.ok(inventory.files.includes("vendor.js"));
     assert.match(inventory.warnings.join("\n"), /vendor.js.*2 MiB/);
     const graph = await captureImplementation(
@@ -318,10 +326,7 @@ test("oversized code is named and omitted while good files retain exact source a
   }
 });
 
-test("candidate discovery is root-first, bounded, read-only and does not follow symlinks", async () => {
-  const { discoverImplementationFiles } = await import(
-    "../dist/implementation/files.js"
-  );
+test("candidate discovery is root-first, read-only and does not follow symlinks", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-code-files-"));
   try {
     await mkdir(join(root, "src"));
@@ -331,11 +336,7 @@ test("candidate discovery is root-first, bounded, read-only and does not follow 
     await writeFile(join(root, "src", "worker.tsx"), "not parsed by inventory");
     await writeFile(join(root, "node_modules", "library.js"), "ignored");
     await symlink(join(root, "main.ts"), join(root, "linked.ts"));
-    const result = await discoverImplementationFiles(
-      root,
-      ".",
-      new AbortController().signal,
-    );
+    const result = await discover(root, ".", new AbortController().signal);
     assert.deepEqual(result.files, ["main.ts", "src/worker.tsx"]);
     assert.equal(result.ignoredSymlinks, 1);
     assert.equal(result.complete, false);
@@ -344,15 +345,6 @@ test("candidate discovery is root-first, bounded, read-only and does not follow 
         /symbolic link.*not followed/.test(warning),
       ),
     );
-    const capped = await discoverImplementationFiles(
-      root,
-      ".",
-      new AbortController().signal,
-      { maxFiles: 1 },
-    );
-    assert.deepEqual(capped.files, ["main.ts"]);
-    assert.equal(capped.complete, false);
-    assert.ok(capped.warnings.some((warning) => /file limit/.test(warning)));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

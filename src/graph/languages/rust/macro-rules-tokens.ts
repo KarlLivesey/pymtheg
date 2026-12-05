@@ -2,9 +2,7 @@
 // Token-tree reading shared by the macro_rules! facts: groups, paths,
 // nested invocations, and the item keywords and standard macros they test.
 import type { Node } from "web-tree-sitter";
-
-export const compact = (s: string) =>
-  s.replace(/\s+/g, "").replace(/\br#/g, "");
+import { compact } from "./parse-syntax.js";
 
 /** Keywords that start an item or a binding when they open a statement. */
 export const ITEM_WORDS = new Set([
