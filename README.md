@@ -83,8 +83,8 @@ Read the answers with their limits:
 - A sampled `simulate` run that finds nothing is not a proof. Only a completed
   `verify` covers every reachable state, and only of the finite design you wrote.
 - A design check is not a proof that production code follows the design.
-- Not built yet: a Studio screen for the graph, links from `.pym` declarations
-  to code, live team synchronisation.
+- Not built yet: links from `.pym` declarations to code, live team
+  synchronisation.
 
 The full support matrix is in [docs/support.md](docs/support.md).
 
