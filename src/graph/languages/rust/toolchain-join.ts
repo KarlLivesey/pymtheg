@@ -33,6 +33,7 @@ import {
   category,
   GRAPH_KINDS,
   KINDS,
+  libraryPath,
   nameSite,
   STD,
 } from "./toolchain-join-symbols.js";
