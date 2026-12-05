@@ -122,3 +122,25 @@ export async function withWriteLock<T>(
 export function releaseWriteLock(db: DatabaseSync): void {
   if (begun.delete(db) && db.isTransaction) db.exec("ROLLBACK");
 }
+
+/** A cell to sleep on where no lock wait is set. */
+const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+/**
+ * Waits until `done()` holds, trying every `LOCK_POLL_MS`. With a lock wait
+ * set (a graph worker) there is no deadline and the request's cancel ends
+ * it; without one it gives up after `boundMs` and returns false.
+ */
+export function waitUntil(done: () => boolean, boundMs: number): boolean {
+  const wait = lockWait;
+  for (let waited = 0; ; waited += LOCK_POLL_MS) {
+    if (done()) return true;
+    if (wait) {
+      wait.check();
+      wait.pause(LOCK_POLL_MS);
+    } else {
+      if (waited >= boundMs) return false;
+      Atomics.wait(sleepCell, 0, 0, LOCK_POLL_MS);
+    }
+  }
+}
