@@ -4,9 +4,15 @@ import { directoryOf, moduleOf } from "./gomod.js";
 import {
   releasedBy,
   type StdMember,
+  type StdNamed,
+  type StdObject,
   stdTable,
   type StdType,
 } from "./stdlib.js";
+import {
+  type DependencyPackage,
+  dependencyPackage,
+} from "./dependency-table.js";
 import type { Desc } from "./model.js";
 import {
   type Entity,
@@ -15,11 +21,10 @@ import {
   isTypeSymbol,
   staticDesc,
   type StdEntity,
-  stdNamedOf,
   type TypeValue,
 } from "./resolver-types.js";
 import { denote } from "./resolve-denote.js";
-import { libraryImport } from "./resolve-library.js";
+import { libraryImport, libraryTarget } from "./resolve-library.js";
 import { selectName } from "./resolve-select.js";
 import { sameType, valueType } from "./resolve-typeof.js";
 import type { GoResolver } from "./resolve.js";
@@ -41,10 +46,29 @@ export function goDirective(
   return r.directives.get(directory);
 }
 
+/** The main module directory a file is built in (dependency versions are its). */
+const mainDirectory = (r: GoResolver, from: string) =>
+  moduleOf(r.layout, directoryOf(from))?.directory;
+
 /**
- * The standard-library package a qualifier written in `from` binds, by
- * C-14's rules (`libraryImport`: one import binds it, and it is the
- * standard library), when the table has the package.
+ * A dependency package's table, as the main module of `from` builds it:
+ * its own source at the go.sum-verified version (dependency-table.ts).
+ */
+export function dependencyTable(
+  r: GoResolver,
+  path: string,
+  from: string | undefined,
+): DependencyPackage | undefined {
+  const main = from === undefined ? undefined : mainDirectory(r, from);
+  if (main === undefined) return undefined;
+  const found = dependencyPackage(r.dependencies, main, path);
+  return found && !("missing" in found) ? found : undefined;
+}
+
+/**
+ * The library package a qualifier written in `from` binds, by C-14's rules
+ * (`libraryImport`: one import binds it), when its API is known: the
+ * standard-library table has it, or the dependency's own source gives it.
  */
 export function stdPackage(
   r: GoResolver,
@@ -60,8 +84,9 @@ export function stdPackage(
       const bound = info ? libraryImport(r, qualifier, info) : undefined;
       if (
         bound?.length === 1 &&
-        bound[0]!.origin.ecosystem === "go-std" &&
-        stdTable().hasPackage(bound[0]!.path)
+        (bound[0]!.origin.ecosystem === "go-std"
+          ? stdTable().hasPackage(bound[0]!.path)
+          : !!dependencyTable(r, bound[0]!.path, from))
       )
         found = bound[0]!.path;
     } catch {
@@ -82,8 +107,56 @@ export function stdTypeNamed(
 ): StdType | undefined {
   if (!exported(name)) return undefined;
   const pkg = stdPackage(r, qualifier, from);
-  const named = pkg === undefined ? undefined : stdTable().named(pkg, name);
+  const named = pkg === undefined ? undefined : namedType(r, pkg, name, from);
   return named ? { k: "named", pkg: named.pkg, name: named.name } : undefined;
+}
+
+/** A library named type (standard library or dependency), through aliases. */
+export function namedType(
+  r: GoResolver,
+  pkg: string,
+  name: string,
+  from: string | undefined,
+  hops = 0,
+): StdNamed | undefined {
+  if (stdTable().hasPackage(pkg)) return stdTable().named(pkg, name);
+  const table = dependencyTable(r, pkg, from);
+  if (!table) return undefined;
+  const direct = table.types.get(name);
+  if (direct) return direct;
+  const alias = table.aliases.get(name);
+  return alias && hops < 8
+    ? namedType(r, alias.pkg, alias.name, from, hops + 1)
+    : undefined;
+}
+
+/** A library package-level object (standard library or dependency). */
+function libraryObject(
+  r: GoResolver,
+  pkg: string,
+  name: string,
+  from: string,
+): StdObject | undefined {
+  if (stdTable().hasPackage(pkg)) return stdTable().object(pkg, name);
+  const table = dependencyTable(r, pkg, from);
+  const found = table?.objects.get(name);
+  if (found || !table?.aliases.has(name)) return found;
+  const type = namedType(r, pkg, name, from);
+  return type && { k: "type", type };
+}
+
+/** The library named type whose members a value of `type` has (C-17's `stdNamedOf`). */
+function namedOfType(
+  r: GoResolver,
+  type: StdType,
+  from: string | undefined,
+): StdNamed | undefined {
+  const pointer = type.k === "ptr";
+  const inner = pointer ? type.e : type;
+  if (inner.k !== "named") return undefined;
+  const named = namedType(r, inner.pkg, inner.name, from);
+  // A pointer to an interface has no methods.
+  return named && !(pointer && named.shape === "i") ? named : undefined;
 }
 
 /** What `q.Name` (a qualified name written in `from`) is in the table. */
@@ -98,7 +171,7 @@ export function stdQualified(
   const pkg = stdPackage(r, desc.x.n, from);
   if (pkg === undefined || (path !== undefined && path !== pkg))
     return undefined;
-  const object = stdTable().object(pkg, desc.n);
+  const object = libraryObject(r, pkg, desc.n, from);
   if (!object) return undefined;
   if (object.k === "type")
     return {
@@ -131,7 +204,7 @@ export function stdMember(
   name: string,
   from: string | undefined,
 ): StdMember | undefined {
-  const named = stdNamedOf(type);
+  const named = namedOfType(r, type, from);
   const member = named?.members.get(name);
   if (!member || member.kind === "uncertain") return undefined;
   return releasedBy(member.since, goDirective(r, from)) ? member : undefined;
@@ -165,21 +238,36 @@ export function stdEmbedded(
   name: string,
   from: string | undefined,
 ): { member: StdMember } | { unknownAt?: number } | undefined {
-  if (!stdNamedOf(type)) return undefined;
-  const entry = stdNamedOf(type)!.members.get(name);
+  const named = namedOfType(r, type, from);
+  if (!named) return undefined;
+  const entry = named.members.get(name);
   if (!entry) return {};
   const member = stdMember(r, type, name, from);
   return member ? { member } : { unknownAt: entry.depth };
 }
 
-/** The library target of a standard-library member: its declaring owner. */
-export function stdTarget(r: GoResolver, member: StdMember): LibraryTarget {
-  return {
-    ecosystem: "go-std",
-    unit: member.ownerPkg,
-    symbol: `${member.ownerType}.${member.name}`,
-    evidence: "declaring-owner",
-  };
+/**
+ * The library target of a library member: its declaring owner, in the
+ * standard library or (with its version) in a dependency package.
+ */
+export function stdTarget(
+  r: GoResolver,
+  member: StdMember,
+  from: string,
+): LibraryTarget | undefined {
+  const symbol = `${member.ownerType}.${member.name}`;
+  if (stdTable().hasPackage(member.ownerPkg) || member.ownerPkg === "builtin")
+    return {
+      ecosystem: "go-std",
+      unit: member.ownerPkg,
+      symbol,
+      evidence: "declaring-owner",
+    };
+  const table = dependencyTable(r, member.ownerPkg, from);
+  return (
+    table &&
+    libraryTarget(r, table.origin, member.ownerPkg, symbol, "declaring-owner")
+  );
 }
 
 /**
@@ -207,7 +295,7 @@ export function stdMemberTarget(
     );
   if (type?.kind === "external" && type.std && !type.shadowable) {
     const member = stdMember(r, type.std, desc.n, link.file);
-    return member && stdTarget(r, member);
+    return member && stdTarget(r, member, link.file);
   }
   if (type?.kind === "project") {
     const found = selectName(
@@ -219,7 +307,9 @@ export function stdMemberTarget(
       false,
       true,
     );
-    return found.kind === "library" ? stdTarget(r, found.member) : undefined;
+    return found.kind === "library"
+      ? stdTarget(r, found.member, link.file)
+      : undefined;
   }
   return undefined;
 }
