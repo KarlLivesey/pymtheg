@@ -17,7 +17,7 @@ import {
   goHeader,
   goModCache,
   goSums,
-  type SourceMissing,
+  type PackageDirectory,
   verifiedPackageDirectory,
 } from "./dependency-names.js";
 import { libraryOrigin, type LibraryOrigin } from "./gomod.js";
@@ -40,6 +40,8 @@ export interface DependencyPackage {
   aliases: Map<string, { pkg: string; name: string }>;
   objects: Map<string, StdObject>;
 }
+/** Why a dependency package's source is not read. */
+export type SourceMissing = Extract<PackageDirectory, { missing: string }>;
 export type DependencyLookup = DependencyPackage | SourceMissing | undefined;
 
 /** What the table needs from the resolver: plain data and its memo. */
@@ -108,8 +110,7 @@ function readPackage(
   if (!found || "missing" in found) return found;
   const name = reader.packageName(origin, path);
   if (!name) return { missing: "unreadable" };
-  const files: { result: ParseResult; fact: FileFact; certain: boolean }[] =
-    [];
+  const files: { result: ParseResult; fact: FileFact; certain: boolean }[] = [];
   for (const entry of found.entries.sort()) {
     if (
       !entry.endsWith(".go") ||
@@ -273,7 +274,10 @@ function tableOf(
           if (!certain) continue;
           const target = termType(data.target as TypeTerm | undefined);
           if (target.k === "named")
-            pkg.aliases.set(symbol.name, { pkg: target.pkg, name: target.name });
+            pkg.aliases.set(symbol.name, {
+              pkg: target.pkg,
+              name: target.name,
+            });
           break;
         }
         case "field":

@@ -533,7 +533,10 @@ test("a member of a dependency type is its declaring owner, read from the module
   const cache = await mkdtemp(join(tmpdir(), "pymtheg-go-modcache-"));
   const dep = "example.org/dep";
   await mkdir(join(cache, "cache/download", dep, "@v"), { recursive: true });
-  await writeFile(join(cache, "cache/download", dep, "@v/v1.0.0.ziphash"), "h1:dep=\n");
+  await writeFile(
+    join(cache, "cache/download", dep, "@v/v1.0.0.ziphash"),
+    "h1:dep=\n",
+  );
   await mkdir(join(cache, `${dep}@v1.0.0`), { recursive: true });
   await writeFile(
     join(cache, `${dep}@v1.0.0/dep.go`),
@@ -594,8 +597,14 @@ test("a member of a dependency type is its declaring owner, read from the module
       versionSource: "go.mod",
       evidence: "declaring-owner",
     });
-    assert.deepEqual(outcome(at(links, "u/u.go", "c.Name")), owner("Client.Name"));
-    assert.deepEqual(outcome(at(links, "u/u.go", "c.Sub")), owner("Client.Sub"));
+    assert.deepEqual(
+      outcome(at(links, "u/u.go", "c.Name")),
+      owner("Client.Name"),
+    );
+    assert.deepEqual(
+      outcome(at(links, "u/u.go", "c.Sub")),
+      owner("Client.Sub"),
+    );
     // A field's type from the dependency's source: io.Writer's method.
     assert.equal(outcome(at(links, "u/u.go", "c.Sub().Out.Write")).unit, "io");
     // Promoted through an embedded field, or declared only for some builds:
