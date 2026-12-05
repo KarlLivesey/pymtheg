@@ -385,7 +385,7 @@ test("a requirement link to an anonymous struct's field keeps its anchor; renami
 test("search and file listings put generated anonymous-struct symbols after named declarations", async () => {
   // bbolt: `graph search name` filled its first page with table-test
   // `name` fields and pushed `(*worker).name` down.
-  const { LanguageRegistry, indexProject, openSqliteGraphStore } = await import(
+  const { languageRegistry, indexProject, openSqliteGraphStore } = await import(
     "../dist/graph/index.js"
   );
   const go = (await import("../dist/graph/languages/go/index.js")).default;
@@ -411,7 +411,7 @@ test("search and file listings put generated anonymous-struct symbols after name
     );
     await indexProject(
       root,
-      new LanguageRegistry([go]),
+      languageRegistry([go]),
       graphStore.graphStorage(store),
     );
     const first = graphStore.searchSymbols(store, "name", 2);
