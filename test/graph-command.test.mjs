@@ -285,7 +285,9 @@ test("bounds never turn unresolved calls or a bounded absence into a definite re
       root,
       limit: 1,
     });
-    assert.equal(tinyPath.data.found, false);
+    // A small result limit bounds what is returned, not the route search.
+    assert.equal(tinyPath.data.found, true);
+    assert.ok(tinyPath.data.observedLinks.length <= 1);
     assert.ok(tinyPath.data.visited <= tinyPath.data.maxNodes);
     const search = await executeGraph({
       command: "search",
