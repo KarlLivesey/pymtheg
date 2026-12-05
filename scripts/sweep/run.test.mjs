@@ -113,11 +113,12 @@ test("C-109: --rust-inputs binds one selected Rust pin exactly to an absolute de
 
 // C-117: a minimal build with every graph runtime input of a packed package.
 const goFiles = ["src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
+const rustTable = "src/graph/languages/rust/std/table.txt.gz";
 async function graphBuild() {
   const root = await mkdtemp(join(tmpdir(), "pym-build-"));
   const files = { "package.json": JSON.stringify({ name: "pymtheg", version: "0.1.0" }), "package-lock.json": "{}",
     "dist/cli/main.js": "", "grammars/go/tree-sitter-go.wasm": "go", "grammars/rust/tree-sitter-rust.wasm": "rust",
-    [goFiles[0]]: "package main", [goFiles[1]]: "table", "src/graph/languages/rust/std/table.txt.gz": "rust table" };
+    [goFiles[0]]: "package main", [goFiles[1]]: "table", [rustTable]: "rust table" };
   for (const [path, text] of Object.entries(files)) {
     await mkdir(join(root, dirname(path)), { recursive: true });
     await writeFile(join(root, path), text);
@@ -160,10 +161,10 @@ test("C-117: a directory build's digest covers each Go runtime input and names a
     assert.equal(await earlierBuildDigest(missing), earlier, `the earlier digest ignored ${input}`);
     await assert.rejects(localBuild(scratch, missing), lacks("Build directory", input));
   }
-  // The replay's shape: neither Go file.
+  // The replay's shape: neither Go file nor the Rust table.
   const replay = await graphBuild();
   await rm(join(replay, "src"), { recursive: true });
-  await assert.rejects(localBuild(scratch, replay), lacks("Build directory", ...goFiles));
+  await assert.rejects(localBuild(scratch, replay), lacks("Build directory", ...goFiles, rustTable));
 
   // A required input that is a directory, or sits under a file, is missing too.
   const odd = await graphBuild();
