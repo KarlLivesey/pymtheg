@@ -622,8 +622,8 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   forms, `vec`, `format`, `write`, `writeln`, `panic`, `todo`, `unreachable`,
   `unimplemented`, `dbg`, `matches`) unless a captured binding of that name
   could compete there (a captured `macro_rules!` of that name competes only
-  where it is in textual scope, or through a path or import); audited
-  ecosystem macros; and a workspace `macro_rules!` macro that the invocation
+  where it is in textual scope, or through a path or import); and a
+  workspace `macro_rules!` macro that the invocation
   names definitely and whose every arm is readable and emits, at its top
   level, no item keyword, `let`, attribute, `tt`/`item`/`stmt` fragment or
   metavariable used as a macro name, and invokes there only macros that are
@@ -647,8 +647,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   Receiver calls still require the declaring owner. When `no_std` can apply,
   an unshadowed prelude name shared with `std` records its declaration in
   `core`. When `no_core` can apply, sysroot names need an explicit binding
-  and implicit prelude targets stay open. The standard-library catalog and
-  audited registry releases can verify explicit import namespaces. A
+  and implicit prelude targets stay open. The standard-library catalog can
+  verify explicit import namespaces; a registry crate's import namespace
+  stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
   explanation, including whole-crate imports and checkout candidate sets.
