@@ -94,7 +94,28 @@ test("a link in a constrained file sees only the variants built with it", async 
       "func (h *NetNS) extra() {}",
       "func use2(ns *NetNS) { ns.extra() }",
     ),
+    // x/sys/unix: one variable per port file, read from per-port files.
+    "u/addr_darwin_amd64.go": lines("package u", "var addr uintptr"),
+    "u/addr_openbsd_ppc64.go": lines("package u", "var addr uintptr"),
+    "u/addr_openbsd_arm64.go": lines("package u", "var addr uintptr"),
+    "u/use_openbsd_ppc64.go": lines(
+      "package u",
+      "func a() uintptr { return addr }",
+    ),
+    "u/use_openbsd.go": lines("package u", "func b() uintptr { return addr }"),
   });
+  // Resolved to the variants that are its declaration in some build of the
+  // referencing file: one, or every one that can be.
+  assert.equal(
+    at(links, "u/use_openbsd_ppc64.go", "addr").target,
+    "u/addr_openbsd_ppc64.go:var:addr",
+  );
+  const openbsd = at(links, "u/use_openbsd.go", "addr");
+  assert.equal(openbsd.resolution, "resolved");
+  assert.deepEqual(openbsd.candidates, [
+    "u/addr_openbsd_arm64.go:var:addr",
+    "u/addr_openbsd_ppc64.go:var:addr",
+  ]);
   assert.equal(
     at(links, "t/netns_linux.go", "ns.close").target,
     "t/netns_linux.go:method:(*NetNS).close",
