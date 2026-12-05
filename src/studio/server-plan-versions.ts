@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+/** Plan versions in Studio: status and drift reads, and version changes.
+ * Reads use the last code index (Studio never indexes on a click); the
+ * answer names stale files so the page can say built-ness may be behind. */
+import { z } from "zod";
+import { planDrift } from "../architecture/plan-drift.js";
+import {
+  changePlanVersion,
+  planVersionStatus,
+  PlanVersionError,
+  type PlanVersionChange,
+} from "../architecture/plan-versions-store.js";
+import { StudioError } from "./service.js";
+import { abortOnClose, body, type StudioRoute } from "./server-http.js";
+
+const name = z.string().min(1).max(60);
+const text = (max: number) => z.string().max(max).optional();
+const changeSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("start"),
+      id: name,
+      title: text(240),
+      note: text(10000),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("plan"),
+      items: z
+        .array(
+          z
+            .object({ item: z.string().min(1).max(120), group: text(120) })
+            .strict(),
+        )
+        .min(1)
+        .max(200),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.enum(["drop", "carry", "replan"]),
+      item: z.string().min(1).max(120),
+      reason: text(4000),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("finish"),
+      next: z
+        .object({ id: name, title: text(240), note: text(10000) })
+        .strict(),
+    })
+    .strict(),
+]);
+
+/** Plan-version refusals keep their code; a refusal is a conflict or bad input, never a crash. */
+function studioError(error: unknown): unknown {
+  if (!(error instanceof PlanVersionError)) return error;
+  const conflict = [
+    "conflict",
+    "unfinished-items",
+    "version-open",
+    "version-exists",
+    "no-open-version",
+  ].includes(error.code);
+  return new StudioError(
+    error.code === "no-plan" ? 404 : conflict ? 409 : 400,
+    error.message,
+  );
+}
+
+export async function planVersionRoutes({
+  req,
+  res,
+  url,
+  service,
+  send,
+}: StudioRoute): Promise<boolean> {
+  if (!url.pathname.startsWith("/api/plan-versions")) return false;
+  const cancel = abortOnClose(res);
+  const options = { root: service.root, noSync: true, signal: cancel.signal };
+  try {
+    if (req.method === "GET" && url.pathname === "/api/plan-versions")
+      return send(
+        await planVersionStatus({
+          ...options,
+          ...(url.searchParams.get("version")
+            ? { version: url.searchParams.get("version")! }
+            : {}),
+        }),
+      );
+    if (req.method === "GET" && url.pathname === "/api/plan-versions/drift")
+      return send(await planDrift(options));
+    if (req.method === "POST" && url.pathname === "/api/plan-versions") {
+      const parsed = changeSchema.safeParse(await body(req));
+      if (!parsed.success)
+        throw new StudioError(400, "Choose a valid plan-version change.");
+      const change = Object.fromEntries(
+        Object.entries(parsed.data).filter(([, v]) => v !== undefined),
+      ) as PlanVersionChange;
+      return send(
+        await changePlanVersion({ ...options, ...change, studio: service }),
+      );
+    }
+  } catch (error) {
+    throw studioError(error);
+  }
+  return false;
+}
