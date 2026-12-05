@@ -37,7 +37,9 @@ async function shownStatus(
   const stored = (e: ArchitectureEntity) => e.status;
   if (
     revision ||
-    !index.entities.some((e) => e.id.startsWith("plan:") && codeKinds.has(e.kind))
+    !index.entities.some(
+      (e) => e.id.startsWith("plan:") && codeKinds.has(e.kind),
+    )
   )
     return stored;
   let statuses: Record<string, string>;
