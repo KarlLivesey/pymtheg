@@ -210,6 +210,20 @@ test("conditional names cannot silently fall back to a different value", async (
     ),
   );
   assert.equal(twins.targets("f")[0].length, 2);
+  // Nothing else can bind `S`: where it is absent `run` does not build. A
+  // bare value could be a local the lookup did not see, so it stays open.
+  const only = await graph(
+    lib('#[cfg(feature="x")]struct S;#[cfg(test)]fn f(){}fn run(_:S){f();}'),
+  );
+  only.one("S", "S", "types");
+  only.unknown("f");
+  // An import's sibling may be a library item: the gated module does not decide.
+  const sibling = await graph(
+    lib(
+      "mod sync{#[cfg(not(a))]pub(crate) use std::sync::{Mutex};#[cfg(a)]pub(crate) use spin::{Mutex};#[cfg(any(a,test))]mod spin{pub struct Mutex;}}mod user{use crate::sync::Mutex;pub fn g(_:Mutex){}}",
+    ),
+  );
+  sibling.unknown("Mutex", "types");
 });
 
 const workspace = {
