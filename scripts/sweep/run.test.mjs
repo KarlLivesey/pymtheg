@@ -117,7 +117,7 @@ async function graphBuild() {
   const root = await mkdtemp(join(tmpdir(), "pym-build-"));
   const files = { "package.json": JSON.stringify({ name: "pymtheg", version: "0.1.0" }), "package-lock.json": "{}",
     "dist/cli/main.js": "", "grammars/go/tree-sitter-go.wasm": "go", "grammars/rust/tree-sitter-rust.wasm": "rust",
-    [goFiles[0]]: "package main", [goFiles[1]]: "table" };
+    [goFiles[0]]: "package main", [goFiles[1]]: "table", "src/graph/languages/rust/std/table.txt.gz": "rust table" };
   for (const [path, text] of Object.entries(files)) {
     await mkdir(join(root, dirname(path)), { recursive: true });
     await writeFile(join(root, path), text);
