@@ -31,9 +31,12 @@ try {
   const current = await saveStoreCheckpoint(a, "Local WAL decision", "test", [
     { path: "decision.md", text: "## Storage\nChoose WAL." },
   ]);
-  const other = await saveStoreCheckpoint(b, "Remote journal decision", "test", [
-    { path: "decision.md", text: "## Storage\nChoose journal." },
-  ]);
+  const other = await saveStoreCheckpoint(
+    b,
+    "Remote journal decision",
+    "test",
+    [{ path: "decision.md", text: "## Storage\nChoose journal." }],
+  );
   await importStoreHistory(a, exportStoreHistory(b));
   assert.equal(readStoreIndex(a).id, current.id);
   closeArchitectureStore(a);
