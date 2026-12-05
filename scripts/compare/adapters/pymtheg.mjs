@@ -205,7 +205,13 @@ export function normalise({ db: path, readText }) {
           },
           certainty,
         });
-      } else if (r.resolution === "ambiguous" && candidates.has(r.id)) {
+      } else if (
+        // A set of several targets: resolved from graph schema 5, a
+        // candidate set (`ambiguous`) before it.
+        (r.resolution === "ambiguous" ||
+          (r.resolution === "resolved" && !r.target)) &&
+        candidates.has(r.id)
+      ) {
         const members = candidates.get(r.id).filter((m) => sym.has(m));
         const set = {
           id: r.id.slice(5, 17),
