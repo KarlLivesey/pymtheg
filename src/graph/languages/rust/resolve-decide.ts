@@ -8,6 +8,7 @@ import {
 } from "./library-audit.js";
 import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
+import { dependencyMethodFor } from "./resolve-dependency-methods.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
@@ -93,7 +94,8 @@ export function decideLinks(st: RustResolver) {
         continue;
       }
     }
-    // A dependency trait object's method (resolve-trait-objects.ts).
+    // A dependency trait object's method (resolve-trait-objects.ts), or a
+    // dependency type's inherent method (resolve-dependency-methods.ts).
     if (
       d.method &&
       !found.complete &&
@@ -101,7 +103,8 @@ export function decideLinks(st: RustResolver) {
       !found.failedFiles?.length &&
       !found.reason?.includes("failed-file-unseen-declarations")
     ) {
-      const library = objectLibraryMethod(st, l, d);
+      const library =
+        objectLibraryMethod(st, l, d) ?? dependencyMethodFor(st, l, d);
       if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;

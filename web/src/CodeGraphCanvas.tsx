@@ -25,6 +25,8 @@ export interface DrawnEdge {
   kinds: Record<string, number>;
   /** Every counted link is one of a complete set of several targets. */
   allOf: boolean;
+  /** A connection the plan states (not a link in the code). */
+  planned?: boolean;
 }
 export const KIND_GROUPS: { id: string; label: string; kinds: string[] }[] = [
   { id: "calls", label: "Calls", kinds: ["calls"] },
@@ -209,14 +211,21 @@ export function CodeGraphCanvas({
                 selected && edge.from !== selected && edge.to !== selected;
               return (
                 <path
-                  key={edge.from + "\u0000" + edge.to}
-                  className={`code-graph-edge kind-${groupOf(kinds[0]![0])} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
+                  key={
+                    (edge.planned ? "plan\u0000" : "") +
+                    edge.from +
+                    "\u0000" +
+                    edge.to
+                  }
+                  className={`code-graph-edge ${edge.planned ? "planned" : `kind-${groupOf(kinds[0]![0])}`} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
                   d={`M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`}
                   strokeWidth={1 + 5 * Math.sqrt(count / heaviest)}
                   markerEnd="url(#code-graph-arrow)"
                 >
                   <title>
-                    {`${count} link${count === 1 ? "" : "s"}${edge.allOf ? " (all of several targets)" : ""}: ` +
+                    {(edge.planned
+                      ? "Planned: "
+                      : `${count} link${count === 1 ? "" : "s"}${edge.allOf ? " (all of several targets)" : ""}: `) +
                       kinds.map(([k, n]) => `${n} ${k}`).join(", ")}
                   </title>
                 </path>

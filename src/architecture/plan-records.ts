@@ -16,6 +16,8 @@ export interface PlanRecordInput {
   note?: string | undefined;
   /** Kind of a new record; default `requirement`. */
   kind?: PlanItem["kind"] | undefined;
+  /** The record's status, e.g. `accepted` to settle a decision or risk. */
+  status?: PlanItem["status"] | undefined;
   /** Planned connections from this record, added to those it has. */
   connections?: { kind: ConnectionKind; to: string }[] | undefined;
 }
@@ -52,6 +54,7 @@ export function planRecords(
     }
     if (input.title?.trim()) record.title = input.title.trim();
     if (input.note !== undefined) record.detail = input.note;
+    if (input.status !== undefined) record.status = input.status;
   }
   const ids = new Set(next.map((i) => i.id));
   const unknown = inputs

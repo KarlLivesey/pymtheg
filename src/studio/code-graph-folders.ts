@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
-// The folder levels of Studio's code graph. A rebuildable rollup of the
-// stored graph, kept in its own SQLite file beside the graph, holds each
-// file's declaration count and the links between each pair of files counted
-// by kind and class. It is built inside SQLite once per index (nothing is
-// held in memory) and kept across Studio sessions. A folder level is one
-// bounded query of the rollup: its children (the largest, up to a limit) and
-// the counted links between them.
+// The folder levels of Studio's code graph. They read the graph's per-file
+// rollup (src/graph/store-rollup.ts): each file's declaration count and the
+// links between each pair of files counted by kind and class, kept current by
+// every index run. A store indexed before the rollup existed gets the same
+// rollup built here, inside SQLite in a file beside the graph, until its next
+// index. A folder level is one bounded query of it: its children (the
+// largest, up to a limit) and the counted links between them.
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
+import { rollupData, rollupStatements } from "../graph/store-rollup.js";
 import {
   checkedPath,
   MORE,
   OUTSIDE,
-  STRUCTURE,
   type CodeGraphEdge,
   type EdgeClass,
   type OpenCount,
@@ -42,7 +42,7 @@ export interface FolderLinks {
 }
 
 const NODE_LIMIT = 80;
-const ROLLUP_VERSION = "1";
+const ROLLUP_VERSION = "2";
 
 /**
  * Opens the rollup beside the graph (in memory if that folder cannot be
@@ -87,36 +87,10 @@ function graphStamp(db: DatabaseSync): string {
 }
 
 /** The rollup's two parts: files first (cheap), then the link pairs. */
+const whole = rollupStatements("SELECT path FROM g.graph_files", "g.");
 const PARTS = {
-  files: [
-    "DROP TABLE IF EXISTS files",
-    "CREATE TABLE files(path TEXT PRIMARY KEY,symbols INTEGER NOT NULL) WITHOUT ROWID",
-    `INSERT INTO files SELECT f.path,(SELECT count(*) FROM g.graph_symbols s WHERE s.file=f.path)
-     FROM g.graph_files f`,
-  ],
-  pairs: [
-    "DROP TABLE IF EXISTS pairs",
-    "CREATE TABLE pairs(src TEXT NOT NULL,dst TEXT,kind TEXT NOT NULL,class TEXT NOT NULL,n INTEGER NOT NULL)",
-    // One target: the link's own target.
-    `INSERT INTO pairs SELECT l.file,t.file,l.kind,'resolved',count(*)
-     FROM g.graph_links l JOIN g.graph_symbols t ON t.id=l.target
-     WHERE l.kind<>'${STRUCTURE}' GROUP BY l.file,t.file,l.kind`,
-    // A complete set of several targets: counted once per target file.
-    `INSERT INTO pairs SELECT l.file,t.file,l.kind,'all-of',count(DISTINCT l.id)
-     FROM g.graph_links l JOIN g.graph_candidates c ON c.link=l.id
-     JOIN g.graph_symbols t ON t.id=c.symbol
-     WHERE l.target IS NULL AND l.resolution='resolved' AND l.kind<>'${STRUCTURE}'
-     GROUP BY l.file,t.file,l.kind`,
-    // No target in the project: unknown, or libraries only.
-    `INSERT INTO pairs SELECT l.file,NULL,l.kind,
-       CASE WHEN l.resolution='unresolved' THEN 'unresolved' ELSE 'library' END,count(*)
-     FROM g.graph_links l
-     WHERE l.target IS NULL AND l.kind<>'${STRUCTURE}'
-       AND NOT EXISTS (SELECT 1 FROM g.graph_candidates c WHERE c.link=l.id)
-     GROUP BY l.file,l.kind,4`,
-    "CREATE INDEX pairs_src ON pairs(src)",
-    "CREATE INDEX pairs_dst ON pairs(dst)",
-  ],
+  files: [rollupData, "DELETE FROM graph_rollup_files", ...whole.files],
+  pairs: [rollupData, "DELETE FROM graph_rollup_pairs", ...whole.pairs],
 };
 
 /** Rebuilds one part of the rollup if the graph changed since it was built. */
@@ -187,13 +161,13 @@ function shownChildren(db: DatabaseSync, dir: string) {
     db,
     `SELECT ${childOf("path")} AS id,count(*) AS files,sum(symbols) AS symbols,
        min(path) AS first,max(path) AS last
-     FROM files WHERE ${inside("path")} GROUP BY id
+     FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id
      ORDER BY symbols DESC,id LIMIT ${NODE_LIMIT}`,
     values,
   );
   const [{ n }] = run(
     db,
-    `SELECT count(DISTINCT ${childOf("path")}) AS n FROM files WHERE ${inside("path")}`,
+    `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
     values,
   ) as [{ n: number }];
   return { rows, total: Number(n), prefix: values.prefix };
@@ -228,7 +202,7 @@ export function folderLinks(db: DatabaseSync, dir: string): FolderLinks {
     shownChildren(db, dir).rows.map((row) => row.id as string),
   );
   const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
-  const sums = `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n) AS n FROM pairs`;
+  const sums = `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n) AS n FROM graph_rollup_pairs`;
   const rows = [
     ...run(
       db,

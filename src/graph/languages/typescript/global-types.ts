@@ -15,9 +15,11 @@ const programTypes = new WeakMap<
     hasInstalledTypes: boolean;
     expectsNode: boolean;
     missingPackageTypes: boolean;
-    /** A type entry the checkout requests, other than node's, is missing:
-     * it may declare or merge any global, so the globals are incomplete. */
+    /** A type entry the checkout requests is missing: it may declare or
+     * merge any global, so the globals are incomplete. */
     incompleteGlobals: boolean;
+    /** Type directive names the program has declarations for. */
+    available: ReadonlySet<string>;
   }
 >();
 
@@ -83,9 +85,8 @@ export function globalTypeAvailability(
     missingPackageTypes: missing.some(
       (name) => !/^(?:\.{1,2}\/|\/)/.test(name),
     ),
-    incompleteGlobals: missing.some(
-      (name) => requested.has(name) && !node(name),
-    ),
+    incompleteGlobals: missing.some((name) => requested.has(name)),
+    available,
   };
   programTypes.set(program, result);
   return result;

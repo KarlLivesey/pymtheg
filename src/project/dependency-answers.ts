@@ -179,16 +179,21 @@ async function carryOut(
     return "no temp copy for this language";
   const [name, ...args] = gap.command.split(" ");
   const tool = await toolOnPath(name!, root);
-  if (!tool) return `no ${name} on PATH outside the checkout`;
+  // The project's own tool only: no other package manager stands in.
+  if (!tool)
+    return `${name} is not installed (a ${name} inside the project is never run), so \`${gap.command}\` did not run; no other package manager is used instead`;
   if (answer === "yes")
     return run(tool, args, join(root, gap.directory), write, signal);
   // Go's temp copy: the missing modules by version, from an empty folder,
   // so nothing of the project (go.mod, go.work, toolchain lines) applies.
-  const { goModuleCache, missingModules } = await import(
+  const { missingModules } = await import(
     "../graph/languages/go/dependency-check.js"
   );
+  const { goModCache } = await import(
+    "../graph/languages/go/dependency-names.js"
+  );
   const text = await readFile(join(root, gap.directory, "go.mod"), "utf8");
-  const targets = missingModules(text, goModuleCache(process.env)).absent.map(
+  const targets = missingModules(text, goModCache(process.env)).absent.map(
     (m) => m.target,
   );
   const folder = await mkdtemp(join(tmpdir(), "pymtheg-go-"));
