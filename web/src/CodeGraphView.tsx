@@ -224,7 +224,7 @@ export function CodeGraphView() {
           <input
             className="search"
             aria-label="Search the code graph"
-            placeholder="Search declarations and files…"
+            placeholder="Search declarations, files and notes…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -368,6 +368,7 @@ function draw(data: FolderView | FileView, kinds: Set<string>) {
         label: s.name,
         detail: `${s.kind} · line ${s.line}${s.folded ? ` · ${s.folded} nested` : ""}`,
         type: "symbol",
+        note: s.note,
         ...openCounts(data.open, s.id),
       });
     for (const f of data.files)
