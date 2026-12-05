@@ -45,7 +45,9 @@ try {
     .getByRole("button", { name: "Review project setup", exact: true })
     .click();
   const changes = dialog.getByRole("region", { name: "Documentation changes" });
-  await expect(changes).toContainText("0 added, 0 changed, 1 removed");
+  await expect(changes).toContainText(
+    "Importing would add 0, change 0 and remove 1.",
+  );
   await expect(changes).not.toContainText(".pymtheg-imports");
   await expect(changes).toContainText("docs/design.md");
   await page.screenshot({

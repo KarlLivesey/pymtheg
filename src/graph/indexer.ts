@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // The index run: captures the tree, parses what changed, then runs each
 // module's project analysis and resolution, and records the run's completion.
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
 import { compare } from "./identity.js";
 import { analyzeModule } from "./indexer-analyze.js";
 import {
   captureSources,
+  excludedDirectories,
+  walkFiles,
   changedContextPaths,
   claimPaths,
   verifyCapture,
@@ -28,6 +28,7 @@ import type { LanguageRegistry } from "./registry.js";
 import { stage } from "./work.js";
 import type {
   AnalysisPath,
+  ModuleNotice,
   ContextFile,
   GraphFile,
   GraphStorage,
@@ -64,6 +65,8 @@ export interface IndexReport {
   toolchains?: { module: string; note: Json }[];
   /** Per module that reported one: the analysis path and why (C-38A). */
   analysisPaths?: ({ module: string } & AnalysisPath)[];
+  /** Problems modules went on past; absent when none was reported. */
+  notices?: ({ module: string } & ModuleNotice)[];
 }
 export interface IndexOptions {
   excludeDirectories?: readonly string[];
@@ -135,27 +138,15 @@ async function indexStaged(
     resolutionErrors: [],
   };
   const paths: string[] = [];
-  const excluded = new Set([
-    ".git",
-    "node_modules",
-    ".codegraph",
-    // The project's own Pymtheg storage (graph, toolchain helpers): never source.
-    ".pymtheg",
-    ...(options.excludeDirectories ?? []),
-  ]);
-  async function walk(directory: string): Promise<void> {
-    const entries = await readdir(join(root, directory), {
-      withFileTypes: true,
-    });
-    for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
-      const path = directory ? `${directory}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) report.ignoredSymlinks.push(path);
-      else if (entry.isDirectory()) {
-        if (!excluded.has(entry.name)) await walk(path);
-      } else if (entry.isFile() && !options.excludeFiles?.includes(path))
-        paths.push(path);
-    }
-  }
+  const excluded = excludedDirectories(options.excludeDirectories);
+  const walk = async () => {
+    paths.push(
+      ...(await walkFiles(root, excluded, {
+        excludeFiles: options.excludeFiles,
+        onSymlink: (path) => report.ignoredSymlinks.push(path),
+      })),
+    );
+  };
   // The run begins before it walks the tree and reads the store, so that any
   // other run's write from here on stops this one before it writes (C-22;
   // C-62: the walk too, so a file another run indexes after this run's walk
@@ -165,7 +156,7 @@ async function indexStaged(
   // touched can be trusted as unchanged.
   const unfinished =
     (await stage("store.beginRun", () => store.beginIndexRun?.())) === true;
-  await stage("index.walk", () => walk(""));
+  await stage("index.walk", walk);
   paths.sort(compare);
   const completed = await stage("store.beginRun", () =>
     store.completedAnalysis?.(),
