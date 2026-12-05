@@ -1017,15 +1017,15 @@ test("plan versions: built comes from code links; finish needs every item built,
     await createCodeLink({ ...options, record: "R2", selector: "inner" });
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
-    // R2 is planned as part of R1, but the code only shows a call between
-    // them (no containment); R3 depends on R1 with no code connection.
-    assert.deepEqual(drift.unplanned, []);
+    // R2's call into R1 is not in the plan (its parent was removed);
+    // R3 depends on R1 with no code connection.
+    assert.deepEqual(
+      drift.unplanned.map((d) => [d.from, d.to, d.kinds]),
+      [["plan:R2", "plan:R1", ["calls"]]],
+    );
     assert.deepEqual(
       drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [
-        ["plan:R2", "plan:R1", "part-of", ["calls"]],
-        ["plan:R3", "plan:R1", "depends-on", undefined],
-      ],
+      [["plan:R3", "plan:R1", "depends-on", undefined]],
       JSON.stringify(drift),
     );
     // CLI: status text, finish, and a refused finish (exit 1, items named).
@@ -1103,10 +1103,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     });
     assert.deepEqual(
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
-      [
-        ["plan:R2", "plan:R1"],
-        ["plan:R3", "plan:R1"],
-      ],
+      [["plan:R3", "plan:R1"]],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
