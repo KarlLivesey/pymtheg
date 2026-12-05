@@ -3,6 +3,7 @@
 // gates they and their ancestors impose, and the attribute names that local
 // items or macro imports may shadow. Every query is memoised by node id.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import {
   attributeBindingShadows,
@@ -155,7 +156,7 @@ export function createAttributeAnalysis(root: Node) {
     if (
       !adts.includes(n.type) &&
       !["field_declaration", "enum_variant"].includes(n.type) &&
-      n.parent?.type !== "ordered_field_declaration_list"
+      parentOf(n)?.type !== "ordered_field_declaration_list"
     )
       return null;
     let owner: Node | null = n;
@@ -164,7 +165,7 @@ export function createAttributeAnalysis(root: Node) {
         ["block", "function_item", "impl_item", "mod_item"].includes(owner.type)
       )
         return null;
-      owner = owner.parent;
+      owner = parentOf(owner);
     }
     if (!owner) return null;
     const derived = effectiveAttributes(owner).some(
@@ -191,7 +192,7 @@ export function createAttributeAnalysis(root: Node) {
   function conditionsOn(n: Node): string[] {
     const cached = conditionCache.get(n.id);
     if (cached) return cached;
-    const inherited = n.parent ? conditionsOn(n.parent) : [];
+    const inherited = parentOf(n) ? conditionsOn(parentOf(n)!) : [];
     const own = attributesOn(n).flatMap((a) => cfg(meta(a), n));
     if (
       attributesOn(n)
@@ -220,15 +221,15 @@ export function createAttributeAnalysis(root: Node) {
   function explicitConditionsOn(n: Node): string[] {
     const cached = explicitCache.get(n.id);
     if (cached) return cached;
-    const inherited = n.parent ? explicitConditionsOn(n.parent) : [];
+    const inherited = parentOf(n) ? explicitConditionsOn(parentOf(n)!) : [];
     const own = attributesOn(n).flatMap((a) => cfg(meta(a), n, false));
     const result = [...new Set([...inherited, ...own])];
     explicitCache.set(n.id, result);
     return result;
   }
   function bindingContainer(n: Node): Node {
-    let p = n.parent;
-    while (p && !lexicalItemContainer(p)) p = p.parent;
+    let p = parentOf(n);
+    while (p && !lexicalItemContainer(p)) p = parentOf(p);
     return p ?? root;
   }
   function collectAttributeBindings(n: Node): void {
@@ -281,9 +282,9 @@ export function createAttributeAnalysis(root: Node) {
           "declaration_list",
           "block",
           "expression_statement",
-        ].includes(n.parent?.type ?? "");
+        ].includes(parentOf(n)?.type ?? "");
     const helperUnknown =
-      lexicalItemContainer(n.parent) &&
+      lexicalItemContainer(parentOf(n)) &&
       effectiveAttributes(n).some(
         (a) =>
           a.meta.name === "derive" || !knownAttributeName(a.meta.name, false),
@@ -322,12 +323,12 @@ export function createAttributeAnalysis(root: Node) {
     const rule = attributeRules.get(name.split("::")[0]!);
     if (!rule || rule.category === "builtin") return false;
     const head = name.split("::")[0]!;
-    let node: Node | null = n.type === "source_file" ? n : n.parent;
+    let node: Node | null = n.type === "source_file" ? n : parentOf(n);
     while (node) {
       const b = attributeBindings.get(node.id);
       if (b && attributeBindingShadows(head, b.names.has(head), b.macroUse))
         return true;
-      node = node.parent;
+      node = parentOf(node);
     }
     return false;
   }

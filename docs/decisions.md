@@ -2694,7 +2694,8 @@ link and is not detected.
 A link is never dropped or retargeted by resolution. `moved` requires
 established continuity, all of the following:
 
-- the recorded file is gone;
+- the symbol is gone from the recorded file (the file deleted, or the symbol
+  moved out of a file that remains; revised 5 December 2026);
 - exactly one same-identity symbol has identical text at a path that held no
   twin;
 - no twin on record has identical text (identical copies make every path's
@@ -4653,3 +4654,8 @@ Missing packages are now fetched (Rust module 84). A committed lock gets
 Cargo's own offline setting in force. A failed fetch shows as a
 `dependency-fetch-failed` warning in the index result and as a
 `pymtheg doctor` finding, and the index continues with what is cached.
+
+A failed fetch is retried by the next `graph index` even when nothing
+else changed (Rust module 85). It is recorded as a dependency input the
+next index run analyses again, while queries still treat the stored graph
+as current.
