@@ -1,49 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Inspected releases anchor the semver-family assumption. See W2-C3.md.
-export const ecosystemMacros = new Map<
-  string,
-  { version: string; minimum: string; names: Set<string> }
->([
-  [
-    "tracing",
-    {
-      version: "0.1.44",
-      minimum: "0.1.0",
-      names: new Set(["trace", "debug", "info", "warn", "error", "event"]),
-    },
-  ],
-  [
-    "log",
-    {
-      version: "0.4.35",
-      minimum: "0.4.4",
-      names: new Set(["trace", "debug", "info", "warn", "error"]),
-    },
-  ],
-  [
-    "metrics",
-    {
-      version: "0.24.6",
-      minimum: "0.24.0",
-      names: new Set(["counter", "gauge", "histogram"]),
-    },
-  ],
-  [
-    "anyhow",
-    {
-      version: "1.0.104",
-      minimum: "1.0.0",
-      names: new Set(["ensure", "bail", "anyhow"]),
-    },
-  ],
-  [
-    "tokio",
-    { version: "1.54.1", minimum: "1.0.0", names: new Set(["select"]) },
-  ],
-]);
-export const ecosystemMacroNames = new Set(
-  [...ecosystemMacros.values()].flatMap((c) => [...c.names]),
-);
+/** Cargo version requirements against locked releases. */
 type Version = [number, number, number];
 const compare = (a: Version, b: Version) =>
   a.reduce((d, n, i) => d || n - b[i]!, 0);
@@ -52,23 +8,6 @@ const versionTuple = (s: string): Version | undefined => {
   const ns = s.split(".").map(Number);
   return ns.every(Number.isSafeInteger) ? (ns as Version) : undefined;
 };
-function family(
-  audited: string,
-  minimum: string,
-): { low: Version; high: Version } {
-  const [major, minor] = versionTuple(audited)!;
-  const low = versionTuple(minimum)!;
-  return { low, high: major ? [major + 1, 0, 0] : [0, minor + 1, 0] };
-}
-export function compatibleRelease(
-  audited: string,
-  version: string | undefined,
-  minimum: string,
-): boolean {
-  const v = version && versionTuple(version);
-  const { low, high } = family(audited, minimum);
-  return !!v && compare(v, low) >= 0 && compare(v, high) < 0;
-}
 /** Stable-release intervals for ordinary Cargo requirements. Unknown stays unproved. */
 function requirementRange(
   requirement: string,
@@ -123,31 +62,6 @@ function requirementRange(
     if (compare(b, high) < 0) high = b;
   }
   return compare(low, high) < 0 ? { low, high } : undefined;
-}
-export function compatibleRequirement(
-  audited: string,
-  requirement: string | undefined,
-  minimum: string,
-): boolean {
-  const r =
-    requirement === undefined ? undefined : requirementRange(requirement);
-  const { low, high } = family(audited, minimum);
-  return !!r && compare(r.low, low) >= 0 && compare(r.high, high) <= 0;
-}
-export function auditedMacro(
-  packageName: string,
-  version: string | undefined,
-  name: string,
-  requirement?: string,
-): boolean {
-  const entry = ecosystemMacros.get(packageName);
-  return (
-    !!entry &&
-    (version === undefined
-      ? compatibleRequirement(entry.version, requirement, entry.minimum)
-      : compatibleRelease(entry.version, version, entry.minimum)) &&
-    entry.names.has(name)
-  );
 }
 export function matchesVersion(requirement: string, version: string): boolean {
   const r = requirementRange(requirement),

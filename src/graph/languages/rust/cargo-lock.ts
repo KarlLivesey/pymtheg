@@ -5,7 +5,7 @@
 import { posix as p } from "node:path";
 import type { ContextFile } from "../../types.js";
 import { readToml, table, type TomlTable } from "./toml.js";
-import { matchesVersion } from "./macro-catalog.js";
+import { matchesVersion } from "./cargo-requirement.js";
 import { cargoSources, lockSource } from "./cargo-sources.js";
 import type { MacroRegistry } from "./cargo.js";
 import { exactVersion, string, strings } from "./cargo-manifest.js";

@@ -180,7 +180,6 @@ export const inertItemAttributes = new Set([
   "automatically_derived",
   "rustfmt",
   "clippy",
-  "serde",
   "default",
 ]);
 
