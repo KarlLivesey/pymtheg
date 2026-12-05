@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // C-10 receiver recipes: a method call receiver with no written type as a
 // small typed expression the resolver evaluates against declarations.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { Bindings } from "./parse-bindings.js";

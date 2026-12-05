@@ -24,17 +24,17 @@ try {
   for (const path of ["local", "remote", "peer"]) await mkdir(join(root, path));
   a = await openArchitectureStore(join(root, "local"));
   b = await openArchitectureStore(join(root, "remote"));
-  saveStoreCheckpoint(a, "Base design", "test", [
+  await saveStoreCheckpoint(a, "Base design", "test", [
     { path: "decision.md", text: "## Storage\nChoose a journal." },
   ]);
-  importStoreHistory(b, exportStoreHistory(a));
-  const current = saveStoreCheckpoint(a, "Local WAL decision", "test", [
+  await importStoreHistory(b, exportStoreHistory(a));
+  const current = await saveStoreCheckpoint(a, "Local WAL decision", "test", [
     { path: "decision.md", text: "## Storage\nChoose WAL." },
   ]);
-  const other = saveStoreCheckpoint(b, "Remote journal decision", "test", [
+  const other = await saveStoreCheckpoint(b, "Remote journal decision", "test", [
     { path: "decision.md", text: "## Storage\nChoose journal." },
   ]);
-  importStoreHistory(a, exportStoreHistory(b));
+  await importStoreHistory(a, exportStoreHistory(b));
   assert.equal(readStoreIndex(a).id, current.id);
   closeArchitectureStore(a);
   a = null;
@@ -99,8 +99,8 @@ try {
     [current.id],
   );
   peer = await openArchitectureStore(join(root, "peer"));
-  importStoreHistory(peer, archive);
-  withdrawStoreBranchReview(
+  await importStoreHistory(peer, archive);
+  await withdrawStoreBranchReview(
     peer,
     archive.revisions.find((r) => r.id === other.id).reviewRecords[0].id,
     current.id,

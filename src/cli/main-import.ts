@@ -204,7 +204,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       });
       process.exitCode = merged.conflicts.length || brokenLinks.length ? 2 : 0;
     } else {
-      const index = saveStoreCheckpoint(
+      const index = await saveStoreCheckpoint(
         store,
         named >= 0
           ? (args[named + 1] ?? "Imported architecture")

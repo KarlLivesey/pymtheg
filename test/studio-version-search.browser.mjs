@@ -32,7 +32,7 @@ try {
     id: "R1",
     title: "Original requirement",
   };
-  const original = saveStoreCheckpoint(
+  const original = await saveStoreCheckpoint(
     store,
     "Original intent",
     "Edited planning record",
@@ -91,7 +91,7 @@ try {
   );
   state = await readImplementation(store);
   for (let i = 0; i < 25; i++)
-    saveStoreCheckpoint(
+    await saveStoreCheckpoint(
       store,
       "Plan update " + i,
       "Edited planning record",

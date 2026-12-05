@@ -219,23 +219,37 @@ export function mayBeCandidate(
   risk: TraitRisk,
 ): boolean {
   const impl = st.memberOwners.get(m.id);
-  const written = impl?.kind === "impl" ? str(data(impl).trait) : "";
-  if (!impl || !written) return true;
-  const path = compact(written).replace(/<[\s\S]*$/, "");
-  const places = ownerPlace(st, impl.file, str(data(impl).scope));
-  if (!places.length) return true;
-  return places.some((place) => {
-    const f = find(st, path, place, str(data(impl).scope), "type");
+  if (!impl || impl.kind !== "impl" || !str(data(impl).trait)) return true;
+  const key = `${impl.id}|${lookupMode(st)}`;
+  let trait = st.implTraits.get(key);
+  if (trait === undefined) {
+    trait = implTrait(st, impl);
+    st.implTraits.set(key, trait);
+  }
+  return !trait || risk.checkoutTraits.has(trait);
+}
+
+/** The one checkout trait an impl implements wherever it is placed, or null. */
+function implTrait(st: RustResolver, impl: GraphSymbol): GraphSymbol | null {
+  const path = compact(str(data(impl).trait)).replace(/<[\s\S]*$/, "");
+  const scope = str(data(impl).scope);
+  const places = ownerPlace(st, impl.file, scope);
+  let trait: GraphSymbol | null = null;
+  for (const place of places) {
+    const f = find(st, path, place, scope, "type");
     const t = f.symbols[0];
-    return (
+    if (
       !t ||
       !f.complete ||
-      !!f.failedFiles?.length ||
+      f.failedFiles?.length ||
       f.symbols.length !== 1 ||
       t.kind !== "trait" ||
-      risk.checkoutTraits.has(t)
-    );
-  });
+      (trait && trait !== t)
+    )
+      return null;
+    trait = t;
+  }
+  return trait;
 }
 
 /** The checkout traits declared directly in one lexical scope of a file. */

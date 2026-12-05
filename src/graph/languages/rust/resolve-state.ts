@@ -425,6 +425,8 @@ export class RustResolver {
   checkoutTraitMethodNames: Set<string> | undefined;
   /** Checkout traits by `file|scope` of their declaration. */
   traitsByScope: Map<string, GraphSymbol[]> | undefined;
+  /** An impl's one checkout trait, or null when it is not one (trait-risk). */
+  readonly implTraits = new Map<string, GraphSymbol | null>();
 
   /**
    * The traits a type implements outside the checkout's own traits: written
