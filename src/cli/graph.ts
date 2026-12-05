@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { type GraphCommand, type GraphResponse } from "../graph/commands.js";
+import {
+  type GraphCommand,
+  type GraphProgress,
+  type GraphResponse,
+} from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
@@ -20,6 +24,28 @@ function libraryText(library: GraphLibrary) {
 function symbolText(symbol: DisplaySymbol) {
   return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol)} ${symbol.id}`;
 }
+/** Index progress for a person: a line when a phase starts or ends and at
+ * each tenth of it, so a large index prints a few dozen lines, not one per
+ * file. */
+function progressLines(
+  write: (line: string) => void,
+): (progress: GraphProgress) => void {
+  // Phases interleave (inventory and parse alternate per file), so each
+  // phase keeps the last tenth it showed.
+  const shown = new Map<string, number>();
+  return (progress) => {
+    const key = `${progress.phase} ${progress.module ?? ""}`;
+    const tenth = progress.total
+      ? Math.floor((progress.done * 10) / progress.total)
+      : 10;
+    if (shown.get(key) === tenth) return;
+    shown.set(key, tenth);
+    write(
+      `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+    );
+  };
+}
+
 export function formatGraph(response: GraphResponse): string {
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
@@ -271,10 +297,7 @@ export async function graphCommand(
         signal,
         progress:
           positional[0] === "index"
-            ? (progress) =>
-                process.stderr.write(
-                  `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
-                )
+            ? progressLines((line) => process.stderr.write(line))
             : undefined,
       },
     );
