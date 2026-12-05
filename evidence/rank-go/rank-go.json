@@ -1,0 +1,3166 @@
+{
+ "build": {
+  "package": "pymtheg@0.1.0",
+  "source": "local build",
+  "sha256": "746aaf254f4c7702770fa75b1f73cc84876160ad33e9dd47636b235cbc704a97",
+  "digestScheme": "graph-runtime-v2",
+  "node": "v24.21.0"
+ },
+ "modes": {
+  "source": {
+   "finished": 40,
+   "unfinished": [],
+   "links": 5810060,
+   "level2": 5271468,
+   "coverage": 0.9073000967287773,
+   "candidateSets": 115270,
+   "knownCandidateSets": 111121,
+   "coverageWithKnownSets": 0.9264257167740092,
+   "pins": [
+    {
+     "id": "blevesearch/bleve",
+     "links": 74442,
+     "level2": 69030,
+     "coverage": 0.9272991053437576
+    },
+    {
+     "id": "charmbracelet/bubbletea",
+     "links": 12533,
+     "level2": 11387,
+     "coverage": 0.9085613979095188
+    },
+    {
+     "id": "cilium/ebpf",
+     "links": 50239,
+     "level2": 48040,
+     "coverage": 0.9562292243078087
+    },
+    {
+     "id": "cli/cli",
+     "links": 208993,
+     "level2": 197158,
+     "coverage": 0.9433713090869073
+    },
+    {
+     "id": "cockroachdb/pebble",
+     "links": 200940,
+     "level2": 189921,
+     "coverage": 0.9451627351448193
+    },
+    {
+     "id": "containerd/nerdctl",
+     "links": 89637,
+     "level2": 70524,
+     "coverage": 0.7867733190535159
+    },
+    {
+     "id": "distribution/distribution",
+     "links": 905747,
+     "level2": 729535,
+     "coverage": 0.805451191116283
+    },
+    {
+     "id": "duckdb/duckdb-go",
+     "links": 24930,
+     "level2": 24254,
+     "coverage": 0.9728840754111512
+    },
+    {
+     "id": "etcd-io/bbolt",
+     "links": 16898,
+     "level2": 16285,
+     "coverage": 0.9637235175760445
+    },
+    {
+     "id": "evanw/esbuild",
+     "links": 98034,
+     "level2": 97360,
+     "coverage": 0.9931248342411816
+    },
+    {
+     "id": "gin-gonic/gin",
+     "links": 21081,
+     "level2": 20227,
+     "coverage": 0.9594895877804658
+    },
+    {
+     "id": "go-chi/chi",
+     "links": 9539,
+     "level2": 9239,
+     "coverage": 0.9685501624908271
+    },
+    {
+     "id": "go-git/go-git",
+     "links": 138574,
+     "level2": 122502,
+     "coverage": 0.8840186470766522
+    },
+    {
+     "id": "go-task/task",
+     "links": 18346,
+     "level2": 17550,
+     "coverage": 0.9566117954867546
+    },
+    {
+     "id": "gofiber/fiber",
+     "links": 143673,
+     "level2": 128857,
+     "coverage": 0.8968769358195346
+    },
+    {
+     "id": "gohugoio/hugo",
+     "links": 139611,
+     "level2": 125994,
+     "coverage": 0.9024647055031481
+    },
+    {
+     "id": "golang-migrate/migrate",
+     "links": 14932,
+     "level2": 14229,
+     "coverage": 0.9529199035628181
+    },
+    {
+     "id": "golang/tools",
+     "links": 250367,
+     "level2": 241814,
+     "coverage": 0.9658381495963925
+    },
+    {
+     "id": "google/go-containerregistry",
+     "links": 321388,
+     "level2": 284710,
+     "coverage": 0.885876261714812
+    },
+    {
+     "id": "grpc/grpc-go",
+     "links": 241436,
+     "level2": 214620,
+     "coverage": 0.8889312281515598
+    },
+    {
+     "id": "hashicorp/raft",
+     "links": 15072,
+     "level2": 13950,
+     "coverage": 0.9255573248407644
+    },
+    {
+     "id": "hypermodeinc/badger",
+     "links": 30463,
+     "level2": 29563,
+     "coverage": 0.9704559629714736
+    },
+    {
+     "id": "junegunn/fzf",
+     "links": 25947,
+     "level2": 25041,
+     "coverage": 0.9650826685165915
+    },
+    {
+     "id": "kubernetes/klog",
+     "links": 8092,
+     "level2": 7750,
+     "coverage": 0.9577360355907069
+    },
+    {
+     "id": "labstack/echo",
+     "links": 31880,
+     "level2": 31139,
+     "coverage": 0.9767565872020075
+    },
+    {
+     "id": "mattn/go-sqlite3",
+     "links": 9650,
+     "level2": 8478,
+     "coverage": 0.8785492227979275
+    },
+    {
+     "id": "nats-io/nats-server",
+     "links": 387994,
+     "level2": 355275,
+     "coverage": 0.9156713763614901
+    },
+    {
+     "id": "open-telemetry/opentelemetry-go",
+     "links": 605325,
+     "level2": 551614,
+     "coverage": 0.911269152934374
+    },
+    {
+     "id": "pocketbase/pocketbase",
+     "links": 70629,
+     "level2": 67163,
+     "coverage": 0.9509266731795721
+    },
+    {
+     "id": "prometheus/client_golang",
+     "links": 29205,
+     "level2": 26961,
+     "coverage": 0.9231638418079096
+    },
+    {
+     "id": "protocolbuffers/protobuf-go",
+     "links": 217087,
+     "level2": 193920,
+     "coverage": 0.8932824167269343
+    },
+    {
+     "id": "rclone/rclone",
+     "links": 288015,
+     "level2": 274470,
+     "coverage": 0.9529711994166971
+    },
+    {
+     "id": "restic/restic",
+     "links": 64165,
+     "level2": 60500,
+     "coverage": 0.9428816332891763
+    },
+    {
+     "id": "samber/lo",
+     "links": 28881,
+     "level2": 25469,
+     "coverage": 0.8818600463972854
+    },
+    {
+     "id": "seaweedfs/seaweedfs",
+     "links": 863990,
+     "level2": 823360,
+     "coverage": 0.9529739927545458
+    },
+    {
+     "id": "spf13/cobra",
+     "links": 8886,
+     "level2": 8397,
+     "coverage": 0.9449696151249156
+    },
+    {
+     "id": "stretchr/testify",
+     "links": 19868,
+     "level2": 18790,
+     "coverage": 0.9457418965170122
+    },
+    {
+     "id": "syncthing/syncthing",
+     "links": 92277,
+     "level2": 87097,
+     "coverage": 0.9438646683355549
+    },
+    {
+     "id": "uber-go/zap",
+     "links": 16393,
+     "level2": 15427,
+     "coverage": 0.9410724089550417
+    },
+    {
+     "id": "wagoodman/dive",
+     "links": 14901,
+     "level2": 13868,
+     "coverage": 0.9306757935709012
+    }
+   ],
+   "buckets": [
+    {
+     "rank": 1,
+     "id": "vendored-imports",
+     "feature": "Code in vendor/: imports of other vendored packages not resolved (Go vendoring)",
+     "links": 82008,
+     "shareOfAllLinks": 0.014114828418295164,
+     "coverageIfFixedInOrder": 0.9214149251470725,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 82008,
+     "pins": 2,
+     "outcomes": {
+      "imports/unresolved": 6654,
+      "calls/unresolved": 28497,
+      "references/unresolved": 46857
+     },
+     "samples": [
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.39.0/attribute_group.go:844",
+       "code": "AWSECSLaunchtypeKey = attribute.Key(\"aws.ecs.launchtype\")",
+       "target": "attribute.Key",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/google/s2a-go/internal/proto/v2/s2a_go_proto/s2a.pb.go:780",
+       "code": "if protoimpl.UnsafeEnabled && x != nil {",
+       "target": "protoimpl.UnsafeEnabled",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.24.0/trace.go:891",
+       "code": "func AWSDynamoDBGlobalSecondaryIndexes(val ...string) attribute.KeyValue {",
+       "target": "attribute.KeyValue",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 2,
+     "id": "library-member",
+     "feature": "Field or method of a value whose declared type is a library type (e.g. *cobra.Command, http.Header); declaring owner not provable from the checkout",
+     "links": 81905,
+     "shareOfAllLinks": 0.014097100546293841,
+     "coverageIfFixedInOrder": 0.9355120256933663,
+     "candidateSets": 195,
+     "knownCandidateSets": 0,
+     "vendored": 321,
+     "pins": 40,
+     "outcomes": {
+      "calls/unresolved/library-member-unproven": 50793,
+      "references/unresolved/library-member-unproven": 22858,
+      "references/unresolved": 1806,
+      "calls/unresolved": 6253,
+      "calls/ambiguous/receiver-type-unknown": 192,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 3
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "balancer/grpclb/grpc_lb_v1/load_balancer.pb.go:453",
+       "code": "ms.StoreMessageInfo(mi)",
+       "target": "ms.StoreMessageInfo",
+       "outcome": "calls/unresolved/library-member-unproven"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "disk_usage_test.go:120",
+       "code": "end = []byte(td.CmdArgs[1].Key)",
+       "target": "td.CmdArgs[1].Key",
+       "outcome": "references/unresolved",
+       "goTypes": "field github.com/cockroachdb/datadriven.Key"
+      },
+      {
+       "repo": "gohugoio/hugo",
+       "site": "commands/list.go:176",
+       "code": "cmd.ValidArgsFunction = cobra.NoFileCompletions",
+       "target": "cmd.ValidArgsFunction",
+       "outcome": "references/unresolved/library-member-unproven"
+      }
+     ]
+    },
+    {
+     "rank": 3,
+     "id": "iface-checkout",
+     "feature": "Call through an interface value (interface declared in the checkout)",
+     "links": 66433,
+     "shareOfAllLinks": 0.011434133210328292,
+     "coverageIfFixedInOrder": 0.9469461589036946,
+     "candidateSets": 66433,
+     "knownCandidateSets": 64350,
+     "vendored": 1999,
+     "pins": 39,
+     "outcomes": {
+      "calls/ambiguous/external-implementers-possible,structural-match-unverified": 63700,
+      "calls/ambiguous/structural-match-unverified": 1255,
+      "calls/ambiguous/receiver-type-unknown": 268,
+      "calls/ambiguous/external-implementers-possible,structural-match-unverified,declarations-may-be-unseen": 1203,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 7
+     },
+     "samples": [
+      {
+       "repo": "gohugoio/hugo",
+       "site": "hugolib/page__meta.go:352",
+       "code": "pathInfo: fi.Meta().PathInfo,",
+       "target": "fi.Meta",
+       "outcome": "calls/ambiguous/external-implementers-possible,structural-match-unverified"
+      },
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "semconv/v1.45.0/openshiftconv/metric.go:1525",
+       "code": "if !m.Int64UpDownCounter.Enabled(ctx) {",
+       "target": "m.Int64UpDownCounter.Enabled",
+       "outcome": "calls/ambiguous/external-implementers-possible,structural-match-unverified"
+      },
+      {
+       "repo": "containerd/nerdctl",
+       "site": "cmd/nerdctl/container/container_rename_windows_test.go:36",
+       "code": "helpers.Ensure(\"run\", \"--isolation\", \"process\", \"-d\", \"--name\", testContainerName, testutil.CommonImage, \"sleep\", nerdtest.Infinity)",
+       "target": "helpers.Ensure",
+       "outcome": "calls/ambiguous/external-implementers-possible,structural-match-unverified"
+      }
+     ]
+    },
+    {
+     "rank": 4,
+     "id": "implicit-satisfaction",
+     "feature": "Implicit interface satisfaction (type's method set matches by name and count; signatures not verified)",
+     "links": 63741,
+     "shareOfAllLinks": 0.010970798924623841,
+     "coverageIfFixedInOrder": 0.9579169578283184,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 17025,
+     "pins": 40,
+     "outcomes": {
+      "implements/unresolved": 63741
+     },
+     "samples": [
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "semconv/v1.40.0/goconv/metric.go:214",
+       "code": "type MemoryAllocations struct {",
+       "target": "Int64ObservableCounter",
+       "outcome": "implements/unresolved"
+      },
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "internal/testprotos/test3/test3_hybrid/test.hybrid.pb.go:1945",
+       "code": "type TestAllTypes_OneofDouble struct {",
+       "target": "isTestAllTypes_OneofField",
+       "outcome": "implements/unresolved"
+      },
+      {
+       "repo": "prometheus/client_golang",
+       "site": "prometheus/promhttp/instrument_server_test.go:495",
+       "code": "type nonExemplarCounter struct {",
+       "target": "UntypedFunc",
+       "outcome": "implements/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 5,
+     "id": "build-alternatives",
+     "feature": "Name declared once per build-constraint alternative (GOOS/GOARCH/tag files)",
+     "links": 46589,
+     "shareOfAllLinks": 0.008018677948248383,
+     "coverageIfFixedInOrder": 0.9659356357765668,
+     "candidateSets": 46589,
+     "knownCandidateSets": 46312,
+     "vendored": 26551,
+     "pins": 35,
+     "outcomes": {
+      "references/ambiguous": 16971,
+      "calls/ambiguous": 22675,
+      "receiver/ambiguous": 6666,
+      "calls/ambiguous/receiver-type-unknown": 234,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 6,
+      "calls/ambiguous/declarations-may-be-unseen": 10,
+      "references/ambiguous/declarations-may-be-unseen": 24,
+      "receiver/ambiguous/declarations-may-be-unseen": 3
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/golang.org/x/sys/unix/zsyscall_openbsd_ppc64.go:50",
+       "code": "err = errnoErr(e1)",
+       "target": "errnoErr",
+       "outcome": "calls/ambiguous"
+      },
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "internal/testprotos/test3/test3_hybrid/test.hybrid.pb.go:2413",
+       "code": "RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_testprotos_test3_test3_hybrid_test_hybrid_proto_rawDesc), len(file_internal_testprotos_test3_test3_h",
+       "target": "file_internal_testprotos_test3_test3_hybrid_test_hybrid_proto_rawDesc",
+       "outcome": "references/ambiguous",
+       "goTypes": "const internal/testprotos/test3/test3_hybrid/test.hybrid.pb.go"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/github.com/google/go-cmp/cmp/internal/diff/debug_enable.go:104",
+       "code": "func (dbg *debugger) Finish() {",
+       "target": "debugger",
+       "outcome": "receiver/ambiguous"
+      }
+     ]
+    },
+    {
+     "rank": 6,
+     "id": "typed-value-member",
+     "feature": "Field or method of a typed local value that is not found (promotion, alias or generic type)",
+     "links": 39939,
+     "shareOfAllLinks": 0.006874111454959157,
+     "coverageIfFixedInOrder": 0.972809747231526,
+     "candidateSets": 148,
+     "knownCandidateSets": 140,
+     "vendored": 22168,
+     "pins": 36,
+     "outcomes": {
+      "calls/unresolved": 23437,
+      "references/unresolved": 16223,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified": 128,
+      "references/ambiguous": 1,
+      "calls/ambiguous": 5,
+      "calls/unresolved/declarations-may-be-unseen": 130,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified,declarations-may-be-unseen": 5,
+      "references/unresolved/declarations-may-be-unseen": 1,
+      "references/ambiguous/structural-match-unverified": 9
+     },
+     "samples": [
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/auth_callout_test.go:2431",
+       "code": "m.Respond(serviceResponse(t, user, si.ID, \"\", \"BAD AUTH\", 0))",
+       "target": "m.Respond",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "go-git/go-git",
+       "site": "worktree_test.go:4367",
+       "code": "s.Equal(Deleted, status.File(\"json/short.json\").Staging)",
+       "target": "s.Equal",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/redis/go-redis/v9/command.go:2689",
+       "code": "if cmd.val[i].Member, err = rd.ReadString(); err != nil {",
+       "target": "rd.ReadString",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 7,
+     "id": "call-result-member",
+     "feature": "Field or method of a call result whose type is not inferred (chained call)",
+     "links": 39271,
+     "shareOfAllLinks": 0.0067591384598437885,
+     "coverageIfFixedInOrder": 0.9795688856913698,
+     "candidateSets": 67,
+     "knownCandidateSets": 61,
+     "vendored": 11875,
+     "pins": 36,
+     "outcomes": {
+      "calls/unresolved": 28342,
+      "references/unresolved": 10858,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified": 64,
+      "calls/unresolved/declarations-may-be-unseen": 4,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified,declarations-may-be-unseen": 1,
+      "calls/ambiguous": 2
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/api/storage/v1/storage-gen.go:11059",
+       "code": "rx.Client = c.s.client",
+       "target": "rx.Client",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "gin-gonic/gin",
+       "site": "ginS/gins.go:92",
+       "code": "return engine().OPTIONS(relativePath, handlers...)",
+       "target": "engine().OPTIONS",
+       "outcome": "calls/unresolved",
+       "goTypes": "method routergroup.go"
+      },
+      {
+       "repo": "go-git/go-git",
+       "site": "plumbing/object/tag_test.go:34",
+       "code": "s.T().Cleanup(func() {",
+       "target": "s.T().Cleanup",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 8,
+     "id": "overflow",
+     "feature": "Method name on a value of unknown type, over the candidate cap",
+     "links": 22563,
+     "shareOfAllLinks": 0.0038834366598623766,
+     "coverageIfFixedInOrder": 0.9834523223512321,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 5051,
+     "pins": 17,
+     "outcomes": {
+      "calls/unresolved": 22277,
+      "references/unresolved": 286
+     },
+     "samples": [
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "semconv/v1.33.0/systemconv/metric.go:2082",
+       "code": "m.Int64Counter.Add(ctx, incr, *o...)",
+       "target": "m.Int64Counter.Add",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "lib/http/serve/serve.go:91",
+       "code": "end := o.Size() // exclusive",
+       "target": "o.Size",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3/cluster.pb.validate.go:3722",
+       "code": "if err := v.ValidateAll(); err != nil {",
+       "target": "v.ValidateAll",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 9,
+     "id": "build-alternatives-overcap",
+     "feature": "Name declared in more build-constraint alternatives than the candidate cap (generated per-OS/arch files)",
+     "links": 14990,
+     "shareOfAllLinks": 0.002580007779609849,
+     "coverageIfFixedInOrder": 0.986032330130842,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 14990,
+     "pins": 2,
+     "outcomes": {
+      "calls/unresolved": 838,
+      "references/unresolved": 13856,
+      "receiver/unresolved": 296
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/golang.org/x/sys/unix/ioctl_linux.go:340",
+       "code": "return ioctlPtr(fd, PIDFD_GET_INFO, unsafe.Pointer(info))",
+       "target": "ioctlPtr",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/golang.org/x/sys/unix/zsyscall_netbsd_amd64.go:585",
+       "code": "Syscall(SYS_EXIT, uintptr(code), 0, 0)",
+       "target": "SYS_EXIT",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/golang.org/x/sys/unix/zsyscall_darwin_amd64.go:1554",
+       "code": "func Getrusage(who int, rusage *Rusage) (err error) {",
+       "target": "Rusage",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 10,
+     "id": "qualified-dependency",
+     "feature": "Name from an imported dependency package not linked (import itself linked)",
+     "links": 12925,
+     "shareOfAllLinks": 0.0022245897632726685,
+     "coverageIfFixedInOrder": 0.9882569198941147,
+     "candidateSets": 4,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 10,
+     "outcomes": {
+      "calls/unresolved": 549,
+      "references/unresolved": 12372,
+      "calls/ambiguous": 4
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "internal/xds/xdsclient/xdsresource/fractional_percent_test.go:41",
+       "code": "fp: &v3typepb.FractionalPercent{Numerator: 5, Denominator: v3typepb.FractionalPercent_HUNDRED},",
+       "target": "v3typepb.FractionalPercent",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "backend/s3/s3.go:5541",
+       "code": "var legalHold types.ObjectLockLegalHoldStatus",
+       "target": "types.ObjectLockLegalHoldStatus",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "internal/xds/httpfilter/extproc/ext_proc_ext_test.go:5184",
+       "code": "ResponseTrailerMode: v3procfilterpb.ProcessingMode_SKIP,",
+       "target": "v3procfilterpb.ProcessingMode_SKIP",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 11,
+     "id": "package-variable-member",
+     "feature": "Field or method of a package-level variable (`v.M()` where v is a variable, not a package)",
+     "links": 10751,
+     "shareOfAllLinks": 0.0018504111833612734,
+     "coverageIfFixedInOrder": 0.990107331077476,
+     "candidateSets": 8,
+     "knownCandidateSets": 3,
+     "vendored": 10596,
+     "pins": 18,
+     "outcomes": {
+      "calls/unresolved": 10691,
+      "references/unresolved": 52,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified": 2,
+      "calls/ambiguous": 5,
+      "references/ambiguous/structural-match-unverified": 1
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.37.0/attribute_group.go:2309",
+       "code": "return CICDSystemComponentKey.String(val)",
+       "target": "CICDSystemComponentKey.String",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.26.0/attribute_group.go:3218",
+       "code": "return FaaSInstanceKey.String(val)",
+       "target": "FaaSInstanceKey.String",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "fs/log/redirect_stderr_windows.go:24",
+       "code": "r0, _, e1 := syscall.SyscallN(procSetStdHandle.Addr(), uintptr(stdhandle), uintptr(handle))",
+       "target": "procSetStdHandle.Addr",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 12,
+     "id": "func-variable",
+     "feature": "Call of a function value held in a variable or field",
+     "links": 9039,
+     "shareOfAllLinks": 0.0015557498545626036,
+     "coverageIfFixedInOrder": 0.9916630809320386,
+     "candidateSets": 10,
+     "knownCandidateSets": 0,
+     "vendored": 143,
+     "pins": 40,
+     "outcomes": {
+      "calls/unresolved": 8996,
+      "calls/unresolved/library-member-unproven": 33,
+      "calls/ambiguous": 8,
+      "calls/ambiguous/receiver-type-unknown": 2
+     },
+     "samples": [
+      {
+       "repo": "charmbracelet/bubbletea",
+       "site": "tea.go:954",
+       "code": "msg := cmd()",
+       "target": "cmd",
+       "outcome": "calls/unresolved",
+       "goTypes": "funcvalue tea.go"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "stats/opentelemetry/internal/tracing/carrier_test.go:179",
+       "code": "defer cancel()",
+       "target": "cancel",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "nats-io/nats-server",
+       "site": "test/new_routes_test.go:95",
+       "code": "routeSend(fmt.Sprintf(\"INFO %s\\r\\n\", b))",
+       "target": "routeSend",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 13,
+     "id": "other",
+     "feature": "Other",
+     "links": 7432,
+     "shareOfAllLinks": 0.0012791606282895529,
+     "coverageIfFixedInOrder": 0.9929422415603282,
+     "candidateSets": 31,
+     "knownCandidateSets": 0,
+     "vendored": 5435,
+     "pins": 29,
+     "outcomes": {
+      "calls/unresolved": 7290,
+      "calls/ambiguous": 31,
+      "receiver/unresolved": 111
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/cloud.google.com/go/monitoring/apiv3/v2/monitoringpb/uptime_service.pb.go:513",
+       "code": "return protoimpl.X.MessageStringOf(x)",
+       "target": "protoimpl.X.MessageStringOf",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3/string.pb.go:246",
+       "code": "ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))",
+       "target": "protoimpl.X.MessageStateOf",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/genproto/googleapis/api/expr/v1alpha1/eval.pb.go:131",
+       "code": "ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))",
+       "target": "protoimpl.X.MessageStateOf",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 14,
+     "id": "callback-param",
+     "feature": "Call of a function-typed parameter, result or receiver (callback)",
+     "links": 6490,
+     "shareOfAllLinks": 0.001117028051345425,
+     "coverageIfFixedInOrder": 0.9940592696116736,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 1213,
+     "pins": 40,
+     "outcomes": {
+      "calls/unresolved/local": 6490
+     },
+     "samples": [
+      {
+       "repo": "samber/lo",
+       "site": "find.go:419",
+       "code": "keys[i] = iteratee(collection[i])",
+       "target": "iteratee",
+       "outcome": "calls/unresolved/local"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "fs/walk/walk_test.go:847",
+       "code": "return callback(objects)",
+       "target": "callback",
+       "outcome": "calls/unresolved/local"
+      },
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "weed/pb/volume_server_pb/volume_server_grpc.pb.go:1271",
+       "code": "return interceptor(ctx, in, info, handler)",
+       "target": "interceptor",
+       "outcome": "calls/unresolved/local"
+      }
+     ]
+    },
+    {
+     "rank": 15,
+     "id": "promoted-library-member",
+     "feature": "Field or method promoted from a library type embedded in a checkout struct",
+     "links": 6473,
+     "shareOfAllLinks": 0.001114102091888896,
+     "coverageIfFixedInOrder": 0.9951733717035625,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 373,
+     "pins": 27,
+     "outcomes": {
+      "references/unresolved/library-member-unproven": 24,
+      "calls/unresolved/library-member-unproven": 13,
+      "calls/unresolved": 5922,
+      "references/unresolved": 511,
+      "calls/unresolved/declarations-may-be-unseen": 3
+     },
+     "samples": [
+      {
+       "repo": "go-git/go-git",
+       "site": "plumbing/revlist/revlist_test.go:1130",
+       "code": "t := s.T()",
+       "target": "s.T",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "registry/storage/driver/testsuites/testsuites.go:665",
+       "code": "suite.Require().Equal(sourceContents, received)",
+       "target": "suite.Require",
+       "outcome": "calls/unresolved",
+       "goTypes": "method vendor/github.com/stretchr/testify/suite/suite.go"
+      },
+      {
+       "repo": "syncthing/syncthing",
+       "site": "lib/api/confighandler.go:57",
+       "code": "c.HandlerFunc(http.MethodGet, path, func(w http.ResponseWriter, _ *http.Request) {",
+       "target": "c.HandlerFunc",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 16,
+     "id": "iface-untyped",
+     "feature": "Call through an interface value whose static type is not inferred (call result, field chain, range or multi-value)",
+     "links": 5278,
+     "shareOfAllLinks": 0.000908424353621133,
+     "coverageIfFixedInOrder": 0.9960817960571836,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 22,
+     "outcomes": {
+      "calls/unresolved": 5166,
+      "calls/unresolved/library-member-unproven": 64,
+      "calls/unresolved/declarations-may-be-unseen": 48
+     },
+     "samples": [
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/writer_test.go:207",
+       "code": "defer iter.Close()",
+       "target": "iter.Close",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface internal/base/iterator.go"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "internal/typesinternal/zerovalue.go:306",
+       "code": "if pkgName := qual(t.Obj().Pkg()); pkgName != \".\" && pkgName != \"\" {",
+       "target": "t.Obj",
+       "outcome": "calls/unresolved/declarations-may-be-unseen",
+       "goTypes": "iface internal/typesinternal/types.go"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "registry/storage/driver/base/base.go:207",
+       "code": "return nil, storagedriver.InvalidPathError{Path: path, DriverName: base.StorageDriver.Name()}",
+       "target": "base.StorageDriver.Name",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface registry/storage/driver/storagedriver.go"
+      }
+     ]
+    },
+    {
+     "rank": 17,
+     "id": "multi-value-result-member",
+     "feature": "Field or method of a later result of a multi-value call (`a, b := f()`)",
+     "links": 4708,
+     "shareOfAllLinks": 0.0008103186541963423,
+     "coverageIfFixedInOrder": 0.99689211471138,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 139,
+     "pins": 14,
+     "outcomes": {
+      "calls/unresolved": 4637,
+      "references/unresolved": 71
+     },
+     "samples": [
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/jetstream_test.go:22844",
+       "code": "_, err = js.PublishMsg(m)",
+       "target": "js.PublishMsg",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "attribute/internal/xxhash/xxhash.go:32",
+       "code": "panic(\"xxhash write of uint64 failed: \" + err.Error())",
+       "target": "err.Error",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/jetstream_cluster_2_test.go:83",
+       "code": "sub, err = js.PullSubscribe(\"TEST\", \"tr\")",
+       "target": "js.PullSubscribe",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 18,
+     "id": "import-module-unproven",
+     "feature": "Name from a package whose providing module is not proven (two required modules share the path prefix, e.g. a nested-module split)",
+     "links": 4043,
+     "shareOfAllLinks": 0.0006958620048674196,
+     "coverageIfFixedInOrder": 0.9975879767162473,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 18,
+     "outcomes": {
+      "calls/unresolved": 1613,
+      "references/unresolved": 2430
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "registry/api/v2/urls.go:149",
+       "code": "case reference.Tagged:",
+       "target": "reference.Tagged",
+       "outcome": "references/unresolved",
+       "goTypes": "type vendor/github.com/distribution/reference/reference.go"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "cmd/crane/cmd/export.go:43",
+       "code": "RunE: func(_ *cobra.Command, args []string) error {",
+       "target": "cobra.Command",
+       "outcome": "references/unresolved",
+       "goTypes": "type vendor/github.com/spf13/cobra/command.go"
+      },
+      {
+       "repo": "hashicorp/raft",
+       "site": "raft-compat/rolling_upgrade_test.go:81",
+       "code": "a, _ := getLeader.GetRaft().(*raftprevious.Raft).LeaderWithID()",
+       "target": "raftprevious.Raft",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 19,
+     "id": "conversion",
+     "feature": "Conversion to a parenthesised or pointer type, `(*T)(x)`",
+     "links": 3866,
+     "shareOfAllLinks": 0.0006653976034670899,
+     "coverageIfFixedInOrder": 0.9982533743197144,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 2741,
+     "pins": 32,
+     "outcomes": {
+      "calls/unresolved": 3866
+     },
+     "samples": [
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "trace/internal/telemetry/value.go:200",
+       "code": "return unsafe.Slice((*byte)(sp), v.num)",
+       "target": "*byte",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/config/core/v3/protocol_vtproto.pb.go:1033",
+       "code": "size, err := (*wrapperspb.UInt32Value)(m.Identifier).MarshalToSizedBufferVTStrict(dAtA[:i])",
+       "target": "*wrapperspb.UInt32Value",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "cmd/protoc-gen-go/testdata/extensions/proto3/ext3.pb.go:213",
+       "code": "ExtensionType: (*string)(nil),",
+       "target": "*string",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 20,
+     "id": "type-reference",
+     "feature": "Unqualified type or value reference not found",
+     "links": 1642,
+     "shareOfAllLinks": 0.000282613260448257,
+     "coverageIfFixedInOrder": 0.9985359875801627,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 196,
+     "pins": 25,
+     "outcomes": {
+      "references/unresolved": 1642
+     },
+     "samples": [
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/mqtt_test.go:4331",
+       "code": "for _, repl := range ci.Cluster.Replicas {",
+       "target": "ci.Cluster.Replicas",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/rangefunc.go:1685",
+       "code": "func TestGotoRestart(t testingT) {",
+       "target": "testingT",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "restic/restic",
+       "site": "cmd/restic/cmd_diff.go:268",
+       "code": "name = node1.Name",
+       "target": "node1.Name",
+       "outcome": "references/unresolved",
+       "goTypes": "field internal/data/node.go"
+      }
+     ]
+    },
+    {
+     "rank": 21,
+     "id": "iface-library",
+     "feature": "Call through a value of a library interface type (e.g. io.Writer)",
+     "links": 1581,
+     "shareOfAllLinks": 0.0002721142294571829,
+     "coverageIfFixedInOrder": 0.9988081018096199,
+     "candidateSets": 7,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 22,
+     "outcomes": {
+      "calls/unresolved/library-member-unproven": 610,
+      "calls/unresolved": 964,
+      "calls/ambiguous/receiver-type-unknown": 1,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 6
+     },
+     "samples": [
+      {
+       "repo": "restic/restic",
+       "site": "internal/backend/sftp/sftp.go:218",
+       "code": "if fi, statErr := r.c.Lstat(dir); statErr == nil && fi.IsDir() {",
+       "target": "fi.IsDir",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface io/fs.IsDir"
+      },
+      {
+       "repo": "pocketbase/pocketbase",
+       "site": "tools/search/provider_test.go:759",
+       "code": "db.CreateTable(\"test\", map[string]string{",
+       "target": "db.CreateTable",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface github.com/pocketbase/dbx.CreateTable"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "recovery.go:328",
+       "code": "defer manifestFile.Close()",
+       "target": "manifestFile.Close",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface io.Close"
+      }
+     ]
+    },
+    {
+     "rank": 22,
+     "id": "receiver-unknown",
+     "feature": "Method name on a value of unknown type (name-only candidate set)",
+     "links": 1438,
+     "shareOfAllLinks": 0.0002475017469699108,
+     "coverageIfFixedInOrder": 0.9990556035565897,
+     "candidateSets": 1438,
+     "knownCandidateSets": 0,
+     "vendored": 179,
+     "pins": 28,
+     "outcomes": {
+      "calls/ambiguous/receiver-type-unknown": 1125,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 313
+     },
+     "samples": [
+      {
+       "repo": "golang/tools",
+       "site": "go/analysis/passes/modernize/slicesbackward.go:73",
+       "code": "file := curFile.Node().(*ast.File)",
+       "target": "curFile.Node",
+       "outcome": "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen",
+       "goTypes": "method go/ast/inspector/cursor.go"
+      },
+      {
+       "repo": "syncthing/syncthing",
+       "site": "lib/model/folder_recvenc.go:62",
+       "code": "if !fi.IsReceiveOnlyChanged() || fi.IsDeleted() {",
+       "target": "fi.IsReceiveOnlyChanged",
+       "outcome": "calls/ambiguous/receiver-type-unknown"
+      },
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "internal/testprotos/test3/test3_hybrid/test_import.hybrid.pb.go:85",
+       "code": "return mi.MessageOf(x)",
+       "target": "mi.MessageOf",
+       "outcome": "calls/ambiguous/receiver-type-unknown",
+       "goTypes": "method internal/impl/message_reflect.go"
+      }
+     ]
+    },
+    {
+     "rank": 23,
+     "id": "embedded-type",
+     "feature": "Embedded type not found",
+     "links": 947,
+     "shareOfAllLinks": 0.00016299315325487171,
+     "coverageIfFixedInOrder": 0.9992185967098447,
+     "candidateSets": 255,
+     "knownCandidateSets": 255,
+     "vendored": 630,
+     "pins": 23,
+     "outcomes": {
+      "embeds/unresolved": 692,
+      "embeds/ambiguous": 255
+     },
+     "samples": [
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/github.com/cpuguy83/go-md2man/v2/md2man/debug.go:39",
+       "code": "blackfriday.Renderer",
+       "target": "blackfriday.Renderer",
+       "outcome": "embeds/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/grpc/balancer/grpclb/grpclb_util.go:37",
+       "code": "balancer.ClientConn",
+       "target": "balancer.ClientConn",
+       "outcome": "embeds/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "internal/gcimporter/testdata/exports.go:48",
+       "code": "T9",
+       "target": "T9",
+       "outcome": "embeds/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 24,
+     "id": "other-expression",
+     "feature": "Callee expression not modelled (index, slice, composite)",
+     "links": 886,
+     "shareOfAllLinks": 0.00015249412226379762,
+     "coverageIfFixedInOrder": 0.9993710908321084,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 45,
+     "pins": 19,
+     "outcomes": {
+      "calls/unresolved": 886
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "test/xds/xds_client_certificate_providers_test.go:132",
+       "code": "resolverBuilder, err := internal.NewXDSResolverWithConfigForTesting.(func([]byte) (resolver.Builder, error))(bc)",
+       "target": "internal.NewXDSResolverWithConfigForTesting.(func([]byte)(resolver.Builder,error))",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "containerd/nerdctl",
+       "site": "pkg/imgutil/filtering_test.go:252",
+       "code": "actualImages, err := FilterUntil(test.until)(test.images)",
+       "target": "FilterUntil(test.until)",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "cmd/mount/dir.go:169",
+       "code": "defer log.Trace(d, \"name=%q\", req.Name)(\"node=%+v, err=%v\", &node, &err)",
+       "target": "log.Trace(d,\"name=%q\",req.Name)",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 25,
+     "id": "returned-func",
+     "feature": "Call of a returned or literal function value, `f(x)()`",
+     "links": 857,
+     "shareOfAllLinks": 0.00014750277966148371,
+     "coverageIfFixedInOrder": 0.99951859361177,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 16,
+     "outcomes": {
+      "calls/unresolved": 857
+     },
+     "samples": [
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "ingest_test.go:763",
+       "code": "defer leaktest.AfterTest(t)()",
+       "target": "leaktest.AfterTest(t)",
+       "outcome": "calls/unresolved",
+       "goTypes": "dynamic"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/rowblk/rowblk_iter_test.go:452",
+       "code": "c.check(expect.Prev())(got.Prev())",
+       "target": "c.check(expect.Prev())",
+       "outcome": "calls/unresolved",
+       "goTypes": "dynamic"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/table_test.go:500",
+       "code": "defer leaktest.AfterTest(t)()",
+       "target": "leaktest.AfterTest(t)",
+       "outcome": "calls/unresolved",
+       "goTypes": "dynamic"
+      }
+     ]
+    },
+    {
+     "rank": 26,
+     "id": "unqualified-name",
+     "feature": "Unqualified name not found in package scope",
+     "links": 758,
+     "shareOfAllLinks": 0.00013046336870875687,
+     "coverageIfFixedInOrder": 0.9996490569804787,
+     "candidateSets": 1,
+     "knownCandidateSets": 0,
+     "vendored": 4,
+     "pins": 5,
+     "outcomes": {
+      "references/unresolved": 203,
+      "calls/unresolved": 554,
+      "calls/ambiguous/declarations-may-be-unseen": 1
+     },
+     "samples": [
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/testdata/fixedbugs/issue66783b.go:21",
+       "code": "foo[int](I2[int](S[int]{}))",
+       "target": "foo",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "weed/s3api/s3tables/handler_table.go:1453",
+       "code": "return CheckTableOrBucketPermission(readOp, principal,",
+       "target": "readOp",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/convert.go:25",
+       "code": "wantPanic(",
+       "target": "wantPanic",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 27,
+     "id": "builtin",
+     "feature": "Builtin function or predeclared name",
+     "links": 630,
+     "shareOfAllLinks": 0.00010843261515371614,
+     "coverageIfFixedInOrder": 0.9997574895956324,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 11,
+     "outcomes": {
+      "calls/unresolved": 630
+     },
+     "samples": [
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "internal/testprotos/testeditions/test_extension.pb.go:607",
+       "code": "ExtensionType: (*uint64)(nil),",
+       "target": "*uint64",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion builtin"
+      },
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "weed/glog/glog.go:127",
+       "code": "atomic.StoreInt32((*int32)(s), int32(val))",
+       "target": "*int32",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion builtin"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/rowblk/rowblk_iter.go:460",
+       "code": "if a := *((*uint8)(ptr)); a < 128 {",
+       "target": "*uint8",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion builtin"
+      }
+     ]
+    },
+    {
+     "rank": 28,
+     "id": "import-path",
+     "feature": "Import path not resolved",
+     "links": 626,
+     "shareOfAllLinks": 0.00010774415410512112,
+     "coverageIfFixedInOrder": 0.9998652337497376,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 18,
+     "outcomes": {
+      "imports/unresolved": 626
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "registry/proxy/proxyauth.go:12",
+       "code": "\"golang.org/x/net/publicsuffix\"",
+       "target": "golang.org/x/net/publicsuffix",
+       "outcome": "imports/unresolved",
+       "goTypes": "import"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "pkg/v1/remote/transport/error_test.go:25",
+       "code": "\"github.com/google/go-cmp/cmp\"",
+       "target": "github.com/google/go-cmp/cmp",
+       "outcome": "imports/unresolved",
+       "goTypes": "import"
+      },
+      {
+       "repo": "mattn/go-sqlite3",
+       "site": "sqlite3_opt_math_functions.go:14",
+       "code": "import \"C\"",
+       "target": "C",
+       "outcome": "imports/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 29,
+     "id": "local-type",
+     "feature": "Conversion or literal of a function-local type",
+     "links": 417,
+     "shareOfAllLinks": 0.00007177206431603116,
+     "coverageIfFixedInOrder": 0.9999370058140535,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 102,
+     "pins": 14,
+     "outcomes": {
+      "calls/unresolved": 417
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/api/storage/v1/storage-gen.go:882",
+       "code": "return gensupport.MarshalJSON(NoMethod(s), s.ForceSendFields, s.NullFields)",
+       "target": "NoMethod",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "sdk/metric/internal/aggregate/finish_histogram_test.go:509",
+       "code": "assert.Equal(t, N(7*measurements), sum)",
+       "target": "N",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "gohugoio/hugo",
+       "site": "common/hreflect/convert_test.go:363",
+       "code": "shello = s(\"hello\")",
+       "target": "s",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 30,
+     "id": "typeparam",
+     "feature": "Method call on a type-parameter value (through its constraint)",
+     "links": 183,
+     "shareOfAllLinks": 0.00003149709297322231,
+     "coverageIfFixedInOrder": 0.9999685029070268,
+     "candidateSets": 84,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 5,
+     "outcomes": {
+      "calls/unresolved": 89,
+      "calls/ambiguous/receiver-type-unknown": 84,
+      "calls/unresolved/declarations-may-be-unseen": 10
+     },
+     "samples": [
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader_iter_two_lvl.go:1213",
+       "code": "if !PI(&i.topLevelIndex).Next() {",
+       "target": "PI(&i.topLevelIndex).Next",
+       "outcome": "calls/unresolved",
+       "goTypes": "typeparam sstable/blockiter/block_iter.go"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader_iter_two_lvl.go:1358",
+       "code": "err = firstError(err, PI(&i.topLevelIndex).Close())",
+       "target": "PI(&i.topLevelIndex).Close",
+       "outcome": "calls/unresolved",
+       "goTypes": "typeparam sstable/blockiter/block_iter.go"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader_iter_two_lvl.go:589",
+       "code": "PD(&i.secondLevel.data).Invalidate()",
+       "target": "PD(&i.secondLevel.data).Invalidate",
+       "outcome": "calls/ambiguous/receiver-type-unknown",
+       "goTypes": "typeparam sstable/blockiter/block_iter.go"
+      }
+     ]
+    },
+    {
+     "rank": 31,
+     "id": "failed-code",
+     "feature": "Needs code in a file that failed to parse",
+     "links": 149,
+     "shareOfAllLinks": 0.00002564517406016461,
+     "coverageIfFixedInOrder": 0.999994148081087,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 1,
+     "outcomes": {
+      "calls/unresolved/invalid-code": 144,
+      "references/unresolved/invalid-code": 3,
+      "embeds/unresolved/invalid-code": 2
+     },
+     "samples": [
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/structlitpromoted_go127.go:26",
+       "code": "panic(\"failed to initialize promoted field\")",
+       "target": "panic",
+       "outcome": "calls/unresolved/invalid-code"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/rangevarlifetime_old.go:116",
+       "code": "println(\"wrong iterations, expected \", 5, \", saw\", len(is))",
+       "target": "len",
+       "outcome": "calls/unresolved/invalid-code"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/rangevarlifetime_old.go:128",
+       "code": "panic(\"range_esc_closure\")",
+       "target": "panic",
+       "outcome": "calls/unresolved/invalid-code"
+      }
+     ]
+    },
+    {
+     "rank": 32,
+     "id": "qualified-checkout",
+     "feature": "Name from an imported checkout or vendored package not found",
+     "links": 34,
+     "shareOfAllLinks": 0.000005851918913057697,
+     "coverageIfFixedInOrder": 1,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 4,
+     "outcomes": {
+      "references/unresolved": 33,
+      "calls/unresolved": 1
+     },
+     "samples": [
+      {
+       "repo": "samber/lo",
+       "site": "it/tuples_test.go:540",
+       "code": "results := CrossJoinBy2(listOne, mixedList, lo.T2[string, any])",
+       "target": "lo.T2",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "samber/lo",
+       "site": "it/tuples.go:420",
+       "code": "return CrossJoinBy9(listA, listB, listC, listD, listE, listF, listG, listH, listI, lo.T9[A, B, C, D, E, F, G, H, I])",
+       "target": "lo.T9",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "samber/lo",
+       "site": "it/tuples_test.go:531",
+       "code": "results := CrossJoinBy2(listOne, listTwo, lo.T2[string, int])",
+       "target": "lo.T2",
+       "outcome": "references/unresolved"
+      }
+     ]
+    }
+   ]
+  },
+  "toolchain": {
+   "finished": 40,
+   "unfinished": [],
+   "links": 5809820,
+   "level2": 5314227,
+   "coverage": 0.9146973572330984,
+   "candidateSets": 104688,
+   "knownCandidateSets": 101210,
+   "coverageWithKnownSets": 0.9321178625155341,
+   "pins": [
+    {
+     "id": "blevesearch/bleve",
+     "links": 74442,
+     "level2": 69030,
+     "coverage": 0.9272991053437576,
+     "toolchain": "used"
+    },
+    {
+     "id": "charmbracelet/bubbletea",
+     "links": 12540,
+     "level2": 11570,
+     "coverage": 0.9226475279106858,
+     "toolchain": "used"
+    },
+    {
+     "id": "cilium/ebpf",
+     "links": 50239,
+     "level2": 49481,
+     "coverage": 0.9849121200660841,
+     "toolchain": "used"
+    },
+    {
+     "id": "cli/cli",
+     "links": 208993,
+     "level2": 204259,
+     "coverage": 0.9773485236347629,
+     "toolchain": "used"
+    },
+    {
+     "id": "cockroachdb/pebble",
+     "links": 200940,
+     "level2": 194883,
+     "coverage": 0.9698566736339206,
+     "toolchain": "used"
+    },
+    {
+     "id": "containerd/nerdctl",
+     "links": 89637,
+     "level2": 70538,
+     "coverage": 0.7869295045572698,
+     "toolchain": "used"
+    },
+    {
+     "id": "distribution/distribution",
+     "links": 905677,
+     "level2": 734203,
+     "coverage": 0.8106676000384243,
+     "toolchain": "used"
+    },
+    {
+     "id": "duckdb/duckdb-go",
+     "links": 24930,
+     "level2": 24254,
+     "coverage": 0.9728840754111512,
+     "toolchain": "used"
+    },
+    {
+     "id": "etcd-io/bbolt",
+     "links": 16898,
+     "level2": 16541,
+     "coverage": 0.9788732394366197,
+     "toolchain": "used"
+    },
+    {
+     "id": "evanw/esbuild",
+     "links": 98034,
+     "level2": 97444,
+     "coverage": 0.9939816798253667,
+     "toolchain": "used"
+    },
+    {
+     "id": "gin-gonic/gin",
+     "links": 21090,
+     "level2": 20760,
+     "coverage": 0.984352773826458,
+     "toolchain": "used"
+    },
+    {
+     "id": "go-chi/chi",
+     "links": 9546,
+     "level2": 9264,
+     "coverage": 0.9704588309239472,
+     "toolchain": "used"
+    },
+    {
+     "id": "go-git/go-git",
+     "links": 138574,
+     "level2": 123071,
+     "coverage": 0.8881247564478185,
+     "toolchain": "used"
+    },
+    {
+     "id": "go-task/task",
+     "links": 18355,
+     "level2": 18173,
+     "coverage": 0.9900844456551349,
+     "toolchain": "used"
+    },
+    {
+     "id": "gofiber/fiber",
+     "links": 143639,
+     "level2": 136595,
+     "coverage": 0.9509603937649246,
+     "toolchain": "used"
+    },
+    {
+     "id": "gohugoio/hugo",
+     "links": 139611,
+     "level2": 126049,
+     "coverage": 0.9028586572691264,
+     "toolchain": "used"
+    },
+    {
+     "id": "golang-migrate/migrate",
+     "links": 14932,
+     "level2": 14255,
+     "coverage": 0.9546611304580767,
+     "toolchain": "used"
+    },
+    {
+     "id": "golang/tools",
+     "links": 250367,
+     "level2": 242945,
+     "coverage": 0.97035551809943,
+     "toolchain": "used"
+    },
+    {
+     "id": "google/go-containerregistry",
+     "links": 321304,
+     "level2": 286116,
+     "coverage": 0.8904837786021961,
+     "toolchain": "used"
+    },
+    {
+     "id": "grpc/grpc-go",
+     "links": 241436,
+     "level2": 214620,
+     "coverage": 0.8889312281515598,
+     "toolchain": "unavailable"
+    },
+    {
+     "id": "hashicorp/raft",
+     "links": 15072,
+     "level2": 13950,
+     "coverage": 0.9255573248407644,
+     "toolchain": "used"
+    },
+    {
+     "id": "hypermodeinc/badger",
+     "links": 30463,
+     "level2": 29563,
+     "coverage": 0.9704559629714736,
+     "toolchain": "used"
+    },
+    {
+     "id": "junegunn/fzf",
+     "links": 25947,
+     "level2": 25377,
+     "coverage": 0.9780321424442132,
+     "toolchain": "used"
+    },
+    {
+     "id": "kubernetes/klog",
+     "links": 8092,
+     "level2": 7750,
+     "coverage": 0.9577360355907069,
+     "toolchain": "used"
+    },
+    {
+     "id": "labstack/echo",
+     "links": 31880,
+     "level2": 31258,
+     "coverage": 0.9804893350062736,
+     "toolchain": "used"
+    },
+    {
+     "id": "mattn/go-sqlite3",
+     "links": 9650,
+     "level2": 8489,
+     "coverage": 0.8796891191709845,
+     "toolchain": "used"
+    },
+    {
+     "id": "nats-io/nats-server",
+     "links": 387994,
+     "level2": 355379,
+     "coverage": 0.9159394217436352,
+     "toolchain": "used"
+    },
+    {
+     "id": "open-telemetry/opentelemetry-go",
+     "links": 605325,
+     "level2": 551614,
+     "coverage": 0.911269152934374,
+     "toolchain": "unavailable"
+    },
+    {
+     "id": "pocketbase/pocketbase",
+     "links": 70621,
+     "level2": 68852,
+     "coverage": 0.97495079367327,
+     "toolchain": "used"
+    },
+    {
+     "id": "prometheus/client_golang",
+     "links": 29205,
+     "level2": 26991,
+     "coverage": 0.924191063174114,
+     "toolchain": "used"
+    },
+    {
+     "id": "protocolbuffers/protobuf-go",
+     "links": 217087,
+     "level2": 201091,
+     "coverage": 0.9263152560954825,
+     "toolchain": "used"
+    },
+    {
+     "id": "rclone/rclone",
+     "links": 288015,
+     "level2": 274539,
+     "coverage": 0.9532107702723817,
+     "toolchain": "used"
+    },
+    {
+     "id": "restic/restic",
+     "links": 64131,
+     "level2": 61993,
+     "coverage": 0.9666619887417941,
+     "toolchain": "used"
+    },
+    {
+     "id": "samber/lo",
+     "links": 28881,
+     "level2": 25514,
+     "coverage": 0.8834181641909906,
+     "toolchain": "used"
+    },
+    {
+     "id": "seaweedfs/seaweedfs",
+     "links": 863990,
+     "level2": 823649,
+     "coverage": 0.9533084873667519,
+     "toolchain": "used"
+    },
+    {
+     "id": "spf13/cobra",
+     "links": 8886,
+     "level2": 8798,
+     "coverage": 0.9900967814539725,
+     "toolchain": "used"
+    },
+    {
+     "id": "stretchr/testify",
+     "links": 19826,
+     "level2": 18900,
+     "coverage": 0.9532936547967316,
+     "toolchain": "used"
+    },
+    {
+     "id": "syncthing/syncthing",
+     "links": 92277,
+     "level2": 87153,
+     "coverage": 0.9444715367859814,
+     "toolchain": "used"
+    },
+    {
+     "id": "uber-go/zap",
+     "links": 16393,
+     "level2": 15448,
+     "coverage": 0.9423534435429757,
+     "toolchain": "used"
+    },
+    {
+     "id": "wagoodman/dive",
+     "links": 14901,
+     "level2": 13868,
+     "coverage": 0.9306757935709012,
+     "toolchain": "used"
+    }
+   ],
+   "buckets": [
+    {
+     "rank": 1,
+     "id": "vendored-imports",
+     "feature": "Code in vendor/: imports of other vendored packages not resolved (Go vendoring)",
+     "links": 82008,
+     "shareOfAllLinks": 0.01411541149295503,
+     "coverageIfFixedInOrder": 0.9288127687260535,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 82008,
+     "pins": 2,
+     "outcomes": {
+      "imports/unresolved": 6654,
+      "calls/unresolved": 28497,
+      "references/unresolved": 46857
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/cel.dev/expr/eval.pb.go:11",
+       "code": "protoimpl \"google.golang.org/protobuf/runtime/protoimpl\"",
+       "target": "google.golang.org/protobuf/runtime/protoimpl",
+       "outcome": "imports/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.37.0/attribute_group.go:8828",
+       "code": "func K8SClusterName(val string) attribute.KeyValue {",
+       "target": "attribute.KeyValue",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/config/tap/v3/common.pb.go:493",
+       "code": "sizeCache protoimpl.SizeCache",
+       "target": "protoimpl.SizeCache",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 2,
+     "id": "iface-checkout",
+     "feature": "Call through an interface value (interface declared in the checkout)",
+     "links": 66507,
+     "shareOfAllLinks": 0.011447342602696814,
+     "coverageIfFixedInOrder": 0.9402601113287503,
+     "candidateSets": 66507,
+     "knownCandidateSets": 64425,
+     "vendored": 1999,
+     "pins": 39,
+     "outcomes": {
+      "calls/ambiguous/external-implementers-possible,structural-match-unverified": 62872,
+      "calls/ambiguous/structural-match-unverified": 1255,
+      "calls/ambiguous/receiver-type-unknown": 267,
+      "calls/ambiguous/external-implementers-possible": 903,
+      "calls/ambiguous/external-implementers-possible,structural-match-unverified,declarations-may-be-unseen": 1203,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 7
+     },
+     "samples": [
+      {
+       "repo": "gin-gonic/gin",
+       "site": "binding/binding_test.go:984",
+       "code": "assert.Equal(t, \"form\", b.Name())",
+       "target": "b.Name",
+       "outcome": "calls/ambiguous/receiver-type-unknown",
+       "goTypes": "iface binding/binding.go"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "registry/storage/linkedblobstore.go:243",
+       "code": "if fileInfo.IsDir() {",
+       "target": "fileInfo.IsDir",
+       "outcome": "calls/ambiguous/external-implementers-possible",
+       "goTypes": "iface registry/storage/driver/fileinfo.go"
+      },
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "semconv/v1.44.0/k8sconv/metric.go:17853",
+       "code": "if !m.Int64UpDownCounter.Enabled(ctx) {",
+       "target": "m.Int64UpDownCounter.Enabled",
+       "outcome": "calls/ambiguous/external-implementers-possible,structural-match-unverified"
+      }
+     ]
+    },
+    {
+     "rank": 3,
+     "id": "implicit-satisfaction",
+     "feature": "Implicit interface satisfaction (type's method set matches by name and count; signatures not verified)",
+     "links": 61407,
+     "shareOfAllLinks": 0.010569518504876228,
+     "coverageIfFixedInOrder": 0.9508296298336265,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 17025,
+     "pins": 35,
+     "outcomes": {
+      "implements/unresolved": 61407
+     },
+     "samples": [
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "semconv/v1.42.0/hwconv/metric.go:3989",
+       "code": "type HostAmbientTemperature struct {",
+       "target": "Int64Gauge",
+       "outcome": "implements/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "gopls/internal/cmd/imports.go:16",
+       "code": "type imports struct {",
+       "target": "command",
+       "outcome": "implements/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/protobuf/types/known/structpb/struct.pb.go:288",
+       "code": "type Value struct {",
+       "target": "messageV1",
+       "outcome": "implements/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 4,
+     "id": "library-member",
+     "feature": "Field or method of a value whose declared type is a library type (e.g. *cobra.Command, http.Header); declaring owner not provable from the checkout",
+     "links": 60526,
+     "shareOfAllLinks": 0.010417878695037023,
+     "coverageIfFixedInOrder": 0.9612475085286636,
+     "candidateSets": 195,
+     "knownCandidateSets": 0,
+     "vendored": 321,
+     "pins": 38,
+     "outcomes": {
+      "calls/unresolved/library-member-unproven": 42129,
+      "references/unresolved/library-member-unproven": 18129,
+      "calls/unresolved": 65,
+      "calls/ambiguous/receiver-type-unknown": 192,
+      "references/unresolved": 8,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 3
+     },
+     "samples": [
+      {
+       "repo": "containerd/nerdctl",
+       "site": "pkg/composer/config.go:52",
+       "code": "for volume := range c.project.Volumes {",
+       "target": "c.project.Volumes",
+       "outcome": "references/unresolved/library-member-unproven"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "internal/xds/grpcservice/grpcservice.go:316",
+       "code": "val := h.GetValue()",
+       "target": "h.GetValue",
+       "outcome": "calls/unresolved/library-member-unproven"
+      },
+      {
+       "repo": "blevesearch/bleve",
+       "site": "search/searcher/search_geoshape_circle_test.go:476",
+       "code": "err = i.Update(doc)",
+       "target": "i.Update",
+       "outcome": "calls/unresolved/library-member-unproven"
+      }
+     ]
+    },
+    {
+     "rank": 5,
+     "id": "typed-value-member",
+     "feature": "Field or method of a typed local value that is not found (promotion, alias or generic type)",
+     "links": 38667,
+     "shareOfAllLinks": 0.006655455762829141,
+     "coverageIfFixedInOrder": 0.9679029642914927,
+     "candidateSets": 148,
+     "knownCandidateSets": 140,
+     "vendored": 22168,
+     "pins": 33,
+     "outcomes": {
+      "calls/unresolved": 23006,
+      "references/unresolved": 15382,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified": 128,
+      "references/ambiguous": 1,
+      "calls/ambiguous": 5,
+      "calls/unresolved/declarations-may-be-unseen": 130,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified,declarations-may-be-unseen": 5,
+      "references/unresolved/declarations-may-be-unseen": 1,
+      "references/ambiguous/structural-match-unverified": 9
+     },
+     "samples": [
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/jetstream_test.go:25657",
+       "code": "require_Equal(t, pubAck.Sequence, 4)",
+       "target": "pubAck.Sequence",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/aws/aws-sdk-go/private/protocol/jsonrpc/jsonrpc.go:62",
+       "code": "if ct, v := req.HTTPRequest.Header.Get(\"Content-Type\"), req.ClientInfo.JSONVersion; len(ct) == 0 && len(v) != 0 {",
+       "target": "req.HTTPRequest",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "go-git/go-git",
+       "site": "repository_test.go:2415",
+       "code": "url := s.T().TempDir()",
+       "target": "s.T",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 6,
+     "id": "call-result-member",
+     "feature": "Field or method of a call result whose type is not inferred (chained call)",
+     "links": 37897,
+     "shareOfAllLinks": 0.006522921536295445,
+     "coverageIfFixedInOrder": 0.9744258858277881,
+     "candidateSets": 67,
+     "knownCandidateSets": 61,
+     "vendored": 11875,
+     "pins": 33,
+     "outcomes": {
+      "calls/unresolved": 27634,
+      "references/unresolved": 10192,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified": 64,
+      "calls/unresolved/declarations-may-be-unseen": 4,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified,declarations-may-be-unseen": 1,
+      "calls/ambiguous": 2
+     },
+     "samples": [
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "sdk/metric/internal/aggregate/bound_sum.go:469",
+       "code": "e.val.n.add(value)",
+       "target": "e.val.n",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/jetstream_cluster_2_test.go:6352",
+       "code": "msg.AckSync()",
+       "target": "msg.AckSync",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/config/overload/v3/overload.pb.go:307",
+       "code": "ms.StoreMessageInfo(mi)",
+       "target": "ms.StoreMessageInfo",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 7,
+     "id": "build-alternatives",
+     "feature": "Name declared once per build-constraint alternative (GOOS/GOARCH/tag files)",
+     "links": 36536,
+     "shareOfAllLinks": 0.006288662987837833,
+     "coverageIfFixedInOrder": 0.9807145488156259,
+     "candidateSets": 36536,
+     "knownCandidateSets": 36428,
+     "vendored": 26551,
+     "pins": 30,
+     "outcomes": {
+      "references/ambiguous": 12813,
+      "calls/ambiguous": 19983,
+      "receiver/ambiguous": 3632,
+      "calls/ambiguous/receiver-type-unknown": 65,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 6,
+      "calls/ambiguous/declarations-may-be-unseen": 10,
+      "references/ambiguous/declarations-may-be-unseen": 24,
+      "receiver/ambiguous/declarations-may-be-unseen": 3
+     },
+     "samples": [
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "internal/testprotos/testeditions/testeditions_hybrid/test.hybrid_protoopaque.pb.go:2810",
+       "code": "xxx_hidden_F27 *TestAllTypes `protobuf:\"bytes,27,opt,name=f27\"`",
+       "target": "TestAllTypes",
+       "outcome": "references/ambiguous"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/golang.org/x/sys/unix/syscall_linux_loong64.go:123",
+       "code": "err = Prlimit(0, resource, nil, rlim)",
+       "target": "Prlimit",
+       "outcome": "calls/ambiguous"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/golang.org/x/sys/unix/syscall_linux.go:118",
+       "code": "return openat(AT_FDCWD, path, mode|O_LARGEFILE, perm)",
+       "target": "openat",
+       "outcome": "calls/ambiguous"
+      }
+     ]
+    },
+    {
+     "rank": 8,
+     "id": "overflow",
+     "feature": "Method name on a value of unknown type, over the candidate cap",
+     "links": 22350,
+     "shareOfAllLinks": 0.003846935016919629,
+     "coverageIfFixedInOrder": 0.9845614838325456,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 5051,
+     "pins": 15,
+     "outcomes": {
+      "calls/unresolved": 22064,
+      "references/unresolved": 286
+     },
+     "samples": [
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "sdk/trace/sampling.go:319",
+       "code": "pb.config.localParentNotSampled.Description(),",
+       "target": "pb.config.localParentNotSampled.Description",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/admin/v3/config_dump_shared.pb.validate.go:1134",
+       "code": "if err := v.Validate(); err != nil {",
+       "target": "v.Validate",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "semconv/v1.45.0/dbconv/metric.go:2158",
+       "code": "m.Float64Histogram.Record(ctx, val, *o...)",
+       "target": "m.Float64Histogram.Record",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 9,
+     "id": "build-alternatives-overcap",
+     "feature": "Name declared in more build-constraint alternatives than the candidate cap (generated per-OS/arch files)",
+     "links": 14990,
+     "shareOfAllLinks": 0.002580114358104038,
+     "coverageIfFixedInOrder": 0.9871415981906496,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 14990,
+     "pins": 2,
+     "outcomes": {
+      "calls/unresolved": 838,
+      "references/unresolved": 13856,
+      "receiver/unresolved": 296
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/golang.org/x/sys/unix/zsysctl_openbsd_arm.go:48",
+       "code": "{\"kern.allowkmem\", []_C_int{1, 52}},",
+       "target": "_C_int",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.go:2557",
+       "code": "func writev(fd int, iovecs []Iovec) (n int, err error) {",
+       "target": "Iovec",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/golang.org/x/sys/unix/zsyscall_freebsd_arm.go:1734",
+       "code": "_, _, e1 := Syscall(SYS_SYNC, 0, 0, 0)",
+       "target": "SYS_SYNC",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 10,
+     "id": "qualified-dependency",
+     "feature": "Name from an imported dependency package not linked (import itself linked)",
+     "links": 12919,
+     "shareOfAllLinks": 0.002223648925440031,
+     "coverageIfFixedInOrder": 0.9893652471160896,
+     "candidateSets": 4,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 9,
+     "outcomes": {
+      "calls/unresolved": 549,
+      "references/unresolved": 12366,
+      "calls/ambiguous": 4
+     },
+     "samples": [
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "test/s3/lifecycle/s3_lifecycle_newer_noncurrent_test.go:25",
+       "code": "Rules: []types.LifecycleRule{",
+       "target": "types.LifecycleRule",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "test/xds/xds_resolver_e2e_test.go:496",
+       "code": "resources.Listeners = []*v3listenerpb.Listener{{Name: serviceName, ApiListener: &v3listenerpb.ApiListener{ApiListener: testutils.MarshalAny(t, hcm)}}}",
+       "target": "v3listenerpb.ApiListener",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "internal/xds/httpfilter/ext_authz/ext_authz_e2e_test.go:1455",
+       "code": "authServerAddr := startTestAuthzServer(t, func(context.Context, *v3authpb.CheckRequest) (*v3authpb.CheckResponse, error) {",
+       "target": "v3authpb.CheckResponse",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 11,
+     "id": "package-variable-member",
+     "feature": "Field or method of a package-level variable (`v.M()` where v is a variable, not a package)",
+     "links": 10723,
+     "shareOfAllLinks": 0.0018456681962608136,
+     "coverageIfFixedInOrder": 0.9912109153123505,
+     "candidateSets": 8,
+     "knownCandidateSets": 3,
+     "vendored": 10596,
+     "pins": 18,
+     "outcomes": {
+      "calls/unresolved": 10667,
+      "references/unresolved": 48,
+      "references/ambiguous/external-implementers-possible,structural-match-unverified": 2,
+      "calls/ambiguous": 5,
+      "references/ambiguous/structural-match-unverified": 1
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.40.0/attribute_group.go:14408",
+       "code": "return ServiceNamespaceKey.String(val)",
+       "target": "ServiceNamespaceKey.String",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.37.0/attribute_group.go:2026",
+       "code": "CassandraConsistencyLevelEachQuorum = CassandraConsistencyLevelKey.String(\"each_quorum\")",
+       "target": "CassandraConsistencyLevelKey.String",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/go.opentelemetry.io/otel/semconv/v1.30.0/attribute_group.go:1605",
+       "code": "CassandraConsistencyLevelSerial = CassandraConsistencyLevelKey.String(\"serial\")",
+       "target": "CassandraConsistencyLevelKey.String",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 12,
+     "id": "func-variable",
+     "feature": "Call of a function value held in a variable or field",
+     "links": 9001,
+     "shareOfAllLinks": 0.0015492734714672744,
+     "coverageIfFixedInOrder": 0.9927601887838178,
+     "candidateSets": 7,
+     "knownCandidateSets": 0,
+     "vendored": 143,
+     "pins": 40,
+     "outcomes": {
+      "calls/unresolved": 8984,
+      "calls/ambiguous": 7,
+      "calls/unresolved/library-member-unproven": 10
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "xds/server_resource_ext_test.go:267",
+       "code": "cancel()",
+       "target": "cancel",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "gopls/internal/util/memoize/memoize_test.go:25",
+       "code": "defer release()",
+       "target": "release",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "weed/wdclient/exclusive_locks/exclusive_locker.go:151",
+       "code": "defer cancel()",
+       "target": "cancel",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 13,
+     "id": "other",
+     "feature": "Other",
+     "links": 7262,
+     "shareOfAllLinks": 0.0012499526663476666,
+     "coverageIfFixedInOrder": 0.9940101414501654,
+     "candidateSets": 31,
+     "knownCandidateSets": 0,
+     "vendored": 5435,
+     "pins": 28,
+     "outcomes": {
+      "calls/unresolved": 7120,
+      "calls/ambiguous": 31,
+      "receiver/unresolved": 111
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime/poller.go:181",
+       "code": "opr, _ = op.New[T](pl, nil, \"\", \"\")",
+       "target": "op.New[T]",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "backend/onedrive/onedrive.go:3233",
+       "code": "entity = \"/items/\" + trueDirID + \"/children('\" + rest.URLPathEscape(encoder(escapeSingleQuote(leaf))) + \"')\" + route",
+       "target": "encoder",
+       "outcome": "calls/ambiguous"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/envoyproxy/go-control-plane/envoy/config/core/v3/protocol_vtproto.pb.go:1537",
+       "code": "l = (*wrapperspb.UInt32Value)(m.InitialStreamWindowSize).SizeVT()",
+       "target": "(*wrapperspb.UInt32Value)(m.InitialStreamWindowSize).SizeVT",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 14,
+     "id": "callback-param",
+     "feature": "Call of a function-typed parameter, result or receiver (callback)",
+     "links": 6489,
+     "shareOfAllLinks": 0.001116902072697605,
+     "coverageIfFixedInOrder": 0.995127043522863,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 1213,
+     "pins": 40,
+     "outcomes": {
+      "calls/unresolved/local": 6489
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "health/client.go:113",
+       "code": "setConnectivityState(connectivity.TransientFailure, fmt.Errorf(\"connection active but health check failed. status=%s\", resp.Status))",
+       "target": "setConnectivityState",
+       "outcome": "calls/unresolved/local"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/grpc/internal/xds/xdsdepmgr/xds_dependency_manager.go:645",
+       "code": "defer onDone()",
+       "target": "onDone",
+       "outcome": "calls/unresolved/local"
+      },
+      {
+       "repo": "evanw/esbuild",
+       "site": "pkg/api/api_impl.go:1892",
+       "code": "response, err := callback()",
+       "target": "callback",
+       "outcome": "calls/unresolved/local",
+       "goTypes": "funcvalue pkg/api/api_impl.go"
+      }
+     ]
+    },
+    {
+     "rank": 15,
+     "id": "promoted-library-member",
+     "feature": "Field or method promoted from a library type embedded in a checkout struct",
+     "links": 5282,
+     "shareOfAllLinks": 0.0009091503695467329,
+     "coverageIfFixedInOrder": 0.9960361938924097,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 373,
+     "pins": 22,
+     "outcomes": {
+      "calls/unresolved/library-member-unproven": 13,
+      "calls/unresolved": 4834,
+      "references/unresolved/library-member-unproven": 21,
+      "references/unresolved": 411,
+      "calls/unresolved/declarations-may-be-unseen": 3
+     },
+     "samples": [
+      {
+       "repo": "go-git/go-git",
+       "site": "config/refspec_test.go:26",
+       "code": "s.ErrorIs(spec.Validate(), ErrRefSpecMalformedWildcard)",
+       "target": "s.ErrorIs",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/google.golang.org/protobuf/encoding/protojson/decode.go:579",
+       "code": "tok, err := d.Read()",
+       "target": "d.Read",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "gohugoio/hugo",
+       "site": "hugofs/component_fs.go:184",
+       "code": "return fimi.Name() < fimj.Name()",
+       "target": "fimi.Name",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 16,
+     "id": "iface-untyped",
+     "feature": "Call through an interface value whose static type is not inferred (call result, field chain, range or multi-value)",
+     "links": 5123,
+     "shareOfAllLinks": 0.0008817829123793853,
+     "coverageIfFixedInOrder": 0.9969179768047891,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 22,
+     "outcomes": {
+      "calls/unresolved": 5075,
+      "calls/unresolved/declarations-may-be-unseen": 48
+     },
+     "samples": [
+      {
+       "repo": "stretchr/testify",
+       "site": "assert/assertion_format.go:371",
+       "code": "h.Helper()",
+       "target": "h.Helper",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface assert/assertions.go"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "internal/iterv2/test_utils.go:144",
+       "code": "doOp = func(iter Iter) *base.InternalKV { return iter.Last() }",
+       "target": "iter.Last",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface internal/base/iterator.go"
+      },
+      {
+       "repo": "cli/cli",
+       "site": "pkg/cmd/repo/create/create.go:727",
+       "code": "if errors.As(err, &execError) && execError.ExitCode() == 128 {",
+       "target": "execError.ExitCode",
+       "outcome": "calls/unresolved",
+       "goTypes": "iface pkg/cmd/repo/create/create.go"
+      }
+     ]
+    },
+    {
+     "rank": 17,
+     "id": "multi-value-result-member",
+     "feature": "Field or method of a later result of a multi-value call (`a, b := f()`)",
+     "links": 4660,
+     "shareOfAllLinks": 0.0008020902540870458,
+     "coverageIfFixedInOrder": 0.9977200670588762,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 139,
+     "pins": 13,
+     "outcomes": {
+      "calls/unresolved": 4625,
+      "references/unresolved": 35
+     },
+     "samples": [
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/jetstream_cluster_3_test.go:5621",
+       "code": "_, err = js.UpdateStream(cfg)",
+       "target": "js.UpdateStream",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/golang.org/x/tools/go/packages/golist.go:985",
+       "code": "if len(stderr.String()) > 0 && strings.Contains(stderr.String(), \"named files must be .go files\") {",
+       "target": "stderr.String",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "nats-io/nats-server",
+       "site": "server/jetstream_cluster_1_test.go:2840",
+       "code": "pa, err := js.Publish(\"foo\", []byte(\"OK\"))",
+       "target": "js.Publish",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 18,
+     "id": "conversion",
+     "feature": "Conversion to a parenthesised or pointer type, `(*T)(x)`",
+     "links": 3593,
+     "shareOfAllLinks": 0.0006184356830332093,
+     "coverageIfFixedInOrder": 0.9983385027419094,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 2741,
+     "pins": 31,
+     "outcomes": {
+      "calls/unresolved": 3593
+     },
+     "samples": [
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/github.com/cncf/xds/go/xds/type/matcher/v3/ip.pb.validate.go:33",
+       "code": "_ = (*mail.Address)(nil)",
+       "target": "*mail.Address",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/github.com/spf13/pflag/golangflag.go:132",
+       "code": "newSet.IntVar((*int)(value), flag.Name, *(*int)(value), usage)",
+       "target": "*int",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader_iter_single_lvl.go:1674",
+       "code": "if PI(&i.index).SeparatorLT(succKey) {",
+       "target": "PI",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion sstable/reader_iter_single_lvl.go"
+      }
+     ]
+    },
+    {
+     "rank": 19,
+     "id": "import-module-unproven",
+     "feature": "Name from a package whose providing module is not proven (two required modules share the path prefix, e.g. a nested-module split)",
+     "links": 1590,
+     "shareOfAllLinks": 0.00027367457167347696,
+     "coverageIfFixedInOrder": 0.9986121773135829,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 16,
+     "outcomes": {
+      "calls/unresolved": 854,
+      "references/unresolved": 736
+     },
+     "samples": [
+      {
+       "repo": "kubernetes/klog",
+       "site": "examples/coexist_klog_v1_and_v2/coexist_klog_v1_and_v2.go:26",
+       "code": "klogv2.InfoDepth(OutputCallDepth, string(p[DefaultPrefixLength:]))",
+       "target": "klogv2.InfoDepth",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/analysis/passes/composite/testdata/src/typeparams/typeparams.go:18",
+       "code": "T6 lib.Map,",
+       "target": "lib.Map",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "hashicorp/raft",
+       "site": "raft-compat/prevote_test.go:55",
+       "code": "configuration.Servers = append(configuration.Servers, raftprevious.Server{",
+       "target": "raftprevious.Server",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 20,
+     "id": "type-reference",
+     "feature": "Unqualified type or value reference not found",
+     "links": 1277,
+     "shareOfAllLinks": 0.00021980026919939,
+     "coverageIfFixedInOrder": 0.9988319775827823,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 196,
+     "pins": 17,
+     "outcomes": {
+      "references/unresolved": 1277
+     },
+     "samples": [
+      {
+       "repo": "golang/tools",
+       "site": "internal/gcimporter/testdata/genmeth/a.go:42",
+       "code": "func (BiList[A, B]) MapKeys[R any](f func(A) R) BiList[R, B] { panic(42) }",
+       "target": "BiList",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/golang.org/x/sys/unix/syscall_darwin_libSystem.go:15",
+       "code": "func syscall_syscall9(fn, a1, a2, a3, a4, a5, a6, a7, a8, a9 uintptr) (r1, r2 uintptr, err Errno) // 32-bit only",
+       "target": "fn",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "balancer/weightedroundrobin/balancer.go:194",
+       "code": "for _, addr := range endpoint.Addresses {",
+       "target": "endpoint.Addresses",
+       "outcome": "references/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 21,
+     "id": "receiver-unknown",
+     "feature": "Method name on a value of unknown type (name-only candidate set)",
+     "links": 940,
+     "shareOfAllLinks": 0.00016179502979438262,
+     "coverageIfFixedInOrder": 0.9989937726125766,
+     "candidateSets": 940,
+     "knownCandidateSets": 0,
+     "vendored": 179,
+     "pins": 22,
+     "outcomes": {
+      "calls/ambiguous/receiver-type-unknown": 825,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 115
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "internal/xds/httpfilter/extproc/ext_proc_ext_test.go:8202",
+       "code": "if got, want := string(in.GetPayload().GetBody()), reqBodyC1; got != want {",
+       "target": "in.GetPayload().GetBody",
+       "outcome": "calls/ambiguous/receiver-type-unknown"
+      },
+      {
+       "repo": "mattn/go-sqlite3",
+       "site": "sqlite3_test.go:2923",
+       "code": "if err := db.QueryRow(\"select ?, ?, ?, ?\", nil, 1, 1.1, \"foo\").Scan(&n, &i, &f, &s); err != nil {",
+       "target": "db.QueryRow(\"select?,?,?,?\",nil,1,1.1,\"foo\").Scan",
+       "outcome": "calls/ambiguous/receiver-type-unknown"
+      },
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "weed/replication/sink/filersink/fetch_write_test.go:1727",
+       "code": "if updated == nil || string(updated.GetContent()) != \"v2\" || updated.GetAttributes().GetMtime() != 6 {",
+       "target": "updated.GetContent",
+       "outcome": "calls/ambiguous/receiver-type-unknown"
+      }
+     ]
+    },
+    {
+     "rank": 22,
+     "id": "iface-library",
+     "feature": "Call through a value of a library interface type (e.g. io.Writer)",
+     "links": 926,
+     "shareOfAllLinks": 0.00015938531658467905,
+     "coverageIfFixedInOrder": 0.9991531579291613,
+     "candidateSets": 7,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 18,
+     "outcomes": {
+      "calls/unresolved/library-member-unproven": 515,
+      "calls/unresolved": 404,
+      "calls/ambiguous/receiver-type-unknown": 1,
+      "calls/ambiguous/receiver-type-unknown,declarations-may-be-unseen": 6
+     },
+     "samples": [
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "internal/base/iterator.go:549",
+       "code": "p.Printf(\"(%s tombstoned)\", humanize.Count.Uint64(s.PointsCoveredByRangeTombstones))",
+       "target": "p.Printf",
+       "outcome": "calls/unresolved/library-member-unproven",
+       "goTypes": "iface github.com/cockroachdb/redact/interfaces.Printf"
+      },
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "testing/protocmp/util.go:588",
+       "code": "if t := p.Index(-3).Type(); t == nil || t != messageReflectType {",
+       "target": "p.Index(-3).Type",
+       "outcome": "calls/unresolved/library-member-unproven",
+       "goTypes": "iface github.com/google/go-cmp/cmp.Type"
+      },
+      {
+       "repo": "pocketbase/pocketbase",
+       "site": "core/field_editor.go:141",
+       "code": "return validation.NewError(",
+       "target": "validation.NewError(\"validation_content_size_limit\",\"Themaximumallowedcontentsizeis{{.maxSize}}bytes\",).SetParams",
+       "outcome": "calls/unresolved/library-member-unproven",
+       "goTypes": "iface github.com/pocketbase/ozzo-validation/v4.SetParams"
+      }
+     ]
+    },
+    {
+     "rank": 23,
+     "id": "other-expression",
+     "feature": "Callee expression not modelled (index, slice, composite)",
+     "links": 886,
+     "shareOfAllLinks": 0.0001525004216998117,
+     "coverageIfFixedInOrder": 0.9993056583508612,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 45,
+     "pins": 19,
+     "outcomes": {
+      "calls/unresolved": 886
+     },
+     "samples": [
+      {
+       "repo": "seaweedfs/seaweedfs",
+       "site": "weed/s3api/s3api_object_handlers_missing_bucket_conditional_test.go:277",
+       "code": "s3a.AuthWithPublicRead(s3a.GetObjectHandler, s3_constants.ACTION_READ)(rr, req)",
+       "target": "s3a.AuthWithPublicRead(s3a.GetObjectHandler,s3_constants.ACTION_READ)",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "backend/pikpak/pikpak.go:1535",
+       "code": "defer atexit.OnError(&err, func() {",
+       "target": "atexit.OnError(&err,func(){fs.Debugf(leaf,\"cancelingupload:%v\",err)ifcancelErr:=f.deleteObjects(ctx,[]string{new.File...",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "grpc/grpc-go",
+       "site": "internal/xds/resolver/xds_http_filters_test.go:1179",
+       "code": "resolverBuilder, err := internal.NewXDSResolverWithConfigForTesting.(func([]byte) (resolver.Builder, error))(bootstrapContents)",
+       "target": "internal.NewXDSResolverWithConfigForTesting.(func([]byte)(resolver.Builder,error))",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 24,
+     "id": "returned-func",
+     "feature": "Call of a returned or literal function value, `f(x)()`",
+     "links": 857,
+     "shareOfAllLinks": 0.00014750887290828287,
+     "coverageIfFixedInOrder": 0.9994531672237694,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 16,
+     "outcomes": {
+      "calls/unresolved": 857
+     },
+     "samples": [
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/block_property_test.go:1011",
+       "code": "defer leaktest.AfterTest(t)()",
+       "target": "leaktest.AfterTest(t)",
+       "outcome": "calls/unresolved",
+       "goTypes": "dynamic"
+      },
+      {
+       "repo": "gofiber/fiber",
+       "site": "extractors/bench_test.go:215",
+       "code": "app.Handler()(fctx)",
+       "target": "app.Handler()",
+       "outcome": "calls/unresolved",
+       "goTypes": "dynamic"
+      },
+      {
+       "repo": "labstack/echo",
+       "site": "middleware/request_logger_test.go:546",
+       "code": "mw := RequestLoggerWithConfig(RequestLoggerConfig{",
+       "target": "RequestLoggerWithConfig(RequestLoggerConfig{Skipper:nil,LogValuesFunc:func(c*echo.Context,valuesRequestLoggerValues)e...",
+       "outcome": "calls/unresolved",
+       "goTypes": "dynamic"
+      }
+     ]
+    },
+    {
+     "rank": 25,
+     "id": "embedded-type",
+     "feature": "Embedded type not found",
+     "links": 831,
+     "shareOfAllLinks": 0.0001430336912331191,
+     "coverageIfFixedInOrder": 0.9995962009150026,
+     "candidateSets": 153,
+     "knownCandidateSets": 153,
+     "vendored": 630,
+     "pins": 23,
+     "outcomes": {
+      "embeds/unresolved": 678,
+      "embeds/ambiguous": 153
+     },
+     "samples": [
+      {
+       "repo": "google/go-containerregistry",
+       "site": "vendor/github.com/felixge/httpsnoop/wrap_generated_gteq_1.8.go:112",
+       "code": "Unwrapper",
+       "target": "Unwrapper",
+       "outcome": "embeds/ambiguous"
+      },
+      {
+       "repo": "cilium/ebpf",
+       "site": "examples/tcprtt/bpf_bpfeb.go:96",
+       "code": "bpfMaps",
+       "target": "bpfMaps",
+       "outcome": "embeds/ambiguous"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/cloud.google.com/go/storage/internal/apiv2/storagepb/storage.pb.go:11595",
+       "code": "grpc.ServerStream",
+       "target": "grpc.ServerStream",
+       "outcome": "embeds/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 26,
+     "id": "unqualified-name",
+     "feature": "Unqualified name not found in package scope",
+     "links": 758,
+     "shareOfAllLinks": 0.00013046875806823618,
+     "coverageIfFixedInOrder": 0.9997266696730708,
+     "candidateSets": 1,
+     "knownCandidateSets": 0,
+     "vendored": 4,
+     "pins": 5,
+     "outcomes": {
+      "references/unresolved": 203,
+      "calls/unresolved": 554,
+      "calls/ambiguous/declarations-may-be-unseen": 1
+     },
+     "samples": [
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/fieldprom.go:91",
+       "code": "assert(&d.q == &d.C.B.q)",
+       "target": "assert",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/ifaceconv.go:49",
+       "code": "_ = I1(i2)",
+       "target": "I1",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/rangefunc.go:965",
+       "code": "for _, x := range OfSliceIndex([]int{100, 200, 300, 400}) {",
+       "target": "OfSliceIndex",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 27,
+     "id": "builtin",
+     "feature": "Builtin function or predeclared name",
+     "links": 630,
+     "shareOfAllLinks": 0.00010843709443666069,
+     "coverageIfFixedInOrder": 0.9998351067675074,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 11,
+     "outcomes": {
+      "calls/unresolved": 630
+     },
+     "samples": [
+      {
+       "repo": "stretchr/testify",
+       "site": "internal/spew/dump_test.go:512",
+       "code": "nv := (*string)(nil)",
+       "target": "*string",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion builtin"
+      },
+      {
+       "repo": "protocolbuffers/protobuf-go",
+       "site": "internal/testprotos/legacy/proto2_20180430_b4deda09/test.pb.go:2763",
+       "code": "ExtensionType: (*string)(nil),",
+       "target": "*string",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion builtin"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/rowblk/rowblk_iter.go:387",
+       "code": "if a := *((*uint8)(ptr)); a < 128 {",
+       "target": "*uint8",
+       "outcome": "calls/unresolved",
+       "goTypes": "conversion builtin"
+      }
+     ]
+    },
+    {
+     "rank": 28,
+     "id": "local-type",
+     "feature": "Conversion or literal of a function-local type",
+     "links": 417,
+     "shareOfAllLinks": 0.00007177502917474207,
+     "coverageIfFixedInOrder": 0.9999068817966822,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 102,
+     "pins": 14,
+     "outcomes": {
+      "calls/unresolved": 417
+     },
+     "samples": [
+      {
+       "repo": "samber/lo",
+       "site": "exp/simd/math.go:377",
+       "code": "length := R(len(collection))",
+       "target": "R",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "distribution/distribution",
+       "site": "vendor/go.opentelemetry.io/otel/sdk/metric/internal/aggregate/exemplar.go:40",
+       "code": "(*out)[i].Value = N(e.Value.Float64())",
+       "target": "N",
+       "outcome": "calls/unresolved"
+      },
+      {
+       "repo": "open-telemetry/opentelemetry-go",
+       "site": "sdk/metric/internal/aggregate/finish_histogram_test.go:597",
+       "code": "agg.Measure(t.Context(), N(1), alice)",
+       "target": "N",
+       "outcome": "calls/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 29,
+     "id": "typeparam",
+     "feature": "Method call on a type-parameter value (through its constraint)",
+     "links": 183,
+     "shareOfAllLinks": 0.00003149839409826811,
+     "coverageIfFixedInOrder": 0.9999383801907804,
+     "candidateSets": 84,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 5,
+     "outcomes": {
+      "calls/unresolved": 89,
+      "calls/ambiguous/receiver-type-unknown": 84,
+      "calls/unresolved/declarations-may-be-unseen": 10
+     },
+     "samples": [
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader_iter_two_lvl.go:358",
+       "code": "PI(&i.secondLevel.index).Invalidate()",
+       "target": "PI(&i.secondLevel.index).Invalidate",
+       "outcome": "calls/ambiguous/receiver-type-unknown",
+       "goTypes": "typeparam sstable/blockiter/block_iter.go"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader.go:1058",
+       "code": "bh, err := iter.BlockHandleWithProperties()",
+       "target": "iter.BlockHandleWithProperties",
+       "outcome": "calls/unresolved",
+       "goTypes": "typeparam sstable/blockiter/block_iter.go"
+      },
+      {
+       "repo": "cockroachdb/pebble",
+       "site": "sstable/reader_iter_two_lvl.go:1267",
+       "code": "PI(&i.secondLevel.index).Invalidate()",
+       "target": "PI(&i.secondLevel.index).Invalidate",
+       "outcome": "calls/ambiguous/receiver-type-unknown",
+       "goTypes": "typeparam sstable/blockiter/block_iter.go"
+      }
+     ]
+    },
+    {
+     "rank": 30,
+     "id": "import-path",
+     "feature": "Import path not resolved",
+     "links": 178,
+     "shareOfAllLinks": 0.00003063778223765969,
+     "coverageIfFixedInOrder": 0.9999690179730181,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 16,
+     "outcomes": {
+      "imports/unresolved": 178
+     },
+     "samples": [
+      {
+       "repo": "grpc/grpc-go",
+       "site": "gcp/observability/exporting.go:29",
+       "code": "\"google.golang.org/grpc/stats/opencensus\"",
+       "target": "google.golang.org/grpc/stats/opencensus",
+       "outcome": "imports/unresolved"
+      },
+      {
+       "repo": "rclone/rclone",
+       "site": "cmd/serve/dlna/data/assets_generate.go:11",
+       "code": "\"github.com/shurcooL/vfsgen\"",
+       "target": "github.com/shurcooL/vfsgen",
+       "outcome": "imports/unresolved"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/initorder.go:3",
+       "code": "import \"fmt\"",
+       "target": "fmt",
+       "outcome": "imports/unresolved"
+      }
+     ]
+    },
+    {
+     "rank": 31,
+     "id": "failed-code",
+     "feature": "Needs code in a file that failed to parse",
+     "links": 149,
+     "shareOfAllLinks": 0.00002564623344613086,
+     "coverageIfFixedInOrder": 0.9999946642064642,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 1,
+     "outcomes": {
+      "calls/unresolved/invalid-code": 144,
+      "references/unresolved/invalid-code": 3,
+      "embeds/unresolved/invalid-code": 2
+     },
+     "samples": [
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/testdata/valueforexpr.go:123",
+       "code": "print( /*@Const*/ (struct{}{}))",
+       "target": "print",
+       "outcome": "calls/unresolved/invalid-code"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/forvarlifetime_old.go:396",
+       "code": "println(\"wrong iterations, expected \", 5, \", saw\", len(is))",
+       "target": "println",
+       "outcome": "calls/unresolved/invalid-code"
+      },
+      {
+       "repo": "golang/tools",
+       "site": "go/ssa/interp/testdata/forvarlifetime_old.go:191",
+       "code": "println(\"shared s, a\", ss, sa, \"; private, s, a\", ps, pa, \"; experiment s, a\", es, ea)",
+       "target": "println",
+       "outcome": "calls/unresolved/invalid-code"
+      }
+     ]
+    },
+    {
+     "rank": 32,
+     "id": "qualified-checkout",
+     "feature": "Name from an imported checkout or vendored package not found",
+     "links": 31,
+     "shareOfAllLinks": 0.000005335793535772192,
+     "coverageIfFixedInOrder": 1,
+     "candidateSets": 0,
+     "knownCandidateSets": 0,
+     "vendored": 0,
+     "pins": 2,
+     "outcomes": {
+      "references/unresolved": 30,
+      "calls/unresolved": 1
+     },
+     "samples": [
+      {
+       "repo": "samber/lo",
+       "site": "it/tuples_test.go:540",
+       "code": "results := CrossJoinBy2(listOne, mixedList, lo.T2[string, any])",
+       "target": "lo.T2",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "samber/lo",
+       "site": "it/tuples.go:396",
+       "code": "return CrossJoinBy6(listA, listB, listC, listD, listE, listF, lo.T6[A, B, C, D, E, F])",
+       "target": "lo.T6",
+       "outcome": "references/unresolved"
+      },
+      {
+       "repo": "samber/lo",
+       "site": "it/tuples_test.go:364",
+       "code": "lo.T8[string, int, int, bool, float32, float64, int8, int16],",
+       "target": "lo.T8",
+       "outcome": "references/unresolved"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
