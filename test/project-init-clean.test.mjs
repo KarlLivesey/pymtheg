@@ -283,7 +283,6 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
 
 test(
   "after init in a mixed-code repository with legacy data, every entry point works",
-  { timeout: 180000 },
   () =>
     fixture(async (scratch) => {
       const root = join(scratch, "mixed code");
