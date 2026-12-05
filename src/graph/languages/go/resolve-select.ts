@@ -467,11 +467,13 @@ export function selectIn(
           }
           // An external type cannot declare a project package's unexported name;
           // an unresolvable one could be anything.
-          if (!(
-            item.value.kind === "external" &&
-            !item.value.shadowable &&
-            skipExternal
-          ))
+          if (
+            !(
+              item.value.kind === "external" &&
+              !item.value.shadowable &&
+              skipExternal
+            )
+          )
             externalAt ??= depth + 1;
           continue;
         }
