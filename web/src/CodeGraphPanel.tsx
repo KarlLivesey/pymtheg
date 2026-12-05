@@ -60,6 +60,7 @@ export function CodeGraphPanel({
   /** Planning here: the group a new item joins, the version's items, and a refresh. */
   planning: {
     group: string;
+    parent?: { item: string; title: string } | undefined;
     revision: string;
     items: PlanVersionItem[];
     onChanged: (select?: string) => void;
@@ -132,6 +133,7 @@ export function CodeGraphPanel({
         {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
         <PlanHereForm
           group={planning.group}
+          parent={planning.parent}
           items={planning.items}
           onPlanned={(item) => planning.onChanged("plan:" + item)}
         />

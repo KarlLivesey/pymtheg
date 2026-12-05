@@ -167,10 +167,25 @@ async function plan(root: string, version: string | undefined) {
             kind: l.kind,
           })),
       );
-    return { ...status, connections };
+    // Each item's parent and planned place in the code, for nesting and
+    // placing planned nodes.
+    const records = Object.fromEntries(
+      snapshot.plan.items
+        .filter((record) => inVersion.has(record.id))
+        .map((record) => [
+          record.id,
+          {
+            ...(record.parent
+              ? { parent: record.parent.replace(/^plan:/, "") }
+              : {}),
+            ...(record.location ? { location: record.location } : {}),
+          },
+        ]),
+    );
+    return { ...status, connections, records };
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      return { version: null, versions: [], connections: [] };
+      return { version: null, versions: [], connections: [], records: {} };
     throw error;
   }
 }
