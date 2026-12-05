@@ -832,7 +832,9 @@ models checkout-local package links in a virtual `node_modules`. Claims
 `deno.json`, `deno.jsonc` and conventional import-map filenames. Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
-answer. A shared base never owns a file that a project config also includes:
+answer. Files no config includes are analysed like an editor's inferred
+projects: one program per nearest `package.json` directory and import
+closure, so they do not see globals of unrelated loose files. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
 reference, package script or test runner config (Vitest `typecheck.tsconfig`,

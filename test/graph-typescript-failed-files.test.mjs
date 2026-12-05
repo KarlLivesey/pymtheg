@@ -273,7 +273,8 @@ test("the program flag and the bundler assumption together", async () => {
       "package.json": '{ "type": "module" }\n',
       "dep.cjs": "module.exports = { real() {} };\n",
       "broken.js": "const lost = (;\n",
-      "a.js": 'export const d = require("./dep.cjs");\nd.real(); // real\n',
+      "a.js":
+        '/// <reference path="broken.js" />\nexport const d = require("./dep.cjs");\nd.real(); // real\n',
     },
     async (graph) => {
       const link = callOn(graph, "a.js", "// real", "real");
