@@ -216,6 +216,7 @@ async function commit(
     prepared.index,
     previous?.index.id ?? null,
     { skipUnchanged: true },
+    signal,
   );
 }
 export async function retainObservation(
