@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { resolve } from "node:path";
 import {
   type GraphCommand,
   type GraphProgress,
+  type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
@@ -9,20 +11,26 @@ import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
 const quote = (value: unknown) => JSON.stringify(value);
 type DisplaySymbol = GraphSymbol & Partial<Located>;
+/** `file:line:column`; verbose adds the end and the stored UTF-16 offsets. */
 function locationText(
   file: string,
   value: Partial<Located> & { range: { start: number; end: number } },
+  verbose: boolean,
 ) {
-  return typeof value.line === "number" && typeof value.column === "number"
-    ? `${file}:${value.line}:${value.column}${typeof value.endLine === "number" && typeof value.endColumn === "number" ? `-${value.endLine}:${value.endColumn}` : ""} [UTF-16 ${value.range.start}..${value.range.end}]`
-    : `${file} [UTF-16 ${value.range.start}..${value.range.end}; line unavailable]`;
+  const offsets = `UTF-16 ${value.range.start}..${value.range.end}`;
+  if (typeof value.line !== "number" || typeof value.column !== "number")
+    return `${file}${verbose ? ` [${offsets}; line unavailable]` : ""}`;
+  const start = `${file}:${value.line}:${value.column}`;
+  if (!verbose) return start;
+  return `${start}${typeof value.endLine === "number" && typeof value.endColumn === "number" ? `-${value.endLine}:${value.endColumn}` : ""} [${offsets}]`;
 }
 /** A library target is outside this project, never a local symbol. */
 function libraryText(library: GraphLibrary) {
   return `library ${library.ecosystem} ${quote(library.unit)}${library.symbol === undefined ? "" : ` symbol ${quote(library.symbol)}`}${library.version === undefined ? "" : ` version ${quote(library.version)} from ${quote(library.versionSource)}`} (outside this project; ${library.evidence})`;
 }
-function symbolText(symbol: DisplaySymbol) {
-  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol)} ${symbol.id}`;
+/** Name, identity, kind and place; verbose adds the symbol ref. */
+function symbolText(symbol: DisplaySymbol, verbose: boolean) {
+  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
 /** Index progress for a person: a line when a phase starts or ends and at
  * each tenth of it, so a large index prints a few dozen lines, not one per
@@ -46,7 +54,9 @@ function progressLines(
   };
 }
 
-export function formatGraph(response: GraphResponse): string {
+/** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
+export function formatGraph(response: GraphResponse, verbose = false): string {
+  const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
     `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`,
@@ -129,7 +139,7 @@ export function formatGraph(response: GraphResponse): string {
   const data = response.data;
   const showSymbols = (items: unknown) => {
     for (const symbol of (items ?? []) as DisplaySymbol[])
-      lines.push(`  ${symbolText(symbol)}`);
+      lines.push(`  ${symbolLine(symbol)}`);
   };
   const showLinks = (items: unknown) => {
     for (const link of (items ?? []) as (Omit<GraphLink, "candidates"> & {
@@ -146,9 +156,9 @@ export function formatGraph(response: GraphResponse): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolText(link.source) : quote(link.file)} -> ${link.target ? symbolText(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolText(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link)}`,
+        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
-      if (link.data !== undefined)
+      if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }
   };
@@ -205,7 +215,7 @@ export function formatGraph(response: GraphResponse): string {
       }[]) {
         if (item.symbol)
           lines.push(
-            `  Possible frontier: ${symbolText(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
+            `  Possible frontier: ${symbolLine(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
           );
         for (const link of (item.links ?? [item]) as { matchKind: string }[]) {
           lines.push(`  Possible match: ${link.matchKind}`);
@@ -232,7 +242,7 @@ export function formatGraph(response: GraphResponse): string {
         distance: number;
       }[])
         lines.push(
-          `  ${item.certainty} caller at depth ${item.distance}: ${symbolText(item.symbol)}`,
+          `  ${item.certainty} caller at depth ${item.distance}: ${symbolLine(item.symbol)}`,
         );
     if (data.found !== undefined)
       lines.push(
@@ -274,6 +284,7 @@ export async function graphCommand(
           "--no-sync",
           "--case-sensitive",
           "--include-possible",
+          "--verbose",
         ].includes(arg)
       ) {
         if (flags.has(arg)) throw Error("Duplicate " + arg);
@@ -286,33 +297,59 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
+    // Packages that aren't downloaded: asked on a terminal, before the
+    // index, whose run then knows the answers.
+    let dependencyAnswers: GraphRequest["dependencyAnswers"];
+    if (positional[0] === "index") {
+      const { settleDependencies, askDependencies } = await import(
+        "../project/dependency-answers.js"
+      );
+      const { findProjectRoot } = await import("../storage/local.js");
+      const interactive = process.stdin.isTTY && process.stderr.isTTY;
+      // A root that cannot be read is the index's error to report.
+      dependencyAnswers = await settleDependencies(
+        findProjectRoot(resolve(values.get("--root") ?? ".")),
+        {
+          ...(interactive && {
+            ask: (gaps) =>
+              askDependencies(gaps, process.stdin, process.stderr, signal),
+          }),
+          write: (text) => process.stderr.write(text),
+          signal,
+        },
+      )
+        .then(({ answers }) => answers)
+        .catch(() => undefined);
+    }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
-    const response = await runGraphInWorker(
-      {
-        command: positional[0] as GraphCommand,
-        args: positional.slice(1),
-        root: values.get("--root"),
-        noSync: flags.has("--no-sync"),
-        caseSensitive: flags.has("--case-sensitive"),
-        includePossible: flags.has("--include-possible"),
-        depth: values.has("--depth")
-          ? Number(values.get("--depth"))
-          : undefined,
-        limit: values.has("--limit")
-          ? Number(values.get("--limit"))
-          : undefined,
-      },
-      {
+    const request: GraphRequest = {
+      command: positional[0] as GraphCommand,
+      args: positional.slice(1),
+      root: values.get("--root"),
+      noSync: flags.has("--no-sync"),
+      caseSensitive: flags.has("--case-sensitive"),
+      includePossible: flags.has("--include-possible"),
+      depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
+      limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
+      ...(dependencyAnswers && { dependencyAnswers }),
+    };
+    const run = (next: GraphRequest) =>
+      runGraphInWorker(next, {
         signal,
         progress:
           positional[0] === "index"
             ? progressLines((line) => process.stderr.write(line))
             : undefined,
-      },
-    );
+      });
+    const response =
+      request.command === "index"
+        ? await sourceFirstIndex(request, run, signal)
+        : await run(request);
     process.stdout.write(
-      json ? JSON.stringify(response) + "\n" : formatGraph(response),
+      json
+        ? JSON.stringify(response) + "\n"
+        : formatGraph(response, flags.has("--verbose")),
     );
     // C-50 review: a stop that arrived once the command had finished (for
     // an index, once its completion was written) does not undo it; the
@@ -342,4 +379,28 @@ export async function graphCommand(
     else process.stderr.write(`Graph error: ${message}\n`);
     return exitCode;
   }
+}
+
+/**
+ * An index publishes source-only Rust answers first, then runs the Rust
+ * toolchain route when its index is not cached, with progress. A checkout
+ * whose stored graph is current except for the route goes straight to it.
+ */
+async function sourceFirstIndex(
+  request: GraphRequest,
+  run: (request: GraphRequest) => Promise<GraphResponse>,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  const pending = (response: GraphResponse) =>
+    response.toolchain?.rust?.state === "stale";
+  const before = await run({ ...request, command: "status" });
+  const first =
+    pending(before) && before.sync.complete && !before.staleFiles.length
+      ? before
+      : await run({ ...request, rustSourceFirst: true });
+  if (!pending(first) || signal.aborted) return first;
+  process.stderr.write(
+    "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+  );
+  return run(request);
 }

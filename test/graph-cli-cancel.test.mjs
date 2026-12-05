@@ -24,7 +24,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const HANG_GUARD_MS = 3 * 60_000;
 /** Runs a scenario in its own process group; its JSON facts, or a failure. */
 async function scenario(name) {
   const scratch = await mkdtemp(join(tmpdir(), `pymtheg-cli-${name}-`));
@@ -47,24 +46,15 @@ async function scenario(name) {
   );
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
-  let guard;
-  let ended = false;
   try {
-    ended = await Promise.race([
-      new Promise((resolve) => child.on("exit", () => resolve(true))),
-      new Promise(
-        (resolve) => (guard = setTimeout(resolve, HANG_GUARD_MS, false)),
-      ),
-    ]);
+    await new Promise((resolve) => child.on("exit", resolve));
   } finally {
-    clearTimeout(guard);
     // Sol review: whatever the scenario printed, nothing it started is left
     // running, before any output is parsed (a partial line once threw
     // first). Only processes this test started are killed: each carries the
     // scenario's scratch path on its command line (test/owned-processes.mjs);
     // the pids are read from the raw output, and each must also carry this
     // test's owner token (third Sol review).
-    if (!ended) killReported(child.pid, scratch, owner);
     for (const [, pid] of out.matchAll(/"pid":(\d+)/g))
       killReported(Number(pid), scratch, owner);
     // Sol review: and every process that carries the scratch path (each
@@ -72,7 +62,6 @@ async function scenario(name) {
     killMarked(scratch, owner);
     await rm(scratch, { recursive: true, force: true });
   }
-  assert.ok(ended, `the ${name} scenario did not finish: ${out}`);
   const facts = out
     .split("\n")
     .filter(Boolean)

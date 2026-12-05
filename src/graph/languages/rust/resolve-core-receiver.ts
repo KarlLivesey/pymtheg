@@ -14,7 +14,7 @@ import {
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
-import { libraryAt } from "./resolve-library.js";
+import { argumentsProven, libraryAt } from "./resolve-library.js";
 import { parentScope } from "./resolve-methods.js";
 import type { RustResolver } from "./resolve-state.js";
 import { checkoutTraitAt } from "./resolve-std-checkout.js";
@@ -190,7 +190,6 @@ export function coreMethodFor(
     d.receiverStructLiteral ||
     d.namespaceUnknown ||
     d.conditionalBinding ||
-    d.macroArguments ||
     itemPresence(st, l).length ||
     Number(d.argumentMinimum ?? arity) !== arity
   )
@@ -214,7 +213,8 @@ export function coreMethodFor(
       loc.directoryUnverified ||
       conditions.some((c) => c.includes("?")) ||
       corePreludeUnavailable(st, loc) ||
-      !clearReceiverScope(st, loc, scope)
+      !clearReceiverScope(st, loc, scope) ||
+      (d.macroArguments && !argumentsProven(st, l, d, loc))
     )
       return;
     const typed = literal

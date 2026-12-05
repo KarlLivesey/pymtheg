@@ -15,6 +15,7 @@ import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
 import { conditionsFor } from "./resolve-places.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
+import { implReceivers } from "./resolve-members.js";
 import {
   objectLibraryMethod,
   traitImplMethods,
@@ -274,6 +275,7 @@ export function decideLinks(st: RustResolver) {
   if (st.derived) {
     macroBodyCalls(st, st.derived);
     traitImplMethods(st, st.derived);
+    implReceivers(st, st.derived);
   }
 
   st.pathCallCache.clear();

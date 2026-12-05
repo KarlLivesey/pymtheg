@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MIT
+// One node of Studio's code graph in detail: its links in and out counted by
+// kind and class, its note, and its stored source. Every count is an indexed
+// SQL aggregate of the node's own links.
+import type { SqliteGraphStore } from "../graph/store.js";
+import * as graphStore from "../graph/store.js";
+import { checkedPath, lineOf, lineStarts, STRUCTURE } from "./code-graph.js";
+
+export type NodeRef =
+  | { type: "symbol"; id: string }
+  | { type: "file"; path: string };
+export type LinkClass = "resolved" | "all-of" | "unresolved" | "library";
+export interface FanCount {
+  direction: "in" | "out";
+  kind: string;
+  class: LinkClass;
+  count: number;
+}
+export interface NodeDetail {
+  node: NodeRef;
+  exists: boolean;
+  name: string;
+  kind: string;
+  file: string;
+  module: string | null;
+  status: string | null;
+  line: number | null;
+  /** The declaration's own documentation, when its language module records one. */
+  note: string | null;
+  fan: FanCount[];
+  /** No links in or out (structure aside). */
+  isolated: boolean;
+}
+export interface SymbolSource {
+  id: string;
+  file: string;
+  line: number;
+  endLine: number;
+  /** The declaration's source lines from the stored snapshot (capped). */
+  text: string;
+  truncated: boolean;
+}
+export interface SearchHit {
+  node: NodeRef;
+  name: string;
+  kind: string;
+  file: string;
+}
+
+const SOURCE_LINES = 400,
+  SEARCH_LIMIT = 40;
+
+/** How a link reaches its target, as SQL over `l`. */
+const linkClass = `CASE WHEN l.target IS NOT NULL THEN 'resolved'
+  WHEN l.resolution='unresolved' THEN 'unresolved'
+  WHEN EXISTS (SELECT 1 FROM graph_candidates c WHERE c.link=l.id) THEN 'all-of'
+  ELSE 'library' END`;
+
+function fanRows(
+  rows: Record<string, unknown>[],
+  direction: FanCount["direction"],
+): FanCount[] {
+  return rows.map((row) => ({
+    direction,
+    kind: row.kind as string,
+    class: row.class as LinkClass,
+    count: Number(row.n),
+  }));
+}
+
+const noteOf = (data: unknown): string | null =>
+  data &&
+  typeof data === "object" &&
+  typeof (data as { doc?: unknown }).doc === "string"
+    ? (data as { doc: string }).doc
+    : null;
+
+export function nodeDetail(store: SqliteGraphStore, node: NodeRef): NodeDetail {
+  const db = store.db;
+  store.readCheckpoint?.();
+  if (node.type === "symbol") {
+    const symbol = graphStore.getSymbol(store, node.id);
+    if (!symbol)
+      return {
+        node,
+        exists: false,
+        name: "",
+        kind: "",
+        file: "",
+        module: null,
+        status: null,
+        line: null,
+        note: null,
+        fan: [],
+        isolated: true,
+      };
+    const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
+    const fan = [
+      ...fanRows(
+        db
+          .prepare(
+            `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
+             WHERE l.source=? AND l.kind<>'${STRUCTURE}' GROUP BY kind,class`,
+          )
+          .all(node.id),
+        "out",
+      ),
+      ...fanRows(
+        db
+          .prepare(
+            `SELECT kind,'resolved' AS class,count(*) AS n FROM graph_links
+             WHERE target=? AND kind<>'${STRUCTURE}' GROUP BY kind
+             UNION ALL
+             SELECT l.kind,'all-of',count(*) FROM graph_candidates c
+             JOIN graph_links l ON l.id=c.link
+             WHERE c.symbol=? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
+          )
+          .all(node.id, node.id),
+        "in",
+      ),
+    ];
+    return {
+      node,
+      exists: true,
+      name: symbol.name,
+      kind: symbol.kind,
+      file: symbol.file,
+      module: symbol.module,
+      status: symbol.status,
+      line: lineOf(lineStarts(text), symbol.range.start),
+      note: noteOf(symbol.data),
+      fan,
+      isolated: fan.length === 0,
+    };
+  }
+  const path = checkedPath(node.path);
+  const file = db
+    .prepare(
+      "SELECT status,json_extract(body,'$.module') AS module FROM graph_files WHERE path=?",
+    )
+    .get(path);
+  const length = graphStore.fileSnapshot(store, path)?.text.length ?? 0;
+  // The file's own note is on the declaration that spans the whole file.
+  const whole = db
+    .prepare(
+      `SELECT json_extract(body,'$.data.doc') AS doc FROM graph_symbols WHERE file=?
+       AND json_extract(body,'$.range.start')=0 AND json_extract(body,'$.range.end')>=?
+       AND json_extract(body,'$.data.doc') IS NOT NULL LIMIT 1`,
+    )
+    .get(path, length);
+  const fan = [
+    ...fanRows(
+      db
+        .prepare(
+          `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
+           LEFT JOIN graph_symbols t ON t.id=l.target
+           WHERE l.file=? AND l.kind<>'${STRUCTURE}' AND (t.file IS NULL OR t.file<>?)
+           GROUP BY l.kind,class`,
+        )
+        .all(path, path),
+      "out",
+    ),
+    ...fanRows(
+      db
+        .prepare(
+          `SELECT l.kind AS kind,'resolved' AS class,count(*) AS n FROM graph_symbols t
+           JOIN graph_links l ON l.target=t.id
+           WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind
+           UNION ALL
+           SELECT l.kind,'all-of',count(DISTINCT l.id) FROM graph_symbols t
+           JOIN graph_candidates c ON c.symbol=t.id JOIN graph_links l ON l.id=c.link
+           WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
+        )
+        .all(path, path, path, path),
+      "in",
+    ),
+  ];
+  return {
+    node,
+    exists: !!file,
+    name: path.slice(path.lastIndexOf("/") + 1),
+    kind: "file",
+    file: path,
+    module: (file?.module as string | undefined) ?? null,
+    status: (file?.status as string | undefined) ?? null,
+    line: null,
+    note: (whole?.doc as string | undefined) ?? null,
+    fan,
+    isolated: fan.length === 0,
+  };
+}
+
+/** One declaration's stored source and location. */
+export function symbolSource(
+  store: SqliteGraphStore,
+  id: string,
+): SymbolSource | null {
+  const symbol = graphStore.getSymbol(store, id);
+  if (!symbol) return null;
+  const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
+  const starts = lineStarts(text);
+  const line = lineOf(starts, symbol.range.start),
+    endLine = lineOf(
+      starts,
+      Math.max(symbol.range.start, symbol.range.end - 1),
+    );
+  const last = Math.min(endLine, line + SOURCE_LINES - 1);
+  return {
+    id: symbol.id,
+    file: symbol.file,
+    line,
+    endLine,
+    text: text
+      .slice(starts[line - 1], starts[last] ?? text.length)
+      .replace(/\r?\n$/, ""),
+    truncated: last < endLine,
+  };
+}
+
+/** Declarations by name (the graph's own search order), then files by path. */
+export function searchNodes(
+  store: SqliteGraphStore,
+  text: string,
+): SearchHit[] {
+  if (!text.trim()) return [];
+  const symbols = graphStore.searchSymbols(store, text, SEARCH_LIMIT).map(
+    (symbol): SearchHit => ({
+      node: { type: "symbol", id: symbol.id },
+      name: symbol.identity || symbol.name,
+      kind: symbol.kind,
+      file: symbol.file,
+    }),
+  );
+  store.readCheckpoint?.();
+  const files = store.db
+    .prepare(
+      "SELECT path FROM graph_files WHERE instr(lower(path),lower(?))>0 ORDER BY length(path),path LIMIT ?",
+    )
+    .all(text, SEARCH_LIMIT / 4)
+    .map(
+      (row): SearchHit => ({
+        node: { type: "file", path: row.path as string },
+        name: row.path as string,
+        kind: "file",
+        file: row.path as string,
+      }),
+    );
+  // Then declarations whose note mentions the text.
+  store.readCheckpoint?.();
+  const named = new Set(symbols.map((hit) => (hit.node as { id: string }).id));
+  const noted = store.db
+    .prepare(
+      `SELECT id,name,kind,file FROM graph_symbols
+       WHERE instr(lower(json_extract(body,'$.data.doc')),lower(?))>0
+       ORDER BY file,id LIMIT ?`,
+    )
+    .all(text, SEARCH_LIMIT / 2)
+    .filter((row) => !named.has(row.id as string))
+    .map(
+      (row): SearchHit => ({
+        node: { type: "symbol", id: row.id as string },
+        name: row.name as string,
+        kind: `${row.kind as string}, note mentions it`,
+        file: row.file as string,
+      }),
+    );
+  return [...files, ...symbols, ...noted];
+}

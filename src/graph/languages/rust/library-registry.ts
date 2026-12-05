@@ -60,6 +60,7 @@ function denote(
   name: string,
   binding: Binding,
   depth: number,
+  typeOnly = false,
 ): Denotation[] | undefined {
   switch (binding.kind) {
     case "module":
@@ -93,9 +94,19 @@ function denote(
     case "derive":
       return [{ atom: "proc-derive", helpers: binding.helpers ?? [] }];
     case "use":
-      return resolvePath(reader, place, binding.path ?? [], depth + 1);
+      return resolvePath(
+        reader,
+        place,
+        binding.path ?? [],
+        depth + 1,
+        typeOnly,
+      );
   }
 }
+
+/** A binding that may name something in the type namespace. */
+const typeKinds = new Set(["module", "type", "type-value", "use"]);
+const typeAtoms = new Set(["module", "type", "sysroot"]);
 
 /**
  * Every meaning of `name` in a module, or undefined when not all are known.
@@ -108,24 +119,38 @@ function lookup(
   external: boolean,
   depth: number,
   globs = true,
+  /** Only the type namespace is asked (a module path, a trait). */
+  typeOnly = false,
 ): Denotation[] | undefined {
   const crate = crateSource(reader, place.key);
   const module = crate && crateModule(crate, place.module);
-  if (
-    !crate ||
-    !module ||
-    module.open ||
-    module.expanded?.has(name) ||
-    depth > MAX_DEPTH
-  )
+  if (!crate || !module || module.expanded?.has(name) || depth > MAX_DEPTH)
     return undefined;
+  if (module.open) {
+    // A macro may add names, but not a second type-namespace binding of a
+    // name the module binds by its own item or explicit import (E0428,
+    // E0252, E0255), which also shadows any glob in that namespace.
+    // An attribute macro on the item itself may rewrite it.
+    const bindings = module.names.get(name) ?? [];
+    if (!typeOnly || module.failed || bindings.some((b) => b.rewritten))
+      return undefined;
+    const out: Denotation[] = [];
+    for (const binding of bindings) {
+      if ((external && !binding.public) || !typeKinds.has(binding.kind))
+        continue;
+      const meanings = denote(reader, place, name, binding, depth, true);
+      if (!meanings) return undefined;
+      out.push(...meanings.filter((m) => typeAtoms.has(m.atom)));
+    }
+    return out.length ? out : undefined;
+  }
   // `#[macro_export]` macros live at the crate root, from any module.
   const macros = place.module ? [] : crateMacroExports(crate);
   if (!macros) return undefined;
   const out: Denotation[] = [];
   for (const binding of module.names.get(name) ?? []) {
     if (external && !binding.public) continue;
-    const meanings = denote(reader, place, name, binding, depth);
+    const meanings = denote(reader, place, name, binding, depth, typeOnly);
     if (!meanings) return undefined;
     out.push(...meanings);
   }
@@ -134,11 +159,19 @@ function lookup(
   if (!globs) return out;
   for (const glob of module.globs) {
     if (external && !glob.public) continue;
-    const targets = resolvePath(reader, place, glob.path, depth + 1);
+    const targets = resolvePath(reader, place, glob.path, depth + 1, typeOnly);
     if (!targets) return undefined;
     for (const target of targets) {
       if (target.atom !== "module" || !target.place) return undefined;
-      const found = lookup(reader, target.place, name, true, depth + 1);
+      const found = lookup(
+        reader,
+        target.place,
+        name,
+        true,
+        depth + 1,
+        true,
+        typeOnly,
+      );
       if (!found) return undefined;
       out.push(...found);
     }
@@ -169,6 +202,7 @@ function resolvePath(
   from: Place,
   path: readonly string[],
   depth: number,
+  typeOnly = false,
 ): Denotation[] | undefined {
   const crate = crateSource(reader, from.key);
   if (!crate || !path.length || depth > MAX_DEPTH) return undefined;
@@ -190,7 +224,15 @@ function resolvePath(
     if (!name) return undefined;
     current =
       crate.edition === "2015"
-        ? lookup(reader, { key: from.key, module: "" }, name, false, depth)
+        ? lookup(
+            reader,
+            { key: from.key, module: "" },
+            name,
+            false,
+            depth,
+            true,
+            typeOnly,
+          )
         : externCrate(name);
   } else if (head === "$extern") {
     const name = segments.shift();
@@ -215,11 +257,12 @@ function resolvePath(
     // compiling crate is not ambiguous between them.
     const start =
       crate.edition === "2015" ? { key: from.key, module: "" } : from;
-    const own = lookup(reader, start, head, false, depth, false);
+    const own = lookup(reader, start, head, false, depth, false, typeOnly);
     if (!own) return undefined;
     current = own.length
       ? own
-      : (externCrate(head) ?? lookup(reader, start, head, false, depth));
+      : (externCrate(head) ??
+        lookup(reader, start, head, false, depth, true, typeOnly));
   }
   if (!current) return undefined;
   for (const segment of segments) {
@@ -245,6 +288,8 @@ function resolvePath(
         segment,
         place.key !== from.key,
         depth + 1,
+        true,
+        typeOnly,
       );
       if (!found) return undefined;
       next.push(...found);
@@ -258,6 +303,7 @@ function resolvePath(
 function meanings(
   ref: SourceRef,
   parts: readonly string[],
+  typeOnly = false,
 ): Denotation[] | undefined {
   let current: Denotation[] = [
     { atom: "module", place: { key: ref.key, module: "" } },
@@ -267,7 +313,15 @@ function meanings(
       return undefined;
     const next: Denotation[] = [];
     for (const meaning of current) {
-      const found = lookup(ref.reader, meaning.place!, segment, true, 0);
+      const found = lookup(
+        ref.reader,
+        meaning.place!,
+        segment,
+        true,
+        0,
+        true,
+        typeOnly,
+      );
       if (!found) return undefined;
       next.push(...found);
     }
@@ -348,7 +402,7 @@ export function sourceTraitNames(
   const key = `${ref.key}|${parts.join("::")}`;
   if (cache.has(key)) return cache.get(key) ?? undefined;
   cache.set(key, null);
-  const found = parts.length ? meanings(ref, parts) : undefined;
+  const found = parts.length ? meanings(ref, parts, true) : undefined;
   const names = found && traitNames(ref.reader, found, 0);
   cache.set(key, names ?? null);
   return names;
@@ -372,7 +426,7 @@ function traitNames(
     if (!d.trait.methods || depth > MAX_DEPTH) return undefined;
     for (const n of d.trait.methods) names.add(n);
     for (const path of d.trait.supers) {
-      const supers = resolvePath(reader, d.trait.place, path, depth + 1);
+      const supers = resolvePath(reader, d.trait.place, path, depth + 1, true);
       const inner = supers && traitNames(reader, supers, depth + 1);
       // A supertrait must be a trait; one the source cannot read is unknown.
       if (!inner || !supers.some((x) => x.trait || x.std)) return undefined;
@@ -424,7 +478,7 @@ export function sourceInherentMethod(
   if (!item) return undefined;
   const crate = crateSource(ref.reader, item.place.key);
   const module = crate && crateModule(crate, item.place.module);
-  if (!module || module.open) return undefined;
+  if (!module || module.open || module.failed) return undefined;
   let form: string | undefined;
   for (const impl of module.inherent?.get(item.name) ?? []) {
     if (!impl.methods || impl.hidden.includes(name)) return undefined;
