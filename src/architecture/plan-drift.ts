@@ -174,6 +174,8 @@ export async function planDrift(
     db.exec(
       "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, direct INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
         "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
+        "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
+        "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
         "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
     );
     try {
@@ -278,44 +280,60 @@ export async function planDrift(
       const markPlanned = db.prepare(
         "UPDATE drift_pair SET planned = 1 WHERE a = ? AND b = ?",
       );
-      const seen = new Set<string>();
-      for (const item of snapshot.plan.items) {
-        const from = "plan:" + item.id;
-        const parent = (item as { parent?: unknown }).parent;
-        // Containment is the record's parent, compared as "part-of".
-        const planned: { to: string; kind: string }[] = [
-          ...item.links.map((l) => ({ to: l.target, kind: l.kind })),
-          ...(typeof parent === "string"
-            ? [{ to: parent, kind: "part-of" }]
-            : []),
-        ];
-        for (const { to, kind } of planned) {
-          const fromCode = coded.get(from),
-            toCode = to === from ? undefined : coded.get(to);
-          if (!fromCode || !toCode) continue;
-          const [a, b] = from < to ? [from, to] : [to, from];
-          const key = [a, b, kind].join("\n");
-          if (seen.has(key)) continue;
-          seen.add(key);
-          result.compared++;
-          const row = pairOf.get(a, b);
-          if (row) markPlanned.run(a, b);
-          const codeKinds = row
-            ? (JSON.parse(String(row.kinds)) as string[])
-            : [];
-          // A general kind (depends-on, supports, …) is met by any code
-          // connection; a code kind only by a connection of that kind.
-          if (row && (!byCodeKind.has(kind) || codeKinds.includes(kind)))
-            continue;
-          const reason = (fromCode.uncertain ?? toCode.uncertain) as
-            | string
-            | null;
-          const shown = row ? { codeKinds } : {};
-          if (reason)
-            result.unconfirmed.push({ from, to, kind, reason, ...shown });
-          else result.missing.push({ from, to, kind, ...shown });
-        }
+      const addGap = db.prepare(
+        "INSERT INTO drift_gap (list, body) VALUES (?, ?)",
+      );
+      const firstSeen = db.prepare(
+        "INSERT INTO drift_seen VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+      );
+      // Every planned connection, a record's parent as "part-of", streamed
+      // from the plan's rows (or its document when they are behind).
+      for (const { from, to, kind } of snapshot.records.planned()) {
+        const fromCode = coded.get(from),
+          toCode = to === from ? undefined : coded.get(to);
+        if (!fromCode || !toCode) continue;
+        const [a, b] = from < to ? [from, to] : [to, from];
+        if (!firstSeen.run(a, b, kind).changes) continue;
+        result.compared++;
+        const row = pairOf.get(a, b);
+        if (row) markPlanned.run(a, b);
+        const codeKinds = row
+          ? (JSON.parse(String(row.kinds)) as string[])
+          : [];
+        // A general kind (depends-on, supports, …) is met by any code
+        // connection; a code kind only by a connection of that kind.
+        if (row && (!byCodeKind.has(kind) || codeKinds.includes(kind)))
+          continue;
+        const reason = (fromCode.uncertain ?? toCode.uncertain) as
+          | string
+          | null;
+        const shown = row ? { codeKinds } : {};
+        addGap.run(
+          reason ? "unconfirmed" : "missing",
+          JSON.stringify({
+            from,
+            to,
+            kind,
+            ...(reason ? { reason } : {}),
+            ...shown,
+          }),
+        );
       }
+      const gaps = (list: string) => ({
+        total: Number(
+          db
+            .prepare("SELECT COUNT(*) AS n FROM drift_gap WHERE list = ?")
+            .get(list)?.n ?? 0,
+        ),
+        items: db
+          .prepare(
+            "SELECT body FROM drift_gap WHERE list = ? ORDER BY rowid LIMIT ? OFFSET ?",
+          )
+          .all(list, limit, offset)
+          .map((r) => JSON.parse(String(r.body)) as never),
+      });
+      const missing = gaps("missing"),
+        unconfirmed = gaps("unconfirmed");
       const unplannedTotal = Number(
         db
           .prepare("SELECT COUNT(*) AS n FROM drift_pair WHERE planned = 0")
@@ -334,11 +352,18 @@ export async function planDrift(
             String(r.via),
           ) as PlanDrift["unplanned"][number]["via"],
         }));
-      const page = paged(result);
-      return { ...page, unplanned, unplannedTotal };
+      return {
+        ...result,
+        unplanned,
+        unplannedTotal,
+        missing: missing.items,
+        missingTotal: missing.total,
+        unconfirmed: unconfirmed.items,
+        unconfirmedTotal: unconfirmed.total,
+      };
     } finally {
       db.exec(
-        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_pair;",
+        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
       );
     }
   });
