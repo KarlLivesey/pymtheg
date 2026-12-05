@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -69,7 +69,7 @@ async function index(project = files) {
     }
     const report = await indexProject(
       root,
-      new LanguageRegistry([rust]),
+      languageRegistry([rust]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
