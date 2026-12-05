@@ -2,6 +2,7 @@
 // What the TypeScript module's analysis files share: its version, counters,
 // options, compiler-failure wording and small program readings.
 import ts from "typescript";
+import { moduleVersion } from "../module-version.js";
 import type { LanguageModule } from "../../types.js";
 import { judgeStatistics } from "./judge.js";
 import type { ProjectGroup } from "./project.js";
@@ -12,8 +13,9 @@ export type AnalyzeContext = Parameters<
   NonNullable<LanguageModule["analyze"]>
 >[0];
 
-// Bump the leading number whenever extraction or resolution semantics change.
-export const MODULE_VERSION = `98+typescript-${ts.version}`;
+// The leading number is a readable label; bumping it is no longer required:
+// the module version carries a hash of its source (../module-version.ts).
+export const MODULE_VERSION = `${moduleVersion("typescript", "98")}+typescript-${ts.version}`;
 
 /** Observation counters for tests (programs built, files extracted). Not a correctness input. */
 export const statistics = {
