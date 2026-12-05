@@ -2,6 +2,7 @@
 // The run's capture of the tree: claims, read sources and context files, and
 // the C-62 check that the capture is still the tree on disk.
 import { readdirSync, readFileSync } from "node:fs";
+import { walkEntry, type SourceFilter } from "./source-filter.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
@@ -155,6 +156,7 @@ export function changedContextPaths(
 export interface WalkScope {
   root: string;
   excluded: ReadonlySet<string>;
+  filter: SourceFilter | undefined;
   excludeFiles: readonly string[] | undefined;
   paths: readonly string[];
 }
@@ -197,6 +199,7 @@ export function verifyCapture(
       sameWalk(
         root,
         walked.excluded,
+        walked.filter,
         walked.excludeFiles,
         walked.paths,
         relevant,
@@ -223,13 +226,14 @@ export function verifyCapture(
 function sameWalk(
   root: string,
   excluded: ReadonlySet<string>,
+  filter: SourceFilter | undefined,
   excludeFiles: readonly string[] | undefined,
   walked: readonly string[],
   relevant: (path: string) => boolean,
 ): boolean {
   const paths = walked.filter(relevant);
   const found: string[] = [];
-  const walk = (directory: string): void => {
+  const walk = (directory: string, ignored = false): void => {
     // C-62 (Opus review): the walk again, under the write lock, counted.
     count("index.verifiedDirectories");
     const entries = readdirSync(join(root, directory), { withFileTypes: true });
@@ -237,8 +241,11 @@ function sameWalk(
       count("index.verifiedEntries");
       const path = directory ? `${directory}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        if (!excluded.has(entry.name)) walk(path);
+      const folder = entry.isDirectory();
+      const decision = walkEntry(filter, path, entry.name, folder, ignored);
+      if (decision.skip) continue;
+      if (folder) {
+        if (!excluded.has(entry.name)) walk(path, decision.ignored);
       } else if (entry.isFile() && !excludeFiles?.includes(path))
         found.push(path);
     }

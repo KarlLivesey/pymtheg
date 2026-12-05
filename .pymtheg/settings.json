@@ -1,6 +1,19 @@
 {
   "version": 1,
   "defaultFile": "examples/mvp/checkout.pym",
+  "graph": {
+    "exclude": [
+      "/evidence/r1-k/controls2/d2_declarative_derive.rs",
+      "/evidence/r1-k/controls2/d3_attribute_macro_rules.rs",
+      "/test/fixtures/graph-command/mixed/broken/",
+      "/test/fixtures/graph-go/grammar/remaining/",
+      "/test/fixtures/graph-go/sample/broken/",
+      "/test/fixtures/graph-rust/app/src/broken.rs",
+      "/test/fixtures/graph-typescript/sample/src/broken.ts",
+      "/test/fixtures/mcp-graph/mixed/broken/",
+      "/test/fixtures/rust-grammar/remaining/"
+    ]
+  },
   "scenarios": {
     "decision": {
       "file": "examples/mvp/flow-assertion.pym",

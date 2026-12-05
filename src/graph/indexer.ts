@@ -2,6 +2,7 @@
 // The index run: captures the tree, parses what changed, then runs each
 // module's project analysis and resolution, and records the run's completion.
 import { readdir } from "node:fs/promises";
+import { walkEntry, type SourceFilter } from "./source-filter.js";
 import { join } from "node:path";
 import { compare } from "./identity.js";
 import { analyzeModule } from "./indexer-analyze.js";
@@ -67,6 +68,8 @@ export interface IndexReport {
 }
 export interface IndexOptions {
   excludeDirectories?: readonly string[];
+  /** Git's ignore rules and `graph.exclude` (no filter: every file). */
+  sourceFilter?: SourceFilter;
   excludeFiles?: readonly string[];
   /**
    * Opt-in toolchain routes, by module id (`graph.toolchain` in
@@ -135,23 +138,25 @@ async function indexStaged(
     resolutionErrors: [],
   };
   const paths: string[] = [];
-  const excluded = new Set([
-    ".git",
-    "node_modules",
-    ".codegraph",
-    // The project's own Pymtheg storage (graph, toolchain helpers): never source.
-    ".pymtheg",
-    ...(options.excludeDirectories ?? []),
-  ]);
-  async function walk(directory: string): Promise<void> {
+  // Beside the always-excluded folders (`.pymtheg` holds the graph and
+  // toolchain helpers: never source).
+  const excluded = new Set(options.excludeDirectories ?? []);
+  const filter = options.sourceFilter;
+  async function walk(directory: string, ignored = false): Promise<void> {
     const entries = await readdir(join(root, directory), {
       withFileTypes: true,
     });
     for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
       const path = directory ? `${directory}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) report.ignoredSymlinks.push(path);
-      else if (entry.isDirectory()) {
-        if (!excluded.has(entry.name)) await walk(path);
+      if (entry.isSymbolicLink()) {
+        report.ignoredSymlinks.push(path);
+        continue;
+      }
+      const folder = entry.isDirectory();
+      const decision = walkEntry(filter, path, entry.name, folder, ignored);
+      if (decision.skip) continue;
+      if (folder) {
+        if (!excluded.has(entry.name)) await walk(path, decision.ignored);
       } else if (entry.isFile() && !options.excludeFiles?.includes(path))
         paths.push(path);
     }
@@ -261,7 +266,7 @@ async function indexStaged(
   verifyCapture(
     store,
     registry,
-    { root, excluded, excludeFiles: options.excludeFiles, paths },
+    { root, excluded, filter, excludeFiles: options.excludeFiles, paths },
     heldPaths(staging),
     captures,
     contexts,
