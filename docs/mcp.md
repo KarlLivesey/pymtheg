@@ -183,7 +183,7 @@ returns the historical index with stale/incomplete warnings; a missing completed
 index is explicitly unverified. Queries with `noSync:true` withhold graph
 results when the stored Rust toolchain rows are known stale. `status` never
 indexes. Locations describe indexed
-snapshots, using 1-based lines and UTF-16 columns; offsets are retained. Reuse a
+snapshots, using 1-based lines and UTF-16 columns; offsets are in section `detail`. Reuse a
 symbol's `ref` unchanged in later queries and in `requirement_links`. Refs
 survive ordinary reindexing, but deleting/replacing graph.sqlite can reset its
 namespace; retain file/qualifiedName/kind for human recovery, not automatic relinking.
@@ -193,7 +193,9 @@ counts, failedFileCount, staleFileCount, truncation, query certainty and class
 counts) plus `items`, `total`, `offset`, `nextOffset`. For `callers` and
 `callees` the answer items are the calls (type `caller` or `callee`), each
 with the symbol at its other end, its certainty and the call site `callAt`. Default answer includes
-short certainty/failure previews. Every completed page also carries
+short certainty/failure previews. Defaults are left out: `summary.next` appears
+only when something needs doing, `sectionCounts` lists non-empty sections.
+Every completed page with a failed file also carries
 `failedFiles:{total,items,nextOffset}` (one named preview; follow the failed_files
 section to retrieve all names). Completion of a **job** is not semantic success.
 A failed file makes the answer incomplete and is named in the preview; retrieve
