@@ -58,6 +58,7 @@ const files = [
   "test/studio-type-authoring.browser.mjs",
   "test/studio-type-choices.browser.mjs",
   "test/studio-implementation-graph.browser.mjs",
+  "test/studio-plan-versions.browser.mjs",
   "test/studio-simultaneous-gaps.browser.mjs",
   "test/studio-save-basics.browser.mjs",
   "test/studio-two-tabs.browser.mjs",
