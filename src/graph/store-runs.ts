@@ -10,7 +10,7 @@ import {
   type SqliteGraphStore,
 } from "./store-connection.js";
 import { storeHooks } from "./store-hooks.js";
-import { beginImmediate } from "./store-lock.js";
+import { beginImmediate } from "../storage/write-lock.js";
 import {
   advanceSequence,
   indexGeneration,

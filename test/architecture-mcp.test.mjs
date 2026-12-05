@@ -71,7 +71,7 @@ test("agents search every part of long records in a read-only store without chan
       root,
     );
     const store = await openArchitectureStore(root);
-    const index = saveStoreCheckpoint(store, "Large records", "test", [
+    const index = await saveStoreCheckpoint(store, "Large records", "test", [
       {
         path: "requirements.md",
         text: "# R03 Durable plans\nKeep each accepted decision.\n",
@@ -170,7 +170,12 @@ test("search pages stay pinned to their revision while the architecture changes"
       text: "# Design\nSearchneedle " + i,
     }));
     let store = await openArchitectureStore(root);
-    const initial = saveStoreCheckpoint(store, "Initial", "test", documents);
+    const initial = await saveStoreCheckpoint(
+      store,
+      "Initial",
+      "test",
+      documents,
+    );
     closeArchitectureStore(store);
     await withMcp(root, async ({ read, raw }) => {
       const query = { section: "search", query: "Searchneedle", limit: 7 };
@@ -180,7 +185,7 @@ test("search pages stay pinned to their revision while the architecture changes"
         [initial.id, 125, 7, 7],
       );
       store = await openArchitectureStore(root);
-      saveStoreCheckpoint(store, "New document", "test", [
+      await saveStoreCheckpoint(store, "New document", "test", [
         ...documents,
         { path: "aaa.md", text: "Searchneedle new" },
       ]);

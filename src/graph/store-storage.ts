@@ -72,6 +72,7 @@ export function graphStorage(store: SqliteGraphStore): GraphStorage {
     moduleInputLinksAt: (module, paths) =>
       moduleInputLinksAt(store, module, paths),
     counts: () => counts(store),
+    writesWithoutLog: () => store.writesWithoutLog,
     contexts: () => contexts(store),
     replaceContexts: (contextFiles) => replaceContexts(store, contextFiles),
     isParseFailure: (path) => isParseFailure(store, path),

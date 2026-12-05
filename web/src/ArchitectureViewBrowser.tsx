@@ -12,7 +12,7 @@ import { status, type Detail } from "./ArchitectureViewData";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded), read once per revision. */
-function useCodeStatus(index: ArchitectureIndex) {
+export function useCodeStatus(index: ArchitectureIndex) {
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;

@@ -328,6 +328,23 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       kind: "function",
     });
     await createRequirement({ root, id: "T1", title: "Ledger", kind: "type" });
+    // A planned method with an intended location is matched there, not by title.
+    assert.equal((await pym(root, "plan", "start", "v1")).code, 0);
+    const placed = await pym(
+      root,
+      "plan",
+      "add",
+      "M1",
+      "--kind",
+      "method",
+      "--title",
+      "Loads a repo",
+      "--path",
+      "gopkg/persist.go",
+      "--symbol",
+      "(*Repo).Load",
+    );
+    assert.equal(placed.code, 0, placed.stdout + placed.stderr);
     await createCodeLink({
       ...options,
       record: "R2",
@@ -365,6 +382,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       [
         ["plan:F1", "function", ["function begin ts/app.ts"]],
         ["plan:T1", "type", []],
+        ["plan:M1", "method", ["method (*Repo).Load gopkg/persist.go"]],
       ],
     );
     assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
@@ -1047,13 +1065,15 @@ test("plan versions: built comes from code links; finish needs every item built,
     await createCodeLink({ ...options, record: "R2", selector: "inner" });
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
+    // R2's call into R1 is not in the plan (its parent was removed);
+    // R3 depends on R1 with no code connection.
     assert.deepEqual(
-      drift.unplanned.map((d) => [d.from, d.to]),
-      [["plan:R2", "plan:R1"]],
+      drift.unplanned.map((d) => [d.from, d.to, d.kinds]),
+      [["plan:R2", "plan:R1", ["calls"]]],
     );
     assert.deepEqual(
-      drift.missing.map((d) => [d.from, d.to]),
-      [["plan:R3", "plan:R1"]],
+      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
+      [["plan:R3", "plan:R1", "depends-on", undefined]],
       JSON.stringify(drift),
     );
     // CLI: status text, finish, and a refused finish (exit 1, items named).
@@ -1296,6 +1316,49 @@ test("planning records are rows that follow the active revision, filled for an o
     assert.equal(await read(planRowsFresh), false);
     closeArchitectureStore(await openArchitectureStore(root, { writer }));
     assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("drift compares planned connections by kind, and a record's parent with the code's containment", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "T", title: "Repo", kind: "type" },
+        {
+          item: "L",
+          title: "Load",
+          kind: "method",
+          parent: "T",
+          connections: [
+            { kind: "calls", to: "S" },
+            { kind: "uses-type", to: "S" },
+          ],
+        },
+        { item: "S", title: "Save", kind: "function" },
+      ],
+    });
+    for (const [record, selector] of [
+      ["T", "Repo"],
+      ["L", "Load"],
+      ["S", "Save"],
+    ])
+      await createCodeLink({ ...options, record, selector });
+    const drift = await planDrift(options);
+    // Load's receiver is Repo (part-of met) and Load calls Save (calls met);
+    // nothing in the code uses Save as a type.
+    assert.deepEqual(
+      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
+      [["plan:L", "plan:S", "uses-type", ["calls"]]],
+    );
+    assert.deepEqual(drift.unplanned, []);
+    assert.equal(drift.compared, 3);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
