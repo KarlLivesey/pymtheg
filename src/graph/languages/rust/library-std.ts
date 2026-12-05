@@ -215,3 +215,10 @@ export function standardTraitsNamed(name: string): readonly string[] {
   }
   return traitsByName.get(name) ?? [];
 }
+
+/** The prelude's derive macros by name, with their std module (`fmt`). */
+export const preludeDerives = {
+  has: (name: string) => !!preludePath(name, "2015", "derive"),
+  get: (name: string) =>
+    preludePath(name, "2015", "derive")?.slice(0, -1).join("::"),
+};

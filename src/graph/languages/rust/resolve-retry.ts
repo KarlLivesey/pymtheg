@@ -99,9 +99,7 @@ export function retryAndReport(st: RustResolver) {
       result?: LibraryTarget | undefined;
       trace?: ScopeTrace;
     } = libraryEligible
-      ? retry || selected
-        ? lookupReads(st, () => libraryFor(st, link, data))
-        : { result: libraryFor(st, link, data) }
+      ? lookupReads(st, () => libraryFor(st, link, data))
       : {};
     const library = captured.result;
     const checkoutChanges = retryBits(st, trace);
@@ -115,7 +113,9 @@ export function retryAndReport(st: RustResolver) {
       if (library.symbol) st.missing?.delete(link.id);
     } else if (
       !st.scopeAudit &&
-      retry &&
+      // A library lookup can meet macro scopes that the checkout lookup
+      // never read, through globs in other modules.
+      (retry || libraryChanges) &&
       !st.libraryAudit &&
       (checkoutChanges || libraryChanges || adjusted || fallbackHidLibrary)
     )
