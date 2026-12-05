@@ -53,6 +53,8 @@ export interface ContextFile extends SourceInput {
   status: "clean" | "failed";
   diagnostics: Diagnostic[];
   dependency?: import("./dependency-inputs.js").DependencyStamp;
+  /** The module whose `followContexts` named this checkout file. */
+  followedBy?: string;
 }
 export interface GraphFile extends SourceInput {
   hash: string;
@@ -332,6 +334,16 @@ export interface LanguageModule {
   accepts?: (path: string) => boolean;
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
   contextFiles?: readonly string[];
+  /**
+   * Further walked checkout paths that the module's captured context files
+   * name (a config's `extends`), captured as its context too. Pure: the
+   * same contexts and walk give the same paths. Asked again with each new
+   * capture until it names nothing new.
+   */
+  followContexts?: (
+    contexts: readonly ContextFile[],
+    walked: ReadonlySet<string>,
+  ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
