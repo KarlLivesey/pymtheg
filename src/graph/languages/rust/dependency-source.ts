@@ -11,11 +11,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix } from "node:path";
 import type { ContextFile } from "../../types.js";
-import {
-  fileFacts,
-  type DependencyMacro,
-  type ModuleFacts,
-} from "./dependency-facts.js";
+import type { DependencyMacro, ModuleFacts } from "./dependency-facts.js";
+import { keptFileFacts, type KeptFactsPlace } from "./dependency-cache.js";
 import { readToml, table, type TomlTable } from "./toml.js";
 import { lockSource } from "./cargo-sources.js";
 import { lockKey } from "./cargo-lock.js";
@@ -29,6 +26,8 @@ export type DependencySources = {
   checksums: Record<string, string>;
   /** Lock key -> dependency package name -> lock key, when unique. */
   links: Record<string, Map<string, string>>;
+  /** Where parsed dependency facts are kept between runs (dependency-cache.ts). */
+  factsFolder?: string;
 };
 /** One package's source as read so far. */
 export type CrateSource = {
@@ -48,6 +47,8 @@ export type CrateSource = {
   macroExports?: string[] | null;
   /** Their definitions by name, read with them. */
   macroProfiles?: Map<string, DependencyMacro[]>;
+  /** Where this crate's parsed file facts are kept, when they are. */
+  kept?: KeptFactsPlace;
 };
 /** A phase's reading state over the index's dependency sources. */
 export type DependencyReader = {
@@ -243,6 +244,9 @@ export function crateSource(
     externs,
     modules: new Map(),
     declared: new Map(),
+    ...(reader.sources.factsFolder && checksum
+      ? { kept: { folder: reader.sources.factsFolder, checksum } }
+      : {}),
   };
   reader.crates.set(key, crate);
   return crate;
@@ -265,7 +269,8 @@ function readModuleFile(
   const [path, text] = texts[0]!;
   const fileDir = posix.dirname(path) === "." ? "" : `${posix.dirname(path)}/`;
   const stem = posix.basename(path, ".rs");
-  const read = fileFacts(
+  const read = keptFileFacts(
+    crate.kept,
     text,
     module,
     fileDir,
@@ -339,7 +344,7 @@ export function crateMacroExports(crate: CrateSource): string[] | undefined {
     if (text === undefined || /#\s*\[\s*path\s*=\s*"[^"]*\.\./.test(text))
       return undefined;
     if (!/\bmacro_export\b|\binclude\s*!/.test(text)) continue;
-    const read = fileFacts(text, "", "", "", false);
+    const read = keptFileFacts(crate.kept, text, "", "", "", false);
     if (read.unreadMacros) return undefined;
     for (const name of read.macroExports) names.add(name);
     for (const [name, profile] of read.macroProfiles)

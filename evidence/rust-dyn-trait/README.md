@@ -26,3 +26,29 @@ method even with a blanket extension trait of the same method name in scope;
 `Box<dyn Saver>` and `&mut dyn Saver` calling a `&self` method reach the
 extension trait's (both withheld here); an inherent `impl dyn Saver` method of
 the trait method's name is ambiguous (E0034).
+
+## Dependency trait objects
+
+Same 19 pins and commands, main `ad81b4d5`: Level 2 49.30% → 49.31%. 150 calls
+resolved (122 checkout trait objects with generic arguments, `impl
+IntoResettable<Str>`, `dyn Output<'_>`, now read correctly; 28 dependency trait
+methods from the locked source, e.g. mdBook's `out: &mut dyn Output` →
+`handlebars::Output::write`, `fn write(&mut self, …)` in handlebars 6.4.1).
+0 symbol keys and 0 definite links changed or lost; sample of 30 right.
+
+## Std trait objects
+
+Against the dependency branch above: Level 2 49.31% → 49.32%. 229 calls on std
+trait objects and `impl Trait` resolved to std trait methods (`impl Into<String>`
+→ `core::convert::Into::into`, a returned `impl Iterator` → `Iterator::collect`,
+`&mut impl fmt::Write` → `Write::write_str`, `&mut dyn Read` →
+`std::io::Read::read_to_end`). 0 symbol keys and 0 definite links changed or
+lost; sample of 30 right.
+
+## Std and dependency trait impls
+
+Against the std branch above: Level 2 49.32% → 49.49%. 4,860 new `implements`
+links from methods of impls of std and dependency traits to the trait's item
+(`fmt` → `core::fmt::Debug::fmt`, `from` → `core::convert::From::from`,
+`serialize` → `serde::Serialize::serialize`). 0 symbol keys and 0 definite links
+changed or lost; sample of 30 right.

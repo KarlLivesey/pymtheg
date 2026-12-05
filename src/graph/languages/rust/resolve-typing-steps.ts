@@ -318,6 +318,14 @@ export function bindsLocally(
   const places = ownerPlace(st, l.file, str(d.scope));
   // A `mut`, `ref` or `@` binding cannot be a path pattern (E0530).
   const fresh = (d.localBinding as Data).fresh === true;
+  // Typed so that no item a macro could emit makes it a path pattern: the
+  // scope's macro opacity is no doubt; written items and failed files are.
+  const typed = (d.localBinding as Data).typed === true;
+  const opaqueOnly = (f: Found) =>
+    !!f.reason &&
+    f.reason
+      .split(/;\s*/)
+      .every((reason) => reason === "opaque-item-may-shadow-name");
   return (
     places.length > 0 &&
     (fresh ||
@@ -326,7 +334,7 @@ export function bindsLocally(
         const f = find(st, name, loc, loc.local, "value");
         unread?.(f);
         return (
-          f.complete &&
+          (f.complete || (typed && opaqueOnly(f))) &&
           !f.failedFiles?.length &&
           !f.possibleImportNames?.length &&
           !f.symbols.some(
