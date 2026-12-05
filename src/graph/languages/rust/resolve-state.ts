@@ -424,6 +424,8 @@ export class RustResolver {
 
   checkoutTraitMethodNames: Set<string> | undefined;
 
+  declaredTraits: Map<string, GraphSymbol[]> | undefined;
+
   /**
    * The traits a type implements outside the checkout's own traits: written
    * impls, derives, and (for an attribute that can generate code) unknown.

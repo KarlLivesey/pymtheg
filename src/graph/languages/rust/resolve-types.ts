@@ -159,6 +159,8 @@ export type TraitRisk = {
   other: boolean;
   /** Method names of third-party traits in scope, read from their source. */
   names: Set<string>;
+  /** Method names of checkout traits in scope: declared there or imported. */
+  checkout: Set<string>;
   standard: Set<string>;
   standardGlob: boolean;
   glob: boolean;
