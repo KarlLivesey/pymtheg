@@ -15,6 +15,8 @@ if (!process.env.PYMTHEG_CACHE_HOME)
 // dependency versions from it, which must not depend on the machine.
 if (!process.env.PYM_CARGO_HOME)
   process.env.CARGO_HOME = mkdtempSync(join(tmpdir(), "pym-cargo-home-"));
+// Cargo's own offline setting: a missing package is never downloaded by a test.
+process.env.CARGO_NET_OFFLINE = "true";
 if (!process.env.PYMTHEG_CONFIG_HOME)
   process.env.PYMTHEG_CONFIG_HOME = mkdtempSync(join(tmpdir(), "pym-config-"));
 
