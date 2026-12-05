@@ -241,8 +241,8 @@ are **not yet exposed** by the CLI, MCP or Studio. Source: [W1-D](https://github
 The graph store, indexer and three production language modules (`src/graph/`)
 answer the CLI command `pymtheg graph` (below), the MCP tools `code_graph` and
 `graph_result`, and requirement links (`pymtheg link`, MCP `requirement_links`).
-No Studio screen uses them; `observe` still uses the older TypeScript/JavaScript
-reader. The store is `.pymtheg/rebuildable/graph.sqlite`, schema 4, with an
+Studio's **Code graph** screen reads the same store, read-only; `observe` still
+uses the older TypeScript/JavaScript reader. The store is `.pymtheg/rebuildable/graph.sqlite`, schema 4, with an
 empty `graph.sqlite-turnstile` beside it (created only where the store uses the write-ahead log) that its writers lock to take turns
 (C-37); a schema-3
 (0.1.0) graph is migrated in place when opened for writing (its rows are kept
@@ -1733,9 +1733,11 @@ same-name symbol before; never when identical copies existed at link time),
 `missing` (with suggestions, never applied) and
 `unverifiable` (failed file named). `link check` exits 1 on `missing`,
 `changed`, `unverifiable` and `moved` (unless `--allow-moved`). The fingerprint
-covers the symbol's text plus Rust outer `#[...]` attributes and Go `//go:` /
-`//export` directives above it (not doc comments), and ignores only line endings
-and trailing spaces. Project databases wait up to 30 s
+covers the symbol's code plus Rust outer `#[...]` attributes and Go `//go:` /
+`//export` directives above it (not doc comments). For Go and Rust it compares
+syntax-tree tokens, so formatting and comment edits read `ok` and an edit inside
+a literal does not; links made earlier, and TypeScript, compare text with only
+line endings and trailing spaces ignored until refreshed. Project databases wait up to 30 s
 for another writer's lock. A link identifies a symbol by project-relative path +
 qualified name + kind and verifies it by the text fingerprint. Identical text
 with that identity at the recorded path is the linked symbol (`ok`), whatever
@@ -1760,11 +1762,14 @@ until every item is built, dropped or carried; it records the outcome and
 starts the next version with the carried items. Progress is given per version
 and per group. A linked symbol stands for its members too, by the graph's
 ownership links (`receiver`, `contains`), so a Go type counts its methods for
-built and drift; Rust methods count when their `impl` block is linked. Drift
+built and drift. Rust records a resolved `receiver` link from each `impl`
+to its self type when that type is certain, so a linked struct counts its
+methods too. Drift
 compares planned record connections with resolved graph links between their
 code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
-`plan_versions` (syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
+`plan_versions` (`start`/`plan` create records with notes and planned
+connections in one checkpoint; syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
 (`finish` exits 1 while items remain). Studio: Architecture → Plan versions shows versions, progress per group, item
 states with their code links and drift, and can carry, drop, finish and
 start (reads use the last code index).
