@@ -179,6 +179,11 @@ test("lexical references and calls use the declaration in the checker's scope", 
           .links("use.ts", "helper", "calls")
           .sort((a, b) => a.range.start - b.range.start)
           .map((link) => link.targetId);
+      const locals = () =>
+        ["callback", "alias"].map(
+          (name) => graph.link("use.ts", name, "calls").targetId,
+        );
+      const localsBefore = locals();
       const before = helpers();
       assert.equal(before.length, 2);
       assert.ok(before.every(Boolean));
@@ -198,6 +203,8 @@ test("lexical references and calls use the declaration in the checker's scope", 
       );
       clean(await graph.reindex());
       assert.deepEqual(helpers(), before);
+      // Local symbols keep their identity across an unrelated insertion.
+      assert.deepEqual(locals(), localsBefore);
     },
   );
 });
