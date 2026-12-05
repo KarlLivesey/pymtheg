@@ -456,7 +456,21 @@ async function rootlessRoute(
   const parts: (RootPart & { dir: string; covers: string[] })[] = [];
   const failed: { dir: string; reason: string; key?: string }[] = [];
   const probes: Record<string, RustProbe> = {};
+  // Observations only: each run's wall time, for the slowest in the note.
+  const times: { root: string; ms: number }[] = [];
+  const started = performance.now();
   const runRoot = async (run: RootRun) => {
+    const runStarted = performance.now();
+    try {
+      await runOne(run);
+    } finally {
+      times.push({
+        root: run.dir === "" ? `group of ${run.covers.length}` : run.dir,
+        ms: Math.round(performance.now() - runStarted),
+      });
+    }
+  };
+  const runOne = async (run: RootRun) => {
     request.signal?.throwIfAborted();
     const fail = (reason: string, key?: string) => {
       for (const dir of run.covers)
@@ -558,6 +572,8 @@ async function rootlessRoute(
       ...(parts[0]!.probe as Record<string, Json>),
       roots: probes as unknown as Json,
     },
+    routeMs: Math.round(performance.now() - started),
+    slowest: times.sort((a, b) => b.ms - a.ms).slice(0, 5) as unknown as Json,
   });
   return routeAnswers(
     answers,
