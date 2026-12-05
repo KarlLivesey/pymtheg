@@ -75,8 +75,10 @@ test("locations use 1-based UTF-16 columns and CRLF lines for symbols, links and
     const text = cli(root, "callees", "Caller");
     assert.equal(text.status, 0);
     assert.match(text.stdout, /ts\/位置\.ts:2:27/);
+    assert.doesNotMatch(text.stdout, /UTF-16|symbol:[0-9a-f]{64}/);
+    const verbose = cli(root, "callees", "Caller", "--verbose");
     assert.ok(
-      text.stdout.includes(
+      verbose.stdout.includes(
         `ts/位置.ts:2:27-${echo.endLine}:${echo.endColumn} [UTF-16 ${echo.range.start}..${echo.range.end}]`,
       ),
     );

@@ -1213,11 +1213,11 @@ positions. Project configuration files continue to use UTF-8.
 #### Graph commands and the toolchain routes
 
 `pymtheg graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL]`
-(`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`,
+(`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`, `--verbose`,
 `--depth` default 5, `--limit` default 1,000 and at most 10,000) and the MCP
 tools `code_graph`/`graph_result` run the same commands. Every query first syncs
 the index with the files by content (`--no-sync`/`noSync` answers from the index
-as it is, with stale-file warnings); `status` never indexes. A selector is a
+as it is, with stale-file warnings); text lists symbols and calls as `file:line:column`, calls in source order; `--verbose` adds UTF-16 offsets, symbol refs and stored link details. `status` never indexes. A selector is a
 `symbol:` ref, an exact name, a recorded qualified name or `path:line[:column]`;
 a selector that selects nothing returns up to five near matches, never selected.
 Callers' class counts are totals whatever the limit: `definite` is exact; `unresolved` (possible callers) is counted up to 1,000
