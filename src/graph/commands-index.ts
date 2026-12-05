@@ -28,6 +28,7 @@ import type { SessionRun } from "./session.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
+import * as graphStore from "./store.js";
 
 export interface CommandIndexInput {
   request: GraphRequest;
@@ -109,7 +110,7 @@ export async function runCommandIndex(
     parseTotal,
     () => rustRefresh,
   );
-  const adapter = new Proxy(currentStore, {
+  const adapter = new Proxy(graphStore.graphStorage(currentStore), {
     get(target, key) {
       const value: unknown = Reflect.get(target, key);
       if (!isMethod(value)) return value;
@@ -117,7 +118,8 @@ export async function runCommandIndex(
         signal.throwIfAborted();
         if (key === "verifyIndexCapture" && rustSettingsHash !== null) {
           const verify = args[0] as () => boolean;
-          return currentStore.verifyIndexCapture(
+          return graphStore.verifyIndexCapture(
+            currentStore,
             () => input.rustSettingsCurrent() && verify(),
           );
         }
@@ -127,13 +129,13 @@ export async function runCommandIndex(
         // record read before the run began can be stale.
         if (key === "beginIndexRun") {
           const baseline = checkpointFrom(
-            currentStore.baselineCommandState(),
+            graphStore.baselineCommandState(currentStore),
             currentStore.projectId,
           );
           sessionRun?.confirm(baseline?.fingerprint ?? null);
           const rust = baseline?.toolchain?.rust;
           const state =
-            rust?.state ?? currentStore.baselineRustToolchainState();
+            rust?.state ?? graphStore.baselineRustToolchainState(currentStore);
           if (state === "used")
             rustRefresh =
               rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
@@ -194,11 +196,11 @@ export async function runCommandIndex(
     });
     const report = indexed;
     signal.throwIfAborted();
-    const dataVersion = currentStore.commandDataVersion();
+    const dataVersion = graphStore.commandDataVersion(currentStore);
     let reportedToolchain: ToolchainState | undefined;
     if (toolchainOn) {
       reportedToolchain = toolchainState(toolchains, indexed.toolchains, () =>
-        currentStore.toolchainLinkCounts("rust"),
+        graphStore.toolchainLinkCounts(currentStore, "rust"),
       );
       if (
         reportedToolchain.rust?.state === "stale" &&
@@ -232,7 +234,8 @@ export async function runCommandIndex(
         // A checkpoint just before the completion is written: a cancel
         // acknowledged by now leaves the index incomplete.
         signal.throwIfAborted();
-        const written = currentStore.completeGraphCommandState(
+        const written = graphStore.completeGraphCommandState(
+          currentStore,
           {
             schema: checkpointSchema,
             projectId: currentStore.projectId,
@@ -248,7 +251,7 @@ export async function runCommandIndex(
         if (written) sessionRun?.complete(fingerprint());
         return written;
       });
-    else currentStore.invalidateGraphCommandState();
+    else graphStore.invalidateGraphCommandState(currentStore);
     // A run that wrote no completion keeps nothing (see IndexSession).
     sessionRun?.abandon();
     options.progress?.({ phase: "complete", done: total, total });

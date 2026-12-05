@@ -24,8 +24,9 @@ const restingBytes =
 const [distArg, scratch, id, outArg] = args;
 const dist = resolve(distArg);
 const load = (path) => import(pathToFileURL(join(dist, path)).href);
+const graphStore = await load("graph/store.js");
 const { GraphJobs } = await load("mcp/graph-jobs.js");
-const { discoverLanguages, indexProject, SqliteGraphStore } =
+const { discoverLanguages, indexProject, openSqliteGraphStore } =
   await load("graph/index.js");
 const here = new URL(".", import.meta.url).pathname;
 const { compareRows, storeRows } = await import(
@@ -98,11 +99,16 @@ try {
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
 const rows = storeRows(graph);
 const coldPath = join(scratch, "mcp-work", `${name}.cold.sqlite`);
-const cold = new SqliteGraphStore(coldPath, rows.project[0]);
+const cold = openSqliteGraphStore(coldPath, rows.project[0]);
 try {
-  await indexProject(root, await discoverLanguages(), cold, {
-    excludeDirectories: [".pymtheg"],
-  });
+  await indexProject(
+    root,
+    await discoverLanguages(),
+    graphStore.graphStorage(cold),
+    {
+      excludeDirectories: [".pymtheg"],
+    },
+  );
 } finally {
   cold.close();
 }

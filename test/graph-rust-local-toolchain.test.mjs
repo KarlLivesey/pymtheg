@@ -8,9 +8,10 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { storagePath } from "../dist/storage/local.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const haveTools = ["cargo", "rust-analyzer"].every((tool) =>
   (process.env.PATH ?? "")
@@ -74,13 +75,13 @@ pub fn hidden(value: u32) -> u32 { value }
     const query = (noSync = false) =>
       executeGraph({ command: "file", root, args: [file], noSync });
     const rows = () => {
-      const store = new SqliteGraphStore(storagePath(root, "graph"));
+      const store = openSqliteGraphStore(storagePath(root, "graph"));
       try {
-        return store
-          .moduleLinks("rust")
+        return graphStore
+          .moduleLinks(store, "rust")
           .sort((a, b) => a.id.localeCompare(b.id));
       } finally {
-        store.close();
+        graphStore.close(store);
       }
     };
     settings(false);

@@ -12,7 +12,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { GraphJobs } from "../dist/mcp/graph-jobs.js";
 import { registerGraphTools } from "../dist/mcp/graph.js";
@@ -21,6 +21,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import { SAFETY_BOUND_MS } from "./owned-processes.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const worker = new URL(
   "./fixtures/mcp-graph/session-worker.mjs",
@@ -121,13 +122,13 @@ const run = async (jobs) => {
 async function differencesFromCold(base, root, registry) {
   const rows = storeRows(graphAt(root));
   const path = join(base, `cold-${Math.random().toString(36).slice(2)}.sqlite`);
-  const cold = new SqliteGraphStore(path, rows.project[0]);
+  const cold = openSqliteGraphStore(path, rows.project[0]);
   try {
-    await indexProject(root, registry, cold, {
+    await indexProject(root, registry, graphStore.graphStorage(cold), {
       excludeDirectories: [".pymtheg"],
     });
   } finally {
-    cold.close();
+    graphStore.close(cold);
   }
   return compareRows(rows, storeRows(path));
 }

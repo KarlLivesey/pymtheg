@@ -20,9 +20,9 @@
 // store read stops until that file exists (the test sends SIGINT first).
 import { existsSync } from "node:fs";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
-import { SqliteGraphStore } from "../../../dist/graph/index.js";
+import { storeHooks } from "../../../dist/graph/index.js";
 
-const proto = SqliteGraphStore.prototype;
+const proto = storeHooks;
 const point = process.env.PYM_TEST_STOP_POINT;
 if (!isMainThread && point && workerData?.request && workerData?.control) {
   const control = new Int32Array(workerData.control);
@@ -45,7 +45,7 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
   } else if (point === "after-completion") {
     const complete = proto.completeGraphCommandState;
     proto.completeGraphCommandState = function (...args) {
-      const written = complete.apply(this, args);
+      const written = complete(...args);
       stop();
       return written;
     };
@@ -54,7 +54,7 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
     const finish = proto.finishIndexRun;
     proto.finishIndexRun = function (...args) {
       finished = true;
-      return finish.apply(this, args);
+      return finish(...args);
     };
     const inventory = proto.contextInventory;
     let stopped = false;
@@ -63,7 +63,7 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
         stopped = true;
         stop();
       }
-      return inventory.apply(this, args);
+      return inventory(...args);
     };
   }
 }
@@ -141,6 +141,6 @@ if (isMainThread && go) {
       // Polled: the test creates the file after it has sent the signal.
       while (!existsSync(go)) Atomics.wait(pause, 0, 0, 5);
     }
-    return hasFile.apply(this, args);
+    return hasFile(...args);
   };
 }

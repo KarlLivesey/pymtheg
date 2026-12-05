@@ -20,15 +20,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import {
-  LanguageRegistry,
-  SqliteGraphStore,
   indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 import { queryGraph } from "../dist/graph/command-queries.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { trustFile } from "../dist/project/local-trust.js";
+import * as graphStore from "../dist/graph/store.js";
 
 // ---------------------------------------------------------------- SCIP
 
@@ -355,7 +356,7 @@ export async function scratch(use) {
  * given environment). Returns the notes, the state and the links by site.
  */
 export async function index(project, work, options = {}) {
-  const store = new SqliteGraphStore(
+  const store = openSqliteGraphStore(
     join(
       work,
       options.store ?? `graph-${Math.random().toString(36).slice(2)}.sqlite`,
@@ -366,7 +367,7 @@ export async function index(project, work, options = {}) {
     const report = await indexProject(
       project,
       new LanguageRegistry([rust]),
-      store,
+      graphStore.graphStorage(store),
       {
         toolchainDirectory: join(
           work,
@@ -380,8 +381,10 @@ export async function index(project, work, options = {}) {
         signal: options.signal ?? new AbortController().signal,
       },
     );
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-    const links = store.links().map((link) => ({
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
+    const links = graphStore.links(store).map((link) => ({
       ...link,
       targetSymbol: symbols.get(link.targetId),
     }));
@@ -392,11 +395,11 @@ export async function index(project, work, options = {}) {
         ? { query: queryGraph(store, "callees", options.query, 5, 100) }
         : {}),
       state: toolchainState({ rust: true }, report.toolchains, () =>
-        store.toolchainLinkCounts("rust"),
+        graphStore.toolchainLinkCounts(store, "rust"),
       ).rust,
     };
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }
 export const note = (report, status) =>

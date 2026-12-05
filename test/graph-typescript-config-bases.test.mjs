@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 // Round 4: an uncaptured base config never yields a confident link.
 const incomplete = (graph, file, at, kind) => {
@@ -142,7 +143,7 @@ test("a tied file records its tied configs and no single project", async () => {
       "src/a.ts": "export const a = 1;\n",
     },
     async (graph) => {
-      const data = graph.store.getFile("src/a.ts").result.data;
+      const data = graphStore.getFile(graph.store, "src/a.ts").result.data;
       assert.deepEqual(data.projects, ["tsconfig.a.json", "tsconfig.b.json"]);
       assert.equal("project" in data, false);
     },
@@ -174,7 +175,7 @@ for (const [label, text] of [
         // Only files no healthy config selects fall back to the broken config.
         assert.deepEqual(report.failed, ["tools/build.ts"]);
         assert.equal(
-          graph.store.getFile("web/a.ts").result.data.project,
+          graphStore.getFile(graph.store, "web/a.ts").result.data.project,
           "tsconfig.web.json",
         );
         assert.equal(
@@ -199,7 +200,7 @@ for (const [key, value] of [
       async (graph, report) => {
         assert.deepEqual(report.failed, ["a.ts"]);
         assert.match(
-          graph.store.getFile("a.ts").result.diagnostics[0].message,
+          graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
           new RegExp(`invalid "${key}"`),
         );
       },

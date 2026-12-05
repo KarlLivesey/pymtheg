@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { indexProject, SqliteGraphStore } from "../dist/graph/index.js";
+import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
 import { clean, registry } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 // C-69: Deno exclusions and the TypeScript configs that own excluded files.
 
@@ -23,22 +24,30 @@ async function workspace(files, run) {
     await mkdir(root);
     for (const [path, text] of Object.entries(tree))
       await write(root, path, text);
-    const store = new SqliteGraphStore(join(root, "..", `${copies}.sqlite`));
+    const store = openSqliteGraphStore(join(root, "..", `${copies}.sqlite`));
     stores.push(store);
     const reader = {
       root,
       store,
-      report: await indexProject(root, registry(), store),
+      report: await indexProject(
+        root,
+        registry(),
+        graphStore.graphStorage(store),
+      ),
       write: (path, text) => write(root, path, text),
       remove: (path) => rm(join(root, path)),
       async reindex() {
-        reader.report = await indexProject(root, registry(), store);
+        reader.report = await indexProject(
+          root,
+          registry(),
+          graphStore.graphStorage(store),
+        );
         return reader.report;
       },
       link(file, at, kind = "calls") {
-        const text = store.getFile(file).text;
-        const found = store
-          .links()
+        const text = graphStore.getFile(store, file).text;
+        const found = graphStore
+          .links(store)
           .filter(
             (link) =>
               link.file === file &&
@@ -53,7 +62,9 @@ async function workspace(files, run) {
         const link = reader.link(file, at, kind);
         const symbol =
           link.targetId &&
-          store.findSymbols().find((item) => item.id === link.targetId);
+          graphStore
+            .findSymbols(store)
+            .find((item) => item.id === link.targetId);
         return symbol
           ? `${symbol.file}#${symbol.identity}`
           : `${link.resolution}:${link.data?.reason ?? ""}`;
@@ -61,10 +72,10 @@ async function workspace(files, run) {
       /** Every stored link outcome, for comparing an update with a cold index. */
       outcomes() {
         const symbols = new Map(
-          store.findSymbols().map((item) => [item.id, item]),
+          graphStore.findSymbols(store).map((item) => [item.id, item]),
         );
-        return store
-          .links()
+        return graphStore
+          .links(store)
           .map((link) => {
             const target = symbols.get(link.targetId);
             return [
@@ -85,7 +96,7 @@ async function workspace(files, run) {
   try {
     await run(await index(files), index);
   } finally {
-    for (const store of stores) store.close();
+    for (const store of stores) graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }
