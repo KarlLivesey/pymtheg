@@ -35,6 +35,12 @@ import {
   closeArchitectureStore,
   openArchitectureStore,
 } from "../dist/architecture/store.js";
+import {
+  connectionsInto,
+  planRecord,
+  planRecordsPage,
+  planRowsFresh,
+} from "../dist/architecture/plan-rows.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -1105,6 +1111,71 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       next: { id: "v2" },
     });
     assert.equal(next.version.id, "v2");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("planning records are rows that follow the active revision, filled for an older store on its next write", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "M1", title: "Pricing", kind: "module" },
+        {
+          item: "F1",
+          title: "Total",
+          kind: "function",
+          connections: [{ kind: "depends-on", to: "M1" }],
+        },
+      ],
+    });
+    const read = async (use) => {
+      const store = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return use(store.db);
+      } finally {
+        closeArchitectureStore(store);
+      }
+    };
+    const view = (db) => ({
+      fresh: planRowsFresh(db),
+      f1: planRecord(db, "F1")?.title,
+      modules: planRecordsPage(db, {
+        kind: "module",
+        offset: 0,
+        limit: 10,
+      }).items.map((i) => i.id),
+      into: connectionsInto(db, "plan:M1", 0, 10).items,
+    });
+    const expected = {
+      fresh: true,
+      f1: "Total",
+      modules: ["M1"],
+      into: [{ source: "plan:F1", kind: "depends-on" }],
+    };
+    assert.deepEqual(await read(view), expected);
+    // A later checkpoint moves the rows with it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "F1", title: "Grand total" }],
+    });
+    assert.equal(
+      await read((db) => planRecord(db, "F1")?.title),
+      "Grand total",
+    );
+    // A store from before rows existed: none until its next writable open.
+    const store = await openArchitectureStore(root, { writer });
+    store.db.exec("DROP TABLE plan_records; DROP TABLE plan_record_links");
+    closeArchitectureStore(store);
+    assert.equal(await read(planRowsFresh), false);
+    closeArchitectureStore(await openArchitectureStore(root, { writer }));
+    assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
