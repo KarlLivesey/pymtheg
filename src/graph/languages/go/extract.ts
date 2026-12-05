@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
-// The Go extractor (`GoExtractor`): walks function bodies and initializers
-// for references, calls and local scopes. Its state and primitives are in
-// extract-base.ts, type declarations in extract-type-declarations.ts, and the
-// file's top level (`run`) in extract-declarations.ts.
+// The Go extractor's walk: function bodies and initializers for references,
+// calls and local scopes. The extractor's state (`GoExtractor`) and
+// primitives are in extract-base.ts, type declarations in
+// extract-type-declarations.ts, and the file's top level (`extractGoFile`)
+// in extract-declarations.ts. Extraction is a pure function of one file's
+// syntax tree and source text: no project, disk or toolchain access.
 import type { Node } from "web-tree-sitter";
-import type { Diagnostic, Json } from "../../types.js";
+import type { Json } from "../../types.js";
 import {
   BUILTIN_FUNCTIONS,
   type Desc,
@@ -49,11 +51,6 @@ export {
   type GoExtractor,
 } from "./extract-base.js";
 export { extractGoFile } from "./extract-declarations.js";
-
-/**
- * Extracts Go declarations and references from one file's syntax tree.
- * Pure function of the source text: no project, disk or toolchain access.
- */
 
 function walkBinary(ex: GoExtractor, node: Node): void {
   // A flat `base + "a" + "b" + ...` is a left spine in tree-sitter.
@@ -100,6 +97,7 @@ function walkBinary(ex: GoExtractor, node: Node): void {
   }
 }
 
+/** Walks a node for links and local scopes. */
 export function walk(ex: GoExtractor, node: Node): void {
   if (ex.walkDepth >= MAX_WALK_DEPTH) {
     ex.truncated ??= {

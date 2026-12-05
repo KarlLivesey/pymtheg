@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A Go file's top level: build constraints, the package clause, imports,
 // functions, methods and package values, and the file's final facts once
-// every declaration has been walked (`run`).
+// every declaration has been walked (`extractGoFile`).
 import { basename } from "node:path";
 import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
