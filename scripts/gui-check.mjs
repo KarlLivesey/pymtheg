@@ -135,6 +135,7 @@ const files = [
   "test/studio-contracts-regeneration.browser.mjs",
   "test/studio-implementation-check.browser.mjs",
   "test/studio-committed-recovery.browser.mjs",
+  "test/studio-code-graph.browser.mjs",
 ];
 const from = process.argv.indexOf("--from");
 const start = from < 0 ? 0 : files.indexOf(process.argv[from + 1]);

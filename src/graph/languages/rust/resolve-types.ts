@@ -67,6 +67,8 @@ export interface Found {
   emptyReason?: string;
   failedFiles?: string[];
   bound?: boolean;
+  /** The scope (`file|local`) whose only possible binding is conditional checkout declarations. */
+  onlyDeclarations?: string;
   opaqueAttributes?: readonly string[];
   // Captured import spellings survive even when their target/namespace cannot
   // be resolved. These are shadowing evidence, never semantic target proofs.
