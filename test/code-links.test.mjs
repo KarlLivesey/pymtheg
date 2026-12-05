@@ -844,6 +844,7 @@ test("plan versions: built comes from code links; finish needs every item built,
           item: "R1",
           title: "Start",
           note: "Starts the count.",
+          kind: "function",
           group: "core",
         },
         { item: "R2", title: "Later" },
@@ -854,10 +855,9 @@ test("plan versions: built comes from code links; finish needs every item built,
         },
       ],
     });
-    assert.equal(
-      (await planItemDetail({ ...options, item: "R1" })).note,
-      "Starts the count.",
-    );
+    const r1 = await planItemDetail({ ...options, item: "R1" });
+    // A plan names a code kind directly; R2 and R3 keep the default kind.
+    assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },

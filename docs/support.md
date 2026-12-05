@@ -261,7 +261,7 @@ The index reads the files Git would list: inside a Git work tree it applies
 file, read as files (Git is not run), and keeps every file Git tracks. It
 also leaves out the project's `graph.exclude` patterns in
 `.pymtheg/settings.json` (`.gitignore` syntax, relative to the project root),
-and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`.
+and always skips `.git`, `node_modules` and `.pymtheg`.
 `graph index` also names, per install root, the declared packages that are not
 downloaded (`dependencies`; MCP summary `dependencies`; warning
 `dependencies-missing`), read from the project's own files only: Cargo.lock
@@ -1751,6 +1751,10 @@ comment- or format-insensitive fingerprints, and safe concurrent first-time grap
 indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-D.md).
 
 #### Plan versions
+
+Planning records can be of a design kind (requirement, decision, risk,
+component, milestone, test, evidence) or a code kind (module, type,
+interface, function, method, field, constant); earlier plans read unchanged.
 
 Implemented: named versions of planned records, stored in the native plan
 (`architecture/plan.json`, key `versions`), so each change is a plan checkpoint.

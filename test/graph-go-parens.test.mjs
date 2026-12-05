@@ -161,7 +161,12 @@ const shape = ({ links, symbols }) => {
   };
   return {
     symbols: symbols
-      .map((s) => `${s.kind} ${s.identity} ${JSON.stringify(s.data ?? {})}`)
+      .map((s) => {
+        // The token hash fingerprints the source text, parentheses included.
+        const { tokenHash, ...data } = s.data ?? {};
+        void tokenHash;
+        return `${s.kind} ${s.identity} ${JSON.stringify(data)}`;
+      })
       .sort(),
     links: links
       .map((l) =>
