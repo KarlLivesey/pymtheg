@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type {
+  AnalyzedFile,
   ContextFile,
   LanguageModule,
   ModuleNotice,
@@ -116,6 +117,9 @@ const rust: LanguageModule = {
   // Read by path: without the toolchain route only the facts are read, as
   // text, and decoded where the phase runs (no source text, no deep clone).
   readsAnalysisInput: true,
+  // The full pass's results come back from the worker a page at a time and
+  // are handed over as they arrive, never decoded whole on this thread.
+  emitsAnalysisResults: true,
   parse: parseRust,
   async analyze({
     projectId,
@@ -130,6 +134,7 @@ const rust: LanguageModule = {
     notice,
     fetchDependencies,
     dependencyInputs,
+    emit,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -251,7 +256,16 @@ const rust: LanguageModule = {
       return output.files;
     }
     const output = signal
-      ? await runRustPhase({ phase: "analyze", context }, signal)
+      ? await runRustPhase(
+          { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },
+          signal,
+          undefined,
+          emit
+            ? (page) => {
+                for (const file of page as AnalyzedFile[]) emit(file);
+              }
+            : undefined,
+        )
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
     if (toolchain && output.toolchain)
