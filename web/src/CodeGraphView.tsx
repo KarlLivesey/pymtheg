@@ -15,7 +15,7 @@ import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CodeGraphPanel } from "./CodeGraphPanel";
-import { planByNode, plannedOnly, type PlanStatus } from "./code-graph-plan";
+import { planOverlay, type PlanStatus } from "./code-graph-plan";
 
 interface Status {
   indexExists: boolean;
@@ -31,7 +31,16 @@ export function CodeGraphView() {
     key: string;
     data: LevelData;
   } | null>(null);
-  const data = loaded?.key === levelKey ? loaded.data : null;
+  const planItem = level.type === "plan" ? level.item : null;
+  const data = useMemo<LevelData | null>(
+    () =>
+      planItem !== null
+        ? { planItem }
+        : loaded?.key === levelKey
+          ? loaded.data
+          : null,
+    [planItem, loaded, levelKey],
+  );
   const [choice, setChoice] = useState<{
     key: string;
     id: string | null;
@@ -91,6 +100,8 @@ export function CodeGraphView() {
     const fail = (e: unknown) => {
       if (!abort.signal.aborted) setError(String(e));
     };
+    // A planned item's parts come from the plan the view already has.
+    if (level.type === "plan") return;
     if (level.type === "focus" || level.type === "path")
       api(
         level.type === "focus"
@@ -170,13 +181,7 @@ export function CodeGraphView() {
   }, [query]);
   const overlay = useMemo(
     () =>
-      data && showPlan && plan?.version
-        ? {
-            byNode: planByNode(plan, level, data),
-            planned: plannedOnly(plan),
-            connections: plan.connections ?? [],
-          }
-        : null,
+      data && showPlan && plan?.version ? planOverlay(plan, level, data) : null,
     [data, showPlan, plan, level],
   );
   const drawn = useMemo(
@@ -207,7 +212,13 @@ export function CodeGraphView() {
     });
   const open = (id: string) => {
     if (!data) return;
-    if ("focus" in data) {
+    if (id.startsWith("plan:")) {
+      // Inside a planned item: its parts.
+      const item = id.slice(5);
+      const title =
+        plan?.version?.items.find((i) => i.item === item)?.title || item;
+      setLevel({ type: "plan", item, title });
+    } else if ("focus" in data) {
       // Opening a declaration in a focus moves the focus to it.
       const node = data.nodes.find((n) => n.id === id);
       if (node) focusOn(node, data.direction === "in" ? "in" : "out");
@@ -420,6 +431,10 @@ export function CodeGraphView() {
                 : level.type === "file"
                   ? level.path
                   : "",
+            parent:
+              level.type === "plan"
+                ? { item: level.item, title: level.title }
+                : undefined,
             revision: plan && "revision" in plan ? String(plan.revision) : "",
             items: plan?.version?.items ?? [],
             onChanged: (select) => {
@@ -467,7 +482,9 @@ function crumbsOf(level: Level): { label: string; level: Level }[] {
       ? level.dir
       : level.type === "file"
         ? level.path
-        : level.file;
+        : level.type === "plan"
+          ? ""
+          : level.file;
   const parts = path ? path.split("/") : [];
   const list: { label: string; level: Level }[] = [
     { label: "Project", level: { type: "folder", dir: "" } },
@@ -489,5 +506,7 @@ function crumbsOf(level: Level): { label: string; level: Level }[] {
     });
   if (level.type === "path")
     list.push({ label: `call path from ${level.name}`, level });
+  if (level.type === "plan")
+    list.push({ label: `inside planned ${level.title}`, level });
   return list;
 }
