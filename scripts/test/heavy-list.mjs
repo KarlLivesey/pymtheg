@@ -5,15 +5,15 @@
 //   node scripts/test/heavy-list.mjs [--threshold <ms>] [--durations <json>]
 //     [--out <file>]
 //
-// Every test that took at least the threshold is listed, except that each
-// file keeps its fastest test when all of its tests are over the threshold,
-// so the fast tier still loads and exercises every test file.
+// Every test that took at least the threshold is listed. A file whose tests
+// are all listed is still loaded by the fast tier, but runs none of them:
+// a single real-toolchain test must not set the fast tier's wall time.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const DEFAULTS = {
-  threshold: "5000",
+  threshold: "2000",
   durations: "scripts/test/durations.json",
   out: "test/heavy-tests.txt",
 };
@@ -27,15 +27,11 @@ export function heavyTests(summary, thresholdMs) {
     throw new Error(
       `threshold ${thresholdMs} ms is below the summary's listing floor of ${summary.listFloorMs} ms`,
     );
-  const heavy = [];
-  for (const file of summary.files) {
-    const over = file.listed.filter((t) => t.ms >= thresholdMs);
-    if (over.length === 0) continue;
-    // listed is slowest first; when nothing is under the threshold, keep the
-    // last (fastest) test so the file still runs.
-    const skipped = over.length === file.units ? over.slice(0, -1) : over;
-    for (const t of skipped) heavy.push({ file: file.file, ...t });
-  }
+  const heavy = summary.files.flatMap((file) =>
+    file.listed
+      .filter((t) => t.ms >= thresholdMs)
+      .map((t) => ({ file: file.file, ...t })),
+  );
   return heavy.sort((a, b) => b.ms - a.ms);
 }
 

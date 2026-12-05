@@ -37,6 +37,7 @@ import {
   type SymbolSummary,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
+import { writeStoreCodeLink } from "./store.js";
 
 export {
   CodeLinkError,
@@ -245,7 +246,7 @@ export async function createCodeLink(
     );
     const written = existing
       ? { id: existing.id, changed: false }
-      : store!.writeCodeLink(key, value, true);
+      : writeStoreCodeLink(store!, key, value, true);
     const link = readLinks(store).find((l) => l.id === written.id)!;
     return {
       schema: codeLinkSchema,

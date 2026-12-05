@@ -21,115 +21,125 @@ interface TrustedEmitter {
   hash: string;
 }
 /** Only explicit launch configuration can register executable modules. Requests use IDs. */
-export class OutputRegistry {
-  private controller = new AbortController();
-  private running = new Set<Promise<Scaffold>>();
-  private constructor(
-    private plugins: TrustedEmitter[],
-    private clock?: ProcessClock,
-    private timeoutMs = defaultPluginTimeoutMs,
-  ) {}
-  static empty() {
-    return new OutputRegistry([]);
+export interface OutputRegistry {
+  plugins: TrustedEmitter[];
+  clock?: ProcessClock;
+  timeoutMs: number;
+  controller: AbortController;
+  running: Set<Promise<Scaffold>>;
+}
+function createOutputRegistry(
+  plugins: TrustedEmitter[],
+  clock?: ProcessClock,
+  timeoutMs = defaultPluginTimeoutMs,
+): OutputRegistry {
+  return {
+    plugins,
+    ...(clock ? { clock } : {}),
+    timeoutMs,
+    controller: new AbortController(),
+    running: new Set(),
+  };
+}
+export function emptyOutputRegistry() {
+  return createOutputRegistry([]);
+}
+export async function loadOutputRegistry(
+  specifications: readonly string[],
+  signal: AbortSignal = new AbortController().signal,
+  options: { clock?: ProcessClock; timeoutMs?: number } = {},
+) {
+  const plugins: TrustedEmitter[] = [];
+  for (const specification of specifications) {
+    const equals = specification.indexOf("=");
+    const target = specification.slice(0, equals),
+      file = specification.slice(equals + 1);
+    if (equals < 1 || !/^[a-z][a-z0-9_-]{0,39}$/.test(target) || !file)
+      throw Error(
+        "Use --plugin TARGET=/absolute/emitter.mjs to register a trusted output plugin.",
+      );
+    if (isOutputTarget(target) || plugins.some((p) => p.target === target))
+      throw Error("Output target is already registered: " + target);
+    const path = await realpath(resolve(file));
+    const entry = await stat(path);
+    if (!entry.isFile() || entry.size > 1024 * 1024)
+      throw Error("Emitter entry must be a file of at most 1 MiB");
+    const fingerprint = hash((await readFile(path)).toString("base64"));
+    await probePlugin(path, target, signal, options.clock, options.timeoutMs);
+    if (hash((await readFile(path)).toString("base64")) !== fingerprint)
+      throw Error(
+        "Emitter entry changed during registration. Review the file and register it again.",
+      );
+    plugins.push({ target, path, hash: fingerprint });
   }
-  static async load(
-    specifications: readonly string[],
-    signal: AbortSignal = new AbortController().signal,
-    options: { clock?: ProcessClock; timeoutMs?: number } = {},
-  ) {
-    const plugins: TrustedEmitter[] = [];
-    for (const specification of specifications) {
-      const equals = specification.indexOf("=");
-      const target = specification.slice(0, equals),
-        file = specification.slice(equals + 1);
-      if (equals < 1 || !/^[a-z][a-z0-9_-]{0,39}$/.test(target) || !file)
-        throw Error(
-          "Use --plugin TARGET=/absolute/emitter.mjs to register a trusted output plugin.",
-        );
-      if (isOutputTarget(target) || plugins.some((p) => p.target === target))
-        throw Error("Output target is already registered: " + target);
-      const path = await realpath(resolve(file));
-      const entry = await stat(path);
-      if (!entry.isFile() || entry.size > 1024 * 1024)
-        throw Error("Emitter entry must be a file of at most 1 MiB");
-      const fingerprint = hash((await readFile(path)).toString("base64"));
-      await probePlugin(path, target, signal, options.clock, options.timeoutMs);
-      if (hash((await readFile(path)).toString("base64")) !== fingerprint)
-        throw Error(
-          "Emitter entry changed during registration. Review the file and register it again.",
-        );
-      plugins.push({ target, path, hash: fingerprint });
-    }
-    return new OutputRegistry(plugins, options.clock, options.timeoutMs);
+  return createOutputRegistry(plugins, options.clock, options.timeoutMs);
+}
+export function outputRegistryTargets(registry: OutputRegistry) {
+  return [
+    ...outputTargetIds.map((id) => ({
+      id,
+      label: outputTargets[id].label,
+      builtin: true,
+    })),
+    ...registry.plugins.map((p) => ({
+      id: p.target,
+      label: p.target + " (plugin)",
+      builtin: false,
+    })),
+  ];
+}
+export function outputRegistryLaunchArguments(registry: OutputRegistry) {
+  return [
+    ...registry.plugins.flatMap((p) => ["--plugin", p.target + "=" + p.path]),
+    ...(registry.timeoutMs !== defaultPluginTimeoutMs
+      ? ["--plugin-timeout", registry.timeoutMs + "ms"]
+      : []),
+  ];
+}
+export async function emitOutput(
+  registry: OutputRegistry,
+  document: ContractDocument,
+  target: string,
+  body: ScaffoldBodyMode,
+  signal: AbortSignal,
+  mode: OutputMode = "stubs",
+): Promise<Scaffold> {
+  document = { ...document, outputMode: mode };
+  const combined = AbortSignal.any([signal, registry.controller.signal]);
+  const task = (async () => {
+    if (combined.aborted) throw Error("Scaffold generation cancelled");
+    if (isOutputTarget(target)) return emitDocument(document, target, body);
+    const plugin = registry.plugins.find((p) => p.target === target);
+    if (!plugin)
+      throw Error(
+        "Unknown output target " +
+          target +
+          ". Available: " +
+          outputRegistryTargets(registry)
+            .map((t) => t.id)
+            .join(", "),
+      );
+    if (hash((await readFile(plugin.path)).toString("base64")) !== plugin.hash)
+      throw Error(
+        "The trusted emitter entry changed after launch. Restart with the plugin explicitly configured again.",
+      );
+    return emitPlugin(document, plugin.path, target, combined, {
+      bodyPolicy: body,
+      requirePolicy: true,
+      timeoutMs: registry.timeoutMs,
+      ...(registry.clock ? { clock: registry.clock } : {}),
+    });
+  })();
+  registry.running.add(task);
+  try {
+    return await task;
+  } finally {
+    registry.running.delete(task);
   }
-  targets() {
-    return [
-      ...outputTargetIds.map((id) => ({
-        id,
-        label: outputTargets[id].label,
-        builtin: true,
-      })),
-      ...this.plugins.map((p) => ({
-        id: p.target,
-        label: p.target + " (plugin)",
-        builtin: false,
-      })),
-    ];
-  }
-  launchArguments() {
-    return [
-      ...this.plugins.flatMap((p) => ["--plugin", p.target + "=" + p.path]),
-      ...(this.timeoutMs !== defaultPluginTimeoutMs
-        ? ["--plugin-timeout", this.timeoutMs + "ms"]
-        : []),
-    ];
-  }
-  async emit(
-    document: ContractDocument,
-    target: string,
-    body: ScaffoldBodyMode,
-    signal: AbortSignal,
-    mode: OutputMode = "stubs",
-  ): Promise<Scaffold> {
-    document = { ...document, outputMode: mode };
-    const combined = AbortSignal.any([signal, this.controller.signal]);
-    const task = (async () => {
-      if (combined.aborted) throw Error("Scaffold generation cancelled");
-      if (isOutputTarget(target)) return emitDocument(document, target, body);
-      const plugin = this.plugins.find((p) => p.target === target);
-      if (!plugin)
-        throw Error(
-          "Unknown output target " +
-            target +
-            ". Available: " +
-            this.targets()
-              .map((t) => t.id)
-              .join(", "),
-        );
-      if (
-        hash((await readFile(plugin.path)).toString("base64")) !== plugin.hash
-      )
-        throw Error(
-          "The trusted emitter entry changed after launch. Restart with the plugin explicitly configured again.",
-        );
-      return emitPlugin(document, plugin.path, target, combined, {
-        bodyPolicy: body,
-        requirePolicy: true,
-        timeoutMs: this.timeoutMs,
-        ...(this.clock ? { clock: this.clock } : {}),
-      });
-    })();
-    this.running.add(task);
-    try {
-      return await task;
-    } finally {
-      this.running.delete(task);
-    }
-  }
-  async close() {
-    this.controller.abort();
-    await Promise.allSettled(this.running);
-  }
+}
+export async function closeOutputRegistry(registry: OutputRegistry) {
+  registry.controller.abort();
+  await Promise.allSettled(registry.running);
 }
 
 export function outputPluginArguments(args: readonly string[]) {

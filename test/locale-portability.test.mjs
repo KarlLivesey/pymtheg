@@ -6,7 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 const module = (path) => JSON.stringify(pathToFileURL(resolve(path)).href);
 const docs = [
   { path: "ä.md", text: "A" },
@@ -44,10 +48,10 @@ test("architecture, project and exported history identities are independent of l
       child(locales[0], load, env),
       child(locales[1], load, env),
     );
-    const store = await ArchitectureStore.open(root);
-    store.save("Original", "test", docs);
-    store.close();
-    const exported = `import {ArchitectureStore} from ${module("dist/architecture/store.js")}; const s=await ArchitectureStore.open(process.env.TEST_ROOT,{readOnly:true});try{console.log(JSON.stringify(s.exportHistory()));}finally{s.close();}`;
+    const store = await openArchitectureStore(root);
+    saveStoreCheckpoint(store, "Original", "test", docs);
+    closeArchitectureStore(store);
+    const exported = `import {openArchitectureStore,exportStoreHistory,closeArchitectureStore} from ${module("dist/architecture/store.js")}; const s=await openArchitectureStore(process.env.TEST_ROOT,{readOnly:true});try{console.log(JSON.stringify(exportStoreHistory(s)));}finally{closeArchitectureStore(s);}`;
     assert.deepEqual(
       child(locales[0], exported, { TEST_ROOT: root }),
       child(locales[1], exported, { TEST_ROOT: root }),

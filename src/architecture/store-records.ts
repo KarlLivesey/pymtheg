@@ -2,7 +2,10 @@
 /** Shared records beside checkpoints: the active pointer, the recovery draft and code links. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sharedProjectPath } from "../storage/paths.js";
-import type { RecordedHistory } from "../storage/recorded-history.js";
+import {
+  recordChange,
+  type RecordedHistory,
+} from "../storage/recorded-history.js";
 import {
   architectureDraftSchema,
   architectureDraftViewSchema,
@@ -65,7 +68,8 @@ export function saveDraft(
       "INSERT INTO authoring_draft VALUES('active',?,?) ON CONFLICT(key) DO UPDATE SET version=excluded.version,json=excluded.json",
     ).run(expectedVersion + 1, text);
     if (JSON.stringify(current.draft) !== text)
-      recorded.record(
+      recordChange(
+        recorded,
         "architecture-draft",
         "active",
         draft,
@@ -125,7 +129,7 @@ export function writeCodeLink(
       db.exec("COMMIT");
       return { id: String(active.id), changed: false };
     }
-    recorded.record("code-link", key, value, activeRevisionId(db));
+    recordChange(recorded, "code-link", key, value, activeRevisionId(db));
     let id: string;
     if (value === null) {
       id = String(active!.id);
