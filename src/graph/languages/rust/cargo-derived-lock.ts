@@ -142,7 +142,10 @@ export async function withDerivedLocks(
     // Versions come only from Cargo's own resolution: without it the
     // dependencies' sources are not read, and their links stay unresolved.
     if (!text && !cargo)
-      failed(root, "no cargo outside the checkout to resolve versions without Cargo.lock");
+      failed(
+        root,
+        "no cargo outside the checkout to resolve versions without Cargo.lock",
+      );
     return text
       ? {
           path: posix.join(posix.dirname(root), "Cargo.lock"),
