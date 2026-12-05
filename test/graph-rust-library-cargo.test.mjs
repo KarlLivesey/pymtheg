@@ -518,6 +518,7 @@ mod unread {
 mod objects {
   use ext::Encode;
   fn g(h: &dyn Encode, b: Box<dyn Encode>, i: impl Encode, s: &dyn ext::Sub) { h.peek(); b.peek(); i.encode(); s.help(); }
+  fn std(e: &dyn std::error::Error, it: &mut dyn Iterator<Item = u8>, d: &dyn std::fmt::Display) { e.source(); it.next(); d.to_string(); }
 }`,
     },
     {
@@ -543,4 +544,8 @@ mod objects {
   // method is not read from this trait's source.
   assert.deepEqual(lookup("calls", "b.peek"), [null]);
   assert.deepEqual(lookup("calls", "s.help"), [null]);
+  // A std trait object's method, from the std table; a blanket method is not.
+  assert.equal(lookup("calls", "e.source")[0]?.symbol, "error::Error::source");
+  assert.equal(lookup("calls", "it.next")[0]?.symbol, "iter::Iterator::next");
+  assert.deepEqual(lookup("calls", "d.to_string"), [null]);
 });
