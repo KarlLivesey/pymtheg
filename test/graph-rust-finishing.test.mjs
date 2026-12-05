@@ -184,9 +184,12 @@ for (const [phase, signal] of [
       "Cargo.toml": cargo,
       [file]: "fn helper() {}\npub fn entry() { helper(); }\n",
     };
+    // The edit also removes a struct: a change outside the name delta, so
+    // the run takes the full pass and starts both Rust workers.
     const root = await project(t, {
       ...sources,
-      [file]: "fn previous() {}\npub fn entry() { previous(); }\n",
+      [file]:
+        "struct Previous;\nfn previous() {}\npub fn entry() { previous(); }\n",
     });
     assert.equal(graphCli(root, "index").sync.complete, true);
     await writeFile(join(root, file), sources[file]);

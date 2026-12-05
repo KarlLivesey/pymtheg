@@ -31,7 +31,7 @@ async function sourcesFor(contextFiles: Parameters<typeof cargoInputs>[0]) {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "80",
+  version: "81",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
