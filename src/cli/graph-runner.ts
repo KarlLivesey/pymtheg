@@ -20,6 +20,7 @@
 // when this process exits.
 import { Worker } from "node:worker_threads";
 import { asError } from "../shared/error-message.js";
+import { GRAPH_HEAP_MB } from "../graph/worker-heap.js";
 import {
   jobChildGroups,
   killChildGroups,
@@ -69,7 +70,10 @@ export function runGraphInWorker(
   return new Promise<GraphResponse>((resolve, reject) => {
     const worker = new Worker(
       options.workerURL ?? new URL("./graph-worker-main.js", import.meta.url),
-      { workerData: { ...options.workerData, request, control, childGroups } },
+      {
+        workerData: { ...options.workerData, request, control, childGroups },
+        resourceLimits: { maxOldGenerationSizeMb: GRAPH_HEAP_MB },
+      },
     );
     options.onWorker?.(worker);
     let settled = false;
