@@ -114,6 +114,8 @@ export interface ItemLink {
   fingerprint: string;
   identity: string;
   path: string;
+  /** Current graph symbol for ok/changed/moved links; null otherwise. */
+  graphId: string | null;
 }
 
 export function startVersion(

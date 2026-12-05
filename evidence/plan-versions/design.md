@@ -39,9 +39,11 @@
 - History: every finished version keeps its entries and outcomes; its plan
   text is the plan at the next version's `startedFrom` revision.
 - Progress: counts per version and per `group` (a free label per entry).
-- Drift (next PR): planned record links between items versus definite graph
-  edges between their linked symbols.
+- Drift (`plan-drift.ts`): planned record links versus resolved graph links
+  from code inside one record's linked symbols to another record's; absence is
+  `unconfirmed` when an unresolved link or failed file could hide it.
 
-API for Studio and agents: `planVersionStatus({root, version?})` and
-`changePlanVersion({root, action, …})` in
-`src/architecture/plan-versions-store.ts`.
+API for Studio and agents: `planVersionStatus({root, version?})`,
+`planItemDetail({root, item})` and `changePlanVersion({root, action, …})` in
+`src/architecture/plan-versions-store.ts`; `planDrift({root})` in
+`src/architecture/plan-drift.ts`. MCP: `plan_versions`.
