@@ -106,7 +106,7 @@ const BROKEN_FILES = {
   ].join("\n"),
   "other.ts": "export const other = () => 1;\n",
   "barrel.ts": 'export * from "./maths";\nexport * from "./other";\n',
-  "globals.js": "function scriptHelper() {}\nvar broken = (;\n",
+  "globals.js": "function scriptHelper() {}\nfunction RangeError() {}\nvar broken = (;\n",
   "use.ts": [
     'import { pi, phi, absolute } from "./maths";',
     'import { other } from "./barrel";',
@@ -119,6 +119,8 @@ const BROKEN_FILES = {
     "new Square().area(); // inherited",
     "new ViaBarrel(); // via-barrel",
     "scriptHelper(); // global",
+    'new TypeError("x"); // library',
+    'new RangeError("x"); // redeclared library',
     "export const area = pi;",
     "",
   ].join("\n"),
@@ -162,6 +164,17 @@ test("a syntax error fails the whole file; every link into it fails and names th
       callOn(graph, "use.ts", "// global", "scriptHelper"),
       { file: "globals.js" },
       "script global",
+    );
+    // A library global: named, flagged like a checkout answer, unless the
+    // failed script declares the same name.
+    const library = callOn(graph, "use.ts", "// library", "TypeError");
+    assert.equal(library.resolution, "library");
+    assert.equal(library.libraries[0].symbol, "TypeError");
+    assert.ok(library.data.assumes?.includes(FLAG), "library: flagged");
+    failedLink(
+      callOn(graph, "use.ts", "// redeclared library", "RangeError"),
+      { file: "globals.js" },
+      "library global the failed script redeclares",
     );
     // Missing is not broken: an ordinary unresolved import.
     const missing = graph.link("use.ts", '"./nowhere"', "imports");
