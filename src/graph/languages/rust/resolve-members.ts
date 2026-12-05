@@ -38,8 +38,25 @@ export function indexMembers(st: RustResolver) {
       );
     }
 
+  // An unplaced inherent impl of a type declared beside it, in the same
+  // file and scope, names that type wherever the file is compiled: an
+  // import of the same name would clash with it (E0255), so the impl adds
+  // methods to that type only, never to another checkout type.
+  const declared = new Set(
+    st.symbols
+      .filter((s) => ["struct", "enum", "union"].includes(s.kind))
+      .map((s) => `${s.file}|${str(data(s).scope)}|${s.name}`),
+  );
   for (const impl of st.symbols.filter((s) => s.kind === "impl"))
     if (!ownerPlace(st, impl.file, str(data(impl).scope)).length) {
+      const head = withoutLifetimes(str(data(impl).implType))
+        .replace(/<[\s\S]*$/, "")
+        .trim();
+      if (
+        !data(impl).trait &&
+        declared.has(`${impl.file}|${str(data(impl).scope)}|${head}`)
+      )
+        continue;
       retainUnknown(st, "*", scopedMembers(st, impl), !data(impl).trait);
       if (data(impl).trait) st.unknownTraitRoots.add("*");
     }
