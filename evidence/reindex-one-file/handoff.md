@@ -15,4 +15,12 @@ resolution pass, each of which rebuilds the project-wide Rust setup.
 
 ## Scripted edit sequences
 
-RESULTS_PLACEHOLDER
+Command: `random-edits.mjs … --scoped-mix --name-delta`, run on the hand-off commit.
+In this table 0 files re-decided means the resolution was handed over (`resolve.rust.handedOver`).
+
+| Repository | Seed | Steps equal to cold | Edit kinds (count, files re-decided) |
+| --- | --- | --- | --- |
+| ripgrep | 56 | 20 of 20 | body ×2 (0), call ×4 (0–102), comment ×8 (0–102), derive ×2 (102–103), export ×1 (0), method ×1 (0), mod-add ×1 (103), unexport ×1 (0) |
+| redb | 57 | 20 of 20 | add-import ×1 (99), add-macro ×1 (99), body ×2 (0), call ×3 (0), cfg ×1 (98), comment ×9 (0), method ×1 (0), mod-add ×1 (99), remove-import ×1 (98) |
+
+Tests: `graph-rust-reindex`, `graph-reindex-equality` and `graph-reindex-kill` pass (14 of 14).
