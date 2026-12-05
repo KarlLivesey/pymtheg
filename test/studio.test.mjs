@@ -495,7 +495,7 @@ test("the code graph shows a folder's children with their links counted, a file'
     };
     const planned = await post("plan-here", {
       title: "Tax table",
-      kind: "component",
+      kind: "module",
       note: "Rates per region.",
       group: "service/pricing",
       connect: { kind: "supports", to: "R1" },
@@ -521,6 +521,7 @@ test("the code graph shows a folder's children with their links counted, a file'
       [drift.compared, drift.missing, drift.unplanned],
       [0, [], []],
     );
+    assert.equal(after.version.items[2].kind, "module");
     // The planned connections between the version's items, for the graph.
     assert.deepEqual(
       after.connections.map((c) => [c.from, c.kind, c.to]).sort(),

@@ -95,8 +95,42 @@ try {
       .locator(".architecture-row")
       .filter({ hasText: "Keep accepted writes" }),
   ).toBeVisible();
+  // A record's place in the design: part of another, a planned location and
+  // a code connection kind; the stored record shows them and its parent lists it.
+  await page
+    .getByRole("button", { name: "Add planning record", exact: true })
+    .click();
+  await form.getByLabel("Kind").selectOption("data-store");
+  await form.getByLabel("Short title").fill("Cart store");
+  await form.getByLabel("Owner or team").fill("storage");
+  await form
+    .getByLabel("Part of")
+    .selectOption({ label: "Keep accepted writes (requirement)" });
+  await form.getByLabel("Location path").fill("src/cart.ts");
+  await form.getByLabel("Relationship").selectOption("calls");
+  await form
+    .getByLabel("Planning record or document")
+    .fill("Keep accepted writes");
+  await form.getByRole("button", { name: "Add link", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Save planning record", exact: true })
+    .click();
+  await expect(form).toHaveCount(0);
+  await page.getByLabel("Search architecture").fill("Cart store");
+  await page
+    .locator(".architecture-row")
+    .filter({ hasText: "Cart store" })
+    .click();
+  const placed = page.getByRole("region", { name: "Place in the design" });
+  await expect(placed).toContainText("Part of: Keep accepted writes");
+  await expect(placed).toContainText("src/cart.ts");
+  await expect(page.locator(".architecture-detail")).toContainText("calls");
+  await placed.getByRole("button", { name: "Keep accepted writes" }).click();
+  await expect(
+    page.getByRole("region", { name: "Place in the design" }),
+  ).toContainText("Cart store");
   console.log(
-    "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data; accessibility passed.",
+    "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location and a code connection; accessibility passed.",
   );
 } finally {
   await browser?.close();

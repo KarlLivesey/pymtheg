@@ -16,6 +16,9 @@
 //   before-invalidate  the command's invalidation of the completion, after
 //                   the run has finished (its mark cleared)
 //   before-publish  the command's completion record, after its rows
+//   lock-wait       no stop: the run waits for another writer's lock as a
+//                   graph worker does (no deadline) and says so, once,
+//                   when it first has to wait
 //   none            no stop
 // <how> is "index" (indexProject, the indexer's walk only), "command"
 // (executeGraph's `graph index`, which publishes the completion record) or
@@ -29,11 +32,12 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  IndexSession,
+  indexSession,
   openSqliteGraphStore,
   storeHooks,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { waitForWriteLocks } from "../dist/graph/store-lock.js";
 
 const [root, how, gate] = process.argv.slice(2);
 // Loaded before any gate: loading the modules reads directories too.
@@ -87,7 +91,20 @@ else if (gate === "before-capture" || gate === "after-capture") {
 } else if (gate === "before-finish") before("finishIndexRun");
 else if (gate === "before-invalidate") before("invalidateGraphCommandState");
 else if (gate === "before-publish") before("completeGraphCommandState");
-else if (gate !== "none") throw Error("unknown gate " + gate);
+else if (gate === "lock-wait") {
+  const sleep = new Int32Array(new SharedArrayBuffer(4));
+  let told = false;
+  waitForWriteLocks({
+    check() {},
+    pause(ms) {
+      if (!told) {
+        told = true;
+        writeSync(process.channel.fd, JSON.stringify({ waiting: true }) + "\n");
+      }
+      Atomics.wait(sleep, 0, 0, ms);
+    },
+  });
+} else if (gate !== "none") throw Error("unknown gate " + gate);
 
 // With PYM_TEST_EDIT_AT_FINISH ({"path","text"}), the run writes that file
 // just before its finish, so the command finds it stale and invalidates.
@@ -106,7 +123,7 @@ if (process.env.PYM_TEST_EDIT_AT_FINISH) {
 let reply;
 try {
   if (how === "session") {
-    const session = new IndexSession({ registry: languages });
+    const session = indexSession({ registry: languages });
     const warm = await executeGraph({ command: "index", root }, { session });
     // What the session keeps after the first run, by module.
     const kept = [...(session["kept"]?.keys() ?? [])];

@@ -27,14 +27,20 @@ export interface DependencyGap {
    * cannot make packages visible without writing into the project.
    */
   tempCopy?: string;
+  /** The command's program, when it is not installed (outside the project). */
+  notInstalled?: string;
 }
 
-/** Every install root with packages that are not downloaded. */
-export async function dependencyGaps(root: string): Promise<DependencyGap[]> {
-  // The files an index reads: Git's ignore rules and graph.exclude apply.
-  const { projectSourceFilter } = await import("../graph/commands-settings.js");
-  const filter = await projectSourceFilter(root);
-  const paths = await walkFiles(root, excludedDirectories(), { filter });
+/**
+ * Every install root with packages that are not downloaded. `paths` are the
+ * files an index reads, when a walk already listed them (a graph command's
+ * inventory); otherwise they are walked here.
+ */
+export async function dependencyGaps(
+  root: string,
+  paths?: readonly string[],
+): Promise<DependencyGap[]> {
+  paths ??= await walkedFiles(root);
   const [{ cargoGaps }, { goGaps }, { nodeGaps }] = await Promise.all([
     import("../graph/languages/rust/dependency-check.js"),
     import("../graph/languages/go/dependency-check.js"),
@@ -45,7 +51,21 @@ export async function dependencyGaps(root: string): Promise<DependencyGap[]> {
     ...goGaps(root, paths),
     ...nodeGaps(root, paths),
   ];
-  return gaps.filter((gap) => gap.missing.length > 0);
+  const { toolOnPath } = await import("./local-trust.js");
+  const found = gaps.filter((gap) => gap.missing.length > 0);
+  // "yes" runs only the project's own tool: say up front when it is absent.
+  for (const gap of found) {
+    const name = gap.command.split(" ")[0]!;
+    if (!(await toolOnPath(name, root))) gap.notInstalled = name;
+  }
+  return found;
+}
+
+/** The files an index reads: Git's ignore rules and graph.exclude apply. */
+async function walkedFiles(root: string): Promise<string[]> {
+  const { projectSourceFilter } = await import("../graph/commands-settings.js");
+  const filter = await projectSourceFilter(root);
+  return walkFiles(root, excludedDirectories(), { filter });
 }
 
 /** "xyz, abc (+N more)": the first few names. */
@@ -68,7 +88,9 @@ export function dependencyWarning(gaps: readonly DependencyGap[]): {
   const parts = gaps.map(
     (gap) =>
       `${gap.language} in ${where(gap)}: these packages aren't downloaded: ${packageList(gap.missing)}. ` +
-      `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; ` +
+      (gap.notInstalled
+        ? `yes: not possible here, ${gap.notInstalled} is not installed; `
+        : `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; `) +
       (gap.tempCopy
         ? `temp copy: downloads into ${gap.tempCopy}, the project is unchanged; `
         : "temp copy: not available here; ") +

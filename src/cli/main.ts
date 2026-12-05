@@ -8,11 +8,12 @@ import {
   outputPluginArguments,
 } from "../contracts/registry.js";
 import { invocationMessage } from "./errors.js";
-import { help } from "./help.js";
+import { graphHelp, help } from "./help.js";
 import { resolve } from "node:path";
 import { emptyReport, exitStatus } from "../reporting/report.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { identity, json, finding } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import { readFile } from "node:fs/promises";
 import { writeReport, type CliRun } from "./main-run.js";
 import { trustCommand } from "./main-trust.js";
@@ -108,7 +109,7 @@ process.on("SIGHUP", onSignal);
 process.on("SIGQUIT", onSignal);
 try {
   if (args.includes("--help")) {
-    process.stdout.write(help());
+    process.stdout.write(args[0] === "graph" ? graphHelp() : help());
   } else if (args[0] === "graph") {
     process.exitCode = await (
       await import("./graph.js")
@@ -219,7 +220,7 @@ try {
     });
     await app.close();
   } else if (args[0] === "--version") {
-    process.stdout.write(identity.version + "\n");
+    process.stdout.write(packageVersion + "\n");
   } else if (args[0] === "--help" || !args.length) {
     process.stdout.write(help());
   } else {
