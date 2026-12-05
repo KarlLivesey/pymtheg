@@ -890,6 +890,37 @@ test("plan versions: built comes from code links; finish needs every item built,
       }),
       /part of itself/,
     );
+    // The CLI writes one record's fields and connections; removing a
+    // connection it does not have is refused.
+    const add = (...args) => pym(root, "plan", "add", "R3", ...args);
+    assert.equal(
+      (
+        await add(
+          "--kind",
+          "function",
+          "--acceptance",
+          "Counts once.",
+          "--owner",
+          "core-team",
+          "--connect",
+          "calls:R2",
+        )
+      ).code,
+      0,
+    );
+    const r3 = await planItemDetail({ ...options, item: "R3" });
+    assert.deepEqual(
+      [r3.kind, r3.acceptance, r3.owner, r3.connections.map((c) => c.kind)],
+      ["function", "Counts once.", "core-team", ["depends-on", "calls"]],
+    );
+    assert.equal((await add("--disconnect", "calls:R2")).code, 0);
+    assert.notEqual((await add("--disconnect", "calls:R2")).code, 0);
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R3" })).connections.map(
+        (c) => c.kind,
+      ),
+      ["depends-on"],
+    );
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
