@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { emptyReport, exitStatus } from "../reporting/report.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { identity, json, finding } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import { readFile } from "node:fs/promises";
 import { writeReport, type CliRun } from "./main-run.js";
 import { trustCommand } from "./main-trust.js";
@@ -219,7 +220,7 @@ try {
     });
     await app.close();
   } else if (args[0] === "--version") {
-    process.stdout.write(identity.version + "\n");
+    process.stdout.write(packageVersion + "\n");
   } else if (args[0] === "--help" || !args.length) {
     process.stdout.write(help());
   } else {
