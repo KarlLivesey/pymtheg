@@ -330,6 +330,10 @@ test("near matches: a selector that selects nothing suggests, never selects", as
         generic.items.map((i) => i.qualifiedName),
         ["impl<T:Clone> W<T>::get"],
       );
+      assert.deepEqual(
+        (await ask("NEW")).items.map((i) => [i.type, i.qualifiedName]),
+        [["near-match", "impl B::new"]],
+      );
       assert.deepEqual((await ask("nothing_like_it")).items, []);
       const text = cli(root, "graph", "symbol", "B::new");
       assert.match(
