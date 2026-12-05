@@ -273,7 +273,9 @@ export function libraryAt(
       namespace === "macro" &&
       exported &&
       exported !== "multiple" &&
-      exported !== (flavor || "bang")
+      exported !== (flavor || "bang") &&
+      // A trait and a derive of the same name (`pub use derive_crate::*`).
+      !(exported === "type-derive" && flavor === "derive")
     )
       return refuseLibrary(st, "different macro namespace");
     if (explicitTrait) {

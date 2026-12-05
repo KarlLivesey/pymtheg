@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { printLegacyNotice } from "../storage/legacy.js";
 import { findProjectRoot, openDatabase } from "../storage/local.js";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -238,6 +238,40 @@ async function codeGraph(): Promise<Check[]> {
     await rm(root, { recursive: true, force: true });
   }
 }
+/**
+ * Optional: whether the packages the project's Cargo.lock pins have their
+ * source in Cargo's cache, which the Rust graph reads. Nothing is fetched.
+ */
+async function rustDependencySource(): Promise<Check | undefined> {
+  let text: string;
+  try {
+    text = await readFile(
+      join(findProjectRoot(process.cwd()), "Cargo.lock"),
+      "utf8",
+    );
+  } catch {
+    return undefined;
+  }
+  const { cargoHome, missingDependencySources } = await import(
+    "../graph/languages/rust/dependency-source.js"
+  );
+  const { locked, missing } = missingDependencySources(
+    [{ path: "Cargo.lock", status: "clean", text }],
+    cargoHome(process.env),
+  );
+  if (!locked) return undefined;
+  return missing
+    ? {
+        name: "Rust dependency source",
+        status: "missing",
+        detail: `${missing} of ${locked} packages pinned in Cargo.lock have no source in Cargo's cache, so links into them stay unresolved; \`cargo fetch\` would make them available (Pymtheg never fetches)`,
+      }
+    : {
+        name: "Rust dependency source",
+        status: "ready",
+        detail: `All ${locked} packages pinned in Cargo.lock have their source in Cargo's cache`,
+      };
+}
 export async function doctor(
   signal: AbortSignal,
   options: { nodeVersion?: string } = {},
@@ -247,6 +281,8 @@ export async function doctor(
   checks.push(...(await engines(signal)));
   checks.push(storage());
   checks.push(...(await codeGraph()));
+  const dependencySource = await rustDependencySource();
+  if (dependencySource) checks.push(dependencySource);
   try {
     await stat(
       fileURLToPath(new URL("../../dist-web/index.html", import.meta.url)),
@@ -277,8 +313,14 @@ export async function doctor(
      * Every required check ready; the CLI exits 3 otherwise. The Studio build is
      * reported but optional: check, verify, simulate, MCP and the graph work
      * without it, and a source checkout has it only after `npm run build`.
+     * Missing Rust dependency source only withholds links into it.
      */
-    ready: checks.every((c) => c.status === "ready" || c.name === "Studio"),
+    ready: checks.every(
+      (c) =>
+        c.status === "ready" ||
+        c.name === "Studio" ||
+        c.name === "Rust dependency source",
+    ),
     checks,
   };
 }
