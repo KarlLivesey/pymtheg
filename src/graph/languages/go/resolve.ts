@@ -41,7 +41,7 @@ import {
   type ToolchainNote,
   type ToolchainRoute,
 } from "./toolchain-route.js";
-import { buildTogether } from "./resolve-build.js";
+import { buildTogetherOrdinary, calledVariants } from "./resolve-build.js";
 import { denote, select } from "./resolve-denote.js";
 import { implementsLinks } from "./resolve-implements.js";
 import { compareText, index } from "./resolve-index.js";
@@ -341,15 +341,16 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     }
     const { ids, definite, limit = CANDIDATE_LIMIT, open, dispatch } = decision;
     let distinct = unique(ids).sort();
-    // Build-constraint variants of one declaration: only those that can be
-    // in a build with the referencing file are its targets (before the cap).
+    // Build-constraint variants of one declaration: only those that are the
+    // declaration in some ordinary build of the referencing file are its
+    // targets (before the cap).
     const variants = distinct.length > 1 && buildAlternatives(r, distinct);
     if (variants) {
-      const together = distinct.filter(
-        (id) =>
-          buildTogether(r, link.file, r.symbolsById.get(id)!.file) !== false,
+      const members = distinct.map((id) => r.symbolsById.get(id)!);
+      const reached = (calledVariants(r, members, link.file) ?? members).filter(
+        (symbol) => buildTogetherOrdinary(r, link.file, symbol.file) !== false,
       );
-      if (together.length) distinct = together;
+      if (reached.length) distinct = reached.map((symbol) => symbol.id).sort();
     }
     // Backstop: a link about to be emitted as not resolved (anything but a
     // definite target or an interface-dispatch set over known types) fails
