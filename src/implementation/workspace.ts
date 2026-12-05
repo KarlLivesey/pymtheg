@@ -4,7 +4,13 @@ import type { DesignAttention } from "./design-attention.js";
 import { planDisplay } from "./plan-display.js";
 import { z } from "zod";
 import { json } from "../shared/identity.js";
-import { ArchitectureStore } from "../architecture/store.js";
+import {
+  type ArchitectureStore,
+  readStoreDocument,
+  readStoreIndexAsync,
+  saveStoreCheckpoint,
+  storeContentStorage,
+} from "../architecture/store.js";
 import {
   withNativeDocuments,
   ArchitectureConflict,
@@ -139,7 +145,7 @@ export async function readImplementationDocuments(
   revision?: string,
   all = true,
 ) {
-  const index = await store.readAsync(revision);
+  const index = await readStoreIndexAsync(store, revision);
   if (!index) return null;
   const documents = index.documents
     .filter(
@@ -149,7 +155,7 @@ export async function readImplementationDocuments(
         d.path === bindingsPath ||
         isObservationPart(d.path),
     )
-    .map((d) => store.document(index.id, d.path));
+    .map((d) => readStoreDocument(store, index.id, d.path));
   return { index, documents };
 }
 export function decodeImplementation(
@@ -202,7 +208,8 @@ async function commit(
   );
   const prepared = await prepareAndIndexInWorker(prior, documents, signal);
   signal.throwIfAborted();
-  return store.save(
+  return saveStoreCheckpoint(
+    store,
     label,
     source,
     prepared.documents,
@@ -225,7 +232,7 @@ export async function retainObservation(
       "Architecture changed. Refresh before retaining this code version.",
     );
   const parts = observationDocuments(graph);
-  const storage = store.contentStorage(parts);
+  const storage = storeContentStorage(store, parts);
   const saved = await commit(
     store,
     previous,

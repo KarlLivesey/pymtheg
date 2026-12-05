@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { hash } from "../dist/shared/identity.js";
 import { observeTypescript } from "../dist/implementation/typescript.js";
 import {
-  ObservedGraphV2Reader,
+  createObservedGraphV2Reader,
+  finishObservedGraphV2,
+  readObservedPartV2,
   observedNodeId,
   parseObservedNodeId,
   readObservedGraph,
@@ -109,9 +111,9 @@ const validParts = () => [
   part(b, [node(b, "function", "helper", "function")]),
 ];
 const readAll = (head, parts) => {
-  const reader = new ObservedGraphV2Reader(head);
-  for (const value of parts) reader.readPart(value);
-  return reader.finish();
+  const reader = createObservedGraphV2Reader(head);
+  for (const value of parts) readObservedPartV2(reader, value);
+  return finishObservedGraphV2(reader);
 };
 
 test("observed graph v1 still validates and is not read as v2", () => {

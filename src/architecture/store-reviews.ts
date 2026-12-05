@@ -3,7 +3,11 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
-import type { RecordedHistory } from "../storage/recorded-history.js";
+import {
+  recordedNow,
+  recordChange,
+  type RecordedHistory,
+} from "../storage/recorded-history.js";
 import {
   acknowledgementSchema,
   withdrawalEvents,
@@ -236,7 +240,7 @@ export function reviewBranch(
         id: hash("review:" + randomUUID()),
         against: expectedActive,
         ...metadata,
-        created: recorded.now(),
+        created: recordedNow(recorded),
       });
       if (
         Number(
@@ -256,7 +260,13 @@ export function reviewBranch(
         expectedActive,
         JSON.stringify(record),
       );
-      recorded.record("acknowledgement", record.id, record, expectedActive);
+      recordChange(
+        recorded,
+        "acknowledgement",
+        record.id,
+        record,
+        expectedActive,
+      );
       db.prepare("INSERT OR IGNORE INTO checkpoint_reviews VALUES(?,?)").run(
         tip,
         expectedActive,
@@ -298,13 +308,13 @@ export function withdrawBranchReview(
       JSON.parse(String(row.record)),
     );
     if (!original.withdrawal) {
-      const withdrawal = { ...metadata, created: recorded.now() },
+      const withdrawal = { ...metadata, created: recordedNow(recorded) },
         record = acknowledgementSchema.parse({ ...original, withdrawal });
       db.prepare("UPDATE acknowledgement_records SET record=? WHERE id=?").run(
         JSON.stringify(record),
         id,
       );
-      recorded.record("acknowledgement", id, record, expectedActive);
+      recordChange(recorded, "acknowledgement", id, record, expectedActive);
       // A legacy pair-only archive must not resurrect a withdrawn acknowledgement.
       const legacy = legacyAcknowledgement(
         String(row.checkpoint),
