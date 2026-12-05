@@ -79,14 +79,10 @@ test("bundled declarations prove the owner of an existing runtime use", async ()
         fetch.libraries.map(({ unit, symbol }) => [unit, symbol]),
         [["dom", "fetch"]],
       );
-      const log = graph.link("script.js", "log", "calls");
-      assert.equal(log.resolution, "resolved");
-      assert.deepEqual(
-        log.libraries.map(({ unit, symbol }) => [unit, symbol]).sort(),
-        [
-          ["console", "Console.prototype.log"],
-          ["dom", "Console.prototype.log"],
-        ],
+      // Node evidence without Node's declarations: its globals are withheld.
+      assert.equal(
+        graph.link("script.js", "log", "calls").data.reason,
+        "missing-global-types",
       );
       assert.equal(
         graph.link("script.js", "cwd", "calls").resolution,

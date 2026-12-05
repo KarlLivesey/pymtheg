@@ -202,7 +202,9 @@ export async function analyzeModule(
   const previousInputs = run.dependencies.get(module.id) ?? [];
   // Inputs whose bytes are unchanged keep counting as unchanged however
   // their metadata moved; their records take the stamps they have now.
-  const checkedInputs = checkDependencyInputs(root, previousInputs);
+  const checkedInputs = checkDependencyInputs(root, previousInputs, {
+    retry: true,
+  });
   let analysisFailed = false;
   let scope: ReadonlySet<string> | undefined;
   let resolution: ResolutionResult | undefined;

@@ -2,14 +2,6 @@
 import ts from "typescript";
 import { fromVirtual } from "./project.js";
 
-export {
-  nodeCanDeclare,
-  nodeGlobalCall,
-  nodeGlobalTarget,
-  nodeMemberTarget,
-  nodeReceiverTypes,
-} from "./global-types-node.js";
-
 type TypeResolution = {
   resolvedTypeReferenceDirective?: { resolvedFileName: string };
 };

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
-import { nodeGlobalCall, otherRuntime } from "./global-types.js";
 import type { LibraryTarget } from "../../types.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
@@ -25,10 +24,7 @@ export function targetResolution(state: ExtractionState) {
     context,
     file,
     globals,
-    importer,
     incompleteConfig,
-    path,
-    program,
     propertyWrites,
     scopedNames,
   } = state;
@@ -204,8 +200,6 @@ export function targetResolution(state: ExtractionState) {
         }
       }
     }
-    const ambient = ambientGlobal(found, result, meaning);
-    if (ambient) return ambient;
     const outside = result.libraryFacts?.[0];
     if (
       !result.lexicalLibrary &&
@@ -247,41 +241,6 @@ export function targetResolution(state: ExtractionState) {
           };
     }
     return result;
-  }
-  /** A Node global the program expects but whose declarations are missing. */
-  function ambientGlobal(
-    found: Lookup,
-    result: Targets,
-    meaning: Meaning,
-  ): Targets | undefined {
-    const { at, symbol } = found;
-    if (
-      !at ||
-      !ts.isIdentifier(at) ||
-      symbol ||
-      found.receiver ||
-      meaning !== "call" ||
-      !globals.expectsNode ||
-      incompleteConfig ||
-      context.anyFailed ||
-      result.targets.length ||
-      result.lexicalLibrary ||
-      result.receiver
-    )
-      return undefined;
-    const target = nodeGlobalCall(at.text, found.construct === true);
-    if (
-      target &&
-      !globals.hasNode &&
-      !otherRuntime(file) &&
-      !globals.incompleteGlobals &&
-      !program.getCompilerOptions().typeRoots &&
-      context.selectSpecifier("node", path) === "node" &&
-      !insideWith(at) &&
-      importer.typePackageUnredirected("@types/node")
-    )
-      return { targets: [], libraryFacts: [target] };
-    return undefined;
   }
   /** The selected property in a same-file, immutable function alias. */
   function selectedMemberAlias(found: Lookup): Targets | undefined {

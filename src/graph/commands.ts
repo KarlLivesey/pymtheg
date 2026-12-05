@@ -32,6 +32,7 @@ import {
   type RouteInputs,
 } from "./commands-freshness.js";
 import { runCommandIndex } from "./commands-index.js";
+import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
   checkpointSettings,
@@ -300,6 +301,8 @@ export async function executeGraph(
       complete &&
       !retryable &&
       !restamped &&
+      // A dependency a run could not get is retried by the next index.
+      !retryPending(metadata.contexts) &&
       stale.length === 0
     ) {
       const reader = store;

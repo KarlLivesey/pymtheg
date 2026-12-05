@@ -47,7 +47,7 @@ export function resolveOne(
   const status = view.fileStatus(ref.path);
   const inFile = view.inFile(ref.path);
   const here = inFile.filter((s) => sameIdentity(s, ref));
-  const atPath =
+  let atPath =
     here.length === 1 ? here[0] : here.find((s) => s.ordinal === ref.ordinal);
   if (status && status.status === "failed")
     return {
@@ -80,6 +80,40 @@ export function resolveOne(
       suggestions: related.slice(0, 20).map((symbol) => view.summarize(symbol)),
       message: `The scope of ${ref.identity} in ${ref.path} cannot be identified from the recorded link. Choose the intended declaration explicitly.`,
     };
+  // Same-identity siblings (Rust `#[cfg]` variants, overloads): identical
+  // text proves the declaration; a position does not once the number of
+  // siblings changed, so a different declaration is never reported as the
+  // linked one having changed.
+  if (here.length && (!atPath || compare(atPath).length)) {
+    const identical = here.filter((s) => !compare(s).length);
+    const recorded = ref.siblings;
+    const siblingsChanged =
+      recorded === undefined
+        ? ref.ordinal >= here.length
+        : recorded !== here.length && Math.max(recorded, here.length) > 1;
+    if (identical.length === 1) atPath = identical[0];
+    else if (siblingsChanged && status?.status === "partial")
+      return {
+        ...base,
+        state: "unverifiable",
+        unverifiableFile: { path: ref.path, reason: status.reason },
+        message: `File ${ref.path} parsed only partially (${status.reason}) and its ${ref.identity} declarations changed in number; the link cannot be checked.`,
+      };
+    else if (siblingsChanged)
+      return {
+        ...base,
+        state: "ambiguous",
+        suggestions: here
+          .slice(0, 20)
+          .map((symbol) =>
+            view.summarize(
+              symbol,
+              "same name and kind in the linked file; the linked declaration cannot be told apart",
+            ),
+          ),
+        message: `${ref.path} now has ${here.length} ${ref.kind} ${ref.identity} declaration${here.length === 1 ? "" : "s"}${recorded === undefined ? "" : ` (${recorded} when linked)`} and none has the linked text, so the linked one cannot be identified. Choose the intended declaration explicitly.`,
+      };
+  }
   if (atPath) {
     const differs = compare(atPath);
     return {
@@ -183,7 +217,7 @@ export function resolveOne(
     state: "missing",
     suggestions: suggestions.slice(0, 20),
     mayBeHiddenBy,
-    message: `Symbol ${ref.identity} (${ref.kind}) was not found${status ? ` in ${ref.path}` : `; ${ref.path} is no longer indexed`}.${suggestions.length ? " Suggestions are listed; relink explicitly if one is right." : ""}${mayBeHiddenBy.length ? ` Failed or partial files may hide it: ${mayBeHiddenBy.join(", ")}.` : ""}`,
+    message: `Symbol ${ref.identity} (${ref.kind}) was not found${status ? ` in ${ref.path}` : `; ${ref.path} is no longer indexed`}.${suggestions.length ? " Suggestions are listed; if one is right, relink it with refresh --to (MCP: to)." : ""}${mayBeHiddenBy.length ? ` Failed or partial files may hide it: ${mayBeHiddenBy.join(", ")}.` : ""}`,
   };
 }
 

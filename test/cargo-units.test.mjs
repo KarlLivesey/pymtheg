@@ -139,7 +139,7 @@ test(
       // The build script fails on a rebuild: its old stdout stays.
       assert.notEqual(check({ PYM_FAIL_SCRIPT: "1" }).status, 0);
       assert.deepEqual(await unfinished(target, units), {
-        scripts: ["build script of app did not finish"],
+        scripts: ["app"],
         macros: [],
       });
       assert.equal(check().status, 0);

@@ -582,7 +582,7 @@ fn f(s: String) { s.len(); }`,
   assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
 });
 
-test("missing packages are fetched on a copy of the manifests; a failed fetch is reported", async (t) => {
+test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
   const { pin } = await registrySource(t, [
     [
       "ext",
@@ -607,23 +607,25 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
     "Cargo.lock": pin(macroLock([["ext", "1.0.0"]], "0.1.0")),
     "src/lib.rs": "use ext::Thing;\n",
   };
-  for (const [fail, uses, notices] of [
-    ["", ["imports"], undefined],
-    ["1", [], ["dependency-fetch-failed"]],
-  ]) {
-    const root = await mkdtemp(join(tmpdir(), "pymtheg-fetch-"));
-    const home = await mkdtemp(join(tmpdir(), "pymtheg-fetch-home-"));
-    const store = openSqliteGraphStore(":memory:", "fixture");
-    const names = ["CARGO_HOME", "PATH", "PYM_TEST_CARGO_LOG", "PYM_TEST_CARGO_FAIL"];
-    const saved = names.map((name) => process.env[name]);
-    try {
-      for (const [path, text] of Object.entries(files)) {
-        await mkdir(join(root, path, ".."), { recursive: true });
-        await writeFile(join(root, path), text);
-      }
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-fetch-"));
+  const home = await mkdtemp(join(tmpdir(), "pymtheg-fetch-home-"));
+  const store = openSqliteGraphStore(":memory:", "fixture");
+  const names = ["CARGO_HOME", "PATH", "PYM_TEST_CARGO_LOG", "PYM_TEST_CARGO_FAIL"];
+  const saved = names.map((name) => process.env[name]);
+  try {
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(join(root, path, ".."), { recursive: true });
+      await writeFile(join(root, path), text);
+    }
+    // A failed fetch is reported; the next run, with nothing changed,
+    // retries it, and the fetched source is read.
+    for (const [fail, uses, notices] of [
+      ["1", [], ["dependency-fetch-failed"]],
+      ["", ["imports"], undefined],
+    ]) {
       Object.assign(process.env, {
         CARGO_HOME: home,
-        PATH: `${bin}${delimiter}${process.env.PATH}`,
+        PATH: `${bin}${delimiter}${saved[1]}`,
         PYM_TEST_CARGO_LOG: join(bin, "log"),
         PYM_TEST_CARGO_FAIL: fail,
       });
@@ -635,14 +637,14 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       assert.match(args, /^fetch --locked --manifest-path /);
       assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
       assert.deepEqual((await readdir(root, { recursive: true })).sort(), ["Cargo.lock", "Cargo.toml", "src", "src/lib.rs"]);
-    } finally {
-      names.forEach((name, i) => {
-        if (saved[i] === undefined) delete process.env[name];
-        else process.env[name] = saved[i];
-      });
-      graphStore.close(store);
-      await rm(root, { recursive: true, force: true });
-      await rm(home, { recursive: true, force: true });
     }
+  } finally {
+    names.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name];
+      else process.env[name] = saved[i];
+    });
+    graphStore.close(store);
+    await rm(root, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
   }
 });

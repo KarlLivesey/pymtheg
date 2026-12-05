@@ -273,7 +273,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust` |
 | `add`              | `record`, `selector` (both required), `note`, `trust` |
 | `remove`           | `link` (required)                                  |
-| `refresh`          | `link` (required)                                  |
+| `refresh`          | `link` (required), `to`                            |
 | `list`             | `record`, `symbol`, `file`                         |
 | `check`            | `allowMoved`                                       |
 | `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth` |
@@ -308,7 +308,9 @@ expect(clean.summary.passed === true && clean.items[0].state === "ok");
 
 Edit the linked code and `check` reports the link `changed` with what differs.
 `refresh` accepts the current code after you have reviewed it; it never runs on
-its own, and suggestions are never applied.
+its own, and suggestions are never applied. After a rename the link is
+`missing`; `refresh` with `to` (a selector, or a suggestion's `ref`) relinks it
+and keeps its ID and history.
 
 ```js
 // verified-mcp

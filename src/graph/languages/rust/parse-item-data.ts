@@ -258,10 +258,6 @@ export function itemData(
           receiverType: receiverInfo(n).type,
           receiverMutable: receiverInfo(n).mutable,
           defaultBody: !!field(n, "body"),
-          methodBounded:
-            n.namedChildren.some((c) => c.type === "where_clause") ||
-            !!field(n, "type_parameters")?.descendantsOfType("trait_bounds")
-              .length,
         }
       : {}),
     ...(actualKind === "macro"

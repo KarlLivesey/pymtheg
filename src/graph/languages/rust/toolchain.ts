@@ -54,7 +54,7 @@ import {
   lockRun,
   removeRun,
 } from "./toolchain-run-folder.js";
-import type { CargoFacts } from "./toolchain-cargo.js";
+import { failedScriptFiles, type CargoFacts } from "./toolchain-cargo.js";
 import {
   buildScriptInputs,
   cargoBuildTarget,
@@ -112,8 +112,13 @@ export interface AnalyzerRun {
   documents: ScipDocument[];
   /** Why the index is partial; empty when it is complete. */
   partial: string[];
-  /** Files whose answers are withheld (a proc macro failed there), with why. */
+  /**
+   * Files whose answers are withheld (a proc macro failed there, or the file
+   * depends on a package whose build script did not finish), with why.
+   */
   withheld: Record<string, string>;
+  /** Packages whose build script did not finish (never in a cached run). */
+  failedScripts: string[];
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -205,6 +210,7 @@ export async function runAnalyzer(
           documents,
           partial: record.partial,
           withheld: record.withheld ?? {},
+          failedScripts: [],
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -401,7 +407,18 @@ export async function runAnalyzer(
       signal,
     });
     if ("unavailable" in indexed) return indexed;
-    const { scip, scipHash, missing, failures, withheld, elapsedMs } = indexed;
+    const { scip, scipHash, missing, failures, elapsedMs } = indexed;
+    // A build script that did not finish (a system library the machine
+    // lacks) withholds only the files of members that depend on it.
+    const failedScripts = missing?.scripts ?? [];
+    const withheld = {
+      ...indexed.withheld,
+      ...failedScriptFiles(
+        sources.map((file) => file.path),
+        facts.members,
+        failedScripts,
+      ),
+    };
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
@@ -485,7 +502,7 @@ export async function runAnalyzer(
     // Kept only when complete: a partial index or a failed proc macro may
     // come from the environment (a missing system library), which the key
     // does not see, so it is run again next time.
-    if (!partial.length && !failures.files.size) {
+    if (!partial.length && !failures.files.size && !failedScripts.length) {
       cacheIdentity = await writeAnalyzerCache(
         workDir,
         stem,
@@ -507,6 +524,7 @@ export async function runAnalyzer(
       documents,
       partial,
       withheld,
+      failedScripts,
       target: buildFor,
       cfgFlags,
       facts,

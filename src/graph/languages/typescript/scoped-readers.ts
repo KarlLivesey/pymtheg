@@ -130,12 +130,6 @@ export const PROGRAM_READERS: Record<
     feeds: "the checker's caches (the order W2-D fixes)",
     surface: ["inferred"],
   },
-  "checker-caches": {
-    where: "global-types-node.ts receiverCache",
-    reads: "the checker's types of receivers",
-    feeds: "Node library receivers",
-    surface: ["inferred"],
-  },
   "own-file": {
     where:
       "analysis-session.ts failNonReturning; analysis-group.ts analyzeGroup, the syntactic diagnostics pass",

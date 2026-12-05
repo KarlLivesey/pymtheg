@@ -17,6 +17,10 @@ export interface CodeSymbolRef {
   name: string;
   /** Position among same kind+identity symbols in the file (graph ordinal). */
   ordinal: number;
+  /** How many same kind+identity symbols the file held at link (or refresh)
+   * time. When that count changes, the ordinal no longer identifies the
+   * declaration. Absent on links made before it was recorded. */
+  siblings?: number;
   /** A lexical scope can have indistinguishable siblings in the same file. */
   scope?: { fileHash: string; count: number };
 }

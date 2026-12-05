@@ -372,9 +372,9 @@ export async function unfinished(target: string, units: ExpectedUnits) {
   const macros = new Set<string>();
   for (const unit of units.units) {
     if (proved.has(unit)) continue;
-    if (unit.kind === "script")
-      scripts.add(`build script of ${unit.package} did not finish`);
+    if (unit.kind === "script") scripts.add(unit.package);
     else macros.add(unit.crate);
   }
+  /** The packages whose build script did not finish, by name. */
   return { scripts: [...scripts].sort(), macros: [...macros].sort() };
 }

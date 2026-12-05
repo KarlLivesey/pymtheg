@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
-import {
-  otherRuntime,
-  nodeCanDeclare,
-  nodeGlobalTarget,
-  nodeMemberTarget,
-  nodeReceiverTypes,
-} from "./global-types.js";
+import { otherRuntime } from "./global-types.js";
 import type { LibraryTarget } from "../../types.js";
 import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
@@ -101,7 +95,6 @@ export function checkedResolution(state: ExtractionState) {
     const librarySymbols = new Set<ts.Symbol | undefined>();
     let unmergedLibrary = false;
     let installedType = false;
-    let nodeReceivers: ReturnType<typeof nodeReceiverTypes> | undefined;
     let verifyObjectProducers = false;
     const declarations: ts.Declaration[] = [];
     const usableLocalCall = (
@@ -385,53 +378,15 @@ export function checkedResolution(state: ExtractionState) {
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;
-            // A missing requested type entry may declare or merge into any
-            // global; a runtime other than node declares its own globals.
+            // A missing requested type entry, node's included, may declare
+            // or merge into any global; a runtime other than node declares
+            // its own globals. Their facts come only from their declarations.
             if (
-              (globals.incompleteGlobals || unknownRuntime) &&
+              (globals.incompleteGlobals || ex.missingNode || unknownRuntime) &&
               ex.environmentDeclaration(declaration)
             ) {
               missingGlobalTypes = true;
               continue;
-            }
-            if (
-              ex.missingNode &&
-              source.fileName.startsWith(LIB_ROOT + "/") &&
-              proved.symbol
-            ) {
-              const dot = proved.symbol.indexOf(".");
-              const owner =
-                dot < 0 ? proved.symbol : proved.symbol.slice(0, dot);
-              const member = found.name;
-              const receivers =
-                receiver && member !== undefined && proved.ecosystem === "dom"
-                  ? (nodeReceivers ??= nodeReceiverTypes(checker, receiver))
-                  : undefined;
-              const owners = receivers?.filter(
-                ({ type, name }) =>
-                  name === owner ||
-                  checker
-                    .getPropertyOfType(type, member!)
-                    ?.declarations?.includes(declaration),
-              );
-              if (owners?.length) {
-                for (const { name } of owners) {
-                  const node = nodeMemberTarget(name, member!, proved.symbol);
-                  if (node) {
-                    (libraryFacts ??= new Map()).set(libraryKey(node), node);
-                    unmergedLibrary = true;
-                  } else missingGlobalTypes = true;
-                }
-              } else if (
-                nodeCanDeclare(owner) &&
-                !(meaning === "type" && proved.symbol === "CryptoKey")
-              ) {
-                const node = nodeGlobalTarget(proved.symbol);
-                if (node) {
-                  (libraryFacts ??= new Map()).set(libraryKey(node), node);
-                  unmergedLibrary = true;
-                } else missingGlobalTypes = true;
-              }
             }
             // A selected declaration can arrive through another package or a
             // typed return. The use site's manifest does not pin that route.
