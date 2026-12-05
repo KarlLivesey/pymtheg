@@ -139,7 +139,10 @@ export function verifiedPackageDirectory(
     return { missing: "not-downloaded" };
   }
   if (recorded !== sum) return { missing: "unreadable" };
-  const root = join(cache, `${escapeModulePath(module)}@${escapeModulePath(version)}`);
+  const root = join(
+    cache,
+    `${escapeModulePath(module)}@${escapeModulePath(version)}`,
+  );
   const sub = importPath === module ? "" : importPath.slice(module.length + 1);
   try {
     statSync(root);
