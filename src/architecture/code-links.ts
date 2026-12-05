@@ -15,7 +15,11 @@ import type { GraphSymbol } from "../graph/types.js";
 import { graphView, openGraph } from "./code-links-graph.js";
 import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
-import { captureSymbol, chooseSymbol } from "./code-links-select.js";
+import {
+  captureSymbol,
+  chooseSymbol,
+  kindWarning,
+} from "./code-links-select.js";
 import {
   planningRecords,
   projectRoot,
@@ -107,6 +111,9 @@ export interface CreateCodeLinkResult {
   matches: SymbolSummary[];
   records: { id: string; title: string }[];
   graph: GraphSummary | null;
+  /** The record is a planned code item of a kind the symbol cannot carry
+   * (the link is still made). */
+  warning: string | null;
   message: string;
 }
 
@@ -117,7 +124,13 @@ export async function createCodeLink(
   return withStore(root, true, input.writer, async (store) => {
     const records = planningRecords(store);
     const chosen = selectRecord(records, input.record);
-    const empty = { link: null, matches: [], records: [], graph: null };
+    const empty = {
+      link: null,
+      matches: [],
+      records: [],
+      graph: null,
+      warning: null,
+    };
     if (!chosen.ok)
       return {
         schema: codeLinkSchema,
@@ -184,15 +197,19 @@ export async function createCodeLink(
       ? { id: existing.id, changed: false }
       : writeStoreCodeLink(store!, key, value, true);
     const link = readLinks(store).find((l) => l.id === written.id)!;
+    const warning = kindWarning(chosen.record.id, chosen.record.kind, symbol);
     return {
       schema: codeLinkSchema,
       ...empty,
       graph,
       status: written.changed ? "created" : "already-linked",
       link,
-      message: written.changed
-        ? `Linked ${chosen.record.id} to ${ref.language} ${ref.kind} ${ref.identity} in ${ref.path}.`
-        : `${chosen.record.id} is already linked to ${ref.identity} (link ${link.id}). Nothing changed.`,
+      warning,
+      message:
+        (written.changed
+          ? `Linked ${chosen.record.id} to ${ref.language} ${ref.kind} ${ref.identity} in ${ref.path}.`
+          : `${chosen.record.id} is already linked to ${ref.identity} (link ${link.id}). Nothing changed.`) +
+        (warning ? ` Warning: ${warning}` : ""),
     };
   });
 }
