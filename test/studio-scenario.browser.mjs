@@ -91,7 +91,15 @@ try {
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
-    page.getByText("No violation in sampled runs", { exact: true }),
+    page
+      .locator("article.evidence-card")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "main · Declared assertions",
+          exact: true,
+        }),
+      })
+      .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await mkdir(browserEvidence("evidence/recovery"), { recursive: true });
