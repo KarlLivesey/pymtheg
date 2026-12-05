@@ -175,7 +175,10 @@ export async function inventory(
       const path = resolve(dir, entry.name);
       if (entry.isDirectory()) {
         if (
-          directoryMayContainSource(relative(project.root, path), config.sources)
+          directoryMayContainSource(
+            relative(project.root, path),
+            config.sources,
+          )
         )
           directories.push(path);
       } else if (

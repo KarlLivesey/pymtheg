@@ -127,9 +127,7 @@ export function createRecoveryStore(
     cacheError,
   };
 }
-export async function openRecoveryStore(
-  root: string,
-): Promise<RecoveryStore> {
+export async function openRecoveryStore(root: string): Promise<RecoveryStore> {
   const directory = storageDirectory(root, "drafts", true);
   try {
     await mkdir(directory, { mode: 0o700 });
@@ -139,10 +137,7 @@ export async function openRecoveryStore(
   return openExistingRecoveryStore(root, directory);
 }
 
-async function openExistingRecoveryStore(
-  root: string,
-  directory: string,
-) {
+async function openExistingRecoveryStore(root: string, directory: string) {
   const canonical = await realpath(directory);
   if (
     canonical !== directory ||
