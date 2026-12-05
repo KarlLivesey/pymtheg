@@ -501,7 +501,8 @@ export function inScope(
     !macroGlobHasOuterBinding(st, name, rest, loc, seen, accessFrom ?? loc) &&
     !(
       useHead &&
-      useHeadHasOuterBinding(st, name, headNs, loc, seen) &&
+      (useHeadHasOuterBinding(st, name, headNs, loc, seen) ||
+        blockHeadHasOuterBinding(st, name, headNs, loc, local, seen)) &&
       !globsMayReachFailedFile(st, loc.crate)
     )
   ) {
@@ -609,4 +610,27 @@ export function inScope(
   return shadowed
     ? { symbols: [], complete: false, reason: "opaque-item-may-shadow-name" }
     : null;
+}
+
+/**
+ * The head of a `use` path in a block, bound in an enclosing scope. A glob
+ * in the block cannot supply it there: rustc rejects a glob-imported name
+ * that competes with an outer one during import resolution (E0659, glob vs
+ * outer), so `use Enum::*;` in a function finds the module's `Enum`.
+ */
+function blockHeadHasOuterBinding(
+  st: RustResolver,
+  name: string,
+  headNs: Namespace,
+  loc: Place,
+  local: string,
+  seen: Set<string>,
+): boolean {
+  if (local === loc.local || !local.startsWith(loc.local)) return false;
+  const outer = local.includes("::")
+    ? local.slice(0, local.lastIndexOf("::"))
+    : "";
+  if (!outer.startsWith(loc.local)) return false;
+  const found = findUsePath(st, name, loc, outer, headNs, new Set(seen));
+  return found.complete && !found.failedFiles?.length && found.symbols.length > 0;
 }
