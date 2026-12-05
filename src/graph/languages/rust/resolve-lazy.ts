@@ -146,9 +146,7 @@ export function shadowFromParents(
                       scope,
                       b.macroUseImports ?? [],
                     ),
-                  parent.file !== origin.file &&
-                    (b.unknown ||
-                      (rule.category === "prelude" && !!b.macroUse)),
+                  parent.file !== origin.file && !!b.macroUse,
                 )
               )
                 result = true;

@@ -219,7 +219,16 @@ test("prelude credit requires the edition and a clear lexical namespace", async 
   assert.deepEqual(lookup("calls", "Some"), [null]);
   for (const name of ["Option", "String", "Box"])
     assert.deepEqual(lookup("types", name), [null]);
-  assert.deepEqual(lookup("macros", "println"), [null]);
+  // A macro path resolves at expansion, where an expanded `println` would
+  // be ambiguous with the prelude's (E0659): the opaque module keeps it.
+  assert.deepEqual(lookup("macros", "println"), [
+    {
+      ecosystem: "rust-std",
+      evidence: "declared-builtin",
+      symbol: "println!",
+      unit: "std",
+    },
+  ]);
   assert.deepEqual(lookup("calls", "FilePath::new"), [null]);
   for (const attribute of ["no_std", "no_implicit_prelude"]) {
     const configured = await graph({
