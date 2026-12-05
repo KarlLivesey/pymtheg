@@ -14,12 +14,13 @@ export function reasonFamily(reason) {
 
 // Each stored resolution class separately. A 0.1.0 CLI reports no library
 // count (schema 3 has none); a library link is never resolved in the checkout.
+// Only CLIs before graph schema 5 report candidate sets (`ambiguous`).
 export function linkShares({ links, ambiguous, unresolved, library }) {
   const outside = library ?? 0;
-  const resolved = links - ambiguous - unresolved - outside;
-  if (![links, resolved, ambiguous, unresolved, outside].every((value) => Number.isSafeInteger(value) && value >= 0))
+  const resolved = links - (ambiguous ?? 0) - unresolved - outside;
+  if (![links, resolved, ambiguous ?? 0, unresolved, outside].every((value) => Number.isSafeInteger(value) && value >= 0))
     throw Error("Invalid released graph link counts");
-  const classes = { resolved, ambiguous, unresolved, ...(library === undefined ? {} : { library }) };
+  const classes = { resolved, ...(ambiguous === undefined ? {} : { ambiguous }), unresolved, ...(library === undefined ? {} : { library }) };
   return {
     total: links,
     ...classes,

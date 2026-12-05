@@ -109,8 +109,10 @@ export interface GoResolver extends HopBudget {
   readonly overflow: Map<string, Overflow>;
   /** Calls whose builtin name is not shadowed by a package-level declaration. */
   readonly builtins: Set<string>;
-  /** Candidate links whose set may omit a target outside the project. */
+  /** Unresolved links whose possible targets are not a complete target set, and why. */
   readonly open: Map<string, OpenReason[]>;
+  /** The project targets those links may have (would-be targets, never links). */
+  readonly wouldBe: Map<string, string[]>;
   /** Links that failed because the code they need is in failed files. */
   readonly invalid: Map<string, string[]>;
   /** Members selected on a library-typed value whose owner is unproven (C-14). */
@@ -193,6 +195,7 @@ export function createGoResolver(
     overflow: new Map(),
     builtins: new Set(),
     open: new Map(),
+    wouldBe: new Map(),
     invalid: new Map(),
     libraryMembers: new Set(),
     locals: new Set(),
@@ -328,12 +331,9 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
             toolchainLibraryNote(r.toolchainRoute, source),
           );
         if (Array.isArray(library))
-          // Several imports may declare the qualifier: a set of their units.
-          resolutions.push({
-            linkId: link.id,
-            candidateIds: [],
-            libraries: library,
-          });
+          // Several imports may declare the qualifier, and only one does:
+          // which is not proven, so the link is unresolved with that reason.
+          r.open.set(link.id, ["qualifier-package-unproven"]);
         else resolutions.push({ linkId: link.id, library });
         continue;
       }
@@ -368,19 +368,27 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     if (distinct.length === 1 && definite)
       resolutions.push({ linkId: link.id, targetId: distinct[0]! });
     else if (distinct.length > 1 && distinct.length <= limit) {
-      resolutions.push({ linkId: link.id, candidateIds: distinct });
       // A verified implementer set (toolchain) carries only its own reasons.
-      if (decision.toolchain) {
-        if (open?.length) r.open.set(link.id, [...open]);
-        continue;
+      const reasons = decision.toolchain
+        ? [...(open ?? [])]
+        : openReasons(r, link, distinct, open);
+      if (!decision.toolchain) {
+        // Interface dispatch is always open: membership is unverified.
+        if (dispatch && !reasons.includes("structural-match-unverified"))
+          reasons.push("structural-match-unverified");
+        if (decision.unseen && !reasons.includes("declarations-may-be-unseen"))
+          reasons.push("declarations-may-be-unseen");
       }
-      const reasons = openReasons(r, link, distinct, open);
-      // Interface dispatch is always open: membership is unverified.
-      if (dispatch && !reasons.includes("structural-match-unverified"))
-        reasons.push("structural-match-unverified");
-      if (decision.unseen && !reasons.includes("declarations-may-be-unseen"))
-        reasons.push("declarations-may-be-unseen");
-      if (reasons.length) r.open.set(link.id, reasons);
+      // The complete target set (build-constraint alternatives of one
+      // declaration) resolves to all of its members. Any other set may
+      // omit the true target, or holds targets no build uses: unresolved,
+      // with its reasons.
+      if (!reasons.length && !buildAlternatives(r, distinct))
+        reasons.push("several-possible-targets");
+      if (reasons.length) {
+        r.open.set(link.id, reasons);
+        r.wouldBe.set(link.id, distinct);
+      } else resolutions.push({ linkId: link.id, candidateIds: distinct });
     } else if (distinct.length > limit)
       // Too many to list: unresolved with the name kept; a cut list could omit the target.
       r.overflow.set(link.id, { candidates: distinct.length, cap: limit });
@@ -399,6 +407,35 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
       r.locals.add(link.id);
   }
   return { resolutions, links: added };
+}
+
+/**
+ * Whether every member is the same declaration (kind and identity) of one
+ * package, each in its own file. Go forbids declaring a name twice in a
+ * package's build, so such files never build together: each member is the
+ * target in the configurations that build its file (build constraints).
+ */
+function buildAlternatives(r: GoResolver, ids: string[]): boolean {
+  const members = ids.map((id) => r.symbolsById.get(id));
+  const first = members[0];
+  const pkg = first && pkgOf(r, first);
+  if (!first || !pkg) return false;
+  const files = new Set<string>();
+  for (const member of members) {
+    const other = member && pkgOf(r, member);
+    if (
+      !member ||
+      !other ||
+      other.directory !== pkg.directory ||
+      other.name !== pkg.name ||
+      member.kind !== first.kind ||
+      member.identity !== first.identity ||
+      files.has(member.file)
+    )
+      return false;
+    files.add(member.file);
+  }
+  return true;
 }
 
 /**

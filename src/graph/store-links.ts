@@ -13,8 +13,9 @@ export const linksAt =
   "l.file IN (SELECT value FROM json_each(?)) AND +l.module=?";
 
 /**
- * Links as links() reports them: each stored link with its target, candidates
- * and (where the store has them) library targets, and the class they give.
+ * Links as links() reports them: each stored link with its target, the
+ * members of its target set and (where the store has them) library targets,
+ * and the class they give.
  * `statusIndex` is the store's `fileStatusIndex` clause; `withLibraries` whether
  * the store has library targets.
  */
@@ -75,11 +76,11 @@ export function selectLinkRows(
         targetStatus: (row.targetStatus ?? null) as GraphLink["targetStatus"],
         sourceStatus: row.sourceStatus as GraphLink["sourceStatus"],
         candidates,
-        resolution: targetId
-          ? "resolved"
-          : candidates.length ||
-              stored.some((item) => item.role === "candidate")
-            ? "ambiguous"
+        resolution:
+          targetId ||
+          candidates.length ||
+          stored.some((item) => item.role === "candidate")
+            ? "resolved"
             : stored.length
               ? "library"
               : "unresolved",
@@ -125,42 +126,31 @@ export function selectModuleInputLinks(
     },
   );
 }
-/** Exact counts of the same links as libraryUses, by class. */
-export function libraryUseCounts(
+/** Exact count of the same links as libraryUses. */
+export function libraryUseCount(
   db: DatabaseSync,
   unit: string,
   symbol: string | undefined,
-): { library: number; candidateSet: number } {
+): number {
   const row = db
     .prepare(
-      `SELECT COUNT(DISTINCT CASE WHEN role='target' THEN link END) AS library,
-          COUNT(DISTINCT CASE WHEN role='candidate' THEN link END) AS candidateSet
+      `SELECT COUNT(DISTINCT link) AS links
         FROM graph_library_targets WHERE unit=?${symbol === undefined ? "" : " AND symbol=?"}`,
     )
     .get(...(symbol === undefined ? [unit] : [unit, symbol]))!;
-  return {
-    library: Number(row.library),
-    candidateSet: Number(row.candidateSet),
-  };
+  return Number(row.links);
 }
-/** Exact counts of a symbol's incoming calls by class, the same rows as
- * callLinks(id, "incoming"): definite (a target) and candidate set (no
- * target, with candidates). Counting only; no link bodies are decoded. */
-export function incomingCallCounts(
-  db: DatabaseSync,
-  id: string,
-): { definite: number; candidateSet: number } {
+/** Exact count of a symbol's incoming calls, the same rows as
+ * callLinks(id, "incoming"): links whose target, or one of whose several
+ * targets, it is. Counting only; no link bodies are decoded. */
+export function incomingCallCount(db: DatabaseSync, id: string): number {
   const row = db
     .prepare(
-      `SELECT COUNT(CASE WHEN l.target IS NOT NULL THEN 1 END) AS definite,
-          COUNT(CASE WHEN l.target IS NULL AND EXISTS(SELECT 1 FROM graph_candidates c WHERE c.link=l.id) THEN 1 END) AS candidateSet
-        FROM graph_links l WHERE l.id IN (SELECT id FROM graph_links WHERE target=? AND kind='calls' UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')`,
+      `SELECT COUNT(*) AS links FROM (SELECT id FROM graph_links WHERE target=? AND kind='calls'
+        UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')`,
     )
     .get(id, id)!;
-  return {
-    definite: Number(row.definite),
-    candidateSet: Number(row.candidateSet),
-  };
+  return Number(row.links);
 }
 /** The symbols and links within `depth` links of symbol `id`; `linkById`
  * reads one link as links() reports it. */

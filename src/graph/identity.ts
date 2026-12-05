@@ -145,7 +145,8 @@ export const addedLinkId = (
 /**
  * What each evidence kind can prove. `symbol: false`: it names the unit only;
  * `"required"`: it proves a member, so the symbol must be given.
- * `definite: false`: it only makes the target possible (candidate sets only).
+ * `definite: false`: it only makes the target possible, so it is never a
+ * link target (a link is resolved only to targets the source proves).
  */
 export const libraryEvidence: Readonly<
   Record<LibraryEvidence, { symbol: boolean | "required"; definite: boolean }>
@@ -262,7 +263,7 @@ export function libraryTarget(
     throw Error(`Library evidence ${value.evidence} needs the member's symbol`);
   if (definite && !evidence.definite)
     throw Error(
-      `Library evidence ${value.evidence} only supports a candidate set`,
+      `Library evidence ${value.evidence} only makes a target possible`,
     );
   return {
     id: `library:${digest(["v1", value.ecosystem, value.unit, value.version ?? null, value.symbol ?? null])}`,

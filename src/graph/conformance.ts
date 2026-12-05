@@ -23,7 +23,8 @@ export interface ConformanceFixture {
 }
 /** Every expected symbol/link must check exact source text and/or an exact UTF-16 range. */
 export type PositionExpectation =
-  { at: string; range?: SourceRange } | { range: SourceRange; at?: string };
+  | { at: string; range?: SourceRange }
+  | { range: SourceRange; at?: string };
 type Selector = { file: string; name: string; kind: string };
 export interface ConformanceExpectations {
   /** Explicit exceptions for source fixtures with other position-sensitive preambles. */
@@ -36,7 +37,7 @@ export interface ConformanceExpectations {
     source: { name: string; kind: string } | null;
     target: Selector | null;
     candidates?: Selector[];
-    /** Library targets: the only target (target null, no candidates) or candidate-set members. */
+    /** Library targets: the only target (target null, no candidates) or members of a set of several targets. */
     libraries?: LibraryTarget[];
   } & PositionExpectation)[];
 }

@@ -185,7 +185,7 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
     unresolved(store, "external_macro", "macros");
     unresolved(store, "later", "macros");
     const collision = calls(store, "collision")[0];
-    assert.equal(collision.resolution, "ambiguous");
+    assert.equal(collision.resolution, "resolved");
     assert.deepEqual(
       collision.candidates
         .map(
@@ -297,9 +297,9 @@ mod uncertain { use crate::a::*; use external::*; fn run() { f(); } }
         calls(store, "f")
           .map((l) => l.resolution)
           .sort(),
-        ["ambiguous", "unresolved"],
+        ["resolved", "unresolved"],
       );
-      assert.equal(calls(store, "both::g")[0].resolution, "ambiguous");
+      assert.equal(calls(store, "both::g")[0].resolution, "resolved");
     },
   );
 });

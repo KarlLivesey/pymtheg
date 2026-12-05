@@ -291,6 +291,7 @@ async function analyze(
           "overflow" in data ||
           "builtin" in data ||
           "open" in data ||
+          "targets" in data ||
           "reason" in data ||
           "cause" in data ||
           "tc" in data ||
@@ -303,6 +304,7 @@ async function analyze(
         overflow: _overflow,
         builtin: _builtin,
         open: _open,
+        targets: _targets,
         reason: _reason,
         cause: _cause,
         tc: _tc,
@@ -313,6 +315,7 @@ async function analyze(
       void _overflow;
       void _builtin;
       void _open;
+      void _targets;
       void _reason;
       void _cause;
       void _tc;
@@ -409,6 +412,8 @@ async function analyze(
                 },
               }
             : {}),
+          // Unverified would-be targets of an open set, as Rust records them.
+          ...(note.targets ? { targets: note.targets } : {}),
           ...(note.overflow
             ? {
                 overflow: {

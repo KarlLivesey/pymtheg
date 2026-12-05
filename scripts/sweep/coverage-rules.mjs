@@ -153,9 +153,11 @@ export function storedTotalsAgree(rows, counts) {
   const stored = Object.fromEntries(outcomes.map((outcome) => [outcome, 0]));
   for (const row of rows) stored[row[2]] += row[7];
   const total = Object.values(stored).reduce((sum, count) => sum + count, 0);
-  return total === counts.links && stored.ambiguous === counts.ambiguous &&
+  // Graph schema 5 has no candidate sets: its CLI reports no `ambiguous`.
+  const ambiguous = counts.ambiguous ?? 0;
+  return total === counts.links && stored.ambiguous === ambiguous &&
     stored.unresolved === counts.unresolved && stored.library === (counts.library ?? 0) &&
-    stored.resolved === counts.links - counts.ambiguous - counts.unresolved - (counts.library ?? 0);
+    stored.resolved === counts.links - ambiguous - counts.unresolved - (counts.library ?? 0);
 }
 
 export function libraryScore(rows, filter = () => true) {

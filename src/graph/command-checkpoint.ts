@@ -26,7 +26,6 @@ export const zeroCounts = () => ({
   failed: 0,
   partial: 0,
   unresolved: 0,
-  ambiguous: 0,
   library: 0,
 });
 export function readMetadata(store: SqliteGraphStore | null): CommandMetadata {

@@ -135,7 +135,7 @@ const withoutTimes = (response) => ({
         certainty: link.certainty,
         decidedBy: link.decidedBy,
         target: link.target?.identity ?? null,
-        candidates: link.candidates.map((c) => c.symbol?.identity).sort(),
+        targets: link.targets.map((c) => c.symbol?.identity).sort(),
         data: link.data,
       }).replace(/(symbol|link):[0-9a-f]{64}/g, "<id>"),
     )

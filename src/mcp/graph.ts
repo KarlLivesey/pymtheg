@@ -252,7 +252,7 @@ export function registerGraphTools(
     "graph_result",
     {
       description:
-        "Read/poll/cancel a code_graph job. Default answer includes counts, failure names and certainty previews. Follow nextOffset for immutable pages; sections symbols/links/possible_callers/frontiers/candidates/failed_files/stale_files/warnings/modules/legend/detail. Filter candidates by ref=link ref; detail retrieves exact stored JSON in character pages (limit <=16384). Reason codes expand in legend. Core truncation requires a narrower/new query, not more pages. wait=true waits without blocking other tools and emits progress if the client supplied a progressToken.",
+        "Read/poll/cancel a code_graph job. Default answer includes counts, failure names and certainty previews. Follow nextOffset for immutable pages; sections symbols/links/possible_callers/frontiers/targets/failed_files/stale_files/warnings/modules/legend/detail. Filter targets by ref=link ref; detail retrieves exact stored JSON in character pages (limit <=16384). Reason codes expand in legend. Core truncation requires a narrower/new query, not more pages. wait=true waits without blocking other tools and emits progress if the client supplied a progressToken.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,

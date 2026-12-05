@@ -63,12 +63,11 @@ async function indexOutcomes(files, byName = false) {
       const site = text.slice(start, end < 0 ? undefined : end).trim();
       (result[link.file] ??= {})[
         byName ? `${site} @${link.targetName}` : site
-      ] =
-        link.resolution === "resolved"
-          ? symbols.get(link.targetId)
-          : link.resolution === "ambiguous"
-            ? link.candidates.map(({ id }) => symbols.get(id)).sort()
-            : `${link.resolution}:${link.data?.reason ?? ""}`;
+      ] = link.targetId
+        ? symbols.get(link.targetId)
+        : link.resolution === "resolved"
+          ? link.candidates.map(({ id }) => symbols.get(id)).sort()
+          : `${link.resolution}:${link.data?.reason ?? ""}`;
     }
     return result;
   } finally {

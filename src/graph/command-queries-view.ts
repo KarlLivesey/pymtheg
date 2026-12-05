@@ -10,7 +10,9 @@ import * as graphStore from "./store.js";
  * confirmed or verified records `data.toolchain.origin`; an `implements`
  * pair it added records `data.origin` (W3-L).
  */
-const decidedByToolchain = (link: GraphLink): boolean => {
+const decidedByToolchain = (
+  link: Pick<GraphLink, "data" | "resolution" | "libraries">,
+): boolean => {
   const data = link.data as {
     origin?: string;
     toolchain?: { origin?: string };
@@ -60,24 +62,23 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     return cache.get(id) ?? null;
   };
   const links = (items: GraphLink[]) =>
-    items.map((link) => ({
+    items.map(({ candidates, ...link }) => ({
       ...link,
       ...locations.locate(link.file, link.range),
+      // Resolved: its target, or every target of its set (`targets`).
       certainty:
         link.resolution === "resolved"
           ? "definite"
           : link.resolution === "library"
             ? "library"
-            : link.resolution === "ambiguous"
-              ? "candidate-set"
-              : "unresolved",
+            : "unresolved",
       // Where a toolchain decided the link (W3-L2): `decidedBy`, beside the
       // certainty it has as stored (`origin` is the link's parse/analysis
       // origin). Absent for source-only links.
       ...(decidedByToolchain(link) ? { decidedBy: "toolchain" as const } : {}),
       source: link.sourceId ? symbol(link.sourceId) : null,
       target: link.targetId ? symbol(link.targetId) : null,
-      candidates: link.candidates.map((item) => ({
+      targets: candidates.map((item) => ({
         ...item,
         symbol: symbol(item.id),
       })),
@@ -93,7 +94,6 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     }));
   const classCounts = (items: GraphLink[], possible: number) => ({
     definite: items.filter((l) => l.resolution === "resolved").length,
-    candidateSet: items.filter((l) => l.resolution === "ambiguous").length,
     unresolved: possible,
   });
   const displayPossible = (items: PossibleCall[]) =>

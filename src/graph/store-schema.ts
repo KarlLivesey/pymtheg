@@ -3,17 +3,23 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { count } from "./work.js";
 
-/** Resolution derived from the stored target, candidates and library rows. */
+/**
+ * Resolution derived from the stored target, set-member and library rows
+ * (schema 5): one target, or a set of several (graph_candidates and library
+ * rows with role 'candidate' hold its members), is resolved; a library
+ * target alone is library; nothing is unresolved.
+ */
 const resolutionOf = (link: string, target: string) => `CASE
   WHEN ${target} IS NOT NULL THEN 'resolved'
   WHEN EXISTS(SELECT 1 FROM graph_candidates WHERE link=${link})
-    OR EXISTS(SELECT 1 FROM graph_library_targets WHERE link=${link} AND role='candidate') THEN 'ambiguous'
+    OR EXISTS(SELECT 1 FROM graph_library_targets WHERE link=${link} AND role='candidate') THEN 'resolved'
   WHEN EXISTS(SELECT 1 FROM graph_library_targets WHERE link=${link}) THEN 'library'
   ELSE 'unresolved' END`;
 /**
  * Library targets (schema 4): one row per link and target. role 'target' is
  * the link's only target (resolution 'library'); 'candidate' is a member of a
- * candidate set. Rows of their own so uses of a unit or symbol are one index read.
+ * resolved set of several targets. Rows of their own so uses of a unit or
+ * symbol are one index read.
  */
 const libraryTables = `CREATE TABLE IF NOT EXISTS graph_library_targets(link TEXT NOT NULL REFERENCES graph_links(id) ON DELETE CASCADE,
   id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('target','candidate')),kind TEXT NOT NULL,
@@ -25,7 +31,7 @@ const libraryTables = `CREATE TABLE IF NOT EXISTS graph_library_targets(link TEX
     UPDATE graph_links SET resolution=${resolutionOf("NEW.id", "NEW.target")} WHERE id=NEW.id;
   END;
   CREATE TRIGGER IF NOT EXISTS graph_candidate_added AFTER INSERT ON graph_candidates BEGIN
-    UPDATE graph_links SET resolution='ambiguous' WHERE id=NEW.link AND target IS NULL AND resolution!='ambiguous';
+    UPDATE graph_links SET resolution='resolved' WHERE id=NEW.link AND target IS NULL AND resolution!='resolved';
   END;
   CREATE TRIGGER IF NOT EXISTS graph_candidate_removed AFTER DELETE ON graph_candidates BEGIN
     UPDATE graph_links SET resolution=${resolutionOf("OLD.link", "target")}
@@ -113,6 +119,8 @@ export function countStatements(
   return db;
 }
 
+/** The schema this build writes (see createGraphSchema for older ones). */
+export const GRAPH_SCHEMA = "5";
 /** The schema version a graph records, if it records one. */
 export const graphSchema = (db: DatabaseSync): unknown =>
   db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
@@ -146,18 +154,28 @@ export function createGraphSchema(
   db.exec(
     "CREATE TABLE IF NOT EXISTS graph_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)",
   );
-  db.prepare("INSERT OR IGNORE INTO graph_meta VALUES ('schema','4')").run();
+  db.prepare(
+    `INSERT OR IGNORE INTO graph_meta VALUES ('schema','${GRAPH_SCHEMA}')`,
+  ).run();
   const schema = graphSchema(db);
-  if (schema !== "3" && schema !== "4")
+  if (schema !== "3" && schema !== "4" && schema !== GRAPH_SCHEMA)
     throw Error("Unsupported graph schema; rebuild the index");
-  // Schema 3 (0.1.0) differs only by the library-target table and the
-  // triggers that derive resolution. Its rows stay valid unchanged: none
-  // has a library target. Migrate in place instead of re-indexing.
-  if (schema === "3")
+  // Schemas 3 (0.1.0, no library-target table) and 4 stored a third state,
+  // a set of possible targets ('ambiguous'). Schema 5 has two: a resolved
+  // link has its complete target set, one or several. The old sets cannot
+  // be told apart, so they are dropped (unresolved), and the module
+  // versions that changed with this schema re-analyse every link.
+  if (schema !== GRAPH_SCHEMA)
     migrate(() => {
       db.exec(`DROP TRIGGER IF EXISTS graph_target_changed;
+              DROP TRIGGER IF EXISTS graph_candidate_added;
               DROP TRIGGER IF EXISTS graph_candidate_removed;
-              UPDATE graph_meta SET value='4' WHERE key='schema';`);
+              DROP TRIGGER IF EXISTS graph_library_added;
+              DROP TRIGGER IF EXISTS graph_library_removed;
+              DELETE FROM graph_candidates;
+              ${schema === "4" ? "DELETE FROM graph_library_targets WHERE role='candidate';" : ""}
+              UPDATE graph_links SET resolution='unresolved' WHERE resolution='ambiguous';
+              UPDATE graph_meta SET value='${GRAPH_SCHEMA}' WHERE key='schema';`);
       db.exec(libraryTables);
     });
   db.exec(graphTables);
@@ -198,7 +216,7 @@ export function schemaCurrent(db: DatabaseSync): boolean {
         .map((row) => row.name),
     );
     return (
-      schema === "4" &&
+      schema === GRAPH_SCHEMA &&
       graphObjects.every((name) => names.has(name)) &&
       names.has("graph_index_dirty_graph_files_INSERT") &&
       ["hash", "module", "version"].every((name) => columns.has(name))

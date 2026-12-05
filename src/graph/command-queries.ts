@@ -110,11 +110,13 @@ export function queryGraph(
           ...(declaredBy ? { declaredBy } : {}),
         },
         links: links(found.slice(0, limit)),
-        classCounts: graphStore.libraryUseCounts(
-          store,
-          queried.unit,
-          queried.symbol,
-        ),
+        classCounts: {
+          library: graphStore.libraryUseCount(
+            store,
+            queried.unit,
+            queried.symbol,
+          ),
+        },
         limit,
       },
       found.length > limit,
@@ -145,8 +147,8 @@ export function queryGraph(
       command === "callers" ? "incoming" : "outgoing",
       limit + 1,
     );
-    // Callers' class counts are totals whatever the item limit: definite and
-    // candidate-set calls are counted exactly (one indexed count query);
+    // Callers' class counts are totals whatever the item limit: definite
+    // calls are counted exactly (one indexed count query);
     // possible callers, which must be classified one by one, are counted up to
     // countBound (at least the CLI's default limit). countsTruncated means the
     // possible-caller count reached that bound.
@@ -163,7 +165,7 @@ export function queryGraph(
               possibleCallers: displayPossible(possible.slice(0, limit)),
               hasPossibleCallers: possible.length > 0,
               classCounts: {
-                ...graphStore.incomingCallCounts(store, start.id),
+                definite: graphStore.incomingCallCount(store, start.id),
                 unresolved: Math.min(possible.length, countBound),
               },
               countsTruncated: possible.length > countBound,

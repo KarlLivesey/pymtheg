@@ -177,8 +177,8 @@ export interface NotFollowedCaller {
   identity: string;
   path: string;
   line: number | null;
-  /** `candidate`: one of several possible targets; `possible`: an unresolved call that may reach it. */
-  certainty: "candidate" | "possible";
+  /** `possible`: an unresolved call that may reach it. */
+  certainty: "possible";
 }
 
 export interface RequirementsForResult {
@@ -186,10 +186,10 @@ export interface RequirementsForResult {
   touched: RequirementTouch[];
   /** Records touched, deduplicated, in order of nearest distance. */
   records: string[];
-  /** Impact traversal hit a bound, or unresolved/candidate calls exist (callers may be missing). */
+  /** Impact traversal hit a bound, or unresolved calls exist (callers may be missing). */
   impactIncomplete: boolean;
   impactNotes: string[];
-  /** Candidate-set or possible (unresolved) callers not followed; first 20. */
+  /** Possible (unresolved) callers not followed; first 20. */
   notFollowed: NotFollowedCaller[];
   notFollowedCount: number;
   graph: GraphSummary;
@@ -294,10 +294,7 @@ export async function requirementsFor(
             );
           else {
             impactIncomplete = true;
-            skip(
-              caller.symbol,
-              caller.certainty === "candidate" ? "candidate" : "possible",
-            );
+            skip(caller.symbol, "possible");
           }
         for (const report of (response.data?.possibleCallers ?? []) as {
           links?: { source?: (GraphSymbol & { line?: number }) | null }[];

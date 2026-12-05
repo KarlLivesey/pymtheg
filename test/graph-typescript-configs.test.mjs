@@ -470,7 +470,7 @@ test("a candidate set never omits a possible target outside the project", async 
       const [withDate, inside] = graph
         .links("u.ts", "toString", "calls")
         .sort((a, b) => a.range.start - b.range.start);
-      assert.equal(withDate.resolution, "ambiguous");
+      assert.equal(withDate.resolution, "resolved");
       assert.deepEqual(graph.candidates(withDate), [
         "u.ts#Bar.toString",
         "u.ts#Foo.toString",

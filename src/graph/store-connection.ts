@@ -24,6 +24,7 @@ import {
   fileStatusIndex,
   graphSchema,
   schemaCurrent,
+  GRAPH_SCHEMA,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
 import type { ContextFile } from "./types.js";
@@ -198,9 +199,9 @@ export function openSqliteGraphStore(
   };
   try {
     if (options.readOnly) {
-      const schema = graphSchema(db);
-      // Schema 3 (0.1.0) has no library targets; it reads as having none.
-      if (schema !== "3" && schema !== "4")
+      // An older schema stored sets of possible targets that read as
+      // resolved here; a writable open migrates it (see createGraphSchema).
+      if (graphSchema(db) !== GRAPH_SCHEMA)
         throw Error("Unsupported graph schema; rebuild the index");
       const saved = db
         .prepare("SELECT value FROM graph_meta WHERE key='project'")
@@ -212,7 +213,7 @@ export function openSqliteGraphStore(
         throw Error("Graph belongs to a different project or has no identity");
       store.projectId = saved;
       store.fileStatusIndex = fileStatusIndex(db);
-      store.libraryKnown = schema === "4";
+      store.libraryKnown = true;
       return store;
     }
     store.path = path;
