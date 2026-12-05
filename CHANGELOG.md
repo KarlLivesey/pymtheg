@@ -25,9 +25,8 @@ dropped or carried; `built` is computed from their code links; drift
 compares planned connections with the graph. Records can take code kinds
 (module, type, interface, function, …).
 
-**Requirement links.** Relink a link to a renamed symbol in one call. Go and
-Rust links compare syntax-tree tokens, so formatting and comment edits stay
-`ok`. A symbol moved out of a file that remains is followed.
+**Requirement links.** Relink a link to a renamed symbol in one call. Links
+compare the code's syntax tree, so formatting and comment edits stay `ok`. A symbol moved out of a file that remains is followed.
 
 **Dependency downloads.** `init` and `graph index` name the declared
 packages that are not downloaded, with the project's own command, and ask
