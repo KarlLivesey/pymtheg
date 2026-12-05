@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Whether a trait method may compete with an inherent one. */
-import type { GraphSymbol } from "../../types.js";
+import type { GraphLink, GraphSymbol } from "../../types.js";
 import { lookupMode } from "./resolve-attributes.js";
 import {
   compact,
@@ -129,10 +129,11 @@ export function traitRisk(
             st.activeMacroImports.pop();
           }
           if (
-            !r.complete ||
-            !r.symbols.length ||
-            r.failedFiles?.length ||
-            r.possibleImportNames?.length
+            (!r.complete ||
+              !r.symbols.length ||
+              r.failedFiles?.length ||
+              r.possibleImportNames?.length) &&
+            !(r.symbols.length && settledType(st, l, name, place, s))
           )
             if (
               r.symbols.length ||
@@ -167,6 +168,37 @@ export function traitRisk(
     visit(scope, place);
     return risk;
   });
+}
+
+/**
+ * A checkout import whose type namespace is settled: a trait is the only
+ * item that brings methods into scope, and a trait is a type, so what the
+ * import binds in the other namespaces cannot add one.
+ */
+function settledType(
+  st: RustResolver,
+  l: GraphLink,
+  name: string,
+  place: Place,
+  scope: string,
+): boolean {
+  st.activeMacroImports.push(l);
+  try {
+    const r = findUsePath(
+      st,
+      name,
+      place,
+      scope,
+      "importType",
+      new Set(),
+      true,
+      false,
+      !name.includes("::") && data(l).alias === name,
+    );
+    return r.complete && !r.failedFiles?.length && !r.library;
+  } finally {
+    st.activeMacroImports.pop();
+  }
 }
 
 /** A lookup that may answer with a library binding. */

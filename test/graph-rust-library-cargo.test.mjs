@@ -499,7 +499,7 @@ test("a third-party trait in scope competes only for the methods its source decl
         "Cargo.toml":
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
-          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\n",
+          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n",
       },
     ],
   ]);
@@ -514,6 +514,11 @@ mod known {
 mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
+}
+mod objects {
+  use ext::Encode;
+  fn g(h: &dyn Encode, b: Box<dyn Encode>, i: impl Encode, s: &dyn ext::Sub) { h.peek(); b.peek(); i.encode(); s.help(); }
+  fn std(e: &dyn std::error::Error, it: &mut dyn Iterator<Item = u8>, d: &dyn std::fmt::Display) { e.source(); it.next(); d.to_string(); }
 }`,
     },
     {
@@ -532,4 +537,15 @@ mod unread {
   assert.deepEqual(lookup("calls", "foo.help"), [null]);
   // An import whose source is absent may be any trait.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
+  // A dependency trait object's method, taking `self` as the value is held.
+  assert.equal(lookup("calls", "h.peek")[0]?.symbol, "Encode::peek");
+  assert.equal(lookup("calls", "i.encode")[0]?.symbol, "Encode::encode");
+  // Behind a pointer an extension trait could come first; a supertrait's
+  // method is not read from this trait's source.
+  assert.deepEqual(lookup("calls", "b.peek"), [null]);
+  assert.deepEqual(lookup("calls", "s.help"), [null]);
+  // A std trait object's method, from the std table; a blanket method is not.
+  assert.equal(lookup("calls", "e.source")[0]?.symbol, "error::Error::source");
+  assert.equal(lookup("calls", "it.next")[0]?.symbol, "iter::Iterator::next");
+  assert.deepEqual(lookup("calls", "d.to_string"), [null]);
 });

@@ -20,6 +20,7 @@ import {
   counts,
   failedFiles,
   files,
+  factsTextAt,
   filesAt,
   fileSummaries,
   findSymbols,
@@ -57,6 +58,7 @@ export function graphStorage(store: SqliteGraphStore): GraphStorage {
     files: () => files(store),
     getFile: (path) => getFile(store, path),
     filesAt: (paths) => filesAt(store, paths),
+    factsTextAt: (paths) => factsTextAt(store, paths),
     resolutionFiles: (linkKinds, paths) =>
       resolutionFiles(store, linkKinds, paths),
     writeMark: () => writeMark(store),

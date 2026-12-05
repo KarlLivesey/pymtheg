@@ -92,7 +92,11 @@ export function createLocalReferences(
       localBinding: {
         name,
         ...span(x.node),
-        ...(freshBinding(x.node) ? { fresh: true } : {}),
+        ...(freshBinding(fn, x.node, name)
+          ? { fresh: true }
+          : typedBinding(x.node, fn)
+            ? { typed: true }
+            : {}),
       },
       ...(stable ? {} : { stdFallbackLocalUnknown: true }),
     };
@@ -101,21 +105,111 @@ export function createLocalReferences(
    * A `mut`, `ref` or `x @ …` binding is always a new binding: rustc rejects
    * one that names a constant, static or unit struct or variant (E0530), so
    * no item, written or macro-generated, can turn it into a path pattern.
+   * A plain binding is new too when the name already means such a local
+   * where it is written: rustc looks the name up there first, and a local
+   * may be shadowed (no item scope of a block or macro may lie between).
    */
-  function freshBinding(id: Node): boolean {
+  function freshBinding(fn: Node, id: Node, name: string, depth = 0): boolean {
     const p = id.parent;
     if (!p) return false;
     if (p.type === "mut_pattern" || p.type === "ref_pattern") return true;
-    if (p.type === "captured_pattern") return p.namedChildren[0]?.id === id.id;
+    if (p.type === "captured_pattern" && p.namedChildren[0]?.id === id.id)
+      return true;
     const own =
       p.type === "field_pattern"
         ? !field(p, "pattern") && field(p, "name")?.id === id.id
         : ["let_declaration", "parameter"].includes(p.type) &&
           field(p, "pattern")?.id === id.id;
-    return (
+    if (
       own &&
       p.children.some((c) => c.type === "mutable_specifier" || c.type === "ref")
+    )
+      return true;
+    if (depth > 16) return false;
+    const earlier = bindings(fn, id, name, true);
+    const e = earlier.binding;
+    return (
+      !!e?.node &&
+      e.node.id !== id.id &&
+      e.node.startIndex < id.startIndex &&
+      !e.macro &&
+      !earlier.invalidated &&
+      !earlier.conditional.has(name) &&
+      freshBinding(fn, e.node, name, depth + 1)
     );
+  }
+  /**
+   * A parameter or `let` that is the whole pattern, declared with a type no
+   * irrefutable path pattern can have, is a new binding whatever a macro
+   * emits (`typed`; a written item of its name still withholds it). A path
+   * pattern there must name a unit struct or variant of exactly that type, or
+   * a constant of it with a single value (any other constant is a refutable
+   * pattern, E0005). These types are none of those, whatever a macro adds:
+   * a primitive other than `()` (str and numbers have many values); `&mut T`
+   * (no constant holds one, E0764); a slice, or a reference to one of
+   * these; `impl Trait`; a type parameter of an enclosing item (no item
+   * has it as its type); a non-empty tuple of these.
+   */
+  function typedBinding(id: Node, fn: Node): boolean {
+    const p = id.parent;
+    if (
+      !p ||
+      !["let_declaration", "parameter"].includes(p.type) ||
+      field(p, "pattern")?.id !== id.id
+    )
+      return false;
+    const type = field(p, "type");
+    return !!type && manyValued(type, fn);
+  }
+  function manyValued(type: Node, fn: Node): boolean {
+    switch (type.type) {
+      case "primitive_type":
+        return type.text !== "!";
+      case "reference_type":
+        return (
+          type.children.some((c) => c.type === "mutable_specifier") ||
+          (!!field(type, "type") && manyValued(field(type, "type")!, fn))
+        );
+      case "array_type":
+        // `[T]`, a slice: lengths differ.
+        return !field(type, "length");
+      case "abstract_type":
+        return true;
+      case "tuple_type":
+        return (
+          type.namedChildren.length > 0 &&
+          type.namedChildren.every((c) => manyValued(c, fn))
+        );
+      case "type_identifier":
+        return genericOf(fn, type.text);
+      default:
+        return false;
+    }
+  }
+  /** Whether `name` is a type parameter of `fn` or an enclosing impl or trait. */
+  function genericOf(fn: Node, name: string): boolean {
+    // The function's own parameters, then those of the impl or trait it is
+    // directly declared in; an outer function's are not visible (E0401).
+    const owner =
+      fn.parent?.type === "declaration_list" ? fn.parent.parent : null;
+    for (const a of [fn, owner]) {
+      if (
+        !a ||
+        (a.id !== fn.id && !["impl_item", "trait_item"].includes(a.type))
+      )
+        continue;
+      const found = field(a, "type_parameters")?.namedChildren.some((p) => {
+        const id =
+          field(p, "name") ??
+          field(p, "left") ??
+          (p.type === "type_identifier" ? p : null);
+        return (
+          !!id && p.type !== "const_parameter" && compact(id.text) === name
+        );
+      });
+      if (found) return true;
+    }
+    return false;
   }
   /**
    * C-10: a bare type or const parameter name declared by an enclosing

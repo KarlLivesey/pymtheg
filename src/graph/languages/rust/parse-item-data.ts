@@ -108,6 +108,13 @@ export function itemData(
     ...(presenceAttributes(n).length
       ? { opaqueItemAttributes: presenceAttributes(n) }
       : {}),
+    // A type with type or const parameters names several types.
+    ...(["struct_item", "enum_item", "union_item"].includes(n.type) &&
+    field(n, "type_parameters")?.namedChildren.some(
+      (p) => p.type !== "lifetime_parameter",
+    )
+      ? { typeGeneric: true }
+      : {}),
     ...(["struct", "variant"].includes(actualKind)
       ? {
           constructorForm: n.namedChildren.some(
@@ -124,6 +131,13 @@ export function itemData(
     // Written supertraits, whose methods a bound on this trait also brings.
     ...(n.type === "trait_item"
       ? {
+          // A trait with type or const parameters can have several impls
+          // for one type (`From<u8>`, `From<u16>`).
+          ...(field(n, "type_parameters")?.namedChildren.some(
+            (p) => p.type !== "lifetime_parameter",
+          )
+            ? { traitGeneric: true }
+            : {}),
           supertraits: [
             ...boundPaths(field(n, "bounds")),
             ...n.namedChildren
