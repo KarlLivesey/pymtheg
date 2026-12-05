@@ -238,7 +238,13 @@ export async function analyzeModule(
           ...(inputs && { dependencyInputs: inputs }),
           files,
           ...(reader
-            ? { input: { paths: reader.paths, read: reader.read } }
+            ? {
+                input: {
+                  paths: reader.paths,
+                  read: reader.read,
+                  readFacts: reader.readFacts,
+                },
+              }
             : {}),
           ...(emits ? { emit } : {}),
           contextFiles: ownContexts,

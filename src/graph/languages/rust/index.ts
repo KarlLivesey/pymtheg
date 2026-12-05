@@ -17,6 +17,7 @@ import {
 import { rustPhases } from "./index-phases.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
+import { dependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { moduleVersion } from "../module-version.js";
 
@@ -27,6 +28,9 @@ export {
   type ToolchainDecisions,
 } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";
+
+// The leading number is a readable label; bumping it is no longer required.
+const VERSION = moduleVersion("rust", "83");
 
 /**
  * The Cargo contexts the phases read, with a lock derived from the local
@@ -73,13 +77,16 @@ async function hostCargo(root: string) {
 /** The locked dependency sources the phases may read (docs/decisions.md). */
 async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
-  return dependencySources(contexts, cargoHome(process.env));
+  const factsFolder = dependencyFactsFolder(VERSION);
+  return {
+    ...dependencySources(contexts, cargoHome(process.env)),
+    ...(factsFolder ? { factsFolder } : {}),
+  };
 }
 
 const rust: LanguageModule = {
   id: "rust",
-  // The leading number is a readable label; bumping it is no longer required.
-  version: moduleVersion("rust", "83"),
+  version: VERSION,
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
@@ -88,24 +95,38 @@ const rust: LanguageModule = {
     "**/.cargo/config",
   ],
   incrementalAnalysis: true,
+  // Read by path: without the toolchain route only the facts are read, as
+  // text, and decoded where the phase runs (no source text, no deep clone).
+  readsAnalysisInput: true,
   parse: parseRust,
   async analyze({
     projectId,
     root,
-    files,
+    files: given,
+    input,
     contextFiles,
     signal,
     previousFiles,
     changedContextFiles,
     toolchain,
   }) {
+    // A caller with records at hand (not the indexer) passes them as `files`.
+    if (!(input ? input.paths.length : given.length)) return [];
+    // C-43: the toolchain route reads source text, so it reads whole records.
+    const files = !input
+      ? given
+      : toolchain
+        ? await input.read(input.paths)
+        : [];
+    const facts =
+      input && !toolchain ? await input.readFacts(input.paths) : undefined;
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
-    if (!files.length) return [];
     const contexts = await rustContexts(contextFiles, root ?? toolchain?.root);
     const context: RustAnalysisInput = {
+      ...(facts ? { facts } : {}),
       projectId,
       files: files.map(({ path, module, result }) => {
         const answers = route?.answers.get(path);
