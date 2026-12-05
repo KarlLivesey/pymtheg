@@ -1,26 +1,65 @@
 // SPDX-License-Identifier: MIT
-import { type GraphCommand, type GraphResponse } from "../graph/commands.js";
+import { resolve } from "node:path";
+import {
+  type GraphCommand,
+  type GraphProgress,
+  type GraphRequest,
+  type GraphResponse,
+} from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
 const quote = (value: unknown) => JSON.stringify(value);
 type DisplaySymbol = GraphSymbol & Partial<Located>;
+/** `file:line:column`; verbose adds the end and the stored UTF-16 offsets. */
 function locationText(
   file: string,
   value: Partial<Located> & { range: { start: number; end: number } },
+  verbose: boolean,
 ) {
-  return typeof value.line === "number" && typeof value.column === "number"
-    ? `${file}:${value.line}:${value.column}${typeof value.endLine === "number" && typeof value.endColumn === "number" ? `-${value.endLine}:${value.endColumn}` : ""} [UTF-16 ${value.range.start}..${value.range.end}]`
-    : `${file} [UTF-16 ${value.range.start}..${value.range.end}; line unavailable]`;
+  const offsets = `UTF-16 ${value.range.start}..${value.range.end}`;
+  if (typeof value.line !== "number" || typeof value.column !== "number")
+    return `${file}${verbose ? ` [${offsets}; line unavailable]` : ""}`;
+  const start = `${file}:${value.line}:${value.column}`;
+  if (!verbose) return start;
+  return `${start}${typeof value.endLine === "number" && typeof value.endColumn === "number" ? `-${value.endLine}:${value.endColumn}` : ""} [${offsets}]`;
 }
 /** A library target is outside this project, never a local symbol. */
 function libraryText(library: GraphLibrary) {
   return `library ${library.ecosystem} ${quote(library.unit)}${library.symbol === undefined ? "" : ` symbol ${quote(library.symbol)}`}${library.version === undefined ? "" : ` version ${quote(library.version)} from ${quote(library.versionSource)}`} (outside this project; ${library.evidence})`;
 }
-function symbolText(symbol: DisplaySymbol) {
-  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol)} ${symbol.id}`;
+/** Name, identity, kind and place; verbose adds the symbol ref. */
+function symbolText(symbol: DisplaySymbol, verbose: boolean) {
+  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
-export function formatGraph(response: GraphResponse): string {
+/** Index progress for a person: a line when a phase starts or ends and at
+ * each tenth of it, so a large index prints a few dozen lines, not one per
+ * file. */
+function progressLines(
+  write: (line: string) => void,
+): (progress: GraphProgress) => void {
+  // Phases interleave (inventory and parse alternate per file), so each
+  // phase keeps the last tenth it showed.
+  const shown = new Map<string, number>();
+  return (progress) => {
+    const key = `${progress.phase} ${progress.module ?? ""}`;
+    const tenth = progress.total
+      ? Math.floor((progress.done * 10) / progress.total)
+      : 10;
+    if (shown.get(key) === tenth) return;
+    shown.set(key, tenth);
+    write(
+      `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+    );
+  };
+}
+
+/** Frontier rows and observed links a path that found no route prints. */
+const shownFrontiers = 10;
+
+/** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
+export function formatGraph(response: GraphResponse, verbose = false): string {
+  const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
     `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`,
@@ -84,16 +123,26 @@ export function formatGraph(response: GraphResponse): string {
       lines.push(
         `  Module ${module.id}: current ${module.version}; indexed ${module.indexedVersions.join(", ") || "none"}; ${module.files} files`,
       );
-  for (const file of response.staleFiles)
+  // File lists in text are bounded; --json has every path.
+  const shown = 20;
+  for (const file of response.staleFiles.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  for (const warning of response.warnings)
+  if (response.staleFiles.length > shown)
     lines.push(
-      `Warning [${warning.code}]: ${warning.message}${warning.files.length ? " " + warning.files.map(quote).join(", ") : ""}`,
+      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
     );
+  for (const warning of response.warnings) {
+    const files = warning.files.slice(0, shown).map(quote);
+    if (warning.files.length > shown)
+      files.push(`and ${warning.files.length - shown} more (--json)`);
+    lines.push(
+      `Warning [${warning.code}]: ${warning.message}${files.length ? " " + files.join(", ") : ""}`,
+    );
+  }
   const data = response.data;
   const showSymbols = (items: unknown) => {
     for (const symbol of (items ?? []) as DisplaySymbol[])
-      lines.push(`  ${symbolText(symbol)}`);
+      lines.push(`  ${symbolLine(symbol)}`);
   };
   const showLinks = (items: unknown) => {
     for (const link of (items ?? []) as (Omit<GraphLink, "candidates"> & {
@@ -110,9 +159,9 @@ export function formatGraph(response: GraphResponse): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolText(link.source) : quote(link.file)} -> ${link.target ? symbolText(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolText(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link)}`,
+        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
-      if (link.data !== undefined)
+      if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }
   };
@@ -136,7 +185,7 @@ export function formatGraph(response: GraphResponse): string {
         if (input.nearMatches?.length) {
           lines.push("  None. Near matches (not selected):");
           showSymbols(input.nearMatches);
-        }
+        } else if (!input.matches.length) lines.push("  None.");
       }
     if (data.library) {
       const library = data.library as {
@@ -152,7 +201,10 @@ export function formatGraph(response: GraphResponse): string {
     showSymbols(data.matches);
     showSymbols(data.symbols);
     showLinks(data.links);
-    if (data.hasPossibleCallers !== undefined) {
+    // A path that was found prints the route alone; the possible-caller
+    // frontier and observed links only explain a route not found.
+    const routeFound = data.found === true;
+    if (data.hasPossibleCallers !== undefined && !routeFound) {
       lines.push(
         `Possible callers (unresolved): ${data.hasPossibleCallers ? "present; suggestions only, not definite calls" : "none matched within reported bounds"}`,
       );
@@ -162,20 +214,27 @@ export function formatGraph(response: GraphResponse): string {
             ? `Call classes (returned): ${quote(data.classCounts)}`
             : `Call classes (totals${data.countsTruncated ? `; possible callers counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
         );
-      for (const item of (data.possibleCallers ?? []) as {
+      const possible = (data.possibleCallers ?? []) as {
         symbol?: DisplaySymbol;
         links?: unknown[];
         matchKind?: string;
-      }[]) {
+      }[];
+      // A path's frontier can name every function the walk met: the first ones.
+      const frontiers = response.command === "path" ? shownFrontiers : Infinity;
+      for (const item of possible.slice(0, frontiers)) {
         if (item.symbol)
           lines.push(
-            `  Possible frontier: ${symbolText(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
+            `  Possible frontier: ${symbolLine(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
           );
         for (const link of (item.links ?? [item]) as { matchKind: string }[]) {
           lines.push(`  Possible match: ${link.matchKind}`);
           showLinks([link]);
         }
       }
+      if (possible.length > frontiers)
+        lines.push(
+          `  ${possible.length - frontiers} more possible frontiers; use --json for all.`,
+        );
       if (data.possiblePath) {
         const path = data.possiblePath as { links: unknown[] };
         lines.push("Possible call path (unresolved; not a proven path):");
@@ -196,22 +255,29 @@ export function formatGraph(response: GraphResponse): string {
         distance: number;
       }[])
         lines.push(
-          `  ${item.certainty} caller at depth ${item.distance}: ${symbolText(item.symbol)}`,
+          `  ${item.certainty} caller at depth ${item.distance}: ${symbolLine(item.symbol)}`,
         );
     if (data.found !== undefined)
       lines.push(
-        `Call path: ${data.found ? query.certainty : "not found within bounds"}`,
+        routeFound
+          ? `Call path: ${query.certainty}, ${(data.links as unknown[]).length === 1 ? "1 call" : `${(data.links as unknown[]).length} calls`} (a shortest route; others may exist)`
+          : "Call path: not found within bounds",
       );
-    if (query.depth !== undefined)
+    if (query.depth !== undefined && !routeFound)
       lines.push(
         `Bounds: depth ${query.depth}, maximum ${query.maxNodes} nodes and ${query.maxEdges} edges; truncated ${response.truncated}`,
       );
     if (data.observedLinks && !(data.links as unknown[])?.length) {
+      const observed = data.observedLinks as unknown[];
       lines.push("Observed links (not a proven path):");
-      showLinks(data.observedLinks);
+      showLinks(observed.slice(0, shownFrontiers));
+      if (observed.length > shownFrontiers)
+        lines.push(
+          `  ${observed.length - shownFrontiers} more observed links; use --json for all.`,
+        );
     }
   }
-  if (response.truncated) {
+  if (response.truncated && data?.found !== true) {
     const counts = response.resultCounts;
     lines.push(
       `Truncated: returned ${counts.matches} matches, ${counts.symbols} symbols, ${counts.links} links, ${counts.callers} callers, ${counts.observedLinks} observed links (limit ${response.limit}; traversal bounds above).`,
@@ -238,6 +304,7 @@ export async function graphCommand(
           "--no-sync",
           "--case-sensitive",
           "--include-possible",
+          "--verbose",
         ].includes(arg)
       ) {
         if (flags.has(arg)) throw Error("Duplicate " + arg);
@@ -250,36 +317,59 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
+    // Packages that aren't downloaded: asked on a terminal, before the
+    // index, whose run then knows the answers.
+    let dependencyAnswers: GraphRequest["dependencyAnswers"];
+    if (positional[0] === "index") {
+      const { settleDependencies, askDependencies } = await import(
+        "../project/dependency-answers.js"
+      );
+      const { findProjectRoot } = await import("../storage/local.js");
+      const interactive = process.stdin.isTTY && process.stderr.isTTY;
+      // A root that cannot be read is the index's error to report.
+      dependencyAnswers = await settleDependencies(
+        findProjectRoot(resolve(values.get("--root") ?? ".")),
+        {
+          ...(interactive && {
+            ask: (gaps) =>
+              askDependencies(gaps, process.stdin, process.stderr, signal),
+          }),
+          write: (text) => process.stderr.write(text),
+          signal,
+        },
+      )
+        .then(({ answers }) => answers)
+        .catch(() => undefined);
+    }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
-    const response = await runGraphInWorker(
-      {
-        command: positional[0] as GraphCommand,
-        args: positional.slice(1),
-        root: values.get("--root"),
-        noSync: flags.has("--no-sync"),
-        caseSensitive: flags.has("--case-sensitive"),
-        includePossible: flags.has("--include-possible"),
-        depth: values.has("--depth")
-          ? Number(values.get("--depth"))
-          : undefined,
-        limit: values.has("--limit")
-          ? Number(values.get("--limit"))
-          : undefined,
-      },
-      {
+    const request: GraphRequest = {
+      command: positional[0] as GraphCommand,
+      args: positional.slice(1),
+      root: values.get("--root"),
+      noSync: flags.has("--no-sync"),
+      caseSensitive: flags.has("--case-sensitive"),
+      includePossible: flags.has("--include-possible"),
+      depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
+      limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
+      ...(dependencyAnswers && { dependencyAnswers }),
+    };
+    const run = (next: GraphRequest) =>
+      runGraphInWorker(next, {
         signal,
         progress:
           positional[0] === "index"
-            ? (progress) =>
-                process.stderr.write(
-                  `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
-                )
+            ? progressLines((line) => process.stderr.write(line))
             : undefined,
-      },
-    );
+      });
+    const response =
+      request.command === "index"
+        ? await sourceFirstIndex(request, run, signal)
+        : await run(request);
     process.stdout.write(
-      json ? JSON.stringify(response) + "\n" : formatGraph(response),
+      json
+        ? JSON.stringify(response) + "\n"
+        : formatGraph(response, flags.has("--verbose")),
     );
     // C-50 review: a stop that arrived once the command had finished (for
     // an index, once its completion was written) does not undo it; the
@@ -309,4 +399,28 @@ export async function graphCommand(
     else process.stderr.write(`Graph error: ${message}\n`);
     return exitCode;
   }
+}
+
+/**
+ * An index publishes source-only Rust answers first, then runs the Rust
+ * toolchain route when its index is not cached, with progress. A checkout
+ * whose stored graph is current except for the route goes straight to it.
+ */
+async function sourceFirstIndex(
+  request: GraphRequest,
+  run: (request: GraphRequest) => Promise<GraphResponse>,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  const pending = (response: GraphResponse) =>
+    response.toolchain?.rust?.state === "stale";
+  const before = await run({ ...request, command: "status" });
+  const first =
+    pending(before) && before.sync.complete && !before.staleFiles.length
+      ? before
+      : await run({ ...request, rustSourceFirst: true });
+  if (!pending(first) || signal.aborted) return first;
+  process.stderr.write(
+    "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+  );
+  return run(request);
 }

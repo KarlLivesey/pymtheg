@@ -3,9 +3,10 @@
 // source"). A registry package that Cargo.lock pins by version and checksum
 // has fixed source. It is read from Cargo's registry checkout under
 // CARGO_HOME, and only when the cached archive there has that checksum, so the
-// text is the lock entry's and never changes for it. Nothing is fetched: a
-// package whose source is not present answers nothing. Files are read and
-// parsed when a lookup first needs them, once per phase.
+// text is the lock entry's and never changes for it. A package whose source
+// is not present (cargo-derived-lock.ts fetches it when it can) answers
+// nothing. Files are read and parsed when a lookup first needs them, once
+// per phase.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,9 +23,9 @@ type Contexts = readonly Pick<ContextFile, "path" | "status" | "text">[];
 /** The index's locked registry packages: plain data, read from lockfiles. */
 export type DependencySources = {
   home: string;
-  /** Lock key (`name@version`) -> checksum, when every lockfile agrees. */
+  /** Scoped lock key (`scopedKey`) -> checksum. */
   checksums: Record<string, string>;
-  /** Lock key -> dependency package name -> lock key, when unique. */
+  /** Scoped lock key -> dependency package name -> scoped key, when unique. */
   links: Record<string, Map<string, string>>;
   /** Where parsed dependency facts are kept between runs (dependency-cache.ts). */
   factsFolder?: string;
@@ -65,7 +66,17 @@ export function cargoHome(env: NodeJS.ProcessEnv): string {
 
 type LockRow = TomlTable & { name: string; version: string };
 
-/** The locked registry packages of every captured lockfile. */
+/**
+ * A lock entry as one lockfile resolves it. Cargo resolves each workspace
+ * through its own lock, so the entry's dependencies are that lockfile's:
+ * the same `name@version` in two lockfiles may depend on different versions.
+ */
+export const scopedKey = (lockPath: string, key: string) =>
+  `${key}\n${lockPath}`;
+/** The lock entry (`name@version`) of a scoped key. */
+const lockEntry = (scoped: string) => scoped.slice(0, scoped.indexOf("\n"));
+
+/** The locked registry packages of every captured lockfile, per lockfile. */
 export function dependencySources(
   contexts: Contexts,
   home: string,
@@ -85,7 +96,7 @@ export function dependencySources(
     for (const row of rows)
       versions.set(row.name, [...(versions.get(row.name) ?? []), row.version]);
     for (const row of rows) {
-      const key = lockKey(row.name, row.version);
+      const key = scopedKey(context.path, lockKey(row.name, row.version));
       const identity = lockSource(row.source);
       if (
         typeof row.checksum !== "string" ||
@@ -109,7 +120,9 @@ export function dependencySources(
         const [name, version] = descriptor.split(" ");
         const candidates = version ? [version] : (versions.get(name!) ?? []);
         const target =
-          candidates.length === 1 ? lockKey(name!, candidates[0]!) : null;
+          candidates.length === 1
+            ? scopedKey(context.path, lockKey(name!, candidates[0]!))
+            : null;
         const known = edges.get(name!);
         edges.set(
           name!,
@@ -135,8 +148,16 @@ export const openDependencySources = (
   sources: DependencySources,
 ): DependencyReader => ({ sources, crates: new Map() });
 
-/** The registry checkout extracted from the archive with this checksum. */
-function registryDirectory(home: string, key: string, checksum: string) {
+/**
+ * The registry checkout extracted from the archive with this checksum (with
+ * `verify` off, from an archive of the package's name and version).
+ */
+function registryDirectory(
+  home: string,
+  key: string,
+  checksum: string,
+  verify = true,
+) {
   const at = key.lastIndexOf("@");
   const file = `${key.slice(0, at)}-${key.slice(at + 1)}`;
   let indexes: string[];
@@ -147,10 +168,12 @@ function registryDirectory(home: string, key: string, checksum: string) {
   }
   for (const index of indexes) {
     try {
-      const bytes = readFileSync(
-        join(home, "registry", "cache", index, `${file}.crate`),
-      );
-      if (createHash("sha256").update(bytes).digest("hex") !== checksum)
+      const archive = join(home, "registry", "cache", index, `${file}.crate`);
+      if (!verify) statSync(archive);
+      else if (
+        createHash("sha256").update(readFileSync(archive)).digest("hex") !==
+        checksum
+      )
         continue;
       const directory = join(home, "registry", "src", index, file);
       statSync(join(directory, ".cargo-ok"));
@@ -163,20 +186,35 @@ function registryDirectory(home: string, key: string, checksum: string) {
 }
 
 /**
- * How many locked registry packages have no source under `home` (for
- * `pymtheg doctor`; `cargo fetch` would make them available).
+ * How many locked registry packages have no source under `home` (and their
+ * names), which
+ * `cargo fetch` would make available. With `verify` off an archive's
+ * presence counts, unhashed (cheap enough for every index run).
  */
 export function missingDependencySources(
   contexts: Contexts,
   home: string,
-): { locked: number; missing: number } {
+  verify = true,
+): { locked: number; missing: number; names: string[] } {
   const { checksums } = dependencySources(contexts, home);
-  const entries = Object.entries(checksums);
+  // A package pinned by several lockfiles is one package.
+  const entries = [
+    ...new Map(
+      Object.entries(checksums).map(([key, checksum]) => [
+        `${lockEntry(key)} ${checksum}`,
+        [lockEntry(key), checksum] as const,
+      ]),
+    ).values(),
+  ];
+  const absent = entries
+    .filter(
+      ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
+    )
+    .map(([key]) => key.slice(0, key.lastIndexOf("@")));
   return {
     locked: entries.length,
-    missing: entries.filter(
-      ([key, checksum]) => !registryDirectory(home, key, checksum),
-    ).length,
+    missing: absent.length,
+    names: [...new Set(absent)].sort(),
   };
 }
 
@@ -217,7 +255,8 @@ export function crateSource(
     ? reader.sources.checksums[key]
     : undefined;
   const directory =
-    checksum && registryDirectory(reader.sources.home, key, checksum);
+    checksum &&
+    registryDirectory(reader.sources.home, lockEntry(key), checksum);
   const text = directory ? readText(directory, "Cargo.toml") : undefined;
   const manifest = text ? readToml(text) : null;
   if (!directory || !manifest) return undefined;
@@ -280,7 +319,10 @@ function readModuleFile(
     crate.procMacro,
   );
   for (const [name, found] of read.modules) {
-    if (read.failed) found.open = true;
+    if (read.failed) {
+      found.open = true;
+      found.failed = true;
+    }
     crate.modules.set(name, found);
   }
   for (const declared of read.files)

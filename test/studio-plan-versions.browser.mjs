@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+// Studio plan versions panel: progress, built from code links, carry, finish
+// and drift, through the real server and a headless browser. Ordering comes
+// from visible page state, never from sleeps.
+import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { browserEvidence } from "./browser-evidence.mjs";
+import { expect as baseExpect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { startStudio } from "../dist/studio/server.js";
+import {
+  createCodeLink,
+  createRequirement,
+} from "../dist/architecture/code-links.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+
+const expect = baseExpect.configure({ timeout: 0 }),
+  root = await mkdtemp(join(tmpdir(), "pym-plan-versions-ui-"));
+let app, browser;
+try {
+  execFileSync(process.execPath, [
+    join(import.meta.dirname, "..", "dist", "cli", "main.js"),
+    "init",
+    root,
+    "--name",
+    "Plan versions UI",
+  ]);
+  await writeFile(
+    join(root, "app.ts"),
+    "export function start(n: number) { return n + 1; }\nexport function total() { return start(1); }\n",
+  );
+  const options = { root };
+  await createRequirement({ ...options, id: "R1", title: "Start" });
+  await createRequirement({ ...options, id: "R2", title: "Total" });
+  await createCodeLink({ ...options, record: "R1", selector: "start" });
+  await createCodeLink({ ...options, record: "R2", selector: "total" });
+  await changePlanVersion({ ...options, action: "start", id: "v1" });
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R1", group: "core" }, { item: "R2" }],
+  });
+  // R2 is planned again after its link, so it is to build until its code changes.
+  app = await startStudio({ path: root });
+  browser = await browserType().launch({
+    headless: true,
+    executablePath: browserExecutable(),
+  });
+  const page = await (
+    await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+  ).newPage();
+  await page.goto(app.url);
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
+  const panel = page.getByRole("region", { name: "Plan versions" });
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 2 to build",
+  );
+  const items = panel.getByRole("table", { name: "Planned items" });
+  await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
+    "start in app.ts (ok)",
+  );
+  // Drift: total calls start, and the plan has no R2–R1 connection.
+  await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
+    "Not in the plan: plan:R2 – plan:R1",
+  );
+  await items
+    .getByRole("row", { name: /R2 Total/ })
+    .getByRole("button", { name: "Carry" })
+    .click();
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 1 carried, 1 to build",
+  );
+  await items
+    .getByRole("row", { name: /R1 Start/ })
+    .getByRole("button", { name: "Drop" })
+    .click();
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 1 dropped, 1 carried",
+  );
+  const finish = panel.getByRole("form", { name: "Finish version" });
+  await finish.getByLabel("Next version name").fill("v2");
+  await finish.getByRole("button", { name: "Finish and start next" }).click();
+  await expect(
+    panel.getByRole("heading", { name: "Version v2 (open)" }),
+  ).toBeVisible();
+  await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
+    "To build",
+  );
+  await panel.getByRole("button", { name: "v1 (finished)" }).click();
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 1 dropped, 1 carried",
+  );
+  const shot = browserEvidence("evidence/plan-versions/studio-panel.png");
+  await mkdir(join(shot, ".."), { recursive: true });
+  await page.screenshot({ path: shot, fullPage: true });
+  console.log("plan versions panel: ok");
+} finally {
+  await browser?.close();
+  await app?.close();
+  await rm(root, { recursive: true, force: true });
+}

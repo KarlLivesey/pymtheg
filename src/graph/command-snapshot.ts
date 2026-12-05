@@ -8,6 +8,7 @@ import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { count, stage } from "./work.js";
 import { matchesPattern, type LanguageRegistry } from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
+import { walkEntry, type SourceFilter } from "./source-filter.js";
 
 export interface CapturedPath {
   path: string;
@@ -41,13 +42,14 @@ export async function captureInventory(
   registry: LanguageRegistry,
   signal: AbortSignal,
   listing?: InventoryListing,
+  filter?: SourceFilter,
 ): Promise<CapturedPath[]> {
   const output: CapturedPath[] = [];
   // One reusable read buffer for the inventory. Each file is still opened
   // without following symlinks, checked, and read to EOF.
   const buffer = Buffer.allocUnsafe(64 * 1024);
   const prefix = Buffer.allocUnsafe(2);
-  async function walk(relative: string) {
+  async function walk(relative: string, ignored = false) {
     signal.throwIfAborted();
     count("inventory.directories");
     const entries = await stage("inventory.readdir", () =>
@@ -59,13 +61,16 @@ export async function captureInventory(
         listing?.ignoredSymlinks.push(path);
         continue;
       }
+      const decision = walkEntry(
+        filter,
+        path,
+        entry.name,
+        entry.isDirectory(),
+        ignored,
+      );
+      if (decision.skip) continue;
       if (entry.isDirectory()) {
-        if (
-          ![".git", "node_modules", ".codegraph", ".pymtheg"].includes(
-            entry.name,
-          )
-        )
-          await walk(path);
+        await walk(path, decision.ignored);
         continue;
       }
       if (!entry.isFile()) continue;

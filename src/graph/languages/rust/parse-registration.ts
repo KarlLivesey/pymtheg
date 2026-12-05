@@ -2,6 +2,7 @@
 // A crate-level `register_tool` registration paired with its feature gate,
 // proved token by token rather than through the recovering meta scanner.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 
 // Strict and reserved Rust 2024 keywords. Weak keywords can be identifiers.
 const rust2024Keywords = new Set([
@@ -158,7 +159,7 @@ export function pairedToolRegistration(
   let featureGuard: string | undefined;
   let registration: { guard: string; start: number } | undefined;
   for (const attr of attributesOn(root)) {
-    if (attr.type !== "inner_attribute_item" || attr.parent?.id !== root.id)
+    if (attr.type !== "inner_attribute_item" || parentOf(attr)?.id !== root.id)
       continue;
     const written = attr.namedChildren.find((c) => c.type === "attribute");
     if (!written) continue;

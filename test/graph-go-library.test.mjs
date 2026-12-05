@@ -5,6 +5,9 @@
 // golang/tools' `gob.NewDecoder(r).Decode(v)`, samber/lo's `is.NoError(err)`
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
@@ -123,25 +126,36 @@ test("package-qualified selectors name the import's unit and the selected symbol
       '\t"math/rand/v2"',
       '\t_ "embed"',
       '\t"github.com/stretchr/testify/require"',
-      '\t"github.com/go-ole/go-ole"',
-      '\t"github.com/minio/minio-go/v7"',
-      '\t"github.com/replaced/mod/sub"',
       '\t"example.com/local"',
       ")",
       "type guarded struct {",
       "\tsync.Mutex",
       "\tttl time.Duration",
       "}",
-      "func use(t require.TestingT, id, other *ole.GUID) string {",
+      "func use(t require.TestingT) string {",
       '\trequire.NoError(t, fmt.Errorf("%d", rand.IntN(3)))',
-      "\tif !ole.IsEqualGUID(id, other) {",
-      "\t\t_ = minio.New",
-      "\t}",
-      "\tsub.Run()",
       "\tlocal.Do()",
       "\t_ = strconv.quote",
       '\treturn str.ToUpper(strconv.Quote("x"))',
       "}",
+    ),
+    "y/ole.go": lines(
+      "package y",
+      'import "github.com/go-ole/go-ole"',
+      "func use(id, other *ole.GUID) bool { return ole.IsEqualGUID(id, other) }",
+    ),
+    "y/sub.go": lines(
+      "package y",
+      'import "github.com/replaced/mod/sub"',
+      "func run() { sub.Run() }",
+    ),
+    "y/two.go": lines(
+      "package y",
+      "import (",
+      '\t"github.com/go-ole/go-ole"',
+      '\t"github.com/minio/minio-go/v7"',
+      ")",
+      "func two() { _ = minio.New; _ = ole.IsEqualGUID }",
     ),
   });
   const file = "x/x.go";
@@ -184,7 +198,9 @@ test("package-qualified selectors name the import's unit and the selected symbol
     versionSource: "go.mod",
     evidence: "import-binding",
   });
-  assert.deepEqual(outcome(at(links, file, "ole.IsEqualGUID")), {
+  // A dependency's package name is stated only by its own package clause:
+  // the file's one import whose name is unproven binds the qualifier.
+  assert.deepEqual(outcome(at(links, "y/ole.go", "ole.IsEqualGUID")), {
     ecosystem: "go",
     unit: "github.com/go-ole/go-ole",
     symbol: "IsEqualGUID",
@@ -193,21 +209,17 @@ test("package-qualified selectors name the import's unit and the selected symbol
     evidence: "import-binding",
   });
   // Replaced by another module: the import path, without a version.
-  assert.deepEqual(outcome(at(links, file, "sub.Run")), {
+  assert.deepEqual(outcome(at(links, "y/sub.go", "sub.Run")), {
     ecosystem: "go",
     unit: "github.com/replaced/mod/sub",
     symbol: "Run",
     evidence: "import-binding",
   });
-  // `minio` is a plausible name of `minio-go/v7` and of no other import.
-  assert.deepEqual(outcome(at(links, file, "minio.New")), {
-    ecosystem: "go",
-    unit: "github.com/minio/minio-go/v7",
-    symbol: "New",
-    version: "v7.0.70",
-    versionSource: "go.mod",
-    evidence: "import-binding",
-  });
+  // Two imports whose names are unproven: either may be `minio` or `ole`.
+  for (const text of ["minio.New", "ole.IsEqualGUID"])
+    assert.deepEqual(at(links, "y/two.go", text).data.open, {
+      reason: "qualifier-package-unproven",
+    });
   // Replaced by a directory of the checkout: checkout code.
   assert.deepEqual(outcome(at(links, file, "local.Do")), {
     checkout: "local/l.go:function:Do",
@@ -448,34 +460,71 @@ test("a replace to any filesystem path is never a library", async () => {
   );
 });
 
-test("a qualifier two unnamed imports may declare is unresolved", async () => {
-  const { links } = await project({
-    "go.mod": lines(
-      "module example.com/m",
-      "",
-      "go 1.22",
-      "",
-      "require (",
-      "\texample.org/client-go v1.0.0",
-      "\texample.net/client v1.0.0",
-      "\tgithub.com/hashicorp/golang-lru/v2 v2.0.7",
-      ")",
-    ),
-    "c/c.go": lines(
-      "package c",
-      "import (",
-      '\t"example.org/client-go"',
-      '\t"example.net/client"',
-      '\t"github.com/hashicorp/golang-lru/v2"',
-      ")",
-      "func use() { client.New(); _ = lru.New }",
-    ),
-  });
-  assert.deepEqual(at(links, "c/c.go", "client.New").data.open, {
-    reason: "qualifier-package-unproven",
-  });
-  // `lru` is no plausible name of `golang-lru/v2`: not followed.
-  assert.deepEqual(outcome(at(links, "c/c.go", "lru.New")), {
-    unresolved: null,
-  });
+test("a dependency's package name comes from its verified module-cache source", async () => {
+  // A module cache holding golang-lru/v2 at the go.sum version; the two
+  // client modules are not downloaded.
+  const cache = await mkdtemp(join(tmpdir(), "pymtheg-go-modcache-"));
+  const lru = "github.com/hashicorp/golang-lru";
+  await mkdir(join(cache, "cache/download", lru, "v2/@v"), { recursive: true });
+  await writeFile(
+    join(cache, "cache/download", lru, "v2/@v/v2.0.7.ziphash"),
+    "h1:lru=\n",
+  );
+  await mkdir(join(cache, `${lru}/v2@v2.0.7`), { recursive: true });
+  await writeFile(
+    join(cache, `${lru}/v2@v2.0.7/lru.go`),
+    "// Package lru.\npackage lru\n",
+  );
+  await writeFile(
+    join(cache, `${lru}/v2@v2.0.7/gen.go`),
+    "//go:build ignore\n\npackage main\n",
+  );
+  const previous = process.env.GOMODCACHE;
+  process.env.GOMODCACHE = cache;
+  try {
+    const { links } = await project({
+      "go.mod": lines(
+        "module example.com/m",
+        "",
+        "go 1.22",
+        "",
+        "require (",
+        "\texample.org/client-go v1.0.0",
+        "\texample.net/client v1.0.0",
+        "\tgithub.com/hashicorp/golang-lru/v2 v2.0.7",
+        ")",
+      ),
+      "go.sum": lines(
+        "example.org/client-go v1.0.0 h1:a=",
+        "example.net/client v1.0.0 h1:b=",
+        `${lru}/v2 v2.0.7 h1:lru=`,
+      ),
+      "c/c.go": lines(
+        "package c",
+        "import (",
+        '\t"example.org/client-go"',
+        '\t"example.net/client"',
+        '\t"github.com/hashicorp/golang-lru/v2"',
+        ")",
+        "func use() { client.New(); _ = lru.New }",
+      ),
+    });
+    // Either client module may be `client`; their source is not downloaded.
+    assert.deepEqual(at(links, "c/c.go", "client.New").data.open, {
+      reason: "dependency-not-downloaded",
+    });
+    // `lru` is no plausible name of `golang-lru/v2`; its source states it.
+    assert.deepEqual(outcome(at(links, "c/c.go", "lru.New")), {
+      ecosystem: "go",
+      unit: `${lru}/v2`,
+      symbol: "New",
+      version: "v2.0.7",
+      versionSource: "go.mod",
+      evidence: "import-binding",
+    });
+  } finally {
+    if (previous === undefined) delete process.env.GOMODCACHE;
+    else process.env.GOMODCACHE = previous;
+    await rm(cache, { recursive: true, force: true });
+  }
 });

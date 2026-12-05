@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // One manifest's dependency edges: its `[patch]`/`[replace]` overrides and
 // each dependency's binding, manifest, conditions and registry facts.
+import { derivedLock } from "./cargo-derived-lock.js";
+import { scopedKey } from "./dependency-source.js";
 import { posix as p } from "node:path";
 import { table, type TomlTable } from "./toml.js";
 import type { cargoSources } from "./cargo-sources.js";
@@ -245,23 +247,37 @@ export function dependencyEdges(scope: DependencyScope): {
             )
           : undefined;
       const selected = string(selectedPackage?.version);
-      const registry =
+      const registry: {
+        registryVersion?: string;
+        libraryVersion?: string;
+        libraryVersionSource?: string;
+        registryRequirement?: string;
+      } =
         defaultRegistry && !alternatives.length && vendor === undefined
           ? selected
             ? {
                 registryVersion: selected,
-                libraryVersion: selected,
-                libraryVersionSource: lockPath,
+                // A version derived from the local cache selects the source
+                // to read; it is not a fact the checkout states.
+                ...(derivedLock(lock.locks.get(lockPath))
+                  ? {}
+                  : {
+                      libraryVersion: selected,
+                      libraryVersionSource: lockPath,
+                    }),
               }
-            : requirement && !lock.locks.has(lockPath)
+            : requirement &&
+                (!lock.locks.has(lockPath) ||
+                  derivedLock(lock.locks.get(lockPath)))
               ? { registryRequirement: requirement }
               : {}
           : {};
-      // The lock entry's checksum pins the registry source it names.
+      // The lock entry's checksum pins the registry source it names, read
+      // through this workspace's own lockfile.
       const sourceKey =
         registry.registryVersion &&
         typeof selectedPackage?.checksum === "string"
-          ? lockKey(packageName, registry.registryVersion)
+          ? scopedKey(lockPath, lockKey(packageName, registry.registryVersion))
           : undefined;
       const macroRegistry = withConfigOverrides(
         config,
