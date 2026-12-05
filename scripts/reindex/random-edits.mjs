@@ -19,7 +19,7 @@ const [distArg, scratch, id, seedArg, countArg, outArg, ...flags] =
   process.argv.slice(2);
 if (!outArg)
   throw Error(
-    "usage: random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json> [--resume] [--store-dir DIR] [--cache-pages N] [--command] [--scoped-mix] [--more-go] [--gomod-meaning] [--no-edit-runs] [--mcp] [--readable] [--files LIST.json]",
+    "usage: random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json> [--resume] [--store-dir DIR] [--cache-pages N] [--command] [--scoped-mix] [--more-go] [--gomod-meaning] [--name-delta] [--no-edit-runs] [--mcp] [--readable] [--files LIST.json]",
   );
 const dist = resolve(distArg);
 const expectedSteps = Number(countArg);
@@ -57,6 +57,10 @@ const moreGo = flags.includes("--more-go");
 // path and the first require's version, each toggled back on its next turn
 // (a separate flag, so earlier seeds replay as they did).
 const goModMeaning = flags.includes("--gomod-meaning");
+// Name-delta re-resolution: renamed declarations also get their old names
+// back, so a name other files already use appears again (a separate flag,
+// so earlier seeds replay as they did).
+const nameDelta = flags.includes("--name-delta");
 // C-55 review: after each edit's comparison, the same incremental route runs
 // again with nothing edited, and the store must still equal the cold rows.
 const noEditRuns = flags.includes("--no-edit-runs");
@@ -277,7 +281,7 @@ const sourceByFile = new Map();
 const sourceOf = (file) =>
   sourceByFile.get(file) ??
   readFileSync(join(scratch, "pins", name, file), "utf8");
-const goEdit = goEditor({ random, pick, moreGo, goModMeaning, signatureTargets, sourceOf, sourceByFile });
+const goEdit = goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signatureTargets, sourceOf, sourceByFile });
 const rustEdit = rustEditor({ random, pick, scopedMix, signatureTargets, sourceOf, sourceByFile });
 const siblingEdit = siblingEditor({ random, pick });
 for (let step = 0; step < expectedSteps; step++) {
