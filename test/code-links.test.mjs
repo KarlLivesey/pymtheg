@@ -994,6 +994,19 @@ test("plan versions: built comes from code links; finish needs every item built,
       rustSource.replace("k * 2", "k * 3"),
     );
     assert.equal(await r6(), "built");
+    // Two records linking the same symbol both own its connections: R7
+    // shares R1's `start`, which R2's `inner` calls, so R7 depends-on R2 holds.
+    await createRequirement({ ...options, id: "R7", title: "Shared start" });
+    await createCodeLink({ ...options, record: "R7", selector: "start" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R7", connections: [{ kind: "depends-on", to: "R2" }] }],
+    });
+    assert.deepEqual(
+      (await planDrift(options)).missing.map((d) => [d.from, d.to]),
+      [["plan:R3", "plan:R1"]],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
