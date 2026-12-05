@@ -178,7 +178,9 @@ export function resolveOne(
                 ? "identical text at another path, but same-name declarations remain in the linked file"
                 : twins === null
                   ? "identical text at another path; this link has no record of same-name symbols at link time"
-                  : "identical text at another path; not unique",
+                  : mayBeHiddenBy.length
+                    ? "identical text at another path; failed or partial files may hide another copy"
+                    : "identical text at another path; not unique",
       ),
     );
   return {
