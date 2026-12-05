@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { beginImmediate } from "./store-lock.js";
 import { count } from "./work.js";
 
 /**
@@ -255,5 +256,5 @@ function installInvalidationTriggers(db: DatabaseSync): void {
           WHEN EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete')
             OR EXISTS(SELECT 1 FROM graph_meta WHERE key='analysis-complete') BEGIN
             DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete'); END;`);
-  db.exec(`BEGIN IMMEDIATE;\n${ddl.join("\n")}\nCOMMIT;`);
+  beginImmediate(db, `\n${ddl.join("\n")}\nCOMMIT;`);
 }
