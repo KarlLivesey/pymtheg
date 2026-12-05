@@ -26,9 +26,12 @@ try {
   const current = await saveStoreCheckpoint(a, "Local design", "This machine", [
     { path: "local.md", text: "Keep local decisions." },
   ]);
-  const origin = await saveStoreCheckpoint(b, "Remote review", "Other machine", [
-    { path: "remote.md", text: "Original remote text." },
-  ]);
+  const origin = await saveStoreCheckpoint(
+    b,
+    "Remote review",
+    "Other machine",
+    [{ path: "remote.md", text: "Original remote text." }],
+  );
   await saveStoreDraft(b, 0, {
     kind: "document",
     baseRevision: origin.id,
