@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A Go file's top level: build constraints, the package clause, imports,
 // functions, methods and package values, and the file's final facts once
-// every declaration has been walked (`run`).
+// every declaration has been walked (`extractGoFile`).
 import { basename } from "node:path";
 import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
@@ -10,320 +10,337 @@ import { finalize, singleLiteral } from "./extract-bindings.js";
 import { describe } from "./extract-describe.js";
 import { fieldOf, fieldsOf, named, range, unparen } from "./extract-syntax.js";
 import { typedValue } from "./extract-types.js";
-import { GoTypeDeclarations } from "./extract-type-declarations.js";
+import {
+  addLink,
+  addSymbol,
+  contains,
+  declare,
+  declareParameters,
+  type GoExtractor,
+  signatureData,
+  scoped,
+  typeParams,
+  walkTypeParams,
+  within,
+} from "./extract-base.js";
+import { walk } from "./extract.js";
+import { settleAnonymous, typeSpec } from "./extract-type-declarations.js";
 
-export abstract class GoDeclarations extends GoTypeDeclarations {
-  run(root: Node): void {
-    const fileData: { [key: string]: Json } = {};
-    this.symbols.push({
-      key: "file",
-      name: basename(this.path),
-      kind: "file",
-      identity: basename(this.path),
-      range: { start: 0, end: this.text.length },
-      data: fileData,
-    });
-    // Only valid files reach extraction (see `syntaxFailure`): one package
-    // clause, no syntax error anywhere.
-    let beforePackage = true;
-    for (const child of root.namedChildren) {
-      if (child.type === "comment") {
-        if (beforePackage) this.buildLine(child.text, child.startPosition.row);
-      } else if (child.type === "package_clause") {
-        beforePackage = false;
-        this.legacyBuild(child.startPosition.row);
-        const name = named(child).find(
-          (item) => item.type === "package_identifier",
-        );
-        if (name) {
-          this.fact.package = name.text;
-          this.fact.packageRange = range(name);
-        }
-      } else {
-        beforePackage = false;
-        this.declaration(child);
+export function extractGoFile(ex: GoExtractor, root: Node): void {
+  const fileData: { [key: string]: Json } = {};
+  ex.symbols.push({
+    key: "file",
+    name: basename(ex.path),
+    kind: "file",
+    identity: basename(ex.path),
+    range: { start: 0, end: ex.text.length },
+    data: fileData,
+  });
+  // Only valid files reach extraction (see `syntaxFailure`): one package
+  // clause, no syntax error anywhere.
+  let beforePackage = true;
+  for (const child of root.namedChildren) {
+    if (child.type === "comment") {
+      if (beforePackage) buildLine(ex, child.text, child.startPosition.row);
+    } else if (child.type === "package_clause") {
+      beforePackage = false;
+      legacyBuild(ex, child.startPosition.row);
+      const name = named(child).find(
+        (item) => item.type === "package_identifier",
+      );
+      if (name) {
+        ex.fact.package = name.text;
+        ex.fact.packageRange = range(name);
       }
+    } else {
+      beforePackage = false;
+      topLevelDeclaration(ex, child);
     }
-    // A call through a local binding, now that every write has been seen: a
-    // binding provably holding exactly one func literal is the enclosing
-    // function's own (`localBinding`, as Rust and TypeScript record it); a
-    // call through a parameter, result or receiver (`localParameter`) is
-    // left unresolved with the reason `local`: its value comes from the
-    // caller.
-    for (const { link, binding } of this.localCalls) {
-      const data = link.data as { [key: string]: Json };
-      if (binding.parameter && binding.name) data.localParameter = binding.name;
-      else if (
-        binding.name &&
-        singleLiteral(binding) &&
-        // Inside a function or method: a literal in a package-level
-        // initializer has no enclosing function to target.
-        ["function", "method"].includes(
-          this.byKey.get(link.sourceKey ?? "")?.kind ?? "",
-        )
+  }
+  // A call through a local binding, now that every write has been seen: a
+  // binding provably holding exactly one func literal is the enclosing
+  // function's own (`localBinding`, as Rust and TypeScript record it); a
+  // call through a parameter, result or receiver (`localParameter`) is
+  // left unresolved with the reason `local`: its value comes from the
+  // caller.
+  for (const { link, binding } of ex.localCalls) {
+    const data = link.data as { [key: string]: Json };
+    if (binding.parameter && binding.name) data.localParameter = binding.name;
+    else if (
+      binding.name &&
+      singleLiteral(binding) &&
+      // Inside a function or method: a literal in a package-level
+      // initializer has no enclosing function to target.
+      ["function", "method"].includes(
+        ex.byKey.get(link.sourceKey ?? "")?.kind ?? "",
       )
-        data.localBinding = binding.name;
-    }
-    // Live local bindings become plain JSON only now that every write has been seen.
-    for (const link of this.links) {
-      const expr = (link.data as { expr?: Desc } | undefined)?.expr;
-      if (expr && link.data && typeof link.data === "object")
-        (link.data as { [key: string]: Json }).expr = finalize(
-          expr,
-        ) as unknown as Json;
-    }
-    fileData.test = this.fact.test;
-    if (this.fact.package !== undefined) fileData.package = this.fact.package;
-    if (this.fact.build !== undefined) fileData.build = this.fact.build;
-    if (this.fact.goos !== undefined) fileData.goos = this.fact.goos;
-    if (this.fact.goarch !== undefined) fileData.goarch = this.fact.goarch;
-    // Only now is every anonymous struct's identity known.
-    for (const item of [...this.symbols, ...this.links])
-      if (item.data) item.data = this.anonymous(item.data);
+    )
+      data.localBinding = binding.name;
   }
-
-  /** A `//go:build` line was seen: it alone is the constraint, as in Go. */
-  private modernBuild = false;
-  /** Legacy `+build` lines before the package clause, with their rows. */
-  private legacyLines: { text: string; row: number }[] = [];
-  private buildLine(comment: string, row: number): void {
-    const modern = /^\/\/go:build\s+(.+)$/.exec(comment.trim());
-    if (modern) {
-      this.fact.build = modern[1]!.trim();
-      this.modernBuild = true;
-    }
-    const legacy = /^\/\/\s*\+build\s+(.+)$/.exec(comment.trim());
-    if (legacy) this.legacyLines.push({ text: legacy[1]!.trim(), row });
+  // Live local bindings become plain JSON only now that every write has been seen.
+  for (const link of ex.links) {
+    const expr = (link.data as { expr?: Desc } | undefined)?.expr;
+    if (expr && link.data && typeof link.data === "object")
+      (link.data as { [key: string]: Json }).expr = finalize(
+        expr,
+      ) as unknown as Json;
   }
-  /**
-   * Without a `//go:build` line, every legacy `+build` line followed by a
-   * blank line before the package clause applies (Go ANDs them; one directly
-   * above `package`, with no blank line, is not a constraint): kept one per
-   * line, each starting `+build `.
-   */
-  private legacyBuild(packageRow: number): void {
-    if (this.modernBuild || !this.legacyLines.length) return;
-    const rows = this.text.split("\n");
-    let blank = -1;
-    for (let row = 0; row < packageRow; row++)
-      if (!rows[row]!.trim()) blank = row;
-    const lines = this.legacyLines
-      .filter((line) => line.row < blank)
-      .map((line) => `+build ${line.text}`);
-    if (lines.length) this.fact.build = lines.join("\n");
+  fileData.test = ex.fact.test;
+  if (ex.fact.package !== undefined) fileData.package = ex.fact.package;
+  if (ex.fact.build !== undefined) fileData.build = ex.fact.build;
+  if (ex.fact.goos !== undefined) fileData.goos = ex.fact.goos;
+  if (ex.fact.goarch !== undefined) fileData.goarch = ex.fact.goarch;
+  // Only now is every anonymous struct's identity known.
+  for (const item of [...ex.symbols, ...ex.links])
+    if (item.data) item.data = settleAnonymous(ex, item.data);
+}
+
+function buildLine(ex: GoExtractor, comment: string, row: number): void {
+  const modern = /^\/\/go:build\s+(.+)$/.exec(comment.trim());
+  if (modern) {
+    ex.fact.build = modern[1]!.trim();
+    ex.modernBuild = true;
   }
+  const legacy = /^\/\/\s*\+build\s+(.+)$/.exec(comment.trim());
+  if (legacy) ex.legacyLines.push({ text: legacy[1]!.trim(), row });
+}
 
-  // ---- declarations ------------------------------------------------------
+/**
+ * Without a `//go:build` line, every legacy `+build` line followed by a
+ * blank line before the package clause applies (Go ANDs them; one directly
+ * above `package`, with no blank line, is not a constraint): kept one per
+ * line, each starting `+build `.
+ */
+function legacyBuild(ex: GoExtractor, packageRow: number): void {
+  if (ex.modernBuild || !ex.legacyLines.length) return;
+  const rows = ex.text.split("\n");
+  let blank = -1;
+  for (let row = 0; row < packageRow; row++)
+    if (!rows[row]!.trim()) blank = row;
+  const lines = ex.legacyLines
+    .filter((line) => line.row < blank)
+    .map((line) => `+build ${line.text}`);
+  if (lines.length) ex.fact.build = lines.join("\n");
+}
 
-  private declaration(node: Node): void {
-    switch (node.type) {
-      case "import_declaration":
-        for (const spec of node.descendantsOfType("import_spec"))
-          if (spec) this.importSpec(spec);
-        return;
-      case "function_declaration":
-        return this.functionDeclaration(node);
-      case "method_declaration":
-        return this.methodDeclaration(node);
-      case "type_declaration":
-        for (const spec of named(node))
-          if (spec.type === "type_spec" || spec.type === "type_alias")
-            this.typeSpec(spec);
-        return;
-      case "var_declaration":
-      case "const_declaration":
-        for (const spec of this.valueSpecs(node))
-          this.packageValue(spec, node.type === "var_declaration");
-        return;
-      default:
-        // Valid files only reach here (see `syntaxFailure`): every top-level
-        // node is a package clause, a comment or a declaration above.
-        return;
-    }
+// ---- declarations ------------------------------------------------------
+function topLevelDeclaration(ex: GoExtractor, node: Node): void {
+  switch (node.type) {
+    case "import_declaration":
+      for (const spec of node.descendantsOfType("import_spec"))
+        if (spec) importSpec(ex, spec);
+      return;
+    case "function_declaration":
+      return functionDeclaration(ex, node);
+    case "method_declaration":
+      return methodDeclaration(ex, node);
+    case "type_declaration":
+      for (const spec of named(node))
+        if (spec.type === "type_spec" || spec.type === "type_alias")
+          typeSpec(ex, spec);
+      return;
+    case "var_declaration":
+    case "const_declaration":
+      for (const spec of valueSpecs(ex, node))
+        packageValue(ex, spec, node.type === "var_declaration");
+      return;
+    default:
+      // Valid files only reach here (see `syntaxFailure`): every top-level
+      // node is a package clause, a comment or a declaration above.
+      return;
   }
+}
 
-  private importSpec(spec: Node): void {
-    const pathNode = fieldOf(spec, "path");
-    if (!pathNode) return;
-    const content = named(pathNode)[0];
-    const path = content ? content.text : pathNode.text.slice(1, -1);
-    if (!path) return;
-    const nameNode = fieldOf(spec, "name");
-    const fact: ImportFact = { path };
-    if (nameNode) fact.alias = nameNode.text;
-    this.fact.imports.push(fact);
-    this.link(
-      "imports",
-      path,
-      range(spec),
-      fact.alias === undefined ? { path } : { path, alias: fact.alias },
-      "file",
-    );
-  }
+function importSpec(ex: GoExtractor, spec: Node): void {
+  const pathNode = fieldOf(spec, "path");
+  if (!pathNode) return;
+  const content = named(pathNode)[0];
+  const path = content ? content.text : pathNode.text.slice(1, -1);
+  if (!path) return;
+  const nameNode = fieldOf(spec, "name");
+  const fact: ImportFact = { path };
+  if (nameNode) fact.alias = nameNode.text;
+  ex.fact.imports.push(fact);
+  addLink(
+    ex,
+    "imports",
+    path,
+    range(spec),
+    fact.alias === undefined ? { path } : { path, alias: fact.alias },
+    "file",
+  );
+}
 
-  /**
-   * A declaration's body facts. `body.start` is the offset of the body's `{`,
-   * or the declaration's end when it has no body (an assembly-backed
-   * declaration). `failFastAt` is the range of the body's only statement when
-   * that is a call `panic("…not implemented…")` with a string literal
-   * argument; whether `panic` is the builtin is decided from the stored
-   * `calls` link starting at the same offset, never here.
-   */
-  private recordBody(key: string, node: Node): void {
-    this.bodies[key] = bodyFacts(node);
-  }
+/**
+ * A declaration's body facts. `body.start` is the offset of the body's `{`,
+ * or the declaration's end when it has no body (an assembly-backed
+ * declaration). `failFastAt` is the range of the body's only statement when
+ * that is a call `panic("…not implemented…")` with a string literal
+ * argument; whether `panic` is the builtin is decided from the stored
+ * `calls` link starting at the same offset, never here.
+ */
+function recordBody(ex: GoExtractor, key: string, node: Node): void {
+  ex.bodies[key] = bodyFacts(node);
+}
 
-  private functionDeclaration(node: Node): void {
-    const name = fieldOf(node, "name");
-    if (!name) return this.within("file", () => this.walk(node));
-    const parameters = fieldOf(node, "parameters");
-    const result = fieldOf(node, "result");
-    const typeParameters = fieldOf(node, "type_parameters");
-    const scope = this.typeParams(typeParameters);
-    const key = this.symbol("function", name.text, name.text, range(node), {
-      ...this.signatureData(parameters, result, scope),
-      ...(scope.size ? { generic: true } : {}),
-    });
-    this.recordBody(key, node);
-    this.contains("file", key, range(node));
-    this.within(key, () =>
-      this.scoped(() => {
-        this.walkTypeParams(typeParameters);
-        this.parameters(parameters);
-        this.parameters(result);
+function functionDeclaration(ex: GoExtractor, node: Node): void {
+  const name = fieldOf(node, "name");
+  if (!name) return within(ex, "file", () => walk(ex, node));
+  const parameters = fieldOf(node, "parameters");
+  const result = fieldOf(node, "result");
+  const typeParameters = fieldOf(node, "type_parameters");
+  const scope = typeParams(ex, typeParameters);
+  const key = addSymbol(ex, "function", name.text, name.text, range(node), {
+    ...signatureData(ex, parameters, result, scope),
+    ...(scope.size ? { generic: true } : {}),
+  });
+  recordBody(ex, key, node);
+  contains(ex, "file", key, range(node));
+  within(ex, key, () =>
+    scoped(
+      ex,
+      () => {
+        walkTypeParams(ex, typeParameters);
+        declareParameters(ex, parameters);
+        declareParameters(ex, result);
         const body = fieldOf(node, "body");
-        if (body) this.walk(body);
-      }, scope),
-    );
-  }
+        if (body) walk(ex, body);
+      },
+      scope,
+    ),
+  );
+}
 
-  private methodDeclaration(node: Node): void {
-    const name = fieldOf(node, "name");
-    const receiver = fieldOf(node, "receiver");
-    if (!name || !receiver) return this.within("file", () => this.walk(node));
-    const declaration = named(receiver)[0];
-    let typeNode = fieldOf(declaration, "type") ?? null;
-    let pointer = false;
-    const scope = new Map<string, Desc>();
-    if (typeNode && unparen(typeNode).type === "pointer_type") {
-      pointer = true;
-      typeNode = named(unparen(typeNode))[0] ?? null;
-    }
-    if (typeNode && typeNode.type === "generic_type") {
-      for (const argument of typeNode.descendantsOfType("type_identifier"))
-        if (argument && argument.parent?.type !== "generic_type")
-          scope.set(argument.text, { k: "localtype", tp: true });
-      typeNode = fieldOf(typeNode, "type");
-    }
-    // Go 1.27 generic methods: the method's own type parameters
-    // (`func (T) M[U any]()`) scope like a generic function's, after the
-    // receiver's, so `U` never reads as a package-level type of that name.
-    const typeParameters = fieldOf(node, "type_parameters");
-    for (const [paramName, desc] of this.typeParams(typeParameters))
-      scope.set(paramName, desc);
-    const receiverType =
-      typeNode?.type === "type_identifier" ? typeNode.text : "?";
-    const identity = `(${pointer ? "*" : ""}${receiverType}).${name.text}`;
-    const parameters = fieldOf(node, "parameters");
-    const result = fieldOf(node, "result");
-    const key = this.symbol("method", name.text, identity, range(node), {
-      receiver: receiverType,
-      pointer,
-      ...this.signatureData(parameters, result, scope),
-      ...(typeParameters ? { generic: true } : {}),
-    });
-    this.recordBody(key, node);
-    this.contains("file", key, range(node));
-    this.within(key, () =>
-      this.scoped(() => {
+function methodDeclaration(ex: GoExtractor, node: Node): void {
+  const name = fieldOf(node, "name");
+  const receiver = fieldOf(node, "receiver");
+  if (!name || !receiver) return within(ex, "file", () => walk(ex, node));
+  const declaration = named(receiver)[0];
+  let typeNode = fieldOf(declaration, "type") ?? null;
+  let pointer = false;
+  const scope = new Map<string, Desc>();
+  if (typeNode && unparen(typeNode).type === "pointer_type") {
+    pointer = true;
+    typeNode = named(unparen(typeNode))[0] ?? null;
+  }
+  if (typeNode && typeNode.type === "generic_type") {
+    for (const argument of typeNode.descendantsOfType("type_identifier"))
+      if (argument && argument.parent?.type !== "generic_type")
+        scope.set(argument.text, { k: "localtype", tp: true });
+    typeNode = fieldOf(typeNode, "type");
+  }
+  // Go 1.27 generic methods: the method's own type parameters
+  // (`func (T) M[U any]()`) scope like a generic function's, after the
+  // receiver's, so `U` never reads as a package-level type of that name.
+  const typeParameters = fieldOf(node, "type_parameters");
+  for (const [paramName, desc] of typeParams(ex, typeParameters))
+    scope.set(paramName, desc);
+  const receiverType =
+    typeNode?.type === "type_identifier" ? typeNode.text : "?";
+  const identity = `(${pointer ? "*" : ""}${receiverType}).${name.text}`;
+  const parameters = fieldOf(node, "parameters");
+  const result = fieldOf(node, "result");
+  const key = addSymbol(ex, "method", name.text, identity, range(node), {
+    receiver: receiverType,
+    pointer,
+    ...signatureData(ex, parameters, result, scope),
+    ...(typeParameters ? { generic: true } : {}),
+  });
+  recordBody(ex, key, node);
+  contains(ex, "file", key, range(node));
+  within(ex, key, () =>
+    scoped(
+      ex,
+      () => {
         if (typeNode?.type === "type_identifier")
-          this.link("receiver", receiverType, range(typeNode), {
+          addLink(ex, "receiver", receiverType, range(typeNode), {
             t: { n: receiverType },
           });
         const receiverName = fieldOf(declaration, "name");
         if (receiverName && receiverType !== "?")
-          this.declare(
+          declare(
+            ex,
             receiverName.text,
             { k: "val", t: { n: receiverType } },
             { at: receiverName, parameter: true },
           );
-        this.walkTypeParams(typeParameters);
-        this.parameters(parameters);
-        this.parameters(result);
+        walkTypeParams(ex, typeParameters);
+        declareParameters(ex, parameters);
+        declareParameters(ex, result);
         const body = fieldOf(node, "body");
-        if (body) this.walk(body);
-      }, scope),
-    );
-  }
+        if (body) walk(ex, body);
+      },
+      scope,
+    ),
+  );
+}
 
-  protected valueSpecs(declaration: Node): Node[] {
-    const specs: Node[] = [];
-    for (const child of named(declaration))
-      if (child.type === "var_spec" || child.type === "const_spec")
-        specs.push(child);
-      else if (
-        child.type === "var_spec_list" ||
-        child.type === "const_spec_list"
-      )
-        specs.push(
-          ...named(child).filter(
-            (item) => item.type === "var_spec" || item.type === "const_spec",
-          ),
-        );
-    return specs;
-  }
+export function valueSpecs(ex: GoExtractor, declaration: Node): Node[] {
+  const specs: Node[] = [];
+  for (const child of named(declaration))
+    if (child.type === "var_spec" || child.type === "const_spec")
+      specs.push(child);
+    else if (child.type === "var_spec_list" || child.type === "const_spec_list")
+      specs.push(
+        ...named(child).filter(
+          (item) => item.type === "var_spec" || item.type === "const_spec",
+        ),
+      );
+  return specs;
+}
 
-  /** Descriptions of each name's value: declared type, matching initializer or multi-value call. */
-  protected specDescs(
-    names: Node[],
-    type: Node | null,
-    values: Node[],
-  ): Desc[] {
-    const declared = type ? typedValue(this.local, type) : null;
-    return names.map((_, index): Desc => {
-      if (declared) return declared;
-      if (values.length === names.length)
-        return describe(this.local, values[index]!);
-      if (values.length === 1) {
-        const value = values[0]!;
-        const whole = describe(this.local, value);
-        if (whole.k === "call") return { ...whole, i: index };
-        if (index === 0) return whole;
-      }
-      return { k: "local" };
-    });
-  }
+/** Descriptions of each name's value: declared type, matching initializer or multi-value call. */
+export function specDescs(
+  ex: GoExtractor,
+  names: Node[],
+  type: Node | null,
+  values: Node[],
+): Desc[] {
+  const declared = type ? typedValue(ex.scopes, type) : null;
+  return names.map((_, index): Desc => {
+    if (declared) return declared;
+    if (values.length === names.length)
+      return describe(ex.scopes, values[index]!);
+    if (values.length === 1) {
+      const value = values[0]!;
+      const whole = describe(ex.scopes, value);
+      if (whole.k === "call") return { ...whole, i: index };
+      if (index === 0) return whole;
+    }
+    return { k: "local" };
+  });
+}
 
-  private packageValue(spec: Node, variable: boolean): void {
-    const names = fieldsOf(spec, "name").filter((item): item is Node => !!item);
-    const type = fieldOf(spec, "type");
-    const values = named(fieldOf(spec, "value"));
-    const descs = this.specDescs(names, type, values);
-    const keys = names.map((name, index) =>
-      name.text === "_"
-        ? "file"
-        : this.symbol(
-            variable ? "var" : "const",
-            name.text,
-            name.text,
-            { start: name.startIndex, end: spec.endIndex },
-            { d: descs[index]! as unknown as Json },
-          ),
-    );
-    for (const key of keys)
-      if (key !== "file")
-        this.contains("file", key, {
-          start: this.byKey.get(key)!.range.start,
-          end: spec.endIndex,
-        });
-    const first = keys.find((key) => key !== "file") ?? "file";
-    if (type) this.within(first, () => this.walk(type));
-    values.forEach((value, index) =>
-      this.within(values.length === names.length ? keys[index]! : first, () =>
-        this.walk(value),
-      ),
-    );
-  }
+function packageValue(ex: GoExtractor, spec: Node, variable: boolean): void {
+  const names = fieldsOf(spec, "name").filter((item): item is Node => !!item);
+  const type = fieldOf(spec, "type");
+  const values = named(fieldOf(spec, "value"));
+  const descs = specDescs(ex, names, type, values);
+  const keys = names.map((name, index) =>
+    name.text === "_"
+      ? "file"
+      : addSymbol(
+          ex,
+          variable ? "var" : "const",
+          name.text,
+          name.text,
+          { start: name.startIndex, end: spec.endIndex },
+          { d: descs[index]! as unknown as Json },
+        ),
+  );
+  for (const key of keys)
+    if (key !== "file")
+      contains(ex, "file", key, {
+        start: ex.byKey.get(key)!.range.start,
+        end: spec.endIndex,
+      });
+  const first = keys.find((key) => key !== "file") ?? "file";
+  if (type) within(ex, first, () => walk(ex, type));
+  values.forEach((value, index) =>
+    within(ex, values.length === names.length ? keys[index]! : first, () =>
+      walk(ex, value),
+    ),
+  );
 }
 
 function bodyFacts(node: Node): { [key: string]: Json } {
