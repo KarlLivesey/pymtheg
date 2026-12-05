@@ -179,9 +179,9 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         goExplicitAliases: new Set(records.map((link) => link.data?.alias).filter(Boolean)),
         goReturned: (desc) => goReturned(file.path, desc),
         rustImports: file.module === "rust" ? rustImports(records) : new Map(),
-        rustStoredTargets: file.module === "rust" && graphSchema === "4" && Number(file.moduleVersion) >= 29,
+        rustStoredTargets: file.module === "rust" && graphSchema === "4" && Number.parseInt(file.moduleVersion, 10) >= 29,
         // Go records library targets from module 30 (C-14): no reconstruction.
-        goStoredTargets: file.module === "go" && graphSchema === "4" && Number(file.moduleVersion) >= 30,
+        goStoredTargets: file.module === "go" && graphSchema === "4" && Number.parseInt(file.moduleVersion, 10) >= 30,
         tsSpecifiers: new Set(records.map((link) => link.data?.specifier).filter(Boolean)),
         tsImports: () => tsSourceBindings().imports,
         tsImportMember: (name) => {
