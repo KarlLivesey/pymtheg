@@ -525,6 +525,7 @@ export function projectModel(
     caches,
     parses: sharedParses(),
     libraries: new Map(),
+    resolutions: new Map(),
     asked,
     redirects,
   };

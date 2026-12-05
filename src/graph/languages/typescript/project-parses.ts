@@ -155,3 +155,25 @@ export function sharedLibraryResolution(
     return resolved;
   };
 }
+
+/** The module-resolution options key of `options` (the compiler's own). */
+export const resolutionKey = (options: ts.CompilerOptions): string =>
+  keyFor(options, resolutionOptions);
+
+/**
+ * Module and type-reference resolution caches of one analysis, by the
+ * programs' module-resolution options. Each program built its own, so a
+ * package's imports were resolved again, through the snapshot's dependency
+ * probes, by every program that loaded it: on withastro/astro (installed)
+ * that was 137 s. A resolution depends only on the name, the containing
+ * file, the mode, the redirected reference and those options, and every
+ * program of an analysis shares the snapshot; the compiler's caches key the
+ * rest (its solution builder shares one cache across projects).
+ */
+export type ResolutionCaches = Map<
+  string,
+  {
+    modules: ts.ModuleResolutionCache;
+    types: ts.TypeReferenceDirectiveResolutionCache;
+  }
+>;

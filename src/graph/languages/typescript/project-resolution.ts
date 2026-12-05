@@ -11,6 +11,7 @@ import {
 } from "../../dependency-inputs.js";
 import { workspaceRoute } from "./project-files.js";
 import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
+import { resolutionKey } from "./project-parses.js";
 
 /** A lookup through a workspace package link, as a path in its target. */
 export function workspaceOutput(
@@ -62,11 +63,28 @@ export function installResolvers(
       ? { ...resolved, packageId: undefined }
       : resolved;
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
-    const cache = ts.createModuleResolutionCache(
-      created.getCurrentDirectory(),
-      (name) => name,
-      group.options,
-    );
+    // The analysis's caches for these resolution options (a Deno import map
+    // resolves without one).
+    const key = deno.active ? undefined : resolutionKey(group.options);
+    let caches = key === undefined ? undefined : state.resolutions.get(key);
+    if (!caches) {
+      const modules = ts.createModuleResolutionCache(
+        created.getCurrentDirectory(),
+        (name) => name,
+        group.options,
+      );
+      caches = {
+        modules,
+        types: ts.createTypeReferenceDirectiveResolutionCache(
+          created.getCurrentDirectory(),
+          (name) => created.getCanonicalFileName(name),
+          undefined,
+          modules.getPackageJsonInfoCache(),
+        ),
+      };
+      if (key !== undefined) state.resolutions.set(key, caches);
+    }
+    const cache = caches.modules;
     if (!deno.active) created.getModuleResolutionCache = () => cache;
     created.resolveModuleNameLiterals = (
       literals,
@@ -294,12 +312,7 @@ export function installResolvers(
         return { ...retry, resolvedModule: redirect(proof) };
       });
     if (checkoutPackageIds) {
-      const typeCache = ts.createTypeReferenceDirectiveResolutionCache(
-        created.getCurrentDirectory(),
-        (name) => created.getCanonicalFileName(name),
-        undefined,
-        cache.getPackageJsonInfoCache(),
-      );
+      const typeCache = caches.types;
       const defaultMode = (
         ts as typeof ts & {
           getDefaultResolutionModeForFileWorker: (

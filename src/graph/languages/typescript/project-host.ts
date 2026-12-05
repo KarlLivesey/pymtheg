@@ -25,6 +25,7 @@ import {
   reuseParse,
   sharedLibraryResolution,
   type LibraryResolutions,
+  type ResolutionCaches,
   type SharedParses,
 } from "./project-parses.js";
 import { installResolvers } from "./project-resolution.js";
@@ -68,6 +69,8 @@ export interface HostState {
   parses: SharedParses;
   /** Library resolutions every program of the analysis shares. */
   libraries: LibraryResolutions;
+  /** Module and type-reference resolution caches, by resolution options. */
+  resolutions: ResolutionCaches;
   asked: WeakMap<ts.CompilerHost, Set<string>>;
   redirects: WeakMap<ts.CompilerHost, Map<ts.ResolvedModuleFull, UnbuiltEntry>>;
 }
