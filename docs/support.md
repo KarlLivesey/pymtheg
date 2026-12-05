@@ -1426,9 +1426,11 @@ checkout trusted on this machine (below), indexing runs `rust-analyzer` from
 that resolves inside the checkout), as `rust-analyzer scip`, and joins its
 index to the parsed Rust links. `cargo` and `rustc` are taken beside it, then
 from `PATH`; every process is pinned (`RUSTUP_TOOLCHAIN`) to the toolchain
-`rustc` names outside the project, by its rustup name, or by its sysroot path
-when it is not under rustup's `toolchains/` folder (a linked or standalone
-toolchain), so a toolchain file in the project cannot choose another; that
+`rustc` names at the project root (the project's `rust-toolchain` file when
+that toolchain is installed, as a build would use; one that is not installed
+makes the route `unavailable`, and rustup is never asked to install
+anything), by its rustup name, or by its sysroot path when it is not under
+rustup's `toolchains/` folder (a linked or standalone toolchain); that
 toolchain needs `rust-src`. Policy: offline (`CARGO_NET_OFFLINE`); one
 configuration (the host target, or the one build target Cargo reports from
 its configuration, `cargo config get build.target`; default features, all
