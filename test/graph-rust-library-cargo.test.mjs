@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
-import { macroLock } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
@@ -26,6 +26,7 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
     fn run() {
       let mut map = HashMap::new();
       std::mem::swap(&mut map, &mut HashMap::new());
+      let _: HashMap<u8, u8> = HashMap::with_capacity(1);
       let vector: Vec<u8> = vec![1];
       println!("hi");
       drop(Some(vector));
@@ -78,6 +79,9 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
     lookup("calls", "HashMap::new"),
     Array(2).fill(standard("collections::HashMap::new", "import-binding")),
   );
+  assert.deepEqual(lookup("calls", "HashMap::with_capacity"), [
+    standard("collections::HashMap::with_capacity", "import-binding"),
+  ]);
   assert.deepEqual(lookup("calls", "std::mem::swap"), [
     standard("mem::swap", "qualified-path"),
   ]);
@@ -198,6 +202,39 @@ test("workspace dependencies select versions only on a proven Cargo edge", async
 });
 
 test("exact library queries include imports and invocations of known macros", async (t) => {
+  // Present source pins thiserror's derive and the kinds of `items`'
+  // re-exports; tokio's source is absent.
+  const { pin } = await registrySource(t, [
+    [
+      "thiserror",
+      "2.0.18",
+      {
+        "Cargo.toml":
+          '[package]\nname="thiserror"\nversion="2.0.18"\nedition="2021"\n[dependencies.thiserror-impl]\nversion="=2.0.18"\n',
+        "src/lib.rs": "pub use thiserror_impl::*;\n",
+      },
+    ],
+    [
+      "thiserror-impl",
+      "2.0.18",
+      {
+        "Cargo.toml":
+          '[package]\nname="thiserror-impl"\nversion="2.0.18"\nedition="2021"\n[lib]\nproc-macro=true\n',
+        "src/lib.rs":
+          "use proc_macro::TokenStream;\n#[proc_macro_derive(Error, attributes(error, from, source))]\npub fn derive_error(input: TokenStream) -> TokenStream { input }\n",
+      },
+    ],
+    [
+      "items",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="items"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub mod nested;\npub use nested::Thing as Renamed;\n",
+        "src/nested.rs": "pub struct Thing { pub field: u8 }\n",
+      },
+    ],
+  ]);
   const store = await indexFixture(t, {
     "src/lib.rs": `
     // From RustCrypto/hashes, sha1/src/compress/loongarch64_asm.rs.
@@ -208,6 +245,7 @@ test("exact library queries include imports and invocations of known macros", as
     use syn::parse_macro_input as parse;
     use thiserror::Error as Query;
     use unknown::Export;
+    use items::{nested::Thing, Renamed};
     fn assembly() { unsafe { let _ = asm!("nop"); } }
     fn parse(input: proc_macro::TokenStream) { let _ = parse!(input as syn::DeriveInput); }
     fn check() { let _ = check!(1, 1); }
@@ -228,16 +266,19 @@ test("exact library queries include imports and invocations of known macros", as
   `,
     "Cargo.toml": manifest(
       "2024",
-      '[dependencies]\nsyn="3"\nthiserror="2"\ntokio={version="1",features=["macros","rt-multi-thread"]}\nunknown="1"\n',
+      '[dependencies]\nsyn="3"\nthiserror="2"\ntokio={version="1",features=["macros","rt-multi-thread"]}\nunknown="1"\nitems="1"\n',
     ),
-    "Cargo.lock": macroLock(
-      [
-        ["syn", "3.0.10"],
-        ["thiserror", "2.0.18", ["thiserror-impl", "2.0.18"]],
-        ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
-        ["unknown", "1.0.0"],
-      ],
-      "0.1.0",
+    "Cargo.lock": pin(
+      macroLock(
+        [
+          ["syn", "3.0.10"],
+          ["thiserror", "2.0.18", ["thiserror-impl", "2.0.18"]],
+          ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
+          ["unknown", "1.0.0"],
+          ["items", "1.0.0"],
+        ],
+        "0.1.0",
+      ),
     ),
   });
   for (const [unit, symbol, expected] of [
@@ -246,9 +287,11 @@ test("exact library queries include imports and invocations of known macros", as
     ["core", "panic!", ["macros"]],
     ["core", "panic", []],
     ["syn", "parse_macro_input!", ["macros"]],
-    ["thiserror", "#[derive(Error)]", ["macros"]],
+    ["thiserror", "#[derive(Error)]", ["imports", "imports", "macros"]],
     ["tokio", "#[main]", ["macros"]],
     ["unknown", "Export", []],
+    ["items", "nested::Thing", ["imports"]],
+    ["items", "Renamed", ["imports"]],
   ]) {
     assert.deepEqual(
       graphStore

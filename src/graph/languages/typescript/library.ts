@@ -10,6 +10,7 @@ import {
 import {
   declaredSymbol,
   inModuleAugmentation,
+  mappedMemberOwner,
   moduleExportsOwner,
   returnedMemberName,
 } from "./library-declarations.js";
@@ -429,6 +430,32 @@ export function libraryReader(
           if (!unit.installedRoot) return undefined;
           const name = returnedMemberName(declaration, checker);
           return name && qualifiedTarget(declaration, unit, name, checker);
+        },
+        /** A mapped member: the top-level alias of its mapping, with the key. */
+        mappedMemberTarget(
+          receiver: ts.Type,
+          name: string,
+          checker: ts.TypeChecker,
+        ): LibraryTarget | undefined {
+          const alias = mappedMemberOwner(checker, receiver, name);
+          if (!alias) return undefined;
+          const source = alias.getSourceFile();
+          const unit = alias.parent === source && declarationUnit(source);
+          if (!unit) return undefined;
+          const symbol = `${alias.name.text}.${name}`;
+          if (unit.installedRoot && unit.ecosystem === "npm")
+            return ts.isExternalModule(source)
+              ? qualifiedTarget(alias, unit, symbol, checker)
+              : undefined;
+          return storableName(symbol)
+            ? {
+                ecosystem: unit.ecosystem,
+                unit: unit.unit,
+                symbol,
+                ...unit.pin,
+                evidence: "declaring-owner",
+              }
+            : undefined;
         },
         targetKey(target: LibraryTarget) {
           return qualifiedKeys.get(target) ?? libraryKey(target);

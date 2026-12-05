@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Row-for-row comparison of two cold stores (scripts/reindex/cold-once.mjs,
 // same project id): main, then this build. Allowed differences only: the
-// TypeScript module version (88 -> 89) and the inferred program's name
+// TypeScript module version and the inferred program's name
 // (`loadedBy` "(inferred)" -> "(inferred) <first file>", `inferredProgram`).
 //   node evidence/ts-split-inferred/identity.mjs <main.sqlite> <build.sqlite>
 import { compareRows, storeRows } from "../../scripts/reindex/dump.mjs";
@@ -13,11 +13,11 @@ const normal = (rows) => ({
     const row = JSON.parse(line);
     const file = JSON.parse(row.body);
     if (file.module !== "typescript") return line;
-    file.version = file.version.replace(/^89\+/, "88+");
+    file.version = file.version.replace(/^\d+\+/, "N+");
     const data = file.result?.data;
     if (data) {
       if (typeof data.analyzer === "string")
-        data.analyzer = data.analyzer.replace(/^89\+/, "88+");
+        data.analyzer = data.analyzer.replace(/^\d+\+/, "N+");
       delete data.inferredProgram;
       if (Array.isArray(data.loadedBy))
         data.loadedBy = [
@@ -33,7 +33,7 @@ const normal = (rows) => ({
   graph_parse_failures: rows.graph_parse_failures.map((line) => {
     const row = JSON.parse(line);
     if (row.module === "typescript")
-      row.version = row.version.replace(/^89\+/, "88+");
+      row.version = row.version.replace(/^\d+\+/, "N+");
     return JSON.stringify(row);
   }),
 });

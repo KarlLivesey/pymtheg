@@ -1,6 +1,6 @@
 # TS-SPLIT-INFERRED: one inferred program per package and import closure
 
-TypeScript module version 89.
+TypeScript module version 98.
 
 ## Why
 
