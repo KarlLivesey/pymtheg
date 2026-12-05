@@ -29,6 +29,11 @@ export type DependencySources = {
   links: Record<string, Map<string, string>>;
   /** Where parsed dependency facts are kept between runs (dependency-cache.ts). */
   factsFolder?: string;
+  /**
+   * Standard macros the installed toolchain shows cannot bind a name where
+   * they are invoked (std-macro-facts.ts); absent without its facts.
+   */
+  standardMacros?: string[];
 };
 /** One package's source as read so far. */
 export type CrateSource = {

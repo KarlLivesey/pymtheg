@@ -4,6 +4,7 @@
 // under fixtures/rust-c10 pass `cargo check --all-targets` with and without
 // their features; each negative case is one where rustc selects a different
 // method, or the source does not prove one target.
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -62,6 +63,8 @@ async function graph(name) {
   ];
   for (const a of await rust.analyze({
     projectId: "c10",
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     files,
     contextFiles,
     changedFiles: files.map((f) => f.path),
