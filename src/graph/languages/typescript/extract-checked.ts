@@ -331,16 +331,11 @@ export function checkedResolution(state: ExtractionState) {
           const proved =
             !incompleteConfig &&
             (namespace ||
-              (!context.anyFailed &&
-                (importer.targetOf(declaration, unit, checker) ??
-                  (globals.hasInstalledTypes &&
-                    receiver &&
-                    importer.installedUnit(source) === unit &&
-                    importer.returnedMemberTarget(
-                      declaration,
-                      unit,
-                      checker,
-                    )))));
+              importer.targetOf(declaration, unit, checker) ||
+              (globals.hasInstalledTypes &&
+                receiver &&
+                importer.installedUnit(source) === unit &&
+                importer.returnedMemberTarget(declaration, unit, checker)));
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;

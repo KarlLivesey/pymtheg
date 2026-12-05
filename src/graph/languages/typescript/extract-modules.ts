@@ -66,6 +66,32 @@ export function moduleLinks(state: ExtractionState) {
       if (unread)
         found = invalid(unread, `name ${at.text} declared in the failed file`);
     }
+    // A library answer whose root name only the library declares: a failed
+    // file of this program that declares the same global name could shadow
+    // it or merge with it, so the answer depends on that file.
+    if (context.anyFailed && !found.reason && found.libraryFacts?.length) {
+      let root: ts.Node = found.receiver ?? at;
+      while (
+        ts.isPropertyAccessExpression(root) ||
+        ts.isElementAccessExpression(root) ||
+        ts.isCallExpression(root) ||
+        ts.isParenthesizedExpression(root) ||
+        ts.isNonNullExpression(root)
+      )
+        root = root.expression;
+      const name = ts.isIdentifier(root) ? root : undefined;
+      const unread =
+        name &&
+        !checker
+          .getSymbolAtLocation(name)
+          ?.declarations?.some((declaration) => {
+            const file = fromVirtual(declaration.getSourceFile().fileName);
+            return file !== undefined && captured.has(file);
+          }) &&
+        causesOf(context.failedNames.get(name.text) ?? []);
+      if (unread)
+        found = invalid(unread, `name ${name.text} declared in the failed file`);
+    }
     const facts: { [key: string]: Json } = { ...extra };
     let reason = found.reason;
     // Inside a `with` body every name may be a property of the object.
