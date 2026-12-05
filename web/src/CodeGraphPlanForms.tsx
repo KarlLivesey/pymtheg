@@ -6,8 +6,14 @@ import { useState } from "react";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 
+/** What a planned item is: the code it will be, or what the design states. */
 const KINDS = [
-  ["component", "Component (module, type or function)"],
+  ["module", "Module"],
+  ["type", "Type"],
+  ["interface", "Interface"],
+  ["function", "Function"],
+  ["method", "Method"],
+  ["constant", "Constant"],
   ["requirement", "Requirement"],
   ["decision", "Decision"],
   ["test", "Test"],
@@ -60,19 +66,21 @@ function Connect({
 
 export function PlanHereForm({
   group,
+  parent,
   items,
   onPlanned,
 }: {
-  /** Where it is planned: the folder or file being viewed. */
+  /** Where it is planned: the folder or file being viewed (its planned place). */
   group: string;
+  /** The planned item whose parts are shown, when planning inside one. */
+  parent?: { item: string; title: string } | undefined;
   items: PlanVersionItem[];
   onPlanned: (item: string) => void;
 }) {
   const [form, setForm] = useState({
     title: "",
-    kind: "component",
+    kind: "module",
     note: "",
-    acceptance: "",
   });
   const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
@@ -86,9 +94,11 @@ export function PlanHereForm({
       const result = (await api("code-graph/plan-here", {
         ...form,
         group,
+        ...(group ? { path: group } : {}),
+        ...(parent ? { parent: parent.item } : {}),
         ...(connect.to ? { connect } : {}),
       })) as { item: string };
-      setForm({ title: "", kind: form.kind, note: "", acceptance: "" });
+      setForm({ title: "", kind: form.kind, note: "" });
       setConnect({ kind: "depends-on", to: "" });
       setState({ busy: false, error: "" });
       onPlanned(result.item);
@@ -129,18 +139,14 @@ export function PlanHereForm({
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
         </label>
-        <label>
-          Done when
-          <input
-            value={form.acceptance}
-            onChange={(e) => setForm({ ...form, acceptance: e.target.value })}
-          />
-        </label>
         {items.length > 0 && (
           <Connect items={items} value={connect} onChange={setConnect} />
         )}
         <p className="muted">
-          Planned in {group || "the project"}; added to the open plan version.
+          {parent
+            ? `Planned as part of ${parent.title}`
+            : `Planned in ${group || "the project"}`}
+          ; added to the open plan version.
         </p>
         {state.error && <p className="message error-message">{state.error}</p>}
         <button className="button primary" disabled={state.busy || !form.title}>

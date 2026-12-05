@@ -287,6 +287,23 @@ export async function linkCommand(
         `Requirements with no code link (${result.requirements.length}):`,
         ...result.requirements.map((r) => `  ${r.id} “${r.title}”`),
       ];
+      if (result.planned.length) {
+        text.push(
+          `Planned code items with no code link (${result.planned.length}); link one with "link add RECORD symbol:…":`,
+        );
+        for (const p of result.planned) {
+          text.push(
+            `  ${p.id} ${p.kind} “${p.title}”${p.suggestions.length ? "" : " (no symbol of that name yet)"}`,
+          );
+          for (const s of p.suggestions)
+            text.push(
+              `    suggestion: ${s.language} ${s.kind} ${s.identity} at ${where(s)} ${s.graphId} (${s.reason})`,
+            );
+          if (p.suggestionsTruncated) text.push("    (more matches not shown)");
+        }
+      }
+      if (result.symbols || result.planned.length)
+        text.push(...graphLines(result.graph));
       if (result.symbols) {
         text.push(
           `Public symbols with no link (${result.symbols.length}${result.symbolsTruncated ? ", truncated" : ""}):`,
@@ -295,7 +312,6 @@ export async function linkCommand(
           ),
           `Rule: ${result.publicRule}`,
         );
-        text.push(...graphLines(result.graph));
       }
       out = { exitCode: 0, data: result, text };
     } else if (sub === "history") {

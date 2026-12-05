@@ -36,6 +36,7 @@ import {
   workspaceRoute,
 } from "./project-files.js";
 import { inferredComponents } from "./project-inferred.js";
+import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
 import {
   createHost,
   type HostState,
@@ -91,6 +92,8 @@ export interface ProjectGroup {
   options: ts.CompilerOptions;
   /** The parsed config selected ambient packages before the snapshot host forced defaults. */
   explicitTypes?: boolean;
+  /** The global names the installed `@types/node` above the config declares (node-type-globals.ts). */
+  nodeGlobals?: NodeGlobals;
   references?: readonly ts.ProjectReference[];
   roots: string[];
   /** Limitations that make every owned file's facts partial. */
@@ -416,6 +419,27 @@ export function projectModel(
     const group = owner.get(path);
     return group !== undefined && group.config !== null;
   };
+  if (dependencies) {
+    // Node's own declarations, for a program that shows Node evidence
+    // without them (extract-checked.ts): one read per installed package.
+    const nodeGlobals = new Map<string, NodeGlobals | undefined>();
+    const host = {
+      fileExists: access.fileExists,
+      readFile: access.readFile,
+      directoryExists: access.directoryExists,
+      realpath: access.real,
+    };
+    for (const group of groups) {
+      if (!group.roots.length) continue;
+      const directory = group.config
+        ? posix.dirname(toVirtual(group.config))
+        : "/";
+      if (!nodeGlobals.has(directory))
+        nodeGlobals.set(directory, readNodeGlobals(host, directory));
+      const found = nodeGlobals.get(directory);
+      if (found) group.nodeGlobals = found;
+    }
+  }
   if (dependencies)
     for (const group of groups) {
       if (group.explicitTypes || group.options.typeRoots || !group.roots.length)
