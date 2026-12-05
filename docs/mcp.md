@@ -370,8 +370,10 @@ planned connections, code links and version history; `drift` lists code
 connections the plan lacks and planned ones the code lacks. `start`, `plan`, `drop`,
 `carry`, `replan` and `finish` change it. Built is read from code links, never
 claimed. `finish` is refused while `toBuild` is not empty; it starts the next
-version with the carried items. Reads use the graph as last synced
-(`graph.staleFiles`).
+version with the carried items. `status`, `item`, `drift` and `finish` first
+sync changed files into the graph, waiting up to five seconds; `graphUpdate`
+says whether that finished (`running` names the graph job to wait on), and
+`graph.staleFiles` lists files still out of date.
 
 ```js
 // verified-mcp
@@ -391,6 +393,14 @@ const planDone = await call("plan_versions", {});
 expect(planDone.version.toBuild.length === 0 && planDone.version.progress.built === 1);
 const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
 expect(planNext.version.id === "v2" && planNext.versions[0].status === "finished");
+await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
+await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n");
+let planEdited = await call("plan_versions", {});
+if (planEdited.graphUpdate.state === "running") {
+  await call("graph_result", { jobId: planEdited.graphUpdate.jobId, wait: true });
+  planEdited = await call("plan_versions", {});
+}
+expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their

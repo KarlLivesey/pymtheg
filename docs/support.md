@@ -1734,7 +1734,7 @@ starts the next version with the carried items. Progress is given per version
 and per group. Drift compares planned record connections with resolved graph
 links between their linked code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
-`plan_versions` (reads the graph as last synced). CLI: `pymtheg plan`
+`plan_versions` (syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
 (`finish` exits 1 while items remain). Not yet built: Studio display.
 
 ## Architecture and interactive authoring
