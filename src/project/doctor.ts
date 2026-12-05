@@ -253,8 +253,9 @@ async function rustDependencySource(): Promise<Check | undefined> {
   } catch {
     return undefined;
   }
-  const { cargoHome, missingDependencySources } =
-    await import("../graph/languages/rust/dependency-source.js");
+  const { cargoHome, missingDependencySources } = await import(
+    "../graph/languages/rust/dependency-source.js"
+  );
   const { locked, missing } = missingDependencySources(
     [{ path: "Cargo.lock", status: "clean", text }],
     cargoHome(process.env),
