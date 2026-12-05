@@ -8,6 +8,11 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import {
+  checkCodeLinks,
+  createCodeLink,
+  createRequirement,
+} from "../dist/architecture/code-links.js";
 
 async function withStudio(run, prepare = async () => {}) {
   const root = await mkdtemp(join(tmpdir(), "pym-arch-api-"));
@@ -310,3 +315,31 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         "flow decide() -> Bool { return true; }",
       ),
   ));
+
+test("a planning record shows its requirement links to code and their state after a re-index", () =>
+  withStudio(async ({ ok, root }) => {
+    const file = join(root, "total.ts");
+    await writeFile(
+      file,
+      "export function total(n: number) { return n + 1; }\n",
+    );
+    await createRequirement({
+      root,
+      id: "R1",
+      title: "Totals",
+      trust: "source-only",
+    });
+    await createCodeLink({ root, record: "R1", selector: "total" });
+    const shown = await ok("architecture/code-links?record=plan:R1");
+    assert.deepEqual(
+      shown.links.map((l) => [l.name, l.path, l.state]),
+      [["total", "total.ts", "ok"]],
+    );
+    await writeFile(
+      file,
+      "export function total(n: number) { return n + 2; }\n",
+    );
+    await checkCodeLinks({ root });
+    const after = await ok("architecture/code-links?record=plan:R1");
+    assert.equal(after.links[0].state, "changed");
+  }));

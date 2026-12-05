@@ -231,3 +231,45 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("a kept value that holds a resource is disposed once the session no longer keeps it", () => {
+  const session = new IndexSession();
+  const scope = {
+    root: "/project",
+    store: "/project/graph.sqlite",
+    projectId: "p",
+    configuration: [],
+    settings: {},
+  };
+  const disposed = [];
+  const value = (name) => ({
+    name,
+    [Symbol.dispose]: () => disposed.push(name),
+  });
+  const first = session.beginRun(scope);
+  first.confirm(null);
+  first.kept("m", "1").set("a", "k", value("a"));
+  first.kept("m", "1").set("b", "k", value("b"));
+  first.complete("c1");
+  assert.deepEqual(disposed, []);
+  // A completed run keeps only what it sets again.
+  const second = session.beginRun(scope);
+  second.confirm("c1");
+  const state = second.kept("m", "1");
+  state.set("a", "k", state.get("a", "k"));
+  state.set("c", "k", value("c"));
+  second.complete("c2");
+  assert.deepEqual(disposed, ["b"]);
+  // A run that does not complete keeps nothing, taken or set.
+  const third = session.beginRun(scope);
+  third.confirm("c2");
+  third.kept("m", "1").set("d", "k", value("d"));
+  third.abandon();
+  assert.deepEqual(disposed.sort(), ["a", "b", "c", "d"]);
+  const fourth = session.beginRun(scope);
+  fourth.confirm(null);
+  fourth.kept("m", "1").set("e", "k", value("e"));
+  fourth.complete("c3");
+  session.drop();
+  assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
+});
