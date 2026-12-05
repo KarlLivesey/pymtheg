@@ -191,6 +191,13 @@ test("modern MCP discovery supports scaffolds and preserves incomplete independe
       buffers: { "main.pym": source },
     });
     assert.ok(run.results.unresolved > 0);
+    assert.ok(
+      run.results.unresolvedClaims.some(
+        (c) =>
+          c.propertyId === "main.pym#unfinished/types-effects-outcomes" &&
+          c.reason,
+      ),
+    );
     const properties = await call(client, "read_run", {
       runId: run.runId,
       section: "properties",

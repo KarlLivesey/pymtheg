@@ -40,6 +40,8 @@ export type BindingFacts = {
   blocked: Set<string>;
   types: Map<string, ReceiverType>;
   invalidated: boolean;
+  /** Invalidated only by generation in blocks inside the binding's region. */
+  invalidatedInside?: boolean;
   conditional: Set<string>;
   binding?: Binding | undefined;
 };
@@ -282,6 +284,9 @@ export function createBindings(
       bindingCache.set(`${root.id}|${conservative}`, scopes);
     }
     let invalidated = false;
+    // Unknown generation strictly inside the binding's own region: only
+    // there can an item come before the binding in the reference's lookup.
+    let invalidatedInside = false;
     let binding: Binding | undefined;
     const blocked = new Set<string>();
     const conditional = new Set<string>();
@@ -292,11 +297,12 @@ export function createBindings(
       const names = scopes.get(ancestor.id);
       // Unknown block generation can shadow a receiver, but cannot erase
       // an enclosing runtime binding and expose an outer function value.
-      if (
+      const generated =
         name !== "self" &&
-        (names?.get("*")?.length || names?.get("?" + name)?.length)
-      )
-        invalidated = true;
+        !!(names?.get("*")?.length || names?.get("?" + name)?.length);
+      if (generated) invalidated = true;
+      const insideBefore = invalidatedInside;
+      invalidatedInside ||= generated;
       const list = names?.get(name);
       if (list) {
         let lo = 0,
@@ -321,7 +327,21 @@ export function createBindings(
             invalidated = true;
           }
           if (!item.item) blocked.add(name);
-          if (!item.item) binding = item;
+          if (!item.item) {
+            binding = item;
+            // In the binding's own block an item comes after the binding
+            // in lookup, but a statement macro between the binding and the
+            // reference could still write a binding of the name.
+            const after = item.start;
+            invalidatedInside =
+              insideBefore ||
+              (name !== "self" &&
+                (names?.get("*") ?? []).some(
+                  (w) =>
+                    w.pattern.startIndex >= after &&
+                    w.pattern.startIndex < at.startIndex,
+                ));
+          }
           invalidated ||= item.macro === true;
           const { pattern, type } = item;
           const nominal =
@@ -363,7 +383,14 @@ export function createBindings(
       if (ancestor.id === root.id) break;
       ancestor = ancestor.parent;
     }
-    return { blocked, types, invalidated, conditional, binding };
+    return {
+      blocked,
+      types,
+      invalidated,
+      invalidatedInside,
+      conditional,
+      binding,
+    };
   }
   return bindings;
 }
