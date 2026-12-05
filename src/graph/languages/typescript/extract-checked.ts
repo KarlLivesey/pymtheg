@@ -345,17 +345,20 @@ export function checkedResolution(state: ExtractionState) {
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;
+            // A missing requested type entry may declare or merge into any
+            // global; a runtime other than node declares its own globals.
             if (
-              (ex.missingNode || globals.incompleteGlobals || unknownRuntime) &&
+              (globals.incompleteGlobals || unknownRuntime) &&
+              ex.environmentDeclaration(declaration)
+            ) {
+              missingGlobalTypes = true;
+              continue;
+            }
+            if (
+              ex.missingNode &&
               source.fileName.startsWith(LIB_ROOT + "/") &&
               proved.symbol
             ) {
-              // A missing requested type entry may merge into any global; a
-              // runtime other than node declares its own.
-              if (globals.incompleteGlobals || unknownRuntime) {
-                missingGlobalTypes = true;
-                continue;
-              }
               const dot = proved.symbol.indexOf(".");
               const owner =
                 dot < 0 ? proved.symbol : proved.symbol.slice(0, dot);
