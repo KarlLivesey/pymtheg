@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
-import {
-  competingTestNames,
-  isTestFramework,
-  isTestGlobal,
-  nodeGlobalCall,
-  testGlobalTargets,
-  testSetupFramework,
-} from "./global-types.js";
+import { nodeGlobalCall, otherRuntime } from "./global-types.js";
 import type { LibraryTarget } from "../../types.js";
-import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
-import { packageUnit } from "./library.js";
+import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
 import {
@@ -24,12 +16,6 @@ import {
   syntax,
   type Targets,
 } from "./extract-context.js";
-
-// program-reader: test-setups (scoped.ts PROGRAM_READERS)
-export const programTestSetups = new WeakMap<
-  ts.Program,
-  { units: ReadonlySet<string>; competitors: ReadonlySet<string> }
->();
 
 /** Checker answers to link targets: local mutation, taint gates and environment globals. */
 export function targetResolution(state: ExtractionState) {
@@ -262,6 +248,7 @@ export function targetResolution(state: ExtractionState) {
     }
     return result;
   }
+  /** A Node global the program expects but whose declarations are missing. */
   function ambientGlobal(
     found: Lookup,
     result: Targets,
@@ -271,8 +258,10 @@ export function targetResolution(state: ExtractionState) {
     if (
       !at ||
       !ts.isIdentifier(at) ||
+      symbol ||
       found.receiver ||
-      (meaning !== "call" && !found.typeQuery) ||
+      meaning !== "call" ||
+      !globals.expectsNode ||
       incompleteConfig ||
       context.anyFailed ||
       result.targets.length ||
@@ -280,159 +269,19 @@ export function targetResolution(state: ExtractionState) {
       result.receiver
     )
       return undefined;
-    const existing = result.libraryFacts ?? [];
-    // A local binding or an explicit import wins. An already captured
-    // ambient framework can coexist with another requested type package.
+    const target = nodeGlobalCall(at.text, found.construct === true);
     if (
-      symbol &&
-      (!symbol.declarations?.length ||
-        !existing.length ||
-        existing.some(
-          (target) =>
-            target.ecosystem !== "npm" ||
-            target.symbol !== at.text ||
-            !isTestFramework(target.unit),
-        ) ||
-        symbol.flags & ts.SymbolFlags.Alias)
+      target &&
+      !globals.hasNode &&
+      !otherRuntime(file) &&
+      !globals.incompleteGlobals &&
+      !program.getCompilerOptions().typeRoots &&
+      context.selectSpecifier("node", path) === "node" &&
+      !insideWith(at) &&
+      importer.typePackageUnredirected("@types/node")
     )
-      return undefined;
-    if (!isTestGlobal(at.text)) {
-      const target =
-        !symbol && meaning === "call" && globals.expectsNode
-          ? nodeGlobalCall(at.text, found.construct === true)
-          : undefined;
-      if (
-        target &&
-        !globals.hasNode &&
-        !globals.otherRuntime &&
-        !program.getCompilerOptions().typeRoots &&
-        context.selectSpecifier("node", path) === "node" &&
-        !globals.otherGlobals.has(at.text) &&
-        !insideWith(at) &&
-        importer.typePackageUnredirected("@types/node")
-      )
-        return { targets: [], libraryFacts: [target] };
-      return undefined;
-    }
-    if (found.construct || insideWith(at)) return undefined;
-    // program-reader: test-setups (scoped.ts PROGRAM_READERS)
-    let setups = programTestSetups.get(program);
-    if (!setups) {
-      const units = new Set(globals.missingTestFrameworks);
-      const competitors = new Set(globals.competingTestRequests);
-      for (const source of program.getSourceFiles()) {
-        const sourcePath = fromVirtual(source.fileName);
-        if (
-          sourcePath === undefined ||
-          (source.isDeclarationFile &&
-            sourcePath.split("/").includes("node_modules"))
-        )
-          continue;
-        for (const statement of source.statements) {
-          if (
-            !ts.isImportDeclaration(statement) ||
-            statement.importClause ||
-            !ts.isStringLiteralLike(statement.moduleSpecifier)
-          )
-            continue;
-          const specifier = statement.moduleSpecifier;
-          const provider = testSetupFramework(specifier.text);
-          const competitor = competingTestNames(specifier.text);
-          const unit =
-            provider ?? (competitor && packageUnit(specifier.text)?.unit);
-          if (!unit) continue;
-          if (globals.hasInstalledTypes) {
-            const resolved = ex.specifierResolution(specifier).path;
-            if (resolved && program.getSourceFile(toVirtual(resolved)))
-              continue;
-          }
-          const routes = ex.missingUnits(specifier, competitor !== undefined);
-          if (
-            routes.length === 1 &&
-            routes[0]!.ecosystem === "npm" &&
-            (routes[0]!.unit === unit || routes[0]!.unit === specifier.text)
-          ) {
-            if (provider) units.add(provider);
-            else competitors.add(specifier.text);
-          }
-        }
-      }
-      programTestSetups.set(program, (setups = { units, competitors }));
-    }
-    const alternatives = new Map(
-      existing.map((target) => [target.unit, target]),
-    );
-    const installedBinding = symbol?.declarations?.some((declaration) =>
-      importer.installedUnit(declaration.getSourceFile()),
-    );
-    if (existing.length && !installedBinding)
-      for (const target of capturedTestGlobals(at.text))
-        alternatives.set(target.unit, target);
-    for (const target of testGlobalTargets(
-      at.text,
-      setups.units,
-      meaning === "call",
-    ))
-      if (!alternatives.has(target.unit)) alternatives.set(target.unit, target);
-    if (alternatives.size && setups.competitors.size) {
-      const competing = [...setups.competitors].filter(
-        (request) =>
-          competingTestNames(request)?.includes(at.text) &&
-          (request !== "@testing-library/jest-dom" ||
-            !alternatives.has("jest")),
-      );
-      if (competing.length)
-        return {
-          targets: [],
-          reason: "competing-test-globals",
-          competingTypes: competing.sort(),
-        };
-    }
-    if (alternatives.size > existing.length)
-      return { targets: [], libraryFacts: [...alternatives.values()] };
+      return { targets: [], libraryFacts: [target] };
     return undefined;
-  }
-  let capturedFrameworkGlobals: Map<string, LibraryTarget[]> | undefined;
-  function capturedTestGlobals(name: string): readonly LibraryTarget[] {
-    // Duplicate globals from two captured type packages may remain separate
-    // compiler symbols, with an unqualified lookup selecting only the first.
-    if (!capturedFrameworkGlobals) {
-      const globals = new Map<string, LibraryTarget[]>();
-      // program-reader: test-globals (scoped.ts PROGRAM_READERS)
-      for (const source of program.getSourceFiles()) {
-        const unit = importer.declarationUnit(source);
-        if (unit?.ecosystem !== "npm" || !isTestFramework(unit.unit)) continue;
-        const record = (declaration: ts.Declaration) => {
-          const name = (declaration as ts.NamedDeclaration).name;
-          if (!name || !ts.isIdentifier(name) || !isTestGlobal(name.text))
-            return;
-          const symbol = checker.getSymbolAtLocation(name);
-          if (!symbol?.declarations?.includes(declaration)) return;
-          const target = importer.targetOf(declaration, unit, checker);
-          if (!target) return;
-          const list = globals.get(name.text) ?? [];
-          list.push(target);
-          globals.set(name.text, list);
-        };
-        const visit = (node: ts.Statement) => {
-          if (ts.isFunctionDeclaration(node)) record(node);
-          else if (ts.isVariableStatement(node))
-            node.declarationList.declarations.forEach(record);
-        };
-        for (const statement of source.statements) {
-          if (
-            ts.isModuleDeclaration(statement) &&
-            statement.flags & ts.NodeFlags.GlobalAugmentation &&
-            statement.body &&
-            ts.isModuleBlock(statement.body)
-          )
-            statement.body.statements.forEach(visit);
-          else if (!ts.isExternalModule(source)) visit(statement);
-        }
-      }
-      capturedFrameworkGlobals = globals;
-    }
-    return capturedFrameworkGlobals.get(name) ?? [];
   }
   /** The selected property in a same-file, immutable function alias. */
   function selectedMemberAlias(found: Lookup): Targets | undefined {

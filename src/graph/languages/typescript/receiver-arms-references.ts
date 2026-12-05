@@ -443,7 +443,7 @@ export function referenceSteps(w: Walk) {
     >();
     const commonJs: ts.SourceFile[] = [];
     const wholeImports = new Set<ts.SourceFile>();
-    // program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
+    // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
     for (const other of program?.getSourceFiles() ?? []) {
       if (other.isDeclarationFile) continue;
       if (

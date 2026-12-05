@@ -451,7 +451,7 @@ export function scopedAnalysis(
         : {}),
     });
     statistics.surfacePrograms += 2;
-    // program-reader: loaded-by (scoped.ts PROGRAM_READERS)
+    // program-reader: loaded-by (scoped-readers.ts PROGRAM_READERS)
     const beforeFiles = before.getSourceFiles();
     const nowFiles = now.getSourceFiles();
     if (
