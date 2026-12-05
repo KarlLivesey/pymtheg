@@ -40,7 +40,7 @@ const after =
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "pym-code-review-"));
   const store = await openArchitectureStore(root);
-  const plan = saveStoreCheckpoint(store, "Plan", "fixture", [
+  const plan = await saveStoreCheckpoint(store, "Plan", "fixture", [
     {
       path: "plan.json",
       text: json({
@@ -247,7 +247,7 @@ test("comparison HTTP is read-only and retains explicit legacy limits", async ()
           }
         : d,
     );
-    const legacy = saveStoreCheckpoint(
+    const legacy = await saveStoreCheckpoint(
       f.store,
       "Legacy links",
       "fixture",
@@ -338,7 +338,7 @@ test("dependency drift persists, compares actual retained source and clears only
   let store;
   try {
     store = await openArchitectureStore(root);
-    const initial = saveStoreCheckpoint(store, "Plan", "fixture", [
+    const initial = await saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: json({

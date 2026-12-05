@@ -10,6 +10,29 @@ import {
 } from "../../src/architecture/schema";
 import { status, type Detail } from "./ArchitectureViewData";
 
+/** A record's status as shown: a code item's comes from its code links
+ * (built, planned, unverified, superseded), read once per revision. */
+export function useCodeStatus(index: ArchitectureIndex) {
+  const [statuses, setStatuses] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    api("architecture/code-status")
+      .then(
+        (value) => live && setStatuses((value ?? {}) as Record<string, string>),
+      )
+      .catch(() => live && setStatuses({}));
+    return () => {
+      live = false;
+    };
+  }, [index.id]);
+  return useMemo(
+    () => (e: ArchitectureIndex["entities"][number]) =>
+      (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
+      e.status,
+    [statuses],
+  );
+}
+
 /** Pages through document matches for the query in the documents view. */
 export function useDocumentSearch({
   index,
@@ -159,6 +182,7 @@ export function ArchitectureViewBrowser({
         result.set(e.owner, (result.get(e.owner) ?? 0) + 1);
     return [...result].sort(([a], [b]) => a.localeCompare(b));
   }, [index]);
+  const shown = useCodeStatus(index);
   const entities = useMemo(
     () =>
       index.entities.filter(
@@ -166,13 +190,13 @@ export function ArchitectureViewBrowser({
           e.kind !== "owner" &&
           (!owner || e.owner === owner) &&
           (kind ? e.kind === kind : e.kind !== "document") &&
-          (!stateFilter || e.status === stateFilter) &&
+          (!stateFilter || shown(e) === stateFilter) &&
           (!conflictsOnly || !!e.conflictOf) &&
-          `${e.name} ${e.key} ${e.summary} ${e.status} ${e.searchText ?? ""}`
+          `${e.name} ${e.key} ${e.summary} ${shown(e)} ${e.searchText ?? ""}`
             .toLowerCase()
             .includes(query.toLowerCase()),
       ),
-    [index, owner, kind, query, stateFilter, conflictsOnly],
+    [index, owner, kind, query, stateFilter, conflictsOnly, shown],
   );
   const workspaceFiles = index.documents.filter(
     (d) => d.path.startsWith(".pymtheg") || planningDocuments.has(d.path),
@@ -272,9 +296,7 @@ export function ArchitectureViewBrowser({
               <option value="">All statuses</option>
               {[
                 ...new Set(
-                  index.entities
-                    .filter((e) => e.kind !== "owner")
-                    .map((e) => e.status),
+                  index.entities.filter((e) => e.kind !== "owner").map(shown),
                 ),
               ]
                 .sort()
@@ -316,7 +338,7 @@ export function ArchitectureViewBrowser({
                 <span title={e.summary}>{e.summary}</span>
                 {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
                 <small>
-                  {e.kind} · {status(e.status)} · {e.owner}
+                  {e.kind} · {status(shown(e))} · {e.owner}
                 </small>
               </button>
             ))
