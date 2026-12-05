@@ -73,12 +73,15 @@ test("a single trait impl never proves dispatch; a path call through it is stati
 test("a std trait's associated function through a checkout type path", async () => {
   // No inherent `f` and one std trait in scope: a written impl is the call,
   // a std derive links the trait item, and a generic trait's impl is the one
-  // whose parameter is the argument's type (E0119 keeps others out).
+  // whose parameter is the argument's type (E0119 keeps others out). An
+  // import whose type namespace is settled brings no unknown trait, beside a
+  // macro its module expands.
   const g = await graph(
     lib(
-      `#[derive(Default)] struct Cfg; struct W; impl Default for W { fn default() -> Self { W } }
+      `mod util { pub struct Thing { pub n: u8 } generate!(); } use util::Thing;
+#[derive(Default)] struct Cfg; struct W; impl Default for W { fn default() -> Self { W } }
 struct One(u8); impl From<u8> for One { fn from(n: u8) -> Self { One(n) } } impl From<&str> for One { fn from(_s: &str) -> Self { One(0) } }
-fn run(small: u8, wide: u16) { let _ = Cfg::default(); let _ = W::default(); let _ = One::from(small); let _ = One::from("a"); let _ = One::from(wide); }`,
+fn run(small: u8, wide: u16, _t: Thing) { let _ = Cfg::default(); let _ = W::default(); let _ = One::from(small); let _ = One::from("a"); let _ = One::from(wide); }`,
     ),
   );
   assert.deepEqual(
