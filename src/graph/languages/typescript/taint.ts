@@ -44,7 +44,7 @@ export {
  */
 export const TAINT_BUDGET = 8_000_000;
 /** Budgets other than TAINT_BUDGET, per checker (a test passes one in). */
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 const budgetFor = new WeakMap<ts.TypeChecker, number>();
 /** Sets this checker's walk budget (tests use a small one; see index.ts). */
 export function setTaintBudget(checker: ts.TypeChecker, steps: number): void {
@@ -92,7 +92,7 @@ export function taintOf(input: TaintInput, failed: boolean): Taint {
   } finally {
     taintStatistics.maxSteps = Math.max(taintStatistics.maxSteps, steps);
     if (budget) {
-      // program-reader: taint-observation (scoped.ts PROGRAM_READERS)
+      // program-reader: taint-observation (scoped-readers.ts PROGRAM_READERS)
       const files = input.program
         .getSourceFiles()
         .map((source) => fromVirtual(source.fileName))
