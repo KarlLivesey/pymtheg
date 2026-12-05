@@ -126,7 +126,7 @@ test("Go 1.27 generic methods: declared, called, and their type parameters scope
   assert.equal(call(links, file, "u.Close").target, null);
 });
 
-test("a generic method is not an implementer or a dispatch candidate; a generic type's plain method is", async () => {
+test("a generic method is not an implementer; a generic type's plain method is", async () => {
   const { report, links } = await project(read("fixed/genericiface"));
   assert.deepEqual(report.failed, []);
   const file = "fixed/genericiface/genericiface.go";
@@ -138,17 +138,7 @@ test("a generic method is not an implementer or a dispatch candidate; a generic 
     .sort();
   // `at` is the implementing type's spec; Box is not among them.
   assert.deepEqual(implementers, ["Gen", "Plain"]);
-  const dispatch = call(links, file, "m.Map");
-  assert.equal(dispatch.target, null);
-  assert.deepEqual(
-    dispatch.candidates,
-    [
-      `${file}:method:Mapper.Map`,
-      `${file}:method:(Gen).Map`,
-      `${file}:method:(Plain).Map`,
-    ].sort(),
-  );
-  assert.ok(!dispatch.candidates.includes(`${file}:method:(Box).Map`));
+  assert.equal(call(links, file, "m.Map").target, `${file}:method:Mapper.Map`);
 });
 
 test("remaining gaps still fail the file honestly", async () => {

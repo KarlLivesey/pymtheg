@@ -67,7 +67,7 @@ export function testdataProvides(
  * path element (before a `/vN` suffix); an unnamed dependency import binds
  * the package clause of a package the checkout does not hold, which may be
  * any of the path's plausible names (`plausibleNames`). One such import:
- * the target; several: a candidate set of their units.
+ * the target; several: unresolved, since only one of them binds it.
  */
 export function libraryImport(
   r: GoResolver,

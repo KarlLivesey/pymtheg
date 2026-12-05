@@ -65,7 +65,6 @@ export interface ToolchainModuleState {
   /** Source-only definite links the toolchain confirmed. */
   confirmedLinks?: number;
   /** Candidate sets (or unresolved dispatch) the toolchain verified. */
-  verifiedSets?: number;
   /** Definite targets the source-only route had and the toolchain disagreed with. */
   disagreements?: number;
   /** Rust: answers a gate withheld, by gate. */
@@ -111,12 +110,10 @@ function goState(
     return { state: "unavailable", reason: "no toolchain report" };
   const decided = (merged?.decided ?? {}) as Record<string, number>;
   let upgraded = 0,
-    confirmed = 0,
-    verified = 0;
+    confirmed = 0;
   for (const [key, count] of Object.entries(decided)) {
     const [upgrade, from] = key.split(":");
-    if (upgrade === "verified") verified += count;
-    else if (upgrade === "definite" && from === "definite") confirmed += count;
+    if (upgrade === "definite" && from === "definite") confirmed += count;
     else if (upgrade === "definite") upgraded += count;
   }
   return {
@@ -131,7 +128,6 @@ function goState(
     errors: (available.errors as string[] | undefined) ?? [],
     upgradedLinks: upgraded,
     confirmedLinks: confirmed,
-    verifiedSets: verified,
     disagreements: Array.isArray(merged?.disagreements)
       ? merged.disagreements.length
       : 0,

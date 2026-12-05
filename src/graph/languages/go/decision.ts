@@ -9,18 +9,21 @@ import { unique } from "./resolver-types.js";
 
 /** Above this many possible targets an unknown-receiver call stays unresolved. */
 export const CANDIDATE_LIMIT = 20;
-/** Interface dispatch lists a proven set (the method and its structural implementers): a higher cap. */
-export const DISPATCH_LIMIT = 50;
 export interface Decision {
   ids: string[];
   /** Only a definite decision may become a single target. */
   definite: boolean;
   /** Candidate cap for this kind of decision. */
   limit?: number;
-  /** Why the set may omit a target (absent: complete); every reason that applies. */
+  /** Why the set may omit a target (absent: complete, so resolved to every member); every reason that applies. */
   open?: OpenReason[];
   /** An interface-dispatch set (always open: structural match unverified). */
   dispatch?: true;
+  /**
+   * Every id is a real target (the declarations of one interface method):
+   * with several, the link resolves to all of them.
+   */
+  all?: true;
   /**
    * Dispatch only: a type declared in a failed or untrusted file could be a
    * member (layer 1), so the set carries `declarations-may-be-unseen`; with no
@@ -30,17 +33,17 @@ export interface Decision {
   /** Failed: it needs code in these failed files (`invalid-code`). */
   invalid?: string[];
   /**
-   * Decided by the opt-in toolchain route (W3-L): a definite target, a verified
-   * implementer set, or (where the source-only route had a definite project
-   * target) an external or builtin callee.
+   * Decided by the opt-in toolchain route (W3-L): a definite target, or
+   * (where the source-only route had a definite project target) an
+   * external or builtin callee.
    */
-  toolchain?: "definite" | "verified" | "external" | "library";
+  toolchain?: "definite" | "external" | "library";
   /** What the source-only route decided, for the report. */
   from?: "definite" | "candidates" | "unresolved" | "invalid";
   /** The source-only route's different definite target (a disagreement). */
   sourceOnly?: string;
 }
-/** Why a candidate set is open, i.e. may omit the true target. */
+/** Why a set of possible targets is open, i.e. may omit the true target (unresolved). */
 export type OpenReason =
   /** Dispatch on an interface that a type outside the project could satisfy. */
   | "external-implementers-possible"
@@ -51,7 +54,11 @@ export type OpenReason =
   /** Which `replace` destination Go uses is not proven; one is not captured. */
   | "import-destination-uncertain"
   /** Interface dispatch: members match by name and count only, not proven. */
-  | "structural-match-unverified";
+  | "structural-match-unverified"
+  /** Several imports may bind the qualifier (package names not proven); only one does. */
+  | "qualifier-package-unproven"
+  /** Several targets are possible and only one is right; which is not proven. */
+  | "several-possible-targets";
 export const UNRESOLVED: Decision = { ids: [], definite: false };
 /** An import two modules provide (Go: "ambiguous import"). */
 export const AMBIGUOUS_IMPORT: Decision = { ids: [], definite: false };
@@ -79,6 +86,7 @@ const COMBINE: {
     return all.length ? all : undefined;
   },
   dispatch: (values) => (values.some(Boolean) ? true : undefined),
+  all: (values) => (values.every(Boolean) ? true : undefined),
   unseen: (values) => (values.some(Boolean) ? true : undefined),
   invalid: (values) => {
     const all = values.flatMap((value) => value ?? []);
