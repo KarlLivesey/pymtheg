@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { controlledClock } from "./controlled-clock.mjs";
+import { until } from "./until.mjs";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -30,21 +31,16 @@ async function fixture(fn) {
     await rm(root, { recursive: true, force: true });
   }
 }
-// Waits for a plugin's readiness file by polling: an fs.watch event can be
-// missed under load, which left the test waiting forever.
+// Waits for a plugin's readiness file (`stop` ends the wait).
 function readiness(path) {
-  let stopped = false;
-  const done = (async () => {
-    while (!stopped) {
-      try {
-        await access(path);
-        return;
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-    }
-  })();
-  return Object.assign(done, { stop: () => (stopped = true) });
+  const stopped = new AbortController();
+  const ready = () => access(path).then(
+    () => true,
+    () => false,
+  );
+  return Object.assign(until(ready, stopped.signal), {
+    stop: () => stopped.abort(),
+  });
 }
 test("one checked contract document feeds all three targets while preserving interface declarations and body obligations", () =>
   fixture(async (root, ir) => {
