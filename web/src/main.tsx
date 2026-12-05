@@ -26,8 +26,10 @@ import {
   object,
   reachableOperations,
   relativePath,
+  scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
+import { CodeGraphView } from "./CodeGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
@@ -69,6 +71,7 @@ function App() {
   const [architectureOpen, setArchitectureOpen] = useState(false);
   const workspaceViewChosen = useRef(false);
   const [architectureVisited, setArchitectureVisited] = useState(false);
+  const [codeGraphOpen, setCodeGraphOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   const [runs, setRuns] = useState<StudioRun[]>([]),
@@ -245,8 +248,8 @@ function App() {
             file: target,
             entry: entry || "local",
             ...(local
-              ? { seed: "42", maxSteps: 12, maxSamples: 1000, timeoutMs: 45000 }
-              : settings),
+              ? { seed: "42", maxSteps: 12, maxSamples: 1000 }
+              : scenarioLimits(settings)),
             scope: local ? {} : (JSON.parse(settings.scope) as unknown),
           }),
           entry,
@@ -430,11 +433,14 @@ function App() {
     current,
   });
   return (
-    <div className={`app-shell ${architectureOpen ? "architecture-mode" : ""}`}>
+    <div
+      className={`app-shell ${architectureOpen || codeGraphOpen ? "architecture-mode" : ""}`}
+    >
       <TopBar
         project={project}
         connected={connected}
         architectureOpen={architectureOpen}
+        codeGraphOpen={codeGraphOpen}
         modalOpen={modalOpen}
         onHome={() => setTab("findings")}
         onSetup={() => setSetupOpen(true)}
@@ -442,12 +448,18 @@ function App() {
         onConnect={() => setConnectHelp(true)}
         onDesignEditor={() => {
           workspaceViewChosen.current = true;
+          setCodeGraphOpen(false);
           setArchitectureOpen(false);
         }}
         onArchitecture={() => {
           workspaceViewChosen.current = true;
+          setCodeGraphOpen(false);
           setArchitectureVisited(true);
           setArchitectureOpen(true);
+        }}
+        onCodeGraph={() => {
+          workspaceViewChosen.current = true;
+          setCodeGraphOpen(true);
         }}
         onGuide={() => setHelp(true)}
       />
@@ -472,8 +484,9 @@ function App() {
             ))}
           </details>
         )}
+        {codeGraphOpen && <CodeGraphView />}
         {(architectureVisited || architectureOpen) && (
-          <div hidden={!architectureOpen}>
+          <div hidden={!architectureOpen || codeGraphOpen}>
             <ArchitectureView
               implementationDrafts={implementationDrafts}
               onImplementationDrafts={setImplementationDrafts}
@@ -489,7 +502,7 @@ function App() {
             />
           </div>
         )}
-        {!architectureOpen && (
+        {!architectureOpen && !codeGraphOpen && (
           <>
             {(!!file || !project || project.files.length > 0) && (
               <AnalysisTabs selection={selection} />

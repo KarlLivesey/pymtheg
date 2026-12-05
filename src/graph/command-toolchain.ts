@@ -51,8 +51,8 @@ export interface ToolchainModuleState {
   /** Rust: why the index is partial. */
   partial?: string[];
   /**
-   * Rust: build scripts that did not finish; the files of members that
-   * depend on them take no answers, the rest are used.
+   * Rust: build scripts that did not finish; answers in or through their
+   * packages are withheld, the rest are used.
    */
   degraded?: string[];
   /**

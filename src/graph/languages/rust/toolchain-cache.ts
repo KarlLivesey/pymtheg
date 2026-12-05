@@ -11,6 +11,7 @@ import { hashParts } from "../../../shared/identity.js";
 import type { ProcessClock } from "../../../backends/process.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
 import { folderListing } from "./toolchain-prepare.js";
+import type { ScriptGap } from "./toolchain-script-gaps.js";
 
 /** The SCIP index is read whole; a larger one is reported. */
 export const SCIP_LIMIT = 1024 * 1024 * 1024;
@@ -79,6 +80,8 @@ interface CacheRecord {
   partial: string[];
   facts: CargoFacts;
   withheld?: Record<string, string>;
+  /** Packages whose build script did not finish (toolchain-script-gaps). */
+  scriptGaps?: ScriptGap[];
   inactive?: import("./toolchain-macros.js").InactiveRanges;
   target: string;
   cfgFlags?: string[];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Trait and impl members, and those an unknown trait may add. */
-import type { GraphSymbol } from "../../types.js";
+import type { AddedLink, GraphSymbol } from "../../types.js";
+import { decided } from "./resolve-attributes.js";
 import { splitArguments } from "./resolve-arguments.js";
 import {
   compact,
@@ -94,6 +95,18 @@ export function indexMembers(st: RustResolver) {
       );
       const targetName = ex.text.replace(/^&\s*(?:'\w+\s*)?(?:mut\s+)?/, "");
       const targets = find(st, targetName, ex.loc, ex.scope, "type");
+      const own = st.implSelfTypes.get(impl.id) ?? {
+        ids: new Set<string>(),
+        uncertain: false,
+      };
+      own.uncertain ||=
+        ex.unknown ||
+        !!ex.externalShape ||
+        !!loc.uncertain ||
+        !targets.complete ||
+        !targets.symbols.length;
+      for (const t of targets.symbols) own.ids.add(t.id);
+      st.implSelfTypes.set(impl.id, own);
       const uncertain =
         ex.unknown ||
         !targets.complete ||
@@ -220,4 +233,31 @@ export function unknownMethods(
     st.unknownCache.set(key, index);
   }
   return index.get(name) ?? [];
+}
+
+/**
+ * An impl block belongs to its self type: a `receiver` link from the impl to
+ * that type, as a Go method has to its receiver type. Stored only when the
+ * self type's target set is certain wherever the impl is compiled (one type,
+ * or every real variant of it); otherwise nothing is added.
+ */
+export function implReceivers(
+  st: RustResolver,
+  emit: (link: AddedLink) => void,
+): void {
+  for (const impl of st.symbols) {
+    if (impl.kind !== "impl" || !decided(st, impl.file)) continue;
+    const own = st.implSelfTypes.get(impl.id);
+    if (!own || own.uncertain || !own.ids.size) continue;
+    const ids = [...own.ids].sort();
+    emit({
+      key: `impl-receiver:${impl.range.start}`,
+      file: impl.file,
+      sourceId: impl.id,
+      kind: "receiver",
+      targetName: compact(str(data(impl).implType)),
+      range: impl.range,
+      ...(ids.length === 1 ? { targetId: ids[0]! } : { candidateIds: ids }),
+    });
+  }
 }
