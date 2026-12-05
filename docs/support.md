@@ -572,10 +572,19 @@ makes that whole manifest unknown). Private items are ordinary symbols.
 - **Standard library methods and paths** come from a table generated from
   the pinned toolchain's rust-src (`scripts/rust-std`, rustdoc JSON for
   core, alloc and std on Linux, Windows and macOS; a fact that differs by
-  target answers nothing). A stable inherent method of a proved primitive,
-  slice, `Option` or `Result` receiver is definite when its impl covers every
-  instance and its exact form reaches it at the first probe; its target names
-  the declaring crate. The compiler floor is the higher of the edition's
+  target answers nothing). A stable inherent method of a proved std receiver
+  (any std type, a primitive or a slice) is definite when its impl covers
+  every instance and the probe reaches it: at the first step, at the autoref
+  step when no trait in scope takes the receiver by value, or, for an impl
+  with further bounds, as the probe's only candidate. With no inherent
+  method of the name, a deref target's (`Vec` to slice, `String` to `str`)
+  is reached when no trait in scope has an item of the name; otherwise the
+  one std trait in scope with an item of the name is the target
+  (`Iterator::count`). Targets name the declaring crate. A call's type is
+  the declared result with the receiver's arguments substituted (a trait's
+  `Item` from the receiver's impl), so chains through std calls and std path
+  calls (`fs::read_to_string(p)?.len()`) continue; a result naming a
+  method's own type parameter or `impl Trait` stops the chain. The compiler floor is the higher of the edition's
   minimum and the package's declared `rust-version`, including workspace
   inheritance; a floor below the method's stabilization leaves
   `core-method-owner-version-unverified`, as does, in a crate that may be
@@ -584,8 +593,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   std export namespaces and a std type's or trait's associated functions
   (`HashMap::with_capacity`) read the same table.
   A competing type binding, opaque scope, or build that could omit `core`
-  withholds the proof. Trait selection, autoref and deref still require
-  separate probe proofs.
+  withholds the proof.
 - **Receiver types** come from a direct string, character or suffixed number
   literal for cataloged methods, or from written declarations: a parameter or an
   annotated `let`; a `let` initialised by a struct literal naming exactly one
