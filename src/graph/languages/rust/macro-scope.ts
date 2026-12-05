@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 export { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import type { GraphLink, GraphSymbol } from "../../types.js";
+import { crateSource } from "./dependency-source.js";
+import { sourceMacros, type SourceRef } from "./library-registry.js";
+import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 
 export type MacroScopeBlocker = {
   kind:
@@ -50,9 +53,58 @@ export function identifierComponents(name: string): string {
 }
 
 /**
- * Whether an external macro may be assumed to introduce only names from its
- * input. Some crates build identifiers or read files, and only a crate's own
- * source can show which. The source-only graph does not read dependency
- * sources, so no external macro qualifies.
+ * The names a dependency's `macro_rules!` invocation can introduce where it
+ * is invoked, read from the macro's locked source (dependency-source.ts):
+ * each definition's emitted item names, the input's names when an arm can
+ * bind one, and the same for every macro its arms invoke. A `$crate` path
+ * is read in the dependency; any other path is checked at the call site by
+ * `neutralAtCall`. Undefined when any of that is not known.
  */
-export const canAssumeMacroScope = (): boolean => false;
+export function dependencyMacroScope(
+  source: SourceRef,
+  parts: readonly string[],
+  neutralAtCall: (path: string) => boolean,
+): { names: Set<string>; takesName: boolean; implOnly: boolean } | undefined {
+  const names = new Set<string>();
+  let takesName = false;
+  let implOnly = true;
+  const seen = new Set<string>();
+  const visit = (ref: SourceRef, path: readonly string[], depth: number) => {
+    if (depth > 16) return false;
+    const origins = sourceMacros(ref, path);
+    if (!origins) return false;
+    for (const origin of origins) {
+      if (origin.kind === "std") {
+        if (!isScopeNeutralMacro(origin.path)) return false;
+        continue;
+      }
+      const id = `${origin.key}!${origin.name}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const crate = crateSource(ref.reader, origin.key);
+      const definitions = crate?.macroProfiles?.get(origin.name);
+      if (!definitions?.length) return false;
+      for (const { scope, nested } of definitions) {
+        if (scope.opaque) return false;
+        for (const name of scope.names) names.add(name);
+        takesName ||= scope.inputCanBind;
+        implOnly &&= !!scope.implOnly;
+        for (const call of nested) {
+          const segments = call.replace(/^::/, "").split("::");
+          if (segments[0] === "$crate") {
+            if (
+              !visit(
+                { key: origin.key, reader: ref.reader },
+                segments.slice(1),
+                depth + 1,
+              )
+            )
+              return false;
+          } else if (!neutralAtCall(call)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  return visit(source, parts, 0) ? { names, takesName, implOnly } : undefined;
+}
