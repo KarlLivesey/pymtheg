@@ -78,7 +78,7 @@ a {
   display: flex;
   align-items: center;
   padding: 0 24px;
-  gap: 40px;
+  gap: 28px;
   border-bottom: 1px solid #293b45;
 }
 .brand {
@@ -143,7 +143,7 @@ a {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
 }
 .quiet-action {
   background: none;
@@ -2847,7 +2847,7 @@ select {
 }
 .project-breadcrumb {
   min-width: 0;
-  /* When the actions need the room, the project name is cut, not overlapped. */
+  /* When space is short the name is cut, never drawn under the actions. */
   overflow: hidden;
 }
 
