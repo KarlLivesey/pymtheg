@@ -48,11 +48,6 @@ export interface EmissionStore {
 export function createEmissionStore(
   limits: { records: number; bytes: number } = emissionRetention,
 ): EmissionStore {
-  const store: EmissionStore = {
-    artifacts: new Map<string, Artifact>(),
-    retained: 0,
-    limits,
-  };
   if (
     !Number.isSafeInteger(limits.records) ||
     limits.records < 1 ||
@@ -60,8 +55,7 @@ export function createEmissionStore(
     limits.bytes < 1
   )
     throw Error("Invalid emission retention limits");
-
-  return store;
+  return { artifacts: new Map<string, Artifact>(), retained: 0, limits };
 }
 export function emissionCount(store: EmissionStore) {
   return store.artifacts.size;

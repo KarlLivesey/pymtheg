@@ -13,7 +13,6 @@ import "../isolated-home.mjs";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import * as graphJobs from "../../dist/mcp/graph-jobs.js";
 
 const args = process.argv.slice(2);
 const editsAt = args.indexOf("--edits");
@@ -25,7 +24,7 @@ const restingBytes =
 const [distArg, scratch, id, outArg] = args;
 const dist = resolve(distArg);
 const load = (path) => import(pathToFileURL(join(dist, path)).href);
-const { GraphJobs } = await load("mcp/graph-jobs.js");
+const graphJobs = await load("mcp/graph-jobs.js");
 const { discoverLanguages, indexProject, SqliteGraphStore } =
   await load("graph/index.js");
 const here = new URL(".", import.meta.url).pathname;
@@ -53,7 +52,10 @@ const variants = {
   })(),
   export: original + pin.export,
 };
-const jobs = new GraphJobs(root, restingBytes ? { restingBytes } : {});
+const jobs = graphJobs.createGraphJobs(
+  root,
+  restingBytes ? { restingBytes } : {},
+);
 const step = async (label) => {
   const cpu = process.cpuUsage();
   const wall = performance.now();

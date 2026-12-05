@@ -381,7 +381,6 @@ export function createGraphView(response: GraphResponse): GraphView {
       "indexed snapshot; 1-based UTF-16 columns; current files may differ when stale",
     next: "Repair named failed files first. If the index is absent/incomplete, start code_graph index (or a query with noSync:false) and await completion. Read named sections with graph_result; follow nextOffset. Candidate membership is in candidates (filter ref=link ref). Narrow code_graph selectors/limit/depth if core truncated; pages do not recover core omissions.",
   };
-
   return view;
 }
 /** A library target: unit and symbol outside this project, clipped. */

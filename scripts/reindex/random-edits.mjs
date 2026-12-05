@@ -21,7 +21,6 @@ import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
 import { compareRows, setPageCache, storeRows } from "./dump.mjs";
-import * as graphJobs from "../../dist/mcp/graph-jobs.js";
 
 const [distArg, scratch, id, seedArg, countArg, outArg, ...flags] =
   process.argv.slice(2);
@@ -79,14 +78,9 @@ const scopedMix = flags.includes("--scoped-mix");
 const readable = flags.includes("--readable");
 const parsesCleanly = await (async () => {
   if (!readable) return () => true;
-  const ts = (
-    await import(join(dist, "../node_modules/typescript/lib/typescript.js"))
-  ).default;
+  const ts = (await import(join(dist, "../node_modules/typescript/lib/typescript.js"))).default;
   return (path, text) =>
-    !(
-      ts.createSourceFile(path, text, ts.ScriptTarget.Latest)
-        .parseDiagnostics ?? []
-    ).length;
+    !(ts.createSourceFile(path, text, ts.ScriptTarget.Latest).parseDiagnostics ?? []).length;
 })();
 if (command && !temporary) throw Error("--command requires --store-dir");
 const cacheAt = flags.indexOf("--cache-pages");
@@ -137,14 +131,12 @@ const pickFile = () =>
 function manifestEdit(file, source) {
   const json = JSON.parse(source);
   const kind = pick(["manifest-field", "manifest-types", "manifest-version"]);
-  if (kind === "manifest-field")
-    json.c46RandomEdit = (json.c46RandomEdit ?? 0) + 1;
+  if (kind === "manifest-field") json.c46RandomEdit = (json.c46RandomEdit ?? 0) + 1;
   if (kind === "manifest-types") {
     delete json.types;
     delete json.typings;
   }
-  if (kind === "manifest-version")
-    json.version = `0.0.${Math.floor(random() * 1000)}`;
+  if (kind === "manifest-version") json.version = `0.0.${Math.floor(random() * 1000)}`;
   return { file, kind, text: JSON.stringify(json, null, 2) + "\n" };
 }
 const run = (script, ...rest) =>
@@ -177,14 +169,14 @@ const clearStore = (store) => {
 function prepareStore(path) {
   if (cachePages !== undefined) setPageCache(path, cachePages);
 }
-let jobs;
+let graphJobs, jobs;
 /** One index through the MCP server's persistent graph worker (C-55). */
 async function incrementalMcp(metrics) {
   if (!jobs) {
-    const { GraphJobs } = await import(
+    graphJobs = await import(
       pathToFileURL(join(dist, "mcp/graph-jobs.js")).href
     );
-    jobs = new GraphJobs(root);
+    jobs = graphJobs.createGraphJobs(root);
   }
   const cpu = process.cpuUsage();
   const started = performance.now();
@@ -738,34 +730,33 @@ for (let step = 0; step < expectedSteps; step++) {
   if (repo.language === "go") edit = goEdit(step, file, original);
   else if (file.endsWith(".json")) edit = manifestEdit(file, original);
   else if (repo.language === "rust") edit = rustEdit(step, file, original);
-  else
-    for (let draw = 0; ; draw++) {
-      if (draw) {
-        file = pickFile();
-        original = sourceOf(file);
-      }
-      const lines = original.split("\n");
-      let kind = pick(kinds);
-      at = Math.floor(random() * lines.length);
-      if (kind === "statement") {
-        const braces = lines
-          .map((line, index) => (line.trimEnd().endsWith("{") ? index : -1))
-          .filter((index) => index >= 0);
-        if (braces.length) lines.splice(pick(braces) + 1, 0, statement);
-        else kind = "comment";
-      }
-      let text;
-      if (["copy", "remove", "swap", "anonymous"].includes(kind)) {
-        text = siblingEdit(kind, file, original);
-        if (text === undefined) kind = "comment";
-      }
-      if (kind === "comment") lines.splice(at, 0, "// c22 random edit");
-      if (kind === "blank") lines.splice(at, 0, "");
-      if (kind === "duplicate") lines.splice(at, 0, lines[at] ?? "");
-      if (kind === "delete") lines.splice(at, 1);
-      edit = { file, kind, text: text ?? lines.join("\n") };
-      if (parsesCleanly(file, edit.text) || draw >= 100) break;
+  else for (let draw = 0; ; draw++) {
+    if (draw) {
+      file = pickFile();
+      original = sourceOf(file);
     }
+    const lines = original.split("\n");
+    let kind = pick(kinds);
+    at = Math.floor(random() * lines.length);
+    if (kind === "statement") {
+      const braces = lines
+        .map((line, index) => (line.trimEnd().endsWith("{") ? index : -1))
+        .filter((index) => index >= 0);
+      if (braces.length) lines.splice(pick(braces) + 1, 0, statement);
+      else kind = "comment";
+    }
+    let text;
+    if (["copy", "remove", "swap", "anonymous"].includes(kind)) {
+      text = siblingEdit(kind, file, original);
+      if (text === undefined) kind = "comment";
+    }
+    if (kind === "comment") lines.splice(at, 0, "// c22 random edit");
+    if (kind === "blank") lines.splice(at, 0, "");
+    if (kind === "duplicate") lines.splice(at, 0, lines[at] ?? "");
+    if (kind === "delete") lines.splice(at, 1);
+    edit = { file, kind, text: text ?? lines.join("\n") };
+    if (parsesCleanly(file, edit.text) || draw >= 100) break;
+  }
   file = edit.file;
   const { kind, text } = edit;
   if (text !== undefined) sourceByFile.set(file, text);
@@ -787,16 +778,8 @@ for (let step = 0; step < expectedSteps; step++) {
     try {
       return {
         links: db.prepare("SELECT count(*) AS n FROM graph_links").get().n,
-        library: db
-          .prepare(
-            "SELECT count(*) AS n FROM graph_links WHERE resolution='library'",
-          )
-          .get().n,
-        merged: db
-          .prepare(
-            "SELECT count(*) AS n FROM graph_links WHERE json_extract(body,'$.data.mergedGlobal')=1",
-          )
-          .get().n,
+        library: db.prepare("SELECT count(*) AS n FROM graph_links WHERE resolution='library'").get().n,
+        merged: db.prepare("SELECT count(*) AS n FROM graph_links WHERE json_extract(body,'$.data.mergedGlobal')=1").get().n,
       };
     } finally {
       db.close();
@@ -874,4 +857,4 @@ for (let step = 0; step < expectedSteps; step++) {
     throw Error(`Incremental graph differs after ${id} step ${step}`);
 }
 report();
-await jobs?.close();
+if (jobs) await graphJobs.close(jobs);
