@@ -3,21 +3,12 @@ import type { GraphSymbol } from "../../types.js";
 import { importPathOf, moduleOf } from "./gomod.js";
 import { TYPE_KINDS } from "./model.js";
 import { type Decision, UNRESOLVED } from "./decision.js";
-import { exported, MAX_DEPTH, type Pkg, unique } from "./resolver-types.js";
-import { countsMatch, ownTypeParameters } from "./type-identity.js";
+import { exported, type Pkg } from "./resolver-types.js";
 import { interfaceMember } from "./resolve-identity.js";
-import { ownersOf } from "./resolve-links.js";
 import { lossy, pkgOf } from "./resolve-scope.js";
 import { embedded, selectName, viewOf } from "./resolve-select.js";
 import { cut, memoGet, memoSet } from "./resolve-memo.js";
 import type { GoResolver } from "./resolve.js";
-
-/** Some declaration-lossy package can reach package `to` (or is it). */
-export function lossyReaches(r: GoResolver, to: string | undefined): boolean {
-  if (to === undefined) return r.lossyPackages.size > 0;
-  for (const from of r.lossyPackages) if (mayReach(r, from, to)) return true;
-  return false;
-}
 
 export function mayReach(
   r: GoResolver,
@@ -185,86 +176,6 @@ export function embedsExternal(
   }
   if (r.cutoffs === cutoffs) memoSet(r.externalMemo, type.id, result);
   return result;
-}
-
-/**
- * Methods that may run for a call of `specs`, from the possible implementers of
- * `sources`. Implementations of an interface are known only when its whole method
- * set is (see `complete`). `open` is set when any member is not proven: its type
- * is not a proven implementer, its selection is uncertain because of an external
- * embedded type (the project declaration it would select otherwise is kept), or
- * it is reached through an embedded interface value (whose dynamic type may be
- * anything implementing that interface, inside or outside the project).
- */
-export function implementations(
-  r: GoResolver,
-
-  specs: GraphSymbol[],
-  name: string,
-  sources: GraphSymbol[],
-  enumerated: Set<string>,
-): { targets: GraphSymbol[]; open: boolean } | undefined {
-  // Covered only if an enclosing expansion already enumerates these interfaces'
-  // implementers (a wrapper of the same interface adds nothing new).
-  if (sources.length && sources.every((iface) => enumerated.has(iface.id)))
-    return { targets: [], open: false };
-  if (enumerated.size > MAX_DEPTH) return undefined;
-  const inner = new Set([...enumerated, ...sources.map((iface) => iface.id)]);
-  const out: GraphSymbol[] = [...specs];
-  let known = false;
-  let open = false;
-  for (const iface of sources) {
-    if (!r.complete.has(iface.id)) continue;
-    known = true;
-    const access = pkgOf(r, iface)?.key;
-    const proven = new Set(
-      (r.implementers.get(iface.id) ?? []).map((type) => type.id),
-    );
-    for (const type of r.possible.get(iface.id) ?? []) {
-      let found = selectName(r, [type], name, undefined, access);
-      let certain = proven.has(type.id);
-      if (found.kind === "unknown" || found.kind === "failed") {
-        // An external embedded type might supply or shadow it; if not, Go selects
-        // the project declaration found without that type. Keep it, unproven.
-        certain = false;
-        open = true;
-        found = selectName(r, [type], name, undefined, access, true);
-        // Still unknown without external types: a structure that cannot be
-        // determined (an unresolvable type, a failed file) may promote any
-        // project method of this name. List those that pass the same crude
-        // test (parameter and result counts, where known); the set is open.
-        if (found.kind === "unknown" || found.kind === "failed")
-          out.push(
-            ...(r.methodsByName.get(name) ?? []).filter(
-              (method) =>
-                !ownTypeParameters(method) &&
-                (exported(name) || pkgOf(r, method)?.key === access) &&
-                specs.some((spec) => countsMatch(spec, method)),
-            ),
-          );
-      }
-      if (found.kind !== "found") continue;
-      if (!certain) open = true;
-      const nested = found.syms.filter(
-        (method) =>
-          (method.data as { interface?: boolean } | undefined)?.interface,
-      );
-      out.push(...found.syms.filter((method) => !nested.includes(method)));
-      if (nested.length) {
-        const deeper = implementations(
-          r,
-          nested,
-          name,
-          ownersOf(r, nested),
-          inner,
-        );
-        if (!deeper) return undefined;
-        out.push(...deeper.targets);
-        open = true;
-      }
-    }
-  }
-  return known ? { targets: unique(out), open } : undefined;
 }
 
 /**

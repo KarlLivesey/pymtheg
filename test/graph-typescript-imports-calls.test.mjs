@@ -324,7 +324,7 @@ test("calls follow the checker: locals shadow imports, unions give candidates, a
         .links("use.ts", "go", "calls")
         .sort((a, b) => a.range.start - b.range.start);
       assert.equal(go.length, 4);
-      assert.equal(go[0].resolution, "ambiguous");
+      assert.equal(go[0].resolution, "resolved");
       assert.deepEqual(graph.candidates(go[0]), ["lib.ts#A.go", "lib.ts#B.go"]);
       assert.equal(graph.target(go[1]), "lib.ts#A.go");
       assert.equal(graph.target(go[2]), "lib.ts#Port.go");
@@ -376,7 +376,7 @@ test("overloads are one symbol with a definite target; repeated JS declarations 
       });
       assert.deepEqual(twice.map((s) => s.ordinal).sort(), [0, 1]);
       const call = graph.link("repeat.js", "twice", "calls");
-      assert.equal(call.resolution, "ambiguous");
+      assert.equal(call.resolution, "resolved");
     },
   );
 });
@@ -400,7 +400,7 @@ test("declaration merging gives candidates; type positions select the type decla
     },
     async (graph) => {
       const opts = graph.link("use.ts", "Opts", "references");
-      assert.equal(opts.resolution, "ambiguous");
+      assert.equal(opts.resolution, "resolved");
       assert.equal(graph.candidates(opts).length, 2);
       const shapeImport = graph.link("use.ts", "Shape", "imports");
       assert.deepEqual(graph.candidates(shapeImport), [

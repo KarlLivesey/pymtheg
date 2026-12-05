@@ -18,12 +18,13 @@
 //
 //   #  header  rustc-version  targets
 //   P  unit  path  kind  key  since           a public path of core, alloc or std
-//   M  owner  name  unit  receiver  arity  since  impl  return  generics
+//   M  owner  name  unit  receiver  arity  since  impl  return  generics  params
 //                                             a public inherent associated function
-//   R  trait  name  receiver  arity  since  return  generics  provided
+//   R  trait  name  receiver  arity  since  return  generics  provided  params
 //                                             a trait's associated function
 //   I  owner  trait  impl  bindings  since    a trait implementation
-//   F  key  unit  arity  return  generics       a free function
+//   F  key  unit  arity  return  generics  params   a free function
+//   W  enum  variant  tuple|struct  fields     an enum variant's field types
 //   Y  key  kind  generics  flags             a type or trait
 //   ?  record  owner-or-unit  name-or-path    an uncertain fact
 //
@@ -167,6 +168,8 @@ function facts(docs) {
     }
   }
   function genericArgs(crate, a) {
+    if (a?.parenthesized)
+      return `(${a.parenthesized.inputs.map((x) => ty(crate, x)).join(", ")}) -> ${a.parenthesized.output ? ty(crate, a.parenthesized.output) : "()"}`;
     if (!a?.angle_bracketed) return a ? "<?>" : "";
     const parts = [
       ...a.angle_bracketed.args.flatMap((x) =>
@@ -251,6 +254,16 @@ function facts(docs) {
         record("e");
         for (const v of item.inner.enum.variants) {
           const variant = docs[crate].index[v];
+          const vk = variant?.inner.variant.kind;
+          if (variant && typeof vk === "object") {
+            const fields = (vk.tuple ?? vk.struct?.fields ?? []).map((f) => {
+              const field = f === null ? undefined : docs[crate].index[f];
+              if (!field) return "?";
+              const t = ty(crate, field.inner.struct_field);
+              return vk.tuple ? t : `${field.name}: ${t}`;
+            });
+            lines.add(["W", key, variant.name, vk.tuple ? "tuple" : "struct", fields.join(" | ")].join("\t"));
+          }
           if (variant)
             lines.add(["P", unit, [...path, variant.name].join("::"), "V", `${key}::${variant.name}`, later(later(via, since(item)), since(variant))].join("\t"));
         }
@@ -266,7 +279,7 @@ function facts(docs) {
         return record("a");
       case "function": {
         const s = signature(crate, item);
-        lines.add(["F", key, crate, s.arity, s.ret, s.generics].join("\t"));
+        lines.add(["F", key, crate, s.arity, s.ret, s.generics, s.params].join("\t"));
         return record("f");
       }
       case "constant":
@@ -333,11 +346,12 @@ function facts(docs) {
       arity: String(inputs.length - (receiver === "-" ? 0 : 1)),
       ret: fn.inner.function.sig.output ? ty(crate, fn.inner.function.sig.output) : "()",
       generics: genericsText(generics(crate, fn.inner.function.generics)),
+      params: inputs.slice(receiver === "-" ? 0 : 1).map(([, t]) => ty(crate, t)).join(" | "),
     };
   }
 
   // -- impls: every impl block of the three crates, by its self type --
-  const ownerOf = (crate, t) => {
+  function ownerOf(crate, t) {
     if (t.resolved_path) return { key: keyOf(crate, t.resolved_path.id), args: t.resolved_path.args };
     if (t.primitive) return { key: t.primitive, args: null };
     if (t.slice) return { key: "slice", args: { angle_bracketed: { args: [{ type: t.slice }], constraints: [] } } };
@@ -345,10 +359,18 @@ function facts(docs) {
     if (t.generic) return { key: "*", args: null };
     // A reference to any type: `impl<T: ?Sized> Clone for &T`.
     if (t.borrowed_ref?.type?.generic) return { key: t.borrowed_ref.is_mutable ? "&mut" : "&", args: null };
+    // A reference to one type (`impl IntoIterator for &Vec<T>`): `&key`.
+    if (t.borrowed_ref) {
+      const inner = ownerOf(crate, t.borrowed_ref.type);
+      return inner.key && inner.key !== "*"
+        ? { key: `${t.borrowed_ref.is_mutable ? "&mut " : "&"}${inner.key}`, args: inner.args }
+        : { key: undefined };
+    }
     return { key: undefined };
-  };
+  }
   /** The owner's own generic parameters with their declared bounds. */
   function ownerParams(key) {
+    key = key.replace(/^&(?:mut )?/, "");
     if (key === "slice") return [["T", boundSet([])]];
     if (key === "array") return [["T", boundSet([])], ["N", new Set(["const"])]];
     const t = types.get(key);
@@ -392,14 +414,15 @@ function facts(docs) {
       if (impl.is_synthetic || impl.blanket_impl || impl.is_negative) continue;
       const owner = ownerOf(c, impl.for);
       // Only owners a public path reaches (or primitives and blanket impls).
-      if (!owner.key || (owner.key.includes("::") && !types.has(owner.key))) continue;
+      const bare = owner.key?.replace(/^&(?:mut )?/, "");
+      if (!owner.key || (bare.includes("::") && !types.has(bare))) continue;
       const implText = coverage(c, impl, owner) ?? `${ty(c, impl.for)} ${genericsText(generics(c, impl.generics))}`.trim();
       if (!impl.trait) {
         for (const m of impl.items) {
           const fn = docs[c].index[m];
           if (!fn || kindOf(fn) !== "function" || fn.visibility !== "public") continue;
           const s = signature(c, fn);
-          lines.add(["M", owner.key, fn.name, c, s.receiver, s.arity, since(fn), implText, s.ret, s.generics].join("\t"));
+          lines.add(["M", owner.key, fn.name, c, s.receiver, s.arity, since(fn), implText, s.ret, s.generics, s.params].join("\t"));
         }
         continue;
       }
@@ -434,7 +457,7 @@ function facts(docs) {
         }
         if (kindOf(fn) !== "function") continue;
         const s = signature(crate, fn);
-        lines.add(["R", key, fn.name, s.receiver, s.arity, since(fn), s.ret, s.generics, fn.inner.function.has_body ? "provided" : "required"].join("\t"));
+        lines.add(["R", key, fn.name, s.receiver, s.arity, since(fn), s.ret, s.generics, fn.inner.function.has_body ? "provided" : "required", s.params].join("\t"));
       }
       continue;
     }

@@ -25,7 +25,7 @@ backend exists; `check` starts no other program.
 | Latency/peak live memory                                               | reserved metric names rejected                                                                        | no additive-work pretence                                                                                                       | unsupported                                                                                    |
 | SMT/proof, liveness/fairness, code extraction/conformance, LSP, caches | deferred                                                                                              | no claims                                                                                                                       | no claims                                                                                      |
 | Agent-facing MCP                                                       | implemented local stdio                                                                               | same worker, root-confined reads, paged explanations/evidence                                                                   | built-in search (verify) and sampler (simulate), source-mapped trace steps                     |
-| Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP `code_graph`, `graph_result`, `requirement_links`, `link_result` | definite, candidate-set and unresolved links with possible callers; source-only unless a Go or Rust toolchain route is turned on | not applicable; links record reviewed intent, never proof                                      |
+| Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP `code_graph`, `graph_result`, `requirement_links`, `link_result` | resolved (one or several targets) and unresolved links with possible callers; source-only unless a Go or Rust toolchain route is turned on | not applicable; links record reviewed intent, never proof                                      |
 | TypeScript / Rust / Go scaffolds                                       | one normalized contract document from checked IR                                                      | fail-fast stubs by default; optional empty bodies; arbitrary precision, explicit dependencies/omissions                         | no runtime implementation or conformance claim                                                 |
 | Language emitter plugins                                               | explicitly registered local module; versioned API                                                     | bounded process, validated output/identities; JavaScript example                                                                | trusted executable code; registered launch targets work in CLI/MCP/GUI; no automatic discovery |
 | Local Studio                                                           | implemented                                                                                           | real compiler workers, typed scenario forms, source/durable-draft conflict saves                                                | built-in search (verify) and sampler (simulate), same scopes; replay player; three cached runs |
@@ -261,10 +261,9 @@ Link outcomes:
 
 | Outcome                                      | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolved`                                   | One definite target in the checkout                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `resolved`                                   | The complete target set: one target in the checkout, or several targets that are all real (build-constraint or cfg variants of one declaration, union members, overloads), which may include library targets. Graph schema 5; older stores re-index |
 | `library`                                    | One definite target outside the project: a library unit (level 1) or a symbol in it (level 2), recorded with how the source proves it (see the design section in `runtime-map.md`). Rust records library paths with proven bindings. TypeScript and JavaScript record library targets at existing sites. Go records imports, package-qualified names and builtins (C-14), and members of standard-library types with their declaring owner (C-17). |
-| `ambiguous`                                  | A candidate set, never a pick. It may mix checkout symbols and library targets. A set is **closed** only when it provably holds every possible target and every member is provably possible. Otherwise it is **open**, and `data.open` gives the reasons (for example a type outside the project could be the target); an open set still lists every project target                                                                                |
-| `unresolved`                                 | No target; the written name is kept. The reason, when recorded, is in `data` (`reason` in Go and TypeScript, `uncertainty` in Rust; Go's `uncertainty` `library-member-unproven` marks a member of a library-typed value). Rust may also list unverified would-be targets in `data.targets` (at most 16, else a count)                                                                                                                             |
+| `unresolved`                                 | No target: the target set cannot be known; the written name is kept. Go's `data.open` lists why its possible targets may omit the true one or hold more than one right answer. The reason, when recorded, is in `data` (`reason` in Go and TypeScript, `uncertainty` in Rust; Go's `uncertainty` `library-member-unproven` marks a member of a library-typed value). Rust may also list unverified would-be targets in `data.targets` (at most 16, else a count)                                                                                                                             |
 | failed (`unresolved`, reason `invalid-code`) | The link depends on a file that could not be read. `data.cause` names the failed file(s). It has no target, no candidates and no would-be targets                                                                                                                                                                                                                                                                                                  |
 
 **Unreadable code is failed; the unit is the file.** A file with any syntax error
@@ -355,23 +354,26 @@ descriptors. Genuinely nested operands still use the
   `mu struct{…}` fields; ranked after named symbols in search) and of
   function-local struct types; field, type, receiver and embedding references;
   `contains`.
-- **Candidates:** a name declared in several build variants (a selection on a
-  type declared in several variants is searched per variant and is definite
-  only when every build of the referencing file gives the same answer,
-  otherwise the set of their answers; any name may be a tag in a build, a
-  GOOS or GOARCH name or `cgo` too, with one of Go's port GOOS and GOARCH
-  values true, and `import "C"` needs cgo enabled); several equally shallow
-  promotion paths; interface dispatch
-  (the interface method plus every project type whose method set matches by name
-  and parameter/result counts; always open, `structural-match-unverified`);
+- **Resolved to several targets:** a declaration in several build variants
+  (any name may be a tag in a build, a GOOS or GOARCH name or `cgo` too, with
+  one of Go's port GOOS and GOARCH values true, and `import "C"` needs cgo
+  enabled): every variant that can build with the referencing file; one such
+  variant is the single target.
+- **Interface calls:** a call through a value of a checkout interface type,
+  a type parameter (through its constraint) or an interface method value is
+  definite to the interface method's declaration.
+- **Unresolved, would-be targets in `data.targets`:** a selection whose
+  per-variant answers differ; several equally shallow promotion paths;
   calls on a receiver whose type the source does not show (name-only, open,
   `receiver-type-unknown`; with only one project method of that name it stays
   unresolved, and a receiver of a standard-library or third-party type is
   unresolved); reassigned function-valued locals.
-- **Never definite:** `implements` links (unresolved, interface kept in
-  `data.interfaceId`, `structural-match-unverified`; computed type identity is an
-  annotation only). An interface that embeds two provably different
-  declarations of one method (invalid Go) has no implementers.
+- **`implements`:** definite to the interface when the type's method set
+  (methods promoted through embedding included) has every interface method
+  with a signature identical by Go type identity; otherwise unresolved,
+  interface kept in `data.interfaceId`, `structural-match-unverified`, with
+  the identity annotation. A generic interface, or an interface embedding an
+  outside one, is never definite.
 - **Library targets (C-14, module 30):** an import of a package outside the
   checkout names its unit (the import path; `go-std` for the standard library,
   `go` for a dependency, with the `go.mod` requirement's version and
@@ -848,7 +850,9 @@ checkout JSON file a captured config's `extends` names (a relative path, or a
 package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
-answer. A shared base never owns a file that a project config also includes:
+answer. Files no config includes are analysed like an editor's inferred
+projects: one program per nearest `package.json` directory and import
+closure, so they do not see globals of unrelated loose files. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
 reference or package script names and no checkout source or manifest value
@@ -1193,13 +1197,12 @@ the index with the files by content (`--no-sync`/`noSync` answers from the index
 as it is, with stale-file warnings); `status` never indexes. A selector is a
 `symbol:` ref, an exact name, a recorded qualified name or `path:line[:column]`;
 a selector that selects nothing returns up to five near matches, never selected.
-Callers' class counts are totals whatever the limit: `definite` and
-`candidateSet` are exact; `unresolved` (possible callers) is counted up to 1,000
+Callers' class counts are totals whatever the limit: `definite` is exact; `unresolved` (possible callers) is counted up to 1,000
 or the limit, whichever is larger; `countsTruncated` marks that there are more
 than that bound, so `unresolved` is a lower bound. `uses UNIT [SYMBOL]` lists
-the project links whose target, or one of whose candidates, is library unit
-`UNIT` (any ecosystem) or exactly `SYMBOL` in it, with exact `library` and
-`candidateSet` counts (MCP: action `uses`, `query` the unit, optional `symbol`).
+the project links whose target, or one of whose several targets, is library unit
+`UNIT` (any ecosystem) or exactly `SYMBOL` in it, with an exact `library`
+count (MCP: action `uses`, `query` the unit, optional `symbol`).
 It finds only stored library targets: unresolved links may hide more uses. The MCP form, its
 selector forms per language and its limits are in [the code guide](code-guide.md).
 

@@ -306,7 +306,7 @@ function reusedReport(
   registry: LanguageRegistry,
 ): IndexReport {
   const files = metadata.files;
-  const { symbols, links, unresolved, ambiguous, library } = metadata.counts;
+  const { symbols, links, unresolved, library } = metadata.counts;
   const failed = files
     .filter((file) => file.status === "failed")
     .map((file) => file.path);
@@ -332,7 +332,6 @@ function reusedReport(
     symbols,
     links,
     unresolved,
-    ambiguous,
     library,
     contextFiles: inventory.filter((file) => file.context).length,
     unclaimedCount: listing.unclaimed.length,

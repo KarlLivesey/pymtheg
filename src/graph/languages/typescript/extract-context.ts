@@ -171,6 +171,8 @@ export interface Lookup {
   recoveredMember?: boolean;
   /** The one merged declaration of `symbol` that the call's signature selects. */
   selected?: ts.Declaration;
+  /** For a receiver the checker types `any`: the members of what flows into it. */
+  flowed?: readonly ts.Symbol[];
 }
 export const isEntityChain = (node: ts.Expression): boolean =>
   ts.isIdentifier(node) ||
