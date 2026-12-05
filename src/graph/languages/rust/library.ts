@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { LibraryTarget } from "../../types.js";
 import type { Crate, MacroRegistry } from "./cargo.js";
+import type { DependencyReader } from "./dependency-source.js";
+import { sourceMeanings, type SourceRef } from "./library-registry.js";
 import {
   allocImportTypes,
   constructors,
@@ -30,6 +32,8 @@ export type LibraryPath = {
   registry?: readonly RegistryRelease[];
   imported?: boolean;
   namedImport?: boolean;
+  /** The crate's locked source, when it was read (dependency-source.ts). */
+  source?: SourceRef;
 };
 
 export const sysroot = new Set(["std", "core", "alloc", "proc_macro", "test"]);
@@ -41,6 +45,7 @@ export function dependencyUnit(
   possible: (conditions: string[]) => boolean,
   implies: (conditions: string[], condition: string) => boolean,
   probe = false,
+  reader?: DependencyReader,
 ): Omit<LibraryPath, "parts"> | undefined {
   if ((!crate.libraryDependencyGraphKnown && !probe) || sysroot.has(name))
     return;
@@ -62,7 +67,13 @@ export function dependencyUnit(
     return;
   const { libraryVersion: version, libraryVersionSource: versionSource } =
     edges[0]!;
+  const sourceKey = edges[0]!.sourceKey;
   return {
+    ...(reader &&
+    sourceKey &&
+    edges.every((edge) => edge.sourceKey === sourceKey)
+      ? { source: { key: sourceKey, reader } }
+      : {}),
     unit: {
       ecosystem: "cargo",
       unit,
@@ -166,7 +177,7 @@ export function exportNamespace(
     parts,
   } = path;
   const name = parts.join("::");
-  if (ecosystem === "cargo") return;
+  if (ecosystem === "cargo") return path.source && sourceNamespace(path);
   if (
     unit === "proc_macro" &&
     [
@@ -198,6 +209,42 @@ export function exportNamespace(
   if (standardTypes.has(name) || standardModules.get(unit)?.has(name))
     return "type";
   if (standardValues.has(name) || variants.has(name)) return "value";
+}
+
+/**
+ * The namespace of a dependency export read from the crate's source: its
+ * items, modules and macros, under any re-export.
+ */
+function sourceNamespace(path: LibraryPath): ExportNamespace | undefined {
+  const meanings = sourceMeanings(path.source!, path.parts);
+  if (!meanings) return;
+  const kinds = new Set<string>(
+    [...meanings.atoms].map((atom) =>
+      atom === "module"
+        ? "type"
+        : atom === "macro_rules" || atom === "std-macro" || atom === "proc-bang"
+          ? "bang"
+          : atom === "proc-derive"
+            ? "derive"
+            : atom === "proc-attribute"
+              ? "attribute"
+              : atom,
+    ),
+  );
+  const only = (...expected: string[]) =>
+    kinds.size === expected.length && expected.every((kind) => kinds.has(kind));
+  if (kinds.size === 1) return [...kinds][0] as ExportNamespace;
+  if (only("type", "value")) return "type-value";
+  if (only("type", "derive")) return "type-derive";
+  return "multiple";
+}
+
+/** A dependency path whose prefix the crate's source shows is a module. */
+function sourceModulePrefix(path: LibraryPath): boolean {
+  const meanings = path.source
+    ? sourceMeanings(path.source, path.parts.slice(0, -1))
+    : undefined;
+  return !!meanings && [...meanings.atoms].every((atom) => atom === "module");
 }
 
 export function permitsNamespace(
@@ -251,7 +298,8 @@ export function valuePathKind(
   if (path.parts.length === 1 || path.namedImport) return "export";
   const prefix = path.parts.slice(0, -1).join("::");
   const key = path.parts.join("::");
-  if (path.unit.ecosystem === "cargo") return;
+  if (path.unit.ecosystem === "cargo")
+    return sourceModulePrefix(path) ? "export" : undefined;
   if (standardModules.get(path.unit.unit)?.has(prefix)) return "export";
   if (variants.has(key)) return "variant";
   if (constructors.has(key) || traitMembers.has(key)) return "owner";
@@ -266,6 +314,7 @@ export function sameLibraryPath(a: LibraryPath, b: LibraryPath): boolean {
     a.parts.join("::") === b.parts.join("::") &&
     a.imported === b.imported &&
     a.namedImport === b.namedImport &&
+    a.source?.key === b.source?.key &&
     JSON.stringify(a.registry) === JSON.stringify(b.registry)
   );
 }

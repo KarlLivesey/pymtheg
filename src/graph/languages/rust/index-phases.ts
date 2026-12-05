@@ -25,6 +25,10 @@ import {
   type ToolchainDecisions,
 } from "./index-input.js";
 import { decideToolchain } from "./index-toolchain.js";
+import {
+  openDependencySources,
+  type DependencySources,
+} from "./dependency-source.js";
 
 const TARGET_HINT_LIMIT = 16;
 
@@ -51,7 +55,15 @@ function scopedAnalysis(request: ScopedRequest):
       cuts: number;
       isomorphic: boolean;
     } {
-  const { projectId, files, contextFiles, scope: edited, previous } = request;
+  const {
+    projectId,
+    files,
+    contextFiles,
+    dependencySources,
+    scope: edited,
+    previous,
+  } = request;
+  const sources = dependencySources ? { dependencySources } : {};
   const before = new Map(previous.map((file) => [file.path, file]));
   const current = new Map(files.map((file) => [file.path, file]));
   const roots = crateRoots(contextFiles, files);
@@ -91,13 +103,19 @@ function scopedAnalysis(request: ScopedRequest):
     projectId,
     files,
     contextFiles,
+    ...sources,
     scope,
   });
   if (analysis.decisionCuts) return { reason: "lookup-cut" };
   if (
     !isomorphic &&
-    rustPhases.analyze({ projectId, files: restored, contextFiles, scope })
-      .decisionCuts
+    rustPhases.analyze({
+      projectId,
+      files: restored,
+      contextFiles,
+      ...sources,
+      scope,
+    }).decisionCuts
   )
     return { reason: "lookup-cut" };
   const analyzed = new Map(analysis.files.map((file) => [file.path, file]));
@@ -118,7 +136,7 @@ function scopedAnalysis(request: ScopedRequest):
   for (const records of isomorphic ? [after] : [after, restored])
     if (
       rustPhases.resolve({
-        ...resolutionInput(projectId, records, contextFiles),
+        ...resolutionInput(projectId, records, contextFiles, dependencySources),
         scope,
       }).decisionCuts
     )
@@ -130,7 +148,8 @@ export const rustPhases = {
   analyzeScoped(request: ScopedRequest) {
     const scoped = scopedAnalysis(request);
     if ("files" in scoped) return { scoped: true as const, ...scoped };
-    const { projectId, files, contextFiles, toolchain } = request;
+    const { projectId, files, contextFiles, dependencySources, toolchain } =
+      request;
     return {
       scoped: false as const,
       reason: scoped.reason,
@@ -138,6 +157,7 @@ export const rustPhases = {
         projectId,
         files,
         contextFiles,
+        ...(dependencySources ? { dependencySources } : {}),
         ...(toolchain ? { toolchain } : {}),
       }),
     };
@@ -146,6 +166,7 @@ export const rustPhases = {
     projectId,
     files: listed,
     contextFiles: contexts,
+    dependencySources,
     toolchain,
     scope,
   }: RustAnalysisInput): {
@@ -195,6 +216,9 @@ export const rustPhases = {
         projectId,
         files: updated,
         contextFiles,
+        ...(dependencySources
+          ? { dependencyReader: openDependencySources(dependencySources) }
+          : {}),
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),
         links: linkOrder(facts.flatMap((f) => f.links)),
       },
@@ -328,10 +352,16 @@ export const rustPhases = {
     };
   },
   resolve(
-    input: Parameters<typeof resolveRust>[0] & { scope?: readonly string[] },
+    input: Parameters<typeof resolveRust>[0] & {
+      scope?: readonly string[];
+      dependencySources?: DependencySources;
+    },
   ) {
     const ctx = {
       ...input,
+      ...(input.dependencySources
+        ? { dependencyReader: openDependencySources(input.dependencySources) }
+        : {}),
       files: pathOrder(input.files),
       contextFiles: pathOrder(input.contextFiles),
       symbols: symbolOrder(input.symbols),
