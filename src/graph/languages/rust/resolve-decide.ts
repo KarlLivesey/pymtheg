@@ -13,6 +13,7 @@ import { coreMethodFor } from "./resolve-core-receiver.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
+import { traitImplMethods } from "./resolve-trait-objects.js";
 import {
   definiteMacro,
   projectNeutral,
@@ -233,7 +234,10 @@ export function decideLinks(st: RustResolver) {
     }
   }
 
-  if (st.derived) macroBodyCalls(st, st.derived);
+  if (st.derived) {
+    macroBodyCalls(st, st.derived);
+    traitImplMethods(st, st.derived);
+  }
 
   st.pathCallCache.clear();
 

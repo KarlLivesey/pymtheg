@@ -1034,10 +1034,10 @@
         "name": "speak",
         "kind": "method"
       },
-      "at": "speak",
+      "at": "fn speak(&self) {}",
       "range": {
-        "start": 502,
-        "end": 507
+        "start": 499,
+        "end": 517
       }
     },
     {
@@ -1053,10 +1053,10 @@
         "name": "speak",
         "kind": "method"
       },
-      "at": "speak",
+      "at": "fn speak(&self) {}",
       "range": {
-        "start": 542,
-        "end": 547
+        "start": 539,
+        "end": 557
       }
     },
     {

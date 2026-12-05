@@ -2,7 +2,7 @@
 /** Deciding one link against the checkout's own symbols. */
 import type { GraphLink, Json } from "../../types.js";
 import { boundMethod } from "./resolve-bounds.js";
-import { objectMethod, traitMember } from "./resolve-trait-objects.js";
+import { objectMethod } from "./resolve-trait-objects.js";
 import { base, compact, str, withoutFailedFiles } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { broken, ownerPlace, sitePlaces } from "./resolve-layout.js";
@@ -265,19 +265,7 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
               })()
             : l.kind === "macros"
               ? macroLookup(st, name, l, loc, scope)
-              : d.traitMember
-                ? traitMember(
-                    st,
-                    find(
-                      st,
-                      name.slice(0, name.lastIndexOf("::")),
-                      loc,
-                      scope,
-                      ns,
-                    ),
-                    str(d.traitMember),
-                  )
-                : find(st, name, loc, scope, ns);
+              : find(st, name, loc, scope, ns);
         if (l.kind === "patterns")
           result = {
             ...result,
