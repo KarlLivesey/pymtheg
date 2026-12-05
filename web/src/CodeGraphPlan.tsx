@@ -8,6 +8,7 @@ import type {
   PlanVersionItem,
 } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
+import { PlannedEdit } from "./CodeGraphPlanForms";
 import { plannedNode, STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 
 export function PlanProgress({
@@ -71,8 +72,18 @@ export function PlanProgress({
 }
 
 /** The planned notes of up to three items, read one by one. */
-export function PlannedNotes({ items }: { items: string[] }) {
-  const key = items.slice(0, 3).join(" ");
+export function PlannedNotes({
+  items,
+  revision,
+  edit,
+}: {
+  items: string[];
+  /** The plan revision read: a new one reads the notes again. */
+  revision: string;
+  /** Editing, where offered: the version's items and what to do once saved. */
+  edit?: { items: PlanVersionItem[]; onSaved: () => void };
+}) {
+  const key = items.length ? revision + " " + items.slice(0, 3).join(" ") : "";
   const [read, setRead] = useState<{
     key: string;
     details: PlanItemDetail[];
@@ -84,6 +95,7 @@ export function PlannedNotes({ items }: { items: string[] }) {
     Promise.all(
       key
         .split(" ")
+        .slice(1)
         .map((item) =>
           api(
             "code-graph/plan-item?item=" + encodeURIComponent(item),
@@ -135,6 +147,15 @@ export function PlannedNotes({ items }: { items: string[] }) {
                 )
                 .join(", ")}
             </p>
+          )}
+          {edit && (
+            <PlannedEdit
+              key={revision}
+              item={d.item}
+              note={d.note}
+              items={edit.items}
+              onSaved={edit.onSaved}
+            />
           )}
         </article>
       ))}

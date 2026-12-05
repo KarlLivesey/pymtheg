@@ -6,7 +6,13 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { StudioError } from "./service.js";
-import type { StudioRoute } from "./server-http.js";
+import { abortOnClose, body, type StudioRoute } from "./server-http.js";
+import {
+  editPlanned,
+  planEditInput,
+  planHere,
+  planHereInput,
+} from "./code-graph-planning.js";
 import {
   readCodeGraph,
   type CodeGraphJobs,
@@ -64,9 +70,32 @@ function request(url: URL): CodeGraphRequest | null {
 }
 
 export function codeGraphRoutes(jobs: CodeGraphJobs) {
-  return async ({ req, url, send }: StudioRoute): Promise<boolean> => {
-    if (req.method !== "GET" || !url.pathname.startsWith("/api/code-graph/"))
-      return false;
+  return async ({
+    req,
+    res,
+    url,
+    service,
+    send,
+  }: StudioRoute): Promise<boolean> => {
+    if (!url.pathname.startsWith("/api/code-graph/")) return false;
+    // Planning from the graph: ordinary planning records and plan versions.
+    if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
+      return send(
+        await planHere(
+          service,
+          planHereInput(await body(req)),
+          abortOnClose(res).signal,
+        ),
+      );
+    if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
+      return send(
+        await editPlanned(
+          service,
+          planEditInput(await body(req)),
+          abortOnClose(res).signal,
+        ),
+      );
+    if (req.method !== "GET") return false;
     if (url.pathname === "/api/code-graph/plan")
       return send(
         await plan(jobs.root, parameter(url, "version") || undefined),
