@@ -24,3 +24,23 @@ pin's main and candidate graphs, and draws a fixed-seed sample of newly resolved
 
 Sample of 30 new value references: 30 right (callback arguments, shorthand and
 property values, decorators, computed keys, imported functions as values).
+
+## Rule 1: local binding symbols (with rule 2)
+
+| | main | candidate |
+| --- | ---: | ---: |
+| Level 2, 9 pins (scoreboard) | 88.07% | 91.07% |
+| Level 2 without `contains` (diff.mjs) | 87.03% | 90.08% |
+| Like-for-like Level 2 (sites on main) | 87.03% | 89.96% |
+| Calls and types `local` → resolved | | 11,458 |
+| Symbols | 58,657 | 68,639 (+17%: 5,714 constant, 2,597 parameter, 1,437 type, 181 variable, 53 interface) |
+| Symbol keys changed / definite links changed or lost | | 0 / 0 |
+
+Per pin, Level 2: zod 94.68 → 96.07, floating-ui 71.13 → 76.32, hono 91.51 →
+94.47, oclif 95.11 → 95.70, zustand 83.83 → 93.01, puppeteer 90.84 → 91.74,
+react-hook-form 78.53 → 87.51, trpc 90.71 → 92.88, yargs 52.89 → 57.19.
+Sample of 30 newly resolved sites: 30 right (destructured hook results,
+`useState` setters, callback parameters such as `done`, `next` and `set`,
+local types). Cold index, main twice then candidate: hono 75.9 / 65.7 s →
+73.4 s, peak 1.64 / 1.53 → 1.41 GB; zod 74.5 / 80.9 s → 86.0 s, peak 2.57 /
+2.56 → 2.56 GB (within main's own spread).
