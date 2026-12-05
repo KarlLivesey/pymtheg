@@ -50,7 +50,7 @@ export function typescriptTokens(
   };
   const visit = (node: ts.Node) => {
     const start = node.getStart(file);
-    const kind = ts.SyntaxKind[node.kind]!;
+    const kind = ts.SyntaxKind[node.kind];
     const entry = stream.values.length;
     push(start, node.end, kind);
     let position = start;
