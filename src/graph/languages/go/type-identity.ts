@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import type { GraphSymbol } from "../../types.js";
-import type { TypeTerm } from "./model.js";
 
 /** A type's identity (see `GoResolver.identity`). */
 export type Identity =
@@ -119,22 +118,10 @@ export function identical(a: Identity, b: Identity): boolean | undefined {
   }
 }
 
-/**
- * The crude, over-inclusive signature test: the same number of results, and of
- * parameters unless either is variadic, where both signatures are known.
- */
 /** A method declared with its own type parameters (`func (T) M[U any]()`). */
 export function ownTypeParameters(method: GraphSymbol): boolean {
   return (
     method.kind === "method" &&
     !!(method.data as { generic?: boolean } | undefined)?.generic
   );
-}
-
-export function countsMatch(a: GraphSymbol, b: GraphSymbol): boolean {
-  const x = (a.data as { sig?: TypeTerm } | undefined)?.sig;
-  const y = (b.data as { sig?: TypeTerm } | undefined)?.sig;
-  if (x?.k !== "fn" || y?.k !== "fn") return true;
-  if (x.r.length !== y.r.length) return false;
-  return !!x.v || !!y.v || x.p.length === y.p.length;
 }

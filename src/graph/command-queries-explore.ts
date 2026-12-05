@@ -86,7 +86,7 @@ export function exploreQuery(
       callers: view.links(callers.slice(0, limit)),
       callees: view.links(callees.slice(0, limit)),
       callerCounts: {
-        ...graphStore.incomingCallCounts(store, symbol.id),
+        definite: graphStore.incomingCallCount(store, symbol.id),
         possible: Math.min(possible.length, limit),
       },
       possibleCallersTruncated: possible.length > limit,
@@ -103,9 +103,7 @@ export function exploreQuery(
         visited: new Set([from.id]),
         truncated: false,
       };
-      const route =
-        callRoute(store, search, from.id, to.id, depth, limit, false) ??
-        callRoute(store, search, from.id, to.id, depth, limit, true);
+      const route = callRoute(store, search, from.id, to.id, depth, limit);
       if (route)
         routes.push({
           from: from.id,

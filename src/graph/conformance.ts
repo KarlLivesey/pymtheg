@@ -37,7 +37,7 @@ export interface ConformanceExpectations {
     source: { name: string; kind: string } | null;
     target: Selector | null;
     candidates?: Selector[];
-    /** Library targets: the only target (target null, no candidates) or candidate-set members. */
+    /** Library targets: the only target (target null, no candidates) or members of a set of several targets. */
     libraries?: LibraryTarget[];
   } & PositionExpectation)[];
 }

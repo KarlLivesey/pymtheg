@@ -19,13 +19,13 @@ import type {
   Json,
   ResolutionFile,
 } from "../../types.js";
-import { DISPATCH_LIMIT, type Decision } from "./decision.js";
+import type { Decision } from "./decision.js";
 import { TYPE_KINDS } from "./model.js";
 import type { ToolchainFact, ToolchainPair } from "./toolchain-facts.js";
 
 /** How the toolchain route decided a link, for the link notes. */
 export interface ToolchainNote {
-  upgrade: "definite" | "verified" | "external" | "library";
+  upgrade: "definite" | "external" | "library";
   from: "definite" | "candidates" | "unresolved" | "invalid";
   sourceOnly?: string;
 }
@@ -134,9 +134,8 @@ function sourceState(
 
 /**
  * The toolchain's decision for a link with a fact, or undefined (the
- * source-only decision stands). It may upgrade an unresolved, failed or
- * candidate link to a definite target, or a candidate set to a verified
- * implementer set. Where the source-only route has a different definite
+ * source-only decision stands). It may upgrade an unresolved or failed
+ * link to a definite target (an interface call's is the interface method). Where the source-only route has a different definite
  * target, the toolchain's is used for this configuration and the source's
  * is kept as `sourceOnly` (a disagreement, counted in the report).
  */
@@ -147,7 +146,7 @@ export function toolchainDecide(
 ): Decision | undefined {
   const fact = (link.data as { tc?: ToolchainFact } | undefined)?.tc;
   if (!fact) return undefined;
-  const { ids, from, sourceTarget } = sourceState(route, source);
+  const { from, sourceTarget } = sourceState(route, source);
   if (fact.dir !== undefined) {
     // The package go compiles for this import, in the project's own tree
     // (for a vendored module, its vendor/ directory).
@@ -173,55 +172,8 @@ export function toolchainDecide(
     const target = symbolAt(route, fact.at);
     // Declared in a file the graph could not read: the source decision stands.
     if (!target) return undefined;
-    if (fact.c === "iface" || fact.c === "typeparam") {
-      // Without the implementer set (the universe had errors), the
-      // interface method alone decides nothing.
-      if (!fact.d) return undefined;
-      const methods = fact.d.map((at) => symbolAt(route, at));
-      // A method outside the graph (a failed file, or promoted from an
-      // external embedded type), or an interface method (promoted from an
-      // embedded interface: a nested dispatch the list does not expand):
-      // not a complete set, so the source decision stands.
-      if (
-        methods.some(
-          (method) =>
-            !method ||
-            (method.data as { interface?: boolean } | undefined)?.interface,
-        )
-      )
-        return undefined;
-      // Members the source-only route found in files outside this
-      // configuration (other GOOS, build tags, cgo) are kept: the toolchain
-      // can neither confirm nor refute them.
-      const elsewhere = ids.filter((id) => {
-        const symbol = route.symbolsById.get(id);
-        return !!symbol && outsideConfiguration(route, symbol.file);
-      });
-      return {
-        ids: unique([
-          target.id,
-          ...methods.map((method) => method!.id),
-          ...elsewhere,
-        ]),
-        definite: false,
-        dispatch: true,
-        limit: DISPATCH_LIMIT,
-        // Verified for the loaded packages of this configuration; a type
-        // outside them (another configuration, a dependent module, a
-        // dependency's type) may still implement the interface.
-        open: ["external-implementers-possible"],
-        toolchain: "verified",
-        from,
-      };
-    }
-    // A reference to an interface method (a method value): the identifier
-    // names the interface method, but what it calls is a dispatch set; the
-    // source-only set is kept.
-    if (
-      source.dispatch &&
-      (target.data as { interface?: boolean } | undefined)?.interface
-    )
-      return undefined;
+    // A call through an interface value or a type parameter selects the
+    // interface method: that method is the target, as for any other call.
     return {
       ids: [target.id],
       definite: true,

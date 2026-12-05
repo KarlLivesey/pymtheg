@@ -267,7 +267,7 @@ test("locals shadow imports and package functions", async () => {
   );
 });
 
-test("implicit interface satisfaction is structural and pointer-aware; signatures only annotate", async () => {
+test("implicit interface satisfaction is pointer-aware and definite only with identical signatures", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "api/api.go":
@@ -290,25 +290,19 @@ test("implicit interface satisfaction is structural and pointer-aware; signature
     .filter((link) => link.kind === "implements")
     .map(
       (link) =>
-        `${link.at.split(" ")[0]}->${link.targetName}${link.data.pointerReceiver ? "*" : ""}:${link.data.identity}`,
+        `${link.at.split(" ")[0]}->${link.targetName}${link.data.pointerReceiver ? "*" : ""}:${link.data.identity}:${link.target ?? "unresolved"}`,
     )
     .sort();
-  // Never definite (no-toolchain fallback): matched by method name and count;
-  // `Wrong`'s Read(string) is kept, annotated as a different signature.
-  assert.ok(
-    links
-      .filter((link) => link.kind === "implements")
-      .every((link) => link.target === null),
-  );
+  // `Wrong`'s Read(string) matches by name and count only: not definite.
   assert.deepEqual(impl, [
-    "File->Both*:identical",
-    "File->Reader*:identical",
-    "Value->Reader:identical",
-    "Wrong->Reader:different",
+    "File->Both*:identical:api/api.go:interface:Both",
+    "File->Reader*:identical:api/api.go:interface:Reader",
+    "Value->Reader:identical:api/api.go:interface:Reader",
+    "Wrong->Reader:different:unresolved",
   ]);
 });
 
-test("calls through interface values are candidates with the interface method, or unresolved", async () => {
+test("calls through interface values link to the interface method, with or without implementers", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": [
@@ -321,13 +315,14 @@ test("calls through interface values are candidates with the interface method, o
       "",
     ].join("\n"),
   });
-  assert.deepEqual(call(links, "p/p.go", "s.Area").candidates, [
-    "p/p.go:method:(Sq).Area",
+  assert.equal(
+    call(links, "p/p.go", "s.Area").target,
     "p/p.go:method:Shape.Area",
-  ]);
-  assert.equal(call(links, "p/p.go", "s.Area").target, null);
-  assert.equal(call(links, "p/p.go", "l.Nobody").target, null);
-  assert.deepEqual(call(links, "p/p.go", "l.Nobody").candidates, []);
+  );
+  assert.equal(
+    call(links, "p/p.go", "l.Nobody").target,
+    "p/p.go:method:Lonely.Nobody",
+  );
 });
 
 test("embedding promotes methods at the shallowest depth; equal depths are candidates", async () => {
