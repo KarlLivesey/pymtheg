@@ -67,6 +67,8 @@ const failure = (error: unknown, jobId?: string) =>
     },
     true,
   );
+/** Actions that write planning data; they run in the connection's write order. */
+const writeActions = new Set(["requirement", "add", "remove", "refresh"]);
 async function wait(
   job: LinkJob,
   ctx: ServerContext,
@@ -225,7 +227,14 @@ export function registerLinkTools(
         .strict(),
     },
     async (a, ctx) => {
+      // Writes take their place in the connection's planning-write order at
+      // once, and run after every earlier planning write has finished.
+      const slot = writeActions.has(a.action)
+        ? agentWorkspace.reservePlanningWrite(workspace)
+        : null;
+      let job: LinkJob | undefined;
       try {
+        await slot?.ready;
         const allowed: Record<string, string[]> = {
           requirement: ["id", "title", "text", "owner"],
           add: ["record", "selector", "note"],
@@ -295,16 +304,21 @@ export function registerLinkTools(
         if (a.action === "requirement" || a.action === "add")
           if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
             input.trust = a.trust;
-        const job = linkJobs.start(workspace.links, a.action, input);
+        const started = linkJobs.start(workspace.links, a.action, input);
+        job = started;
+        slot?.release(started.done);
+        // A record create is a short write: when waiting, return the record
+        // itself rather than a handle after the inline bound.
         if (a.wait)
           await wait(
-            job,
+            started,
             ctx,
-            () => linkJobs.cancel(workspace.links, job.id),
-            true,
+            () => linkJobs.cancel(workspace.links, started.id),
+            a.action !== "requirement",
           );
-        return result(job, a.section, 0, a.limit);
+        return result(started, a.section, 0, a.limit);
       } catch (e) {
+        if (!job) slot?.release();
         return failure(e, linkJobs.activeId(workspace.links) ?? undefined);
       }
     },

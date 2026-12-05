@@ -8,7 +8,7 @@
  *
  * An entry's stored state is `planned`, `dropped` or `carried`; `built` is
  * stored only in a finished version, as the outcome. While a version is open,
- * built-ness is computed from code links (never claimed): see `entryProgress`. */
+ * progress is computed (never claimed): see `plan-progress.ts`. */
 import { createHash } from "node:crypto";
 import type { CodeLinkState } from "./code-links-types.js";
 
@@ -84,26 +84,3 @@ export type EntryProgressState =
   | "unverified"
   | "dropped"
   | "carried";
-/** An open-version entry's state now. Built needs at least one active link
- * whose symbol is present (ok, changed or moved) and that is new or changed
- * since the item entered the version, and no link the graph cannot confirm.
- * A link that is missing, ambiguous or unverifiable makes the item
- * `unverified`, never built. */
-export function entryProgress(
-  entry: PlanVersionEntry,
-  links: readonly ItemLink[],
-): EntryProgressState {
-  if (entry.state === "dropped" || entry.state === "carried")
-    return entry.state;
-  if (entry.state === "built") return "built";
-  if (!links.length) return "planned";
-  if (links.some((l) => !["ok", "changed", "moved"].includes(l.state)))
-    return "unverified";
-  // Compared with the code as it was when the item entered the version, not
-  // with what the link recorded: a link still "changed" from an earlier
-  // version is not new work.
-  const fresh = links.some(
-    (l) => !entry.baseline || entry.baseline[l.id] !== l.fingerprint,
-  );
-  return fresh ? "built" : "planned";
-}
