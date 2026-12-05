@@ -359,7 +359,7 @@ test("a global whose variable declarations disagree on the type is not a merged 
   assert.equal(agree.data.mergedGlobal, true);
 });
 
-test("a merged global beside an unread file stays withheld", async () => {
+test("a merged global beside an unread file that declares no global keeps its set", async () => {
   const { request, read, write } = await project();
   await environmentLayout(write, 'console.log("x");\nexport {};\n', {
     "src/broken.ts": "export const z = 1;\nlet = ;\n",
@@ -367,8 +367,8 @@ test("a merged global beside an unread file stays withheld", async () => {
   await request("index");
   read((store) => {
     const link = linkAt(store, "console.log");
-    assert.equal(link.resolution, "unresolved");
-    assert.equal(link.data.mergedGlobal, undefined);
+    assert.equal(link.data.mergedGlobal, true);
+    assert.ok(link.data.assumes.includes("no-unseen-declarations"));
   });
 });
 

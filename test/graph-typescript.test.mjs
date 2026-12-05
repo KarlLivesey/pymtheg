@@ -310,6 +310,16 @@ const links = [
     target(API, "start", "method"),
     nth(API, "start", 1),
   ),
+  // The unresolved control: a name nothing declares.
+  link(
+    API,
+    "calls",
+    "undeclared",
+    { name: "format", kind: "function" },
+    null,
+    "undeclared",
+  ),
+  // A library global beside the failed src/broken.ts, which declares none.
   link(
     API,
     "calls",
@@ -317,6 +327,16 @@ const links = [
     { name: "format", kind: "function" },
     null,
     "String",
+    {
+      libraries: [
+        {
+          ecosystem: "typescript-lib",
+          unit: "es",
+          symbol: "String",
+          evidence: "declared-builtin",
+        },
+      ],
+    },
   ),
   link(
     API,
