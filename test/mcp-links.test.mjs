@@ -356,7 +356,15 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
         )
       ).stdout,
     );
-    assert.deepEqual(mcp.summary.toolchain, cli.toolchain);
+    // MCP carries the route's state and counts; the cache key and probe are
+    // in section detail.
+    assert.equal(mcp.summary.toolchain.go.state, cli.toolchain.go.state);
+    assert.equal(
+      mcp.summary.toolchain.go.upgradedLinks,
+      cli.toolchain.go.upgradedLinks,
+    );
+    assert.equal(mcp.summary.toolchain.go.key, undefined);
+    assert.equal(mcp.summary.toolchain.detailRef, "toolchain");
     assert.ok(cli.data.links.some((l) => l.decidedBy === "toolchain"));
     for (const l of cli.data.links) {
       const row = mcp.items.find((r) => r.ref === l.id);
@@ -386,7 +394,7 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
         )
       ).stdout,
     );
-    assert.deepEqual(stale.summary.toolchain, raw.toolchain);
+    assert.equal(stale.summary.toolchain.go.state, raw.toolchain.go.state);
     assert.ok(
       raw.warnings.some((w) => w.code === "toolchain-inputs-not-rechecked"),
     );

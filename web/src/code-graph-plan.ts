@@ -1,78 +1,94 @@
 // SPDX-License-Identifier: MIT
-// The plan over the code graph: which planned items each node of a level
-// holds, by the code links the plan version reports (no second matcher), and
-// the planned items with no code yet, drawn as their own nodes.
+// The plan over one level of the code graph, as the server works it out for
+// the nodes on screen (src/studio/code-graph-plan.ts): what each node holds,
+// the planned items drawn here, parts and planned connections. The browser
+// maps the server's node keys to the level's node ids and holds nothing more.
+import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import type {
-  PlanVersionItem,
-  PlanVersionStatus,
-} from "../../src/architecture/plan-versions-store";
+  NodePlan,
+  PlanLevel,
+  PlanLevelRequest,
+} from "../../src/studio/code-graph-plan";
 import type { Level, LevelData } from "./code-graph-draw";
 
-export type PlanStatus = Pick<PlanVersionStatus, "version" | "versions"> &
-  Partial<Pick<PlanVersionStatus, "revision">> & {
-    /** Planned connections between the version's items (record IDs). */
-    connections?: { from: string; to: string; kind: string }[];
-  };
-/** A planned item's node id at the project level. */
+/** The plan answer for the level being shown. */
+export type PlanStatus = PlanLevel;
+/** A planned item's node id. */
 export const plannedNode = (item: PlanVersionItem) => "plan:" + item.item;
 
-/** The planned items whose code is in each node of this level. */
-export function planByNode(
-  plan: PlanStatus | null,
-  level: Level,
-  data: LevelData,
-): Map<string, PlanVersionItem[]> {
-  const byNode = new Map<string, PlanVersionItem[]>();
-  const add = (node: string, item: PlanVersionItem) => {
-    const list = byNode.get(node) ?? [];
-    if (!list.includes(item)) list.push(item);
-    byNode.set(node, list);
-  };
-  for (const item of plan?.version?.items ?? [])
-    for (const link of item.links) {
-      if (level.type === "folder") {
-        const prefix = level.dir ? level.dir + "/" : "";
-        if (!link.path.startsWith(prefix)) continue;
-        const rest = link.path.slice(prefix.length);
-        add(rest.split("/")[0]!, item);
-      } else if ("symbols" in data) {
-        if (link.path !== data.path) continue;
-        const symbol = data.symbols.find((s) => s.identity === link.identity);
-        add(symbol?.id ?? "@file", item);
-      } else if ("focus" in data) {
-        const node = data.nodes.find(
-          (n) => n.file === link.path && n.name === link.identity,
-        );
-        if (node) add(node.id, item);
-      }
-    }
-  return byNode;
+export interface PlanOverlay {
+  byNode: Map<string, NodePlan>;
+  planned: PlanVersionItem[];
+  parts: Map<string, number>;
+  connections: { from: string; to: string; kinds: Record<string, number> }[];
 }
 
-/**
- * Kinds that are code: a planned item of one of them is drawn as a node.
- * Requirements, decisions, risks and the like are not code; they appear in
- * the panel's plan sections instead.
- */
-const CODE_KINDS = new Set([
-  "component",
-  "module",
-  "type",
-  "interface",
-  "function",
-  "method",
-  "field",
-  "constant",
-]);
+/** What to ask the server for this level: its kind and the nodes on screen. */
+export function planRequest(
+  level: Level,
+  data: LevelData | null,
+): PlanLevelRequest | null {
+  if (level.type === "plan") return { type: "plan", item: level.item };
+  if (!data) return null;
+  if (level.type === "folder" && "nodes" in data && !("focus" in data))
+    return {
+      type: "folder",
+      dir: level.dir,
+      nodes: data.nodes.map((n) => n.id),
+    };
+  if (level.type === "file") return { type: "file", path: level.path };
+  if ("focus" in data)
+    return {
+      type: "declarations",
+      nodes: data.nodes.map((n) => n.file + "\u0000" + n.name),
+    };
+  return null;
+}
 
-/** Items of the version still waiting for code (planned, no code link) that are code. */
-export function plannedOnly(plan: PlanStatus | null): PlanVersionItem[] {
-  return (plan?.version?.items ?? []).filter(
-    (item) =>
-      item.state === "planned" &&
-      item.links.length === 0 &&
-      CODE_KINDS.has(item.kind),
-  );
+/** The server's answer keyed by this level's node ids. */
+export function planOverlay(
+  plan: PlanStatus,
+  data: LevelData | null,
+): PlanOverlay {
+  const id = (key: string) => {
+    if (key.startsWith("plan:") || !data) return key;
+    if ("symbols" in data)
+      return key === "@file"
+        ? key
+        : (data.symbols.find((s) => s.identity === key)?.id ?? "@file");
+    if ("focus" in data) {
+      const [file, name] = key.split("\u0000");
+      return (
+        data.nodes.find((n) => n.file === file && n.name === name)?.id ?? key
+      );
+    }
+    return key;
+  };
+  const byNode = new Map<string, NodePlan>();
+  for (const [key, entry] of Object.entries(plan.nodes)) {
+    const node = id(key);
+    const seen = byNode.get(node);
+    byNode.set(
+      node,
+      seen
+        ? {
+            items: seen.items + entry.items,
+            built: seen.built + entry.built,
+            list: [...seen.list, ...entry.list],
+          }
+        : entry,
+    );
+  }
+  return {
+    byNode,
+    planned: plan.planned,
+    parts: new Map(Object.entries(plan.parts).map(([k, n]) => [id(k), n])),
+    connections: plan.connections.map((c) => ({
+      ...c,
+      from: id(c.from),
+      to: id(c.to),
+    })),
+  };
 }
 
 export const STATE_LABEL: Record<PlanVersionItem["state"], string> = {
