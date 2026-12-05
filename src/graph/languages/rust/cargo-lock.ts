@@ -62,6 +62,9 @@ export const withConfigOverrides = (
     facade: !overrides.open && !overrides.names.has(facade),
   };
 
+/** A lock entry's key: what pins a registry package's source with its checksum. */
+export const lockKey = (name: string, version: string) => `${name}@${version}`;
+
 /** The captured lockfiles by path, and their packages by name (built on demand). */
 export type LockFiles = {
   locks: Map<string, TomlTable | null>;

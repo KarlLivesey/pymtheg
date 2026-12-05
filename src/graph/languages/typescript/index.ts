@@ -9,6 +9,7 @@ import type {
   LibraryTarget,
   LinkResolution,
 } from "../../types.js";
+import { followedConfigs } from "./project-follow.js";
 import type { TargetFact } from "./extract.js";
 import {
   CONTEXT_PATTERNS,
@@ -82,6 +83,7 @@ export function typescriptModule(
     // `.d.ts`, `.d.mts` and `.d.cts` are covered by the `.ts`, `.mts` and `.cts` claims.
     extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
     contextFiles: CONTEXT_PATTERNS,
+    followContexts: followedConfigs,
     dependencyInputs: true,
     reportsAnalysisPath: true,
     incrementalAnalysis: true,
@@ -303,7 +305,13 @@ export function typescriptModule(
         if (!complete) continue;
         const libraries = data?.libraryFacts ?? [];
         if (libraries.length) {
-          if (data?.assumes?.length) continue;
+          // A library answer rests on no assumption, except that a failed
+          // file of the program declares nothing that changes it, which
+          // checkout answers share (failed names are checked in extraction).
+          if (
+            data?.assumes?.some((label) => label !== "no-unseen-declarations")
+          )
+            continue;
           if (ids.length + libraries.length === 1)
             resolutions.push({ linkId: link.id, library: libraries[0]! });
           else

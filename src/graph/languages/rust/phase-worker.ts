@@ -2,9 +2,11 @@
 import "../../../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { rustPhases } from "./index.js";
+import { prepareDependencyParser } from "./dependency-facts.js";
 import type { PhaseMessage, PhaseRequest } from "./phase-runner.js";
 
 const request = workerData as PhaseRequest;
+await prepareDependencyParser();
 const send = (message: PhaseMessage) => parentPort!.postMessage(message);
 try {
   const result =

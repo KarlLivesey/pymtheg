@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { DependencyReader } from "./dependency-source.js";
 import type {
   AddedLink,
   GraphLink,
@@ -52,6 +53,8 @@ export const rustDecisionOrder: {
 export function resolveRust(
   ctx: Pick<ResolutionContext, "projectId" | "symbols" | "links"> & {
     contextFiles: Parameters<typeof crates>[0];
+    /** Locked dependency source of this index (dependency-source.ts). */
+    dependencyReader?: DependencyReader;
     files: readonly {
       path: string;
       module: string;
