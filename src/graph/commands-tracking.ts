@@ -2,7 +2,7 @@
 // What the graph command wraps around module calls and store reads: C-48
 // call announcements, cancellation checkpoints and progress.
 import type { GraphExecutionOptions } from "./commands.js";
-import { LanguageRegistry } from "./registry.js";
+import { languageRegistry, type LanguageRegistry } from "./registry.js";
 import { awaitingModuleCall } from "./sections.js";
 import type { ToolchainRequest } from "./types.js";
 
@@ -58,7 +58,7 @@ export function trackedRegistry(
   rustRefresh: () => ToolchainRequest["rustRefresh"],
 ): LanguageRegistry {
   let parsed = 0;
-  return new LanguageRegistry(
+  return languageRegistry(
     registry.modules.map((module) => ({
       ...module,
       ...(module.parse
