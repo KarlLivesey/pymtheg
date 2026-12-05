@@ -271,7 +271,7 @@ test("an unseen inherent impl must be in the type's crate to explain a miss", as
   assert.deepEqual(theirs.reasons, ["trait-dispatch"]);
 });
 
-test("receivers: a type declared in the failed file withholds; a closure parameter is its own reason", async () => {
+test("receivers: a type declared in the failed file withholds; a closure parameter's type meets it too", async () => {
   // From alacritty (display/mod.rs:1441): `self.window` has a type declared
   // in a file the parser rejected (display/window.rs:136, attributes on a
   // parameter), so the chain on it is withheld. The same chain through a
@@ -316,9 +316,9 @@ test("receivers: a type declared in the failed file withholds; a closure paramet
   const width = g.links.find((l) => l.data.method === "width");
   assert.equal(width.resolution, "resolved");
   assert.equal(g.symbols.get(width.targetId).identity, "impl Size::width");
-  // The closure parameter's type is not read from source at all; reading
-  // window.rs could not type it, so the failure is not named.
+  // The closure parameter is `&Size` from `Iterator::for_each`'s bound; an
+  // impl of `Size` in the unread window.rs could add a `height`.
   const height = g.links.find((l) => l.data.method === "height");
   assert.equal(height.resolution, "unresolved");
-  assert.equal(height.data.uncertainty.includes(FAILED), false);
+  assert.equal(height.data.uncertainty.includes(FAILED), true);
 });

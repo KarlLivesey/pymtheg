@@ -27,7 +27,7 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
     ...(moreGo ? ["break", "break", "gomod", "gomod", "move", "move"] : []),
     // A renamed function gets its old name back: callers elsewhere that
     // went unresolved resolve again (a new name other files already call).
-    ...(nameDelta ? ["restore", "restore", "restore"] : []),
+    ...(nameDelta ? ["restore", "restore", "restore", "method", "method"] : []),
   ];
   const renamed = [];
   const goTargets = new Map();
@@ -77,6 +77,15 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
               text: text.replace(header, `$1${name}`),
             };
           }
+        }
+        break;
+      }
+      case "method": {
+        // A method on one of the file's types: its method set changes.
+        const types = [...source.matchAll(/^type (\w+) struct \{/gm)];
+        if (types.length) {
+          const type = pick(types)[1];
+          return { file, kind, text: source + `\nfunc (*${type}) ${name}() int { return 1 }\n` };
         }
         break;
       }

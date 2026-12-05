@@ -149,7 +149,10 @@ test("lexical references and calls use the declaration in the checker's scope", 
         ["title", source.indexOf("title =")],
         ["callback", source.indexOf("callback:")],
       ]) {
-        const reference = graph.link("use.ts", name, "references");
+        const [reference, ...rest] = graph
+          .links("use.ts", name, "references")
+          .filter((link) => link.data.typeof);
+        assert.equal(rest.length, 0);
         assert.equal(graph.target(reference), "use.ts#CommandPalette");
         assert.deepEqual(reference.data.localBinding, {
           name,
@@ -157,6 +160,14 @@ test("lexical references and calls use the declaration in the checker's scope", 
           end: start + name.length,
         });
       }
+      // `void callback`: a called parameter named as a value.
+      assert.deepEqual(
+        graph
+          .links("use.ts", "callback", "references")
+          .filter((link) => !link.data.typeof)
+          .map((link) => graph.target(link)),
+        ["use.ts#CommandPalette.[param].callback"],
+      );
       assert.equal(
         target("callback", "calls"),
         "use.ts#CommandPalette.[param].callback",
@@ -301,7 +312,7 @@ test("unnamed JSDoc function type parameters do not stop symbol extraction", asy
         "function plain() {}",
         "",
       ].join("\n"),
-      "use.js": "plain();\n",
+      "use.js": '/// <reference path="types.ts" />\nplain();\n',
     },
     async (graph, report) => {
       clean(report);

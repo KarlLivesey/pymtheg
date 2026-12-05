@@ -54,3 +54,21 @@ library members, 1 complete candidate set (`createHash` overloads). Against main
 keep their own symbol as the target. Sample of 30 retargeted calls: 30 right
 (`await import(...)` exports, `getLogger()` → `Logger.debug`, `useForm()` →
 `UseFormReturn.register`, `const { parse } = schema` → `ZodType.parse`).
+
+## Follow-ups: typed destructured parameters and local value references
+
+Nine pins (mermaid, svelte, redux-toolkit, trpc, yargs, hono, zustand,
+react-hook-form, floating-ui), main `c3367d19` against the candidate:
+
+| | main | candidate |
+| --- | ---: | ---: |
+| Level 2, 9 pins (scoreboard) | 89.94% | 89.99% |
+| New `references` to local binding symbols | | 2,594 (all resolved) |
+| Calls from a typed destructured parameter retargeted to the member | | 92 (90 checkout, 2 library) |
+| Symbol keys changed / links lost | | 0 / 0 |
+
+Samples (20 references, 12 retargets) right: `[setValue, subscribe]` hook
+dependencies, `.catch(reject)`, `setTimeout(r)`; `onBlur()` from
+`ControllerRenderProps`, `responseValidator()` from `Config`, `render()` from
+`Props`. Some references reach locals that have a symbol only because a
+same-named function is called in the file; the target is still the binding.

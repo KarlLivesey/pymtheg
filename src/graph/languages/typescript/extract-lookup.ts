@@ -10,6 +10,7 @@ import {
   LIMIT,
   type Lookup,
   requiredProperty,
+  syntax,
 } from "./extract-context.js";
 
 /** Name lookups: the checker's symbol for a name, member or loader call. */
@@ -270,8 +271,19 @@ export function nameLookups(state: ExtractionState) {
         symbol = member;
     }
     if (!symbol) {
-      if (type === checker.getAnyType())
-        return { reason: "any-receiver", receiver, name: key.text };
+      if (type === checker.getAnyType()) {
+        // What flows into the receiver decides, when all of it is known.
+        const flowed = ex.flowedMembers(receiver, key.text);
+        return flowed?.length
+          ? {
+              symbol: flowed[0],
+              flowed,
+              receiver,
+              name: key.text,
+              memberCall: true,
+            }
+          : { reason: "any-receiver", receiver, name: key.text };
+      }
       if (type.flags & ts.TypeFlags.Unknown)
         return { reason: "unknown-receiver", receiver };
     }
@@ -392,20 +404,52 @@ export function nameLookups(state: ExtractionState) {
       return undefined;
     const holder = element.parent.parent;
     const name = requiredProperty(element);
-    if (
-      name === undefined ||
-      !ts.isVariableDeclaration(holder) ||
-      !holder.initializer ||
-      !(holder.parent.flags & ts.NodeFlags.Const)
-    )
-      return undefined;
+    if (name === undefined) return undefined;
     const member = checker.getPropertyOfType(
       checker.getTypeAtLocation(element.parent),
       name,
     );
-    return member?.declarations?.length
-      ? { symbol: member, receiver: holder.initializer, name, memberCall: true }
-      : undefined;
+    if (!member?.declarations?.length) return undefined;
+    if (
+      ts.isVariableDeclaration(holder) &&
+      holder.initializer &&
+      holder.parent.flags & ts.NodeFlags.Const
+    )
+      return {
+        symbol: member,
+        receiver: holder.initializer,
+        name,
+        memberCall: true,
+      };
+    // A parameter with a written type: that type's member, as `param.name()`
+    // would be, while the name is never reassigned.
+    if (
+      ts.isParameter(holder) &&
+      holder.type &&
+      !holder.initializer &&
+      !reassigned(element, symbol)
+    )
+      return { symbol: member, name, memberCall: true };
+    return undefined;
+  }
+  /** Whether the function holding a parameter binding assigns to it. */
+  function reassigned(element: ts.BindingElement, symbol: ts.Symbol): boolean {
+    const name = (element.name as ts.Identifier).text;
+    let found = false;
+    const visit = (node: ts.Node): void => {
+      if (found) return;
+      if (
+        ts.isIdentifier(node) &&
+        node.text === name &&
+        node !== element.name &&
+        syntax.getAssignmentTargetKind(node) &&
+        checker.getSymbolAtLocation(node) === symbol
+      )
+        found = true;
+      ts.forEachChild(node, visit);
+    };
+    visit(element.parent.parent.parent);
+    return found;
   }
   return {
     destructuredMember,

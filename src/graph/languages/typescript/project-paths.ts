@@ -41,6 +41,22 @@ export function libFile(path: string): ts.SourceFile | undefined {
  */
 export function releaseLibraryFiles(): void {
   libCache.clear();
+  libraryKey = undefined;
+}
+/** The key of the programs the cached library files were parsed for. */
+let libraryKey: string | undefined;
+/**
+ * Before a program is built (C-69): forgets the parsed library files unless
+ * the last program was built under the same `key`. Programs of one key have
+ * the same compiler options, so each checker merges the same library
+ * declarations and replaces the facts the previous one recorded on them:
+ * at most the previous program stays reachable while this one is built.
+ * Only the small inferred programs share a key; parsing the library files
+ * for each of thousands of them would cost most of their analysis.
+ */
+export function libraryFilesFor(key: string | undefined): void {
+  if (key === undefined || key !== libraryKey) libCache.clear();
+  libraryKey = key;
 }
 
 export const toVirtual = (path: string) => "/" + path;
@@ -69,11 +85,9 @@ export const grouped = (value: number) =>
 export const CONTEXT_PATTERNS = [
   "*tsconfig*.json",
   "*jsconfig*.json",
-  // Shared configs that other configs extend by package name (C-39):
-  // `astro/tsconfigs/strict`, `@turbo/tsconfig/library.json`,
-  // `@repo/typescript-config/nextjs.json`.
+  // Shared configs in a folder named for them (C-39). Any other file a
+  // config's `extends` names is captured by following it (project-follow.ts).
   "**/*tsconfig*/*.json",
-  "**/typescript-config/*.json",
   "package.json",
   "pnpm-workspace.yaml",
   ...denoConfigPatterns,

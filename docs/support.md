@@ -569,20 +569,31 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   `receiver-type-unverified`, …); no dot call has a closed candidate set.
   Trait methods (even of a checkout trait implemented for the type), `Box`,
   `Rc` and `Arc` receivers and `Deref` targets stay unresolved.
-- **Core inherent methods** use a small catalog checked against the pinned
-  Rust sources. A listed method is definite when the receiver is proved and
-  its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option`, `Result` and explicitly
-  referenced slice methods whose impl applies to all type arguments. Each
-  entry records the Rust version that first supplied the declaration in
-  `core`. The compiler floor is the higher of the edition's minimum and the
-  package's declared `rust-version`,
-  including workspace inheritance. A floor below the entry's version leaves
-  `core-method-owner-version-unverified`. Compiler verification for edition
-  2015 reaches Rust 1.31.
+- **Standard library methods and paths** come from a table generated from
+  the pinned toolchain's rust-src (`scripts/rust-std`, rustdoc JSON for
+  core, alloc and std on Linux, Windows and macOS; a fact that differs by
+  target answers nothing). A stable inherent method of a proved std receiver
+  (any std type, a primitive or a slice) is definite when its impl covers
+  every instance and the probe reaches it: at the first step, at the autoref
+  step when no trait in scope takes the receiver by value, or, for an impl
+  with further bounds, as the probe's only candidate. With no inherent
+  method of the name, a deref target's (`Vec` to slice, `String` to `str`)
+  is reached when no trait in scope has an item of the name; otherwise the
+  one std trait in scope with an item of the name is the target
+  (`Iterator::count`). Targets name the declaring crate. A call's type is
+  the declared result with the receiver's arguments substituted (a trait's
+  `Item` from the receiver's impl), so chains through std calls and std path
+  calls (`fs::read_to_string(p)?.len()`) continue; a result naming a
+  method's own type parameter or `impl Trait` stops the chain. The compiler floor is the higher of the edition's
+  minimum and the package's declared `rust-version`, including workspace
+  inheritance; a floor below the method's stabilization leaves
+  `core-method-owner-version-unverified`, as does, in a crate that may be
+  `no_std` and below the table's release, a method of a type std also
+  extends (the floats) when a trait in scope could supply the name. Preludes,
+  std export namespaces and a std type's or trait's associated functions
+  (`HashMap::with_capacity`) read the same table.
   A competing type binding, opaque scope, or build that could omit `core`
-  withholds the proof. Trait selection, autoref and deref still require
-  separate probe proofs.
+  withholds the proof.
 - **Receiver types** come from a direct string, character or suffixed number
   literal for cataloged methods, or from written declarations: a parameter or an
   annotated `let`; a `let` initialised by a struct literal naming exactly one
@@ -648,8 +659,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   an unshadowed prelude name shared with `std` records its declaration in
   `core`. When `no_core` can apply, sysroot names need an explicit binding
   and implicit prelude targets stay open. The standard-library catalog can
-  verify explicit import namespaces; a registry crate's import namespace
-  stays unverified. A
+  verify explicit import namespaces. A registry crate's import namespace
+  is read from its source when Cargo.lock pins it by checksum and Cargo's
+  registry cache holds that archive (its items, modules, macros and
+  re-exports, every cfg alternative counted); otherwise, and when a module
+  on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
   explanation, including whole-crate imports and checkout candidate sets.
@@ -658,10 +672,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   name being looked up. The graph inspects captured `macro_rules!` arms,
   including reachable macros in the checkout, and recognizes the standard
   expression and literal-producing macros. Standard `thread_local!`
-  contributes its input names. A dependency crate's macro (bang, derive or
-  attribute) has no bounded set of names without its source, so names
-  beside it stay unresolved; the `rust-external-macro-name` assumption is
-  no longer applied. See [C-12](changes/C-12.md).
+  contributes its input names. A dependency's exported `macro_rules!`
+  read from its locked source (see above) is bounded the same way as a
+  checkout macro. Other dependency macros (proc macros, or without source)
+  have no bounded set of names, so names beside them stay unresolved; the
+  `rust-external-macro-name` assumption is no longer applied. See [C-12](changes/C-12.md).
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
@@ -828,10 +843,14 @@ is the installed compiler's standard-library declarations. The snapshot host
 models checkout-local package links in a virtual `node_modules`. Claims
 `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`; context
 `*tsconfig*.json`, `*jsconfig*.json`, `package.json`, `pnpm-workspace.yaml`,
-`deno.json`, `deno.jsonc` and conventional import-map filenames. Each file
+`deno.json`, `deno.jsonc`, conventional import-map filenames, and any
+checkout JSON file a captured config's `extends` names (a relative path, or a
+package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
-answer. A shared base never owns a file that a project config also includes:
+answer. Files no config includes are analysed like an editor's inferred
+projects: one program per nearest `package.json` directory and import
+closure, so they do not see globals of unrelated loose files. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
 reference or package script names and no checkout source or manifest value

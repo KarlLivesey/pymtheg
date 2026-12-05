@@ -11,6 +11,7 @@ import {
   sharedCorePrelude,
   valuePathKind,
 } from "./library.js";
+import { compilerFloor } from "./core-methods.js";
 import { standardFormatName } from "./macro-rules.js";
 import { compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
@@ -77,7 +78,12 @@ export function libraryAt(
   const flavor = str(d.libraryMacroFlavor);
   const explicitTrait = str(d.libraryTrait);
   const member = str(d.libraryTraitMember);
-  const written = explicitTrait || str(d.libraryPath) || compact(l.targetName);
+  const written =
+    explicitTrait ||
+    str(d.libraryPath) ||
+    (l.kind === "calls"
+      ? withoutTurbofish(compact(l.targetName))
+      : compact(l.targetName));
   const parts = written.replace(/^::/, "").split("::");
   const bare = parts.length === 1 && !written.startsWith("::");
   const head = parts[0]!;
@@ -273,7 +279,9 @@ export function libraryAt(
       namespace === "macro" &&
       exported &&
       exported !== "multiple" &&
-      exported !== (flavor || "bang")
+      exported !== (flavor || "bang") &&
+      // A trait and a derive of the same name (`pub use derive_crate::*`).
+      !(exported === "type-derive" && flavor === "derive")
     )
       return refuseLibrary(st, "different macro namespace");
     if (explicitTrait) {
@@ -285,12 +293,15 @@ export function libraryAt(
       };
     }
     if (!st.libraryProbe && l.kind !== "imports" && namespace === "value") {
-      const kind = valuePathKind(path);
+      const kind = valuePathKind(
+        path,
+        compilerFloor(loc.crate.edition, loc.crate.rustVersionMinor),
+      );
       if (!kind) return refuseLibrary(st, "associated-owner-unverified");
       if (kind === "owner") {
         if (
           l.kind !== "calls" ||
-          str(d.pathSyntax).includes("<") ||
+          /^\s*</.test(str(d.pathSyntax)) ||
           st.extensionNames.has(path.parts.at(-1)!)
         )
           return refuseLibrary(st, "associated-owner-unverified");
@@ -334,6 +345,29 @@ export function libraryAt(
     st.libraryLookup = false;
     st.libraryAttributeStart = undefined;
   }
+}
+
+/**
+ * A call path without its generic arguments (`Vec::<u8>::new` -> `Vec::new`):
+ * explicit arguments fix an instance, not which item the path names.
+ */
+export function withoutTurbofish(path: string): string {
+  let out = "";
+  for (let i = 0; i < path.length; i++) {
+    if (path.startsWith("::<", i)) {
+      let depth = 0,
+        j = i + 2;
+      for (; j < path.length; j++) {
+        if (path[j] === "<") depth++;
+        else if (path[j] === ">" && path[j - 1] !== "-" && --depth === 0) break;
+      }
+      if (depth) return path;
+      i = j;
+      continue;
+    }
+    out += path[i];
+  }
+  return out;
 }
 
 export function refuseLibrary(

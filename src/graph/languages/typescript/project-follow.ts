@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+/**
+ * The checkout files a captured config's `extends` names, so that the core
+ * captures them as context too (`LanguageModule.followContexts`). A
+ * relative path is joined to the config's folder; a package name is looked
+ * up among the checkout's package manifests, where a workspace link leads.
+ * Capture is not resolution: every file the compiler may pick is named,
+ * and the compiler still decides which one it reads.
+ */
+import { posix } from "node:path";
+import ts from "typescript";
+import type { ContextFile } from "../../types.js";
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+/** Every string leaf of a manifest `exports` value. */
+function leaves(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) for (const item of value) leaves(item, out);
+  else for (const item of Object.values(record(value) ?? {})) leaves(item, out);
+  return out;
+}
+
+export function followedConfigs(
+  contexts: readonly ContextFile[],
+  walked: ReadonlySet<string>,
+): string[] {
+  const packages = new Map<
+    string,
+    { dir: string; json: Record<string, unknown> }[]
+  >();
+  for (const file of contexts) {
+    if (posix.basename(file.path) !== "package.json") continue;
+    let json: Record<string, unknown> | undefined;
+    try {
+      json = record(JSON.parse(file.text.replace(/^\uFEFF/, "")));
+    } catch {
+      continue;
+    }
+    if (typeof json?.name !== "string") continue;
+    const list = packages.get(json.name) ?? [];
+    list.push({ dir: posix.dirname(file.path), json });
+    packages.set(json.name, list);
+  }
+  const named: string[] = [];
+  const add = (path: string) => {
+    const normal = posix.normalize(path);
+    if (normal.startsWith("../") || posix.isAbsolute(normal)) return;
+    for (const candidate of normal.endsWith(".json")
+      ? [normal]
+      : [normal, normal + ".json"])
+      if (walked.has(candidate)) named.push(candidate);
+  };
+  for (const file of contexts) {
+    if (
+      !file.path.endsWith(".json") ||
+      posix.basename(file.path) === "package.json"
+    )
+      continue;
+    const parsed = ts.parseConfigFileTextToJson(file.path, file.text);
+    const value = record(parsed.config)?.extends;
+    for (const base of Array.isArray(value) ? value : [value]) {
+      if (typeof base !== "string" || !base) continue;
+      if (/^\.{1,2}\//.test(base)) {
+        add(posix.join(posix.dirname(file.path), base));
+        continue;
+      }
+      const parts = base.split("/");
+      const length = base.startsWith("@") ? 2 : 1;
+      const name = parts.slice(0, length).join("/");
+      const sub = parts.slice(length).join("/");
+      for (const { dir, json } of packages.get(name) ?? []) {
+        const exports = record(json.exports);
+        const entry = sub
+          ? (exports?.[`./${sub}`] ?? exports?.[`./${sub}.json`])
+          : (exports?.["."] ??
+            (typeof json.exports === "string" ? json.exports : undefined));
+        for (const target of leaves(entry)) add(posix.join(dir, target));
+        if (sub) add(posix.join(dir, sub));
+        else {
+          add(posix.join(dir, "tsconfig.json"));
+          if (typeof json.tsconfig === "string")
+            add(posix.join(dir, json.tsconfig));
+        }
+      }
+    }
+  }
+  return named;
+}
