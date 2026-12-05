@@ -12,6 +12,7 @@ import {
 import { find } from "./resolve-find.js";
 import { qualified } from "./resolve-layout.js";
 import { lazyCompute, lazyHit } from "./resolve-lazy.js";
+import { sourceModuleNames, sourceTraitNames } from "./library-registry.js";
 import { findUsePath } from "./resolve-lookup-path.js";
 import { scopedMembers, unknownMethods } from "./resolve-members.js";
 import { parentScope, standardPath } from "./resolve-methods.js";
@@ -48,6 +49,7 @@ export function traitRisk(
     // answer for a scope already being walked, which depended on the caller.
     const risk: TraitRisk = {
       other: false,
+      names: new Set(),
       standard: new Set(),
       standardGlob: false,
       glob: false,
@@ -60,6 +62,7 @@ export function traitRisk(
       const known = lazyHit(st, st.riskCache, "risk", at);
       if (known) {
         risk.other ||= known.other;
+        for (const n of known.names) risk.names.add(n);
         risk.standardGlob ||= known.standardGlob;
         risk.glob ||= known.glob;
         for (const n of known.standard) risk.standard.add(n);
@@ -88,7 +91,10 @@ export function traitRisk(
               !target.symbols.length ||
               target.failedFiles?.length
             ) {
-              risk.other = true;
+              const library = asLibrary(st, () =>
+                find(st, raw, place, s, "type"),
+              );
+              if (!sourceGlobTraits(library, risk)) risk.other = true;
               continue;
             }
             for (const m of target.symbols) {
@@ -128,7 +134,31 @@ export function traitRisk(
             r.failedFiles?.length ||
             r.possibleImportNames?.length
           )
-            risk.other = true;
+            if (
+              r.symbols.length ||
+              !sourceImportTraits(
+                asLibrary(st, () => {
+                  st.activeMacroImports.push(l);
+                  try {
+                    return findUsePath(
+                      st,
+                      name,
+                      place,
+                      s,
+                      "import",
+                      new Set(),
+                      true,
+                      false,
+                      !name.includes("::") && d.alias === name,
+                    );
+                  } finally {
+                    st.activeMacroImports.pop();
+                  }
+                }),
+                risk,
+              )
+            )
+              risk.other = true;
         }
         if (!s || s === place.local || !s.startsWith(place.local)) break;
         s = parentScope(st, s);
@@ -137,6 +167,54 @@ export function traitRisk(
     visit(scope, place);
     return risk;
   });
+}
+
+/** A lookup that may answer with a library binding. */
+function asLibrary(st: RustResolver, lookup: () => Found): Found {
+  const previous = st.libraryLookup;
+  st.libraryLookup = true;
+  try {
+    return lookup();
+  } finally {
+    st.libraryLookup = previous;
+  }
+}
+
+/**
+ * A third-party import whose crate source settles which trait methods it
+ * brings into scope: their names join the risk. False when it does not.
+ */
+function sourceImportTraits(r: Found, risk: TraitRisk): boolean {
+  const source = r.library?.source;
+  if (
+    !source ||
+    !r.complete ||
+    r.symbols.length ||
+    r.failedFiles?.length ||
+    !r.library!.parts.length
+  )
+    return false;
+  const names = sourceTraitNames(source, r.library!.parts);
+  if (!names) return false;
+  for (const n of names) risk.names.add(n);
+  return true;
+}
+
+/** The same for a glob import of a third-party module. */
+function sourceGlobTraits(target: Found, risk: TraitRisk): boolean {
+  const source = target.library?.source;
+  if (!source || !target.complete || target.symbols.length) return false;
+  const parts = target.library!.parts;
+  const members = sourceModuleNames(source, parts);
+  if (!members) return false;
+  const names = new Set<string>();
+  for (const member of members) {
+    const found = sourceTraitNames(source, [...parts, member]);
+    if (!found) return false;
+    for (const n of found) names.add(n);
+  }
+  for (const n of names) risk.names.add(n);
+  return true;
 }
 
 export function implementedOutside(
@@ -212,7 +290,7 @@ export function autorefClear(
   if (relevantFailures(st, loc.crate.root).length) return false;
   if (loc.file !== site.file) return false;
   const risk = traitRisk(st, site.scope, loc);
-  if (risk.other) return false;
+  if (risk.other || risk.names.has(name)) return false;
   for (const t of types) {
     // A written impl of a trait whose methods are not known (it resolves
     // neither to the checkout nor to a known standard trait) is unproved.
