@@ -113,7 +113,15 @@ try {
   await page.getByRole("button", { name: /Simulate/ }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
-    page.getByText("No violation in sampled runs", { exact: true }),
+    page
+      .locator("article.evidence-card")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Counter · state-domains",
+          exact: true,
+        }),
+      })
+      .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
   console.log("applied range passes the same bounded simulation");
   await waitForRecovery(app, (r) => r.context.rangeDrafts?.length, 0);

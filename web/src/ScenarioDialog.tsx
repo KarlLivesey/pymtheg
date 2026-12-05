@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+// The scenario dialog: behaviour-check limits and scope, project scenarios,
+// saving a scenario to the project and reproducing it from the command line.
+import { scenario, projectConfig } from "../../src/shared/config";
+import { identity as publicIdentity } from "../../src/shared/identity-values";
+import type { ProjectView, SymbolView } from "../../src/studio/protocol";
+import { api } from "./api";
+import { object } from "./app-helpers";
+import { ScopeEditor, scopeProblems } from "./ScopeEditor";
+import type { ScenarioState } from "./useScenarioSettings";
+
+export function ScenarioDialog({
+  file,
+  entry,
+  selectedEntry,
+  scenarioOperations,
+  scenarios,
+  configHash,
+  scenarioState,
+  onChooseScenario,
+  onConfigSaved,
+  onClose,
+}: {
+  file: string;
+  entry: string;
+  selectedEntry: SymbolView | undefined;
+  scenarioOperations: SymbolView[];
+  scenarios: ProjectView["config"]["scenarios"];
+  configHash: string | null;
+  scenarioState: ScenarioState;
+  // Open a saved scenario's file and entry and check it.
+  onChooseScenario: (file: string, entry: string) => void;
+  onConfigSaved: (
+    config: ProjectView["config"],
+    configHash: string | null,
+  ) => void;
+  onClose: () => void;
+}) {
+  const {
+    settings,
+    setSettings,
+    settingsError,
+    setSettingsError,
+    scenarioName,
+    setScenarioName,
+    scenarioSaved,
+    setScenarioSaved,
+  } = scenarioState;
+  function chooseScenario(name: string) {
+    const chosen = scenarios[name];
+    if (!chosen) return;
+    setSettings({
+      seed: chosen.seed,
+      maxSteps: chosen.maxSteps,
+      maxSamples: chosen.maxSamples,
+      timeoutMs: chosen.timeoutMs,
+      scope: JSON.stringify(chosen.scope, null, 2),
+    });
+    setSettingsError("");
+    onChooseScenario(chosen.file, chosen.entry);
+  }
+  async function saveScenario() {
+    try {
+      const problems = scopeProblems(
+        selectedEntry,
+        scenarioOperations,
+        settings.scope,
+      );
+      if (problems.length) throw Error(problems.join(" "));
+      const saved = await api("scenario", {
+        name: scenarioName,
+        expectedHash: configHash,
+        scenario: scenario({
+          file,
+          entry: entry || "local",
+          ...settings,
+          scope: JSON.parse(settings.scope) as unknown,
+        }),
+      });
+      if (
+        !object(saved) ||
+        !(saved.hash === null || typeof saved.hash === "string")
+      )
+        throw Error("Invalid configuration response");
+      const config = projectConfig(saved.config);
+      onConfigSaved(config, saved.hash);
+      setScenarioSaved(`Saved “${scenarioName.trim()}” in the project.`);
+      setSettingsError("");
+    } catch (e) {
+      setSettingsError(String(e));
+    }
+  }
+  const shellQuote = (text: string) =>
+    "'" + text.replaceAll("'", "'\"'\"'") + "'";
+  const command = `${publicIdentity.cli} simulate ${shellQuote(file)} --entry ${shellQuote(entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples} --timeout ${settings.timeoutMs}ms --scope scenario.json`;
+  function exportScope() {
+    try {
+      const scope = JSON.parse(settings.scope) as unknown;
+      scenario({ file, entry: entry || "local", ...settings, scope });
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(scope, null, 2) + "\n"], {
+          type: "application/json",
+        }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "scenario.json";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setSettingsError(String(e));
+    }
+  }
+  return (
+    <div className="modal-backdrop">
+      <form
+        className="modal scenario-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="scenario-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          try {
+            const problems = scopeProblems(
+              selectedEntry,
+              scenarioOperations,
+              settings.scope,
+            );
+            if (problems.length) throw Error(problems.join(" "));
+            scenario({
+              file,
+              entry: entry || "local",
+              ...settings,
+              scope: JSON.parse(settings.scope) as unknown,
+            });
+            setSettingsError("");
+            onClose();
+          } catch (error) {
+            setSettingsError(String(error));
+          }
+        }}
+      >
+        <span className="eyebrow">REPRODUCIBLE EXPLORATION</span>
+        <h2 id="scenario-title">Choose what to explore</h2>
+        <p>
+          Every result records its scope, assumptions and engine. Local checks
+          do not need a scenario.
+        </p>
+        {Object.keys(scenarios).length > 0 && (
+          <label>
+            Project scenario
+            <select
+              aria-label="Project scenario"
+              defaultValue=""
+              onChange={(e) => chooseScenario(e.target.value)}
+            >
+              <option value="" disabled>
+                Choose a saved scenario…
+              </option>
+              {Object.keys(scenarios).map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="scenario-grid">
+          {(
+            [
+              ["seed", "Seed"],
+              ["maxSteps", "Maximum steps"],
+              ["maxSamples", "Sampled traces"],
+              ["timeoutMs", "Checker budget (ms)"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <input
+                aria-label={label}
+                className="text-input"
+                inputMode="numeric"
+                value={settings[key]}
+                onChange={(e) =>
+                  setSettings((old) => ({
+                    ...old,
+                    [key]:
+                      key === "seed" ? e.target.value : Number(e.target.value),
+                  }))
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <ScopeEditor
+          entry={selectedEntry}
+          operations={scenarioOperations}
+          value={settings.scope}
+          onChange={(scope) => setSettings((old) => ({ ...old, scope }))}
+        />
+        <section className="save-scenario">
+          <label>
+            Save this scenario as
+            <input
+              className="text-input"
+              aria-label="Scenario name"
+              value={scenarioName}
+              onChange={(e) => {
+                setScenarioName(e.target.value);
+                setScenarioSaved("");
+              }}
+              placeholder="For example, small valid order"
+            />
+          </label>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!scenarioName.trim()}
+            onClick={() => void saveScenario()}
+          >
+            Save scenario to project
+          </button>
+          {scenarioSaved && <p role="status">{scenarioSaved}</p>}
+        </section>
+        <details>
+          <summary>Reproduce from the command line</summary>
+          <p>
+            Save the current source buffers first; download the scope beside
+            your project.
+          </p>
+          <pre>{command}</pre>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={exportScope}
+          >
+            Download scenario.json
+          </button>
+        </details>
+        {settingsError && (
+          <p role="alert" className="settings-error">
+            {settingsError}
+          </p>
+        )}
+        <div className="modal-actions">
+          <button type="button" className="button secondary" onClick={onClose}>
+            Close
+          </button>
+          <button className="button primary">Apply scenario</button>
+        </div>
+      </form>
+    </div>
+  );
+}

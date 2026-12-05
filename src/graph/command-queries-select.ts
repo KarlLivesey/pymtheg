@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+import type { SqliteGraphStore } from "./store.js";
+import type { Located } from "./command-locations.js";
+import type { GraphSymbol } from "./types.js";
+import type { QueryView } from "./command-queries-view.js";
+
+/** Symbols a selector names: a symbol id, a name, or a `path:line[:column]`
+ * place, innermost declarations first. */
+export function selectSymbols(
+  store: SqliteGraphStore,
+  { locations, located, symbol }: QueryView,
+  input: string,
+  limit: number,
+): (GraphSymbol & Located)[] {
+  if (/^symbol:[a-f0-9]{64}$/.test(input)) {
+    const value = symbol(input);
+    return value ? [value] : [];
+  }
+  const named = store.namedSymbols(input, limit + 1);
+  if (named.length) return named.map(located);
+  const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(input);
+  if (!match) return [];
+  const path = match[1]!,
+    line = Number(match[2]),
+    column = match[3] === undefined ? null : Number(match[3]);
+  if (
+    !Number.isSafeInteger(line) ||
+    line < 1 ||
+    (column !== null && (!Number.isSafeInteger(column) || column < 1))
+  )
+    throw Error("Selector line and column must be positive integers");
+  if (
+    path.startsWith("/") ||
+    path.includes("\\") ||
+    path.split("/").some((part) => !part || part === "." || part === "..")
+  )
+    throw Error("Selector path must be project-relative POSIX");
+  const range = locations.lineRange(path, line);
+  if (!range) return [];
+  const offset = column === null ? null : locations.offset(path, line, column);
+  if (column !== null && offset === null) return [];
+  const found = store.symbolsAt(
+    path,
+    offset ?? range.start,
+    offset ?? range.end,
+    column !== null,
+  );
+  // Remove strict containers, keeping equal-range declarations and same-line siblings ambiguous.
+  found.sort(
+    (a, b) =>
+      b.range.start - a.range.start ||
+      a.range.end - b.range.end ||
+      (a.id < b.id ? -1 : 1),
+  );
+  let minimumEnd = Infinity,
+    maximumStart = -1;
+  const inner: GraphSymbol[] = [];
+  for (let i = 0; i < found.length; ) {
+    const value = found[i]!;
+    let end = i + 1;
+    while (
+      end < found.length &&
+      found[end]!.range.start === value.range.start &&
+      found[end]!.range.end === value.range.end
+    )
+      end++;
+    if (
+      !(
+        minimumEnd < value.range.end ||
+        (minimumEnd === value.range.end && maximumStart > value.range.start)
+      )
+    )
+      inner.push(...found.slice(i, end));
+    if (value.range.end < minimumEnd) {
+      minimumEnd = value.range.end;
+      maximumStart = value.range.start;
+    } else if (value.range.end === minimumEnd)
+      maximumStart = Math.max(maximumStart, value.range.start);
+    i = end;
+  }
+  return inner
+    .sort(
+      (a, b) =>
+        a.range.start - b.range.start ||
+        a.range.end - b.range.end ||
+        (a.id < b.id ? -1 : 1),
+    )
+    .slice(0, limit + 1)
+    .map(located);
+}
+
+/** Suggestions for a selector that selected nothing, never a selection:
+ * symbols whose identity, written without `impl`, generic arguments, a
+ * trait-for prefix, receiver punctuation or spaces, ends with the input
+ * written the same way; else symbols with the input's last name. At most 5. */
+export function nearMatches(
+  store: SqliteGraphStore,
+  { located }: QueryView,
+  input: string,
+): (GraphSymbol & Located)[] {
+  if (/^symbol:/.test(input) || /:\d+(?::\d+)?$/.test(input)) return [];
+  const parts = (value: string) => {
+    let text = value.trim();
+    for (let before = ""; before !== text; ) {
+      before = text;
+      text = text.replace(/<[^<>]*>|\[[^[\]]*\]/g, "");
+    }
+    return text
+      .replace(/^impl\s+/, "")
+      .replace(/^.*\s+for\s+/, "")
+      .replace(/[()*&\s]/g, "")
+      .split(/::|\./)
+      .filter(Boolean);
+  };
+  const wanted = parts(input);
+  const name = wanted.at(-1);
+  if (!name) return [];
+  const named = store.namedSymbols(name, 1000);
+  const tail = named.filter((s) => {
+    const have = parts(s.identity);
+    return (
+      have.length >= wanted.length &&
+      wanted.every((part, i) => have[have.length - wanted.length + i] === part)
+    );
+  });
+  return (tail.length ? tail : named).slice(0, 5).map(located);
+}

@@ -3,8 +3,9 @@
 // it returned and the write of its results.
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import {
-  DependencyInputs,
   checkDependencyInputs,
+  createDependencyInputs,
+  dependencyRecords,
 } from "./dependency-inputs.js";
 import { compare, contentHash, validateResult } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
@@ -141,7 +142,7 @@ export async function analyzeModule(
   };
   let results: readonly AnalyzedFile[];
   const inputs = module.dependencyInputs
-    ? new DependencyInputs(root, module.id)
+    ? createDependencyInputs(root, module.id)
     : undefined;
   const previousInputs = run.dependencies.get(module.id) ?? [];
   // Inputs whose bytes are unchanged keep counting as unchanged however
@@ -287,7 +288,10 @@ export async function analyzeModule(
     }));
   }
   if (inputs?.refreshed)
-    run.dependencies.set(module.id, analysisFailed ? [] : inputs.records());
+    run.dependencies.set(
+      module.id,
+      analysisFailed ? [] : dependencyRecords(inputs),
+    );
   else if (checkedInputs.restamped)
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
