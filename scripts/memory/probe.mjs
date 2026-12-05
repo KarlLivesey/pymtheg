@@ -26,7 +26,7 @@ const graphStore = await load("graph/store.js");
 const {
   discoverLanguages,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
   storeHooks,
 } = await load("graph/index.js");
@@ -127,7 +127,7 @@ try {
     sample("start");
     const report = await indexProject(
       root,
-      new LanguageRegistry(modules),
+      languageRegistry(modules),
       graphStore.graphStorage(store),
       {
         excludeDirectories: [".pymtheg"],
