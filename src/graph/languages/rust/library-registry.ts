@@ -9,6 +9,7 @@
  */
 import type { Binding } from "./dependency-facts.js";
 import { standardTraitNames } from "./std-trait-methods.js";
+import { stdPathItems } from "./std-table.js";
 import {
   crateMacroExports,
   crateModule,
@@ -40,9 +41,12 @@ type Denotation = {
   origin?: { key: string; name: string };
   /** For a struct, enum or union: where it is declared, by its own name. */
   item?: { place: Place; name: string; params?: number };
+  /** For a type alias to a path: where it is declared and its target. */
+  alias?: { place: Place; path: string[]; text: string };
   /** For a trait: where it is declared and what it declares. */
   trait?: {
     place: Place;
+    name?: string;
     methods: string[] | null;
     supers: string[][];
     forms?: Record<string, string>;
@@ -74,10 +78,12 @@ function denote(
     case "type":
       return [
         binding.trait
-          ? { atom: "type", trait: { place, ...binding.trait } }
+          ? { atom: "type", trait: { place, name, ...binding.trait } }
           : binding.params !== undefined
             ? { atom: "type", item: { place, name, params: binding.params } }
-            : { atom: "type" },
+            : binding.alias
+              ? { atom: "type", alias: { place, ...binding.alias } }
+              : { atom: "type" },
       ];
     case "value":
       return [{ atom: "value" }];
@@ -268,7 +274,16 @@ function resolvePath(
   if (!current) return undefined;
   for (const segment of segments) {
     const [only] = current;
-    if (current.length === 1 && only!.atom === "sysroot") {
+    // A standard module (`core::result`): later segments are looked up in it.
+    if (
+      current.length === 1 &&
+      (only!.atom === "sysroot" ||
+        (only!.atom === "type" &&
+          !!only!.std &&
+          stdPathItems(only!.std.unit, only!.std.parts.join("::")).some(
+            (i) => i.kind === "m",
+          )))
+    ) {
       current = sysrootMeanings({
         unit: only!.std!.unit,
         parts: [...only!.std!.parts, segment],
@@ -462,17 +477,30 @@ export function sourceTraitMember(
     : { declares: false, form: "none" };
 }
 
+/** How an inherent method takes `self`, and what its impl must prove. */
+export type InherentMethod = {
+  form: string;
+  /** A bounded impl: its predicates, its self type's written arguments, and where its paths resolve. */
+  proof?: {
+    place: Place;
+    args: string[];
+    bounds: string[][];
+    unsized: string[];
+  };
+};
+
 /**
  * How a dependency type's public inherent method of this name takes `self`,
  * when one impl block written for every instance of the type in its own
- * module declares it, with no bounds to prove. Another inherent method of
- * the name for an overlapping instance is E0592, wherever it is written.
+ * module declares it. Another inherent method of the name for an
+ * overlapping instance is E0592, wherever it is written. A bounded impl
+ * carries its predicates, for the caller to prove.
  */
 export function sourceInherentMethod(
   ref: SourceRef,
   parts: readonly string[],
   name: string,
-): string | undefined {
+): InherentMethod | undefined {
   const found = parts.length ? meanings(ref, parts) : undefined;
   const types = found?.filter((d) => d.atom === "type");
   const item = types?.length === 1 ? types[0]!.item : undefined;
@@ -480,16 +508,79 @@ export function sourceInherentMethod(
   const crate = crateSource(ref.reader, item.place.key);
   const module = crate && crateModule(crate, item.place.module);
   if (!module || module.open || module.failed) return undefined;
-  let form: string | undefined;
+  let method: InherentMethod | undefined;
   for (const impl of module.inherent?.get(item.name) ?? []) {
     if (!impl.methods || impl.hidden.includes(name)) return undefined;
     const declared = impl.methods[name];
     if (declared === undefined) continue;
-    if (impl.bounded || impl.parameters !== item.params) return undefined;
-    if (form !== undefined && form !== declared) return undefined;
-    form = declared;
+    if (impl.parameters !== item.params || method) return undefined;
+    if (impl.bounded && !impl.predicates) return undefined;
+    method = {
+      form: declared,
+      ...(impl.bounded
+        ? {
+            proof: {
+              place: item.place,
+              args: impl.args,
+              ...impl.predicates!,
+            },
+          }
+        : {}),
+    };
   }
-  return form === "none" || form === "unknown" ? undefined : form;
+  return method && !["none", "unknown"].includes(method.form)
+    ? method
+    : undefined;
+}
+
+/**
+ * The standard type a dependency's type alias names (`pub type Result<T, E
+ * = Error> = core::result::Result<T, E>`), resolved in the alias's own
+ * module, with the alias's written target. Undefined unless the path names
+ * one alias whose target is one standard type.
+ */
+export function sourceAliasStd(
+  ref: SourceRef,
+  parts: readonly string[],
+): { unit: string; parts: string[]; text: string } | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const types = found?.filter((d) => d.atom === "type");
+  const alias = types?.length === 1 ? types[0]!.alias : undefined;
+  if (!alias) return undefined;
+  const target = resolvePath(ref.reader, alias.place, alias.path, 0)?.filter(
+    (d) => d.atom === "type",
+  );
+  const std = target?.length === 1 ? target[0]!.std : undefined;
+  return std?.parts.length
+    ? { unit: std.unit, parts: std.parts, text: alias.text }
+    : undefined;
+}
+
+/**
+ * A dependency trait's identity: from a path written in a dependency module
+ * (`at`), or from a path below a crate root (`parts`). Undefined unless the
+ * path names exactly one trait whose declaration is read.
+ */
+export function sourceTraitIdentity(
+  ref: SourceRef,
+  path: { at: Place; written: string } | { parts: readonly string[] },
+): string | undefined {
+  const found =
+    "parts" in path
+      ? meanings(ref, path.parts)
+      : resolvePath(ref.reader, path.at, splitWrittenPath(path.written), 0);
+  const types = found?.filter((d) => d.atom === "type");
+  const t = types?.length === 1 ? types[0]!.trait : undefined;
+  return t?.name === undefined
+    ? undefined
+    : `${t.place.key}|${t.place.module}|${t.name}`;
+}
+
+/** A written path's segments, as `use` paths are stored (`::` leading). */
+function splitWrittenPath(written: string): string[] {
+  const path = written.replace(/\s+/g, "");
+  const parts = path.replace(/^::/, "").split("::");
+  return path.startsWith("::") ? ["::", ...parts] : parts;
 }
 
 /**

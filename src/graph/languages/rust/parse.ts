@@ -2,11 +2,11 @@
 // The Rust parser: one tree per file, mapped to symbols and links by the
 // scoped AST pass (parse-visit.ts) over the per-file analyses that
 // parse-context.ts builds.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { fileURLToPath } from "node:url";
 import { docAbove, docAtStart } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
-import { createTagsParser, type TagsPass } from "../../tree-sitter.js";
+import { createTagsParser } from "../../tree-sitter.js";
 import type {
   Json,
   ParseResult,
@@ -14,10 +14,10 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { createParseContext } from "./parse-context.js";
-import { endParents, recordChildren, startParents } from "./parse-parents.js";
 import { macroAttributes } from "./parse-macro-attributes.js";
 import { span } from "./parse-syntax.js";
 import { createVisitor } from "./parse-visit.js";
+import { syntaxTree } from "./syntax-tree.js";
 
 export {
   attributeBindingShadows,
@@ -63,20 +63,13 @@ async function createHelper(): Promise<Helper> {
     // module independent of query files written for another grammar build.
     query: "(source_file) @file",
     mapDefinition: () => undefined,
-    secondPass(pass) {
-      // The walk for syntax errors records every node's parent on its way.
-      startParents(pass.tree);
-      try {
-        mapTree(pass);
-      } finally {
-        endParents();
-      }
-    },
+    secondPass: ({ tree, result }) =>
+      mapTree(syntaxTree(tree.rootNode, pending!.text), result),
   });
 }
 
 /** One tree's symbols and links, or its first syntax error. */
-function mapTree({ tree, result }: TagsPass): void {
+function mapTree(root: Node, result: ParseResult): void {
   const { path, text } = pending!;
   let first: Node | null = null;
   function errorNode(n: Node): void {
@@ -87,11 +80,9 @@ function mapTree({ tree, result }: TagsPass): void {
         (n.startIndex === first.startIndex && n.endIndex < first.endIndex))
     )
       first = n;
-    const children = n.children;
-    recordChildren(n, children);
-    for (const c of children) errorNode(c);
+    for (const c of n.children) errorNode(c);
   }
-  errorNode(tree.rootNode);
+  errorNode(root);
   if (first) {
     const bad = first as Node;
     const textToken = (bad.text.trim().match(/^\S+/u)?.[0] ?? bad.type)
@@ -117,7 +108,7 @@ function mapTree({ tree, result }: TagsPass): void {
     range: { start: 0, end: text.length },
     data: { scope: "", unit: true, visibility: "private" },
   });
-  const cx = createParseContext(text, result, tree.rootNode);
+  const cx = createParseContext(text, result, root);
   const {
     attributeBindings,
     conditionsOn,
@@ -128,30 +119,30 @@ function mapTree({ tree, result }: TagsPass): void {
   } = cx.attributes;
   const { attributeContext, attributeContexts, presenceAttributes } =
     cx.contexts;
-  const fileMacroUse = macroUseConditions(tree.rootNode);
-  const fileModulePath = modulePath(tree.rootNode);
+  const fileMacroUse = macroUseConditions(root);
+  const fileModulePath = modulePath(root);
   result.symbols[0]!.data = {
-    noStdConditions: effectiveAttributes(tree.rootNode)
+    noStdConditions: effectiveAttributes(root)
       .filter((a) => a.meta.name === "no_std")
       .map((a) => a.guards),
-    noCoreConditions: effectiveAttributes(tree.rootNode)
+    noCoreConditions: effectiveAttributes(root)
       .filter((a) => a.meta.name === "no_core")
       .map((a) => a.guards),
     ...(fileMacroUse.length ? { macroUseConditions: fileMacroUse } : {}),
     ...(fileModulePath.paths.length || fileModulePath.pathOpaque
       ? { innerModulePath: fileModulePath }
       : {}),
-    ...(noImplicitPrelude(tree.rootNode) ? { noImplicitPrelude: true } : {}),
+    ...(noImplicitPrelude(root) ? { noImplicitPrelude: true } : {}),
     scope: "",
     unit: true,
     visibility: "private",
-    conditions: conditionsOn(tree.rootNode),
-    ...attributeContext(tree.rootNode),
-    opaqueItemAttributes: presenceAttributes(tree.rootNode),
+    conditions: conditionsOn(root),
+    ...attributeContext(root),
+    opaqueItemAttributes: presenceAttributes(root),
   };
   const visit = createVisitor(cx);
-  for (const n of tree.rootNode.namedChildren)
-    visit(n, "file", "", null, "", "", conditionsOn(tree.rootNode));
+  for (const n of root.namedChildren)
+    visit(n, "file", "", null, "", "", conditionsOn(root));
   const { opaqueAttributes, attributeInputs } = macroAttributes(cx);
   const { pairedToolStart, lexicalScopes } = cx;
   const pairedToolIndex =
@@ -204,34 +195,6 @@ function addNotes(symbols: SymbolDraft[], text: string): void {
         : docAbove(text, symbol.range.start, RUST_DOC);
     if (doc) symbol.data = { ...data, doc };
   }
-}
-// These standard expansions cannot add bindings/items to the caller's scope.
-// Identity is checked against captured bindings by the resolver (E4 assumption).
-export const scopeNeutralStandardMacros = new Set([
-  "print",
-  "println",
-  "eprint",
-  "eprintln",
-  "assert",
-  "assert_eq",
-  "assert_ne",
-  "debug_assert",
-  "debug_assert_eq",
-  "debug_assert_ne",
-  "vec",
-  "format",
-  "write",
-  "writeln",
-  "panic",
-  "todo",
-  "unreachable",
-  "unimplemented",
-  "dbg",
-  "matches",
-]);
-export function standardMacroName(path: string): string | null {
-  const match = /^(?:(?:::)?(?:std|core|alloc)::)?([a-z_]+)$/.exec(path);
-  return match && scopeNeutralStandardMacros.has(match[1]!) ? match[1]! : null;
 }
 export async function parseRust(source: SourceInput): Promise<ParseResult> {
   try {

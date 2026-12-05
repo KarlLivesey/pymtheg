@@ -2,7 +2,11 @@
 // Attribute and derive macros: every attribute applied to an item in a
 // lexical item container, recorded with its input (the attached item) and
 // linked as a library macro reference when its name can be one.
-import type { Node } from "web-tree-sitter";
+import {
+  nextNamedSibling,
+  previousNamedSibling,
+  type SyntaxNode as Node,
+} from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { macroInput, type MacroInput } from "./macro-rules.js";
 import { attributeRules } from "./parse-attribute-rules.js";
@@ -31,12 +35,12 @@ export function macroAttributes(cx: ParseContext) {
   function attributes(n: Node): void {
     if (["attribute_item", "inner_attribute_item"].includes(n.type)) {
       let item =
-        n.type === "inner_attribute_item" ? parentOf(n) : n.nextNamedSibling;
+        n.type === "inner_attribute_item" ? parentOf(n) : nextNamedSibling(n);
       while (
         item &&
         ["attribute_item", "line_comment", "block_comment"].includes(item.type)
       )
-        item = item.nextNamedSibling;
+        item = nextNamedSibling(item);
       if (
         item &&
         lexicalItemContainer(
@@ -56,9 +60,9 @@ export function macroAttributes(cx: ParseContext) {
             if (input === undefined) {
               const nodes = [item, n];
               for (
-                let prev = item.previousNamedSibling;
+                let prev = previousNamedSibling(item);
                 prev;
-                prev = prev.previousNamedSibling
+                prev = previousNamedSibling(prev)
               ) {
                 if (["line_comment", "block_comment"].includes(prev.type))
                   continue;

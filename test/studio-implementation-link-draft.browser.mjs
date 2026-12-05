@@ -17,7 +17,7 @@ const root = await mkdtemp(join(tmpdir(), "pym-link-draft-"));
 let app, browser;
 try {
   const store = await openArchitectureStore(root);
-  saveStoreCheckpoint(store, "Two plans", "fixture", [
+  await saveStoreCheckpoint(store, "Two plans", "fixture", [
     {
       path: "plan.json",
       text: JSON.stringify({
