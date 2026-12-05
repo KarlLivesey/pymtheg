@@ -11,7 +11,8 @@ import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
-import { SqliteGraphStore } from "../graph/store.js";
+import { openSqliteGraphStore } from "../graph/store.js";
+import * as graphStore from "../graph/store.js";
 export type Check = {
   name: string;
   status: "ready" | "missing" | "incompatible" | "failed";
@@ -179,13 +180,17 @@ async function codeGraph(): Promise<Check[]> {
     }));
   const probed = ids.filter((id) => graphProbes[id]);
   const root = await mkdtemp(join(tmpdir(), "pymtheg-doctor-graph-"));
-  const store = new SqliteGraphStore(":memory:", "doctor-probe");
+  const store = openSqliteGraphStore(":memory:", "doctor-probe");
   try {
     for (const id of probed)
       await writeFile(join(root, graphProbes[id]!.file), graphProbes[id]!.text);
     let report;
     try {
-      report = await indexProject(root, registry, store);
+      report = await indexProject(
+        root,
+        registry,
+        graphStore.graphStorage(store),
+      );
     } catch (e) {
       return [
         ...checks,
@@ -197,12 +202,12 @@ async function codeGraph(): Promise<Check[]> {
       ];
     }
     const failed = new Map(
-      (store.failedFiles?.() ?? []).map((f) => [f.path, f.reason]),
+      (graphStore.failedFiles(store) ?? []).map((f) => [f.path, f.reason]),
     );
-    const symbols = store.findSymbols();
+    const symbols = graphStore.findSymbols(store);
     for (const id of probed) {
       const path = graphProbes[id]!.file;
-      const file = store.getFile(path);
+      const file = graphStore.getFile(store, path);
       const count = symbols.filter((s) => s.file === path).length;
       const problem =
         failed.get(path) ??
@@ -229,7 +234,7 @@ async function codeGraph(): Promise<Check[]> {
     }
     return checks;
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 }

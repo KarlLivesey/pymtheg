@@ -16,7 +16,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
-import { LanguageRegistry, SqliteGraphStore } from "../dist/graph/index.js";
+import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const fixtures = fileURLToPath(
   new URL("fixtures/graph-typescript-installed/", import.meta.url),
@@ -34,15 +35,15 @@ async function project() {
     request: (command, args = []) =>
       executeGraph({ command, args, root }, { registry }),
     read(run) {
-      const store = new SqliteGraphStore(
+      const store = openSqliteGraphStore(
         join(root, ".pymtheg/rebuildable/graph.sqlite"),
         undefined,
         { readOnly: true },
       );
       try {
         const call = (file, name) => {
-          const links = store
-            .links()
+          const links = graphStore
+            .links(store)
             .filter(
               (link) =>
                 link.file === file &&
@@ -54,7 +55,7 @@ async function project() {
         };
         return run(store, call);
       } finally {
-        store.close();
+        graphStore.close(store);
       }
     },
     async write(path, text) {
@@ -124,7 +125,7 @@ test("installed declarations prove a detached call, a mapped member and a factor
   });
   read((store, call) => {
     const detached = call("main.cjs", "(expression)");
-    const text = store.getFile("main.cjs").text;
+    const text = graphStore.getFile(store, "main.cjs").text;
     assert.equal(
       text.slice(detached.range.start, detached.range.end),
       "(0, runtime.render)",
@@ -271,11 +272,13 @@ test("installed declarations prove members and versions without adding checkout 
       ["dom", "node"],
     );
     assert.deepEqual(
-      store.files().map(({ path }) => path),
+      graphStore.files(store).map(({ path }) => path),
       ["main.ts", "shadow.ts"],
     );
     assert.ok(
-      store.links().every(({ file }) => !file.includes("node_modules")),
+      graphStore
+        .links(store)
+        .every(({ file }) => !file.includes("node_modules")),
     );
   });
 
@@ -333,8 +336,8 @@ test("a qualified installed type uses its declaration without a runtime receiver
   );
   await request("index");
   read((store) => {
-    const link = store
-      .links()
+    const link = graphStore
+      .links(store)
       .find(
         (link) =>
           link.kind === "references" && link.targetName === "Messages.Request",
@@ -363,8 +366,8 @@ test("a named re-exported namespace keeps its installed binding even beside a fa
   await request("index");
   read((store) => {
     const binding = (name) =>
-      store
-        .links()
+      graphStore
+        .links(store)
         .find(
           (link) =>
             link.kind === "imports" &&
@@ -515,7 +518,10 @@ test("a manifest range the compiler cannot parse does not fail the importing fil
   await write("src/main.ts", 'import { sql } from "drizzle-orm";\nsql();\n');
   await request("index");
   read((store, call) => {
-    assert.notEqual(store.getFile("src/main.ts").result.status, "failed");
+    assert.notEqual(
+      graphStore.getFile(store, "src/main.ts").result.status,
+      "failed",
+    );
     const link = target(call("src/main.ts", "sql"));
     assert.equal(link.unit, "drizzle-orm");
     assert.equal(link.symbol, "sql");

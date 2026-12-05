@@ -9,16 +9,16 @@
 //   none      not killed: prints "not killed" when the index returns
 import { executeGraph } from "../dist/graph/commands.js";
 import { LanguageRegistry } from "../dist/graph/registry.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { storeHooks } from "../dist/graph/store.js";
 import { fixtureModule } from "./graph-kill-fixture.mjs";
 const [root, point] = process.argv.slice(2);
 const kill = () => process.kill(process.pid, "SIGKILL");
-const proto = SqliteGraphStore.prototype;
+const proto = storeHooks;
 const wrap = (name, after, when = () => true) => {
   const original = proto[name];
   proto[name] = function (...args) {
     if (!after && when()) kill();
-    const result = original.apply(this, args);
+    const result = original(...args);
     if (after && when()) kill();
     return result;
   };

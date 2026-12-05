@@ -17,6 +17,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const MOD = "module example.com/m\n\ngo 1.22\n";
 const lines = (...items) => [...items, ""].join("\n");
@@ -390,13 +391,12 @@ test("a requirement link to an anonymous struct's field keeps its anchor; renami
 test("search and file listings put generated anonymous-struct symbols after named declarations", async () => {
   // bbolt: `graph search name` filled its first page with table-test
   // `name` fields and pushed `(*worker).name` down.
-  const { LanguageRegistry, SqliteGraphStore, indexProject } = await import(
-    "../dist/graph/index.js"
-  );
+  const { LanguageRegistry, indexProject, openSqliteGraphStore } =
+    await import("../dist/graph/index.js");
   const go = (await import("../dist/graph/languages/go/index.js")).default;
   const scratch = await mkdtemp(join(tmpdir(), "pym-go-anon-search-"));
   const root = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "go-test");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "go-test");
   try {
     await mkdir(join(root, "p"), { recursive: true });
     await writeFile(join(root, "go.mod"), MOD);
@@ -414,10 +414,14 @@ test("search and file listings put generated anonymous-struct symbols after name
         'func (w *worker) name() string { return "" }',
       ),
     );
-    await indexProject(root, new LanguageRegistry([go]), store);
-    const first = store.searchSymbols("name", 2);
+    await indexProject(
+      root,
+      new LanguageRegistry([go]),
+      graphStore.graphStorage(store),
+    );
+    const first = graphStore.searchSymbols(store, "name", 2);
     assert.equal(first[0].identity, "(*worker).name");
-    const all = store.searchSymbols("name", 10);
+    const all = graphStore.searchSymbols(store, "name", 10);
     assert.equal(all.length, 4);
     assert.deepEqual(
       all.slice(1).map((item) => [item.kind, !!item.data?.anonymous]),
@@ -427,14 +431,14 @@ test("search and file listings put generated anonymous-struct symbols after name
         ["field", true],
       ],
     );
-    const listed = store.symbolsForFile("p/a_test.go", 3);
+    const listed = graphStore.symbolsForFile(store, "p/a_test.go", 3);
     assert.deepEqual(listed.map((item) => item.kind).sort(), [
       "file",
       "function",
       "function",
     ]);
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 });

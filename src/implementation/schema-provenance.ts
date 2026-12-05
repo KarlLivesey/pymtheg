@@ -286,201 +286,224 @@ export interface ObservedGraphV2Totals {
  * header's file sets, the paths seen and running totals; node and edge
  * uniqueness across parts follows from IDs carrying their file's path.
  */
-export class ObservedGraphV2Validator {
-  readonly totals: ObservedGraphV2Totals = {
-    files: 0,
-    nodes: 0,
-    edges: 0,
-    diagnostics: 0,
+export interface ObservedGraphV2Validator {
+  readonly header: ObservedGraphV2Header;
+  readonly totals: ObservedGraphV2Totals;
+  readonly scope: Set<string>;
+  readonly omitted: Set<string>;
+  readonly seen: Set<string>;
+  readonly coverage: {
+    declarations: Set<string>;
+    relationships: Set<string>;
+    targets: Set<string>;
   };
-  readonly #scope: Set<string>;
-  readonly #omitted: Set<string>;
-  readonly #seen = new Set<string>();
-  readonly #coverage = {
-    declarations: new Set<string>(),
-    relationships: new Set<string>(),
-    targets: new Set<string>(),
+}
+export function createObservedGraphV2Validator(
+  header: ObservedGraphV2Header,
+): ObservedGraphV2Validator {
+  return {
+    header,
+    totals: { files: 0, nodes: 0, edges: 0, diagnostics: 0 },
+    scope: new Set(header.scope.files),
+    omitted: new Set(header.omittedFiles?.map((file) => file.path)),
+    seen: new Set(),
+    coverage: {
+      declarations: new Set(),
+      relationships: new Set(),
+      targets: new Set(),
+    },
   };
-  constructor(readonly header: ObservedGraphV2Header) {
-    this.#scope = new Set(header.scope.files);
-    this.#omitted = new Set(header.omittedFiles?.map((file) => file.path));
-  }
+}
 
-  validatePart(part: ObservedPartV2): ObservedPartV2 {
-    const { file } = part;
+export function validateObservedPartV2(
+  validator: ObservedGraphV2Validator,
+  part: ObservedPartV2,
+): ObservedPartV2 {
+  const { file } = part;
+  if (
+    !validator.scope.has(file.path) ||
+    validator.omitted.has(file.path) ||
+    validator.seen.has(file.path)
+  )
+    fail("An observed part must be a selected, kept file given once");
+  if (
+    file.text !== undefined &&
+    (Buffer.byteLength(file.text) !== file.bytes ||
+      hash(file.text) !== file.hash)
+  )
+    fail("Observed source hash or byte count does not match its text");
+  if (file.status === "failed" && file.coverage.declarations === "complete")
+    fail("A failed file has unknown declarations, never complete ones");
+  // Spans are UTF-16 offsets, never more than the file's UTF-8 bytes.
+  const checkSpan = (location: NodeV2["span"]) => {
     if (
-      !this.#scope.has(file.path) ||
-      this.#omitted.has(file.path) ||
-      this.#seen.has(file.path)
+      location.file !== file.path ||
+      location.end < location.start ||
+      location.end > (file.text?.length ?? file.bytes)
     )
-      fail("An observed part must be a selected, kept file given once");
-    if (
-      file.text !== undefined &&
-      (Buffer.byteLength(file.text) !== file.bytes ||
-        hash(file.text) !== file.hash)
-    )
-      fail("Observed source hash or byte count does not match its text");
-    if (file.status === "failed" && file.coverage.declarations === "complete")
-      fail("A failed file has unknown declarations, never complete ones");
-    // Spans are UTF-16 offsets, never more than the file's UTF-8 bytes.
-    const checkSpan = (location: NodeV2["span"]) => {
-      if (
-        location.file !== file.path ||
-        location.end < location.start ||
-        location.end > (file.text?.length ?? file.bytes)
-      )
-        fail("Observed graph has invalid source provenance");
-    };
-    const nodes = new Map<string, NodeV2>();
-    for (const node of part.nodes) {
-      this.#checkNode(node, file);
-      checkSpan(node.span);
-      if (nodes.has(node.id)) fail("Observed part repeats a node identity");
-      nodes.set(node.id, node);
-    }
-    let assumed = false;
-    let allCount = true;
-    let allObserved = true;
-    for (const edge of part.edges) {
-      const source = nodes.get(edge.from);
-      if (!source) fail("An observed edge must start at a node in its part");
-      if (mapped(edgeKinds[source!.language], edge.graphKind) !== edge.kind)
-        fail(`Graph link kind ${edge.graphKind} does not map to ${edge.kind}`);
-      checkSpan(edge.span);
-      this.#checkEdge(edge, file.path, nodes);
-      assumed ||= edge.assumptions !== undefined;
-      allCount &&= counts(edge);
-      allObserved &&=
-        (edge.availability ?? "observed") === "observed" &&
-        (edge.candidates?.items ?? []).every(
-          (item) => !("id" in item) || item.availability === "observed",
-        );
-    }
-    part.diagnostics.forEach((item) => checkSpan(item.span));
-    checkCoverage(file.coverage, { assumed, allCount, allObserved });
-    this.#seen.add(file.path);
-    this.#coverage.declarations.add(file.coverage.declarations);
-    this.#coverage.relationships.add(file.coverage.relationships);
-    this.#coverage.targets.add(file.coverage.targets);
-    this.totals.files++;
-    this.totals.nodes += part.nodes.length;
-    this.totals.edges += part.edges.length;
-    this.totals.diagnostics += part.diagnostics.length;
-    return part;
+      fail("Observed graph has invalid source provenance");
+  };
+  const nodes = new Map<string, NodeV2>();
+  for (const node of part.nodes) {
+    checkNode(validator, node, file);
+    checkSpan(node.span);
+    if (nodes.has(node.id)) fail("Observed part repeats a node identity");
+    nodes.set(node.id, node);
   }
+  let assumed = false;
+  let allCount = true;
+  let allObserved = true;
+  for (const edge of part.edges) {
+    const source = nodes.get(edge.from);
+    if (!source) fail("An observed edge must start at a node in its part");
+    if (mapped(edgeKinds[source!.language], edge.graphKind) !== edge.kind)
+      fail(`Graph link kind ${edge.graphKind} does not map to ${edge.kind}`);
+    checkSpan(edge.span);
+    checkEdge(validator, edge, file.path, nodes);
+    assumed ||= edge.assumptions !== undefined;
+    allCount &&= counts(edge);
+    allObserved &&=
+      (edge.availability ?? "observed") === "observed" &&
+      (edge.candidates?.items ?? []).every(
+        (item) => !("id" in item) || item.availability === "observed",
+      );
+  }
+  part.diagnostics.forEach((item) => checkSpan(item.span));
+  checkCoverage(file.coverage, { assumed, allCount, allObserved });
+  validator.seen.add(file.path);
+  validator.coverage.declarations.add(file.coverage.declarations);
+  validator.coverage.relationships.add(file.coverage.relationships);
+  validator.coverage.targets.add(file.coverage.targets);
+  validator.totals.files++;
+  validator.totals.nodes += part.nodes.length;
+  validator.totals.edges += part.edges.length;
+  validator.totals.diagnostics += part.diagnostics.length;
+  return part;
+}
 
-  /** Every kept file has its part, and the header claims no more than they do. */
-  finish(): ObservedGraphV2Totals {
-    if (this.#seen.size !== this.#scope.size - this.#omitted.size)
-      fail("Observed graph v2 is missing parts for selected files");
-    const { coverage } = this.header;
-    const only = (set: Set<string>, ...values: string[]) =>
-      [...set].every((value) => values.includes(value));
-    if (
-      (coverage.declarations === "complete" &&
-        !only(this.#coverage.declarations, "complete")) ||
-      (coverage.targets === "complete" &&
-        !only(this.#coverage.targets, "complete")) ||
-      (coverage.relationships === "complete" &&
-        !only(this.#coverage.relationships, "complete")) ||
-      (coverage.relationships === "complete-with-assumptions" &&
-        (!only(
-          this.#coverage.relationships,
-          "complete",
-          "complete-with-assumptions",
-        ) ||
-          !this.#coverage.relationships.has("complete-with-assumptions")))
-    )
-      fail("Observed graph v2 coverage claims more than its parts show");
-    return { ...this.totals };
-  }
+/** Every kept file has its part, and the header claims no more than they do. */
+export function finishObservedGraphV2(
+  validator: ObservedGraphV2Validator,
+): ObservedGraphV2Totals {
+  if (validator.seen.size !== validator.scope.size - validator.omitted.size)
+    fail("Observed graph v2 is missing parts for selected files");
+  const { coverage } = validator.header;
+  const only = (set: Set<string>, ...values: string[]) =>
+    [...set].every((value) => values.includes(value));
+  if (
+    (coverage.declarations === "complete" &&
+      !only(validator.coverage.declarations, "complete")) ||
+    (coverage.targets === "complete" &&
+      !only(validator.coverage.targets, "complete")) ||
+    (coverage.relationships === "complete" &&
+      !only(validator.coverage.relationships, "complete")) ||
+    (coverage.relationships === "complete-with-assumptions" &&
+      (!only(
+        validator.coverage.relationships,
+        "complete",
+        "complete-with-assumptions",
+      ) ||
+        !validator.coverage.relationships.has("complete-with-assumptions")))
+  )
+    fail("Observed graph v2 coverage claims more than its parts show");
+  return { ...validator.totals };
+}
 
-  #checkNode(node: NodeV2, file: ObservedPartV2["file"]) {
-    const id = parseObservedNodeId(node.id);
-    if (
-      !id ||
-      id.language !== node.language ||
-      id.path !== file.path ||
-      id.languageKind !== node.languageKind ||
-      (id.ordinal > 0 && !node.sharedIdentity)
-    )
-      fail(`Observed node ${node.id} does not match its identity`);
-    if (mapped(nodeKinds[node.language], node.languageKind) !== node.kind)
-      fail(`Graph kind ${node.languageKind} does not map to ${node.kind}`);
-    if (!this.header.reader.route[node.language])
-      fail(`No route is recorded for ${node.language}`);
-    const callable = node.kind === "function" || node.kind === "method";
-    if (
-      (!callable && !["declaration-only", "unparsed"].includes(node.body)) ||
-      (file.status === "failed" && node.body !== "unparsed") ||
-      (node.body === "declaration-only" && node.bodyHash !== null) ||
-      (["empty", "fail-fast", "present"].includes(node.body) &&
-        node.bodyHash === null)
-    )
-      fail(`Observed node ${node.id} has an invalid body category`);
-  }
+function checkNode(
+  validator: ObservedGraphV2Validator,
+  node: NodeV2,
+  file: ObservedPartV2["file"],
+) {
+  const id = parseObservedNodeId(node.id);
+  if (
+    !id ||
+    id.language !== node.language ||
+    id.path !== file.path ||
+    id.languageKind !== node.languageKind ||
+    (id.ordinal > 0 && !node.sharedIdentity)
+  )
+    fail(`Observed node ${node.id} does not match its identity`);
+  if (mapped(nodeKinds[node.language], node.languageKind) !== node.kind)
+    fail(`Graph kind ${node.languageKind} does not map to ${node.kind}`);
+  if (!validator.header.reader.route[node.language])
+    fail(`No route is recorded for ${node.language}`);
+  const callable = node.kind === "function" || node.kind === "method";
+  if (
+    (!callable && !["declaration-only", "unparsed"].includes(node.body)) ||
+    (file.status === "failed" && node.body !== "unparsed") ||
+    (node.body === "declaration-only" && node.bodyHash !== null) ||
+    (["empty", "fail-fast", "present"].includes(node.body) &&
+      node.bodyHash === null)
+  )
+    fail(`Observed node ${node.id} has an invalid body category`);
+}
 
-  #checkEdge(edge: EdgeV2, path: string, nodes: Map<string, NodeV2>) {
-    const { resolution } = edge;
-    if (
-      (resolution === "resolved") !== (edge.to !== null) ||
-      (resolution === "resolved") !== (edge.availability !== undefined) ||
-      (resolution === "library") !== (edge.library !== undefined) ||
-      (resolution === "ambiguous") !== (edge.candidates !== undefined) ||
-      (resolution === "failed") !== (edge.failedFiles !== undefined) ||
-      (edge.assumptions !== undefined &&
-        resolution !== "resolved" &&
-        resolution !== "library")
-    )
-      fail(`An observed ${resolution} edge carries the wrong target facts`);
-    if (edge.to !== null)
-      this.#checkTarget(edge.to, edge.availability!, path, nodes);
-    if (edge.library) checkLibrary(edge.library, true);
-    if (
-      edge.failedFiles &&
-      new Set(edge.failedFiles).size !== edge.failedFiles.length
-    )
-      fail("An observed edge lists a failed file twice");
-    const set = edge.candidates;
-    if (!set) return;
-    if (
-      set.items.length !== Math.min(set.count, 16) ||
-      (set.closure === "open") !== set.reasons.length > 0
-    )
-      fail("An ambiguous edge must list its first 16 candidates and closure");
-    const keys = new Set<string>();
-    for (const item of set.items) {
-      if ("id" in item)
-        this.#checkTarget(item.id, item.availability, path, nodes);
-      else checkLibrary(item.library, false);
-      keys.add("id" in item ? item.id : JSON.stringify(item.library));
-    }
-    if (keys.size !== set.items.length)
-      fail("An ambiguous edge lists a candidate twice");
+function checkEdge(
+  validator: ObservedGraphV2Validator,
+  edge: EdgeV2,
+  path: string,
+  nodes: Map<string, NodeV2>,
+) {
+  const { resolution } = edge;
+  if (
+    (resolution === "resolved") !== (edge.to !== null) ||
+    (resolution === "resolved") !== (edge.availability !== undefined) ||
+    (resolution === "library") !== (edge.library !== undefined) ||
+    (resolution === "ambiguous") !== (edge.candidates !== undefined) ||
+    (resolution === "failed") !== (edge.failedFiles !== undefined) ||
+    (edge.assumptions !== undefined &&
+      resolution !== "resolved" &&
+      resolution !== "library")
+  )
+    fail(`An observed ${resolution} edge carries the wrong target facts`);
+  if (edge.to !== null)
+    checkTarget(validator, edge.to, edge.availability!, path, nodes);
+  if (edge.library) checkLibrary(edge.library, true);
+  if (
+    edge.failedFiles &&
+    new Set(edge.failedFiles).size !== edge.failedFiles.length
+  )
+    fail("An observed edge lists a failed file twice");
+  const set = edge.candidates;
+  if (!set) return;
+  if (
+    set.items.length !== Math.min(set.count, 16) ||
+    (set.closure === "open") !== set.reasons.length > 0
+  )
+    fail("An ambiguous edge must list its first 16 candidates and closure");
+  const keys = new Set<string>();
+  for (const item of set.items) {
+    if ("id" in item)
+      checkTarget(validator, item.id, item.availability, path, nodes);
+    else checkLibrary(item.library, false);
+    keys.add("id" in item ? item.id : JSON.stringify(item.library));
   }
+  if (keys.size !== set.items.length)
+    fail("An ambiguous edge lists a candidate twice");
+}
 
-  #checkTarget(
-    to: string,
-    availability: Availability,
-    path: string,
-    nodes: Map<string, NodeV2>,
-  ) {
-    const id = parseObservedNodeId(to);
-    const language = id?.language;
-    if (!id || (language !== "go" && language !== "rust"))
-      return fail(`Observed target ${to} is not an observed node identity`);
-    const expected: Availability = !mapped(nodeKinds[language], id.languageKind)
-      ? "unmapped-kind"
-      : this.#omitted.has(id.path)
-        ? "omitted"
-        : this.#scope.has(id.path)
-          ? "observed"
-          : "outside-selection";
-    if (availability !== expected)
-      fail(`Observed target ${to} is ${expected}, not ${availability}`);
-    if (expected === "observed" && id.path === path && !nodes.has(to))
-      fail(`Observed target ${to} is not a node of its file`);
-  }
+function checkTarget(
+  validator: ObservedGraphV2Validator,
+  to: string,
+  availability: Availability,
+  path: string,
+  nodes: Map<string, NodeV2>,
+) {
+  const id = parseObservedNodeId(to);
+  const language = id?.language;
+  if (!id || (language !== "go" && language !== "rust"))
+    return fail(`Observed target ${to} is not an observed node identity`);
+  const expected: Availability = !mapped(nodeKinds[language], id.languageKind)
+    ? "unmapped-kind"
+    : validator.omitted.has(id.path)
+      ? "omitted"
+      : validator.scope.has(id.path)
+        ? "observed"
+        : "outside-selection";
+  if (availability !== expected)
+    fail(`Observed target ${to} is ${expected}, not ${availability}`);
+  if (expected === "observed" && id.path === path && !nodes.has(to))
+    fail(`Observed target ${to} is not a node of its file`);
 }
 
 function checkCoverage(

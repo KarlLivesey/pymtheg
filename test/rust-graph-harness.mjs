@@ -10,9 +10,10 @@ import {
   fileFacts,
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
   validateResult,
 } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 export const rust = (
   await import(
@@ -193,16 +194,20 @@ export function picked(g, name, kind, symbolKind, identity) {
 /** Index files written to a scratch checkout; returns the in-memory store. */
 export async function indexed(t, files) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-rust-fixture-"));
-  const store = new SqliteGraphStore(":memory:", "fixture");
+  const store = openSqliteGraphStore(":memory:", "fixture");
   t.after(async () => {
-    store.close();
+    graphStore.close(store);
     await rm(root, { recursive: true, force: true });
   });
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
   }
-  const report = await indexProject(root, new LanguageRegistry([rust]), store);
+  const report = await indexProject(
+    root,
+    new LanguageRegistry([rust]),
+    graphStore.graphStorage(store),
+  );
   assert.deepEqual(
     [...report.errors, ...report.analysisErrors, ...report.resolutionErrors],
     [],

@@ -10,12 +10,13 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript, {
   injectedExtractionFaults,
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 /**
  * Indexes `files` (twice when `twice` is set) and returns the report, the
@@ -28,7 +29,7 @@ async function indexFiles(
 ) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-ts-large-"));
   const root = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "large");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "large");
   try {
     for (const [path, text] of Object.entries(files)) {
       await mkdir(dirname(join(root, path)), { recursive: true });
@@ -38,13 +39,15 @@ async function indexFiles(
       const report = await indexProject(
         root,
         new LanguageRegistry([language]),
-        store,
+        graphStore.graphStorage(store),
       );
       const symbols = new Map(
-        store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]),
+        graphStore
+          .findSymbols(store)
+          .map((s) => [s.id, `${s.file}#${s.identity}`]),
       );
-      const stored = new Map(store.files().map((f) => [f.path, f]));
-      const links = store.links().map((l) => {
+      const stored = new Map(graphStore.files(store).map((f) => [f.path, f]));
+      const links = graphStore.links(store).map((l) => {
         const text = stored.get(l.file).text;
         const lineStart = text.lastIndexOf("\n", l.range.start - 1) + 1;
         const lineEnd = text.indexOf("\n", l.range.start);
@@ -67,7 +70,7 @@ async function indexFiles(
     await between?.(store);
     return { first, second: await read() };
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

@@ -12,9 +12,10 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const BROKEN = "pub fn broken( {\n";
 const FAILED = "failed-file-unseen-declarations";
@@ -23,7 +24,7 @@ const crate = (name, deps = "") =>
 
 async function index(files) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-c15-"));
-  const store = new SqliteGraphStore(":memory:", "c15");
+  const store = openSqliteGraphStore(":memory:", "c15");
   try {
     for (const [path, text] of Object.entries({
       "Cargo.toml": crate("app"),
@@ -35,13 +36,15 @@ async function index(files) {
     const report = await indexProject(
       scratch,
       new LanguageRegistry([rust]),
-      store,
+      graphStore.graphStorage(store),
     );
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-    const links = store.links();
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
+    const links = graphStore.links(store);
     return { failed: report.failed, links, symbols };
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

@@ -3,6 +3,7 @@ import { agentLimits } from "./limits.js";
 import { emissionSections } from "./emissions.js";
 import { interfaceOutput, agentSource, propertyOutput } from "./identities.js";
 import { contractDocument } from "../contracts/document.js";
+import { emitOutput } from "../contracts/registry.js";
 import {
   emitImplementationCheck,
   implementationCheckOptionsSchema,
@@ -55,7 +56,8 @@ export function registerResultTools(
         throw Error(
           `This run has ${errors} error finding${errors === 1 ? "" : "s"}. Fix them, check the design again, then generate its implementation check from the new runId.`,
         );
-      const contracts = await workspace.outputs.emit(
+      const contracts = await emitOutput(
+        workspace.outputs,
         contractDocument(run.ir),
         a.target,
         "fail-fast",
@@ -93,7 +95,8 @@ export function registerResultTools(
         throw Error(
           "No typed model is available for this run. Re-run check_design, then use the new run ID.",
         );
-      const emitted = await workspace.outputs.emit(
+      const emitted = await emitOutput(
+        workspace.outputs,
         contractDocument(run.ir, a.body),
         a.target,
         a.body,

@@ -11,8 +11,9 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import { LanguageRegistry, SqliteGraphStore } from "../dist/graph/index.js";
+import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const [scenario, scratch] = process.argv.slice(2);
 const say = (fact) => process.stdout.write(JSON.stringify(fact) + "\n");
@@ -117,27 +118,27 @@ if (scenario === "stuck") {
 
 /** The stored symbols and links of `at`, independent of ids. */
 function rows(at) {
-  const store = new SqliteGraphStore(
+  const store = openSqliteGraphStore(
     join(at, ".pymtheg/rebuildable/graph.sqlite"),
   );
   try {
-    const symbols = store.findSymbols();
+    const symbols = graphStore.findSymbols(store);
     const name = new Map(symbols.map((s) => [s.id, `${s.file}#${s.identity}`]));
     return JSON.stringify({
       symbols: symbols.map((s) => `${s.file}#${s.identity}#${s.kind}`).sort(),
-      links: store
-        .links()
+      links: graphStore
+        .links(store)
         .map(
           (l) =>
             `${l.file}@${l.range.start}-${l.range.end}:${l.kind}:${l.resolution}:${name.get(l.target) ?? ""}`,
         )
         .sort(),
-      files: store
-        .files()
+      files: graphStore
+        .files(store)
         .map((f) => `${f.path}:${f.status ?? ""}`)
         .sort(),
     });
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }

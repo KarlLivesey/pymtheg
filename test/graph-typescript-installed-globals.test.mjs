@@ -9,7 +9,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
-import { LanguageRegistry, SqliteGraphStore } from "../dist/graph/index.js";
+import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (name, version) =>
   JSON.stringify({ name, version, types: "index.d.ts" });
@@ -24,15 +25,15 @@ async function project() {
     request: (command, args = []) =>
       executeGraph({ command, args, root }, { registry }),
     read(run) {
-      const store = new SqliteGraphStore(
+      const store = openSqliteGraphStore(
         join(root, ".pymtheg/rebuildable/graph.sqlite"),
         undefined,
         { readOnly: true },
       );
       try {
         const call = (file, name) => {
-          const links = store
-            .links()
+          const links = graphStore
+            .links(store)
             .filter(
               (link) =>
                 link.file === file &&
@@ -44,7 +45,7 @@ async function project() {
         };
         return run(store, call);
       } finally {
-        store.close();
+        graphStore.close(store);
       }
     },
     async write(path, text) {
@@ -150,8 +151,8 @@ test("a call on a member merged from several declarations links the declaration 
   await request("index");
   read((store) => {
     const calls = (name) =>
-      store
-        .links()
+      graphStore
+        .links(store)
         .filter(
           (link) =>
             link.file === "main.ts" &&
@@ -223,8 +224,8 @@ async function environmentLayout(write, main, extra = {}) {
   for (const [path, text] of Object.entries(extra)) await write(path, text);
 }
 const linkAt = (store, name) => {
-  const links = store
-    .links()
+  const links = graphStore
+    .links(store)
     .filter((link) => link.file === "src/main.ts" && link.targetName === name);
   assert.equal(links.length, 1, name);
   return links[0];
@@ -277,8 +278,8 @@ async function globalsCase(files, file = "src/main.ts", name) {
   await request("index");
   let link;
   read((store) => {
-    const links = store
-      .links()
+    const links = graphStore
+      .links(store)
       .filter((l) => l.file === file && l.targetName === name);
     assert.equal(links.length, 1, `${file} ${name}`);
     link = links[0];
@@ -394,10 +395,13 @@ test("an augmentation contributes its members, not the installed module's identi
     const added = call("main.ts", "value.added");
     assert.equal(added.resolution, "resolved");
     assert.equal(
-      store.findSymbols().find(({ id }) => id === added.targetId)?.file,
+      graphStore.findSymbols(store).find(({ id }) => id === added.targetId)
+        ?.file,
       "main.ts",
     );
-    const element = store.links().find((link) => link.targetName === "Element");
+    const element = graphStore
+      .links(store)
+      .find((link) => link.targetName === "Element");
     assert.equal(target(element).ecosystem, "dom");
     assert.equal(target(call("main.ts", "super")).ecosystem, "typescript-lib");
   });
@@ -432,8 +436,8 @@ test("an installed directory augmentation keeps the original type identity", asy
   );
   await request("index");
   read((store, call) => {
-    const type = store
-      .links()
+    const type = graphStore
+      .links(store)
       .find(
         ({ kind, targetName }) =>
           kind === "references" &&
@@ -447,8 +451,8 @@ test("an installed directory augmentation keeps the original type identity", asy
       versionSource: `${types}/package.json`,
       evidence: "declaring-owner",
     });
-    const empty = store
-      .links()
+    const empty = graphStore
+      .links(store)
       .find(({ targetName }) => targetName === "CodeMirror.EmptyOptions");
     assert.equal(target(empty).symbol, "CodeMirror.EmptyOptions");
     assert.equal(
@@ -480,8 +484,8 @@ test("an augmentation does not own a synthetic default export", async () => {
   );
   await request("index");
   read((store, call) => {
-    const binding = store
-      .links()
+    const binding = graphStore
+      .links(store)
       .find((link) => link.file === "main.ts" && link.targetName === "default");
     assert.equal(target(binding).unit, "react");
     assert.equal(target(binding).version, "1.2.3");

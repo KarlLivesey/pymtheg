@@ -15,9 +15,10 @@ import {
   checkLanguageConformance,
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const fixtureRoot = new URL("./fixtures/graph-rust/", import.meta.url);
 async function fixtures(dir = fixtureRoot, prefix = "") {
@@ -43,7 +44,7 @@ async function fixtures(dir = fixtureRoot, prefix = "") {
 }
 async function project(inputs, run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-rust-test-"));
-  const store = new SqliteGraphStore(":memory:", "rust-tests");
+  const store = openSqliteGraphStore(":memory:", "rust-tests");
   try {
     for (const { path, text } of inputs) {
       await mkdir(dirname(join(scratch, path)), { recursive: true });
@@ -52,7 +53,7 @@ async function project(inputs, run) {
     const report = await indexProject(
       scratch,
       new LanguageRegistry([rust]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(
       [...report.errors, ...report.analysisErrors, ...report.resolutionErrors],
@@ -60,7 +61,7 @@ async function project(inputs, run) {
     );
     await run(store, report, scratch);
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }
@@ -70,9 +71,11 @@ const manifest = {
 };
 const lib = (text) => ({ path: "src/lib.rs", text });
 const selector = (store, link) =>
-  store.findSymbols().find((s) => s.id === link.targetId);
+  graphStore.findSymbols(store).find((s) => s.id === link.targetId);
 const calls = (store, name) =>
-  store.links().filter((l) => l.kind === "calls" && l.targetName === name);
+  graphStore
+    .links(store)
+    .filter((l) => l.kind === "calls" && l.targetName === name);
 function resolved(store, name, identity, file) {
   const values = calls(store, name);
   assert.ok(values.length, name);
@@ -83,8 +86,8 @@ function resolved(store, name, identity, file) {
   }
 }
 function unresolved(store, name, kind = "calls") {
-  const values = store
-    .links()
+  const values = graphStore
+    .links(store)
     .filter((l) => l.kind === kind && l.targetName === name);
   assert.ok(values.length, name);
   for (const l of values) assert.equal(l.resolution, "unresolved", name);
@@ -103,20 +106,20 @@ test("Rust sample workspace passes exact-position conformance including Unicode,
 test("Rust sample: module layouts, private sibling calls, imports, distinct impls and workspace binaries", async () => {
   await project(await fixtures(), async (store, report, root) => {
     assert.deepEqual(report.failed, ["app/src/broken.rs"]);
-    const crate = store
-      .findSymbols({ file: "app/src/lib.rs" })
+    const crate = graphStore
+      .findSymbols(store, { file: "app/src/lib.rs" })
       .find((s) => s.key === "file");
     assert.equal(crate.data.unitKind, "crate");
     assert.equal(crate.data.crateName, "sample_app");
     assert.equal(
-      store
-        .findSymbols({ file: "app/src/driver.rs" })
+      graphStore
+        .findSymbols(store, { file: "app/src/driver.rs" })
         .find((s) => s.key === "file").data.targetKind,
       "bin",
     );
     assert.equal(
-      store
-        .findSymbols({ file: "app/src/tree/mod.rs" })
+      graphStore
+        .findSymbols(store, { file: "app/src/tree/mod.rs" })
         .find((s) => s.key === "file").data.unitKind,
       "module",
     );
@@ -155,26 +158,26 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
       3,
     );
     assert.equal(
-      store.findSymbols({ name: "local" })[0].data.visibility,
+      graphStore.findSymbols(store, { name: "local" })[0].data.visibility,
       "private",
     );
     assert.deepEqual(
-      store
-        .findSymbols({ name: "speak" })
+      graphStore
+        .findSymbols(store, { name: "speak" })
         .map((s) => s.identity)
         .sort(),
       ["Speak::speak", "impl Speak for A::speak", "impl Speak for B::speak"],
     );
     assert.equal(
-      store
-        .links()
+      graphStore
+        .links(store)
         .filter((l) => l.kind === "implements" && l.resolution === "resolved")
         .length,
       2,
     );
     assert.equal(
-      store
-        .links()
+      graphStore
+        .links(store)
         .find((l) => l.kind === "macros" && l.targetName === "local_macro")
         .resolution,
       "resolved",
@@ -185,14 +188,17 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
     assert.equal(collision.resolution, "ambiguous");
     assert.deepEqual(
       collision.candidates
-        .map((c) => store.findSymbols().find((s) => s.id === c.id).identity)
+        .map(
+          (c) =>
+            graphStore.findSymbols(store).find((s) => s.id === c.id).identity,
+        )
         .sort(),
       ["left::collision", "right::collision"],
     );
     // No cargo/rustc is available to the parser even in this controlled PATH.
     const before = new Map(
-      store
-        .findSymbols()
+      graphStore
+        .findSymbols(store)
         .map((s) => [s.file + ":" + s.identity + ":" + s.ordinal, s.id]),
     );
     const file = join(root, "app/src/lib.rs");
@@ -203,11 +209,15 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
     const oldPath = process.env.PATH;
     try {
       process.env.PATH = "/nonexistent";
-      await indexProject(root, new LanguageRegistry([rust]), store);
+      await indexProject(
+        root,
+        new LanguageRegistry([rust]),
+        graphStore.graphStorage(store),
+      );
     } finally {
       process.env.PATH = oldPath;
     }
-    for (const s of store.findSymbols())
+    for (const s of graphStore.findSymbols(store))
       assert.equal(
         s.id,
         before.get(s.file + ":" + s.identity + ":" + s.ordinal),
@@ -324,7 +334,7 @@ test("Rust Cargo context changes re-resolve cached sources and workspace depende
     const repeat = await indexProject(
       root,
       new LanguageRegistry([rust]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.equal(repeat.indexed, 0);
     const [external] = calls(store, "renamed::f");
@@ -365,13 +375,16 @@ test("Rust failed-file causes clear when the file is fixed and reindexed", async
       assert.equal(failed.data.uncertainty, "invalid-code");
       assert.deepEqual(failed.data.cause, { files: ["src/broken.rs"] });
       assert.equal(Object.hasOwn(failed.data, "targets"), false);
-      assert.deepEqual(store.findSymbols({ file: "src/broken.rs" }), []);
+      assert.deepEqual(
+        graphStore.findSymbols(store, { file: "src/broken.rs" }),
+        [],
+      );
       resolved(store, "good::f", "f", "src/good.rs");
       await writeFile(join(root, "src/broken.rs"), "pub fn f(){}");
       const fixed = await indexProject(
         root,
         new LanguageRegistry([rust]),
-        store,
+        graphStore.graphStorage(store),
       );
       assert.deepEqual(fixed.failed, []);
       resolved(store, "broken::f", "f", "src/broken.rs");

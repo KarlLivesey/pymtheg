@@ -7,7 +7,7 @@ import { join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { classify } from "../dist/graph/languages/typescript/rename.js";
@@ -18,6 +18,7 @@ import {
   checkEmitted,
   runOracle,
 } from "./fixtures/graph-typescript/scope-oracle.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 // The scope analysis of `require` against Node itself: every call site in a
 // deterministic corpus is run in Node; the analysis' classification AND the
@@ -29,15 +30,15 @@ test("the require scope analysis and the emitted links agree with Node on every 
   let store;
   try {
     const node = await runOracle(corpus, cases);
-    store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "oracle");
+    store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "oracle");
     const report = await indexProject(
       corpus,
       new LanguageRegistry([typescript]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
-    const links = store.links();
-    const depSymbols = store.findSymbols({ file: "dep.cjs" });
+    const links = graphStore.links(store);
+    const depSymbols = graphStore.findSymbols(store, { file: "dep.cjs" });
     assert.ok(
       depSymbols.some((symbol) => symbol.kind === "module"),
       "dep.cjs is indexed",
@@ -64,7 +65,7 @@ test("the require scope analysis and the emitted links agree with Node on every 
     assert.ok(sites >= 200, `corpus has ${sites} sites`);
     assert.deepEqual(disagreements, []);
   } finally {
-    store?.close();
+    if (store) graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 });
