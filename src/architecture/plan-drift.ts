@@ -17,7 +17,7 @@
 import { graphView, openGraph } from "./code-links-graph.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { requirePlanSnapshot } from "./plan-versions-store.js";
-import { planVersionsSchema } from "./plan-versions.js";
+import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
 import { ownedSymbols } from "./plan-ownership.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
@@ -37,7 +37,33 @@ export interface PlanDrift {
   })[];
   missing: (DriftPair & { kind: string })[];
   unconfirmed: (DriftPair & { kind: string; reason: string })[];
+  /** Each list above is one page (`offset`, `limit`); these are their sizes. */
+  unplannedTotal: number;
+  missingTotal: number;
+  unconfirmedTotal: number;
+  offset: number;
+  limit: number;
   graph: GraphSummary | null;
+}
+export interface PlanDriftInput extends CodeLinkOptions {
+  /** The page of each list (default 0 and 100). */
+  offset?: number;
+  limit?: number;
+}
+
+/** Each list cut to the requested page, with its size kept. */
+function paged(result: PlanDrift): PlanDrift {
+  const cut = <T>(list: T[]) =>
+    list.slice(result.offset, result.offset + result.limit);
+  return {
+    ...result,
+    unplanned: cut(result.unplanned),
+    missing: cut(result.missing),
+    unconfirmed: cut(result.unconfirmed),
+    unplannedTotal: result.unplanned.length,
+    missingTotal: result.missing.length,
+    unconfirmedTotal: result.unconfirmed.length,
+  };
 }
 
 const pairKey = (a: string, b: string) =>
@@ -51,8 +77,21 @@ const targets = (link: GraphLink) =>
       : link.candidates.map((c) => c.id);
 
 export async function planDrift(
-  input: CodeLinkOptions = {},
+  input: PlanDriftInput = {},
 ): Promise<PlanDrift> {
+  const offset = input.offset ?? 0,
+    limit = input.limit ?? 100;
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 1000
+  )
+    throw new PlanVersionError(
+      "invalid-input",
+      "offset must be a whole number from 0 and limit from 1 to 1000.",
+    );
   const { root, snapshot } = await requirePlanSnapshot(input);
   const result: PlanDrift = {
     schema: planVersionsSchema,
@@ -61,6 +100,11 @@ export async function planDrift(
     unplanned: [],
     missing: [],
     unconfirmed: [],
+    unplannedTotal: 0,
+    missingTotal: 0,
+    unconfirmedTotal: 0,
+    offset,
+    limit,
     graph: snapshot.graph,
   };
   // Record → its current linked graph symbols; and symbol → record.
@@ -86,7 +130,7 @@ export async function planDrift(
     }
   result.compared = planned.size;
   const graph = recordSymbols.size ? openGraph(root) : null;
-  if (!graph) return result;
+  if (!graph) return paged(result);
   const found = new Map<string, PlanDrift["unplanned"][number]>();
   const uncertain = new Map<string, string>();
   try {
@@ -148,5 +192,5 @@ export async function planDrift(
     if (reason) result.unconfirmed.push({ ...pair, reason });
     else result.missing.push(pair);
   }
-  return result;
+  return paged(result);
 }

@@ -56,3 +56,9 @@ connection, in the open version (2 of 5 built).
 "Price the cart depends on Build a cart": the code's `ComputeTotal → taxFor`
 call is a connection the plan lacks; the planned dependency is one the code
 lacks.
+
+## Planned connections
+
+`plan-7-planned-edges`: "Refunds depends on Discount codes" and "Discount
+codes supports Price the cart" drawn as dotted plan-coloured edges, between the
+two planned nodes and to `service/` (which holds the built item).

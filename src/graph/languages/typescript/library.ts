@@ -16,6 +16,7 @@ import {
 } from "./library-declarations.js";
 import {
   bundledLibraryUnit,
+  dependencyFields,
   dependencyValues,
   exactVersion,
   libraryKey,
@@ -81,12 +82,28 @@ export function libraryReader(
       if (manifest || directory === "." || directory === "/") return manifest;
     }
   };
-  const expectsNode = (path: string) =>
-    manifestChain(posix.dirname(path)).some((owner) =>
-      dependencyValues(owner, "@types/node").some(
-        (value) => typeof value === "string" && value.length > 0,
-      ),
-    );
+  /**
+   * The `@types/*` packages the manifests above `path` declare, as type
+   * directive names (`@types/node` -> `node`): the compiler includes each
+   * installed one automatically when `types` is not set.
+   */
+  const declaredTypePackages = (path: string) => {
+    const names = new Set<string>();
+    for (const owner of manifestChain(posix.dirname(path)))
+      for (const field of dependencyFields) {
+        const value = owner.json[field];
+        if (!value || typeof value !== "object") continue;
+        for (const [name, version] of Object.entries(value))
+          if (
+            name.startsWith("@types/") &&
+            typeof version === "string" &&
+            version.length > 0
+          )
+            names.add(name.slice("@types/".length));
+      }
+    return names;
+  };
+  const expectsNode = (path: string) => declaredTypePackages(path).has("node");
   // A captured implementation remains project code. A declaration-only
   // package needs installation, type-package or importer dependency evidence.
   const implemented = new Set<Manifest>();
@@ -285,6 +302,7 @@ export function libraryReader(
   }
 
   return {
+    declaredTypePackages,
     expectsNode,
     isNodeTypeFile(path: string) {
       return (
