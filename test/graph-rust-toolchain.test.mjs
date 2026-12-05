@@ -286,7 +286,6 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
         symbols: 0,
         links: dump.links.length,
         unresolved: 0,
-        ambiguous: 0,
         library: 1,
       },
       sync: { mode: "unchanged", durationMs: null },
