@@ -229,5 +229,21 @@ export function indexPlan(
         },
       });
     });
+    // The record it is part of, as an edge, so impact, dependents and the
+    // missing-target check treat it like any other planned connection.
+    if (item.parent)
+      build.pendingEdges.push({
+        owner: entity,
+        edge: {
+          to: item.parent,
+          targetName: item.parent,
+          kind: "part-of",
+          order: item.links.length + 1,
+          document: path,
+          pointer: ["items", i, "parent"],
+          binding: "not-applicable",
+          unresolved: false,
+        },
+      });
   });
 }

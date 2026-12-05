@@ -104,6 +104,11 @@ export async function planCommand(
       lines = [
         `${d.record} ${d.kind} "${d.title}"`,
         ...(d.note ? [`  note: ${d.note}`] : []),
+        ...(d.location
+          ? [
+              `  planned at: ${[d.location.path, d.location.symbol, d.location.signature].filter(Boolean).join(" · ")}`,
+            ]
+          : []),
         ...d.connections.map(
           (c) =>
             `  ${c.direction === "out" ? "->" : "<-"} ${c.kind} ${c.target}`,

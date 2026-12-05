@@ -863,6 +863,33 @@ test("plan versions: built comes from code links; finish needs every item built,
     const r1 = await planItemDetail({ ...options, item: "R1" });
     // A plan names a code kind directly; R2 and R3 keep the default kind.
     assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
+    // Structure: R2 is part of R1, R1 says where it will live; a parent
+    // that would make a record part of itself is refused.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "R1", location: { path: "ts/app.ts", symbol: "start" } },
+        { item: "R2", parent: "R1" },
+      ],
+    });
+    const structured = await planItemDetail({ ...options, item: "R1" });
+    assert.deepEqual(structured.location, {
+      path: "ts/app.ts",
+      symbol: "start",
+    });
+    assert.deepEqual(
+      structured.connections.filter((c) => c.kind === "part-of"),
+      [{ direction: "in", kind: "part-of", target: "plan:R2" }],
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", parent: "R2" }],
+      }),
+      /part of itself/,
+    );
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },

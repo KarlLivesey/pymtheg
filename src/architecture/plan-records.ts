@@ -3,6 +3,7 @@
  * title, and planned connections to other records, applied to the native
  * plan's items in the same checkpoint as the version change. */
 import { newPlanItem } from "./planning.js";
+import { parentLoops } from "./planning-integrity.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { planItemSchema, type PlanItem } from "./schema.js";
 
@@ -16,6 +17,11 @@ export interface PlanRecordInput {
   note?: string | undefined;
   /** Kind of a new record; default `requirement`. */
   kind?: PlanItem["kind"] | undefined;
+  /** The record this one is part of (`R1` or `plan:R1`); null removes it. */
+  parent?: string | null | undefined;
+  /** Where it is meant to live in code and its intended name; replaces the
+   * old one, and null removes it. */
+  location?: PlanItem["location"] | null | undefined;
   /** The record's status, e.g. `accepted` to settle a decision or risk. */
   status?: PlanItem["status"] | undefined;
   /** Planned connections from this record, added to those it has. */
@@ -54,18 +60,39 @@ export function planRecords(
     }
     if (input.title?.trim()) record.title = input.title.trim();
     if (input.note !== undefined) record.detail = input.note;
+    if (input.parent === null) delete record.parent;
+    else if (input.parent !== undefined)
+      record.parent = "plan:" + bare(input.parent);
+    if (input.location === null) delete record.location;
+    else if (input.location !== undefined) record.location = input.location;
     if (input.status !== undefined) record.status = input.status;
   }
   const ids = new Set(next.map((i) => i.id));
   const unknown = inputs
-    .flatMap((i) => i.connections ?? [])
-    .map((c) => bare(c.to))
+    .flatMap((i) => [
+      ...(i.connections ?? []).map((c) => c.to),
+      ...(typeof i.parent === "string" ? [i.parent] : []),
+    ])
+    .map(bare)
     .filter((to) => !ids.has(to));
   if (unknown.length)
     throw new PlanVersionError(
       "item-not-found",
-      `Connections name no planning record ${[...new Set(unknown)].join(", ")}. Plan that record in the same call, or create it first.`,
+      `Connections or parents name no planning record ${[...new Set(unknown)].join(", ")}. Plan that record in the same call, or create it first.`,
       [...new Set(unknown)],
+    );
+  const looped = parentLoops(
+    new Map(
+      next.flatMap((i) =>
+        i.parent ? [["plan:" + i.id, i.parent] as const] : [],
+      ),
+    ),
+  );
+  if (looped.length)
+    throw new PlanVersionError(
+      "invalid-input",
+      `The record ${bare(looped[0]!)} would be part of itself through its parent. Choose a parent that is not the record or one of its parts.`,
+      looped.map(bare),
     );
   for (const input of inputs) {
     const record = next.find((i) => i.id === bare(input.item))!;
