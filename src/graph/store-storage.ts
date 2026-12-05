@@ -14,7 +14,6 @@ import {
   verifyIndexCapture,
 } from "./store-runs.js";
 import {
-  ambiguous,
   analysisLinks,
   analysisLinksAt,
   contexts,
@@ -92,7 +91,6 @@ export function graphStorage(store: SqliteGraphStore): GraphStorage {
     outgoing: (id, kind) => outgoing(store, id, kind),
     incoming: (id, kind) => incoming(store, id, kind),
     unresolved: () => unresolved(store),
-    ambiguous: () => ambiguous(store),
     resolveLinks: (resolutions) => resolveLinks(store, resolutions),
     replaceAnalysis: (module, result, validated) =>
       replaceAnalysis(store, module, result, validated),
