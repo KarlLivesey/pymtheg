@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 import "../isolated-home.mjs";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { installRelease, localBuild } from "./run-build.mjs";
-import { compare, exists, writeAtomic } from "./run-env.mjs";
+import { compare, environment, exists, writeAtomic } from "./run-env.mjs";
 import { checkedInstallRoots, effectiveInstallRoot, receiptMatchesInstallRoot } from "./run-install-root.mjs";
 import { runRepository } from "./run-repository.mjs";
 
@@ -134,6 +137,19 @@ async function main() {
     "  ]", "}", "",
   ].join("\n"));
   await saveResults();
+  // The Rust route's crate cache: one private copy per sweep, so another
+  // process fetching into the shared cache cannot change it mid-run (a pin
+  // without a Cargo.lock checks every archive in it).
+  if (toolchain === "rust" && pending.length) {
+    const shared = environment.CARGO_HOME ?? join(homedir(), ".cargo");
+    const own = join(scratch, "cargo-home");
+    await rm(own, { recursive: true, force: true });
+    await mkdir(own, { recursive: true });
+    for (const part of ["registry", "git", "config.toml", "config"])
+      if (await exists(join(shared, part)))
+        await promisify(execFile)("cp", ["-a", "--reflink=auto", join(shared, part), own]);
+    environment.CARGO_HOME = own;
+  }
   console.error(`${pending.length} pending; ${records.size} recorded; ${parallel} workers`);
   // Serialize writes to the aggregate while each worker uses independent checkouts.
   let output = Promise.resolve();
