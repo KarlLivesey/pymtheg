@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // A language module's effective version: its readable manual version plus a
-// short hash of the module's own source tree, written at build time by
+// short hash of the sources that decide its results (its own tree, the shared
+// graph core and its grammar), written at build time by
 // scripts/module-hashes.mjs. Stored files and kept inputs are keyed by this
-// version, so any change to a module's source re-analyses it and an unchanged
-// module keeps its stored graph. Bumping the manual version is not required.
+// version, so any change there re-analyses the module and an unchanged build
+// keeps its stored graph. Bumping the manual version is not required.
 import { readFileSync } from "node:fs";
 
 let hashes: Record<string, unknown> | undefined;
