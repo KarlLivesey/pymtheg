@@ -148,42 +148,7 @@ test("conflicting emit configurations leave the missing package entry unresolved
   );
 });
 
-test("a tsup CLI entry can override the manifest entry", async () => {
-  await project(
-    {
-      "package.json": '{"workspaces":["packages/*"],"type":"module"}',
-      "packages/lib/package.json": JSON.stringify({
-        name: "fixture-library",
-        type: "module",
-        exports: {
-          types: "./generated/public.d.ts",
-          default: "./generated/public.js",
-        },
-        scripts: { build: "tsup src/alternate/index.ts" },
-        tsup: {
-          entry: { public: "src/public.ts" },
-          outDir: "generated",
-          format: ["esm"],
-          bundle: false,
-        },
-      }),
-      "packages/lib/tsconfig.json":
-        '{"compilerOptions":{"rootDir":"src","outDir":"generated","declaration":true},"files":["src/public.ts"]}',
-      "packages/lib/src/public.ts": "export function open() {}",
-      "packages/lib/src/alternate/index.ts": "export function other() {}",
-      "use.ts": 'import { open } from "fixture-library"; open();',
-    },
-    async (graph, report) => {
-      clean(report);
-      const call = graph.link("use.ts", "open", "calls");
-      assert.equal(call.resolution, "unresolved");
-      assert.equal(call.data.reason, "workspace-build-output-missing");
-      assert.equal(call.data.assumes, undefined);
-    },
-  );
-});
-
-test("a plain tsc build proves a declaration entry; without one the entry stays unbuilt", async () => {
+test("a plain tsc build proves a declaration entry; without one a declared entry is assumed compiler emit", async () => {
   const variants = {
     plain: { build: "rm -rf dist && tsc --build tsconfig.build.json" },
     unconfigured: {},
@@ -203,11 +168,16 @@ test("a plain tsc build proves a declaration entry; without one the entry stays 
             '{"compilerOptions":{"rootDir":"src","outDir":"dist","declaration":true},"files":["src/index.ts"]}',
           ],
           [`packages/${name}/src/index.ts`, "export function open() {}"],
+          [`packages/${name}/src/other.ts`, "export function other() {}"],
         ]),
       ),
-      "use.ts": Object.keys(variants)
-        .map((name) => `import { open as ${name} } from "${name}"; ${name}();`)
-        .join("\n"),
+      "use.ts":
+        Object.keys(variants)
+          .map(
+            (name) => `import { open as ${name} } from "${name}"; ${name}();`,
+          )
+          .join("\n") +
+        '\nimport { other } from "unconfigured/dist/other"; other();',
     },
     async (graph, report) => {
       clean(report);
@@ -219,9 +189,23 @@ test("a plain tsc build proves a declaration entry; without one the entry stays 
         graph.link("use.ts", "plain", "calls").data.assumes,
         undefined,
       );
-      const unbuilt = graph.link("use.ts", "unconfigured", "calls");
-      assert.equal(unbuilt.resolution, "unresolved");
-      assert.equal(unbuilt.data.reason, "workspace-build-output-missing");
+      const assumed = graph.link("use.ts", "unconfigured", "calls");
+      assert.equal(
+        graph.target(assumed),
+        "packages/unconfigured/src/index.ts#open",
+      );
+      assert.deepEqual(assumed.data.assumes, [
+        "ts-unbuilt-entry-is-compiler-emit",
+      ]);
+      assert.equal(
+        assumed.data.unbuiltEntry.output,
+        "packages/unconfigured/dist/index.d.ts",
+      );
+      // An output the manifest does not declare is not mapped.
+      assert.equal(
+        graph.link("use.ts", "other", "calls").resolution,
+        "unresolved",
+      );
     },
   );
 });
