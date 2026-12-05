@@ -246,16 +246,8 @@ export function extractionState(
   const freshExportNames = new Set(Object.values(context.fresh.local));
   const path = file.fileName.slice(1);
   const importer = library.forImporter(path);
-  const globals = globalTypeAvailability(
-    program,
-    (source) => library.isNodeTypeFile(source),
-    (name, source) => {
-      const from = fromVirtual(source) ?? path;
-      return (
-        context.selectSpecifier(name, from) === name &&
-        library.forImporter(from).typePackageUnredirected(name)
-      );
-    },
+  const globals = globalTypeAvailability(program, (source) =>
+    library.isNodeTypeFile(source),
   );
   const missingNode =
     !globals.hasNode &&
