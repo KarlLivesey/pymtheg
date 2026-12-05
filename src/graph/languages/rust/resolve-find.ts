@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 /** Scoped name lookup: dependency crates and the memoised `find`. */
 import { dependencyUnit, sysroot } from "./library.js";
-import { lookupDepth, LookupTrace } from "./lookup-memo.js";
+import {
+  absorbTrace,
+  createLookupTrace,
+  lookupDepth,
+  memoGet,
+  memoSet,
+  traceFits,
+} from "./lookup-memo.js";
 import { implies, parentIdentity } from "./resolve-attributes.js";
 import { conditional } from "./resolve-children.js";
 import { accepts, base, data, withoutFailedFiles } from "./resolve-common.js";
@@ -318,20 +325,20 @@ export function find(
   const baselineIncomplete =
     state === undefined
       ? undefined
-      : st.incompleteLookups.get(state, seen, st.importExpansions);
+      : memoGet(st.incompleteLookups, state, seen, st.importExpansions);
   const reused =
     st.scopeMode === "baseline" ||
     (baselineIncomplete && canReuseBaseline(st, baselineIncomplete.result))
       ? baselineIncomplete
       : stateKey === undefined
         ? undefined
-        : st.incompleteLookups.get(stateKey, seen, st.importExpansions);
+        : memoGet(st.incompleteLookups, stateKey, seen, st.importExpansions);
   if (reused) {
     st.deepestLookup = Math.max(
       st.deepestLookup,
       seen.size + reused.trace.depth,
     );
-    outer?.trace.absorb(reused.trace, outer.expansion);
+    if (outer) absorbTrace(outer.trace, reused.trace, outer.expansion);
     if (reused.cut) st.cycleCuts++;
     recordReads(st, scopeTraceOf(st, reused.result));
     return { ...reused.result };
@@ -339,7 +346,7 @@ export function find(
   const revision = st.lookupRevision;
   const cutsBefore = st.cycleCuts;
   const next = new Set(seen).add(guard);
-  const trace = state === undefined ? undefined : new LookupTrace();
+  const trace = state === undefined ? undefined : createLookupTrace();
   if (!trace && outer) outer.trace.valid = false;
   st.activeLookup = trace
     ? { trace, seen: next, expansion: undefined }
@@ -394,9 +401,9 @@ export function find(
       st.observedIncompleteGuards.add(cacheKey);
       trace.required.delete(guard);
       trace.excluded.add(guard);
-      outer?.trace.absorb(trace, outer.expansion);
-      if (trace.fits() && revision === st.lookupRevision)
-        st.incompleteLookups.set(stateKey, { result, cut: true, trace });
+      if (outer) absorbTrace(outer.trace, trace, outer.expansion);
+      if (traceFits(trace) && revision === st.lookupRevision)
+        memoSet(st.incompleteLookups, stateKey, { result, cut: true, trace });
     } else if (outer) outer.trace.valid = false;
   } else if (result.complete) {
     // A complete entry preempts a previous incomplete result or cycle cut,
@@ -411,9 +418,9 @@ export function find(
     // entry. Other observed guards still depend on the caller's stack.
     trace.required.delete(guard);
     trace.excluded.add(guard);
-    outer?.trace.absorb(trace, outer.expansion);
-    if (trace.fits() && revision === st.lookupRevision)
-      st.incompleteLookups.set(stateKey, {
+    if (outer) absorbTrace(outer.trace, trace, outer.expansion);
+    if (traceFits(trace) && revision === st.lookupRevision)
+      memoSet(st.incompleteLookups, stateKey, {
         result,
         cut: st.cycleCuts !== cutsBefore,
         trace,
