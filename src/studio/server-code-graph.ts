@@ -81,13 +81,7 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     if (!url.pathname.startsWith("/api/code-graph/")) return false;
     // Planning from the graph: ordinary planning records and plan versions.
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
-      return send(
-        await planHere(
-          service,
-          planHereInput(await body(req)),
-          abortOnClose(res).signal,
-        ),
-      );
+      return send(await planHere(service, planHereInput(await body(req))));
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
       return send(
         await editPlanned(
