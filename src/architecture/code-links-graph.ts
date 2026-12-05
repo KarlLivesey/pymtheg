@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Graph requests and the read-only graph view the code-link commands resolve against. */
+import { existsSync } from "node:fs";
 import {
   executeGraph,
   type GraphRequest,
@@ -100,6 +101,9 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
 
 export function openGraph(root: string): SqliteGraphStore | null {
   const path = storagePath(root, "graph");
+  // No index yet: a read-only open cannot create one, and SQLite reports a
+  // missing file as "unable to open database file", not ENOENT.
+  if (!existsSync(path)) return null;
   try {
     return openSqliteGraphStore(path, undefined, { readOnly: true });
   } catch (error) {
