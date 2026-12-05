@@ -53,11 +53,22 @@ const knownInvalidGo = new Set([
 export const rustTaint = (reason, uncertainty) => [reason, uncertainty].some((value) =>
   value?.split(/;\s*/).includes("failed-file-unseen-declarations"));
 
+/** A minified bundle, told by its own text in any folder: most of it is on
+ * lines of 900 or more characters. One long line in hand-written code is not. */
+export function minified(text) {
+  let long = 0;
+  for (let start = 0; start < text.length;) {
+    const newline = text.indexOf("\n", start);
+    const end = newline < 0 ? text.length : newline;
+    if (end - start >= 900) long += end - start;
+    start = end + 1;
+  }
+  return long * 2 > text.length;
+}
+
 export function sourceScope(repo, file, text) {
   if (repo === "golang/tools" && knownInvalidGo.has(file)) return "broken-fixture";
-  // A minified bundle is told by the file's own text (a 900-character line),
-  // in whatever folder it is checked in.
-  if (/\.(?:m?js|cjs)$/.test(file) && (/\.min\./.test(file) || /[^\n]{900}/.test(text) ||
+  if (/\.(?:m?js|cjs)$/.test(file) && (/\.min\./.test(file) || minified(text) ||
       repo === "pocketbase/pocketbase" && file.startsWith("ui/dist/"))) {
     return "bundle";
   }
