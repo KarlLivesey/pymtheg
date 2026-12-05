@@ -4814,3 +4814,18 @@ select {
   padding-left: var(--space-2);
   margin-bottom: var(--space-2);
 }
+.code-graph-plan-form form {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.code-graph-plan-form label {
+  display: grid;
+  gap: 2px;
+  font-size: var(--font-caption);
+}
+.code-graph-connect {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

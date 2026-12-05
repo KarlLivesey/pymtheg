@@ -168,7 +168,9 @@ async function execute(
             seed: run.request.seed,
             maxSteps: run.request.maxSteps,
             maxSamples: run.request.maxSamples,
-            timeoutMs: run.request.timeoutMs ?? 45000,
+            ...(run.request.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: run.request.timeoutMs }),
             scopeFile: null,
             scope: run.request.scope,
           },

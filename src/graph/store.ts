@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { compare, fileFacts } from "./identity.js";
-import { LinkDecider, resolutionFacts } from "./analysis.js";
+import { LinkDecider, referencedSymbols, resolutionFacts } from "./analysis.js";
 import { count } from "./work.js";
 import {
   beforeWrite,
@@ -442,8 +442,9 @@ export function resolveLinks(
   resolutions: readonly LinkResolution[],
 ): void {
   const current = links(store);
-  const decider = new LinkDecider(findSymbols(store), (path) =>
-    fileRows.cleanContext(store.db, path),
+  const decider = new LinkDecider(
+    validationSymbols(store, { resolutions, links: [] }),
+    (path) => fileRows.cleanContext(store.db, path),
   );
   const linkIds = new Set(current.map((link) => link.id));
   const decisions = new Map<string, LinkResolution>();
@@ -482,11 +483,19 @@ export function replaceAnalysisUnhooked(
     module,
     result,
     (path) => fileRows.readFile(store.db, path),
-    findSymbols(store),
+    validationSymbols(store, result),
     current,
     (path) => fileRows.cleanContext(store.db, path),
   );
   writeAnalysis(store, current, desired);
+}
+/** The stored symbols a result names, by id; every symbol for a malformed one. */
+function validationSymbols(
+  store: SqliteGraphStore,
+  result: ResolutionResult,
+): SymbolReference[] {
+  const ids = referencedSymbols(result);
+  return ids ? symbolRows.symbolReferences(store.db, ids) : findSymbols(store);
 }
 /** Every link of one module, parsed and added, as links() reports them. */
 export function analysisLinks(

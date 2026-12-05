@@ -42,8 +42,6 @@ export const HELPER_SOURCE = fileURLToPath(
 );
 /** go/types features the helper relies on (Config.GoVersion, generics). */
 const MINIMUM = [1, 22];
-/** A bound on one helper run; a project needing more is reported, not hung on. */
-const RUN_LIMIT_MS = 30 * 60 * 1000;
 const OUTPUT_LIMIT = 1024 * 1024 * 1024;
 
 export interface GoInstallation {
@@ -127,7 +125,6 @@ export async function installation(
     ["env", "-json", "GOVERSION", "GOROOT", "GOHOSTOS", "GOHOSTARCH"],
     {
       cwd: scratch,
-      timeoutMs: 60_000,
       ...(signal ? { signal } : {}),
       env: closedEnv(go, {
         GOPATH: join(scratch, "gopath"),
@@ -217,7 +214,6 @@ async function helper(
       ["build", "-trimpath", "-o", partial, "golinks.go"],
       {
         cwd: scratch,
-        timeoutMs: 10 * 60_000,
         ...(signal ? { signal } : {}),
         env: closedEnv(install.go, {
           GOPATH: join(scratch, "gopath"),
@@ -343,7 +339,11 @@ export async function runHelper(
       ],
       {
         cwd: run,
-        timeoutMs: controls.limitMs ?? RUN_LIMIT_MS,
+        // No deadline unless a test sets one: the answer must not depend on
+        // machine speed; the index's signal cancels a run.
+        ...(controls.limitMs === undefined
+          ? {}
+          : { timeoutMs: controls.limitMs }),
         maxBytes: OUTPUT_LIMIT,
         // The helper itself starts with an empty environment: a malformed
         // GODEBUG or GOMEMLIMIT would abort any Go program before main.
