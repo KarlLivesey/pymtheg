@@ -4632,8 +4632,9 @@ lists. It is read from Cargo's registry checkout under `CARGO_HOME`, only
 when the cached `.crate` archive there has the lock's checksum; for a given
 lock entry the text never changes, so nothing is watched, and a lock change
 re-analyses as before. Vendored packages are checkout source already. Source
-that is not present locally is withheld exactly as before; `cargo fetch`
-would make it available, and nothing is fetched automatically. Library
+that is not present locally is withheld exactly as before; `pymtheg doctor`
+says when `cargo fetch` would make it available, and nothing is fetched
+automatically. Library
 links decided from it name the lock entry's package and version. Git
 dependencies are not read yet. Rust module 74; reading
 exported `macro_rules!` bodies is module 75, and re-exports and item
