@@ -2,8 +2,8 @@
 /** Whether a planned item is done, for every kind of planning record.
  *
  * - A decision, risk, actor or external system is settled by its status:
- *   `accepted`, `implemented`
- *   or `reviewed` (a risk mitigated or accepted). Code does not settle it.
+ *   `accepted`, `implemented` or `reviewed` (a risk mitigated or accepted).
+ *   Code does not settle it.
  * - Any other item is built by its code links (`codeProgress`: a link whose
  *   code is new or changed since the item entered the version), or
  * - through the records that `satisfies` it: built when one of them is, or
@@ -23,12 +23,7 @@ import type {
 const settled = new Set(["accepted", "implemented", "reviewed"]);
 // Records that code never builds: what they describe is outside the project
 // or is a choice, so their status settles them.
-const statusSettled = new Set([
-  "decision",
-  "risk",
-  "actor",
-  "external-system",
-]);
+const statusSettled = new Set(["decision", "risk", "actor", "external-system"]);
 
 /** The code-link rule alone: built needs a present link whose code differs
  * from the baseline (or no baseline); a link the graph cannot confirm makes
