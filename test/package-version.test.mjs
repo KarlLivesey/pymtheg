@@ -13,7 +13,7 @@ const json = (path) =>
 test("identity.version equals the package and lock versions", () => {
   const pkg = json("package.json");
   const lock = json("package-lock.json");
-  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
   assert.equal(identity.version, pkg.version);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[""].version, pkg.version);

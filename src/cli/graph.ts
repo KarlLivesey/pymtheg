@@ -6,6 +6,8 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { graphActionNames } from "./help.js";
+import { identity } from "../shared/identity.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
 const quote = (value: unknown) => JSON.stringify(value);
@@ -316,6 +318,10 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
+    if (!graphActionNames.includes(positional[0] ?? ""))
+      throw Error(
+        `${positional.length ? `Unknown graph action ${quote(positional[0])}` : "No graph action"}. Actions: ${graphActionNames.join(", ")}. See ${identity.cli} graph --help.`,
+      );
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
     const request: GraphRequest = {
