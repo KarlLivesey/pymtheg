@@ -17,6 +17,11 @@ export function planningIntegrityRegression(
   for (const [id, total] of count(after))
     if (total > 1 && total > (old.get(id) ?? 0))
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
+  const looped = partOfLoops(after).filter(
+    (id) => !partOfLoops(before).includes(id),
+  );
+  if (looped.length)
+    return `The record ${looped[0]!.slice(5)} would be part of itself through its parent. Choose a parent that is not the record or one of its parts; the saved plan was preserved.`;
   const key = (edge: ArchitectureIndex["edges"][number]) =>
     JSON.stringify([edge.from, edge.kind, edge.to]);
   const existing = new Set(
@@ -39,4 +44,29 @@ export function planningIntegrityRegression(
     .join(
       ", ",
     )}. Restore removed targets or update these records' links before saving. For an intended rename, first add an explicit {#stable-id} anchor to the original heading, then rename it. The saved plan was preserved.`;
+}
+
+/** Planning records whose chain of parents comes back to themselves. */
+function partOfLoops(index: ArchitectureIndex): string[] {
+  const parent = new Map<string, string>();
+  for (const edge of index.edges)
+    if (edge.kind === "part-of" && edge.from.startsWith("plan:"))
+      parent.set(edge.from, edge.to);
+  return parentLoops(parent);
+}
+
+/** The records (keys of `parent`) whose chain of parents reaches them again. */
+export function parentLoops(parent: ReadonlyMap<string, string>): string[] {
+  const looped: string[] = [];
+  for (const start of parent.keys()) {
+    const seen = new Set<string>();
+    for (let at = parent.get(start); at && !seen.has(at); at = parent.get(at)) {
+      if (at === start) {
+        looped.push(start);
+        break;
+      }
+      seen.add(at);
+    }
+  }
+  return looped;
 }

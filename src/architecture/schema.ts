@@ -7,20 +7,22 @@ import {
 } from "./limits.js";
 import { z } from "zod";
 import { sourceSelectionSchema } from "../shared/source-contracts.js";
+/** A project-relative folder or file path, with "/" separators. */
+const projectPath = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(
+    (s) =>
+      !s.startsWith("/") &&
+      !s.split("/").includes("..") &&
+      !s.includes("\\") &&
+      !s.includes("\0"),
+    "Use a project-relative path with / separators",
+  );
 export const documentSchema = z
   .object({
-    path: z
-      .string()
-      .min(1)
-      .max(4096)
-      .refine(
-        (s) =>
-          !s.startsWith("/") &&
-          !s.split("/").includes("..") &&
-          !s.includes("\\") &&
-          !s.includes("\0"),
-        "Use a relative document path",
-      ),
+    path: projectPath,
     // Browser-safe shape bound. Import/index/history enforce UTF-8 byte limits;
     // code capture additionally checks each part before worker submission.
     text: z.string().max(architectureLimits.documentBytes),
@@ -55,6 +57,10 @@ export const entitySchema = z
       "milestone",
       "test",
       "evidence",
+      "actor",
+      "external-system",
+      "data-store",
+      "event",
     ]),
     owner: z.string(),
     status: z.string(),
@@ -203,10 +209,47 @@ export const importPreviewSchema = z
     warnings: z.array(z.string()),
   })
   .strict();
+/** A separate branch relative to the current version. */
+export const branchSchema = z
+  .object({
+    id: z.string(),
+    label: z.string(),
+    reviewed: z.boolean(),
+    lineage: z.enum(["recorded", "unknown"]),
+  })
+  .strict();
+/** A listed revision, marked when it is a separate branch. */
+export const listedRevisionSchema = revisionSchema.extend({
+  branch: branchSchema.pick({ reviewed: true, lineage: true }).optional(),
+});
+/** Older revisions, a page at a time (newest first). */
+export const revisionPageSchema = z
+  .object({ items: z.array(listedRevisionSchema), total: z.number() })
+  .strict();
 export const overviewSchema = z
   .object({
     index: indexSchema.nullable(),
-    revisions: z.array(revisionSchema),
+    /** The newest revisions plus the current, displayed and parent ones. */
+    revisions: z.array(listedRevisionSchema),
+    revisionTotal: z.number(),
+    /** Offset of the next page of older revisions, or null. */
+    revisionNextOffset: z.number().nullable(),
+    branches: z
+      .object({
+        counts: z
+          .object({
+            unreviewed: z.number(),
+            unknown: z.number(),
+            reviewed: z.number(),
+          })
+          .strict(),
+        unreviewed: z.array(branchSchema),
+        unknown: z.array(branchSchema),
+      })
+      .strict(),
+    displayedBranch: branchSchema.nullable(),
+    /** How many saved versions continue from the displayed one. */
+    childCount: z.number(),
     activeRevision: z.string().nullable().optional(),
     sources: z.array(importSourceSchema).optional(),
   })
@@ -333,9 +376,46 @@ export const planKinds = [
   "method",
   "field",
   "constant",
+  "actor",
+  "external-system",
+  "data-store",
+  "event",
 ] as const;
 export const planKindSchema = z.enum(planKinds);
 export type PlanKind = (typeof planKinds)[number];
+/** Planned connections between records. The code kinds (calls, uses-type,
+ * imports, extends) name the connection the code graph will show; implements
+ * serves both. Containment is not a connection: it is the record's parent. */
+export const planConnectionKinds = [
+  "depends-on",
+  "satisfies",
+  "tests",
+  "implements",
+  "supersedes",
+  "supports",
+  "calls",
+  "uses-type",
+  "imports",
+  "extends",
+] as const;
+export type PlanConnectionKind = (typeof planConnectionKinds)[number];
+/** Where a planned item is meant to live in code and what it will be called.
+ * A plan, never a claim: built still comes from code links. */
+export const planLocationSchema = z
+  .object({
+    path: projectPath.optional(),
+    symbol: z.string().min(1).max(1000).optional(),
+    signature: z.string().min(1).max(2000).optional(),
+  })
+  .strict()
+  .refine(
+    (l) =>
+      l.path !== undefined ||
+      l.symbol !== undefined ||
+      l.signature !== undefined,
+    "Give a path, a symbol or a signature",
+  );
+export type PlanLocation = z.infer<typeof planLocationSchema>;
 export const planItemSchema = z
   .object({
     id: z.string().min(1).max(120),
@@ -380,17 +460,18 @@ export const planItemSchema = z
       .record(z.string().max(8192), sourceSelectionSchema)
       .optional(),
     sourceReviewSelection: sourceSelectionSchema.optional(),
+    /** The record this one is part of (`plan:<ID>`): a module holds its
+     * types and functions, a component its modules. One parent; no cycles. */
+    parent: z
+      .string()
+      .regex(/^plan:./, "A parent is a planning record ID, plan:<ID>")
+      .max(8192)
+      .optional(),
+    location: planLocationSchema.optional(),
     links: z
       .array(
         z.object({
-          kind: z.enum([
-            "depends-on",
-            "satisfies",
-            "tests",
-            "implements",
-            "supersedes",
-            "supports",
-          ]),
+          kind: z.enum(planConnectionKinds),
           target: z.string().min(1).max(8192),
         }),
       )

@@ -48,9 +48,10 @@ export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
     gap.directory === "." ? "the project" : `${gap.directory}/`;
   return [
     `These ${first.language} packages aren't downloaded: ${packageList(missing)}. Do you want me to download them?`,
-    ...gaps.map(
-      (gap) =>
-        `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
+    ...gaps.map((gap) =>
+      gap.notInstalled
+        ? `  [y] yes: not possible here, ${gap.notInstalled} is not installed (for ${where(gap)})`
+        : `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
     ),
     first.tempCopy
       ? `  [t] temp copy, into ${first.tempCopy} only (your project isn't changed)`
