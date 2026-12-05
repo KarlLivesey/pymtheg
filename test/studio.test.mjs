@@ -498,6 +498,7 @@ test("the code graph shows a folder's children with their links counted, a file'
       kind: "module",
       note: "Rates per region.",
       group: "service/pricing",
+      path: "service/pricing",
       connect: { kind: "supports", to: "R1" },
     });
     assert.equal(planned.item, "R3");
@@ -522,6 +523,10 @@ test("the code graph shows a folder's children with their links counted, a file'
       [0, [], []],
     );
     assert.equal(after.version.items[2].kind, "module");
+    // Planned in a folder: that folder is its planned place.
+    assert.deepEqual(after.records.R3, {
+      location: { path: "service/pricing" },
+    });
     // The planned connections between the version's items, for the graph.
     assert.deepEqual(
       after.connections.map((c) => [c.from, c.kind, c.to]).sort(),
