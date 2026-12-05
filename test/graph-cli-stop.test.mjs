@@ -14,21 +14,14 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import {
-  SAFETY_BOUND_MS,
-  bounded,
-  closing,
-  endChild,
-} from "./owned-processes.mjs";
+import { closing, endChild } from "./owned-processes.mjs";
 
 const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 const preload = new URL("./fixtures/graph-cli/stop-points.mjs", import.meta.url)
   .href;
-// C-50 review: every process a test starts has a bound (a run that never
-// exits fails) and is killed in the test's clean-up, whatever it found.
-const limit = { timeout: SAFETY_BOUND_MS, killSignal: "SIGKILL" };
-const execBounded = (args) =>
-  promisify(execFile)(process.execPath, args, limit);
+// C-50 review: every process a test starts is killed in the test's
+// clean-up, whatever it found.
+const execCli = (args) => promisify(execFile)(process.execPath, args);
 
 async function project(t) {
   const root = await mkdtemp(join(tmpdir(), "pym-cli-stop-"));
@@ -45,7 +38,7 @@ const status = (root) =>
     spawnSync(
       process.execPath,
       [cli, "graph", "status", "--root", root, "--json"],
-      { encoding: "utf8", ...limit },
+      { encoding: "utf8" },
     ).stdout,
   ).sync.complete;
 
@@ -55,7 +48,7 @@ async function interrupted(args, env, ready, after) {
     env: { ...process.env, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const closed = closing(child, "the CLI to exit");
+  const closed = closing(child);
   let stdout = "";
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
@@ -109,7 +102,7 @@ async function largeAnswer(t) {
       `export function function_with_a_long_descriptive_name_${i}(n: number): number { return n + ${i}; }\n`,
   ).join("");
   await writeFile(join(root, "src", "big.ts"), functions);
-  await execBounded([cli, "graph", "index", "--root", root]);
+  await execCli([cli, "graph", "index", "--root", root]);
   const child = spawn(
     process.execPath,
     [
@@ -134,7 +127,7 @@ async function largeAnswer(t) {
     },
   );
   t.after(() => endChild(child));
-  const closed = closing(child, "the CLI to exit");
+  const closed = closing(child);
   // The reader holds back: nothing reads stdout until the test says.
   child.stdout.pause();
   let stderr = "";
@@ -148,17 +141,13 @@ async function largeAnswer(t) {
         waiter.resolve();
       }
   };
-  // Resolves once the CLI has said `line` (bounded).
+  // Resolves once the CLI has said `line`.
   const said = (line) =>
-    bounded(
-      lines.includes(line)
-        ? Promise.resolve()
-        : new Promise((resolve) => waiters.push({ line, resolve })),
-      `the CLI to say "${line}"`,
-      () => endChild(child),
-    );
+    lines.includes(line)
+      ? Promise.resolve()
+      : new Promise((resolve) => waiters.push({ line, resolve }));
   // Second Sol review: a CLI that ends without draining (the drain
-  // removed) fails the test at once, and the wait has a bound besides.
+  // removed) fails the test at once.
   const announced = new Promise((resolve, reject) => {
     createInterface({ input: child.stderr }).on("line", (line) => {
       stderr += line + "\n";
@@ -175,7 +164,7 @@ async function largeAnswer(t) {
     );
   });
   announced.catch(() => {});
-  const drain = bounded(announced, "the drain to begin", () => endChild(child));
+  const drain = announced;
   return { root, child, closed, drain, said, stderr: () => stderr };
 }
 

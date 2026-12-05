@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** MCP `plan_versions`: the plan → build → next version loop for an agent.
  *
- * Reads use the current code graph without syncing it (a bounded read; no
- * language module runs on this thread). Built-ness therefore reflects the
- * graph as last synced: `graph.staleFiles` names files edited since, and any
- * `requirement_links` add/check or `code_graph` index brings it up to date. */
+ * status, item, drift and finish first bring the graph up to date through the
+ * connection's graph worker (the same incremental sync `code_graph` queries
+ * use), waiting up to the inline bound. The answer itself is then read
+ * without syncing on this thread. When the update cannot finish in time, or
+ * another job holds the graph, the answer says so and keeps
+ * `graph.staleFiles`. */
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
 import { operationError } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
+import * as linkJobs from "./links-jobs.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import {
   changePlanVersion,
@@ -32,6 +35,35 @@ const actions = [
   "finish",
 ] as const;
 const id = z.string().min(1).max(120);
+/** Actions whose answer depends on built-ness, so they sync the graph first. */
+const syncing = new Set(["status", "item", "drift", "finish"]);
+
+interface GraphUpdate {
+  state: "updated" | "running" | "failed" | "busy";
+  jobId?: string;
+}
+/** Syncs stale files with the existing graph job (an incremental re-index of
+ * changed files), waiting at most the inline bound. Never refuses the call. */
+async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
+  const running = graphJobs.activeId(workspace.graph);
+  if (running) return { state: "busy", jobId: running };
+  if (linkJobs.activeId(workspace.links)) return { state: "busy" };
+  const job = graphJobs.start(workspace.graph, {
+    command: "file",
+    args: ["pymtheg-code-links-sync-probe"],
+    noSync: false,
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    job.done,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, agentLimits.linkInlineWaitMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!job.exited) return { state: "running", jobId: job.id };
+  return { state: job.state === "complete" ? "updated" : "failed" };
+}
 
 function output(value: Record<string, unknown>, isError = false) {
   const body = { viewSchema: "pymtheg.agent/v1", ...value };
@@ -48,6 +80,7 @@ function statusView(
   status: PlanVersionStatus,
   offset: number,
   limit: number,
+  update: GraphUpdate | null,
   checkpoint?: string,
 ) {
   const v = status.version;
@@ -62,6 +95,7 @@ function statusView(
   const stale = status.graph?.staleFiles ?? [];
   return {
     ...(checkpoint ? { checkpoint } : {}),
+    ...(update ? { graphUpdate: update } : {}),
     revision: status.revision,
     versions: status.versions,
     version: v
@@ -88,7 +122,9 @@ function statusView(
     next: !v
       ? "No version yet: start one, then plan items into it."
       : stale.length
-        ? "Files changed since the graph was synced; built-ness may be out of date. Sync with code_graph index or requirement_links check, then read status again."
+        ? update?.jobId
+          ? `Files changed since the graph was synced and graph job ${update.jobId} is still running; built-ness may be out of date. Wait with graph_result, then read status again.`
+          : "Files changed since the graph was synced and the update did not complete; built-ness may be out of date. Read status again; if it stays stale, see graph.failedFiles and code_graph."
         : v.status === "finished"
           ? "This version is finished; read status without version for the open one."
           : left.length
@@ -105,7 +141,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note); plan adds records (items, each with an optional group); drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. Create records with requirement_links requirement. Reads use the graph as last synced (see graph.staleFiles).",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note); plan adds records (items, each with an optional group); drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. Create records with requirement_links requirement. status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -148,13 +184,9 @@ export function registerPlanVersionTools(
     },
     async (a, ctx) => {
       try {
-        if (graphJobs.activeId(workspace.graph))
-          throw Object.assign(
-            Error(
-              "A graph job is running; await graph_result before reading plan versions.",
-            ),
-            { code: "busy" },
-          );
+        const update = syncing.has(a.action)
+          ? await updateGraph(workspace)
+          : null;
         const options = {
           root: workspace.root,
           noSync: true,
@@ -176,10 +208,13 @@ export function registerPlanVersionTools(
             }),
             a.offset,
             a.limit,
+            update,
           );
-        else if (a.action === "drift") body = { ...(await planDrift(options)) };
+        else if (a.action === "drift")
+          body = { graphUpdate: update, ...(await planDrift(options)) };
         else if (a.action === "item")
           body = {
+            graphUpdate: update,
             ...(await planItemDetail({
               ...options,
               item: need(a.item, "item") as string,
@@ -211,7 +246,13 @@ export function registerPlanVersionTools(
               ...(a.reason ? { reason: a.reason } : {}),
             };
           const result = await changePlanVersion({ ...options, ...change });
-          body = statusView(result, a.offset, a.limit, result.checkpoint);
+          body = statusView(
+            result,
+            a.offset,
+            a.limit,
+            update,
+            result.checkpoint,
+          );
         }
         const result = output(body);
         if (

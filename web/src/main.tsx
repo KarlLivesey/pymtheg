@@ -570,6 +570,9 @@ function App() {
                   setArchitectureVisited(true);
                 }}
                 onNewDesign={openNewDesign}
+                onSetup={
+                  project.workspace ? undefined : () => setSetupOpen(true)
+                }
               />
             ) : (
               <div className="work-area">

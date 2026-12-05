@@ -78,7 +78,7 @@ a {
   display: flex;
   align-items: center;
   padding: 0 24px;
-  gap: 40px;
+  gap: 28px;
   border-bottom: 1px solid #293b45;
 }
 .brand {
@@ -120,7 +120,6 @@ a {
   right: 4px;
 }
 .project-breadcrumb {
-  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -143,11 +142,8 @@ a {
 .top-actions {
   margin-left: auto;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
-  gap: 4px 24px;
-  min-width: 0;
+  gap: 14px;
 }
 .quiet-action {
   background: none;
@@ -2851,6 +2847,8 @@ select {
 }
 .project-breadcrumb {
   min-width: 0;
+  /* When space is short the name is cut, never drawn under the actions. */
+  overflow: hidden;
 }
 
 .document-reader {
