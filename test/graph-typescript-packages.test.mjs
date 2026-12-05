@@ -72,14 +72,12 @@ test("bundled declarations prove the owner of an existing runtime use", async ()
         libraryTarget(calls("querySelector")[0]).symbol,
         "ParentNode.prototype.querySelector",
       );
+      // script.js reads Node's `process`, but it is not in this program.
       const fetch = calls("fetch")[0];
-      assert.equal(fetch.resolution, "ambiguous");
+      assert.equal(fetch.resolution, "library");
       assert.deepEqual(
-        fetch.libraries.map(({ unit, symbol }) => [unit, symbol]).sort(),
-        [
-          ["dom", "fetch"],
-          ["globals", "fetch"],
-        ],
+        fetch.libraries.map(({ unit, symbol }) => [unit, symbol]),
+        [["dom", "fetch"]],
       );
       const log = graph.link("script.js", "log", "calls");
       assert.equal(log.resolution, "ambiguous");

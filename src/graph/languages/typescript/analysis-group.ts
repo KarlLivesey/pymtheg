@@ -23,6 +23,7 @@ import {
   COMPILER_FAILURE,
   compilerFailure,
   exhaustedSessions,
+  groupName,
   MODULE_VERSION,
   statistics,
   type TypeScriptModuleOptions,
@@ -71,6 +72,8 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   const roots = () =>
     group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
   const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
+  // The inferred projects share one set of compiler options (project.ts).
+  const libraryKey = group.config === null ? "inferred" : undefined;
   let latestRequested: ReadonlySet<string> | undefined;
   /** Compiler failures of other projects that this program loads. */
   const inherited = () => {
@@ -122,6 +125,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     },
     hooks,
     inherited,
+    libraryKey,
   );
   if (model.dependencyLimit(group)) {
     for (const root of group.roots)
@@ -165,6 +169,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         analyzer: MODULE_VERSION,
         project: group.config,
       };
+      if (group.config === null) data.inferredProgram = groupName(group);
       if (group.notes.length) data.configNotes = [...group.notes];
       // Locally bound module-system names the compiler saw renamed (rename.ts).
       const renamed = model.renames.get(path);
@@ -281,6 +286,8 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       model.hasWorkspacePackages,
       undefined,
       hooks,
+      undefined,
+      libraryKey,
     );
     const extract = (path: string) => {
       const renamed = model.renames.get(path);
