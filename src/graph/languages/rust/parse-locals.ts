@@ -96,15 +96,11 @@ export function createLocalReferences(
       localBinding: {
         name,
         ...span(x.node),
-<<<<<<< HEAD
-        ...(fresh ? { fresh: true } : {}),
-=======
-        ...(freshBinding(fn, x.node, name)
+        ...(fresh
           ? { fresh: true }
           : typedBinding(x.node, fn)
             ? { typed: true }
             : {}),
->>>>>>> origin/main
       },
       ...(stable ? {} : { stdFallbackLocalUnknown: true }),
     };
