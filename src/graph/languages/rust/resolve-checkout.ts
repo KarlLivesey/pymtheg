@@ -2,6 +2,7 @@
 /** Deciding one link against the checkout's own symbols. */
 import type { GraphLink, Json } from "../../types.js";
 import { boundMethod } from "./resolve-bounds.js";
+import { objectMethod } from "./resolve-trait-objects.js";
 import { base, compact, str, withoutFailedFiles } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { broken, ownerPlace, sitePlaces } from "./resolve-layout.js";
@@ -136,6 +137,10 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
           const site = { file: l.file, scope: str(d.scope) };
           if (!str(d.receiverType) && d.receiverExpr) {
             const t = typing(st, d.receiverExpr as Data, loc, site);
+            // A trait object or `impl Trait`: the trait's method.
+            const object = isGap(st, t) ? t.object : t.future ? undefined : t;
+            const through = object && objectMethod(st, object, d, site);
+            if (through) return guard(through);
             if (isGap(st, t) || t.future) {
               note ??= {
                 receiverTyping: {
@@ -166,6 +171,18 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
               );
             }
           }
+          const through = objectMethod(
+            st,
+            {
+              text: str(d.receiverType),
+              borrow: str(d.receiverBorrow),
+              loc,
+              scope: str(d.typeScope),
+            },
+            d,
+            site,
+          );
+          if (through) return guard(through);
           const bound = boundMethod(st, d, loc);
           if (bound) return guard(bound);
           return guard(
