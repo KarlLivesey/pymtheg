@@ -124,6 +124,7 @@ export function useArchitectureImport({
           folderSelection.root,
           folderSelection.inventory.excluded,
           refreshSource || "upload:" + uploadId,
+          folderSelection.inventory.excludedOmitted,
         );
       let bundle: unknown;
       let history: unknown;
