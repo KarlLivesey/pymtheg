@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: MIT
+/** Planning records as rows: one row per record and one per planned
+ * connection, for the plan documents (`pymtheg.plan/v1`) of the active
+ * revision, so readers page and look records up from the store instead of
+ * parsing whole plan documents.
+ *
+ * Stage 1 of moving records out of one JSON document: the documents are
+ * still authoritative and the rows are their projection. `meta.plan_rows`
+ * names the snapshot the rows reflect; a writable open, a checkpoint save
+ * and a history import bring them up to date (which also fills them for a
+ * store made before rows existed), and `planRowsFresh` lets a reader fall
+ * back to the documents when they are behind (a read-only store opened
+ * before any refresh). */
+import type { DatabaseSync as Database } from "node:sqlite";
+import { planItemSchema, type PlanItem } from "./schema.js";
+
+const marker = '"pymtheg.plan/v1"';
+
+function hasRows(db: Database) {
+  return !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
+    .get();
+}
+function ensureTables(db: Database) {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS plan_records (document TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, parent TEXT, location TEXT, body TEXT NOT NULL, PRIMARY KEY (document, position));" +
+      "CREATE INDEX IF NOT EXISTS plan_records_id ON plan_records (id);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_parent ON plan_records (parent, document, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_location ON plan_records (location);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_kind ON plan_records (kind, id);" +
+      "CREATE TABLE IF NOT EXISTS plan_record_links (document TEXT NOT NULL, position INTEGER NOT NULL, ordinal INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (document, position, ordinal));" +
+      "CREATE INDEX IF NOT EXISTS plan_record_links_source ON plan_record_links (source);" +
+      "CREATE INDEX IF NOT EXISTS plan_record_links_target ON plan_record_links (target);",
+  );
+}
+
+/** The snapshot of the active revision, which rows are keyed to. */
+function activeSnapshot(db: Database): string | null {
+  const row = db
+    .prepare(
+      "SELECT COALESCE(c.snapshot, m.value) AS snapshot FROM meta m LEFT JOIN checkpoints c ON c.id = m.value WHERE m.key = 'active'",
+    )
+    .get();
+  return typeof row?.snapshot === "string" ? row.snapshot : null;
+}
+
+/** The rows reflect the active revision's plan documents. */
+export function planRowsFresh(db: Database): boolean {
+  if (!hasRows(db)) return false;
+  const rows = db
+    .prepare("SELECT value FROM meta WHERE key = 'plan_rows'")
+    .get()?.value;
+  return rows === (activeSnapshot(db) ?? "");
+}
+
+/** Rebuilds the rows from the active revision's plan documents when they
+ * are behind it. `documents` reads one document of that revision; it is
+ * called for each `.json` document, one at a time. */
+export function refreshPlanRows(
+  db: Database,
+  documents: { paths: () => string[]; text: (path: string) => string },
+): void {
+  // Tables made just now are empty whatever `meta` says.
+  const existed = hasRows(db);
+  ensureTables(db);
+  if (existed && planRowsFresh(db)) return;
+  const snapshot = activeSnapshot(db) ?? "";
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
+    const record = db.prepare(
+      "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    const link = db.prepare(
+      "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    for (const path of snapshot ? documents.paths() : []) {
+      if (!path.endsWith(".json")) continue;
+      const text = documents.text(path);
+      if (!text.includes(marker)) continue;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text.replace(/^\uFEFF/, ""));
+      } catch {
+        continue;
+      }
+      const items =
+        (raw as { schema?: unknown; items?: unknown }).schema ===
+          "pymtheg.plan/v1" && Array.isArray((raw as { items?: unknown }).items)
+          ? (raw as { items: unknown[] }).items
+          : [];
+      // The same rule as the index: a record that does not parse is not a
+      // planning record (the index reports it), so it gets no row.
+      items.forEach((value, position) => {
+        const parsed = planItemSchema.safeParse(value);
+        if (!parsed.success) return;
+        const item = parsed.data;
+        // Optional hierarchy and intended location (passed-through fields):
+        // indexed so children and the records planned in a folder or file page.
+        const extra = item as { parent?: unknown; location?: unknown };
+        const location = (extra.location ?? {}) as { path?: unknown };
+        record.run(
+          path,
+          position,
+          item.id,
+          item.kind,
+          item.title,
+          typeof extra.parent === "string" ? extra.parent : null,
+          typeof location.path === "string" ? location.path : null,
+          JSON.stringify(item),
+        );
+        item.links.forEach((l, ordinal) =>
+          link.run(
+            path,
+            position,
+            ordinal,
+            "plan:" + item.id,
+            l.kind,
+            l.target,
+          ),
+        );
+      });
+    }
+    db.prepare(
+      "INSERT INTO meta VALUES ('plan_rows', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    ).run(snapshot);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+// Reads: one record or one page; callers check `planRowsFresh` first.
+
+const toItem = (row: Record<string, unknown>) =>
+  JSON.parse(String(row.body)) as PlanItem;
+
+/** A record by ID (`R1`), first by document and position. */
+export function planRecord(db: Database, id: string): PlanItem | null {
+  const row = db
+    .prepare(
+      "SELECT body FROM plan_records WHERE id = ? ORDER BY document, position LIMIT 1",
+    )
+    .get(id);
+  return row ? toItem(row) : null;
+}
+
+/** One page of records in document and position order, optionally of one kind. */
+export function planRecordsPage(
+  db: Database,
+  page: { kind?: string; offset: number; limit: number },
+): { total: number; items: PlanItem[] } {
+  const where = page.kind ? "WHERE kind = ?" : "";
+  const args = page.kind ? [page.kind] : [];
+  const total = Number(
+    db.prepare(`SELECT COUNT(*) AS n FROM plan_records ${where}`).get(...args)
+      ?.n ?? 0,
+  );
+  const items = db
+    .prepare(
+      `SELECT body FROM plan_records ${where} ORDER BY document, position LIMIT ? OFFSET ?`,
+    )
+    .all(...args, page.limit, page.offset)
+    .map(toItem);
+  return { total, items };
+}
+
+/** One page of a record's children (`parent` is `plan:R1`), or of the
+ * records with no parent (`parent` null), in document and position order. */
+export function childRecords(
+  db: Database,
+  parent: string | null,
+  offset: number,
+  limit: number,
+): { total: number; items: PlanItem[] } {
+  const where = parent === null ? "parent IS NULL" : "parent = ?";
+  const args = parent === null ? [] : [parent];
+  const total = Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM plan_records WHERE ${where}`)
+      .get(...args)?.n ?? 0,
+  );
+  const items = db
+    .prepare(
+      `SELECT body FROM plan_records WHERE ${where} ORDER BY document, position LIMIT ? OFFSET ?`,
+    )
+    .all(...args, limit, offset)
+    .map(toItem);
+  return { total, items };
+}
+
+/** One page of the records planned at a project path or under a folder
+ * (`location.path` equal to `path`, or starting with `path/`). */
+export function recordsAtPath(
+  db: Database,
+  path: string,
+  offset: number,
+  limit: number,
+): { total: number; items: PlanItem[] } {
+  const prefix = path.replace(/\/+$/, "") + "/";
+  const where = "location = ? OR (location >= ? AND location < ?)";
+  const args = [path, prefix, prefix + "\uffff"];
+  const total = Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM plan_records WHERE ${where}`)
+      .get(...args)?.n ?? 0,
+  );
+  const items = db
+    .prepare(
+      `SELECT body FROM plan_records WHERE ${where} ORDER BY location, document, position LIMIT ? OFFSET ?`,
+    )
+    .all(...args, limit, offset)
+    .map(toItem);
+  return { total, items };
+}
+
+/** One page of the planned connections into a record (`plan:R1`). */
+export function connectionsInto(
+  db: Database,
+  target: string,
+  offset: number,
+  limit: number,
+): { total: number; items: { source: string; kind: string }[] } {
+  const total = Number(
+    db
+      .prepare("SELECT COUNT(*) AS n FROM plan_record_links WHERE target = ?")
+      .get(target)?.n ?? 0,
+  );
+  const items = db
+    .prepare(
+      "SELECT source, kind FROM plan_record_links WHERE target = ? ORDER BY document, position, ordinal LIMIT ? OFFSET ?",
+    )
+    .all(target, limit, offset)
+    .map((r) => ({ source: String(r.source), kind: String(r.kind) }));
+  return { total, items };
+}
+
+/** Every planned connection between records, one at a time. */
+export function* plannedConnections(
+  db: Database,
+): Generator<{ source: string; kind: string; target: string }> {
+  for (const r of db
+    .prepare(
+      "SELECT source, kind, target FROM plan_record_links WHERE target LIKE 'plan:%' ORDER BY document, position, ordinal",
+    )
+    .iterate())
+    yield {
+      source: String(r.source),
+      kind: String(r.kind),
+      target: String(r.target),
+    };
+}
