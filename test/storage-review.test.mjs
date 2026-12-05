@@ -20,6 +20,7 @@ import { findConfig } from "../dist/project/config.js";
 import { storagePath } from "../dist/storage/local.js";
 import { openProjectGraph } from "../dist/storage/graph.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as graphStore from "../dist/graph/store.js";
 import * as studio from "../dist/studio/service.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 
@@ -107,7 +108,7 @@ for (const item of ["graph", "runs"]) {
   test(`${item} cache creation without init installs its own Git ignore rule`, () =>
     fixture(async (root) => {
       git(root, "init", "--quiet");
-      if (item === "graph") openProjectGraph(root, "test").close();
+      if (item === "graph") graphStore.close(openProjectGraph(root, "test"));
       else await writeFile(storagePath(root, item, true), "cache");
       assert.equal(
         (await readdir(join(root, ".pymtheg"))).includes("project.json"),

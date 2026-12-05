@@ -9,26 +9,33 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const crate = (name, deps = "") =>
   `[package]\nname="${name}"\nedition="2021"\nversion="0.1.0"\n${deps}`;
 
 async function index(files) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-c24-"));
-  const store = new SqliteGraphStore(":memory:", "c24");
+  const store = openSqliteGraphStore(":memory:", "c24");
   try {
     for (const [path, text] of Object.entries(files)) {
       await mkdir(dirname(join(scratch, path)), { recursive: true });
       await writeFile(join(scratch, path), text);
     }
-    await indexProject(scratch, new LanguageRegistry([rust]), store);
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-    return { links: store.links(), symbols };
+    await indexProject(
+      scratch,
+      new LanguageRegistry([rust]),
+      graphStore.graphStorage(store),
+    );
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
+    return { links: graphStore.links(store), symbols };
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

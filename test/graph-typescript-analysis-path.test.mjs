@@ -7,11 +7,12 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { LanguageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 test("the index report names the TypeScript analysis path", async () => {
   const root = await mkdtemp(join(tmpdir(), "c38a-path-"));
@@ -145,14 +146,14 @@ test("the real CLI reports each TypeScript path, and none for Go, in JSON and te
       // stopped there: its mark stays, as after a signal or a crash.
       async (write, root) => {
         await write("a.ts", a.replace("  return", "  void 1;\n  return"));
-        const store = new SqliteGraphStore(
+        const store = openSqliteGraphStore(
           join(root, ".pymtheg/rebuildable/graph.sqlite"),
         );
         try {
-          store.beginIndexRun();
-          store.claimIndexRun();
+          graphStore.beginIndexRun(store);
+          graphStore.claimIndexRun(store);
         } finally {
-          store.close();
+          graphStore.close(store);
         }
       },
     ],

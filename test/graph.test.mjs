@@ -17,26 +17,27 @@ import {
   contentHash,
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
   validateResult,
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 async function sandbox(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-test-"));
   const root = join(scratch, "project");
   await mkdir(root);
   const database = join(scratch, "graph.sqlite");
-  const store = new SqliteGraphStore(database, "test-project");
+  const store = openSqliteGraphStore(database, "test-project");
   try {
     await run({ scratch, root, database, store });
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }
 const fixtureRoot = new URL("./fixtures/graph/toy/", import.meta.url);
-const byName = (store, name) => store.findSymbols({ name })[0];
+const byName = (store, name) => graphStore.findSymbols(store, { name })[0];
 
 test("toy project indexes, queries, persists, skips, replaces and invalidates incoming links", async () => {
   await sandbox(async ({ root, store, database }) => {
@@ -52,67 +53,75 @@ test("toy project indexes, queries, persists, skips, replaces and invalidates in
         },
       },
     ]);
-    const original = store.replaceFile.bind(store);
-    store.replaceFile = (file) => {
+    const storage = graphStore.graphStorage(store);
+    const original = storage.replaceFile;
+    storage.replaceFile = (file) => {
       replaced++;
       original(file);
     };
-    const first = await indexProject(root, registry, store);
+    const first = await indexProject(root, registry, storage);
     assert.equal(first.indexed, 2);
     assert.equal(first.symbols, 4);
     assert.equal(first.links, 4);
     assert.deepEqual(first.unclaimed, ["readme.txt"]);
     assert.deepEqual(first.failed, []);
     assert.equal(first.unresolved, 1);
-    const symbols = store.findSymbols();
+    const symbols = graphStore.findSymbols(store);
     const main = byName(store, "main");
     const helper = byName(store, "helper");
     assert.equal(
-      store.findSymbols({ kind: "function", file: "lib.toy" }).length,
+      graphStore.findSymbols(store, { kind: "function", file: "lib.toy" })
+        .length,
       1,
     );
-    assert.equal(store.findSymbols({ name: "absent" }).length, 0);
-    assert.equal(store.outgoing(main.id, "calls").length, 2);
-    assert.equal(store.incoming(helper.id, "calls").length, 2);
+    assert.equal(graphStore.findSymbols(store, { name: "absent" }).length, 0);
+    assert.equal(graphStore.outgoing(store, main.id, "calls").length, 2);
+    assert.equal(graphStore.incoming(store, helper.id, "calls").length, 2);
     assert.equal(
-      store.incoming(byName(store, "lib.toy").id, "imports").length,
+      graphStore.incoming(store, byName(store, "lib.toy").id, "imports").length,
       1,
     );
-    assert.equal(store.outgoing(main.id, "references").length, 0);
-    assert.equal(store.unresolved()[0].targetName, "missing");
-    assert.equal(store.unresolved()[0].resolution, "unresolved");
-    assert.equal(store.unresolved()[0].targetId, null);
-    assert.equal(store.neighbourhood(main.id, 0).symbols.length, 1);
-    assert.equal(store.neighbourhood(main.id, 1, "calls").symbols.length, 2);
-    assert.equal(store.neighbourhood(main.id, 2, "calls").links.length, 3);
-    assert.deepEqual(store.neighbourhood("missing", 1), {
+    assert.equal(graphStore.outgoing(store, main.id, "references").length, 0);
+    assert.equal(graphStore.unresolved(store)[0].targetName, "missing");
+    assert.equal(graphStore.unresolved(store)[0].resolution, "unresolved");
+    assert.equal(graphStore.unresolved(store)[0].targetId, null);
+    assert.equal(graphStore.neighbourhood(store, main.id, 0).symbols.length, 1);
+    assert.equal(
+      graphStore.neighbourhood(store, main.id, 1, "calls").symbols.length,
+      2,
+    );
+    assert.equal(
+      graphStore.neighbourhood(store, main.id, 2, "calls").links.length,
+      3,
+    );
+    assert.deepEqual(graphStore.neighbourhood(store, "missing", 1), {
       symbols: [],
       links: [],
     });
-    assert.throws(() => store.neighbourhood(main.id, -1), /Depth/);
+    assert.throws(() => graphStore.neighbourhood(store, main.id, -1), /Depth/);
     const before = await readFile(database);
-    const second = await indexProject(root, registry, store);
+    const second = await indexProject(root, registry, storage);
     assert.equal(second.indexed, 0);
     assert.equal(second.unchanged, 2);
     assert.equal(replaced, 2);
     assert.equal(parsed.length, 2);
-    assert.deepEqual(store.findSymbols(), symbols);
+    assert.deepEqual(graphStore.findSymbols(store), symbols);
     // Inspect persisted bytes rather than asserting any elapsed-time property.
     assert.deepEqual(await readFile(database), before);
-    const reopened = new SqliteGraphStore(database);
+    const reopened = openSqliteGraphStore(database);
     try {
       assert.equal(reopened.projectId, "test-project");
-      assert.deepEqual(reopened.findSymbols(), symbols);
-      assert.equal(reopened.links().length, 4);
+      assert.deepEqual(graphStore.findSymbols(reopened), symbols);
+      assert.equal(graphStore.links(reopened).length, 4);
     } finally {
-      reopened.close();
+      graphStore.close(reopened);
     }
     assert.throws(
-      () => new SqliteGraphStore(database, "other-project"),
+      () => openSqliteGraphStore(database, "other-project"),
       /different project/,
     );
     await writeFile(join(root, "lib.toy"), "def helper\ncall main\n");
-    const changed = await indexProject(root, registry, store);
+    const changed = await indexProject(root, registry, storage);
     assert.equal(changed.indexed, 1);
     assert.equal(changed.unchanged, 1);
     assert.equal(replaced, 3);
@@ -120,14 +129,16 @@ test("toy project indexes, queries, persists, skips, replaces and invalidates in
     assert.equal(byName(store, "helper").id, helper.id);
     assert.equal(byName(store, "main").id, main.id);
     await writeFile(join(root, "lib.toy"), "def renamed\n");
-    await indexProject(root, registry, store);
+    await indexProject(root, registry, storage);
     assert.notEqual(byName(store, "renamed").id, helper.id);
-    assert.equal(store.incoming(helper.id).length, 0);
-    assert.ok(store.unresolved().some((link) => link.targetName === "helper"));
+    assert.equal(graphStore.incoming(store, helper.id).length, 0);
+    assert.ok(
+      graphStore.unresolved(store).some((link) => link.targetName === "helper"),
+    );
     await rm(join(root, "lib.toy"));
-    const removed = await indexProject(root, registry, store);
+    const removed = await indexProject(root, registry, storage);
     assert.equal(removed.removed, 1);
-    assert.equal(store.findSymbols().length, 2);
+    assert.equal(graphStore.findSymbols(store).length, 2);
     assert.equal(byName(store, "main").id, main.id);
   });
 });
@@ -155,19 +166,30 @@ test("failed and partial parses are recorded and reported, including unchanged p
         },
       },
     ]);
-    const report = await indexProject(root, registry, store);
+    const report = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(report.failed, ["bad.toy"]);
     assert.deepEqual(report.partial, ["partial.toy"]);
     assert.deepEqual(report.unclaimed, ["unknown.md"]);
-    assert.equal(store.getFile("bad.toy").result.status, "failed");
+    assert.equal(graphStore.getFile(store, "bad.toy").result.status, "failed");
     assert.match(
-      store.getFile("bad.toy").result.diagnostics[0].message,
+      graphStore.getFile(store, "bad.toy").result.diagnostics[0].message,
       /intentional/,
     );
-    assert.equal(store.getFile("partial.toy").result.status, "partial");
-    assert.equal(store.unresolved().length, 1);
+    assert.equal(
+      graphStore.getFile(store, "partial.toy").result.status,
+      "partial",
+    );
+    assert.equal(graphStore.unresolved(store).length, 1);
     assert.ok(byName(store, "retained"));
-    const again = await indexProject(root, registry, store);
+    const again = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(again.partial, ["partial.toy"]);
     assert.deepEqual(again.failed, ["bad.toy"]);
     assert.equal(again.unchanged, 2);
@@ -193,21 +215,36 @@ test("resolution failures stay unresolved and retry without reparsing; foreign/d
         },
       },
     ]);
-    const first = await indexProject(root, registry, store);
+    const first = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.equal(first.resolutionErrors.length, 1);
-    assert.equal(store.unresolved().length, 1);
+    assert.equal(graphStore.unresolved(store).length, 1);
     fail = false;
-    const next = await indexProject(root, registry, store);
+    const next = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(next.resolutionErrors, []);
     assert.equal(next.indexed, 0);
     assert.equal(parses, 1);
-    assert.equal(store.unresolved().length, 0);
-    const links = store.links();
+    assert.equal(graphStore.unresolved(store).length, 0);
+    const links = graphStore.links(store);
     assert.throws(
-      () => store.resolveLinks([{ linkId: links[0].id, targetId: "invented" }]),
+      () =>
+        graphStore.resolveLinks(store, [
+          { linkId: links[0].id, targetId: "invented" },
+        ]),
       /Invalid/,
     );
-    assert.deepEqual(store.links(), links, "invalid resolution must be atomic");
+    assert.deepEqual(
+      graphStore.links(store),
+      links,
+      "invalid resolution must be atomic",
+    );
     const invalid = new LanguageRegistry([
       {
         ...toy,
@@ -217,25 +254,33 @@ test("resolution failures stay unresolved and retry without reparsing; foreign/d
         },
       },
     ]);
-    const report = await indexProject(root, invalid, store);
+    const report = await indexProject(
+      root,
+      invalid,
+      graphStore.graphStorage(store),
+    );
     assert.equal(report.resolutionErrors.length, 1);
-    assert.equal(store.unresolved().length, 1);
+    assert.equal(graphStore.unresolved(store).length, 1);
   });
 });
 
 test("module revision invalidates cache, malformed facts fail explicitly, store rejects invalid replacements atomically", async () => {
   await sandbox(async ({ root, store }) => {
     await writeFile(join(root, "x.toy"), "def x\n");
-    await indexProject(root, new LanguageRegistry([toy]), store);
-    const symbols = store.findSymbols();
-    const file = store.getFile("x.toy");
+    await indexProject(
+      root,
+      new LanguageRegistry([toy]),
+      graphStore.graphStorage(store),
+    );
+    const symbols = graphStore.findSymbols(store);
+    const file = graphStore.getFile(store, "x.toy");
     assert.throws(
-      () => store.replaceFile({ ...file, path: "../escape" }),
+      () => graphStore.replaceFile(store, { ...file, path: "../escape" }),
       /relative/,
     );
     assert.throws(
       () =>
-        store.replaceFile({
+        graphStore.replaceFile(store, {
           ...file,
           result: {
             ...file.result,
@@ -244,7 +289,7 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
         }),
       /Duplicate/,
     );
-    assert.deepEqual(store.findSymbols(), symbols);
+    assert.deepEqual(graphStore.findSymbols(store), symbols);
     const broken = {
       ...toy,
       version: "3",
@@ -267,11 +312,11 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
     const report = await indexProject(
       root,
       new LanguageRegistry([broken]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(report.failed, ["x.toy"]);
     assert.match(report.errors[0].message, /range/);
-    assert.equal(store.findSymbols().length, 0);
+    assert.equal(graphStore.findSymbols(store).length, 0);
     const contentFailure = {
       ...toy,
       version: "4",
@@ -284,21 +329,25 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
         };
       },
     };
-    await indexProject(root, new LanguageRegistry([contentFailure]), store);
+    await indexProject(
+      root,
+      new LanguageRegistry([contentFailure]),
+      graphStore.graphStorage(store),
+    );
     const sameVersion = await indexProject(
       root,
       new LanguageRegistry([{ ...toy, version: "4" }]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.equal(sameVersion.indexed, 0);
     assert.deepEqual(sameVersion.failed, ["x.toy"]);
     const recovered = await indexProject(
       root,
       new LanguageRegistry([{ ...toy, version: "5" }]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.equal(recovered.indexed, 1);
-    assert.deepEqual(store.findSymbols(), symbols);
+    assert.deepEqual(graphStore.findSymbols(store), symbols);
     for (const data of [NaN, undefined, new Date(), () => {}])
       assert.throws(
         () =>
@@ -342,12 +391,16 @@ test("claim validation, ambiguity and symlink/exclusion boundaries", async () =>
     const report = await indexProject(
       root,
       new LanguageRegistry([toy]),
-      store,
+      graphStore.graphStorage(store),
       { excludeDirectories: ["excluded"] },
     );
     assert.equal(report.indexed, 1);
     assert.deepEqual(report.ignoredSymlinks, ["link.toy"]);
-    const conflicts = await indexProject(root, ambiguous, store);
+    const conflicts = await indexProject(
+      root,
+      ambiguous,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(conflicts.failed, ["excluded/hidden.toy", "x.toy"]);
     assert.ok(
       conflicts.errors.every((error) => /Ambiguous/.test(error.message)),
@@ -448,33 +501,33 @@ test("stable IDs exclude position and local keys; include project, path, kind an
       version: "1",
       result: toy.parse({ path: "x.toy", text }),
     };
-    store.replaceFile(file);
+    graphStore.replaceFile(store, file);
     const id = byName(store, "x").id;
     const revised = structuredClone(file);
     revised.result.symbols[1].key = "new-local-key";
     revised.result.symbols[1].range.end--;
     revised.result.symbols[1].range.start++;
-    store.replaceFile(revised);
+    graphStore.replaceFile(store, revised);
     assert.equal(byName(store, "x").id, id);
-    const replica = new SqliteGraphStore(":memory:", store.projectId);
-    const other = new SqliteGraphStore(":memory:");
+    const replica = openSqliteGraphStore(":memory:", store.projectId);
+    const other = openSqliteGraphStore(":memory:");
     try {
-      replica.replaceFile(file);
-      other.replaceFile(file);
+      graphStore.replaceFile(replica, file);
+      graphStore.replaceFile(other, file);
       assert.equal(byName(replica, "x").id, id);
       assert.notEqual(byName(other, "x").id, id);
     } finally {
-      replica.close();
-      other.close();
+      graphStore.close(replica);
+      graphStore.close(other);
     }
     for (const attribute of ["identity", "kind", "path"]) {
       const changed = structuredClone(file);
       if (attribute === "path") changed.path = "renamed.toy";
       else if (attribute === "start") changed.result.symbols[1].range.start++;
       else changed.result.symbols[1][attribute] += "changed";
-      store.replaceFile(changed);
-      const symbol = store
-        .findSymbols({ file: changed.path })
+      graphStore.replaceFile(store, changed);
+      const symbol = graphStore
+        .findSymbols(store, { file: changed.path })
         .find((item) => item.key === "def:0");
       assert.notEqual(symbol.id, id, attribute);
     }
@@ -485,24 +538,31 @@ test("a partial target remains linkable and its status is visible", async () => 
   await sandbox(async ({ root, store }) => {
     await cp(fixtureRoot, root, { recursive: true });
     const registry = new LanguageRegistry([toy]);
-    await indexProject(root, registry, store);
+    await indexProject(root, registry, graphStore.graphStorage(store));
     const main = byName(store, "main");
     const helper = byName(store, "helper");
-    assert.ok(store.incoming(helper.id).length);
+    assert.ok(graphStore.incoming(store, helper.id).length);
     await writeFile(join(root, "lib.toy"), "def helper\ninvalid\n");
-    const report = await indexProject(root, registry, store);
+    const report = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.equal(report.indexed, 1);
     assert.deepEqual(report.partial, ["lib.toy"]);
     assert.equal(byName(store, "main").id, main.id);
     assert.equal(byName(store, "helper").id, helper.id);
-    assert.equal(store.incoming(helper.id).length, 1);
+    assert.equal(graphStore.incoming(store, helper.id).length, 1);
     assert.equal(byName(store, "helper").status, "partial");
     assert.equal(
-      store
-        .outgoing(main.id, "calls")
+      graphStore
+        .outgoing(store, main.id, "calls")
         .find((link) => link.targetName === "helper").resolution,
       "resolved",
     );
-    assert.equal(store.incoming(helper.id)[0].targetStatus, "partial");
+    assert.equal(
+      graphStore.incoming(store, helper.id)[0].targetStatus,
+      "partial",
+    );
   });
 });

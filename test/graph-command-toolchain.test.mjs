@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import { LanguageRegistry } from "../dist/graph/registry.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { openSqliteGraphStore } from "../dist/graph/store.js";
 import go from "../dist/graph/languages/go/index.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
@@ -31,6 +31,7 @@ import {
   writeLocalTrust,
 } from "../dist/project/local-trust.js";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const FIXTURES = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/", import.meta.url),
@@ -83,17 +84,19 @@ const run = (root, command, args = [], extra = {}) =>
   );
 /** Every stored link, readable (the graph, not the answer). */
 function stored(root) {
-  const store = new SqliteGraphStore(
+  const store = openSqliteGraphStore(
     join(root, ".pymtheg", "rebuildable", "graph.sqlite"),
     undefined,
     { readOnly: true },
   );
   try {
     const symbols = new Map(
-      store.findSymbols().map((s) => [s.id, `${s.file}:${s.identity}`]),
+      graphStore
+        .findSymbols(store)
+        .map((s) => [s.id, `${s.file}:${s.identity}`]),
     );
-    return store
-      .links()
+    return graphStore
+      .links(store)
       .map((l) =>
         JSON.stringify({
           file: l.file,
@@ -107,7 +110,7 @@ function stored(root) {
       )
       .sort();
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }
 /**

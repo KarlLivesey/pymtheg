@@ -573,7 +573,7 @@ test("stored resolution classes, library included, agree with the CLI's counts o
   const { storedTotalsAgree } = await import("./coverage-rules.mjs");
   const dist = (path) => new URL(`../../dist/${path}`, import.meta.url).href;
   const { executeGraph } = await import(dist("graph/commands.js"));
-  const { LanguageRegistry, SqliteGraphStore } = await import(dist("graph/index.js"));
+  const { LanguageRegistry, openSqliteGraphStore, links, close } = await import(dist("graph/index.js"));
   const toy = (await import(dist("graph/languages/toy/index.js"))).default;
   const scratch = mkdtempSync(join(tmpdir(), "coverage-library-store-"));
   try {
@@ -589,13 +589,13 @@ test("stored resolution classes, library included, agree with the CLI's counts o
     });
     // The 0.1.0 CLI reports no library count.
     assert.deepEqual(linkShares({ links: 4, ambiguous: 1, unresolved: 1 }).resolved, 2);
-    const store = new SqliteGraphStore(join(root, ".pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
+    const store = openSqliteGraphStore(join(root, ".pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
     const grouped = new Map();
-    for (const link of store.links()) {
+    for (const link of links(store)) {
       const key = `${link.kind}:${link.resolution}`;
       grouped.set(key, (grouped.get(key) ?? 0) + 1);
     }
-    store.close();
+    close(store);
     const rows = [...grouped].map(([key, count]) => {
       const [kind, outcome] = key.split(":");
       return ["go", kind, outcome, null, null, "source", outcome === "library" ? "outside" : outcome === "unresolved" ? "unclassified" : "eligible", count];
@@ -625,13 +625,13 @@ test("D23: a merged environment global counts when it names the symbol and every
 });
 
 test("a resumed toolchain export scores the warm state even when its record only has a cold state", async () => {
-  const { SqliteGraphStore } = await import("../../dist/graph/index.js");
+  const { openSqliteGraphStore, close } = await import("../../dist/graph/index.js");
   const { exportRefresh } = await import("./coverage-refresh-export.mjs");
   const scratch = mkdtempSync(join(tmpdir(), "pymtheg-warm-export-"));
   try {
     const storage = join(scratch, "checkout/.pymtheg/rebuildable");
     mkdirSync(storage, { recursive: true });
-    new SqliteGraphStore(join(storage, "graph.sqlite")).close();
+    close(openSqliteGraphStore(join(storage, "graph.sqlite")));
     const counts = { links: 0, resolved: 0, ambiguous: 0, unresolved: 0, library: 0 };
     const record = { id: "fixture/warm", language: "rust", commit: "0", outcome: "finished", toolchain: { state: "used" } };
     for (const state of ["stale", "absent"]) {

@@ -26,6 +26,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { hash } from "../dist/shared/identity.js";
+import * as graphStore from "../dist/graph/store.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 
 async function fixture(run) {
@@ -58,7 +59,7 @@ test("initialization and all project stores use only .pymtheg", () =>
     const recovery = await recoveryStore.openRecoveryStore(root);
     recoveryStore.close(recovery);
     const graph = openProjectGraph(root, initialized.workspace.id);
-    graph.close();
+    graphStore.close(graph);
     assert.deepEqual(await readdir(root), [".pymtheg"]);
     for (const item of Object.keys(layout))
       await readFile(storagePath(root, item));
@@ -95,13 +96,13 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     recoveryStore.close(recovery);
     const registry = new LanguageRegistry([toy]);
     let graph = openProjectGraph(root, workspace.id);
-    await indexProject(root, registry, graph, {
+    await indexProject(root, registry, graphStore.graphStorage(graph), {
       excludeDirectories: [".pymtheg"],
     });
     const facts = {
-      files: graph.files(),
-      symbols: graph.findSymbols(),
-      links: graph.links(),
+      files: graphStore.files(graph),
+      symbols: graphStore.findSymbols(graph),
+      links: graphStore.links(graph),
     };
     assert.deepEqual(
       facts.symbols
@@ -109,7 +110,7 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
         .map((symbol) => symbol.name),
       ["x"],
     );
-    graph.close();
+    graphStore.close(graph);
     const shared = {};
     for (const item of ["marker", "settings", "planning", "drafts"])
       shared[item] = await readFile(storagePath(root, item));
@@ -126,19 +127,19 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     assert.equal((await readWorkspace(root)).id, workspace.id);
     graph = openProjectGraph(root, workspace.id);
     try {
-      await indexProject(root, registry, graph, {
+      await indexProject(root, registry, graphStore.graphStorage(graph), {
         excludeDirectories: [".pymtheg"],
       });
       assert.deepEqual(
         {
-          files: graph.files(),
-          symbols: graph.findSymbols(),
-          links: graph.links(),
+          files: graphStore.files(graph),
+          symbols: graphStore.findSymbols(graph),
+          links: graphStore.links(graph),
         },
         facts,
       );
     } finally {
-      graph.close();
+      graphStore.close(graph);
     }
   }));
 
@@ -150,7 +151,7 @@ test("old layouts are ignored and preserved by project storage entry points", ()
     await loadConfig(root);
     (await ArchitectureStore.open(root)).close();
     recoveryStore.close(await recoveryStore.openRecoveryStore(root));
-    openProjectGraph(root, "id").close();
+    graphStore.close(openProjectGraph(root, "id"));
     for (const name of old)
       assert.equal(await readFile(join(root, name), "utf8"), "old bytes");
     assert.deepEqual((await readdir(root)).sort(), [".pymtheg", ...old].sort());

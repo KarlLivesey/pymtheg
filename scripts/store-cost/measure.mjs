@@ -217,14 +217,15 @@ proto.prepare = function (sql, ...rest) {
 };
 
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
-const { discoverLanguages, indexProject, SqliteGraphStore } =
+const graphStore = await load("graph/store.js");
+const { discoverLanguages, indexProject, openSqliteGraphStore, storeSettings } =
   await load("graph/index.js");
 const { graphWork, resetGraphWork } = await load("graph/work.js");
 const registry = await discoverLanguages();
 // rows=N: the store's write batch budget instead of its default.
 const rows = [...parts].find((part) => part.startsWith("rows="))?.slice(5);
-if (rows !== undefined) SqliteGraphStore.writeBatchRows = Number(rows);
-const store = new SqliteGraphStore(graph, "c35-measure");
+if (rows !== undefined) storeSettings.writeBatchRows = Number(rows);
+const store = openSqliteGraphStore(graph, "c35-measure");
 // The schema changes of a variant go through their own connection, before
 // the run: the store's connection sees them as another writer's commit.
 const side = new sqlite.DatabaseSync(graph);
@@ -261,13 +262,13 @@ let report;
 let lateIndexMs = 0;
 let closeMs;
 try {
-  report = await indexProject(root, registry, store, {
+  report = await indexProject(root, registry, graphStore.graphStorage(store), {
     excludeDirectories: [".pymtheg"],
     signal: new AbortController().signal,
   });
 } finally {
   const closing = performance.now();
-  store.close();
+  graphStore.close(store);
   closeMs = performance.now() - closing;
 }
 if (parts.has("late-indexes")) {
@@ -324,7 +325,7 @@ writeFileSync(
       cpuMs: Math.round((used.user + used.system) / 1000),
       lateIndexMs: Math.round(lateIndexMs),
       closeMs: Math.round(closeMs),
-      writeBatchRows: SqliteGraphStore.writeBatchRows,
+      writeBatchRows: storeSettings.writeBatchRows,
       longestHoldMs: Math.round(longestHoldMs),
       maxWalBytes,
       commitTimes,

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 test("a directly invoked function literal owns its body and receives the call", async () => {
   const source = `function local() {}
@@ -357,7 +358,8 @@ test("overloads are one symbol with a definite target; repeated JS declarations 
     async (graph) => {
       const pick = graph.symbol("over.ts", "pick", "function");
       assert.equal(
-        graph.store.findSymbols({ file: "over.ts", name: "pick" }).length,
+        graphStore.findSymbols(graph.store, { file: "over.ts", name: "pick" })
+          .length,
         1,
       );
       for (const call of graph.links("over.ts", "pick", "calls"))
@@ -368,7 +370,7 @@ test("overloads are one symbol with a definite target; repeated JS declarations 
         "over.ts#K.m",
       );
       // Two complete JS declarations are not overloads: two ordinals, candidates.
-      const twice = graph.store.findSymbols({
+      const twice = graphStore.findSymbols(graph.store, {
         file: "repeat.js",
         name: "twice",
       });
@@ -408,8 +410,9 @@ test("declaration merging gives candidates; type positions select the type decla
       const shapeType = graph.links("use.ts", "Shape", "references");
       assert.equal(shapeType.length, 1);
       assert.equal(
-        graph.store.findSymbols().find((s) => s.id === shapeType[0].targetId)
-          .kind,
+        graphStore
+          .findSymbols(graph.store)
+          .find((s) => s.id === shapeType[0].targetId).kind,
         "interface",
       );
     },

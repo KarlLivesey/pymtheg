@@ -17,10 +17,11 @@ import {
   indexProject,
   IndexSession,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 function tree(files) {
@@ -37,13 +38,13 @@ function tree(files) {
 async function differencesFromCold(base, root, registry) {
   const rows = storeRows(graphAt(root));
   const path = join(base, `cold-${Math.random().toString(36).slice(2)}.sqlite`);
-  const cold = new SqliteGraphStore(path, rows.project[0]);
+  const cold = openSqliteGraphStore(path, rows.project[0]);
   try {
-    await indexProject(root, registry, cold, {
+    await indexProject(root, registry, graphStore.graphStorage(cold), {
       excludeDirectories: [".pymtheg"],
     });
   } finally {
-    cold.close();
+    graphStore.close(cold);
   }
   return compareRows(rows, storeRows(path));
 }
@@ -101,18 +102,18 @@ const child = new URL(
 ).pathname;
 /** The stored name of every `.k` file, by path. */
 function storedNames(root) {
-  const store = new SqliteGraphStore(graphAt(root), undefined, {
+  const store = openSqliteGraphStore(graphAt(root), undefined, {
     readOnly: true,
   });
   try {
     return Object.fromEntries(
-      store
-        .files()
+      graphStore
+        .files(store)
         .filter((file) => file.path.endsWith(".k"))
         .map((file) => [file.path, file.result.data?.name ?? null]),
     );
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }
 

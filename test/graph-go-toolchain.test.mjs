@@ -18,12 +18,13 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  LanguageRegistry,
-  SqliteGraphStore,
   indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const FIXTURES = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/", import.meta.url),
@@ -37,21 +38,21 @@ const needsGo = haveGo ? {} : { skip: "no go on PATH (toolchain route)" };
 async function index(fixture, options = {}, scratch) {
   const own = !scratch;
   scratch ??= await mkdtemp(join(tmpdir(), "pymtheg-go-toolchain-"));
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "tc");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "tc");
   try {
     const report = await indexProject(
       join(FIXTURES, fixture),
       new LanguageRegistry([go]),
-      store,
+      graphStore.graphStorage(store),
       { toolchainDirectory: join(scratch, "toolchain"), ...options },
     );
-    const symbols = store.findSymbols();
+    const symbols = graphStore.findSymbols(store);
     const name = (id) => {
       const s = symbols.find((item) => item.id === id);
       return s ? `${s.file}:${s.identity}` : null;
     };
-    const links = store
-      .links()
+    const links = graphStore
+      .links(store)
       .map((link) => ({
         file: link.file,
         kind: link.kind,
@@ -76,13 +77,13 @@ async function index(fixture, options = {}, scratch) {
           ? -1
           : 1,
       );
-    const files = store.files().map((file) => ({
+    const files = graphStore.files(store).map((file) => ({
       path: file.path,
       result: file.result,
     }));
     return { report, links, files, symbols };
   } finally {
-    store.close();
+    graphStore.close(store);
     if (own) await rm(scratch, { recursive: true, force: true });
   }
 }

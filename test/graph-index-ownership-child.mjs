@@ -30,13 +30,15 @@ import {
   discoverLanguages,
   indexProject,
   IndexSession,
-  SqliteGraphStore,
+  openSqliteGraphStore,
+  storeHooks,
 } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const [root, how, gate] = process.argv.slice(2);
 // Loaded before any gate: loading the modules reads directories too.
 const languages = await discoverLanguages();
-const proto = SqliteGraphStore.prototype;
+const proto = storeHooks;
 let held = false;
 // In a session, only the second run is gated.
 let armed = how !== "session";
@@ -54,7 +56,7 @@ const before = (name, when = () => true) => {
   if (!original) return;
   proto[name] = function (...args) {
     if (when()) hold();
-    return original.apply(this, args);
+    return original(...args);
   };
 };
 if (gate === "after-walk") {
@@ -63,7 +65,7 @@ if (gate === "after-walk") {
   fs.promises.readdir = function (...args) {
     // The indexer's walk only: a command's inventory reads directories too.
     if (new Error().stack?.includes("/graph/indexer.js")) walked = true;
-    return readdir.apply(this, args);
+    return readdir(...args);
   };
   syncBuiltinESMExports();
   // The first of these after the walk: the baseline where a build reads it
@@ -74,8 +76,8 @@ if (gate === "after-walk") {
 else if (gate === "after-claim") before("claimCommitted");
 else if (gate === "before-capture" || gate === "after-capture") {
   const original = proto.verifyIndexCapture;
-  proto.verifyIndexCapture = function (verify) {
-    return original.call(this, () => {
+  proto.verifyIndexCapture = function (store, verify) {
+    return original(store, () => {
       if (gate === "before-capture") hold();
       const current = verify();
       if (current && gate === "after-capture") hold();
@@ -98,7 +100,7 @@ if (process.env.PYM_TEST_EDIT_AT_FINISH) {
       edited = true;
       fs.writeFileSync(`${root}/${path}`, text);
     }
-    return finish.apply(this, args);
+    return finish(...args);
   };
 }
 let reply;
@@ -118,14 +120,14 @@ try {
     const answer = await executeGraph({ command: "index", root });
     reply = { complete: answer.sync.complete };
   } else {
-    const store = new SqliteGraphStore(
+    const store = openSqliteGraphStore(
       `${root}/.pymtheg/rebuildable/graph.sqlite`,
     );
     try {
-      await indexProject(root, languages, store);
-      reply = { complete: !store.unfinishedIndexRun() };
+      await indexProject(root, languages, graphStore.graphStorage(store));
+      reply = { complete: !graphStore.unfinishedIndexRun(store) };
     } finally {
-      store.close();
+      graphStore.close(store);
     }
   }
 } catch (error) {
