@@ -197,9 +197,30 @@ export interface ResolutionResult {
 export type ResolutionFile = Pick<GraphFile, "path" | "module"> & {
   result: Pick<ParseResult, "status" | "diagnostics" | "data" | "links">;
 };
+/** One page of a module's resolution input: a group of its files. */
+export interface ResolutionPage {
+  /** The files' records, without their text, symbols or links. */
+  files: ResolutionFile[];
+  /** The files' symbols. */
+  symbols: GraphSymbol[];
+  /** The files' parsed links, presented unresolved as `links` presents them. */
+  links: GraphLink[];
+}
+/**
+ * A module's unscoped resolution input read a page at a time
+ * (`readsResolutionInput`): the module's own files, in path order.
+ */
+export interface ResolutionInput {
+  readonly pages: () => AsyncGenerator<ResolutionPage>;
+}
 export interface ResolutionContext {
   projectId: string;
   signal?: AbortSignal;
+  /**
+   * Present, for an unscoped resolution, to a module that declares
+   * `readsResolutionInput`; `files`, `symbols` and `links` are then empty.
+   */
+  input?: ResolutionInput;
   /**
    * Every captured file: this module's with their facts, other modules' as
    * path, module and status only. Resolve from facts or the program
@@ -399,6 +420,11 @@ export interface LanguageModule {
    * time, instead of being handed every record in `context.files`.
    */
   readsAnalysisInput?: true;
+  /**
+   * Reads its unscoped resolution input a page of files at a time from
+   * `context.input` instead of being handed every record, symbol and link.
+   */
+  readsResolutionInput?: true;
   /**
    * Hands its analysis results over one file at a time through
    * `context.emit` instead of returning them all at once.
