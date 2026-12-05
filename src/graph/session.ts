@@ -37,7 +37,11 @@
  *   completion record is written). A run that fails, is aborted or is taken
  *   over keeps nothing it set, and the session drops what it had.
  * - Each module keeps at most `maxValuesPerModule` names; setting another
- *   drops the oldest. The session bounds kept state by count, not by
+ *   drops the oldest.
+ * - A value that holds a resource (a worker, say) gives `Symbol.dispose`:
+ *   the session calls it once the value is no longer kept, whether it was
+ *   dropped, replaced, evicted, not set again by a completed run, or held
+ *   by a run that did not complete. The session bounds kept state by count, not by
  *   bytes: an embedder must bound the memory of the process (the MCP server
  *   ends a worker whose resting heap exceeds its bound, C-48).
  *   `dropSession` releases everything.
@@ -57,6 +61,24 @@ export interface KeptState {
 export interface Kept {
   key: string;
   value: unknown;
+}
+type KeptMaps = Iterable<ReadonlyMap<string, Kept>>;
+const valuesOf = (maps: KeptMaps): unknown[] =>
+  [...maps].flatMap((map) => [...map.values()].map((entry) => entry.value));
+/** Disposes each of `values` that is not still `kept`, once. */
+function release(values: Iterable<unknown>, kept: ReadonlySet<unknown>): void {
+  for (const value of new Set(values)) {
+    if (kept.has(value)) continue;
+    const dispose = (value as { [Symbol.dispose]?: unknown } | null)?.[
+      Symbol.dispose
+    ];
+    if (typeof dispose !== "function") continue;
+    try {
+      (dispose as () => void).call(value);
+    } catch {
+      // Releasing a resource never fails the run that let it go.
+    }
+  }
 }
 /** The project, store and configuration a session's kept state belongs to. */
 export interface SessionScope {
@@ -119,9 +141,15 @@ export function sessionRegistry(
 export function dropSession(session: IndexSession): void {
   if (session.kept.size || session.scopeKey !== undefined)
     session.counts.dropped++;
+  const gone = valuesOf(session.kept.values());
   session.kept.clear();
   session.scopeKey = undefined;
   session.completion = undefined;
+  release(gone, new Set());
+}
+/** Every value the session keeps now. */
+export function keptValues(session: IndexSession): Set<unknown> {
+  return new Set(valuesOf(session.kept.values()));
 }
 /**
  * Begins a run on `scope`. Everything kept is dropped unless the scope is
@@ -165,18 +193,24 @@ function commitKept(
 ): void {
   if (session.scopeKey !== undefined && session.scopeKey !== scopeKey)
     dropSession(session);
+  const discarded = valuesOf(session.kept.values());
   session.kept.clear();
   for (const [module, values] of pending) {
     const map = new Map<string, Kept>();
     for (const [name, entry] of values) {
       map.delete(name);
       map.set(name, entry);
-      while (map.size > session.maxValues) map.delete(map.keys().next().value!);
+      while (map.size > session.maxValues) {
+        const oldest = map.keys().next().value!;
+        discarded.push(map.get(oldest)!.value);
+        map.delete(oldest);
+      }
     }
     session.kept.set(module, map);
   }
   session.scopeKey = scopeKey;
   session.completion = completion;
+  release(discarded, keptValues(session));
 }
 
 /** One index run of a session: what modules read and set during it. */
@@ -223,15 +257,23 @@ export function confirmRun(run: SessionRun, completion: string | null): void {
 export function completeRun(run: SessionRun, completion: string): void {
   if (run.settled) return;
   run.settled = true;
+  // What the run took and did not set again is not kept after it.
+  const taken = valuesOf(run.taken?.values() ?? []);
   commitKept(run.session, run.scopeKey, completion, run.pending);
   run.pending.clear();
   run.taken = undefined;
+  release(taken, keptValues(run.session));
 }
 /** The run did not complete: nothing it set is kept, nor what was kept before. */
 export function abandonRun(run: SessionRun): void {
   if (run.settled) return;
   run.settled = true;
+  const gone = [
+    ...valuesOf(run.pending.values()),
+    ...valuesOf(run.taken?.values() ?? []),
+  ];
   run.pending.clear();
   run.taken = undefined;
   dropSession(run.session);
+  release(gone, new Set());
 }

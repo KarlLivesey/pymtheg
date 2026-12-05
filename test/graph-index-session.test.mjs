@@ -13,9 +13,15 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
+  abandonRun,
+  beginSessionRun,
+  completeRun,
+  confirmRun,
   discoverLanguages,
+  dropSession,
   indexProject,
   indexSession,
+  runKept,
   languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
@@ -230,4 +236,46 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("a kept value that holds a resource is disposed once the session no longer keeps it", () => {
+  const session = indexSession();
+  const scope = {
+    root: "/project",
+    store: "/project/graph.sqlite",
+    projectId: "p",
+    configuration: [],
+    settings: {},
+  };
+  const disposed = [];
+  const value = (name) => ({
+    name,
+    [Symbol.dispose]: () => disposed.push(name),
+  });
+  const first = beginSessionRun(session, scope);
+  confirmRun(first, null);
+  runKept(first, "m", "1").set("a", "k", value("a"));
+  runKept(first, "m", "1").set("b", "k", value("b"));
+  completeRun(first, "c1");
+  assert.deepEqual(disposed, []);
+  // A completed run keeps only what it sets again.
+  const second = beginSessionRun(session, scope);
+  confirmRun(second, "c1");
+  const state = runKept(second, "m", "1");
+  state.set("a", "k", state.get("a", "k"));
+  state.set("c", "k", value("c"));
+  completeRun(second, "c2");
+  assert.deepEqual(disposed, ["b"]);
+  // A run that does not complete keeps nothing, taken or set.
+  const third = beginSessionRun(session, scope);
+  confirmRun(third, "c2");
+  runKept(third, "m", "1").set("d", "k", value("d"));
+  abandonRun(third);
+  assert.deepEqual(disposed.sort(), ["a", "b", "c", "d"]);
+  const fourth = beginSessionRun(session, scope);
+  confirmRun(fourth, null);
+  runKept(fourth, "m", "1").set("e", "k", value("e"));
+  completeRun(fourth, "c3");
+  dropSession(session);
+  assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
 });
