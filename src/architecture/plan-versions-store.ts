@@ -331,3 +331,94 @@ export async function changePlanVersion(
       : openVersion(next)!.id;
   return { ...status(after, id), checkpoint };
 }
+
+export interface PlanItemDetail {
+  schema: typeof planVersionsSchema;
+  revision: string;
+  item: string;
+  record: string;
+  title: string;
+  kind: string;
+  owner: string;
+  status: string;
+  /** What the item is for (the record's detail text). */
+  note: string;
+  acceptance: string;
+  /** Planned connections: this record's links, and records linking to it. */
+  connections: { direction: "out" | "in"; kind: string; target: string }[];
+  /** Active code links now. */
+  code: { id: string; state: string; identity: string; path: string }[];
+  /** Every version that included the item, oldest first, with its state there. */
+  versions: {
+    version: string;
+    status: string;
+    group: string;
+    state: EntryProgressState;
+    reason?: string;
+  }[];
+  graph: GraphSummary | null;
+}
+export interface PlanItemDetailInput extends CodeLinkOptions {
+  /** Record ID: `R1` or `plan:R1`. */
+  item: string;
+}
+/** One planned item: its note, planned and code connections, and version history. */
+export async function planItemDetail(
+  input: PlanItemDetailInput,
+): Promise<PlanItemDetail> {
+  const { snapshot } = await requireSnapshot(input);
+  const id = input.item.replace(/^plan:/, "");
+  const record = snapshot.plan.items.find((i) => i.id === id);
+  if (!record)
+    throw new PlanVersionError("item-not-found", `No planning record ${id}.`, [
+      id,
+    ]);
+  const links = snapshot.links.get(id) ?? [];
+  const connections: PlanItemDetail["connections"] = [
+    ...record.links.map((l) => ({
+      direction: "out" as const,
+      kind: l.kind,
+      target: l.target,
+    })),
+    ...snapshot.plan.items.flatMap((other) =>
+      other.links
+        .filter((l) => l.target === "plan:" + id)
+        .map((l) => ({
+          direction: "in" as const,
+          kind: l.kind,
+          target: "plan:" + other.id,
+        })),
+    ),
+  ];
+  return {
+    schema: planVersionsSchema,
+    revision: snapshot.revision,
+    item: id,
+    record: "plan:" + id,
+    title: record.title,
+    kind: record.kind,
+    owner: record.owner,
+    status: record.status,
+    note: record.detail,
+    acceptance: record.acceptance,
+    connections,
+    code: links.map(({ id, state, identity, path }) => ({
+      id,
+      state,
+      identity,
+      path,
+    })),
+    versions: snapshot.versions.flatMap((v) =>
+      v.entries
+        .filter((e) => e.item === id)
+        .map((e) => ({
+          version: v.id,
+          status: v.status,
+          group: e.group,
+          state: entryProgress(e, links),
+          ...(e.reason ? { reason: e.reason } : {}),
+        })),
+    ),
+    graph: snapshot.graph,
+  };
+}
