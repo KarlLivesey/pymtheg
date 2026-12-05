@@ -208,6 +208,35 @@ test("an edit that makes the route partial leaves no earlier outcome; the rows e
   });
 });
 
+test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const first = await executeGraph({
+        command: "index",
+        root: project,
+        rustSourceFirst: true,
+      });
+      assert.equal(first.sync.complete, true);
+      assert.equal(first.toolchain.rust.state, "stale");
+      assert.equal(first.toolchain.rust.pending, true);
+      assert.equal(runs(tools), 0);
+      const upgraded = await executeGraph({ command: "index", root: project });
+      assert.equal(upgraded.toolchain.rust.state, "used");
+      assert.equal(runs(tools), 1);
+      for (const suffix of ["", "-wal", "-shm"])
+        await rm(storagePath(project, "graph") + suffix, { force: true });
+      const cached = await executeGraph({
+        command: "index",
+        root: project,
+        rustSourceFirst: true,
+      });
+      assert.equal(cached.toolchain.rust.state, "used");
+      assert.equal(cached.toolchain.rust.cached, true);
+      assert.equal(runs(tools), 1);
+    });
+  });
+});
+
 test("C-43 source-first: removing all Rust source deactivates its route and never serves old toolchain facts", async () => {
   await scratch(async (root) => {
     await withTrustedTools(root, {}, undefined, async (project, tools) => {

@@ -37,8 +37,10 @@ import { commandResponse } from "./commands-response.js";
 import {
   checkpointSettings,
   loadCommandSettings,
+  projectSourceFilter,
   rustSettingsMatch,
 } from "./commands-settings.js";
+import { filterSettings } from "./source-filter.js";
 import { moduleCaller } from "./commands-tracking.js";
 import * as graphStore from "./store.js";
 
@@ -55,6 +57,12 @@ export interface GraphRequest {
   args?: readonly string[];
   root?: string | undefined;
   noSync?: boolean;
+  /**
+   * A sync that would start the Rust toolchain route publishes source-only
+   * Rust answers instead (state `stale`, pending) unless the route's index
+   * is cached; a later `index` without this runs the route.
+   */
+  rustSourceFirst?: boolean;
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;
@@ -232,12 +240,14 @@ export async function executeGraph(
       unclaimed: [],
       ignoredSymlinks: [],
     };
+    const sourceFilter = await projectSourceFilter(root);
     let inventory = await stage("command.inventory", () =>
       captureInventory(
         root,
         registry,
         signal,
         request.command === "index" ? listing : undefined,
+        sourceFilter,
       ),
     );
     const previousState = stageSync("command.checkpointRead", () =>
@@ -256,7 +266,10 @@ export async function executeGraph(
     const toolchainOn = Object.keys(toolchains).length > 0;
     const rustSettingsCurrent = () =>
       rustSettingsMatch(root, settings.rustSettingsHash);
-    const recordedSettings = checkpointSettings(settings);
+    const recordedSettings = {
+      ...checkpointSettings(settings),
+      ...filterSettings(sourceFilter),
+    };
     const configuration = registry.modules.map((m) => ({
       id: m.id,
       version: m.version,
@@ -357,6 +370,7 @@ export async function executeGraph(
         settings,
         configuration,
         checkpointSettings: recordedSettings,
+        sourceFilter,
         toolchainDirectory: route.toolchainDirectory,
         moduleCall,
         rustSettingsCurrent,

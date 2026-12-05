@@ -3,6 +3,7 @@
 // context, proc-macro roles and the written signature, field, module-path,
 // alias and impl facts the resolver reads.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
@@ -25,7 +26,7 @@ function blockModuleLocation(
     return;
   let inlineAncestor = false,
     blockAncestor = false;
-  for (let a = n.parent; a && a.type !== "source_file"; a = a.parent) {
+  for (let a = parentOf(n); a && a.type !== "source_file"; a = parentOf(a)) {
     // Inline module bodies are declaration_list nodes, not blocks.
     // A real block between an inline module and its module scope makes
     // it block-local, regardless of the expression/item owning the block.
@@ -233,7 +234,7 @@ export function itemData(
             ...(gatedFields.length ? { gatedFields } : {}),
             typeGenerics:
               field(
-                n.type === "enum_variant" ? (n.parent?.parent ?? n) : n,
+                n.type === "enum_variant" ? (parentOf(parentOf(n)) ?? n) : n,
                 "type_parameters",
               )?.namedChildren.map((p) =>
                 compact((field(p, "name") ?? field(p, "left") ?? p).text),
@@ -288,7 +289,8 @@ export function itemData(
         ? "pub"
         : (n.namedChildren.find((c) => c.type === "visibility_modifier")
             ?.text ??
-          (n.type === "enum_variant" || n.parent?.parent?.type === "trait_item"
+          (n.type === "enum_variant" ||
+          parentOf(parentOf(n))?.type === "trait_item"
             ? "inherited"
             : "private")),
     attributes: attrs,

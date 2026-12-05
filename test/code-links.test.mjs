@@ -494,6 +494,14 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
     assert.equal(link.state, "ok");
     assert.equal(link.link.id, made.link.id);
     assert.equal(link.link.symbol.path, "three/c.go");
+    // Moved out of a file that remains: followed the same way.
+    await writeFile(join(root, "three", "c.go"), "package three\n");
+    await mkdir(join(root, "five"));
+    await writeFile(join(root, "five", "e.go"), goSave("five"));
+    ({ link } = await only(root));
+    assert.equal(link.state, "moved");
+    assert.equal(link.current.path, "five/e.go");
+    await rm(join(root, "five"), { recursive: true });
     // Same name but different text at the only new path: never moved.
     await rm(join(root, "three"), { recursive: true });
     await mkdir(join(root, "four"));
@@ -933,6 +941,35 @@ test("plan versions: built comes from code links; finish needs every item built,
     const refused = await pym(root, "plan", "finish", "v4", "--json");
     assert.equal(refused.code, 1);
     assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3"]);
+    // A linked type holds its methods (graph ownership links): Repo's Load
+    // calls Save, and a new Repo method makes the type's item built.
+    for (const [id, selector] of [
+      ["R4", "Repo"],
+      ["R5", "Save"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    assert.ok(
+      (await planDrift(options)).unplanned.some(
+        (d) => d.from === "plan:R4" && d.to === "plan:R5",
+      ),
+    );
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R4" }],
+    });
+    const r4 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R4",
+      ).state;
+    assert.equal(await r4(), "planned");
+    await writeFile(
+      join(root, "gopkg", "store.go"),
+      goSource + "\nfunc (r *Repo) Count() int { return 0 }\n",
+    );
+    assert.equal(await r4(), "built");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

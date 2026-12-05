@@ -4,9 +4,12 @@
 export function FirstUse({
   onArchitecture,
   onNewDesign,
+  onSetup,
 }: {
   onArchitecture: () => void;
   onNewDesign: () => void;
+  /** Present when this folder has no Pymtheg project yet. */
+  onSetup?: (() => void) | undefined;
 }) {
   return (
     <section className="first-use">
@@ -16,6 +19,15 @@ export function FirstUse({
         Keep the whole architecture in one place, then check the parts where a
         decision needs testing.
       </p>
+      {onSetup && (
+        <p className="first-use-setup" role="status">
+          This folder is not set up as a Pymtheg project yet. Setting it up
+          names the project and asks whether you trust the repository.{" "}
+          <button className="button secondary" onClick={onSetup}>
+            Set up this project
+          </button>
+        </p>
+      )}
       <div className="first-use-doors">
         <article>
           <h2>Plan your architecture</h2>
