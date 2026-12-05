@@ -4,12 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
-import { macroLock } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
 /** Each site's library answer, project target identity, or null. */
@@ -201,32 +197,9 @@ test("workspace dependencies select versions only on a proven Cargo edge", async
   assert.deepEqual(both("types", "Serial::Serialize"), [named]);
 });
 
-/**
- * A Cargo home holding registry checkouts of `packages` ([name, version,
- * files]) and their archives; returns each archive's checksum by name.
- */
-async function cargoHome(t, packages) {
-  const home = await mkdtemp(join(tmpdir(), "pymtheg-cargo-home-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const checksums = {};
-  for (const [name, version, files] of packages) {
-    const archive = `${name}-${version} archive`;
-    checksums[name] = createHash("sha256").update(archive).digest("hex");
-    const cache = join(home, "registry/cache/index");
-    await mkdir(cache, { recursive: true });
-    await writeFile(join(cache, `${name}-${version}.crate`), archive);
-    for (const [path, text] of Object.entries({ ".cargo-ok": "", ...files })) {
-      const at = join(home, "registry/src/index", `${name}-${version}`, path);
-      await mkdir(dirname(at), { recursive: true });
-      await writeFile(at, text);
-    }
-  }
-  return { home, checksums };
-}
-
 test("exact library queries include imports and invocations of known macros", async (t) => {
   // Present source pins thiserror's derive; tokio's source is absent.
-  const { home, checksums } = await cargoHome(t, [
+  const { pin } = await registrySource(t, [
     [
       "thiserror",
       "2.0.18",
@@ -247,12 +220,6 @@ test("exact library queries include imports and invocations of known macros", as
       },
     ],
   ]);
-  const previousHome = process.env.CARGO_HOME;
-  process.env.CARGO_HOME = home;
-  t.after(() => {
-    if (previousHome === undefined) delete process.env.CARGO_HOME;
-    else process.env.CARGO_HOME = previousHome;
-  });
   const store = await indexFixture(t, {
     "src/lib.rs": `
     // From RustCrypto/hashes, sha1/src/compress/loongarch64_asm.rs.
@@ -285,17 +252,16 @@ test("exact library queries include imports and invocations of known macros", as
       "2024",
       '[dependencies]\nsyn="3"\nthiserror="2"\ntokio={version="1",features=["macros","rt-multi-thread"]}\nunknown="1"\n',
     ),
-    "Cargo.lock": macroLock(
-      [
-        ["syn", "3.0.10"],
-        ["thiserror", "2.0.18", ["thiserror-impl", "2.0.18"]],
-        ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
-        ["unknown", "1.0.0"],
-      ],
-      "0.1.0",
-    ).replace(
-      /name="(thiserror(?:-impl)?)"\nversion="2\.0\.18"\n/g,
-      (row, name) => `${row}checksum="${checksums[name]}"\n`,
+    "Cargo.lock": pin(
+      macroLock(
+        [
+          ["syn", "3.0.10"],
+          ["thiserror", "2.0.18", ["thiserror-impl", "2.0.18"]],
+          ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
+          ["unknown", "1.0.0"],
+        ],
+        "0.1.0",
+      ),
     ),
   });
   for (const [unit, symbol, expected] of [

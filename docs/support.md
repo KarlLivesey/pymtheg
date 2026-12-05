@@ -660,10 +660,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   name being looked up. The graph inspects captured `macro_rules!` arms,
   including reachable macros in the checkout, and recognizes the standard
   expression and literal-producing macros. Standard `thread_local!`
-  contributes its input names. A dependency crate's macro (bang, derive or
-  attribute) has no bounded set of names without its source, so names
-  beside it stay unresolved; the `rust-external-macro-name` assumption is
-  no longer applied. See [C-12](changes/C-12.md).
+  contributes its input names. A dependency's exported `macro_rules!`
+  read from its locked source (see above) is bounded the same way as a
+  checkout macro. Other dependency macros (proc macros, or without source)
+  have no bounded set of names, so names beside them stay unresolved; the
+  `rust-external-macro-name` assumption is no longer applied. See [C-12](changes/C-12.md).
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
