@@ -94,6 +94,8 @@ export async function withDerivedLocks(
     .filter((c) => posix.basename(c.path) === "Cargo.toml")
     .map((c) => [c.path, c.status === "clean" ? c.text : null] as const)
     .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  /** Committed locks Cargo had to bring up to date, by path. */
+  const replaced = new Map<string, Context>();
   const failed = (root: string, error: string) =>
     notices.push({
       code: "dependency-fetch-failed",
@@ -117,7 +119,28 @@ export async function withDerivedLocks(
       cargo,
       signal,
     );
-    if ("error" in result) failed(root, result.error);
+    if (!("error" in result)) return;
+    // The lock no longer matches its manifests (Cargo refuses to update it
+    // under --locked). A build would update it first: fetch as Cargo then
+    // does, on the copy, and read versions from the lock it writes, marked
+    // derived (not a fact the checkout states).
+    if (/--locked was passed/.test(result.error)) {
+      const updated = await fetchDependencies(
+        root,
+        manifests,
+        lock.text,
+        home,
+        cargo,
+        signal,
+        true,
+      );
+      if ("lock" in updated) {
+        replaced.set(lock.path, derivedContext(lock.path, updated.lock));
+        return;
+      }
+      if ("error" in updated) return failed(root, updated.error);
+    }
+    failed(root, result.error);
   };
   const derive = async (root: string): Promise<Context | undefined> => {
     const offline = cargo
@@ -147,11 +170,7 @@ export async function withDerivedLocks(
         "no cargo outside the checkout to resolve versions without Cargo.lock",
       );
     return text
-      ? {
-          path: posix.join(posix.dirname(root), "Cargo.lock"),
-          status: "clean",
-          text: `${text.trimEnd()}\n\n[${DERIVED_TABLE}]\nderived = "local-cache"\n`,
-        }
+      ? derivedContext(posix.join(posix.dirname(root), "Cargo.lock"), text)
       : undefined;
   };
   // A few roots at a time: each runs its own Cargo.
@@ -167,7 +186,19 @@ export async function withDerivedLocks(
   for (let i = 0; i < roots.length; i += 4)
     for (const lock of await Promise.all(roots.slice(i, i + 4).map(derive)))
       if (lock) derived.push(lock);
-  return { contexts: [...contexts, ...derived], notices };
+  return {
+    contexts: [...contexts.map((c) => replaced.get(c.path) ?? c), ...derived],
+    notices,
+  };
+}
+
+/** A lock Cargo resolved, marked as derived rather than committed. */
+function derivedContext(path: string, text: string): Context {
+  return {
+    path,
+    status: "clean",
+    text: `${text.trimEnd()}\n\n[${DERIVED_TABLE}]\nderived = "local-cache"\n`,
+  };
 }
 
 /** Whether any manifest names a dependency from a registry. */
