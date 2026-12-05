@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The per-file analyses of one Rust parse, built in dependency order. Each
 // analysis memoises by node id, so a context never outlives its tree.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import type { ParseResult } from "../../types.js";
 import type { MacroInput } from "./macro-rules.js";
 import { createAttributeContexts } from "./parse-attribute-context.js";

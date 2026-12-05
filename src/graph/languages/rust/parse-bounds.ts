@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Written trait bounds: of a type parameter, and a trait's supertraits. */
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { compact, field } from "./parse-syntax.js";
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { codeKinds } from "./plan-status.js";
 import {
   sourceRegistry,
   sourceRegistryPath,
@@ -110,7 +111,9 @@ export function openArchitectureWork(
       add("missing-criteria", "Describe an observable acceptance check.");
     if (
       ["implemented", "reviewed"].includes(entity.status) &&
-      !plan.hasEvidence
+      !plan.hasEvidence &&
+      // A code item's progress is its code links, not a recorded claim.
+      !codeKinds.has(entity.kind)
     )
       add(
         "missing-evidence",
