@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGraph } from "../dist/graph/commands.js";
-import { discoverLanguages, LanguageRegistry } from "../dist/graph/index.js";
+import { discoverLanguages, languageRegistry } from "../dist/graph/index.js";
 import { injectedExtractionFaults } from "../dist/graph/languages/typescript/index.js";
 async function project(files, run) {
   const root = await mkdtemp(join(tmpdir(), "pym-stable-failures-"));
@@ -105,7 +105,7 @@ test("module-version changes retry stored JS/TS content failures; context change
       assert.equal((await run(registry)).sync.complete, true);
       assert.equal((await run(registry)).sync.mode, "unchanged");
       let changed;
-      const bumped = new LanguageRegistry(
+      const bumped = languageRegistry(
         registry.modules.map((m) =>
           m.id === "typescript"
             ? {
@@ -170,7 +170,7 @@ test("unclassified/context-dependent analysis failures, thrown analysis and bad 
   for (const kind of ["unclassified", "transient", "throw", "invalid"])
     await project({ "a.x": "x" }, async (root) => {
       let calls = 0;
-      const registry = new LanguageRegistry([
+      const registry = languageRegistry([
         {
           id: "x",
           version: "1",
