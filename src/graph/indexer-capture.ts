@@ -9,12 +9,7 @@ import type { IndexReport } from "./indexer.js";
 import { message, needsContext } from "./indexer-common.js";
 import type { LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
-import type {
-  ContextFile,
-  GraphFile,
-  GraphStorage,
-  LanguageModule,
-} from "./types.js";
+import type { ContextFile, GraphStorage, LanguageModule } from "./types.js";
 import { count, stage } from "./work.js";
 
 /** Each walked path's claiming module; unclaimed and failed claims are reported. */
@@ -152,7 +147,8 @@ export function verifyCapture(
   store: GraphStorage,
   registry: LanguageRegistry,
   walked: WalkScope,
-  updates: readonly GraphFile[],
+  /** The paths of the files the run writes. */
+  written: readonly string[],
   captures: ReadonlyMap<string, ContextFile>,
   contexts: readonly ContextFile[],
 ): void {
@@ -169,8 +165,8 @@ export function verifyCapture(
     return registry.modules.some((module) => needsContext(module, path));
   };
   const expected = new Map<string, string>();
-  for (const file of updates)
-    expected.set(file.path, captures.get(file.path)?.hash ?? "");
+  for (const path of written)
+    expected.set(path, captures.get(path)?.hash ?? "");
   for (const file of contexts) expected.set(file.path, file.hash);
   store.verifyIndexCapture?.(
     () =>
