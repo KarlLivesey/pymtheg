@@ -25,7 +25,7 @@ try {
     text: "# Ops\n## Backups\nnightly full backup kept 30 days\n",
   };
   const first = prepareHeadingIdentities([], [original]),
-    base = saveStoreCheckpoint(store, "Original", "test", first),
+    base = await saveStoreCheckpoint(store, "Original", "test", first),
     target = base.entities.find(
       (e) => e.kind === "heading" && e.name === "Backups",
     );
@@ -42,7 +42,7 @@ try {
       text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [plan] }),
     },
   ]);
-  saveStoreCheckpoint(store, "Planned", "test", planned);
+  await saveStoreCheckpoint(store, "Planned", "test", planned);
   const next = prepareHeadingIdentities(planned, [
     {
       path: "ops.md",
@@ -54,7 +54,7 @@ try {
     },
     planned.find((d) => d.path === "plan.json"),
   ]);
-  const index = saveStoreCheckpoint(store, "Moved with edit", "test", next),
+  const index = await saveStoreCheckpoint(store, "Moved with edit", "test", next),
     replacement = index.entities.find(
       (e) =>
         e.kind === "heading" &&

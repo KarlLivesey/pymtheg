@@ -22,7 +22,7 @@ try {
   store = await openArchitectureStore(join(root, "source"));
   const original =
     "## NFR-7 Règles\nRetain café, Welsh and emoji 🌍 exactly.\n";
-  const saved = saveStoreCheckpoint(store, "Original architecture", "test", [
+  const saved = await saveStoreCheckpoint(store, "Original architecture", "test", [
     { path: "règles.md", text: original },
     { path: "z.md", text: "Second document" },
   ]);
