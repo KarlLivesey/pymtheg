@@ -336,19 +336,16 @@ const NON_RETURNING = {
   "other.ts": "export function fine() {}\nfine(); // fine-call\n",
 };
 
-test(
-  "a file whose flow analysis would not return fails with that reason, and the rest is read",
-  async () => {
-    const result = await indexFiles(NON_RETURNING);
-    assert.deepEqual(Object.keys(failedReasons(result)), ["loop.ts"]);
-    assert.equal(
-      failedReasons(result)["loop.ts"],
-      "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 1, column 1 without a limit)",
-    );
-    const fine = linkOn(result, "other.ts", "// fine-call", "fine");
-    assert.equal(fine.target, "other.ts#fine");
-  },
-);
+test("a file whose flow analysis would not return fails with that reason, and the rest is read", async () => {
+  const result = await indexFiles(NON_RETURNING);
+  assert.deepEqual(Object.keys(failedReasons(result)), ["loop.ts"]);
+  assert.equal(
+    failedReasons(result)["loop.ts"],
+    "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 1, column 1 without a limit)",
+  );
+  const fine = linkOn(result, "other.ts", "// fine-call", "fine");
+  assert.equal(fine.target, "other.ts#fine");
+});
 
 test("loops whose flow analysis returns are not failed", async () => {
   const result = await indexFiles({
