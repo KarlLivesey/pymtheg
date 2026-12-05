@@ -378,9 +378,10 @@ test(
   async () => {
     const off = await index("vendored");
     const dump = await index("vendored", on);
+    // Vendor mode: source-only resolves the import as go/types does.
     assert.equal(
       link(off, "use/use.go", "example.com/dep", "imports").target,
-      null,
+      "vendor/example.com/dep/dep.go:dep",
     );
     const imp = link(dump, "use/use.go", "example.com/dep", "imports");
     assert.equal(imp.target, "vendor/example.com/dep/dep.go:dep");
