@@ -5,6 +5,7 @@ import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
 import type { Bindings } from "./parse-bindings.js";
 import type { SyntaxMemo } from "./parse-memo.js";
+import { inner, pieces } from "./macro-rules-tokens.js";
 import { bindingRecipe } from "./parse-recipe-bindings.js";
 import {
   arity,
@@ -335,6 +336,109 @@ export function createReceiverRecipes(
         return gap(n.type.replace(/_expression$/, ""));
     }
   }
+  /**
+   * A receiver chain written in macro argument tokens (`a.b().c`,
+   * `Path::new(x).d()`, `f(x)?`), read as the same recipe its expression
+   * would give: a head (local, `self`, or path call), then fields, method
+   * calls and `?`. Anything else is a gap.
+   */
+  function tokenRecipe(
+    chain: Node[],
+    fn: Node | null,
+    sc: string,
+    impl: { type: string; node: Node | null; scope: string },
+    conservative: boolean,
+  ): Recipe {
+    const isSegment = (n: Node | undefined) =>
+      !!n && ["identifier", "self", "super", "crate"].includes(n.type);
+    const isCall = (n: Node | undefined) =>
+      !!n && n.type === "token_tree" && n.children[0]?.type === "(";
+    const count = (n: Node) => {
+      const parts = pieces(inner(n), false).filter((p) => p.length).length;
+      return { c: parts, cm: parts };
+    };
+    const head = chain[0];
+    if (!isSegment(head)) return gap("syntax");
+    let i = 0;
+    while (chain[i + 1]?.type === "::" && isSegment(chain[i + 2])) i += 2;
+    let r: Recipe;
+    if (isCall(chain[i + 1])) {
+      const name = compact(head!.text);
+      if (
+        fn &&
+        (bindings(fn, head!, name, conservative).blocked.has(name) ||
+          bindings(fn, head!, name, conservative).conditional.has(name))
+      )
+        return gap("closure-call");
+      if (genericShadow(head!, name)) return gap("generic-call");
+      r = {
+        k: "p",
+        p: chain
+          .slice(0, i + 1)
+          .map((n) => compact(n.text))
+          .join(""),
+        s: sc,
+        pa: "[]",
+        ...count(chain[i + 1]!),
+        g: fn ? genericBindings(fn) : "",
+        it: impl.type,
+        is: impl.scope,
+        ik: impl.node ? `item:${impl.node.startIndex}` : "",
+        ia: argumentSyntax(impl.node && field(impl.node, "type")),
+      };
+      i += 2;
+    } else if (i > 0) return gap("path-value");
+    else {
+      r = recipe(head!, fn, sc, impl, conservative, { nodes: 48 });
+      i = 1;
+    }
+    while (i < chain.length && r.k !== "?") {
+      const t = chain[i]!;
+      if (t.type === "?") {
+        r = { k: "try", e: r };
+        i += 1;
+        continue;
+      }
+      const name = chain[i + 1];
+      if (
+        t.type !== "." ||
+        !name ||
+        !["identifier", "integer_literal"].includes(name.type)
+      )
+        return gap(t.type === "token_tree" ? "index" : "syntax");
+      if (isCall(chain[i + 2]) && name.type === "identifier") {
+        r = {
+          k: "m",
+          e: r,
+          n: compact(name.text),
+          ...count(chain[i + 2]!),
+          g: fn ? genericBindings(fn) : "",
+        };
+        i += 3;
+      } else {
+        r = { k: "f", e: r, n: compact(name.text) };
+        i += 2;
+      }
+    }
+    return r;
+  }
+  /** Receiver recipe data for a method call whose receiver is a token chain. */
+  function chainData(
+    chain: Node[],
+    fn: Node | null,
+    scope: string,
+    impl: { type: string; node: Node | null; scope: string },
+  ): Record<string, Json> {
+    const r = tokenRecipe(chain, fn, scope, impl, false);
+    // A gap keeps the call as it was: no receiver facts.
+    if (r.k === "?") return {};
+    return recipeData(
+      r,
+      () => tokenRecipe(chain, fn, scope, impl, true),
+      chain[0]!,
+      fn,
+    );
+  }
   /** Receiver recipe data for a method call link with no written type. */
   function receiverData(
     receiver: Node,
@@ -357,10 +461,21 @@ export function createReceiverRecipes(
         ...(literal ? { receiverLiteralType: literal } : {}),
       };
     }
-    const old =
-      fn && macroAround(receiver, fn)
-        ? recipe(receiver, fn, scope, impl, true, { nodes: 48 })
-        : r;
+    return recipeData(
+      r,
+      () => recipe(receiver, fn, scope, impl, true, { nodes: 48 }),
+      receiver,
+      fn,
+    );
+  }
+  /** A recipe as link data, marking one that differs under a macro statement. */
+  function recipeData(
+    r: Recipe,
+    conservative: () => Recipe,
+    at: Node,
+    fn: Node | null,
+  ): Record<string, Json> {
+    const old = fn && macroAround(at, fn) ? conservative() : r;
     return {
       receiverExpr: trimRecipe(r),
       ...(JSON.stringify(old) === JSON.stringify(r)
@@ -368,5 +483,5 @@ export function createReceiverRecipes(
         : { stdFallbackReceiverExprUnknown: true }),
     };
   }
-  return receiverData;
+  return { receiverData, chainData };
 }
