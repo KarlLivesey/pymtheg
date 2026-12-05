@@ -270,10 +270,12 @@ function requireOpen(db: Database): PlanVersion {
   return toVersion(row);
 }
 
-/** Plans items into `version` (inside a write). An item already in it is
- * planned again; its group defaults to the one it had there or, failing
- * that, in its latest earlier version. Its current code links are its
- * baseline: they count towards built only once they change. */
+/** Plans items into `version` (inside a write). A new item's group
+ * defaults to the one it had in its latest earlier version, and its current
+ * code links are its baseline: they count towards built only once they
+ * change. An item already in the version keeps the baseline it entered with
+ * (planning it again, as an edit of the record does, is not new work); a
+ * dropped or carried one is planned again, and a group given moves it. */
 function planInto(
   w: Write,
   version: string,
@@ -283,7 +285,20 @@ function planInto(
   const latestGroup = w.db.prepare(
     "SELECT e.grp FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY (e.version = ?) DESC, v.ordinal DESC LIMIT 1",
   );
+  const existing = w.db.prepare(
+    "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+  );
   for (const { item, group } of items) {
+    const row = existing.get(version, item);
+    if (row) {
+      const entry = toEntry(row);
+      if (entry.state === "dropped" || entry.state === "carried") {
+        entry.state = "planned";
+        delete entry.reason;
+      }
+      putEntry(w, version, { ...entry, group: group ?? entry.group });
+      continue;
+    }
     const baseline = Object.fromEntries(
       linksOf(item).map((l) => [l.id, l.fingerprint]),
     );
