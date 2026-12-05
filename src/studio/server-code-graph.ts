@@ -140,6 +140,7 @@ async function plan(root: string, version: string | undefined) {
     for (
       let next = status.version?.nextOffset ?? null;
       next !== null && status.version;
+
     ) {
       const page = await planVersionStatus({
         root,

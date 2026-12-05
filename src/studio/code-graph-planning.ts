@@ -114,13 +114,15 @@ export async function planHere(
       : {}),
   };
   // A project with no planning records yet has no version: start the first.
-  const current = await planVersionStatus({ root, noSync: true, limit: 1 }).catch(
-    (error: unknown) => {
-      if (error instanceof PlanVersionError && error.code === "no-plan")
-        return { version: null, versions: [] };
-      throw error;
-    },
-  );
+  const current = await planVersionStatus({
+    root,
+    noSync: true,
+    limit: 1,
+  }).catch((error: unknown) => {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { version: null, versionsTotal: 0 };
+    throw error;
+  });
   const open = current.version?.status === "open" ? current.version : null;
   const result = open
     ? await changePlanVersion({
@@ -133,7 +135,8 @@ export async function planHere(
         root,
         noSync: true,
         action: "start",
-        id: `v${current.versions.length + 1}`,
+        // Versions are paged; their total numbers the next one.
+        id: `v${current.versionsTotal + 1}`,
         items: [item],
       });
   return { item: id, version: result.version!.id };
