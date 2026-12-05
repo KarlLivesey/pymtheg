@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -35,7 +35,7 @@ async function fixture(t, files) {
   });
   for (const [file, text] of Object.entries(files))
     await write(root, file, text);
-  const registry = new LanguageRegistry([rust]);
+  const registry = languageRegistry([rust]);
   const index = async () => {
     const report = await indexProject(
       root,

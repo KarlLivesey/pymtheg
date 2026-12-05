@@ -3,7 +3,13 @@
 // its own files and symbols, and the other modules' files as paths only.
 import { compare } from "./identity.js";
 import { filesAt, parsedLinks, read, summaries } from "./indexer-common.js";
-import { guard, storeOrder, type KeptInputs } from "./kept-input.js";
+import {
+  allRecords,
+  guard,
+  resolverInput,
+  storeOrder,
+  type KeptInputs,
+} from "./kept-input.js";
 import type { KeptState } from "./session.js";
 import type {
   ContextFile,
@@ -194,7 +200,8 @@ export async function runResolve(
       : undefined;
   const fromKept = keptInput
     ? await stage(`resolve.${module.id}.input`, async () => {
-        const value = await keptInput.resolverInput(
+        const value = await resolverInput(
+          keptInput,
           scopedKinds,
           {
             allPaths: () => Promise.resolve(ownPaths),
@@ -236,7 +243,8 @@ export async function runResolve(
                     frozenFor(
                       module,
                       withOthers(
-                        await keptInput.allRecords(
+                        await allRecords(
+                          keptInput,
                           ownPaths,
                           async (paths) =>
                             await read(() => store.filesAt!(paths)),
