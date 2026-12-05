@@ -274,8 +274,9 @@ test("absent to external and external to present updates match a cold index", as
 });
 
 test("the linked route applies to checkout modules, not to an npm package's own files", async () => {
-  const { denoImports } =
-    await import("../dist/graph/languages/typescript/deno.js");
+  const { denoImports } = await import(
+    "../dist/graph/languages/typescript/deno.js"
+  );
   const contexts = [
     {
       path: "deno.json",

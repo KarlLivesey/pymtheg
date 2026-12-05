@@ -10,10 +10,8 @@ import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
-import { ecosystemProven } from "./resolve-ecosystem.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
-import { libraryFor } from "./resolve-library.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
 import {
   definiteMacro,
@@ -58,8 +56,10 @@ export function decideLinks(st: RustResolver) {
       ? lookupReads(st, () => adjustBindings(st, l, original))
       : { result: adjustBindings(st, l, original) };
     const d = adjustedBinding.result;
+    // A local binding's own module lookup (C-10) takes the scope retry too.
+    const scoped = !d.method && (!original.blocked || !!original.localBinding);
     const captured =
-      selected || (!d.method && !original.blocked)
+      selected || scoped
         ? lookupReads(st, () => checkoutFound(st, l, d))
         : { result: checkoutFound(st, l, d) };
     let found = captured.result;
@@ -87,11 +87,13 @@ export function decideLinks(st: RustResolver) {
       !((d.conditions ?? []) as string[]).some((c) => c.includes("?")) &&
       (l.kind !== "imports" || !itemPresence(st, l).length);
     const retry =
-      !d.method &&
-      !original.blocked &&
+      scoped &&
       !found.failedFiles?.length &&
       !(found.complete && found.symbols.length) &&
-      (found.reason?.includes("opaque-item-may-shadow-name") === true ||
+      (!!original.blocked ||
+        // The retry reads the written path without the associated fallback.
+        !!found.associatedFallback ||
+        found.reason?.includes("opaque-item-may-shadow-name") === true ||
         (d !== original && !!(d.blocked || d.conditionalBinding)) ||
         (l.kind === "macros" &&
           ownerPlace(st, l.file, str(d.scope)).some((loc) => {
@@ -247,25 +249,16 @@ export function assessMacro(
   if (attribute) {
     const sites = st.attributesByStart.get(`${loc.file}|${start}`) ?? [];
     if (sites.length)
-      result = sites.map((site) => {
-        const target = libraryFor(st, site, data(site));
-        return {
-          file: loc.file,
-          name: site.targetName,
-          start: site.range.start,
-          ...(target?.unit === "thiserror" &&
-          target.symbol === "#[derive(Error)]"
-            ? { known: "thiserror derive" as const }
-            : {}),
-        };
-      });
+      result = sites.map((site) => ({
+        file: loc.file,
+        name: site.targetName,
+        start: site.range.start,
+      }));
   } else {
     const site = st.macroSites.get(`${loc.file}|${start}`);
     if (site) {
       const at = siteLoc(st, site, loc);
       if (standardSafe(st, name, site, at, scope)) macro.known = "standard";
-      else if (ecosystemProven(st, { name, scope, start }, loc))
-        macro.known = "audited dependency";
       else if (
         definiteMacro(st, name, site, at, scope) &&
         projectNeutral(st, name, site, at, scope, undefined, new Set(), true)

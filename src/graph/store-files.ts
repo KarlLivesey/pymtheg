@@ -218,7 +218,8 @@ export function contextInventory(db: DatabaseSync) {
     .prepare(
       `SELECT path,json_extract(body,'$.hash') AS hash,
       json_extract(body,'$.status') AS status,json_extract(body,'$.diagnostics[0]') AS diagnostic,
-      json_extract(body,'$.dependency') AS dependency
+      json_extract(body,'$.dependency') AS dependency,
+      json_extract(body,'$.followedBy') AS followedBy
       FROM graph_contexts ORDER BY path`,
     )
     .all()
@@ -230,6 +231,9 @@ export function contextInventory(db: DatabaseSync) {
         dependency: JSON.parse(row.dependency) as NonNullable<
           ContextFile["dependency"]
         >,
+      }),
+      ...(typeof row.followedBy === "string" && {
+        followedBy: row.followedBy,
       }),
       diagnostic:
         row.diagnostic === null

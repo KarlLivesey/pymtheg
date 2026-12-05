@@ -156,8 +156,8 @@ test("a locally bound require, module or exports is not CommonJS", async () => {
       graph.symbol("fn.js", "x", "constant");
       assert.equal(graph.links("fn.js", "x", "imports").length, 0);
       assert.equal(
-        graph.link("param.js", "require", "calls").data.reason,
-        "local",
+        graph.target(graph.link("param.js", "require", "calls")),
+        "param.js#load.[param].require",
       );
       assert.equal(graph.links("param.js", "real", "imports").length, 0);
       assert.equal(
@@ -258,8 +258,9 @@ test("a locally declared module or exports is not read as CommonJS exports", asy
 // Round 6: exact scope, dynamic scope, createRequire origin, spelling,
 // cross-file names, containment and labels.
 const freshFor = async (files) => {
-  const { freshNames } =
-    await import("../dist/graph/languages/typescript/rename.js");
+  const { freshNames } = await import(
+    "../dist/graph/languages/typescript/rename.js"
+  );
   return freshNames(Object.values(files).map(String));
 };
 /** No compiler-only name may appear in any stored fact, identity or diagnostic. */

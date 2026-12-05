@@ -5,7 +5,7 @@
 import { posix as p } from "node:path";
 import type { ContextFile } from "../../types.js";
 import { readToml, table, type TomlTable } from "./toml.js";
-import { matchesVersion } from "./macro-catalog.js";
+import { matchesVersion } from "./cargo-requirement.js";
 import { cargoSources, lockSource } from "./cargo-sources.js";
 import type { MacroRegistry } from "./cargo.js";
 import { exactVersion, string, strings } from "./cargo-manifest.js";
@@ -61,6 +61,9 @@ export const withConfigOverrides = (
     registryOnly: found.registryOnly && unlockedSourcesFixed(overrides),
     facade: !overrides.open && !overrides.names.has(facade),
   };
+
+/** A lock entry's key: what pins a registry package's source with its checksum. */
+export const lockKey = (name: string, version: string) => `${name}@${version}`;
 
 /** The captured lockfiles by path, and their packages by name (built on demand). */
 export type LockFiles = {

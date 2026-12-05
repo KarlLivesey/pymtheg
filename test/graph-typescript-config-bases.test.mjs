@@ -4,14 +4,15 @@ import { test } from "node:test";
 import { project } from "./graph-typescript-fixture.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-// Round 4: an uncaptured base config never yields a confident link.
+// Round 4: an uncaptured base config never yields a confident link. A
+// base the extends chain names in the checkout is captured and read.
 const incomplete = (graph, file, at, kind) => {
   const found = graph.link(file, at, kind);
   assert.equal(found.resolution, "unresolved", `${at} ${kind}`);
   assert.equal(found.data.reason, "incomplete-config", `${at} ${kind}`);
   return found;
 };
-test("settings from an uncaptured base config: paths alias", async () => {
+test("settings from a base config the extends chain names: paths alias", async () => {
   await project(
     {
       "tsconfig.json": JSON.stringify({
@@ -27,15 +28,11 @@ test("settings from an uncaptured base config: paths alias", async () => {
         'import { run } from "service";\nrun();\nfunction own() {}\nown();\n',
     },
     async (graph, report) => {
-      assert.ok(report.partial.includes("use.ts"));
-      const call = incomplete(graph, "use.ts", "run", "calls");
-      assert.deepEqual(
-        call.data.targets.map((t) => t.file),
-        ["service.ts"],
+      assert.ok(!report.partial.includes("use.ts"));
+      assert.equal(
+        graph.target(graph.link("use.ts", "run", "calls")),
+        "right.ts#run",
       );
-      incomplete(graph, "use.ts", "run", "imports");
-      incomplete(graph, "use.ts", '"service"', "imports");
-      // A same-file call reached without any import stays definite.
       assert.equal(
         graph.target(graph.link("use.ts", "own", "calls")),
         "use.ts#own",
@@ -44,7 +41,7 @@ test("settings from an uncaptured base config: paths alias", async () => {
   );
 });
 
-test("settings from an uncaptured base config: workspace packages shadowed by paths", async () => {
+test("settings from a base config the extends chain names: workspace packages shadowed by paths", async () => {
   await project(
     {
       "package.json": JSON.stringify({
@@ -77,12 +74,14 @@ test("settings from an uncaptured base config: workspace packages shadowed by pa
       "packages/util/index.ts": "export function util() {}\n",
     },
     async (graph) => {
-      for (const at of ["load", "util"]) {
-        incomplete(graph, "app/src/use.ts", at, "calls");
-        incomplete(graph, "app/src/use.ts", at, "imports");
-      }
-      incomplete(graph, "app/src/use.ts", '"config"', "imports");
-      incomplete(graph, "app/src/use.ts", '"@core/util"', "imports");
+      assert.equal(
+        graph.target(graph.link("app/src/use.ts", "util", "calls")),
+        "app/src/core/util.ts#util",
+      );
+      assert.equal(
+        graph.target(graph.link("app/src/use.ts", "load", "calls")),
+        "packages/config/index.ts#load",
+      );
     },
   );
 });
@@ -104,7 +103,7 @@ test("settings from an uncaptured base config: a package base", async () => {
   );
 });
 
-test("settings from an uncaptured base config: moduleResolution", async () => {
+test("settings from a base config the extends chain names: moduleResolution", async () => {
   await project(
     {
       "package.json": JSON.stringify({
@@ -128,9 +127,10 @@ test("settings from an uncaptured base config: moduleResolution", async () => {
       "app/use.ts": 'import { go } from "pkg";\ngo();\n',
     },
     async (graph) => {
-      const call = incomplete(graph, "app/use.ts", "go", "calls");
-      assert.equal(call.data.targets.length, 1);
-      incomplete(graph, "app/use.ts", '"pkg"', "imports");
+      assert.equal(
+        graph.target(graph.link("app/use.ts", "go", "calls")),
+        "packages/pkg/modern.ts#go",
+      );
     },
   );
 });

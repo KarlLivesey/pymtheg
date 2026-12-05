@@ -47,10 +47,18 @@ test("core inherent dot calls need a proven receiver and first probe", async () 
       call,
     );
   assert.equal(lookup("calls", "custom.unwrap")[0]?.unit, undefined);
+  // The one trait method of the name in scope: str declares no `to_string`.
+  assert.deepEqual(lookup("calls", '"words".to_string'), [
+    {
+      ecosystem: "rust-std",
+      unit: "alloc",
+      symbol: "string::ToString::to_string",
+      evidence: "declaring-owner",
+    },
+  ]);
   for (const call of [
     "changed.len",
     "text.parse().unwrap",
-    '"words".to_string',
     'b"words".len',
     'br"words".len',
     'c"words".as_ptr',
@@ -66,6 +74,58 @@ test("core inherent dot calls need a proven receiver and first probe", async () 
   ])
     assert.deepEqual(lookup("calls", call), [null], call);
   assert.deepEqual(lookup("calls", "switching.choose"), [null, null]);
+});
+
+test("std calls carry declared return types through chains", async () => {
+  const lookup = await graph({
+    "src/lib.rs": `use std::collections::HashMap;
+pub struct Foo;
+impl Foo {
+  pub fn bar(&self) -> u32 { 0 }
+  pub fn make() -> Option<Foo> { None }
+}
+pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String) -> std::io::Result<usize> {
+  Foo::make().unwrap().bar();
+  m.get(&1).unwrap().bar();
+  v.first().unwrap().bar();
+  v.iter().next().unwrap().bar();
+  s.chars().count();
+  Ok(std::fs::read_to_string("x")?.len())
+}
+mod competing {
+  trait Capacity { fn capacity(self) -> usize; }
+  impl Capacity for String { fn capacity(self) -> usize { 0 } }
+  fn check(s: String) { s.capacity(); }
+}`,
+  });
+  const std = (unit, symbol) => [
+    { ecosystem: "rust-std", unit, symbol, evidence: "declaring-owner" },
+  ];
+  for (const call of [
+    "Foo::make().unwrap().bar",
+    "m.get(&1).unwrap().bar",
+    "v.first().unwrap().bar",
+    "v.iter().next().unwrap().bar",
+  ])
+    assert.deepEqual(lookup("calls", call), ["impl Foo::bar"], call);
+  assert.deepEqual(
+    lookup("calls", "m.get"),
+    std("std", "collections::HashMap::get"),
+  );
+  assert.deepEqual(
+    lookup("calls", "v.first"),
+    std("core", "slice::[T]::first"),
+  );
+  assert.deepEqual(
+    lookup("calls", "s.chars().count"),
+    std("core", "iter::Iterator::count"),
+  );
+  assert.deepEqual(
+    lookup("calls", 'std::fs::read_to_string("x")?.len'),
+    std("alloc", "string::String::len"),
+  );
+  // A checkout trait's by-value method comes before String's `&self` one.
+  assert.deepEqual(lookup("calls", "s.capacity"), [null]);
 });
 
 test("core slice methods require a proved slice at their first receiver probe", async () => {
@@ -114,10 +174,13 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
       1f64.max(2.0);
       0xff32.max(2);
     }`;
-  for (const [label, cargo, coreFloats, coreStr] of [
-    ["2021", manifest(), false, true],
-    ["1.85", manifest("2021", 'rust-version="1.85.0"'), true, true],
-    ["2015", manifest("2015"), false, false],
+  // Below the table's release a no_std crate's core method is proved only
+  // when no trait in scope could supply the name instead (FloatExtension::abs).
+  for (const [label, cargo, coreAbs] of [
+    ["2021", manifest(), false],
+    ["1.85", manifest("2021", 'rust-version="1.85.0"'), false],
+    ["1.98", manifest("2021", 'rust-version="1.98.0"'), true],
+    ["2015", manifest("2015"), false],
   ])
     await t.test(label, async (t) => {
       const store = await indexFixture(t, {
@@ -143,9 +206,9 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
           );
         }
       }
-      check("a.abs", "f32::abs", coreFloats);
-      check("b.signum", "f64::signum", coreFloats);
-      check("text.len", "str::len", coreStr);
+      check("a.abs", "f32::abs", coreAbs);
+      check("b.signum", "f64::signum", true);
+      check("text.len", "str::len", true);
       check("1f32.max", "f32::max", true);
       check("1f64.max", "f64::max", true);
       assert.equal(
@@ -157,7 +220,7 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
     { "member/src/lib.rs": source },
     {
       "Cargo.toml":
-        '[workspace]\nmembers=["member"]\n[workspace.package]\nrust-version="1.85"\n',
+        '[workspace]\nmembers=["member"]\n[workspace.package]\nrust-version="1.98"\n',
       "member/Cargo.toml": manifest("2021", "rust-version.workspace=true"),
     },
   );
@@ -220,7 +283,16 @@ test("prelude credit requires the edition and a clear lexical namespace", async 
   assert.deepEqual(lookup("calls", "Some"), [null]);
   for (const name of ["Option", "String", "Box"])
     assert.deepEqual(lookup("types", name), [null]);
-  assert.deepEqual(lookup("macros", "println"), [null]);
+  // A macro path resolves at expansion, where an expanded `println` would
+  // be ambiguous with the prelude's (E0659): the opaque module keeps it.
+  assert.deepEqual(lookup("macros", "println"), [
+    {
+      ecosystem: "rust-std",
+      evidence: "declared-builtin",
+      symbol: "println!",
+      unit: "std",
+    },
+  ]);
   assert.deepEqual(lookup("calls", "FilePath::new"), [null]);
   for (const attribute of ["no_std", "no_implicit_prelude"]) {
     const configured = await graph({
@@ -419,7 +491,10 @@ test("Rust links name shared prelude and known imports or explain the blocker", 
   assert.deepEqual(target("imports", "core::cell::RefCell"), [
     ["core", "cell::RefCell"],
   ]);
-  assert.deepEqual(target("imports", "wire::Bytes"), [["bytes", "Bytes"]]);
+  assert.equal(
+    ref("imports", "wire::Bytes").data.uncertainty,
+    "import-export-namespace-unverified",
+  );
   assert.equal(ref("patterns", "Some", "shadow::f").resolution, "resolved");
   assert.equal(ref("types", "Result", "shadow").resolution, "resolved");
   for (const [scope, reason] of [

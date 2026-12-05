@@ -75,6 +75,22 @@ export function callLinks(state: ExtractionState) {
           { ...symbol, at, construct: extra.construct === true },
           "call",
         );
+    // A destructured binding called: its member when that resolves.
+    const member =
+      !literal && ts.isIdentifier(expression)
+        ? ex.destructuredMember(expression, symbol.symbol)
+        : undefined;
+    if (member) {
+      const through = ex.targetsOf(
+        { ...member, at, construct: extra.construct === true },
+        "call",
+      );
+      if (
+        !through.reason &&
+        through.targets.length + (through.libraryFacts?.length ?? 0)
+      )
+        found = through;
+    }
     if (
       !ex.limited &&
       !incompleteConfig &&

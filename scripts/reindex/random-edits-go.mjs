@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
  * `sourceOf` and `sourceByFile` its current sources; the edit keeps its own
  * declaration targets, created files and go.mod turn.
  */
-export function goEditor({ random, pick, moreGo, goModMeaning, signatureTargets, sourceOf, sourceByFile }) {
+export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signatureTargets, sourceOf, sourceByFile }) {
   const goKinds = [
     "body",
     "comment",
@@ -25,7 +25,11 @@ export function goEditor({ random, pick, moreGo, goModMeaning, signatureTargets,
     "file-delete",
     "build",
     ...(moreGo ? ["break", "break", "gomod", "gomod", "move", "move"] : []),
+    // A renamed function gets its old name back: callers elsewhere that
+    // went unresolved resolve again (a new name other files already call).
+    ...(nameDelta ? ["restore", "restore", "restore", "method", "method"] : []),
   ];
+  const renamed = [];
   const goTargets = new Map();
   let gomodTurn = 0;
   const created = [];
@@ -65,12 +69,33 @@ export function goEditor({ random, pick, moreGo, goModMeaning, signatureTargets,
             `^(func\\s+)${targetName}(?=\\s*[\\[(])`,
             "mu",
           );
-          if (header.test(text))
+          if (header.test(text)) {
+            renamed.push({ file: targetFile, from: name, to: targetName });
             return {
               file: targetFile,
               kind,
               text: text.replace(header, `$1${name}`),
             };
+          }
+        }
+        break;
+      }
+      case "method": {
+        // A method on one of the file's types: its method set changes.
+        const types = [...source.matchAll(/^type (\w+) struct \{/gm)];
+        if (types.length) {
+          const type = pick(types)[1];
+          return { file, kind, text: source + `\nfunc (*${type}) ${name}() int { return 1 }\n` };
+        }
+        break;
+      }
+      case "restore": {
+        while (renamed.length) {
+          const back = renamed.splice(Math.floor(random() * renamed.length), 1)[0];
+          const text = sourceOf(back.file);
+          const header = new RegExp(`^(func\\s+)${back.from}(?=\\s*[\\[(])`, "mu");
+          if (header.test(text))
+            return { file: back.file, kind, text: text.replace(header, `$1${back.to}`) };
         }
         break;
       }
