@@ -9,6 +9,7 @@ import type {
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
+import { resolveRustTwice } from "./resolve-twice.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -245,14 +246,13 @@ export const rustPhases = {
     // Design B: every symbol's module-chain conditions (`test` included).
     const moduleChain = new Map<string, string[]>();
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
-    // Over the whole project and without the toolchain route, these
-    // decisions are the ones the resolve phase would make over the records
-    // this pass writes: it hands them over, with the derived links, and the
-    // resolver runs once.
-    const derived: AddedLink[] | undefined =
-      !inScope && !toolchain ? [] : undefined;
+    // Over the whole project and without the toolchain route, this pass
+    // also makes the resolve phase's decisions, from the same setup and
+    // decision loop (resolve-twice.ts), and hands them over with the derived
+    // links: the resolver runs once.
+    const handOver = !inScope && !toolchain;
     const answered: { id: string; data?: Json | undefined }[] = [];
-    const resolutions = resolveRust(
+    const args: Parameters<typeof resolveRust> = [
       {
         projectId,
         files: updated,
@@ -293,7 +293,7 @@ export const rustPhases = {
           moduleTwin.add(symbol.id);
       },
       (link, gates) => conditions.set(link.id, gates),
-      derived && ((link) => derived.push(link)),
+      undefined,
       undefined,
       (link, extra) => notes.set(link.id, extra),
       (link, assumed) => {
@@ -302,7 +302,9 @@ export const rustPhases = {
       },
       undefined,
       decide,
-    );
+    ];
+    const twice = handOver ? resolveRustTwice(...args) : undefined;
+    const resolutions = twice ? twice.analysis : resolveRust(...args);
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
         a = inScope && !inScope.has(f.path) ? undefined : byPath.get(f.path);
@@ -355,7 +357,7 @@ export const rustPhases = {
                 assumes: [macroScopeAssumption],
               },
             };
-          if (derived) answered.push({ id, data: l.data });
+          if (twice) answered.push({ id, data: l.data });
           return u
             ? {
                 ...l,
@@ -377,11 +379,11 @@ export const rustPhases = {
     }
     return {
       files: inScope ? analyzed.filter((a) => inScope.has(a.path)) : analyzed,
-      ...(derived
+      ...(twice
         ? {
             resolution: {
-              resolutions: withToolchainAnswers(answered, resolutions),
-              links: derived,
+              resolutions: withToolchainAnswers(answered, twice.resolved),
+              links: twice.derived,
               missingLinkReason: "analysis-resolution-disagreement",
             },
           }
