@@ -119,9 +119,11 @@ test("a call into a failed file fails with the file as its cause; fixing the fil
     call(before.links, "p/use.go", "Other").target,
     "p/ok.go:function:Other",
   );
-  // The package may hold unseen declarations: dispatch there is open with it.
-  assert.ok(
-    reasonsOf(call(before.links, "p/use.go", "x.M").data.open).includes(UNSEEN),
+  // The interface is in a readable file: its method is the target, whatever
+  // the failed file may declare.
+  assert.equal(
+    call(before.links, "p/use.go", "x.M").target,
+    "p/use.go:method:i.M",
   );
   const now = call(fixed.links, "p/use.go", "Gone");
   assert.equal(now.target, "p/bad.go:function:Gone");

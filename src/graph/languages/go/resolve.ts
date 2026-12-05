@@ -362,7 +362,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     if (
       !decision.toolchain &&
       !decision.invalid?.length &&
-      !(decision.dispatch && distinct.length) &&
+      !((decision.dispatch || decision.all) && distinct.length) &&
       !(distinct.length === 1 && (definite || variants)) &&
       r.failedFiles.size
     ) {
@@ -399,7 +399,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
       // declaration) resolves to all of its members. Any other set may
       // omit the true target, or holds targets no build uses: unresolved,
       // with its reasons.
-      if (!reasons.length && !buildAlternatives(r, distinct))
+      if (!reasons.length && !decision.all && !buildAlternatives(r, distinct))
         reasons.push("several-possible-targets");
       if (reasons.length) {
         r.open.set(link.id, reasons);
