@@ -186,6 +186,11 @@ test("checkout member chains use typed declarations and preserve open receivers"
     "api[key]();",
     "fromLib?.trim();",
     'fromLib?.["trim"]();',
+    // An `any` parameter is what its visible calls pass in.
+    "function start(app: any) { app.run(); }",
+    "start(new A());",
+    "export function open(port: any) { port.run(); }",
+    "open(new A());",
     // A member of a written type, whatever value flows in.
     "type Checker = { htmlEqual(a: string): void };",
     "interface Config { test?: (args: { check: Checker }) => void }",
@@ -226,6 +231,7 @@ test("checkout member chains use typed declarations and preserve open receivers"
         ["ops.write();", "local.[local].ops.[object].write"],
         // C-41: the receiver's declaration writes the type literal.
         ["inferred.run();", "inferred.[type].run"],
+        ["app.run();", "A.run"],
         ["check.htmlEqual('x');", "Checker.[type].htmlEqual"],
       ])
         assert.equal(graph.target(callOn(line)), `use.ts#${identity}`, line);
@@ -247,6 +253,7 @@ test("checkout member chains use typed declarations and preserve open receivers"
       for (const [line, reason] of [
         ["openReceiver.run();", "index-signature"],
         ["unchecked.run();", "any-receiver"],
+        ["port.run();", "any-receiver"],
         ["opaque.run();", "unknown-receiver"],
         ["dict.missing();", "index-signature"],
         ['dict["literal"]();', "index-signature"],
