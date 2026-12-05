@@ -44,7 +44,9 @@ export const hasScopeGlob = (
 export function macroIdentityKey(st: RustResolver): string | boolean {
   return st.macroIdentityFlavor
     ? `${Number(st.macroIdentityProbe)}:${st.macroIdentityFlavor}:${st.macroIdentityPrelude ?? ""}`
-    : st.macroIdentityProbe;
+    : st.expansionLookup
+      ? `${Number(st.macroIdentityProbe)}:expansion:${st.expansionPrelude ?? ""}`
+      : st.macroIdentityProbe;
 }
 
 export function macroIdentityAccepts(
@@ -99,13 +101,22 @@ export function macroGlobHasOuterBinding(
   seen: Set<string>,
   accessFrom: Place,
 ): boolean {
-  if (!st.macroIdentityFlavor || loc.libraryModuleMember) return false;
+  if (
+    (!st.macroIdentityFlavor && !st.expansionLookup) ||
+    loc.libraryModuleMember
+  )
+    return false;
   // Rust rejects a glob-supplied macro path segment that competes with an
   // outer binding (E0659). The exception applies to lexical lookup only.
   // In particular `self::Name` and an imported module's members still need
   // their globs, and a Cargo edge must be available in this configuration.
   if (!rest.length)
-    return name === st.macroIdentityPrelude && !st.activeMacroImports.length;
+    return (
+      name ===
+        (st.macroIdentityFlavor
+          ? st.macroIdentityPrelude
+          : st.expansionPrelude) && !st.activeMacroImports.length
+    );
   return provenExternPreludeCrate(st, name, loc, seen, accessFrom);
 }
 
