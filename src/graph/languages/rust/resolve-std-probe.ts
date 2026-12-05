@@ -367,7 +367,9 @@ function competingTraitMethod(
 ): boolean {
   if (st.extensionNames.has(name)) return true;
   const risk = traitRisk(st, scope, loc);
-  return risk.other || risk.glob || risk.standard.size > 0;
+  return (
+    risk.other || risk.glob || risk.standard.size > 0 || risk.names.has(name)
+  );
 }
 
 /**
@@ -393,7 +395,7 @@ function scopeTraits(
   if (relevantFailures(st, loc.crate.root).length) return;
   if (loc.file !== site.file || !loc.crate.edition) return;
   const risk = traitRisk(st, site.scope, loc);
-  if (risk.other || risk.standardGlob) return;
+  if (risk.other || risk.standardGlob || risk.names.has(name)) return;
   const traits = new Set(preludeTraitKeys(loc.crate.edition));
   for (const n of risk.standard)
     for (const k of standardTraitsNamed(n)) traits.add(k);
