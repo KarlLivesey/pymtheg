@@ -102,11 +102,7 @@ export function valueReferences(state: ExtractionState) {
     if (!anchor || !ex.inCheckout(declaration)) return;
     const scoped =
       anchor.getSourceFile() === file && isScopedDeclaration(anchor);
-    if (
-      !local &&
-      !scoped &&
-      !(value && VALUE_KINDS.has(kindOf(anchor)))
-    )
+    if (!local && !scoped && !(value && VALUE_KINDS.has(kindOf(anchor))))
       return;
     let seen = lexicalReferences.get(owner);
     if (!seen) lexicalReferences.set(owner, (seen = new Set()));
