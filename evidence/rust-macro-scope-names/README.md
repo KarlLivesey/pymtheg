@@ -20,47 +20,45 @@ Rules taken from `evidence/rank-rust` (rows 1, 8, 14, 22 and the tool-attribute 
 
 ## Corpus run
 
-The baseline is main at `bf00aaad`; main has no Rust changes since then. The candidate is this branch at `c6dcd232`. Both use the 19 finished Rust pins of `sweep/repos.json` (swc excluded as in rank-rust).
+The baseline is main at `9d3854b1`, which already includes #239 (external macro name assumption withheld). The candidate is this branch merged with it, at `0217a4e1`. Both use the 19 finished Rust pins of `sweep/repos.json` (swc excluded as in rank-rust).
 
 ```sh
 node scripts/sweep/run.mjs --manifest rust.json --local-build . --output run.json --parallel 6 --wall-minutes 90
 node scripts/sweep/coverage-export.mjs --results run.json --output cov.json --metadata-root .
 node scripts/sweep/coverage.mjs --results cov.json --scoreboard sb.md
 node compare.mjs <base scratch> <candidate scratch> cmp   # every Rust link, by site
-node sample.mjs <candidate scratch> 20 rmsn-final        # fixed-seed sample of gains
+node sample.mjs <candidate scratch> 30 rmsn-v71          # fixed-seed sample of gains
 ```
 
-Rust Level 2 went from **43.22% to 48.53%**: +78,482 definite links. Every Rust link (1,475,297) was compared by site: **0 lost, 0 changed target**.
+Rust Level 2 went from **40.96% to 45.46%**: +66,377 definite links. Every Rust link (1,475,297) was compared by site: **0 lost, 0 changed target**. By kind the gains are macros 43,499, values 15,945, calls 5,077 and types 1,579.
 
 | Repository | Before | After |
 | --- | ---: | ---: |
-| BurntSushi/ripgrep | 66.60% | 67.57% |
-| DioxusLabs/dioxus | 51.14% | 56.48% |
-| RustCrypto/hashes | 49.72% | 51.58% |
-| actix/actix-web | 41.98% | 48.84% |
-| alacritty/alacritty | 51.37% | 62.47% |
-| cberner/redb | 48.82% | 53.50% |
-| clap-rs/clap | 35.10% | 36.92% |
+| BurntSushi/ripgrep | 65.24% | 66.32% |
+| DioxusLabs/dioxus | 46.92% | 51.97% |
+| RustCrypto/hashes | 47.39% | 50.48% |
+| actix/actix-web | 37.75% | 43.73% |
+| alacritty/alacritty | 47.29% | 56.70% |
+| cberner/redb | 48.46% | 53.05% |
+| clap-rs/clap | 34.93% | 36.79% |
 | crossbeam-rs/crossbeam | 56.53% | 58.05% |
-| embassy-rs/embassy | 38.43% | 43.15% |
-| fjall-rs/fjall | 45.50% | 49.98% |
-| helix-editor/helix | 45.39% | 52.77% |
-| ratatui/ratatui | 43.42% | 50.87% |
-| rust-embedded/cortex-m | 60.75% | 63.44% |
-| rust-lang/mdBook | 44.43% | 47.62% |
-| rustls/rustls | 33.62% | 36.49% |
-| serde-rs/serde | 27.03% | 31.07% |
-| tauri-apps/tauri | 50.47% | 55.92% |
-| tokio-rs/axum | 40.70% | 46.90% |
-| tree-sitter/tree-sitter | 48.68% | 60.53% |
+| embassy-rs/embassy | 37.76% | 41.57% |
+| fjall-rs/fjall | 40.41% | 46.60% |
+| helix-editor/helix | 41.73% | 48.16% |
+| ratatui/ratatui | 39.97% | 45.28% |
+| rust-embedded/cortex-m | 60.57% | 63.28% |
+| rust-lang/mdBook | 39.66% | 42.87% |
+| rustls/rustls | 33.16% | 35.86% |
+| serde-rs/serde | 25.88% | 29.92% |
+| tauri-apps/tauri | 45.39% | 49.55% |
+| tokio-rs/axum | 37.49% | 43.36% |
+| tree-sitter/tree-sitter | 43.19% | 51.00% |
 
-The gains by kind are 33.8k macro paths (derives and std macros) and 32.3k locals, of which 16.7k are assumption-marked by the existing external-macro rule. The rest are names in modules that no longer read as opaque.
+An earlier pair of runs, before #239 (main `bf00aaad`), measured 43.22% to 48.53% with the same 0 lost and 0 changed. A first candidate there without the two retry fixes lost 89 links: 31 associated-function calls and 59 `Option`/`Some` uses in one dioxus file. Main had reached them only because their module read as opaque. Both retry fixes in this branch restore them.
 
-A first candidate without the two retry fixes lost 89 links: 31 associated-function calls and 59 `Option`/`Some` uses in one dioxus file. Main had reached them only because their module read as opaque. Both retry fixes in this branch restore them.
+Wrong-link check: 62 newly definite sites, each checked against the pinned source, and all are right. They were drawn at fixed seeds: `rmsn-final` (20) and `rmsn-other` (12, gains whose old reason was not macro opacity) on the earlier pair, and `rmsn-v71` (30) on this pair.
 
-Wrong-link check: 32 newly definite sites, drawn at fixed seeds `rmsn-final` (20 from all gains) and `rmsn-other` (12 from gains whose old reason was not macro opacity). Each was checked against the pinned source. All 32 are right.
-
-Cost (single runs on the shared server, observations only): peak memory is the same or lower everywhere. Cold-index CPU rose 6–26% (embassy 1197 → 1272 s, helix 125 → 157 s, actix 119 → 138 s). This comes from the extra proven/assumed retries for local bindings and library lookups.
+Cost (single runs on the shared server, observations only): peak memory is the same or lower everywhere. Cold-index CPU rose 6–26% on the earlier pair (embassy 1197 → 1272 s, helix 125 → 157 s, actix 119 → 138 s). This comes from the extra proven/assumed retries for local bindings and library lookups.
 
 ## Not provable, left withheld
 
