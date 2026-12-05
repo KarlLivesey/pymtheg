@@ -218,10 +218,7 @@ test("macro output cannot change names rustc resolves before expansion", async (
     at("values", "fresh", "// shadowing locals"),
     proved("opaque::locals"),
   );
-  assert.deepEqual(
-    at("values", "again", "// shadowing locals"),
-    proved(null),
-  );
+  assert.deepEqual(at("values", "again", "// shadowing locals"), proved(null));
   assert.deepEqual(
     at("values", "plain", "// beside a glob"),
     proved("glob::f"),

@@ -124,6 +124,13 @@ export function itemData(
     // Written supertraits, whose methods a bound on this trait also brings.
     ...(n.type === "trait_item"
       ? {
+          // A trait with type or const parameters can have several impls
+          // for one type (`From<u8>`, `From<u16>`).
+          ...(field(n, "type_parameters")?.namedChildren.some(
+            (p) => p.type !== "lifetime_parameter",
+          )
+            ? { traitGeneric: true }
+            : {}),
           supertraits: [
             ...boundPaths(field(n, "bounds")),
             ...n.namedChildren

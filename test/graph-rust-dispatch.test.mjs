@@ -46,14 +46,17 @@ test("candidates include trait defaults as well as overrides", async () => {
     "traits::T::f",
   ]);
 });
-test("a single trait impl never proves dispatch; two associated choices are candidates", async () => {
+test("a single trait impl never proves dispatch; a path call through it is static; two associated choices are candidates", async () => {
+  // `A::f()` with no inherent `f` searches the traits in scope; one
+  // applicable impl of one checkout trait in scope is the call (E0034 for two).
   const g = await graph(
     lib(
-      `struct A; trait Tr{fn m(&self);fn f();} impl Tr for A{fn m(&self){}fn f(){}} fn run(x:A){x.m();A::f();}`,
+      `struct A; trait Tr{fn m(&self);fn f();} impl Tr for A{fn m(&self){}fn f(){}} trait Gen<T>{fn g(t:T);} impl Gen<u8> for A{fn g(t:u8){}} fn run(x:A){x.m();A::f();A::g(1u8);}`,
     ),
   );
   g.unknown("x.m");
-  g.unknown("A::f");
+  g.one("A::f", "impl Tr for A::f");
+  g.unknown("A::g");
   const a = await graph(
     lib(
       `struct A;trait T{fn f();}trait U{fn f();}impl T for A{fn f(){}}impl U for A{fn f(){}}fn run(){A::f();}`,
