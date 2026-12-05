@@ -281,7 +281,8 @@ const nonGraphReads = {
   "mcp/server.ts": ["docs/agent-workflow.md", "docs/code-guide.md", "docs/grammar.md"],
   "project/doctor.ts": ["dist-web/index.html"],
   "studio/recovery.ts": ["docs/report.schema.json"],
-  "studio/server.ts": ["dist-web/", "docs/report.schema.json"],
+  "studio/server-design.ts": ["docs/report.schema.json"],
+  "studio/server.ts": ["dist-web/"],
 };
 function uncoveredPackageReads(sources) {
   const reads = [];
