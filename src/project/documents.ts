@@ -62,6 +62,7 @@ export async function previewProjectDocumentation(
           found.root,
           found.excluded,
           source.id,
+          found.excludedOmitted,
         ),
         source,
         mode: tracked ? "refresh" : "add",

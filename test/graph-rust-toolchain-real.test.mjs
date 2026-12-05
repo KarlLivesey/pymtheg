@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   index,
+  ownCargoHome,
   sameRows,
   scratch,
   treeHash,
@@ -32,7 +33,8 @@ const needsAnalyzer = haveRealAnalyzer
 test(
   "real rust-analyzer: a workspace with a proc macro and a build script is used, upgrades links and writes nothing to the project",
   needsAnalyzer,
-  async () => {
+  async (t) => {
+    await ownCargoHome(t);
     await scratch(async (root) => {
       const project = join(root, "basic");
       cpSync(FIXTURE, project, { recursive: true });
@@ -209,7 +211,8 @@ const SEL_CRATE = {
 test(
   "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
   needsAnalyzer,
-  async () => {
+  async (t) => {
+    await ownCargoHome(t);
     await scratch(async (root) => {
       const project = join(root, "sel");
       writeProject(project, SEL_CRATE);

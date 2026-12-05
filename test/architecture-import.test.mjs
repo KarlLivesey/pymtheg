@@ -254,6 +254,28 @@ test("a folder import takes text documents, records exclusions and enforces size
   assert.deepEqual(JSON.parse(docs[1].text).excluded, [
     "logo.png (outside text-document import formats)",
   ]);
+  // Any number of entries: the ledger lists a sample and counts the rest.
+  const many = folderInventory([
+    { path: "README.md", bytes: 10 },
+    ...Array.from({ length: 100001 }, (_, i) => ({
+      path: `img/${i}.png`,
+      bytes: 1,
+    })),
+  ]);
+  assert.deepEqual(many.included, ["README.md"]);
+  assert.equal(many.excluded.length + many.excludedOmitted, 100001);
+  assert.ok(many.excluded.length <= 1000);
+  const ledger = withImportInventory(
+    [],
+    "big folder",
+    many.excluded,
+    "big folder",
+    many.excludedOmitted,
+  );
+  assert.equal(
+    JSON.parse(ledger[0].text).excludedOmitted,
+    many.excludedOmitted,
+  );
   const big = 16 * 1024 * 1024;
   assert.throws(
     () => folderInventory([{ path: "huge.md", bytes: big + 1 }]),

@@ -4788,3 +4788,29 @@ select {
 .code-graph-depth {
   font-size: var(--font-caption);
 }
+.code-graph-node.type-planned rect {
+  fill: #f6f1fb;
+  stroke: #7a4ea3;
+  stroke-dasharray: 6 4;
+}
+.code-graph-node.in-plan rect {
+  stroke: #7a4ea3;
+}
+.code-graph-node .plan-tag {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #7a4ea3;
+}
+.code-graph-plan-items {
+  padding-left: 18px;
+}
+.code-graph-notes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.code-graph-planned {
+  border-left: 3px solid #7a4ea3;
+  padding-left: var(--space-2);
+  margin-bottom: var(--space-2);
+}

@@ -4,9 +4,15 @@
 // parse-context.ts builds.
 import type { Node } from "web-tree-sitter";
 import { fileURLToPath } from "node:url";
+import { docAbove, docAtStart } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
 import { createTagsParser, type TagsPass } from "../../tree-sitter.js";
-import type { ParseResult, SourceInput } from "../../types.js";
+import type {
+  Json,
+  ParseResult,
+  SourceInput,
+  SymbolDraft,
+} from "../../types.js";
 import { createParseContext } from "./parse-context.js";
 import { endParents, recordChildren, startParents } from "./parse-parents.js";
 import { macroAttributes } from "./parse-macro-attributes.js";
@@ -178,6 +184,26 @@ function mapTree({ tree, result }: TagsPass): void {
     opaqueAttributes,
     attributeInputs,
   };
+  addNotes(result.symbols, text);
+}
+/** Rust doc comments: `///` lines, outer doc blocks and `#[doc = "…"]` above an item, past its attributes. */
+const RUST_DOC = {
+  line: ["///"],
+  block: "/**",
+  docLine: /^#\[doc\s*=\s*"(.*)"\]$/,
+  skip: /^#\[/,
+};
+/** Each item's doc comment as `data.doc`, and the file's inner `//!` doc on the file. */
+function addNotes(symbols: SymbolDraft[], text: string): void {
+  for (const symbol of symbols) {
+    const data = symbol.data as { [key: string]: Json } | undefined;
+    if (data?.scoped) continue;
+    const doc =
+      symbol.key === "file"
+        ? docAtStart(text, "//!", /^(?:\/\/(?![!/])|#!\[)/)
+        : docAbove(text, symbol.range.start, RUST_DOC);
+    if (doc) symbol.data = { ...data, doc };
+  }
 }
 // These standard expansions cannot add bindings/items to the caller's scope.
 // Identity is checked against captured bindings by the resolver (E4 assumption).

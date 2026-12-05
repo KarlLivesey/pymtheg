@@ -59,6 +59,21 @@ export function recordSkipped(
     summary.paths.push({ path, reason, kind });
   else summary.truncated++;
 }
+/** Excluded-path labels an import ledger lists; further exclusions are only counted. */
+export const exclusionSample = 1000;
+export interface ExclusionLedger {
+  labels: Set<string>;
+  /** Exclusion entries not listed (an entry may repeat a listed directory label). */
+  omitted: number;
+}
+export function exclusionLedger(): ExclusionLedger {
+  return { labels: new Set(), omitted: 0 };
+}
+export function recordExclusion(ledger: ExclusionLedger, label: string) {
+  if (ledger.labels.has(label)) return;
+  if (ledger.labels.size < exclusionSample) ledger.labels.add(label);
+  else ledger.omitted++;
+}
 function matches(path: string, pattern: string): boolean {
   const normalized = pattern.replace(/^\.\//, "").replace(/\/$/, "");
   if (
@@ -119,12 +134,8 @@ export function folderInventory(
   selection: "all-text" | "project-documents" = "all-text",
   options: DocumentSelection = {},
 ) {
-  if (entries.length > 100000)
-    throw Error(
-      "The folder contains over 100,000 file entries. Use the CLI folder import to skip generated directories before listing their contents.",
-    );
   const included: string[] = [],
-    excluded: string[] = [];
+    excluded = exclusionLedger();
   const skipped = skippedDocuments();
   let bytes = 0;
   for (const entry of [...entries].sort((a, b) =>
@@ -134,7 +145,8 @@ export function folderInventory(
       blocked = parts.slice(0, -1).findIndex(excludedDirectory);
     if (blocked >= 0) {
       recordSkipped(skipped, entry.path, "generated-private");
-      excluded.push(
+      recordExclusion(
+        excluded,
         parts.slice(0, blocked + 1).join("/") +
           " (generated/private directory)",
       );
@@ -154,7 +166,8 @@ export function folderInventory(
         selection === "project-documents" &&
         parts.length > 1 &&
         !documentationDirectory(entry.path);
-      excluded.push(
+      recordExclusion(
+        excluded,
         outsideFolder
           ? parts[0] + " (outside selected documentation scope)"
           : entry.path + " (outside text-document import formats)",
@@ -178,13 +191,21 @@ export function folderInventory(
     throw Error(
       "Select at most 4,095 documents; one additional document records the import inventory.",
     );
-  return { included, excluded: [...new Set(excluded)], bytes, skipped };
+  return {
+    included,
+    excluded: [...excluded.labels],
+    excludedOmitted: excluded.omitted,
+    bytes,
+    skipped,
+  };
 }
 export function withImportInventory(
   documents: ArchitectureDocument[],
   source: string,
   excluded: readonly string[],
   sourceId: string = source,
+  /** Exclusions beyond the listed sample (see `exclusionSample`). */
+  excludedOmitted = 0,
 ) {
   if (documents.length >= architectureLimits.maxDocuments)
     throw Error("Select at most 4,095 documents plus the import inventory.");
@@ -207,6 +228,7 @@ export function withImportInventory(
           // Folder pickers may omit hidden paths. Runtime/generated state is not
           // documentation drift; the preview still exposes its full discovery list.
           excluded: sourceExclusions(excluded),
+          ...(excludedOmitted ? { excludedOmitted } : {}),
         },
         null,
         2,

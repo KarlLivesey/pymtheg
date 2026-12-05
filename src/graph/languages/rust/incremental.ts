@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { withoutNote } from "../../doc-comment.js";
 import { contentHash } from "../../identity.js";
 import type { Json, ParseResult } from "../../types.js";
 import { linkOrder, symbolOrder } from "./order.js";
@@ -177,7 +178,8 @@ export function fingerprintText(
       ...(whole(symbol)
         ? ["whole-file", "whole-file"]
         : [rank(symbol.range.start), rank(symbol.range.end)]),
-      symbol.data ?? null,
+      // A note is read by no resolution: editing it changes no other file.
+      withoutNote(symbol.data),
     ]),
     links.map(({ link }) => [
       link.kind,

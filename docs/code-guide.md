@@ -183,11 +183,11 @@ expect(many.summary.status === "ambiguous" && many.items.every((r) => r.type ===
 
 Every completed reply has the same shape: `summary` (status, sync, project
 counts, truncation, `query`), the requested `section` with `items`, `total` and
-`nextOffset`, and `failedFiles`. The default section `answer` lists what the
-question selected; for `callers` and `callees` the calls themselves are in
-section `links`, and calls that might reach the symbol but were not resolved are
+`nextOffset`, and `failedFiles` when any file failed. The default section `answer` lists what the
+question selected; for `callers` and `callees` it also lists the calls (all of
+them are in section `links`), and calls that might reach the symbol but were not resolved are
 in section `possible_callers`. The `answer` page also carries `previews` (the
-first row of `symbols`, `links`, `possibleCallers` and `failedFiles`).
+first row of `links` and `possibleCallers`, when there are any).
 
 Every call has a certainty:
 
@@ -375,7 +375,7 @@ Over MCP, `summary.trust` says which applies: `trusted`, `source-only` or
 `unanswered` (with `summary.trustAnswer` saying how to answer). On an
 initialised checkout with no answer here, ask your user "Do you trust this
 repository?" and pass `trust: "trusted"` or `"source-only"` to `code_graph`; an
-existing answer is never changed. With the route on, `summary.toolchain`
+existing answer is never changed. With the route on (and only then), `summary.toolchain`
 reports it: `go.state` is `used` (with counts of links it upgraded, confirmed
 or disagreed with), `unavailable` (with the reason, for example no `go.mod` at
 the project root, a `go.work` workspace, or no `go` found) or `not-indexed`.
@@ -385,8 +385,8 @@ Go 1.22 or newer is required.
 // verified-mcp
 const routed = await graph({ action: "symbol", query: "(*Store).Put" });
 expect(routed.summary.trust === "source-only");
-expect(routed.summary.toolchain === null);
-// => this checkout was answered "source-only" by the first planning write above, so nothing runs.
+expect(routed.summary.toolchain === undefined);
+// => this checkout was answered "source-only" by the first planning write above, so nothing runs and summary has no toolchain.
 ```
 
 `pymtheg trust` lists your answers and `pymtheg trust --revoke` removes one.

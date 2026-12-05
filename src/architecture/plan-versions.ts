@@ -170,7 +170,15 @@ export function planItems(
     );
     const entry: PlanVersionEntry = {
       item,
-      group: group ?? existing?.group ?? "",
+      // Planned again: the group it had in this or the latest earlier version.
+      group:
+        group ??
+        existing?.group ??
+        next
+          .flatMap((v) => v.entries)
+          .filter((e) => e.item === item)
+          .at(-1)?.group ??
+        "",
       state: "planned",
       ...(Object.keys(baseline).length ? { baseline } : {}),
     };

@@ -416,3 +416,33 @@ test("Rust failed-file causes clear when the file is fixed and reindexed", async
     },
   );
 });
+
+test("Rust items carry their doc comment as a note, and the file its inner doc", async () => {
+  const text = [
+    "// Licence header.",
+    "#![allow(dead_code)]",
+    "//! The shop crate.",
+    "//! Sells things.",
+    "",
+    "/// A cart.",
+    "///",
+    "/// Not thread-safe.",
+    "#[derive(Debug)]",
+    "pub struct Cart { n: u32 }",
+    "",
+    '#[doc = "Adds the items."]',
+    "pub fn total(c: &Cart) -> u32 { c.n }",
+    "",
+    "// A plain comment.",
+    "fn bare() {}",
+    "",
+  ].join("\n");
+  const result = await rust.parse({ path: "src/lib.rs", text });
+  const notes = Object.fromEntries(
+    result.symbols.map((s) => [`${s.kind} ${s.name}`, s.data?.doc]),
+  );
+  assert.equal(notes["module src/lib.rs"], "The shop crate.\nSells things.");
+  assert.equal(notes["struct Cart"], "A cart.\n\nNot thread-safe.");
+  assert.equal(notes["function total"], "Adds the items.");
+  assert.equal(notes["function bare"], undefined);
+});
