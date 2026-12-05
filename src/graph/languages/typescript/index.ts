@@ -306,7 +306,9 @@ export function typescriptModule(
           // A library answer rests on no assumption, except that a failed
           // file of the program declares nothing that changes it, which
           // checkout answers share (failed names are checked in extraction).
-          if (data?.assumes?.some((label) => label !== "no-unseen-declarations"))
+          if (
+            data?.assumes?.some((label) => label !== "no-unseen-declarations")
+          )
             continue;
           if (ids.length + libraries.length === 1)
             resolutions.push({ linkId: link.id, library: libraries[0]! });

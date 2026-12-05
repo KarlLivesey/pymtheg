@@ -90,7 +90,10 @@ export function moduleLinks(state: ExtractionState) {
           }) &&
         causesOf(context.failedNames.get(name.text) ?? []);
       if (unread)
-        found = invalid(unread, `name ${name.text} declared in the failed file`);
+        found = invalid(
+          unread,
+          `name ${name.text} declared in the failed file`,
+        );
     }
     const facts: { [key: string]: Json } = { ...extra };
     let reason = found.reason;
