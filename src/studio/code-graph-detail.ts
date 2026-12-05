@@ -49,6 +49,18 @@ export interface SearchHit {
 
 const SOURCE_LINES = 400,
   SEARCH_LIMIT = 40;
+/** Kinds searched after the others: what a declaration holds, not declares. */
+const MEMBER_KINDS = [
+  "parameter",
+  "property",
+  "field",
+  "variable",
+  "variant",
+  "getter",
+  "setter",
+]
+  .map((kind) => `'${kind}'`)
+  .join(",");
 
 /** How a link reaches its target, as SQL over `l`. */
 const linkClass = `CASE WHEN l.target IS NOT NULL THEN 'resolved'
@@ -223,18 +235,59 @@ export function searchNodes(
   text: string,
 ): SearchHit[] {
   if (!text.trim()) return [];
-  const symbols = graphStore.searchSymbols(store, text, SEARCH_LIMIT).map(
-    (symbol): SearchHit => ({
-      node: { type: "symbol", id: symbol.id },
-      name: symbol.identity || symbol.name,
-      kind: symbol.kind,
-      file: symbol.file,
-    }),
-  );
+  const db = store.db;
+  // Declarations in tiers, each a bounded read that stops at the limit:
+  // the exact name or identity and names starting with the text (through
+  // their indexes), then names containing it anywhere (any case), first
+  // among declarations that are not locals or members. No tier reads every
+  // declaration to rank them.
+  const found = new Map<string, SearchHit>();
+  const take = (rows: Record<string, unknown>[]) => {
+    for (const row of rows) {
+      if (found.size >= SEARCH_LIMIT) return;
+      const id = row.id as string;
+      if (!found.has(id))
+        found.set(id, {
+          node: { type: "symbol", id },
+          name: (row.identity as string | null) || (row.name as string),
+          kind: row.kind as string,
+          file: row.file as string,
+        });
+    }
+  };
+  // Substring tiers scan the covering name indexes, not the declarations'
+  // rows; the few found are then read in full.
+  const contains = "instr(lower(name),lower(:text))>0";
+  for (const read of [
+    "SELECT id FROM graph_symbols WHERE name=:text LIMIT :limit",
+    "SELECT id FROM graph_symbols WHERE json_extract(body,'$.identity')=:text LIMIT :limit",
+    "SELECT id FROM graph_symbols WHERE name>=:text AND name<:text||char(1114111) LIMIT :limit",
+    `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name_kind
+     WHERE ${contains} AND kind NOT IN (${MEMBER_KINDS}) LIMIT :limit`,
+    `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name WHERE ${contains} LIMIT :limit`,
+  ]) {
+    if (found.size >= SEARCH_LIMIT) break;
+    store.readCheckpoint?.();
+    const ids = db
+      .prepare(read)
+      .all({ text, limit: SEARCH_LIMIT })
+      .map((row) => row.id as string)
+      .filter((id) => !found.has(id));
+    if (ids.length)
+      take(
+        db
+          .prepare(
+            `SELECT id,name,kind,file,json_extract(body,'$.identity') AS identity
+             FROM graph_symbols WHERE id IN (SELECT value FROM json_each(?))`,
+          )
+          .all(JSON.stringify(ids)),
+      );
+  }
+  const symbols = [...found.values()];
   store.readCheckpoint?.();
-  const files = store.db
+  const files = db
     .prepare(
-      "SELECT path FROM graph_files WHERE instr(lower(path),lower(?))>0 ORDER BY length(path),path LIMIT ?",
+      "SELECT path FROM graph_files WHERE instr(lower(path),lower(?))>0 LIMIT ?",
     )
     .all(text, SEARCH_LIMIT / 4)
     .map(
@@ -244,18 +297,26 @@ export function searchNodes(
         kind: "file",
         file: row.path as string,
       }),
+    )
+    .sort(
+      (a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name),
     );
-  // Then declarations whose note mentions the text.
+  // Then declarations whose note mentions the text (the first found).
   store.readCheckpoint?.();
-  const named = new Set(symbols.map((hit) => (hit.node as { id: string }).id));
-  const noted = store.db
+  const noted = db
     .prepare(
       `SELECT id,name,kind,file FROM graph_symbols
-       WHERE instr(lower(json_extract(body,'$.data.doc')),lower(?))>0
-       ORDER BY file,id LIMIT ?`,
+       WHERE body LIKE :like ESCAPE '\\'
+         AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
     )
-    .all(text, SEARCH_LIMIT / 2)
-    .filter((row) => !named.has(row.id as string))
+    .all({
+      // A LIKE on the stored body (any ASCII case) passes over most
+      // declarations before their note is parsed.
+      like: "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%",
+      text,
+      limit: SEARCH_LIMIT / 2,
+    })
+    .filter((row) => !found.has(row.id as string))
     .map(
       (row): SearchHit => ({
         node: { type: "symbol", id: row.id as string },
