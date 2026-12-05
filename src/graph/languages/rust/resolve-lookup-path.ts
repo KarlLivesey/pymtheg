@@ -79,7 +79,10 @@ export function findUsePath(
         seen,
         allowGlobs,
         undefined,
-        mayNameExternCrate(st, path, loc.crate),
+        mayNameExternCrate(st, path, loc.crate) ||
+          // A block's `use` head may be bound outside the block.
+          (scope !== loc.local &&
+            !/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path)),
       );
     } finally {
       st.libraryImportScope = previous;

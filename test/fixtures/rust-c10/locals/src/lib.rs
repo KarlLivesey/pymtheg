@@ -150,3 +150,16 @@ pub mod namespaces {
         x
     }
 }
+
+pub mod limits {
+    pub const CAP: u32 = 9;
+}
+
+pub fn block_imports(n: u32) -> u32 {
+    use limits::*;
+    let doubled = n * 2;
+    match doubled {
+        CAP => CAP,
+        _ => doubled,
+    }
+}
