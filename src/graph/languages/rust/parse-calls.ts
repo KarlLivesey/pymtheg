@@ -5,6 +5,7 @@
 import type { Node } from "web-tree-sitter";
 import type { argumentCalls } from "./macro-rules.js";
 import type { ReceiverType } from "./parse-bindings.js";
+import { parameterBounds } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
 import {
   arity,
@@ -219,6 +220,16 @@ export function createCallLinks(cx: ParseContext) {
           implScope,
           blocked:
             !receiverType || genericShadow(n, receiverType.split("::")[0]!),
+          ...(receiver.text !== "self" &&
+          receiverType &&
+          genericShadow(n, receiverType)
+            ? {
+                receiverBounds:
+                  parameterBounds(n, compact(receiverType), (x) =>
+                    cx.lexicalScopes.get(x.id),
+                  ) ?? [],
+              }
+            : {}),
           ...(receiver.type === "struct_expression"
             ? { receiverStructLiteral: true }
             : {}),

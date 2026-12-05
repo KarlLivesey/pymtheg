@@ -12,6 +12,7 @@ import {
   unique,
   withoutLifetimes,
 } from "./resolve-common.js";
+import { receiverForm } from "./resolve-bounds.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
@@ -295,16 +296,7 @@ export function methods(
       !itemPresence(st, m.symbol).length &&
       applicable(m) === "yes",
   );
-  const form = (m: Method) => {
-    const s = compact(str(data(m.symbol).receiverKind).replace(/'\w+\s*/g, ""));
-    return s.startsWith("&mut")
-      ? "mutable"
-      : s.startsWith("&")
-        ? "shared"
-        : ["self", "mutself"].includes(s)
-          ? "owned"
-          : "unknown";
-  };
+  const form = (m: Method) => receiverForm(m.symbol);
   const unknownInherentExists = unknown.some((m) =>
     st.unknownInherent.has(m.id),
   );
