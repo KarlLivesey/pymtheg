@@ -116,10 +116,11 @@ try {
     join(project, "main.pym"),
     "flow main(flag: Bool) -> Unit { assert flag; }",
   );
-  const { ArchitectureStore } = await import(
-    pathToFileURL(join(packageRoot, "dist", "architecture", "store.js")).href
-  );
-  const store = await ArchitectureStore.open(project);
+  const { openArchitectureStore, closeArchitectureStore, saveStoreCheckpoint } =
+    await import(
+      pathToFileURL(join(packageRoot, "dist", "architecture", "store.js")).href
+    );
+  const store = await openArchitectureStore(project);
   const document = {
     path: "plan.json",
     text: JSON.stringify({
@@ -140,8 +141,8 @@ try {
       ],
     }),
   };
-  store.save("Packaged plan", "installed-package", [document]);
-  store.close();
+  saveStoreCheckpoint(store, "Packaged plan", "installed-package", [document]);
+  closeArchitectureStore(store);
   client = new Client({ name: "current-package-smoke", version: "1" });
   const transport = new StdioClientTransport({
     command: process.execPath,

@@ -2,24 +2,33 @@
 import { lex } from "./lexer.js";
 import { finding, type Finding } from "../shared/identity.js";
 import type { Decl, Parsed } from "./ast.js";
-import { Cursor, ParseError, declarationStarts } from "./parser-cursor.js";
+import {
+  createCursor,
+  ParseError,
+  declarationStarts,
+  eat,
+  need,
+  peek,
+  span,
+  str,
+} from "./parser-cursor.js";
 import { declaration } from "./parser-declarations.js";
 export function parse(
   file: string,
   source: string,
 ): Parsed & { diagnostics: Finding[]; tokenCount: number } {
   const { tokens, diagnostics } = lex(file, source);
-  const c = new Cursor(tokens, diagnostics);
+  const c = createCursor(tokens, diagnostics);
   const declarations: Decl[] = [],
     imports: Parsed["imports"] = [];
-  while (c.peek().kind !== "eof") {
+  while (peek(c).kind !== "eof") {
     const before = c.p;
     try {
-      if (c.eat("import")) {
+      if (eat(c, "import")) {
         const start = tokens[c.p - 1]!.span,
-          path = c.str();
-        c.need(";");
-        imports.push({ path, span: c.span(start) });
+          path = str(c);
+        need(c, ";");
+        imports.push({ path, span: span(c, start) });
       } else declarations.push(declaration(c, file));
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
@@ -27,8 +36,8 @@ export function parse(
       c.depth = 0;
       if (c.p === before) c.p++;
       while (
-        c.peek().kind !== "eof" &&
-        !declarationStarts.includes(c.peek().text)
+        peek(c).kind !== "eof" &&
+        !declarationStarts.includes(peek(c).text)
       )
         c.p++;
     }

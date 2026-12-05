@@ -183,71 +183,82 @@ export async function discoverImplementationFiles(
 }
 
 /** Session-scoped metadata pages; a page never performs another directory scan. */
-export class ImplementationFileCatalog {
-  private readonly inventories = new Map<string, ImplementationFileInventory>();
-  constructor(private readonly root: string) {}
-  async page(value: unknown, signal: AbortSignal) {
-    const query = implementationFilesQuerySchema.parse(value);
-    signal.throwIfAborted();
-    const inventory = query.inventoryId
-      ? this.inventories.get(query.inventoryId)
-      : await discoverImplementationFiles(
-          this.root,
-          query.directory ?? ".",
-          signal,
-        );
-    if (!inventory)
-      throw Error(
-        "This code-file inventory expired. Refresh the file list and use its new inventoryId.",
+export interface ImplementationFileCatalog {
+  readonly root: string;
+  readonly inventories: Map<string, ImplementationFileInventory>;
+}
+export function createImplementationFileCatalog(
+  root: string,
+): ImplementationFileCatalog {
+  return { root, inventories: new Map() };
+}
+export async function implementationFilePage(
+  catalog: ImplementationFileCatalog,
+  value: unknown,
+  signal: AbortSignal,
+) {
+  const query = implementationFilesQuerySchema.parse(value);
+  signal.throwIfAborted();
+  const inventory = query.inventoryId
+    ? catalog.inventories.get(query.inventoryId)
+    : await discoverImplementationFiles(
+        catalog.root,
+        query.directory ?? ".",
+        signal,
       );
-    if (
-      query.inventoryId &&
-      query.directory !== undefined &&
-      query.directory !== inventory.directory
-    )
-      throw Error(
-        "This inventory belongs to another directory. Refresh before changing its scope.",
-      );
-    if (!query.inventoryId) {
-      this.inventories.delete(inventory.id);
-      this.inventories.set(inventory.id, inventory);
-      while (this.inventories.size > 3)
-        this.inventories.delete(this.inventories.keys().next().value!);
-    }
-    const match = query.query.toLowerCase(),
-      files: string[] = [];
-    for (let i = 0; i < inventory.files.length; i++) {
-      if (i % 256 === 0) {
-        await yieldToCoordinator();
-        signal.throwIfAborted();
-      }
-      if (inventory.files[i]!.toLowerCase().includes(match))
-        files.push(inventory.files[i]!);
-    }
-    const page = files.slice(query.offset, query.offset + query.limit);
-    return {
-      inventoryId: inventory.id,
-      directory: inventory.directory,
-      query: query.query,
-      files: page,
-      total: files.length,
-      inventoryTotal: inventory.files.length,
-      offset: query.offset,
-      nextOffset:
-        query.offset + page.length < files.length
-          ? query.offset + page.length
-          : null,
-      complete: inventory.complete,
-      warnings: inventory.warnings,
-      warningCount: inventory.warningCount,
-      visitedEntries: inventory.visitedEntries,
-      visitedDirectories: inventory.visitedDirectories,
-      ignoredSymlinks: inventory.ignoredSymlinks,
-      meaning:
-        "Candidate regular TS/JS paths only. Contents were not read or checked. Hidden, dependency and generated directories are excluded; capture revalidates selected files.",
-    };
+  if (!inventory)
+    throw Error(
+      "This code-file inventory expired. Refresh the file list and use its new inventoryId.",
+    );
+  if (
+    query.inventoryId &&
+    query.directory !== undefined &&
+    query.directory !== inventory.directory
+  )
+    throw Error(
+      "This inventory belongs to another directory. Refresh before changing its scope.",
+    );
+  if (!query.inventoryId) {
+    catalog.inventories.delete(inventory.id);
+    catalog.inventories.set(inventory.id, inventory);
+    while (catalog.inventories.size > 3)
+      catalog.inventories.delete(catalog.inventories.keys().next().value!);
   }
-  clear() {
-    this.inventories.clear();
+  const match = query.query.toLowerCase(),
+    files: string[] = [];
+  for (let i = 0; i < inventory.files.length; i++) {
+    if (i % 256 === 0) {
+      await yieldToCoordinator();
+      signal.throwIfAborted();
+    }
+    if (inventory.files[i]!.toLowerCase().includes(match))
+      files.push(inventory.files[i]!);
   }
+  const page = files.slice(query.offset, query.offset + query.limit);
+  return {
+    inventoryId: inventory.id,
+    directory: inventory.directory,
+    query: query.query,
+    files: page,
+    total: files.length,
+    inventoryTotal: inventory.files.length,
+    offset: query.offset,
+    nextOffset:
+      query.offset + page.length < files.length
+        ? query.offset + page.length
+        : null,
+    complete: inventory.complete,
+    warnings: inventory.warnings,
+    warningCount: inventory.warningCount,
+    visitedEntries: inventory.visitedEntries,
+    visitedDirectories: inventory.visitedDirectories,
+    ignoredSymlinks: inventory.ignoredSymlinks,
+    meaning:
+      "Candidate regular TS/JS paths only. Contents were not read or checked. Hidden, dependency and generated directories are excluded; capture revalidates selected files.",
+  };
+}
+export function clearImplementationFileCatalog(
+  catalog: ImplementationFileCatalog,
+) {
+  catalog.inventories.clear();
 }
