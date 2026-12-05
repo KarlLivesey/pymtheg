@@ -144,6 +144,8 @@ export interface SqliteGraphStore {
   readCheckpoint: (() => void) | undefined;
   /** The writes' statements, each prepared once per connection (`writer`). */
   statements: Map<string, StatementSync>;
+  /** Write transactions that began without the write-ahead log it wanted. */
+  writesWithoutLog: number;
 }
 
 /**
@@ -158,17 +160,31 @@ export interface SqliteGraphStore {
 export function beforeWrite(store: SqliteGraphStore): void {
   if (store.path === undefined || store.db.isTransaction) return;
   const version = store.sqliteVersion;
+  // Changing the journal changes this connection's data version, which a
+  // run compares with its own to find other connections' commits.
+  const run = store.indexRun;
+  const before =
+    run.state === "idle" ? undefined : storeHooks.commandDataVersion(store);
   store.writeAheadLog =
     version === undefined
       ? openWriteAheadLog(store.db, store.path)
       : openWriteAheadLog(store.db, store.path, version);
+  if (store.writeAheadLog) {
+    store.path = undefined;
+    // A run's own switch is not another connection's write: when nothing
+    // else has committed since the run's last check, it is the new baseline.
+    if (run.state !== "idle" && before === run.version)
+      run.version = storeHooks.commandDataVersion(store);
+    return;
+  }
   // The switch into the log never waits (openWriteAheadLog): another
   // connection inside a read refuses it, and the write goes on with the
-  // rollback journal. Every later write transaction tries again, so a run
-  // whose first write met a reader is not left without the log, and C-37's
-  // batches, for all of its writes.
+  // rollback journal, committing on its own with a full sync (no C-37
+  // batch). Every later write transaction tries again, so a run whose
+  // first write met a reader is not left so for all of its writes.
+  count("store.writesWithoutLog");
+  store.writesWithoutLog++;
   if (
-    store.writeAheadLog ||
     !isDatabaseFile(store.path) ||
     !writeAheadLogSafe(
       dirname(store.path),
@@ -223,6 +239,7 @@ export function openSqliteGraphStore(
     pathWrites: [],
     readCheckpoint: undefined,
     statements: new Map(),
+    writesWithoutLog: 0,
   };
   try {
     if (options.readOnly) {

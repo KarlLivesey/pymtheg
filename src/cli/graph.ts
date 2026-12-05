@@ -79,6 +79,12 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
           ? "Trust: source only (Pymtheg starts no program on its behalf; it only reads the repository's files and writes its own .pymtheg/ files)"
           : `Trust: unanswered. ${response.trustAnswer ?? ""}`,
     );
+  // Writes that could not use the write-ahead log (slower, never different).
+  const withoutLog = response.sync.report?.writesWithoutLog;
+  if (withoutLog)
+    lines.push(
+      `Store: ${withoutLog} writes committed one at a time without the write-ahead log, because another program was reading the graph when they began (slower; results are the same)`,
+    );
   // Which analysis path each module took (C-38A).
   for (const path of response.sync.report?.analysisPaths ?? [])
     lines.push(
