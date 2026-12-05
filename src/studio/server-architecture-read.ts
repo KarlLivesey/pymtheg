@@ -6,6 +6,8 @@ import {
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
+import { listCodeLinks } from "../architecture/code-links-list.js";
+import type { RecordCodeLinks } from "../shared/record-code-links.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -138,6 +140,30 @@ export async function architectureReadRoutes({
         url.searchParams.get("id") ?? "",
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/architecture/code-links") {
+    // Read-only, from the last code index: Studio never indexes on a click.
+    const cancel = abortOnClose(res);
+    const listed = await listCodeLinks({
+      root: service.root,
+      record: url.searchParams.get("record") ?? "",
+      noSync: true,
+      signal: cancel.signal,
+    });
+    const view: RecordCodeLinks = {
+      links: listed.links.map((r) => ({
+        id: r.link.id,
+        state: r.state,
+        name: r.current?.name ?? r.link.symbol.name,
+        kind: r.current?.kind ?? r.link.symbol.kind,
+        path: r.current?.path ?? r.link.symbol.path,
+        line: r.current?.line ?? null,
+        message: r.message,
+      })),
+      staleFiles: listed.graph.staleFiles.length,
+      complete: listed.graph.complete,
+    };
+    return send(view);
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/document")
     return send(
       await studio.architectureDocument(
