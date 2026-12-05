@@ -24,6 +24,10 @@ import {
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
+import {
+  changePlanVersion,
+  planVersionStatus,
+} from "../dist/architecture/plan-versions-store.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -781,6 +785,83 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       goFile,
       goDirectiveSource,
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions: built comes from code links; finish needs every item built, dropped or carried", async () => {
+  const root = await project();
+  const options = { root, writer };
+  const app = join(root, "ts", "app.ts");
+  const states = (s) => s.version.items.map((i) => [i.item, i.state]);
+  try {
+    for (const [id, title] of [
+      ["R1", "Start"],
+      ["R2", "Later"],
+      ["R3", "Not needed"],
+    ])
+      await createRequirement({ ...options, id, title });
+    await changePlanVersion({ ...options, action: "start", id: "v1" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1", group: "core" }, { item: "R2" }, { item: "R3" }],
+    });
+    await assert.rejects(
+      changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
+      { code: "unfinished-items", items: ["R1", "R2", "R3"] },
+    );
+    await createCodeLink({ ...options, record: "R1", selector: "start" });
+    await changePlanVersion({ ...options, action: "drop", item: "R3" });
+    const v1 = await changePlanVersion({
+      ...options,
+      action: "carry",
+      item: "R2",
+    });
+    assert.deepEqual(states(v1), [
+      ["R1", "built"],
+      ["R2", "carried"],
+      ["R3", "dropped"],
+    ]);
+    assert.deepEqual(
+      v1.version.groups.map((g) => [g.group, g.progress.built]),
+      [
+        ["core", 1],
+        ["", 0],
+      ],
+    );
+    const v2 = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+    });
+    assert.equal(v2.version.id, "v2");
+    assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A built item planned again is built only once its linked code changes.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1" }],
+    });
+    assert.deepEqual(states(await planVersionStatus(options)), [
+      ["R2", "planned"],
+      ["R1", "planned"],
+    ]);
+    await writeFile(app, tsSource.replace("n + 1", "n + 2"));
+    assert.deepEqual(states(await planVersionStatus(options))[1], [
+      "R1",
+      "built",
+    ]);
+    // History: the finished version keeps what it built, dropped and carried.
+    const history = await planVersionStatus({ ...options, version: "v1" });
+    assert.equal(history.version.status, "finished");
+    assert.deepEqual(states(history), [
+      ["R1", "built"],
+      ["R2", "carried"],
+      ["R3", "dropped"],
+    ]);
+    assert.equal(history.version.items[0].links.length, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
