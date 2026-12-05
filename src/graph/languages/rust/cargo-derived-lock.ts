@@ -102,7 +102,7 @@ export async function withDerivedLocks(
   const failed = (root: string, error: string) =>
     notices.push({
       code: "dependency-fetch-failed",
-      message: `cargo fetch failed for ${root}: ${error}. Links into packages missing from Cargo's cache stay unresolved.`,
+      message: `cargo fetch failed for ${root}: ${error.replace(/\.$/, "")}. Links into packages missing from Cargo's cache stay unresolved.`,
       files: [root],
     });
   const fetchLocked = async (lock: Context) => {
@@ -127,9 +127,12 @@ export async function withDerivedLocks(
   const listing = () => (cached ??= cacheListing(home));
   let cached: Listing | undefined;
   const derive = async (root: string): Promise<Context | undefined> => {
-    let text = cargo
+    const offline = cargo
       ? await offlineLock(root, manifests, home, cargo, signal)
       : null;
+    // Cargo counts the package as a member of an enclosing workspace.
+    if (offline && "member" in offline) return undefined;
+    let text = offline?.lock ?? null;
     if (!text && cargo && fetch) {
       const result = await fetchDependencies(
         root,
@@ -139,6 +142,7 @@ export async function withDerivedLocks(
         cargo,
         signal,
       );
+      if ("member" in result) return undefined;
       if ("lock" in result) text = result.lock;
       else failed(root, result.error);
     }

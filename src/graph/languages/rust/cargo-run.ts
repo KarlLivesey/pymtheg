@@ -6,7 +6,7 @@
 // file for each target a manifest names (Cargo wants a target per package;
 // their contents do not change what resolves).
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, posix } from "node:path";
@@ -42,6 +42,13 @@ export async function hostCargo(root: string): Promise<HostCargo | undefined> {
 }
 
 /**
+ * What Cargo wrote: the lock beside the manifest, or `member` when it wrote
+ * one further up, because Cargo counts the manifest's package as a member
+ * of an enclosing workspace (whose lock is that workspace's).
+ */
+export type Written = { lock: string } | { member: true };
+
+/**
  * Cargo's resolver offline (`generate-lockfile --offline`): the lock it
  * makes for the root from the local cache alone, or null.
  */
@@ -51,7 +58,7 @@ export async function offlineLock(
   home: string,
   cargo: HostCargo,
   signal?: AbortSignal,
-): Promise<string | null> {
+): Promise<Written | null> {
   return await inCopy(root, manifests, undefined, async (dir, manifest) => {
     const run = await runCargo(
       cargo,
@@ -60,7 +67,7 @@ export async function offlineLock(
       { CARGO_HOME: home, CARGO_NET_OFFLINE: "true" },
       signal,
     );
-    return run.ok ? await readFile(lockBeside(manifest), "utf8") : null;
+    return run.ok ? await written(dir, manifest) : null;
   }).catch(() => null);
 }
 
@@ -76,7 +83,7 @@ export async function fetchDependencies(
   home: string,
   cargo: HostCargo,
   signal?: AbortSignal,
-): Promise<{ lock: string } | { error: string }> {
+): Promise<Written | { error: string }> {
   try {
     return await inCopy(root, manifests, lock, async (dir, manifest) => {
       const run = await runCargo(
@@ -91,8 +98,7 @@ export async function fetchDependencies(
         { CARGO_HOME: home },
         signal,
       );
-      if (!run.ok) return { error: run.error };
-      return { lock: await readFile(lockBeside(manifest), "utf8") };
+      return run.ok ? await written(dir, manifest) : { error: run.error };
     });
   } catch (error) {
     signal?.throwIfAborted();
@@ -101,6 +107,21 @@ export async function fetchDependencies(
 }
 
 const lockBeside = (manifest: string) => join(manifest, "..", "Cargo.lock");
+
+async function written(dir: string, manifest: string): Promise<Written> {
+  try {
+    return { lock: await readFile(lockBeside(manifest), "utf8") };
+  } catch (error) {
+    // Cargo writes the lock at its workspace root, an enclosing directory.
+    for (
+      let at = join(manifest, "..", "..");
+      at.startsWith(dir);
+      at = join(at, "..")
+    )
+      if (existsSync(join(at, "Cargo.lock"))) return { member: true };
+    throw error;
+  }
+}
 
 /** Runs `use` on a fresh copy, which is removed afterwards. */
 async function inCopy<T>(
@@ -131,20 +152,33 @@ async function inCopy<T>(
   }
 }
 
-/** The target files a package manifest can name. */
+/** Where Cargo looks for a target named without a path, by kind. */
+const DEFAULT_DIRECTORY: Record<string, string> = {
+  bin: "src/bin",
+  example: "examples",
+  test: "tests",
+  bench: "benches",
+};
+
+/** The target files a package manifest can name, with Cargo's default paths. */
 function targets(text: string): string[] {
   const value = readToml(text);
-  if (!table(value?.package)) return [];
+  const pkg = table(value?.package);
+  if (!pkg) return [];
   const found = ["src/lib.rs", "src/main.rs"];
   for (const key of ["lib", "bin", "example", "test", "bench"]) {
     const entry = value?.[key];
     for (const t of Array.isArray(entry) ? entry : [entry]) {
-      const target = string(table(t)?.path);
-      if (target) found.push(target);
+      const path = string(table(t)?.path);
+      const name = string(table(t)?.name);
+      if (path) found.push(path);
+      else if (name && DEFAULT_DIRECTORY[key] && !/[/\\]|^\.\.?$/.test(name))
+        found.push(`${DEFAULT_DIRECTORY[key]}/${name}.rs`);
     }
   }
-  const build = string(table(value?.package)?.build);
-  if (build) found.push(build);
+  const build = pkg.build;
+  if (typeof build === "string") found.push(build);
+  else if (build === true) found.push("build.rs");
   return found;
 }
 
