@@ -35,6 +35,7 @@ import {
   snapshotAccess,
   workspaceRoute,
 } from "./project-files.js";
+import { inferredComponents } from "./project-inferred.js";
 import {
   createHost,
   type HostState,
@@ -59,6 +60,7 @@ export {
   CONTEXT_PATTERNS,
   fromVirtual,
   LIB_ROOT,
+  libraryFilesFor,
   matchesPathAlias,
   relativeSpecifier,
   releaseLibraryFiles,
@@ -77,8 +79,14 @@ export {
  * Every project path is presented to the compiler as "/" + relative path.
  */
 export interface ProjectGroup {
-  /** Owning config path, or null for the inferred project (no config includes the file). */
+  /** Owning config path, or null for an inferred project (no config includes the file). */
   config: string | null;
+  /**
+   * An inferred project's name, "(inferred) " and its first file: the files
+   * no config includes are split by package and import closure
+   * (project-inferred.ts).
+   */
+  name?: string;
   options: ts.CompilerOptions;
   /** The parsed config selected ambient packages before the snapshot host forced defaults. */
   explicitTypes?: boolean;
@@ -339,7 +347,8 @@ export function projectModel(
   const owner = new Map<string, ProjectGroup>();
   const ties = new Map<string, ProjectGroup[]>();
   const failures = new Map<string, string>();
-  let inferred: ProjectGroup | undefined;
+  /** Files no config includes, split into inferred projects below. */
+  const loose: string[] = [];
   for (const file of [...files].sort((a, b) => compare(a.path, b.path))) {
     // Ownership: a config whose directory contains the file, then the nearest
     // (deepest) directory, then tsconfig.json over jsconfig.json over other
@@ -366,18 +375,7 @@ export function projectModel(
     });
     const top = candidates[0] && rank(candidates[0]).join();
     const tied = candidates.filter((group) => rank(group).join() === top);
-    let group = candidates[0];
-    if (!group) {
-      inferred ??= {
-        config: null,
-        options: forced(INFERRED),
-        roots: [],
-        limitations: [],
-        notes: [],
-      };
-      group = inferred;
-    }
-    owner.set(file.path, group);
+    const group = candidates[0];
     // The nearest package manifest governs a file; a broken one fails just its package.
     const manifest = packageDirectories
       .filter((directory) => underDirectory(file.path, directory))
@@ -385,15 +383,41 @@ export function projectModel(
     const failure =
       renameErrors.get(file.path) ??
       tied.find((candidate) => candidate.failure)?.failure ??
-      group.failure ??
+      group?.failure ??
       (manifest === undefined ? undefined : brokenManifests.get(manifest));
     if (failure) failures.set(file.path, failure);
-    else if (tied.length > 1) {
+    if (!group) {
+      loose.push(file.path);
+      continue;
+    }
+    owner.set(file.path, group);
+    if (failure) continue;
+    if (tied.length > 1) {
       ties.set(file.path, tied);
       for (const candidate of tied) candidate.roots.push(toVirtual(file.path));
     } else group.roots.push(toVirtual(file.path));
   }
-  if (inferred) groups.push(inferred);
+  for (const component of inferredComponents(
+    loose,
+    packageDirectories,
+    (path) => fs.files.get(toVirtual(path)),
+    forced(INFERRED),
+    access,
+  )) {
+    const group: ProjectGroup = {
+      config: null,
+      name: `(inferred) ${component[0]}`,
+      options: forced(INFERRED),
+      roots: [],
+      limitations: [],
+      notes: [],
+    };
+    for (const path of component) {
+      owner.set(path, group);
+      if (!failures.has(path)) group.roots.push(toVirtual(path));
+    }
+    groups.push(group);
+  }
   configOwned = (path) => {
     const group = owner.get(path);
     return group !== undefined && group.config !== null;
