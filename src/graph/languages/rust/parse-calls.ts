@@ -93,6 +93,15 @@ export function createCallLinks(cx: ParseContext) {
           blocked:
             !receiverType ||
             genericShadow(anchor, receiverType.split("::")[0]!),
+          // A local with no written type: its value's recipe, as outside
+          // the macro (the arguments' expansion is proved separately).
+          ...(!receiverType && !self && fn && receiver?.type === "identifier"
+            ? receiverData(receiver, fn, scope, {
+                type: implType,
+                node: implNode,
+                scope: implScope,
+              })
+            : {}),
           ...macroData,
         },
         range,

@@ -8,6 +8,11 @@ import {
 } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
 
+/** A route search reads up to this many call links and reaches up to this
+ * many symbols whatever the result limit, so a small page limit does not
+ * hide a short route through a function with many calls. */
+export const ROUTE_SEARCH_BOUND = 1000;
+
 /** A call path from `start` to `target` over definite calls (a call
  * resolved to several targets reaches each of them), with a separately
  * bounded reverse walk for possible callers. */
@@ -27,9 +32,10 @@ export function pathQuery(
     visited: new Set([start.id]),
     truncated: false,
   };
-  const path = callRoute(store, search, start.id, target.id, depth, limit);
+  const bound = Math.max(limit, ROUTE_SEARCH_BOUND);
+  const path = callRoute(store, search, start.id, target.id, depth, bound);
   const { observed, visited: allVisited } = search;
-  let truncated = search.truncated;
+  let truncated = search.truncated || observed.size > limit;
   // A separate reverse walk exposes unresolved suggestions, never relabels them
   // as definite paths. It has its own explicitly reported budget.
   const possibleReports = [];
@@ -142,10 +148,10 @@ export function pathQuery(
       certainty: path?.certainty ?? null,
       symbols: path?.ids.map(symbol) ?? [],
       links: links(path?.edges ?? []),
-      observedLinks: links([...observed.values()]),
+      observedLinks: links([...observed.values()].slice(0, limit)),
       depth,
-      maxNodes,
-      maxEdges: limit,
+      maxNodes: bound,
+      maxEdges: bound,
       visited: allVisited.size,
     },
     truncated,

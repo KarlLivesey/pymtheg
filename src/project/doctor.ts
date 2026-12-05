@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { printLegacyNotice } from "../storage/legacy.js";
 import { findProjectRoot, openDatabase } from "../storage/local.js";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -239,38 +239,16 @@ async function codeGraph(): Promise<Check[]> {
   }
 }
 /**
- * Optional: whether the packages the project's Cargo.lock pins have their
- * source in Cargo's cache, which the Rust graph reads. Nothing is fetched.
+ * Optional: whether the Cargo dependencies the project names have their
+ * source in Cargo's cache, which the Rust graph reads. Missing packages are
+ * fetched as an index run fetches them; a failed fetch is reported.
  */
 async function rustDependencySource(): Promise<Check | undefined> {
-  let text: string;
-  try {
-    text = await readFile(
-      join(findProjectRoot(process.cwd()), "Cargo.lock"),
-      "utf8",
-    );
-  } catch {
-    return undefined;
-  }
-  const { cargoHome, missingDependencySources } = await import(
-    "../graph/languages/rust/dependency-source.js"
+  const { checkDependencySources } = await import(
+    "../graph/languages/rust/dependency-check.js"
   );
-  const { locked, missing } = missingDependencySources(
-    [{ path: "Cargo.lock", status: "clean", text }],
-    cargoHome(process.env),
-  );
-  if (!locked) return undefined;
-  return missing
-    ? {
-        name: "Rust dependency source",
-        status: "missing",
-        detail: `${missing} of ${locked} packages pinned in Cargo.lock have no source in Cargo's cache, so links into them stay unresolved; \`cargo fetch\` would make them available (Pymtheg never fetches)`,
-      }
-    : {
-        name: "Rust dependency source",
-        status: "ready",
-        detail: `All ${locked} packages pinned in Cargo.lock have their source in Cargo's cache`,
-      };
+  const result = await checkDependencySources(findProjectRoot(process.cwd()));
+  return result && { name: "Rust dependency source", ...result };
 }
 export async function doctor(
   signal: AbortSignal,

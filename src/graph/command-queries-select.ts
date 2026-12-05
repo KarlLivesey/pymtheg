@@ -95,7 +95,9 @@ export function selectSymbols(
 /** Suggestions for a selector that selected nothing, never a selection:
  * symbols whose identity, written without `impl`, generic arguments, a
  * trait-for prefix, receiver punctuation or spaces, ends with the input
- * written the same way; else symbols with the input's last name. At most 5. */
+ * written the same way; else symbols with the input's last name; else
+ * symbols whose name or identity contains that name in any letter case,
+ * ranked as `search` ranks them. At most 5. */
 export function nearMatches(
   store: SqliteGraphStore,
   { located }: QueryView,
@@ -126,5 +128,10 @@ export function nearMatches(
       wanted.every((part, i) => have[have.length - wanted.length + i] === part)
     );
   });
-  return (tail.length ? tail : named).slice(0, 5).map(located);
+  const suggested = tail.length
+    ? tail
+    : named.length
+      ? named
+      : graphStore.searchSymbols(store, name, 5);
+  return suggested.slice(0, 5).map(located);
 }
