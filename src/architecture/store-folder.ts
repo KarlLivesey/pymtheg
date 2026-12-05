@@ -7,6 +7,8 @@ import { decodeUtf8 } from "../shared/text.js";
 import {
   documentSkipReason,
   excludedDirectory,
+  exclusionLedger,
+  recordExclusion,
   recordSkipped,
   skippedDocuments,
   type DocumentSelection,
@@ -29,7 +31,7 @@ export async function readArchitectureFolder(
       throw error;
     }),
     documents: ArchitectureDocument[] = [],
-    excluded: string[] = [],
+    excluded = exclusionLedger(),
     skipped = skippedDocuments(),
     singleFile = (await stat(root)).isFile();
   function skip(
@@ -50,7 +52,7 @@ export async function readArchitectureFolder(
       "too-large": "exceeds the 16 MiB document limit",
       excluded: "excluded",
     }[reason];
-    excluded.push(name + " (" + (legacyLabel ?? label) + ")");
+    recordExclusion(excluded, name + " (" + (legacyLabel ?? label) + ")");
   }
   let bytes = 0;
   async function readDocument(path: string, name: string) {
@@ -121,5 +123,11 @@ export async function readArchitectureFolder(
   if (singleFile) await readDocument(root, root.split("/").at(-1)!);
   else if ((await stat(root)).isDirectory()) await visit(root);
   else skip(input.split("/").at(-1)!, "special-file", "entry");
-  return { root, documents, excluded, skipped };
+  return {
+    root,
+    documents,
+    excluded: [...excluded.labels],
+    excludedOmitted: excluded.omitted,
+    skipped,
+  };
 }
