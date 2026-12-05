@@ -658,12 +658,10 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   name being looked up. The graph inspects captured `macro_rules!` arms,
   including reachable macros in the checkout, and recognizes the standard
   expression and literal-producing macros. Standard `thread_local!`
-  contributes its input names. A proven external function-like macro needs
-  item-identifier input for the `rust-external-macro-name` assumption.
-  Attributes and derives also withhold names formed from whole
-  case-insensitive components of an input item name. Opaque layout
-  expansions, known identifier generators and competing glob imports can
-  still withhold the link. See [C-12](changes/C-12.md).
+  contributes its input names. A dependency crate's macro (bang, derive or
+  attribute) has no bounded set of names without its source, so names
+  beside it stay unresolved; the `rust-external-macro-name` assumption is
+  no longer applied. See [C-12](changes/C-12.md).
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
