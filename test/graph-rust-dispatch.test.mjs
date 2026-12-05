@@ -70,6 +70,27 @@ test("a single trait impl never proves dispatch; a path call through it is stati
     ["impl T for A::f", "impl U for A::f"],
   );
 });
+test("a std trait's associated function through a checkout type path", async () => {
+  // No inherent `f` and one std trait in scope: a written impl is the call,
+  // a std derive links the trait item, and a generic trait's impl is the one
+  // whose parameter is the argument's type (E0119 keeps others out).
+  const g = await graph(
+    lib(
+      `#[derive(Default)] struct Cfg; struct W; impl Default for W { fn default() -> Self { W } }
+struct One(u8); impl From<u8> for One { fn from(n: u8) -> Self { One(n) } } impl From<&str> for One { fn from(_s: &str) -> Self { One(0) } }
+fn run(small: u8, wide: u16) { let _ = Cfg::default(); let _ = W::default(); let _ = One::from(small); let _ = One::from("a"); let _ = One::from(wide); }`,
+    ),
+  );
+  assert.deepEqual(
+    g.library("calls", "Cfg::default").map((t) => t?.symbol),
+    ["default::Default::default"],
+  );
+  g.one("W::default", "impl Default for W::default");
+  assert.deepEqual(
+    g.targets("One::from").map((ts) => ts.map((t) => t.identity)),
+    [["impl From<u8> for One::from"], ["impl From<&str> for One::from"], []],
+  );
+});
 test("unknown trait defaults cannot be omitted from a candidate set", async () => {
   const g = await graph(
     lib(

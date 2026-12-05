@@ -139,19 +139,12 @@ export function stdTraitPathTarget(
   if (!argument || argument === `s:${t.id}`) return undefined;
   const matches = own.filter((m) => {
     const impl = st.byLocalKey.get(m.implKey)!;
-    const written = withoutLifetimes(str(data(impl).trait)).replace(
-      /\s+/g,
-      "",
-    );
+    const written = withoutLifetimes(str(data(impl).trait)).replace(/\s+/g, "");
     const parameter = /^(?:[\w:]*::)?\w+<(.+)>$/.exec(written)?.[1];
     if (!parameter || /[<>,]/.test(parameter)) return false;
     return (
-      typeIdentity(
-        st,
-        parameter,
-        m.declarationPlace,
-        str(data(impl).scope),
-      ) === argument
+      typeIdentity(st, parameter, m.declarationPlace, str(data(impl).scope)) ===
+      argument
     );
   });
   return matches.length === 1 ? matches[0]!.symbol : undefined;
@@ -348,7 +341,11 @@ function typeIdentity(
       ? `&${ref[1] ? "mut " : ""}${inner}`
       : undefined;
   }
-  if (!/^(?:::)?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*$/u.test(text))
+  if (
+    !/^(?:::)?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*$/u.test(
+      text,
+    )
+  )
     return undefined;
   const found = find(st, text, loc, scope, "type");
   if (!found.complete || found.failedFiles?.length) return undefined;

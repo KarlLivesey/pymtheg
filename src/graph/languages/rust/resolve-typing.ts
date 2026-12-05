@@ -180,7 +180,8 @@ export function pathCallTargetsUncached(
           )
         : undefined;
     const target =
-      traitTarget ?? (stdTarget && !isLibraryTarget(stdTarget) ? stdTarget : undefined);
+      traitTarget ??
+      (stdTarget && !isLibraryTarget(stdTarget) ? stdTarget : undefined);
     result = target
       ? { symbols: [target], complete: true }
       : callableFound
