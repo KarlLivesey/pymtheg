@@ -213,12 +213,11 @@ expect(caller.items[0].qualifiedName === "search");
 expect(callers.summary.query.classCounts.definite === 1);
 // => summary.query.classCounts: { definite: 1, candidateSet: 0, unresolved: 0 }
 
-const sink = await graph({ action: "callers", query: "impl Sink for Counter::sink" });
-expect(sink.summary.query.hasPossibleCallers === true && sink.summary.query.classCounts.definite === 0);
-const possible = await call("graph_result", { jobId: sink.jobId, section: "possible_callers" });
-expect(possible.items[0].certainty === "unresolved" && possible.items[0].targetName === "s.sink" && possible.items[0].at === "src/lib.rs:24:35");
-// => possible_callers: [{ certainty: "unresolved", targetName: "s.sink", matchKind: "target-hint", at: "src/lib.rs:24:35" }]
-// An empty links list with hasPossibleCallers: true does not mean "nobody calls this".
+const sink = await graph({ action: "callers", query: "Sink::sink" });
+const via = await call("graph_result", { jobId: sink.jobId, section: "links" });
+expect(via.items.length === 1 && via.items[0].certainty === "definite" && via.items[0].at === "src/lib.rs:24:35");
+// => links: [{ certainty: "definite", kind: "calls", at: "src/lib.rs:24:35", source: "symbol:…" }]
+// A call through a trait bound points at the trait method, not at each implementation.
 
 const callees = await graph({ action: "callees", query: "Restock" });
 const out = await call("graph_result", { jobId: callees.jobId, section: "links" });

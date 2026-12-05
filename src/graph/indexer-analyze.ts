@@ -12,7 +12,7 @@ import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   failure,
   message,
-  needsContext,
+  ownsContext,
   placeholder,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
@@ -55,6 +55,8 @@ export interface AnalysisRun {
   contexts: readonly ContextFile[];
   changed: ReadonlySet<string>;
   changedContexts: readonly string[];
+  /** Followed context paths (before or now) and the module following each. */
+  followedContexts: ReadonlyMap<string, string>;
   indexedBefore: boolean;
   /** Each analysing module's held parse records (C-53). */
   staging: ParseStaging;
@@ -154,9 +156,7 @@ export async function analyzeModule(
       .filter((file) => file.module === module.id)
       .map((file) => file.path),
   );
-  const ownContexts = run.contexts.filter((file) =>
-    needsContext(module, file.path),
-  );
+  const ownContexts = run.contexts.filter((file) => ownsContext(module, file));
   let previousResultHashes: Map<string, string> | undefined;
   const releaseStoredResults = () => {
     if (previousResultHashes) return;
@@ -248,7 +248,14 @@ export async function analyzeModule(
               }
             : {}),
           changedContextFiles: [
-            ...run.changedContexts.filter((path) => needsContext(module, path)),
+            ...run.changedContexts.filter((path) =>
+              ownsContext(module, {
+                path,
+                ...(run.followedContexts.has(path) && {
+                  followedBy: run.followedContexts.get(path)!,
+                }),
+              }),
+            ),
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,

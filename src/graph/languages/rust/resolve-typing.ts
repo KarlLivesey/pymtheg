@@ -19,6 +19,8 @@ import {
   scopeTraceOf,
 } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
+import { stdMethodType, stdPathType } from "./resolve-std-probe.js";
+import { isStdText, stdTry } from "./resolve-std-types.js";
 import type { Data, Found, Place, Typing } from "./resolve-types.js";
 import {
   declarationPlace,
@@ -258,7 +260,18 @@ export function typing(
             loc,
           ),
         );
-        result = s ? resultOf(st, s) : { gap: "callee-unresolved" };
+        result = s
+          ? resultOf(st, s)
+          : selfPath
+            ? { gap: "callee-unresolved" }
+            : stdPathType(
+                st,
+                compact(str(r.p)),
+                Number(r.c),
+                loc,
+                str(r.s),
+                site,
+              );
         break;
       }
       case "u": {
@@ -288,6 +301,11 @@ export function typing(
         const t = inner();
         if (isGap(st, t)) result = t;
         else if (t.future) result = { gap: "future-receiver" };
+        else if (isStdText(t.text))
+          result =
+            Number(r.cm) === Number(r.c)
+              ? stdMethodType(st, t, str(r.n), Number(r.c), loc, site)
+              : { gap: "receiver-method-unresolved" };
         else {
           const s = single(
             st,
@@ -309,13 +327,21 @@ export function typing(
               site,
             ),
           );
-          result = s ? resultOf(st, s) : { gap: "receiver-method-unresolved" };
+          result = s
+            ? resultOf(st, s)
+            : Number(r.cm) === Number(r.c)
+              ? stdMethodType(st, t, str(r.n), Number(r.c), loc, site)
+              : { gap: "receiver-method-unresolved" };
         }
         break;
       }
       case "f": {
         const t = inner();
-        result = isGap(st, t) ? t : fieldOf(st, t, str(r.n), loc);
+        result = isGap(st, t)
+          ? t
+          : isStdText(t.text)
+            ? { gap: "field-owner" }
+            : fieldOf(st, t, str(r.n), loc);
         break;
       }
       case "ref": {
@@ -338,7 +364,7 @@ export function typing(
       }
       case "try": {
         const t = inner();
-        result = isGap(st, t) ? t : unwrapTry(st, t);
+        result = isGap(st, t) ? t : (stdTry(st, t) ?? unwrapTry(st, t));
         break;
       }
       case "await": {

@@ -3,12 +3,15 @@
 // phase's records, and the link data both read.
 import type { ContextFile, GraphFile, Json } from "../../types.js";
 import { crates } from "./cargo.js";
+import type { DependencySources } from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
 
 export type RustAnalysisInput = {
   projectId: string;
   files: readonly Pick<GraphFile, "path" | "module" | "result">[];
   contextFiles: Parameters<typeof crates>[0];
+  /** Locked dependency source read for this index (dependency-source.ts). */
+  dependencySources?: DependencySources;
   /**
    * C-43: the toolchain route is on and answered. Links carrying `tc` (a
    * checkout symbol id from the strict join) are decided here.
@@ -167,12 +170,14 @@ export function resolutionInput(
   projectId: string,
   records: readonly RustRecord[],
   contextFiles: Parameters<typeof crates>[0],
+  dependencySources?: DependencySources,
 ) {
   const rust = records.filter((file) => file.module === "rust");
   const facts = rust.map((file) => fileFacts(projectId, file));
   return {
     projectId,
     contextFiles,
+    ...(dependencySources ? { dependencySources } : {}),
     files: rust.map(({ path, module, result }) => {
       const { status, diagnostics, data } = result;
       return {

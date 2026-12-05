@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
-// A small lockfile with explicit registry dependencies for graph fixtures.
+// A small lockfile with explicit registry dependencies for graph fixtures,
+// and a Cargo home holding the registry source of chosen lock entries.
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 export function macroLock(packages, ownerVersion = "0.0.0") {
   const packageRow = (name, version, dependencies, source) =>
     `[[package]]\nname=${JSON.stringify(name)}\nversion=${JSON.stringify(version)}\n` +
@@ -29,4 +34,45 @@ export function macroLock(packages, ownerVersion = "0.0.0") {
       )
       .join("")
   );
+}
+
+/**
+ * Points CARGO_HOME at a registry holding `packages` ([name, version,
+ * files]) for this test; `pin(lock)` adds their checksums to a lockfile.
+ */
+export async function registrySource(t, packages) {
+  const home = await mkdtemp(join(tmpdir(), "pymtheg-cargo-home-"));
+  const previous = process.env.CARGO_HOME;
+  process.env.CARGO_HOME = home;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.CARGO_HOME;
+    else process.env.CARGO_HOME = previous;
+    await rm(home, { recursive: true, force: true });
+  });
+  const checksums = new Map();
+  for (const [name, version, files] of packages) {
+    const archive = `${name}-${version} archive`;
+    checksums.set(
+      `${name}@${version}`,
+      createHash("sha256").update(archive).digest("hex"),
+    );
+    const cache = join(home, "registry/cache/index");
+    await mkdir(cache, { recursive: true });
+    await writeFile(join(cache, `${name}-${version}.crate`), archive);
+    for (const [path, text] of Object.entries({ ".cargo-ok": "", ...files })) {
+      const at = join(home, "registry/src/index", `${name}-${version}`, path);
+      await mkdir(dirname(at), { recursive: true });
+      await writeFile(at, text);
+    }
+  }
+  return {
+    pin: (lock) =>
+      lock.replace(
+        /name="([^"]+)"\nversion="([^"]+)"\n/g,
+        (row, name, version) =>
+          checksums.has(`${name}@${version}`)
+            ? `${row}checksum="${checksums.get(`${name}@${version}`)}"\n`
+            : row,
+      ),
+  };
 }
