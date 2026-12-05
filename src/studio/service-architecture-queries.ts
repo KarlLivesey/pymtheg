@@ -53,7 +53,8 @@ import {
   storeRevisionsById,
   storeReviewHistory,
   storeRevisionPage,
-  storeRevisions,
+  storeRevisionLabelCount,
+  storeRevisionMetadata,
   storeWithdrawalHistory,
 } from "../architecture/store.js";
 
@@ -166,10 +167,12 @@ export async function implementationVersions(
       limit,
     });
     const store = await architectureAccess.open(architecture);
+    // One pass over the stored metadata; only the requested page is kept.
     return versionCatalog(
-      store ? storeRevisions(store, false) : [],
+      store ? storeRevisionMetadata(store) : [],
       store ? storeActiveRevisionId(store) : null,
       query,
+      store ? (label) => storeRevisionLabelCount(store, label) : undefined,
     );
   } catch (error) {
     throw new StudioError(
