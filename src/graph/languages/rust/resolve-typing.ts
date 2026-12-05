@@ -11,6 +11,8 @@ import {
   lazyHit,
 } from "./resolve-lazy.js";
 import { methods } from "./resolve-methods.js";
+import { isLibraryTarget, stdTraitPathTarget } from "./resolve-std-paths.js";
+import { traitPathTarget } from "./resolve-type-paths.js";
 import {
   attachScopeTrace,
   merge,
@@ -73,6 +75,9 @@ export function pathCallTargets(
     str(d.genericBindings),
     str(d.pathArgumentSyntax),
     str(d.implArgumentSyntax),
+    // The argument's type can select a generic trait's impl.
+    d.argumentExpr ?? null,
+    str(d.argumentLiteralType),
     lookupMode(st),
   ]);
   const cached = st.pathCallCache.get(key);
@@ -148,7 +153,45 @@ export function pathCallTargetsUncached(
       str(d.genericBindings),
       str(selfPath ? d.implArgumentSyntax : d.pathArgumentSyntax),
     );
-    result = callableFound ? merge(st, [result, associated]) : associated;
+    const typePath = selfPath
+      ? str(d.implType)
+      : pathSyntax.slice(0, split).trim();
+    const traitTarget =
+      !callableFound &&
+      !associated.complete &&
+      associated.reason?.startsWith("trait-dispatch")
+        ? traitPathTarget(
+            st,
+            typePath,
+            pathSyntax.slice(split + 2).trim(),
+            loc,
+            scope,
+            str(d.genericBindings),
+          )
+        : undefined;
+    const stdTarget =
+      !traitTarget &&
+      !callableFound &&
+      !associated.complete &&
+      associated.reason?.startsWith("trait-dispatch")
+        ? stdTraitPathTarget(
+            st,
+            typePath,
+            pathSyntax.slice(split + 2).trim(),
+            loc,
+            scope,
+            d,
+            file,
+          )
+        : undefined;
+    const target =
+      traitTarget ??
+      (stdTarget && !isLibraryTarget(stdTarget) ? stdTarget : undefined);
+    result = target
+      ? { symbols: [target], complete: true }
+      : callableFound
+        ? merge(st, [result, associated])
+        : associated;
   }
   return {
     ...result,
