@@ -64,7 +64,7 @@ function computeAnchor(node: ts.Node): ts.Node | undefined {
       return undefined;
     return (
       ts.isClassDeclaration(owner)
-        ? isStatementContainer(owner.parent) && anchorOf(owner) === owner
+        ? anchorOf(owner) === owner
         : ts.isClassExpression(owner) && !!holderOf(owner)
     )
       ? node
@@ -163,8 +163,10 @@ function computeAnchor(node: ts.Node): ts.Node | undefined {
     }
     if (!ts.isClassLike(parent) || ts.isPropertyAssignment(node))
       return undefined;
+    // A class declared in a function body owns its members as one at
+    // module level does: each call creates a class from these declarations.
     const owner = ts.isClassDeclaration(parent)
-      ? isStatementContainer(parent.parent) && anchorOf(parent) === parent
+      ? anchorOf(parent) === parent
       : !!holderOf(parent);
     if (!owner) return undefined;
     return ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node)

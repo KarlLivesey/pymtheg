@@ -242,7 +242,7 @@ test("symbols cover the declaration kinds with scoped identities and exact UTF-1
     "  abstract area(): number;",
     "}",
     "export const Klass = class { method() {} };",
-    "function local() { function nested() {} }",
+    "function local() { function nested() {} class Box { open() {} } }",
     "",
   ].join("\n");
   await project({ "kinds.ts": text }, async (graph, report) => {
@@ -268,6 +268,9 @@ test("symbols cover the declaration kinds with scoped identities and exact UTF-1
         'function "ambient".amb',
         "function local",
         "function local.[local].nested",
+        // A class in a function body owns its members.
+        "class local.[local].Box",
+        "method local.[local].Box.open",
         "getter Shape.size",
         "interface global.Window",
         "method Klass.method",
