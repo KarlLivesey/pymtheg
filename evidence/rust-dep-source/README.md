@@ -35,3 +35,24 @@ pub fn rstest`; `indoc-2.0.8` `#[proc_macro] pub fn indoc`;
 Cold index time over the 19 pins: 4,091 s main, 3,293 s branch (shared
 server; redb, which has no lockfile, moved −19%, so the runs are noisy).
 Peak memory per repository within ±19% either way, the same spread as redb.
+
+## Rule 2: dependency `macro_rules!` bodies
+
+Same commands, on the 13 pins with a Cargo.lock (the other six read no
+source), comparing rule 2 (`ad2c81b8`) with rule 1 (same base):
+**+3,738 Level 2 links, 0 lost, 0 changed target** (dioxus 1,456, tauri
+826, mdBook 353, helix 305, ripgrep 227, alacritty 209, actix 181,
+tree-sitter 121, clap 32, axum 12, ratatui 10, rustls 6). Rust Level 2 on
+the 19 pins ≈ 40.98% → 41.24%. The gains are the macro links of `log`,
+`tracing`, `anyhow` and `syn` statement macros and the names beside them.
+Most of the 26,526 links #239 withheld stay withheld: they sit beside
+proc-macro derives and attributes (`#[derive(Serialize)]`, `#[component]`),
+whose expansion no source declaration bounds.
+
+Thirty gains at seed `rds2-v1` were checked: every target is the
+declaration the source names (`use log::{error, info}`,
+`use handlebars::{Handlebars, to_json}`, `use anyhow::{.., bail}`, local
+variants and functions), and the only non-standard macros in their modules
+are `log`, `tracing`, `anyhow` and `syn` macros whose arms emit
+expressions or blocks (e.g. `anyhow-1.0.102/src/macros.rs:58` `bail!` →
+`return $crate::__private::Err(..)`).
