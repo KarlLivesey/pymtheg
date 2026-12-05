@@ -49,6 +49,8 @@ function openCounts(open: OpenCount[], node: string) {
 export interface PlanOverlay {
   byNode: Map<string, PlanVersionItem[]>;
   planned: PlanVersionItem[];
+  /** Planned connections between items (record IDs, e.g. R1). */
+  connections: { from: string; to: string; kind: string }[];
 }
 
 export function draw(
@@ -155,10 +157,41 @@ export function draw(
           library: 0,
         });
   }
+  const drawnEdges = [...edges.values()];
+  if (overlay) {
+    // A planned connection joins the nodes that show its two items here: a
+    // planned node, or the node holding the item's code.
+    const shown = new Set(nodes.map((n) => n.id));
+    const nodeOf = new Map<string, string>();
+    for (const [node, items] of overlay.byNode)
+      for (const item of items)
+        if (shown.has(node) && !nodeOf.has(item.item))
+          nodeOf.set(item.item, node);
+    for (const item of overlay.planned)
+      if (shown.has(plannedNode(item)))
+        nodeOf.set(item.item, plannedNode(item));
+    const planned = new Map<string, DrawnEdge>();
+    for (const c of overlay.connections) {
+      const from = nodeOf.get(c.from),
+        to = nodeOf.get(c.to);
+      if (!from || !to || from === to) continue;
+      const key = from + "\u0000" + to;
+      const edge = planned.get(key) ?? {
+        from,
+        to,
+        kinds: {},
+        allOf: false,
+        planned: true,
+      };
+      edge.kinds[c.kind] = (edge.kinds[c.kind] ?? 0) + 1;
+      planned.set(key, edge);
+    }
+    drawnEdges.push(...planned.values());
+  }
   return {
     nodes,
     // Links inside one node are part of its count, not an arrow.
-    edges: [...edges.values()].filter((e) => e.from !== e.to),
+    edges: drawnEdges.filter((e) => e.from !== e.to),
   };
 }
 
