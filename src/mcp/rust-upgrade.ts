@@ -36,7 +36,7 @@ export function createRustUpgrade(
       ((at) =>
         spawn(
           process.execPath,
-          [cliMain(), "graph", "index", "--root", at, "--format", "json"],
+          [cliMain(), "graph", "index", "--root", at, "--json"],
           { cwd: at, stdio: "ignore", detached: true },
         )),
     child: undefined,
