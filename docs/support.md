@@ -1731,8 +1731,11 @@ symbol is present and that is new or changed since the item entered the
 version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
 until every item is built, dropped or carried; it records the outcome and
 starts the next version with the carried items. Progress is given per version
-and per group. Drift compares planned record connections with resolved graph
-links between their linked code: `unplanned`, `missing`, and `unconfirmed`
+and per group. A linked symbol stands for its members too, by the graph's
+ownership links (`receiver`, `contains`), so a Go type counts its methods for
+built and drift; Rust methods count when their `impl` block is linked. Drift
+compares planned record connections with resolved graph links between their
+code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
 `plan_versions` (reads the graph as last synced). CLI: `pymtheg plan`
 (`finish` exits 1 while items remain). Not yet built: Studio display.
