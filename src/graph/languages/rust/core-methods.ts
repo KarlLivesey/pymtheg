@@ -14,7 +14,7 @@ import {
   stdMethods,
 } from "./std-table.js";
 
-/** Whether a method of this name is in the table at all, for a quick refusal. */
+/** Whether a method or trait item of this name is in the table, for a quick refusal. */
 export function coreMethodName(name: string): boolean {
   return methodNames().has(name);
 }
@@ -24,6 +24,8 @@ function methodNames(): Set<string> {
   if (!names) {
     names = new Set();
     for (const list of rustStdTable().methods.values())
+      names.add(list[0]!.name);
+    for (const list of rustStdTable().traitItems.values())
       names.add(list[0]!.name);
   }
   return names;

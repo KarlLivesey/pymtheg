@@ -70,20 +70,31 @@ export function instantiate(
   params: ReadonlyMap<string, string>,
   self: string,
 ): string {
-  return text.replace(
-    /@?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*/gu,
-    (path) => {
-      if (path.startsWith("@")) return path;
-      if (/^(?:core|alloc|std)::/.test(path)) return `@${path}`;
-      if (path === "Self") return self;
-      const value = params.get(path);
-      if (value !== undefined) return value;
-      // Table parameters are single capitalized names; primitives and
-      // keywords are lower case.
-      return /^[A-Z]/.test(path) && !path.includes("::") ? "_" : path;
-    },
-  );
+  // Protected parts are already instantiated.
+  return text
+    .split(/(\uE000[^\uE000\uE001]*\uE001)/)
+    .map((part, i) =>
+      i % 2
+        ? part.slice(1, -1)
+        : part.replace(
+            /@?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*/gu,
+            (path) => {
+              if (path.startsWith("@")) return path;
+              if (/^(?:core|alloc|std)::/.test(path)) return `@${path}`;
+              if (path === "Self") return self;
+              const value = params.get(path);
+              if (value !== undefined) return value;
+              // Table parameters are single capitalized names; primitives
+              // and keywords are lower case.
+              return /^[A-Z]/.test(path) && !path.includes("::") ? "_" : path;
+            },
+          ),
+    )
+    .join("");
 }
+
+/** Marks instantiated text so a later `instantiate` keeps it as it is. */
+export const protect = (text: string) => `\uE000${text}\uE001`;
 
 /** The type a table signature's result has at a receiver. */
 export function stdResult(
