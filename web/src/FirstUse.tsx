@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+// The first-use page of an empty workspace: open the architecture workspace
+// or start a small design from a recipe.
+export function FirstUse({
+  onArchitecture,
+  onNewDesign,
+}: {
+  onArchitecture: () => void;
+  onNewDesign: () => void;
+}) {
+  return (
+    <section className="first-use">
+      <span className="eyebrow">WORK OUT THE DESIGN BEFORE THE CODE</span>
+      <h1>Bring your design together</h1>
+      <p>
+        Keep the whole architecture in one place, then check the parts where a
+        decision needs testing.
+      </p>
+      <div className="first-use-doors">
+        <article>
+          <h2>Plan your architecture</h2>
+          <p>
+            Bring existing documents, requirements and decisions together. Link
+            plans to contracts and keep track of changes and open questions.
+          </p>
+          <button className="button primary" onClick={onArchitecture}>
+            Open architecture workspace
+          </button>
+        </article>
+        <article>
+          <h2>Try a small design</h2>
+          <p>
+            Describe inputs, a business decision or a retry. See missing cases
+            and repeated work with a guided example.
+          </p>
+          <button className="button secondary" onClick={onNewDesign}>
+            Start with a recipe
+          </button>
+        </article>
+      </div>
+      <div className="first-use-steps">
+        <article>
+          <b>1. Choose a small question</b>
+          <p>For example: will these calls fit the budget?</p>
+        </article>
+        <article>
+          <b>2. Describe the inputs and steps</b>
+          <p>Use a form or edit the design text. No service is run.</p>
+        </article>
+        <article>
+          <b>3. Check, change, check again</b>
+          <p>See the consequence of one decision while it is easy to change.</p>
+        </article>
+      </div>
+    </section>
+  );
+}
