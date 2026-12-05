@@ -12,13 +12,9 @@
  * Every exported function returns plain JSON-safe data and writes nothing to
  * stdout/stderr, so CLI and MCP wrappers only format. */
 import type { GraphSymbol } from "../graph/types.js";
-import {
-  graphView,
-  openGraph,
-  runGraph,
-  symbolReference,
-} from "./code-links-graph.js";
-import { recordTwins, resolveAll } from "./code-links-resolve.js";
+import { graphView, openGraph } from "./code-links-graph.js";
+import { resolveAll } from "./code-links-resolve.js";
+import { captureSymbol, chooseSymbol } from "./code-links-select.js";
 import {
   planningRecords,
   projectRoot,
@@ -29,8 +25,6 @@ import {
 import {
   CodeLinkError,
   codeLinkSchema,
-  type CodeFingerprint,
-  type CodeSymbolRef,
   type CodeLinkOptions,
   type GraphSummary,
   type StoredCodeLink,
@@ -65,6 +59,7 @@ export {
   type CodeLinkIdInput,
   type CreateRequirementInput,
   type CreateRequirementResult,
+  type RefreshCodeLinkInput,
   type RefreshCodeLinkResult,
   type RemoveCodeLinkResult,
 } from "./code-links-edit.js";
@@ -114,17 +109,6 @@ export interface CreateCodeLinkResult {
   message: string;
 }
 
-const summarizeLocated = (
-  s: GraphSymbol & { line?: number },
-): SymbolSummary => ({
-  graphId: s.id,
-  language: s.module,
-  path: s.file,
-  kind: s.kind,
-  identity: s.identity,
-  name: s.name,
-  line: typeof s.line === "number" ? s.line : null,
-});
 export async function createCodeLink(
   input: CreateCodeLinkInput,
 ): Promise<CreateCodeLinkResult> {
@@ -143,75 +127,26 @@ export async function createCodeLink(
           ? `“${input.record}” names several planning records; use a record ID. Nothing was linked.`
           : `No planning record “${input.record}”. Create it with “link requirement”. Nothing was linked.`,
       };
-    const response = await runGraph(
-      {
-        command: "symbol",
-        args: [input.selector],
-        root,
-        noSync: input.noSync ?? false,
-      },
-      input.signal,
-    );
-    const graph: GraphSummary = {
-      complete: response.sync.complete,
-      syncMode: response.sync.mode,
-      failedFiles: response.failedFiles,
-      staleFiles: response.staleFiles.map((f) => f.path),
-      warnings: response.warnings.map((w) => `${w.code}: ${w.message}`),
-    };
-    const data = (response.data ?? {}) as {
-      symbol?: GraphSymbol & { line?: number };
-      inputs?: {
-        matches: (GraphSymbol & { line?: number })[];
-        nearMatches?: (GraphSymbol & { line?: number })[];
-      }[];
-    };
-    if (!data.symbol) {
-      const matches = (data.inputs?.[0]?.matches ?? []).map(summarizeLocated);
-      const near = data.inputs?.[0]?.nearMatches ?? [];
-      const failedNote = response.failedFiles.length
-        ? ` Failed files may hide it: ${response.failedFiles.map((f) => f.path).join(", ")}.`
-        : "";
+    const choice = await chooseSymbol(root, input.selector, input);
+    const graph = choice.graph;
+    if (!choice.symbol)
       return {
         schema: codeLinkSchema,
         ...empty,
         graph,
-        status: matches.length ? "ambiguous-selector" : "selector-not-found",
-        matches,
-        message: matches.length
-          ? `Selector “${input.selector}” matches ${matches.length} symbols; choose one (a symbol: ID or path:line). Nothing was linked.`
-          : `No symbol matches “${input.selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""} Nothing was linked.`,
+        status: choice.matches.length
+          ? "ambiguous-selector"
+          : "selector-not-found",
+        matches: choice.matches,
+        message: `${choice.message} Nothing was linked.`,
       };
-    }
-    const symbol = data.symbol;
-    const codeGraph = openGraph(root)!;
-    let fingerprint: CodeFingerprint,
-      fileState: string,
-      reason: string,
-      ref: CodeSymbolRef,
-      twins: StoredCodeLink["twins"];
-    try {
-      ({ fingerprint, fileState, reason, ref, twins } =
-        graphStore.readCommandSnapshot(codeGraph, () => {
-          const view = graphView(codeGraph, response.failedFiles);
-          const current = graphStore.getSymbol(codeGraph, symbol.id);
-          if (!current)
-            throw new CodeLinkError(
-              "graph-changed",
-              "Graph changed while linking; retry.",
-            );
-          const state = view.fileStatus(symbol.file);
-          return {
-            fingerprint: view.fingerprint(current),
-            ref: symbolReference(view, current),
-            twins: recordTwins(view, current),
-            fileState: state?.status ?? "missing",
-            reason: state?.reason ?? "",
-          };
-        }));
-    } finally {
-      graphStore.close(codeGraph);
-    }
+    const symbol = choice.symbol;
+    const { fingerprint, fileState, reason, ref, twins } = captureSymbol(
+      root,
+      symbol,
+      choice.failedFiles,
+      "linking",
+    );
     if (fileState !== "clean")
       return {
         schema: codeLinkSchema,

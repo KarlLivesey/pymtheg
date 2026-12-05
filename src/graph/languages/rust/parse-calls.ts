@@ -17,7 +17,7 @@ import {
 } from "./parse-syntax.js";
 
 export function createCallLinks(cx: ParseContext) {
-  const { text, bindings, receiverData } = cx;
+  const { text, bindings, receiverData, chainData } = cx;
   const { link } = cx.linker;
   const { argumentSyntax, genericBindings } = cx.memo;
   const { localData } = cx.locals;
@@ -49,6 +49,7 @@ export function createCallLinks(cx: ParseContext) {
     };
     const range = { start: call.start, end: call.end };
     const targetName = text.slice(call.start, call.end).replace(/\br#/g, "");
+    const impl = { type: implType, node: implNode, scope: implScope };
     if (call.method) {
       const receiver = call.receiver;
       const name = receiver ? compact(receiver.text) : "";
@@ -93,6 +94,13 @@ export function createCallLinks(cx: ParseContext) {
           blocked:
             !receiverType ||
             genericShadow(anchor, receiverType.split("::")[0]!),
+          // A local with no written type: its value's recipe, as outside
+          // the macro (the arguments' expansion is proved separately).
+          ...(!receiverType && !self && fn && receiver?.type === "identifier"
+            ? receiverData(receiver, fn, scope, impl)
+            : fn && call.chain
+              ? chainData(call.chain, fn, scope, impl)
+              : {}),
           ...macroData,
         },
         range,

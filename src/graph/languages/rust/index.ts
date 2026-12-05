@@ -17,6 +17,10 @@ import { prepareDependencyParser } from "./dependency-facts.js";
 import { dependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
+import {
+  type DependencyInputs,
+  retryNextRun,
+} from "../../dependency-inputs.js";
 import { moduleVersion } from "../module-version.js";
 
 export {
@@ -28,7 +32,7 @@ export {
 export { rustPhases } from "./index-phases.js";
 
 // The leading number is a readable label; bumping it is no longer required.
-const VERSION = moduleVersion("rust", "84");
+const VERSION = moduleVersion("rust", "85");
 
 /**
  * The Cargo contexts the phases read, with a lock derived beside every
@@ -41,6 +45,8 @@ async function rustContexts(
     root: string;
     signal?: AbortSignal | undefined;
     notice?: ((notice: ModuleNotice) => void) | undefined;
+    fetch?: boolean | undefined;
+    inputs?: DependencyInputs | undefined;
   },
 ) {
   const base = cargoInputs(contextFiles);
@@ -53,12 +59,21 @@ async function rustContexts(
     analysis
       ? {
           cargo: await hostCargo(analysis.root),
-          fetch: true,
+          fetch: analysis.fetch !== false,
           signal: analysis.signal,
         }
       : {},
   );
   for (const notice of notices) analysis?.notice?.(notice);
+  // A failed fetch is tried again on the next run, whatever else changes;
+  // the records are this run's, so a fetch that worked leaves none.
+  if (analysis?.inputs) {
+    analysis.inputs.entries.clear();
+    analysis.inputs.refreshed = true;
+    for (const notice of notices)
+      for (const file of notice.files)
+        retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
+  }
   current = { key, contexts };
   return contexts;
 }
@@ -87,6 +102,8 @@ const rust: LanguageModule = {
     "**/.cargo/config",
   ],
   incrementalAnalysis: true,
+  // Records a failed dependency fetch, so the next run retries it.
+  dependencyInputs: true,
   // Read by path: without the toolchain route only the facts are read, as
   // text, and decoded where the phase runs (no source text, no deep clone).
   readsAnalysisInput: true,
@@ -102,6 +119,8 @@ const rust: LanguageModule = {
     changedContextFiles,
     toolchain,
     notice,
+    fetchDependencies,
+    dependencyInputs,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -120,7 +139,15 @@ const rust: LanguageModule = {
     const checkout = root ?? toolchain?.root;
     const contexts = await rustContexts(
       contextFiles,
-      checkout === undefined ? undefined : { root: checkout, signal, notice },
+      checkout === undefined
+        ? undefined
+        : {
+            root: checkout,
+            signal,
+            notice,
+            fetch: fetchDependencies,
+            inputs: dependencyInputs,
+          },
     );
     const context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),

@@ -6,7 +6,7 @@ import type { Node } from "web-tree-sitter";
 import { fileURLToPath } from "node:url";
 import { docAbove, docAtStart } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
-import { createTagsParser } from "../../tree-sitter.js";
+import { createTagsParser, type TagsPass } from "../../tree-sitter.js";
 import type {
   Json,
   ParseResult,
@@ -14,6 +14,7 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { createParseContext } from "./parse-context.js";
+import { endParents, recordChildren, startParents } from "./parse-parents.js";
 import { macroAttributes } from "./parse-macro-attributes.js";
 import { span } from "./parse-syntax.js";
 import { createVisitor } from "./parse-visit.js";
@@ -62,119 +63,128 @@ async function createHelper(): Promise<Helper> {
     // module independent of query files written for another grammar build.
     query: "(source_file) @file",
     mapDefinition: () => undefined,
-    secondPass({ tree, result }) {
-      const { path, text } = pending!;
-      let first: Node | null = null;
-      function errorNode(n: Node): void {
-        if (
-          (n.type === "ERROR" || n.isMissing) &&
-          (!first ||
-            n.startIndex < first.startIndex ||
-            (n.startIndex === first.startIndex && n.endIndex < first.endIndex))
-        )
-          first = n;
-        for (const c of n.children) errorNode(c);
+    secondPass(pass) {
+      // The walk for syntax errors records every node's parent on its way.
+      startParents(pass.tree);
+      try {
+        mapTree(pass);
+      } finally {
+        endParents();
       }
-      errorNode(tree.rootNode);
-      if (first) {
-        const bad = first as Node;
-        const textToken = (bad.text.trim().match(/^\S+/u)?.[0] ?? bad.type)
-          .slice(0, 40)
-          .replace(/[\r\n]/g, " ");
-        const lines = text.slice(0, bad.startIndex).split(/\r\n|[\r\n]/);
-        result.status = "failed";
-        result.symbols = [];
-        result.links = [];
-        result.diagnostics = [
-          {
-            message: `line ${lines.length}, column ${lines.at(-1)!.length + 1}: ${bad.isMissing ? `missing \`${bad.type}\`` : `unexpected \`${textToken}\``}`,
-            range: span(bad),
-          },
-        ];
-        return;
-      }
-      result.symbols.push({
-        key: "file",
-        name: path,
-        kind: "module",
-        identity: "$crate",
-        range: { start: 0, end: text.length },
-        data: { scope: "", unit: true, visibility: "private" },
-      });
-      const cx = createParseContext(text, result, tree.rootNode);
-      const {
-        attributeBindings,
-        conditionsOn,
-        effectiveAttributes,
-        macroUseConditions,
-        modulePath,
-        noImplicitPrelude,
-      } = cx.attributes;
-      const { attributeContext, attributeContexts, presenceAttributes } =
-        cx.contexts;
-      const fileMacroUse = macroUseConditions(tree.rootNode);
-      const fileModulePath = modulePath(tree.rootNode);
-      result.symbols[0]!.data = {
-        noStdConditions: effectiveAttributes(tree.rootNode)
-          .filter((a) => a.meta.name === "no_std")
-          .map((a) => a.guards),
-        noCoreConditions: effectiveAttributes(tree.rootNode)
-          .filter((a) => a.meta.name === "no_core")
-          .map((a) => a.guards),
-        ...(fileMacroUse.length ? { macroUseConditions: fileMacroUse } : {}),
-        ...(fileModulePath.paths.length || fileModulePath.pathOpaque
-          ? { innerModulePath: fileModulePath }
-          : {}),
-        ...(noImplicitPrelude(tree.rootNode)
-          ? { noImplicitPrelude: true }
-          : {}),
-        scope: "",
-        unit: true,
-        visibility: "private",
-        conditions: conditionsOn(tree.rootNode),
-        ...attributeContext(tree.rootNode),
-        opaqueItemAttributes: presenceAttributes(tree.rootNode),
-      };
-      const visit = createVisitor(cx);
-      for (const n of tree.rootNode.namedChildren)
-        visit(n, "file", "", null, "", "", conditionsOn(tree.rootNode));
-      const { opaqueAttributes, attributeInputs } = macroAttributes(cx);
-      const { pairedToolStart, lexicalScopes } = cx;
-      const pairedToolIndex =
-        pairedToolStart !== undefined &&
-        !cx.contexts.otherToolRegistration() &&
-        !opaqueAttributes.some(
-          (a) => a.name === "register_tool" && a.start !== pairedToolStart,
-        )
-          ? opaqueAttributes.findIndex(
-              (a) => a.name === "register_tool" && a.start === pairedToolStart,
-            )
-          : -1;
-      result.data = {
-        ...(pairedToolIndex < 0
-          ? {}
-          : { pairedToolRegistration: pairedToolIndex }),
-        // Source gates are interned separately from derived output conditions,
-        // so cached analyzed facts can be analyzed again without feedback.
-        hasSourceConditions: true,
-        attributeContexts,
-        attributeBindings: [...attributeBindings.values()].map((b) => ({
-          scope: lexicalScopes.get(b.node.id) ?? "",
-          names: [...b.names].sort(),
-          unknown: b.unknown,
-          helperUnknown: b.helperUnknown,
-          macroUse: b.macroUse,
-          macroUseImports: b.macroUseImports,
-        })),
-        opaqueCrateAliases: cx.opaqueCrateAliases,
-        opaqueItemScopes: [...cx.opaqueItemScopes],
-        standardMacroScopes: cx.standardMacroScopes,
-        opaqueAttributes,
-        attributeInputs,
-      };
-      addNotes(result.symbols, text);
     },
   });
+}
+
+/** One tree's symbols and links, or its first syntax error. */
+function mapTree({ tree, result }: TagsPass): void {
+  const { path, text } = pending!;
+  let first: Node | null = null;
+  function errorNode(n: Node): void {
+    if (
+      (n.type === "ERROR" || n.isMissing) &&
+      (!first ||
+        n.startIndex < first.startIndex ||
+        (n.startIndex === first.startIndex && n.endIndex < first.endIndex))
+    )
+      first = n;
+    const children = n.children;
+    recordChildren(n, children);
+    for (const c of children) errorNode(c);
+  }
+  errorNode(tree.rootNode);
+  if (first) {
+    const bad = first as Node;
+    const textToken = (bad.text.trim().match(/^\S+/u)?.[0] ?? bad.type)
+      .slice(0, 40)
+      .replace(/[\r\n]/g, " ");
+    const lines = text.slice(0, bad.startIndex).split(/\r\n|[\r\n]/);
+    result.status = "failed";
+    result.symbols = [];
+    result.links = [];
+    result.diagnostics = [
+      {
+        message: `line ${lines.length}, column ${lines.at(-1)!.length + 1}: ${bad.isMissing ? `missing \`${bad.type}\`` : `unexpected \`${textToken}\``}`,
+        range: span(bad),
+      },
+    ];
+    return;
+  }
+  result.symbols.push({
+    key: "file",
+    name: path,
+    kind: "module",
+    identity: "$crate",
+    range: { start: 0, end: text.length },
+    data: { scope: "", unit: true, visibility: "private" },
+  });
+  const cx = createParseContext(text, result, tree.rootNode);
+  const {
+    attributeBindings,
+    conditionsOn,
+    effectiveAttributes,
+    macroUseConditions,
+    modulePath,
+    noImplicitPrelude,
+  } = cx.attributes;
+  const { attributeContext, attributeContexts, presenceAttributes } =
+    cx.contexts;
+  const fileMacroUse = macroUseConditions(tree.rootNode);
+  const fileModulePath = modulePath(tree.rootNode);
+  result.symbols[0]!.data = {
+    noStdConditions: effectiveAttributes(tree.rootNode)
+      .filter((a) => a.meta.name === "no_std")
+      .map((a) => a.guards),
+    noCoreConditions: effectiveAttributes(tree.rootNode)
+      .filter((a) => a.meta.name === "no_core")
+      .map((a) => a.guards),
+    ...(fileMacroUse.length ? { macroUseConditions: fileMacroUse } : {}),
+    ...(fileModulePath.paths.length || fileModulePath.pathOpaque
+      ? { innerModulePath: fileModulePath }
+      : {}),
+    ...(noImplicitPrelude(tree.rootNode) ? { noImplicitPrelude: true } : {}),
+    scope: "",
+    unit: true,
+    visibility: "private",
+    conditions: conditionsOn(tree.rootNode),
+    ...attributeContext(tree.rootNode),
+    opaqueItemAttributes: presenceAttributes(tree.rootNode),
+  };
+  const visit = createVisitor(cx);
+  for (const n of tree.rootNode.namedChildren)
+    visit(n, "file", "", null, "", "", conditionsOn(tree.rootNode));
+  const { opaqueAttributes, attributeInputs } = macroAttributes(cx);
+  const { pairedToolStart, lexicalScopes } = cx;
+  const pairedToolIndex =
+    pairedToolStart !== undefined &&
+    !cx.contexts.otherToolRegistration() &&
+    !opaqueAttributes.some(
+      (a) => a.name === "register_tool" && a.start !== pairedToolStart,
+    )
+      ? opaqueAttributes.findIndex(
+          (a) => a.name === "register_tool" && a.start === pairedToolStart,
+        )
+      : -1;
+  result.data = {
+    ...(pairedToolIndex < 0 ? {} : { pairedToolRegistration: pairedToolIndex }),
+    // Source gates are interned separately from derived output conditions,
+    // so cached analyzed facts can be analyzed again without feedback.
+    hasSourceConditions: true,
+    attributeContexts,
+    attributeBindings: [...attributeBindings.values()].map((b) => ({
+      scope: lexicalScopes.get(b.node.id) ?? "",
+      names: [...b.names].sort(),
+      unknown: b.unknown,
+      helperUnknown: b.helperUnknown,
+      macroUse: b.macroUse,
+      macroUseImports: b.macroUseImports,
+    })),
+    opaqueCrateAliases: cx.opaqueCrateAliases,
+    opaqueItemScopes: [...cx.opaqueItemScopes],
+    standardMacroScopes: cx.standardMacroScopes,
+    opaqueAttributes,
+    attributeInputs,
+  };
+  addNotes(result.symbols, text);
 }
 /** Rust doc comments: `///` lines, outer doc blocks and `#[doc = "…"]` above an item, past its attributes. */
 const RUST_DOC = {
