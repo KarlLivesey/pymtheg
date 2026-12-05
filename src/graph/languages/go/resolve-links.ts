@@ -173,15 +173,19 @@ export function resolveExpression(
   const entity = denote(r, desc, link.file, 0);
   if (entity.e === "unknown" && entity.cause) return failed(entity.cause);
   if (entity.e !== "syms") return UNRESOLVED;
-  return link.kind === "calls"
-    ? expand(r, entity.syms)
-    : definite(r, entity.syms);
+  if (link.kind !== "calls") return definite(r, entity.syms);
+  const decision = expand(r, entity.syms);
+  // A local whose every write is known (`alts`): each written value is what
+  // the call runs at some point, so the call resolves to all of them.
+  return desc.k === "var" && desc.alts && decision.ids.length
+    ? { ...decision, all: true }
+    : decision;
 }
 
 /**
- * Possible targets of calling these values: an interface method value calls one
- * of the interface's implementations, so it expands to its dispatch set; if any
- * value's set is not known, the whole call is unresolved.
+ * Targets of calling these values: an interface method value calls the
+ * interface method; if any value's set is not known, the whole call is
+ * unresolved.
  */
 export function expand(r: GoResolver, syms: GraphSymbol[]): Decision {
   const specs = syms.filter(
@@ -222,7 +226,12 @@ export function member(
         (symbol) =>
           (symbol.data as { interface?: boolean } | undefined)?.interface,
       );
-      return specs.length ? dispatch(r, specs) : definite(r, found.syms);
+      if (specs.length) return dispatch(r, specs);
+      // Several declarations: each configuration's one answer (build
+      // variants of the type or of a promotion path), all real targets.
+      return found.syms.length > 1
+        ? { ...definite(r, found.syms), all: true }
+        : definite(r, found.syms);
     }
     case "tparam": {
       // Only the constraint's methods are callable; it must be among the candidates.
