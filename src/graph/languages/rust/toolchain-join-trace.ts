@@ -7,7 +7,13 @@
 import { parseSymbol, type ScipDocument } from "./scip.js";
 import type { JoinFile, LinkTrace, TraceEntry } from "./toolchain-join.js";
 import { category } from "./toolchain-join-symbols.js";
-import type { FileText, Occurrence } from "./toolchain-join-text.js";
+import {
+  type FileText,
+  type Occurrence,
+  textByte,
+  textOffset,
+  textSlice,
+} from "./toolchain-join-text.js";
 
 /** The documents' occurrences, by file, with their definitions. */
 export interface ScipOccurrences {
@@ -48,8 +54,8 @@ export function indexOccurrences(
       const def = (o.roles & 1) !== 0;
       // An invalid second local definition still makes the ID ambiguous.
       if (def && local) defCount.set(key, (defCount.get(key) ?? 0) + 1);
-      const s = t.offset(o.range[0], o.range[1], local);
-      const e = t.offset(o.range[2], o.range[3], local);
+      const s = textOffset(t, o.range[0], o.range[1], local);
+      const e = textOffset(t, o.range[2], o.range[3], local);
       if (s < 0 || e < s) continue;
       if (def) {
         if (!local) defCount.set(key, (defCount.get(key) ?? 0) + 1);
@@ -99,8 +105,8 @@ export function symbolsByFile(
         id: f.symbolIds[i]!,
         name: symbol.name,
         kind: symbol.kind,
-        start: t.byte(symbol.range.start),
-        end: t.byte(symbol.range.end),
+        start: textByte(t, symbol.range.start),
+        end: textByte(t, symbol.range.end),
       })),
     );
   }
@@ -129,145 +135,165 @@ export function symbolAt(
 }
 
 /** Design B: the traces of answered sites and of their enclosing functions. */
-export class TraceRecorder {
-  readonly traces = new Map<string, Map<number, LinkTrace>>();
-  readonly functionTraces = new Map<
-    string,
-    { entries: TraceEntry[]; at: number[] }
-  >();
+export interface TraceRecorder {
+  readonly traces: Map<string, Map<number, LinkTrace>>;
+  readonly functionTraces: Map<string, { entries: TraceEntry[]; at: number[] }>;
+  readonly scip: ScipOccurrences;
+  readonly texts: ReadonlyMap<string, FileText>;
+  readonly symbols: ReadonlyMap<string, readonly ByteSymbol[]>;
+  readonly ambiguous: ReadonlySet<string>;
+}
 
-  constructor(
-    private readonly scip: ScipOccurrences,
-    private readonly texts: ReadonlyMap<string, FileText>,
-    private readonly symbols: ReadonlyMap<string, readonly ByteSymbol[]>,
-    private readonly ambiguous: ReadonlySet<string>,
-  ) {}
+export function createTraceRecorder(
+  scip: ScipOccurrences,
+  texts: ReadonlyMap<string, FileText>,
+  symbols: ReadonlyMap<string, readonly ByteSymbol[]>,
+  ambiguous: ReadonlySet<string>,
+): TraceRecorder {
+  return {
+    traces: new Map(),
+    functionTraces: new Map(),
+    scip,
+    texts,
+    symbols,
+    ambiguous,
+  };
+}
 
-  /** What one occurrence binds. */
-  private entryOf(o: Occurrence, path: string): TraceEntry | null {
-    const { defs, checkoutCrates } = this.scip;
-    if (o.symbol.startsWith("local "))
-      return { k: "local", defined: defs.has(o.key) };
-    const p = parseSymbol(o.symbol);
-    // A crate root (`crate::`, `self::` at the root) always exists.
-    if (category(p) === "crate-root") return null;
-    // Which package an ambiguous key names cannot be told: unseen.
-    if (this.ambiguous.has(`${p.crate} ${p.version}`))
-      return { k: "generated" };
-    if (!checkoutCrates.has(`${p.crate} ${p.version}`))
-      return { k: "library", crate: p.crate };
-    const def = defs.get(o.key);
-    if (!def) return { k: "generated" };
-    const name = this.texts
-      .get(def.path)!
-      .slice(def.s, def.e)
-      .replace(/^r#/, "");
-    const found = symbolAt(this.symbols, def.path, def.s, name, undefined);
-    // With the name written at the site (Sol review item 7: a renamed
-    // re-export binds the written name, not the declaration's).
-    if (found)
-      return {
-        k: "item",
-        id: found.id,
-        written: this.texts.get(path)!.slice(o.s, o.e).replace(/^r#/, ""),
-      };
-    // A named field (a term of a type) is no graph symbol: its entry is the
-    // type that declares it and the field's name, so the label reads the
-    // type's own selection and whether the field itself is under a cfg
-    // (manager's review of 90c66e77, items 2 and 6).
-    const n = p.kinds.length;
-    if (n >= 2 && p.kinds[n - 1] === "term" && p.kinds[n - 2] === "type") {
-      let owner: { id: string; start: number; end: number } | undefined;
-      for (const sym of this.symbols.get(def.path) ?? [])
-        if (
-          sym.start <= def.s &&
-          def.s < sym.end &&
-          sym.name === p.path[n - 2] &&
-          (!owner || sym.end - sym.start < owner.end - owner.start)
-        )
-          owner = sym;
-      if (owner) return { k: "field", owner: owner.id, name };
-    }
-    return { k: "generated" };
+/** What one occurrence binds. */
+function entryOf(
+  rec: TraceRecorder,
+  o: Occurrence,
+  path: string,
+): TraceEntry | null {
+  const { defs, checkoutCrates } = rec.scip;
+  if (o.symbol.startsWith("local "))
+    return { k: "local", defined: defs.has(o.key) };
+  const p = parseSymbol(o.symbol);
+  // A crate root (`crate::`, `self::` at the root) always exists.
+  if (category(p) === "crate-root") return null;
+  // Which package an ambiguous key names cannot be told: unseen.
+  if (rec.ambiguous.has(`${p.crate} ${p.version}`)) return { k: "generated" };
+  if (!checkoutCrates.has(`${p.crate} ${p.version}`))
+    return { k: "library", crate: p.crate };
+  const def = defs.get(o.key);
+  if (!def) return { k: "generated" };
+  const name = textSlice(rec.texts.get(def.path)!, def.s, def.e).replace(
+    /^r#/,
+    "",
+  );
+  const found = symbolAt(rec.symbols, def.path, def.s, name, undefined);
+  // With the name written at the site (Sol review item 7: a renamed
+  // re-export binds the written name, not the declaration's).
+  if (found)
+    return {
+      k: "item",
+      id: found.id,
+      written: textSlice(rec.texts.get(path)!, o.s, o.e).replace(/^r#/, ""),
+    };
+  // A named field (a term of a type) is no graph symbol: its entry is the
+  // type that declares it and the field's name, so the label reads the
+  // type's own selection and whether the field itself is under a cfg
+  // (manager's review of 90c66e77, items 2 and 6).
+  const n = p.kinds.length;
+  if (n >= 2 && p.kinds[n - 1] === "term" && p.kinds[n - 2] === "type") {
+    let owner: { id: string; start: number; end: number } | undefined;
+    for (const sym of rec.symbols.get(def.path) ?? [])
+      if (
+        sym.start <= def.s &&
+        def.s < sym.end &&
+        sym.name === p.path[n - 2] &&
+        (!owner || sym.end - sym.start < owner.end - owner.start)
+      )
+        owner = sym;
+    if (owner) return { k: "field", owner: owner.id, name };
   }
+  return { k: "generated" };
+}
 
-  private traceOf(path: string, from: number, to: number): TraceEntry[] {
-    const list = this.scip.occurrences.get(path) ?? [];
-    const seenKeys = new Set<string>();
-    const out: TraceEntry[] = [];
-    for (const o of list) {
-      if (o.s < from) continue;
-      if (o.s >= to) break;
-      // A definition is no binding the site passes through (a module's
-      // definition sits at the start of its file, inside the first item).
-      if (o.def) continue;
-      if (o.e > to || seenKeys.has(o.key)) continue;
-      seenKeys.add(o.key);
-      const entry = this.entryOf(o, path);
-      if (entry) out.push(entry);
-    }
-    return out;
+function traceOf(
+  rec: TraceRecorder,
+  path: string,
+  from: number,
+  to: number,
+): TraceEntry[] {
+  const list = rec.scip.occurrences.get(path) ?? [];
+  const seenKeys = new Set<string>();
+  const out: TraceEntry[] = [];
+  for (const o of list) {
+    if (o.s < from) continue;
+    if (o.s >= to) break;
+    // A definition is no binding the site passes through (a module's
+    // definition sits at the start of its file, inside the first item).
+    if (o.def) continue;
+    if (o.e > to || seenKeys.has(o.key)) continue;
+    seenKeys.add(o.key);
+    const entry = entryOf(rec, o, path);
+    if (entry) out.push(entry);
   }
+  return out;
+}
 
-  private functionTrace(
-    path: string,
-    fn: { id: string; start: number; end: number },
-  ) {
-    let found = this.functionTraces.get(fn.id);
-    if (found) return found;
-    const list = this.scip.occurrences.get(path) ?? [];
-    const seenKeys = new Set<string>();
-    found = { entries: [], at: [] };
-    for (const o of list) {
-      if (o.s < fn.start) continue;
-      if (o.s >= fn.end) break;
-      if (o.def) continue;
-      if (seenKeys.has(o.key)) continue;
-      seenKeys.add(o.key);
-      const entry = this.entryOf(o, path);
-      if (!entry) continue;
-      found.entries.push(entry);
-      found.at.push(o.s);
-    }
-    this.functionTraces.set(fn.id, found);
-    return found;
+function functionTrace(
+  rec: TraceRecorder,
+  path: string,
+  fn: { id: string; start: number; end: number },
+) {
+  let found = rec.functionTraces.get(fn.id);
+  if (found) return found;
+  const list = rec.scip.occurrences.get(path) ?? [];
+  const seenKeys = new Set<string>();
+  found = { entries: [], at: [] };
+  for (const o of list) {
+    if (o.s < fn.start) continue;
+    if (o.s >= fn.end) break;
+    if (o.def) continue;
+    if (seenKeys.has(o.key)) continue;
+    seenKeys.add(o.key);
+    const entry = entryOf(rec, o, path);
+    if (!entry) continue;
+    found.entries.push(entry);
+    found.at.push(o.s);
   }
+  rec.functionTraces.set(fn.id, found);
+  return found;
+}
 
-  /** Design B: the trace of one answered site (checkout or library). */
-  record(
-    f: JoinFile,
-    link: JoinFile["result"]["links"][number],
-    index: number,
-    siteStart: number,
-    e: number,
-  ): void {
-    const t = this.texts.get(f.path)!;
-    const start = t.byte(link.range.start);
-    const receiver = /\./.test(
-      f.text.slice(link.range.start, siteStart).replace(/\.\.|"[^"]*"/g, ""),
-    );
-    let enclosing: { id: string; start: number; end: number } | undefined;
-    if (receiver)
-      for (const sym of this.symbols.get(f.path) ?? [])
-        if (
-          (sym.kind === "function" || sym.kind === "method") &&
-          sym.start <= start &&
-          e <= sym.end &&
-          (!enclosing || sym.start > enclosing.start)
-        )
-          enclosing = sym;
-    let traceGroup = this.traces.get(f.path);
-    if (!traceGroup)
-      this.traces.set(f.path, (traceGroup = new Map<number, LinkTrace>()));
-    if (enclosing) {
-      const fn = this.functionTrace(f.path, enclosing);
-      let upTo = 0;
-      while (upTo < fn.at.length && fn.at[upTo]! < e) upTo++;
-      traceGroup.set(index, { receiver, enclosing: enclosing.id, upTo });
-    } else
-      traceGroup.set(index, {
-        receiver,
-        entries: this.traceOf(f.path, start, e),
-      });
-  }
+/** Design B: the trace of one answered site (checkout or library). */
+export function recordTrace(
+  rec: TraceRecorder,
+  f: JoinFile,
+  link: JoinFile["result"]["links"][number],
+  index: number,
+  siteStart: number,
+  e: number,
+): void {
+  const t = rec.texts.get(f.path)!;
+  const start = textByte(t, link.range.start);
+  const receiver = /\./.test(
+    f.text.slice(link.range.start, siteStart).replace(/\.\.|"[^"]*"/g, ""),
+  );
+  let enclosing: { id: string; start: number; end: number } | undefined;
+  if (receiver)
+    for (const sym of rec.symbols.get(f.path) ?? [])
+      if (
+        (sym.kind === "function" || sym.kind === "method") &&
+        sym.start <= start &&
+        e <= sym.end &&
+        (!enclosing || sym.start > enclosing.start)
+      )
+        enclosing = sym;
+  let traceGroup = rec.traces.get(f.path);
+  if (!traceGroup)
+    rec.traces.set(f.path, (traceGroup = new Map<number, LinkTrace>()));
+  if (enclosing) {
+    const fn = functionTrace(rec, f.path, enclosing);
+    let upTo = 0;
+    while (upTo < fn.at.length && fn.at[upTo]! < e) upTo++;
+    traceGroup.set(index, { receiver, enclosing: enclosing.id, upTo });
+  } else
+    traceGroup.set(index, {
+      receiver,
+      entries: traceOf(rec, f.path, start, e),
+    });
 }

@@ -4,7 +4,8 @@ import type { Crate } from "./cargo.js";
 import type { BlockingMacro } from "./library-audit.js";
 import {
   type ImportExpansion,
-  LookupMemo,
+  createLookupMemo,
+  type LookupMemo,
   type LookupTrace,
 } from "./lookup-memo.js";
 import type {
@@ -296,7 +297,7 @@ export class RustResolver {
 
   // Incomplete results are reusable only with the same active guards and
   // expansion limits. A cycle cut here can be a real route in another search.
-  incompleteLookups = new LookupMemo<Found>();
+  incompleteLookups: LookupMemo<Found> = createLookupMemo();
 
   observedIncompleteGuards = new Set<string>();
 

@@ -4,7 +4,11 @@ import ts from "typescript";
 import { compare } from "../../index.js";
 import type { ContextFile, GraphFile } from "../../types.js";
 import type { ProjectGroup } from "./project.js";
-import type { SnapshotAccess, VirtualFileSystem } from "./project-files.js";
+import {
+  type SnapshotAccess,
+  type VirtualFileSystem,
+  virtualFileExists,
+} from "./project-files.js";
 import {
   CONTEXT_PATTERNS,
   fromVirtual,
@@ -221,7 +225,10 @@ export function readConfigs(
           outside("inside node_modules");
           continue;
         }
-        if (!fs.fileExists(target) && fs.fileExists(target + ".json"))
+        if (
+          !virtualFileExists(fs, target) &&
+          virtualFileExists(fs, target + ".json")
+        )
           target += ".json";
         const path = fromVirtual(target);
         const context = contexts.find((file) => file.path === path);
@@ -290,12 +297,14 @@ export function readConfigs(
         posix.join(posix.dirname(toVirtual(config.path)), value),
       );
       const named = fromVirtual(
-        fs.fileExists(target) ? target : posix.join(target, "tsconfig.json"),
+        virtualFileExists(fs, target)
+          ? target
+          : posix.join(target, "tsconfig.json"),
       );
       if (named !== undefined) referenced.add(named);
       if (
-        !fs.fileExists(target) &&
-        !fs.fileExists(posix.join(target, "tsconfig.json"))
+        !virtualFileExists(fs, target) &&
+        !virtualFileExists(fs, posix.join(target, "tsconfig.json"))
       )
         group.notes.push(
           `${config.path}: references "${value}", which is missing from the snapshot`,
@@ -372,7 +381,7 @@ export function readConfigs(
               fs.outputs.add(output);
         if (parsed.projectReferences?.length)
           group.references = parsed.projectReferences.filter((reference) =>
-            fs.fileExists(ts.resolveProjectReferencePath(reference)),
+            virtualFileExists(fs, ts.resolveProjectReferencePath(reference)),
           );
       }
       // A broken config still claims whatever its own file list names. A config
