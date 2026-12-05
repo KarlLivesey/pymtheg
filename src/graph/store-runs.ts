@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { refreshRollup } from "./store-rollup.js";
 import { randomUUID } from "node:crypto";
 import { compare } from "./identity.js";
 import type { CommandCheckpoint } from "./command-checkpoint.js";
@@ -315,7 +316,10 @@ export function finishIndexRunUnhooked(
             .run(
               JSON.stringify([...completed].sort(([a], [b]) => compare(a, b))),
             );
+        // The files this run changed, rolled up with the run's last write.
+        refreshRollup(store.db);
       });
+
     // What the run read and wrote is current while no other connection
     // commits after the version taken under its last write lock (or at
     // its beginning if it wrote nothing); the completion checks it under

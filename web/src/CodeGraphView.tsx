@@ -171,7 +171,11 @@ export function CodeGraphView() {
   const overlay = useMemo(
     () =>
       data && showPlan && plan?.version
-        ? { byNode: planByNode(plan, level, data), planned: plannedOnly(plan) }
+        ? {
+            byNode: planByNode(plan, level, data),
+            planned: plannedOnly(plan),
+            connections: plan.connections ?? [],
+          }
         : null,
     [data, showPlan, plan, level],
   );
@@ -306,6 +310,11 @@ export function CodeGraphView() {
         <span className="all-of-key">
           <span className="swatch" /> all of several targets
         </span>
+        {plan?.version && showPlan && (
+          <span className="planned-key">
+            <span className="swatch" /> planned connection
+          </span>
+        )}
         <label>
           <input
             type="checkbox"

@@ -35,6 +35,8 @@ export interface RunInputs {
   readonly hooks: TypeScriptModuleOptions;
   /** A failed file a loading program may read (see `analyze`). */
   readonly quiet: (path: string) => boolean;
+  /** Called once per file, when its first result is delivered. */
+  readonly progress?: ((path: string) => void) | undefined;
 }
 
 export function runAnalysis(
@@ -64,7 +66,12 @@ export function runAnalysis(
   const loadedBy = new Map<ProjectGroup, Set<string>>();
   /** The failed files each project's program asked for (C-38). */
   const askedBy = new Map<ProjectGroup, ReadonlySet<string>>();
+  const delivered = new Set<string>();
   const deliver = (path: string, result: ParseResult) => {
+    if (inputs.progress && !delivered.has(path)) {
+      delivered.add(path);
+      inputs.progress(path);
+    }
     if (model.ties.has(path))
       tiedResults.set(path, [...(tiedResults.get(path) ?? []), result]);
     else results.push({ path, result });
