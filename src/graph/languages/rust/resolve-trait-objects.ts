@@ -77,7 +77,8 @@ export function objectShape(
   st: RustResolver,
   receiver: ObjectReceiver,
 ): { bounds: string[]; pointer: string; impl: boolean } | undefined {
-  let text = compact(receiver.text);
+  // Whitespace kept (one space): `dyn` and `impl` are keywords only before it.
+  let text = receiver.text.replace(/\s+/g, " ").trim();
   let pointer = "";
   const wrapped = /^((?:[\w]+::)*(\w+))<(.*)>$/.exec(text);
   if (wrapped) {
@@ -88,7 +89,7 @@ export function objectShape(
     pointer = last!;
     text = inner!.replace(/^\((.*)\)$/, "$1");
   }
-  const m = /^(dyn|impl)\s*(.+)$/.exec(text.replace(/^\((.*)\)$/, "$1"));
+  const m = /^(dyn|impl)\s+(.+)$/.exec(text.replace(/^\((.*)\)$/, "$1"));
   if (!m) return undefined;
   // A pointer around `impl Trait` is not this shape (`Box<impl T>` is rare
   // and its own type); `dyn Trait` alone is unsized: always behind one.
