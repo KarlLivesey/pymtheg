@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One module's project resolution: its freshly read input, the validation of
 // what it returned and the write of its analysis.
-import { resolutionFacts } from "./analysis.js";
+import { referencedSymbols, resolutionFacts } from "./analysis.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   filesAt,
@@ -115,8 +115,8 @@ export async function resolveModule(
     if (wanted.size)
       for (const file of await read(() => filesAt(store, [...wanted])))
         needed.set(file.path, file);
-    const ids =
-      scope && store.symbolReferences ? referencedSymbols(result) : undefined;
+    // Validation reads only the symbols the result names, by id.
+    const ids = store.symbolReferences ? referencedSymbols(result) : undefined;
     const symbols = owns
       ? await stage(`resolve.${module.id}.validationInput`, () =>
           ids
@@ -169,16 +169,6 @@ export async function resolveModule(
         : store.replaceAnalysis(module.id, result),
     ),
   );
-}
-
-function referencedSymbols(result: ResolutionResult): Set<string> {
-  const ids = new Set<string>();
-  for (const decision of [...result.resolutions, ...result.links]) {
-    if (decision.targetId) ids.add(decision.targetId);
-    for (const id of decision.candidateIds ?? []) ids.add(id);
-  }
-  for (const link of result.links) if (link.sourceId) ids.add(link.sourceId);
-  return ids;
 }
 
 /** A keepsInput module's input, frozen under the test suite (C-55). */
