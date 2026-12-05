@@ -65,8 +65,18 @@ export const withoutFailedFiles = (found: Found): Found => {
   return rest;
 };
 
-export const unique = (ss: readonly GraphSymbol[]) =>
-  ss.length < 2 ? ss.slice() : [...new Map(ss.map((s) => [s.id, s])).values()];
+/** Symbols by id, at each id's first position, holding its last occurrence. */
+export const unique = (ss: readonly GraphSymbol[]) => {
+  if (ss.length > 1) {
+    const ids = new Set<string>();
+    for (const s of ss) {
+      if (ids.has(s.id))
+        return [...new Map(ss.map((s) => [s.id, s])).values()];
+      ids.add(s.id);
+    }
+  }
+  return ss.slice();
+};
 
 export const emptyLookupList: readonly never[] = Object.freeze([]);
 
