@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   type GraphCommand,
+  type GraphProgress,
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
@@ -24,6 +25,28 @@ function libraryText(library: GraphLibrary) {
 function symbolText(symbol: DisplaySymbol) {
   return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol)} ${symbol.id}`;
 }
+/** Index progress for a person: a line when a phase starts or ends and at
+ * each tenth of it, so a large index prints a few dozen lines, not one per
+ * file. */
+function progressLines(
+  write: (line: string) => void,
+): (progress: GraphProgress) => void {
+  // Phases interleave (inventory and parse alternate per file), so each
+  // phase keeps the last tenth it showed.
+  const shown = new Map<string, number>();
+  return (progress) => {
+    const key = `${progress.phase} ${progress.module ?? ""}`;
+    const tenth = progress.total
+      ? Math.floor((progress.done * 10) / progress.total)
+      : 10;
+    if (shown.get(key) === tenth) return;
+    shown.set(key, tenth);
+    write(
+      `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+    );
+  };
+}
+
 export function formatGraph(response: GraphResponse): string {
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
@@ -88,12 +111,22 @@ export function formatGraph(response: GraphResponse): string {
       lines.push(
         `  Module ${module.id}: current ${module.version}; indexed ${module.indexedVersions.join(", ") || "none"}; ${module.files} files`,
       );
-  for (const file of response.staleFiles)
+  // File lists in text are bounded; --json has every path.
+  const shown = 20;
+  for (const file of response.staleFiles.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  for (const warning of response.warnings)
+  if (response.staleFiles.length > shown)
     lines.push(
-      `Warning [${warning.code}]: ${warning.message}${warning.files.length ? " " + warning.files.map(quote).join(", ") : ""}`,
+      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
     );
+  for (const warning of response.warnings) {
+    const files = warning.files.slice(0, shown).map(quote);
+    if (warning.files.length > shown)
+      files.push(`and ${warning.files.length - shown} more (--json)`);
+    lines.push(
+      `Warning [${warning.code}]: ${warning.message}${files.length ? " " + files.join(", ") : ""}`,
+    );
+  }
   const data = response.data;
   const showSymbols = (items: unknown) => {
     for (const symbol of (items ?? []) as DisplaySymbol[])
@@ -140,7 +173,7 @@ export function formatGraph(response: GraphResponse): string {
         if (input.nearMatches?.length) {
           lines.push("  None. Near matches (not selected):");
           showSymbols(input.nearMatches);
-        }
+        } else if (!input.matches.length) lines.push("  None.");
       }
     if (data.library) {
       const library = data.library as {
@@ -271,10 +304,7 @@ export async function graphCommand(
         signal,
         progress:
           positional[0] === "index"
-            ? (progress) =>
-                process.stderr.write(
-                  `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
-                )
+            ? progressLines((line) => process.stderr.write(line))
             : undefined,
       });
     const response =
