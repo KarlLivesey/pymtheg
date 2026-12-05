@@ -19,8 +19,10 @@ import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   askDependencies,
+  dependencyQuestion,
   settleDependencies,
 } from "../dist/project/dependency-answers.js";
+import { dependencyGaps } from "../dist/project/dependencies.js";
 
 function project(files) {
   const root = mkdtempSync(join(tmpdir(), "pym-deps-"));
@@ -158,6 +160,11 @@ test("the question names the packages and each answer; a capital remembers it; n
   const path = process.env.PATH;
   process.env.PATH = mkdtempSync(join(tmpdir(), "pym-empty-path-"));
   try {
+    // The question says so before anyone answers.
+    assert.match(
+      dependencyQuestion(await dependencyGaps(yarn)),
+      /\[y\] yes: not possible here, yarn is not installed/,
+    );
     const { failures } = await settleDependencies(yarn, {
       given: { typescript: "yes" },
       write: () => {},
