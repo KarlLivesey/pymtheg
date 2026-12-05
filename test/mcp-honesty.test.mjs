@@ -236,7 +236,6 @@ test("F: callers report the true possible-caller total over MCP, as the CLI does
           : first;
       assert.deepEqual(answer.summary.query.classCounts, {
         definite: 0,
-        candidateSet: 0,
         unresolved: many,
       });
       assert.equal(answer.summary.query.countsTruncated, false);
@@ -257,7 +256,7 @@ test("F: callers report the true possible-caller total over MCP, as the CLI does
   );
 });
 
-test("F: callers count definite and candidate-set totals each in full", async () => {
+test("F: callers count direct calls and calls resolved to several targets in full", async () => {
   const each = 40;
   const source = [
     "export class A { m(): number { return 1; } }",
@@ -282,9 +281,9 @@ test("F: callers count definite and candidate-set totals each in full", async ()
       first.state === "running"
         ? await s.call("graph_result", { jobId: first.jobId, wait: true })
         : first;
+    // `x.m()` on `A | B` is resolved to both members: a definite caller.
     assert.deepEqual(answer.summary.query.classCounts, {
-      definite: each,
-      candidateSet: each,
+      definite: 2 * each,
       unresolved: 0,
     });
     assert.equal(answer.summary.query.countsTruncated, false);
@@ -299,8 +298,7 @@ test("F: callers count definite and candidate-set totals each in full", async ()
     );
     assert.equal(text.status, 0, text.stderr);
     assert.deepEqual(JSON.parse(text.stdout).data.classCounts, {
-      definite: each,
-      candidateSet: each,
+      definite: 2 * each,
       unresolved: 0,
     });
   });
