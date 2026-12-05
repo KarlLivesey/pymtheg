@@ -632,5 +632,7 @@ function blockHeadHasOuterBinding(
     : "";
   if (!outer.startsWith(loc.local)) return false;
   const found = findUsePath(st, name, loc, outer, headNs, new Set(seen));
-  return found.complete && !found.failedFiles?.length && found.symbols.length > 0;
+  return (
+    found.complete && !found.failedFiles?.length && found.symbols.length > 0
+  );
 }
