@@ -569,17 +569,20 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   `receiver-type-unverified`, …); no dot call has a closed candidate set.
   Trait methods (even of a checkout trait implemented for the type), `Box`,
   `Rc` and `Arc` receivers and `Deref` targets stay unresolved.
-- **Core inherent methods** use a small catalog checked against the pinned
-  Rust sources. A listed method is definite when the receiver is proved and
-  its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option`, `Result` and explicitly
-  referenced slice methods whose impl applies to all type arguments. Each
-  entry records the Rust version that first supplied the declaration in
-  `core`. The compiler floor is the higher of the edition's minimum and the
-  package's declared `rust-version`,
-  including workspace inheritance. A floor below the entry's version leaves
-  `core-method-owner-version-unverified`. Compiler verification for edition
-  2015 reaches Rust 1.31.
+- **Standard library methods and paths** come from a table generated from
+  the pinned toolchain's rust-src (`scripts/rust-std`, rustdoc JSON for
+  core, alloc and std on Linux, Windows and macOS; a fact that differs by
+  target answers nothing). A stable inherent method of a proved primitive,
+  slice, `Option` or `Result` receiver is definite when its impl covers every
+  instance and its exact form reaches it at the first probe; its target names
+  the declaring crate. The compiler floor is the higher of the edition's
+  minimum and the package's declared `rust-version`, including workspace
+  inheritance; a floor below the method's stabilization leaves
+  `core-method-owner-version-unverified`, as does, in a crate that may be
+  `no_std` and below the table's release, a method of a type std also
+  extends (the floats) when a trait in scope could supply the name. Preludes,
+  std export namespaces and a std type's or trait's associated functions
+  (`HashMap::with_capacity`) read the same table.
   A competing type binding, opaque scope, or build that could omit `core`
   withholds the proof. Trait selection, autoref and deref still require
   separate probe proofs.
