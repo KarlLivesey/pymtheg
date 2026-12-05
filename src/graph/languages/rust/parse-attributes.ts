@@ -2,7 +2,10 @@
 // Per-parse attribute analysis: which attributes apply to a node, the cfg
 // gates they and their ancestors impose, and the attribute names that local
 // items or macro imports may shadow. Every query is memoised by node id.
-import type { Node } from "web-tree-sitter";
+import {
+  previousNamedSibling,
+  type SyntaxNode as Node,
+} from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import {
@@ -113,7 +116,7 @@ export function createAttributeAnalysis(root: Node) {
     const cached = attributeCache.get(n.id);
     if (cached) return cached;
     const attrs: Node[] = [];
-    let previous = n.previousNamedSibling;
+    let previous = previousNamedSibling(n);
     while (
       previous &&
       ["attribute_item", "line_comment", "block_comment"].includes(
@@ -121,7 +124,7 @@ export function createAttributeAnalysis(root: Node) {
       )
     ) {
       if (previous.type === "attribute_item") attrs.unshift(previous);
-      previous = previous.previousNamedSibling;
+      previous = previousNamedSibling(previous);
     }
     // Embedded outer attributes belong to their parameter/arm/expression,
     // not to a container's first child (fields, parameters, statements).
