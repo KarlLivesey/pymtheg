@@ -6,7 +6,7 @@ import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
-import { boundPaths } from "./parse-bounds.js";
+import { boundPaths, implPredicates } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
 import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
 
@@ -366,6 +366,15 @@ export function itemData(
             !!n.namedChildren.find((c) => c.type === "where_clause") ||
             !!field(n, "type_parameters")?.descendantsOfType("trait_bounds")
               .length,
+          ...(() => {
+            const predicates = implPredicates(n);
+            return predicates
+              ? {
+                  implBounds: predicates.bounds,
+                  implUnsized: predicates.unsized,
+                }
+              : {};
+          })(),
           argumentSyntax: argumentSyntax(type),
           trait: trait?.text ?? "",
           generics:
