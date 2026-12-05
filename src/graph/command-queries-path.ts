@@ -21,72 +21,16 @@ export function pathQuery(
   const { symbol, links, classCounts, displayPossible, possibleFrontier } =
     view;
   const maxNodes = limit;
-  let truncated = false;
-  const allVisited = new Set([start.id]);
-  const observed = new Map<string, GraphLink>();
-  function find(allowCandidates: boolean) {
-    const queue = [
-      {
-        id: start.id,
-        ids: [start.id],
-        edges: [] as GraphLink[],
-        certainty: "definite",
-      },
-    ];
-    const visited = new Set([start.id]);
-    for (let cursor = 0; cursor < queue.length; cursor++) {
-      const current = queue[cursor]!;
-      if (current.id === target.id) {
-        return current;
-      }
-      const outgoing = graphStore.callLinks(
-        store,
-        current.id,
-        "outgoing",
-        limit + 1,
-      );
-      if (outgoing.length > limit) truncated = true;
-      for (const link of outgoing.slice(0, limit)) {
-        if (!observed.has(link.id) && observed.size >= limit) {
-          truncated = true;
-          continue;
-        }
-        observed.set(link.id, link);
-      }
-      if (current.edges.length === depth) {
-        if (outgoing.length) truncated = true;
-        continue;
-      }
-      for (const link of outgoing.slice(0, limit)) {
-        if (!observed.has(link.id)) continue;
-        const endpoints = link.targetId
-          ? [link.targetId]
-          : allowCandidates
-            ? link.candidates.map((item) => item.id)
-            : [];
-        for (const endpoint of endpoints) {
-          if (visited.has(endpoint)) continue;
-          if (!allVisited.has(endpoint) && allVisited.size >= maxNodes) {
-            truncated = true;
-            continue;
-          }
-          visited.add(endpoint);
-          allVisited.add(endpoint);
-          queue.push({
-            id: endpoint,
-            ids: [...current.ids, endpoint],
-            edges: [...current.edges, link],
-            certainty:
-              current.certainty === "definite" && link.targetId === endpoint
-                ? "definite"
-                : "candidate",
-          });
-        }
-      }
-    }
-    return null;
-  }
-  const path = find(false) ?? find(true);
+  const search: RouteSearch = {
+    observed: new Map(),
+    visited: new Set([start.id]),
+    truncated: false,
+  };
+  const path =
+    callRoute(store, search, start.id, target.id, depth, limit, false) ??
+    callRoute(store, search, start.id, target.id, depth, limit, true);
+  const { observed, visited: allVisited } = search;
+  let truncated = search.truncated;
   // A separate reverse walk exposes unresolved suggestions, never relabels them
   // as candidate/definite paths. It has its own explicitly reported budget.
   const possibleReports = [];
@@ -208,4 +152,86 @@ export function pathQuery(
     truncated,
     path ? "ok" : "bounded",
   );
+}
+
+/** What one or more route searches from the same start have seen: the call
+ * links read (at most `limit`), the symbols reached (at most `limit`) and
+ * whether either bound or the depth cut a search short. */
+export interface RouteSearch {
+  observed: Map<string, GraphLink>;
+  visited: Set<string>;
+  truncated: boolean;
+}
+/** The shortest call route from `startId` to `targetId` within `depth`
+ * calls: over definite calls only, or also through candidate-set members.
+ * The route is definite only when every step is a definite call. */
+export function callRoute(
+  store: SqliteGraphStore,
+  search: RouteSearch,
+  startId: string,
+  targetId: string,
+  depth: number,
+  limit: number,
+  allowCandidates: boolean,
+) {
+  const queue = [
+    {
+      id: startId,
+      ids: [startId],
+      edges: [] as GraphLink[],
+      certainty: "definite",
+    },
+  ];
+  const visited = new Set([startId]);
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const current = queue[cursor]!;
+    if (current.id === targetId) {
+      return current;
+    }
+    const outgoing = graphStore.callLinks(
+      store,
+      current.id,
+      "outgoing",
+      limit + 1,
+    );
+    if (outgoing.length > limit) search.truncated = true;
+    for (const link of outgoing.slice(0, limit)) {
+      if (!search.observed.has(link.id) && search.observed.size >= limit) {
+        search.truncated = true;
+        continue;
+      }
+      search.observed.set(link.id, link);
+    }
+    if (current.edges.length === depth) {
+      if (outgoing.length) search.truncated = true;
+      continue;
+    }
+    for (const link of outgoing.slice(0, limit)) {
+      if (!search.observed.has(link.id)) continue;
+      const endpoints = link.targetId
+        ? [link.targetId]
+        : allowCandidates
+          ? link.candidates.map((item) => item.id)
+          : [];
+      for (const endpoint of endpoints) {
+        if (visited.has(endpoint)) continue;
+        if (!search.visited.has(endpoint) && search.visited.size >= limit) {
+          search.truncated = true;
+          continue;
+        }
+        visited.add(endpoint);
+        search.visited.add(endpoint);
+        queue.push({
+          id: endpoint,
+          ids: [...current.ids, endpoint],
+          edges: [...current.edges, link],
+          certainty:
+            current.certainty === "definite" && link.targetId === endpoint
+              ? "definite"
+              : "candidate",
+        });
+      }
+    }
+  }
+  return null;
 }
