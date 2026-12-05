@@ -3,16 +3,21 @@ import { useDraftState, type DraftEdit } from "./useDraftUpdate";
 import { ProjectTypeContext } from "./ProjectTypeSearch";
 import { declarationTypeReferences } from "../../src/studio/declaration-references";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
-import { z } from "zod";
+import type { z } from "zod";
 import { api } from "./api";
 import { RecipeFields } from "./RecipeForm";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
 import { MachineDefinitionEditor } from "./MachineDefinitionEditor";
 import { OperationRulesEditor } from "./OperationRulesEditor";
+import { DeclarationEditorConflict } from "./DeclarationEditorConflict";
+import { DeclarationEditorPreview } from "./DeclarationEditorPreview";
+import { DeclarationEditorResource } from "./DeclarationEditorResource";
+import { DeclarationEditorWork } from "./DeclarationEditorWork";
 import {
-  mergeResourceDefinitions,
-  resourceChanges,
-} from "../../src/studio/resource-merge";
+  contextSchema,
+  knownDeclarationTypes,
+  withImportedType,
+} from "./DeclarationEditorTypes";
 import { defaultRecipeOptions } from "../../src/studio/recipes";
 import {
   initialDeclaration,
@@ -29,21 +34,6 @@ import {
   type SourceEditPreview,
 } from "../../src/studio/interface-data";
 
-const contextSchema = z.object({
-  file: z.string(),
-  sourceHash: z.string(),
-  snapshotId: z.string(),
-  canCreate: z.boolean(),
-  notice: z.string().nullable(),
-  types: z.array(
-    z.object({
-      name: z.string(),
-      kind: z.enum(["record", "choice", "resource"]),
-      symbolId: z.string(),
-      file: z.string(),
-    }),
-  ),
-});
 export function DeclarationEditor({
   file,
   resourceName,
@@ -234,66 +224,19 @@ export function DeclarationEditor({
       if (mounted.current && generation.current === request) setBusy(false);
     }
   }
-  const resource = declaration?.kind === "resource" ? declaration : null;
-  const combinedResource =
-    resource && resourceEdit && resourceConflict?.definition
-      ? mergeResourceDefinitions(
-          resourceEdit.baseline,
-          resource,
-          resourceConflict.definition,
-        )
-      : null;
-  function stateName(index: number, value: string) {
-    if (!resource) return;
-    const old = resource.states[index]!;
-    const states = resource.states.map((s, i) => (i === index ? value : s));
-    const unambiguous =
-      resource.states.filter((s) => s === old).length === 1 &&
-      !resource.states.some((s, i) => i !== index && s === value);
-    change({
-      ...resource,
-      states,
-      ...(unambiguous
-        ? {
-            initial: resource.initial === old ? value : resource.initial,
-            terminal: resource.terminal.map((s) => (s === old ? value : s)),
-            transitions: resource.transitions.map((e) => ({
-              from: e.from === old ? value : e.from,
-              to: e.to === old ? value : e.to,
-            })),
-          }
-        : {}),
-    });
+  // Resolving a lifecycle conflict rebases the form on the current lifecycle.
+  function resolveConflict(value: NewDeclaration) {
+    const edit = {
+      name: resourceConflict!.name,
+      baseline: resourceConflict!.definition!,
+      declarationHash: resourceConflict!.declarationHash,
+    };
+    setResourceEdit(edit);
+    change(value, edit);
+    setResourceConflict(null);
   }
-  const stateOptions = (value: string) => (
-    <>
-      {!resource?.states.includes(value) && (
-        <option value={value}>
-          {value || "Choose a state"} (not declared)
-        </option>
-      )}
-      {resource?.states.map((s, i) => (
-        <option key={i} value={s}>
-          {s || "Unnamed state"}
-        </option>
-      ))}
-    </>
-  );
-  const knownTypes = [
-    ...new Map(
-      [
-        ...(context?.types ?? []),
-        ...importedTypes.map((item) => ({
-          name:
-            item.name ??
-            item.symbolId.slice(item.symbolId.lastIndexOf("#") + 1),
-          kind: item.kind ?? "record",
-          symbolId: item.symbolId,
-          file: item.file,
-        })),
-      ].map((item) => [item.symbolId, item]),
-    ).values(),
-  ];
+  const resource = declaration?.kind === "resource" ? declaration : null;
+  const knownTypes = knownDeclarationTypes(context?.types ?? [], importedTypes);
   return (
     <ProjectTypeContext.Provider
       value={
@@ -303,25 +246,11 @@ export function DeclarationEditor({
               file,
               runId,
               register: (item) => {
-                const referenced = declarationTypeReferences(declaration);
-                const next = [
-                  ...importedTypesRef.current.filter(
-                    (old) =>
-                      old.symbolId !== item.symbolId &&
-                      referenced.has(old.symbolId),
-                  ),
-                  {
-                    symbolId: item.symbolId,
-                    file: item.file,
-                    sourceHash: item.sourceHash,
-                    name: item.name,
-                    kind: item.kind,
-                  },
-                ];
-                if (next.length > 129)
-                  throw Error(
-                    "This form already refers to 128 imported types. Split the declaration before adding more.",
-                  );
+                const next = withImportedType(
+                  importedTypesRef.current,
+                  item,
+                  declarationTypeReferences(declaration),
+                );
                 importedTypesRef.current = next;
                 setImportedTypes(next);
               },
@@ -363,95 +292,12 @@ export function DeclarationEditor({
               : "Describe one part of your system. Preview it, then add it to the unsaved design. Your existing source stays intact."}
           </p>
           {resourceConflict && (
-            <section aria-label="Lifecycle changed on disk">
-              <h3>This lifecycle changed since your form was saved</h3>
-              <div className="plan-form-grid">
-                {[
-                  {
-                    title: "Your edited lifecycle",
-                    value:
-                      declaration?.kind === "resource"
-                        ? declaration
-                        : resourceEdit!.baseline,
-                  },
-                  {
-                    title: "Current lifecycle",
-                    value: resourceConflict.definition!,
-                  },
-                ].map((item) => (
-                  <section key={item.title}>
-                    <h4>{item.title}</h4>
-                    <h5>Changes from the original</h5>
-                    <ul>
-                      {resourceChanges(resourceEdit!.baseline, item.value).map(
-                        (change) => (
-                          <li key={change}>{change}</li>
-                        ),
-                      )}
-                    </ul>
-                    <p>States: {item.value.states.join(", ")}</p>
-                    <p>
-                      Starts in: {item.value.initial}. Cleanup complete:{" "}
-                      {item.value.terminal.join(", ") || "none"}.
-                    </p>
-                    <ul>
-                      {item.value.transitions.map((edge, i) => (
-                        <li key={i}>
-                          {edge.from} → {edge.to}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-              <button
-                disabled={!combinedResource?.definition}
-                onClick={() => {
-                  if (!combinedResource?.definition) return;
-                  const edit = {
-                    name: resourceConflict.name,
-                    baseline: resourceConflict.definition!,
-                    declarationHash: resourceConflict.declarationHash,
-                  };
-                  setResourceEdit(edit);
-                  change(combinedResource.definition, edit);
-                  setResourceConflict(null);
-                }}
-              >
-                Combine independent changes
-              </button>
-              {combinedResource?.conflicts.map((conflict) => (
-                <p key={conflict}>{conflict}</p>
-              ))}
-              <button
-                onClick={() => {
-                  const edit = {
-                    name: resourceConflict.name,
-                    baseline: resourceConflict.definition!,
-                    declarationHash: resourceConflict.declarationHash,
-                  };
-                  setResourceEdit(edit);
-                  change(resourceConflict.definition!, edit);
-                  setResourceConflict(null);
-                }}
-              >
-                Use current lifecycle
-              </button>
-              <button
-                onClick={() => {
-                  const edit = {
-                    name: resourceConflict.name,
-                    baseline: resourceConflict.definition!,
-                    declarationHash: resourceConflict.declarationHash,
-                  };
-                  setResourceEdit(edit);
-                  change(declaration!, edit);
-                  setResourceConflict(null);
-                }}
-              >
-                Replace current rules with my edited lifecycle
-              </button>
-            </section>
+            <DeclarationEditorConflict
+              declaration={declaration}
+              resourceEdit={resourceEdit}
+              resourceConflict={resourceConflict}
+              onResolve={resolveConflict}
+            />
           )}
           {editingResource && !declaration && (
             <div>
@@ -549,291 +395,20 @@ export function DeclarationEditor({
                   />
                 )}
                 {resource && (
-                  <div className="resource-definition">
-                    <label>
-                      Resource name
-                      <input
-                        maxLength={120}
-                        value={resource.name}
-                        readOnly={editingResource}
-                        onChange={(e) =>
-                          change({ ...resource, name: e.target.value })
-                        }
-                      />
-                    </label>
-                    <h3>Which states can it be in?</h3>
-                    <p>
-                      Give each state a distinct name. Choose which states mean
-                      cleanup is complete.
-                    </p>
-                    <div className="resource-state-list">
-                      {resource.states.map((state, i) => (
-                        <div className="interface-field" key={i}>
-                          <label>
-                            State {i + 1} name
-                            <input
-                              maxLength={120}
-                              value={state}
-                              onChange={(e) => stateName(i, e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={resource.terminal.includes(state)}
-                              onChange={(e) =>
-                                change({
-                                  ...resource,
-                                  terminal: e.target.checked
-                                    ? [...resource.terminal, state]
-                                    : resource.terminal.filter(
-                                        (s) => s !== state,
-                                      ),
-                                })
-                              }
-                            />
-                            Cleanup complete in state {i + 1}
-                          </label>
-                          <button
-                            type="button"
-                            disabled={resource.states.length === 1}
-                            onClick={() =>
-                              change({
-                                ...resource,
-                                states: resource.states.filter(
-                                  (_, j) => i !== j,
-                                ),
-                                terminal: resource.terminal.filter(
-                                  (s) => s !== state,
-                                ),
-                              })
-                            }
-                          >
-                            Remove state {i + 1}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={resource.states.length >= 40}
-                      onClick={() => {
-                        let n = resource.states.length + 1;
-                        while (resource.states.includes("State" + n)) n++;
-                        change({
-                          ...resource,
-                          states: [...resource.states, "State" + n],
-                        });
-                      }}
-                    >
-                      Add state
-                    </button>
-                    <label>
-                      Starting state
-                      <select
-                        aria-label="Starting state"
-                        value={resource.initial}
-                        onChange={(e) =>
-                          change({ ...resource, initial: e.target.value })
-                        }
-                      >
-                        {stateOptions(resource.initial)}
-                      </select>
-                    </label>
-                    <h3>Which state changes are allowed?</h3>
-                    {resource.transitions.map((edge, i) => (
-                      <div className="interface-field" key={i}>
-                        <label>
-                          Transition {i + 1} from
-                          <select
-                            aria-label={`Transition ${i + 1} from`}
-                            value={edge.from}
-                            onChange={(e) =>
-                              change({
-                                ...resource,
-                                transitions: resource.transitions.map((v, j) =>
-                                  i === j ? { ...v, from: e.target.value } : v,
-                                ),
-                              })
-                            }
-                          >
-                            {stateOptions(edge.from)}
-                          </select>
-                        </label>
-                        <label>
-                          Transition {i + 1} to
-                          <select
-                            aria-label={`Transition ${i + 1} to`}
-                            value={edge.to}
-                            onChange={(e) =>
-                              change({
-                                ...resource,
-                                transitions: resource.transitions.map((v, j) =>
-                                  i === j ? { ...v, to: e.target.value } : v,
-                                ),
-                              })
-                            }
-                          >
-                            {stateOptions(edge.to)}
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            change({
-                              ...resource,
-                              transitions: resource.transitions.filter(
-                                (_, j) => i !== j,
-                              ),
-                            })
-                          }
-                        >
-                          Remove transition {i + 1}
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      disabled={resource.transitions.length >= 80}
-                      onClick={() =>
-                        change({
-                          ...resource,
-                          transitions: [
-                            ...resource.transitions,
-                            {
-                              from: resource.states[0]!,
-                              to: resource.states.at(-1)!,
-                            },
-                          ],
-                        })
-                      }
-                    >
-                      Add allowed transition
-                    </button>
-                    <p>
-                      These are lifecycle rules. The checker will still require
-                      cleanup on each exit; no cleanup steps are added for you.
-                    </p>
-                  </div>
+                  <DeclarationEditorResource
+                    resource={resource}
+                    editingResource={editingResource}
+                    change={change}
+                  />
                 )}
                 {declaration.kind === "operation" && (
                   <OperationRulesEditor value={declaration} onChange={change} />
                 )}
                 {declaration.kind === "operation" && (
-                  <details className="declaration-assumptions">
-                    <summary>
-                      Work summaries and atomicity (optional assumptions)
-                    </summary>
-                    <p>
-                      Leave work unspecified if you do not know it yet. A
-                      summary is a declared assumption, not a measurement.
-                    </p>
-                    {declaration.costs.map((cost, i) => (
-                      <div className="interface-field" key={i}>
-                        <label>
-                          Work {i + 1} metric
-                          <input
-                            maxLength={120}
-                            value={cost.metric}
-                            onChange={(e) =>
-                              change({
-                                ...declaration,
-                                costs: declaration.costs.map((c, j) =>
-                                  i === j
-                                    ? { ...c, metric: e.target.value }
-                                    : c,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                        <label>
-                          Work {i + 1} count
-                          <input
-                            inputMode="numeric"
-                            maxLength={30}
-                            value={cost.count}
-                            onChange={(e) =>
-                              change({
-                                ...declaration,
-                                costs: declaration.costs.map((c, j) =>
-                                  i === j ? { ...c, count: e.target.value } : c,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                        <label>
-                          Work {i + 1} meaning
-                          <select
-                            aria-label={`Work ${i + 1} meaning`}
-                            value={cost.quality}
-                            onChange={(e) =>
-                              change({
-                                ...declaration,
-                                costs: declaration.costs.map((c, j) =>
-                                  i === j
-                                    ? {
-                                        ...c,
-                                        quality: e.target.value as
-                                          | "exact"
-                                          | "upper",
-                                      }
-                                    : c,
-                                ),
-                              })
-                            }
-                          >
-                            <option value="exact">Exactly this much</option>
-                            <option value="upper">At most this much</option>
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            change({
-                              ...declaration,
-                              costs: declaration.costs.filter(
-                                (_, j) => i !== j,
-                              ),
-                            })
-                          }
-                        >
-                          Remove work summary {i + 1}
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      disabled={declaration.costs.length >= 20}
-                      onClick={() =>
-                        change({
-                          ...declaration,
-                          costs: [
-                            ...declaration.costs,
-                            { metric: "calls", count: "1", quality: "exact" },
-                          ],
-                        })
-                      }
-                    >
-                      Add work summary
-                    </button>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={declaration.atomic}
-                        onChange={(e) =>
-                          change({ ...declaration, atomic: e.target.checked })
-                        }
-                      />
-                      Assume the operation finishes atomically
-                    </label>
-                    <p>
-                      Only choose atomicity if intermediate effects cannot be
-                      observed. Otherwise leave it unchecked and model
-                      uncertainty explicitly.
-                    </p>
-                  </details>
+                  <DeclarationEditorWork
+                    declaration={declaration}
+                    change={change}
+                  />
                 )}
               </fieldset>
               {loadError && (
@@ -853,38 +428,10 @@ export function DeclarationEditor({
                 </p>
               )}
               {preview && (
-                <section
-                  aria-label={
-                    editingResource
-                      ? "Lifecycle edit preview"
-                      : "New declaration preview"
-                  }
-                >
-                  <h3>
-                    {editingResource
-                      ? "Review the lifecycle changes"
-                      : "Review what will be added"}
-                  </h3>
-                  {editingResource && (
-                    <>
-                      <h4>Affected components</h4>
-                      <ul>
-                        {preview.affected.map((item) => (
-                          <li key={item.symbolId}>{item.name}</li>
-                        ))}
-                      </ul>
-                      <p>
-                        {preview.affectedComplete
-                          ? "All consumers in the checked project were considered."
-                          : "Impact is incomplete; recheck the current project before relying on it."}
-                      </p>
-                    </>
-                  )}
-                  {preview.notices?.map((notice, i) => (
-                    <p key={i}>{notice}</p>
-                  ))}
-                  <pre>{preview.edits.map((edit) => edit.text).join("\n")}</pre>
-                </section>
+                <DeclarationEditorPreview
+                  preview={preview}
+                  editingResource={editingResource}
+                />
               )}
               <div className="modal-actions">
                 <button className="button secondary" onClick={onClose}>
