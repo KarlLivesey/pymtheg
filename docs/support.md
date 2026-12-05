@@ -268,8 +268,9 @@ the project), temp copy (download into the tool's shared cache from outside
 the project; Rust and Go) or no (download nothing; Rust's index fetch stays
 off). A capital letter keeps the answer in `.pymtheg/settings.json`
 (`graph.dependencies`, shown by `doctor`); a no is asked again only when a
-new package is missing. Without a terminal and with nothing kept, Rust uses
-its temp copy and the others download nothing. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+new package is missing. Without a terminal and with nothing kept, the temp
+copy is used where there is one (Rust; Go for a trusted checkout) and
+TypeScript downloads nothing. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 
