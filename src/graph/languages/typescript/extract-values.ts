@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
-import { anchorOf, isScopedDeclaration, kindOf } from "./symbols.js";
+import {
+  anchorOf,
+  isScopedDeclaration,
+  kindOf,
+  localBindingKind,
+} from "./symbols.js";
 import {
   type Extraction,
   type ExtractionState,
@@ -17,6 +22,9 @@ const VALUE_KINDS = new Set([
   "variable",
   "enum",
 ]);
+
+/** Local binding symbols that hold values. */
+const LOCAL_VALUE_KINDS = new Set(["parameter", "constant", "variable"]);
 
 /**
  * Value references: a checkout function, class, enum or variable named as a
@@ -84,11 +92,18 @@ export function valueReferences(state: ExtractionState) {
         ? checker.getAliasedSymbol(symbol)
         : symbol;
     const declaration = target.valueDeclaration;
-    const anchor = declaration && anchorOf(declaration);
+    if (!declaration) return;
+    // A local binding with a symbol (one its file calls) named as a value.
+    const local =
+      value &&
+      declaration.getSourceFile() === file &&
+      LOCAL_VALUE_KINDS.has(localBindingKind(declaration) ?? "");
+    const anchor = local ? declaration : anchorOf(declaration);
     if (!anchor || !ex.inCheckout(declaration)) return;
     const scoped =
       anchor.getSourceFile() === file && isScopedDeclaration(anchor);
-    if (!scoped && !(value && VALUE_KINDS.has(kindOf(anchor)))) return;
+    if (!local && !scoped && !(value && VALUE_KINDS.has(kindOf(anchor))))
+      return;
     let seen = lexicalReferences.get(owner);
     if (!seen) lexicalReferences.set(owner, (seen = new Set()));
     if (seen.has(anchor)) return;
