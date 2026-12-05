@@ -9,9 +9,8 @@ import type {
 import type { FanCount } from "../../src/studio/code-graph-detail";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
-import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { groupOf, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
-import { plannedNode } from "./code-graph-plan";
+import { plannedNode, STATE_LABEL, type PlanOverlay } from "./code-graph-plan";
 import type { PanelNode } from "./CodeGraphPanel";
 
 export type Level =
@@ -25,14 +24,20 @@ export type Level =
       direction: "out" | "in";
       depth: number;
     }
-  | { type: "path"; from: string; to: string; name: string; file: string };
+  | { type: "path"; from: string; to: string; name: string; file: string }
+  /** Inside a planned item: its parts. */
+  | { type: "plan"; item: string; title: string };
 /** A folder level: its nodes, and its links once they are counted. */
 export type FolderView = FolderNodes & {
   edges: CodeGraphEdge[];
   open: OpenCount[];
   linksReady: boolean;
 };
-export type LevelData = FolderView | FileView | FocusView;
+/** A planned item's own level: drawn from the plan alone. */
+export interface PlanLevelData {
+  planItem: string;
+}
+export type LevelData = FolderView | FileView | FocusView | PlanLevelData;
 
 function openCounts(open: OpenCount[], node: string) {
   let unresolved = 0,
@@ -45,13 +50,6 @@ function openCounts(open: OpenCount[], node: string) {
 }
 
 /** The level's nodes and its links merged per pair over the chosen kinds. */
-/** The plan shown over a level: items per node, and items with no code yet. */
-export interface PlanOverlay {
-  byNode: Map<string, PlanVersionItem[]>;
-  planned: PlanVersionItem[];
-  /** Planned connections between items (record IDs, e.g. R1). */
-  connections: { from: string; to: string; kind: string }[];
-}
 
 export function draw(
   data: LevelData,
@@ -59,7 +57,9 @@ export function draw(
   overlay: PlanOverlay | null,
 ) {
   const nodes: DrawnNode[] = [];
-  if ("focus" in data) {
+  if ("planItem" in data) {
+    // The parts come from the overlay below.
+  } else if ("focus" in data) {
     for (const n of data.nodes)
       nodes.push({
         id: n.id,
@@ -107,8 +107,9 @@ export function draw(
   }
   const used = new Set<string>();
   const open = "open" in data ? data.open : [];
+  const levelEdges = "edges" in data ? data.edges : [];
   const edges = new Map<string, DrawnEdge>();
-  for (const e of data.edges) {
+  for (const e of levelEdges) {
     if (!kinds.has(groupOf(e.kind))) continue;
     used.add(e.from).add(e.to);
     const key = e.from + "\u0000" + e.to;
@@ -145,17 +146,28 @@ export function draw(
           built: items.filter((i) => i.state === "built").length,
         };
     }
-    // Designed but not built: drawn where the whole project is shown.
-    if ("nodes" in data && !("focus" in data) && data.dir === "")
-      for (const item of overlay.planned)
-        nodes.push({
-          id: plannedNode(item),
-          label: item.title || item.item,
-          detail: `planned ${item.kind}${item.group ? ` · ${item.group}` : ""}`,
-          type: "planned",
-          unresolved: 0,
-          library: 0,
-        });
+    // Designed items drawn here: where the plan places them, or the parts
+    // of the item whose level this is.
+    for (const item of overlay.planned)
+      nodes.push({
+        id: plannedNode(item),
+        label: item.title || item.item,
+        detail:
+          item.state === "planned"
+            ? `planned ${item.kind}${item.group ? ` · ${item.group}` : ""}`
+            : `${item.kind} · ${STATE_LABEL[item.state]}`,
+        type: "planned",
+        unresolved: 0,
+        library: 0,
+        ...(item.links.length
+          ? { plan: { items: 1, built: item.state === "built" ? 1 : 0 } }
+          : {}),
+      });
+    for (const node of nodes) {
+      const parts = overlay.parts.get(node.id);
+      if (parts)
+        node.detail += ` · ${parts} planned part${parts === 1 ? "" : "s"}`;
+    }
   }
   const drawnEdges = [...edges.values()];
   if (overlay) {
@@ -202,6 +214,7 @@ export function panelFor(
 ): PanelNode | null {
   if (id.startsWith("plan:")) return { type: "plan", item: id.slice(5) };
   if ("focus" in data) return { type: "symbol", id };
+  if ("planItem" in data) return null;
   if ("symbols" in data) {
     if (id === "@file") return { type: "file", path: data.path };
     if (id.startsWith("file:")) return { type: "file", path: id.slice(5) };
