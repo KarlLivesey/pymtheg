@@ -2,6 +2,7 @@
 /** Scope-read traces, lookup merging and visibility. */
 import type { GraphSymbol } from "../../types.js";
 import { type LibraryPath, sameLibraryPath } from "./library.js";
+import { memoClear } from "./lookup-memo.js";
 import { compact, emptyLookupList, unique } from "./resolve-common.js";
 import { broken } from "./resolve-layout.js";
 import type { RustResolver } from "./resolve-state.js";
@@ -107,7 +108,7 @@ export const auditReads = (
 ): ScopeRead[] => (Array.isArray(trace) ? trace : []);
 
 export function clearIncompleteLookups(st: RustResolver) {
-  st.incompleteLookups.clear();
+  memoClear(st.incompleteLookups);
   st.observedIncompleteGuards.clear();
   st.observedImportProofs.clear();
   st.lookupRevision++;

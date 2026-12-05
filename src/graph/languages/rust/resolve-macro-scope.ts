@@ -6,7 +6,7 @@ import {
   librarySymbol,
   scopeMacroExport,
 } from "./library.js";
-import { LookupMemo } from "./lookup-memo.js";
+import { createLookupMemo } from "./lookup-memo.js";
 import {
   canAssumeMacroScope,
   identifierComponents,
@@ -440,7 +440,7 @@ export function prepareIsolatedScopeEffects(st: RustResolver) {
   };
   st.memo = new Map();
   st.unprovedImports = new Map();
-  st.incompleteLookups = new LookupMemo();
+  st.incompleteLookups = createLookupMemo();
   st.observedIncompleteGuards = new Set();
   st.observedImportProofs = new Set();
   st.preparingScopes = true;

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
-import type { DependencyInputs } from "../../dependency-inputs.js";
+import {
+  type DependencyInputs,
+  dependencyDirectories,
+  readDependency,
+} from "../../dependency-inputs.js";
 import type { denoImports } from "./deno.js";
 import type { workspaceLinks } from "./workspace.js";
 import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
 import type { HostVariant, ProjectGroup } from "./project.js";
-import type { SnapshotAccess, VirtualFileSystem } from "./project-files.js";
+import {
+  realVirtualPath,
+  type SnapshotAccess,
+  type VirtualFileSystem,
+  virtualEntries,
+} from "./project-files.js";
 import { grouped, LIB_ROOT, libFile, toVirtual } from "./project-paths.js";
 import { installResolvers } from "./project-resolution.js";
 import {
@@ -102,7 +111,7 @@ export function createHost(
         const cached = sources.get(name) ?? shared?.get(name);
         if (cached) return cached;
         if (budget.limited) return undefined;
-        const text = dependencies.read(dependencyPath(name));
+        const text = readDependency(dependencies, dependencyPath(name));
         if (text === undefined) return undefined;
         if (!budget.names.has(path)) {
           budget.names.add(path);
@@ -212,15 +221,20 @@ export function createHost(
       name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
     directoryExists: (name) => name === LIB_ROOT || directoryExists(name),
     getDirectories: (name) => {
-      const captured = fs.entries(fs.real(name)).directories;
-      const installed = dependencies?.directories(dependencyPath(name)) ?? [];
+      const captured = virtualEntries(
+        fs,
+        realVirtualPath(fs, name),
+      ).directories;
+      const installed = dependencies
+        ? dependencyDirectories(dependencies, dependencyPath(name))
+        : [];
       return installed.length
         ? [...new Set([...captured, ...installed])]
         : captured;
     },
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
-      const parsed = parsedConfigs.get(fs.real(name));
+      const parsed = parsedConfigs.get(realVirtualPath(fs, name));
       return parsed && entries.forReference(parsed);
     },
     realpath: real,
