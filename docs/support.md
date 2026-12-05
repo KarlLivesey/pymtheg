@@ -261,7 +261,7 @@ The index reads the files Git would list: inside a Git work tree it applies
 file, read as files (Git is not run), and keeps every file Git tracks. It
 also leaves out the project's `graph.exclude` patterns in
 `.pymtheg/settings.json` (`.gitignore` syntax, relative to the project root),
-and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`.
+and always skips `.git`, `node_modules` and `.pymtheg`.
 `graph index` also names, per install root, the declared packages that are not
 downloaded (`dependencies`; MCP summary `dependencies`; warning
 `dependencies-missing`), read from the project's own files only: Cargo.lock
@@ -685,7 +685,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   verify explicit import namespaces. A registry crate's import namespace
   is read from its source when Cargo.lock pins it by checksum and Cargo's
   registry cache holds that archive (its items, modules, macros and
-  re-exports, every cfg alternative counted); otherwise, and when a module
+  re-exports, every cfg alternative counted). Without Cargo.lock the versions
+  are Cargo's own resolution; with no Cargo outside the checkout none are
+  chosen and the run reports it. Otherwise, and when a module
   on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
@@ -1733,9 +1735,13 @@ same-name symbol before; never when identical copies existed at link time),
 `missing` (with suggestions, never applied) and
 `unverifiable` (failed file named). `link check` exits 1 on `missing`,
 `changed`, `unverifiable` and `moved` (unless `--allow-moved`). The fingerprint
-covers the symbol's text plus Rust outer `#[...]` attributes and Go `//go:` /
-`//export` directives above it (not doc comments), and ignores only line endings
-and trailing spaces. Project databases wait up to 30 s
+covers the symbol's code plus Rust outer `#[...]` attributes and Go `//go:` /
+`//export` directives above it (not doc comments). For Go and Rust it compares
+syntax-tree tokens, and for TypeScript/JavaScript the compiler tree's node kinds
+and leaf values (so semicolons, trailing commas and quote style also do not
+count). Formatting and comment edits read `ok` and an edit inside a literal
+does not; links made earlier compare text with only line endings and trailing
+spaces ignored until refreshed. Project databases wait up to 30 s
 for another writer's lock. A link identifies a symbol by project-relative path +
 qualified name + kind and verifies it by the text fingerprint. Identical text
 with that identity at the recorded path is the linked symbol (`ok`), whatever
@@ -1750,10 +1756,18 @@ indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/c
 
 #### Plan versions
 
-Implemented: named versions of planned records, stored in the native plan
-(`architecture/plan.json`, key `versions`), so each change is a plan checkpoint.
+Planning records can be of a design kind (requirement, decision, risk,
+component, milestone, test, evidence) or a code kind (module, type,
+interface, function, method, field, constant); earlier plans read unchanged.
+
+Implemented: named versions of planned records, stored as rows in the
+planning database with no limit on versions or items; status, item history
+and drift are read a page at a time. Records stay in the native plan.
 One version is open at a time. An item is `planned`, `dropped` or `carried` by
-request; `built` is computed from its code links: at least one link whose
+request. A decision or risk is done when its status is accepted, implemented
+or reviewed; any record is built through a built record that satisfies it,
+or when all its parts (records whose parent is it) are built; otherwise
+`built` is computed from its code links: at least one link whose
 symbol is present and that is new or changed since the item entered the
 version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
 until every item is built, dropped or carried; it records the outcome and

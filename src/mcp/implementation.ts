@@ -156,18 +156,20 @@ export function registerImplementationTools(
       }),
     },
     async ({ trust, ...args }, ctx) =>
-      output({
-        revision: revisionReceipt(
-          await agentWorkspace.writeWithTrust(workspace, trust, () =>
-            studio.observeImplementation(
-              workspace.access,
-              args,
-              ctx.mcpReq.signal,
+      agentWorkspace.orderedPlanningWrite(workspace, async () =>
+        output({
+          revision: revisionReceipt(
+            await agentWorkspace.writeWithTrust(workspace, trust, () =>
+              studio.observeImplementation(
+                workspace.access,
+                args,
+                ctx.mcpReq.signal,
+              ),
             ),
           ),
-        ),
-        meaning: "Observed source structure. No correctness proof.",
-      }),
+          meaning: "Observed source structure. No correctness proof.",
+        }),
+      ),
   );
   server.registerTool(
     "link_implementation",
@@ -195,28 +197,29 @@ export function registerImplementationTools(
         })
         .strict(),
     },
-    async ({ reviewed, trust, ...args }, ctx) => {
-      // A link names a retained revision, plan and observation, which a
-      // project never initialised cannot have: refuse without initialising.
-      if (!(await agentWorkspace.initialised(workspace)))
-        throw Error(
-          "This project is not initialised, so it has no plan record or observed code to link. Observe code or create a requirement first.",
-        );
-      return output({
-        revision: revisionReceipt(
-          await agentWorkspace.writeWithTrust(workspace, trust, () =>
-            studio.linkImplementation(
-              workspace.access,
-              args,
-              ctx.mcpReq.signal,
+    async ({ reviewed, trust, ...args }, ctx) =>
+      agentWorkspace.orderedPlanningWrite(workspace, async () => {
+        // A link names a retained revision, plan and observation, which a
+        // project never initialised cannot have: refuse without initialising.
+        if (!(await agentWorkspace.initialised(workspace)))
+          throw Error(
+            "This project is not initialised, so it has no plan record or observed code to link. Observe code or create a requirement first.",
+          );
+        return output({
+          revision: revisionReceipt(
+            await agentWorkspace.writeWithTrust(workspace, trust, () =>
+              studio.linkImplementation(
+                workspace.access,
+                args,
+                ctx.mcpReq.signal,
+              ),
             ),
           ),
-        ),
-        reviewed,
-        meaning:
-          "Explicit review recorded for this pair. Code presence is not a correctness proof.",
-      });
-    },
+          reviewed,
+          meaning:
+            "Explicit review recorded for this pair. Code presence is not a correctness proof.",
+        });
+      }),
   );
   server.registerTool(
     "unlink_implementation",
@@ -230,22 +233,23 @@ export function registerImplementationTools(
       },
       inputSchema: unlinkCodeSchema,
     },
-    async (args, ctx) => {
-      // A project never initialised has no link to remove: say so and
-      // initialise nothing (D22: only a write that proceeds initialises).
-      if (!(await agentWorkspace.initialised(workspace)))
-        throw Error(
-          "This project is not initialised, so it has no implementation link to remove.",
-        );
-      return output({
-        revision: revisionReceipt(
-          await studio.unlinkImplementation(
-            workspace.access,
-            args,
-            ctx.mcpReq.signal,
+    async (args, ctx) =>
+      agentWorkspace.orderedPlanningWrite(workspace, async () => {
+        // A project never initialised has no link to remove: say so and
+        // initialise nothing (D22: only a write that proceeds initialises).
+        if (!(await agentWorkspace.initialised(workspace)))
+          throw Error(
+            "This project is not initialised, so it has no implementation link to remove.",
+          );
+        return output({
+          revision: revisionReceipt(
+            await studio.unlinkImplementation(
+              workspace.access,
+              args,
+              ctx.mcpReq.signal,
+            ),
           ),
-        ),
-      });
-    },
+        });
+      }),
   );
 }

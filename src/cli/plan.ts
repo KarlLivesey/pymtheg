@@ -13,6 +13,13 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import type { PlanRecordInput } from "../architecture/plan-records.js";
+import {
+  planConnectionKinds,
+  planKinds,
+  type PlanConnectionKind,
+  type PlanKind,
+} from "../architecture/schema.js";
 
 export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   status [VERSION]                       the open (or named) version: progress and items
@@ -20,12 +27,71 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
   drift                                  code connections the plan lacks, and planned ones the code lacks
   start ID [--title TEXT] [--note TEXT]  open a version
   add RECORD... [--group NAME]           plan records into the open version
+  add RECORD [--group NAME] [--title TEXT] [--kind KIND] [--note TEXT]
+      [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
+      [--path PATH] [--symbol NAME] [--signature TEXT]
+      [--connect KIND:RECORD]... [--disconnect KIND:RECORD]...
+                                         create or change one record and plan it;
+                                         --path, --symbol and --signature replace its location
   drop|carry|replan RECORD [--reason TEXT]
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
 const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);
+
+const recordOptions = [
+  "--kind",
+  "--acceptance",
+  "--owner",
+  "--parent",
+  "--path",
+  "--symbol",
+  "--signature",
+];
+const listOptions = ["--connect", "--disconnect"];
+
+/** `plan add` options that write the record itself. */
+function recordFields(
+  values: Map<string, string>,
+  lists: Map<string, string[]>,
+): Omit<PlanRecordInput, "item"> {
+  const kind = values.get("--kind");
+  if (kind !== undefined && !planKinds.includes(kind as PlanKind))
+    throw usage(`--kind must be one of: ${planKinds.join(", ")}`);
+  const connections = (option: string) =>
+    lists.get(option)?.map((value) => {
+      const at = value.indexOf(":");
+      const [kindText, to] = [value.slice(0, at), value.slice(at + 1)];
+      if (!to || !planConnectionKinds.includes(kindText as PlanConnectionKind))
+        throw usage(
+          `${option} takes KIND:RECORD, KIND one of: ${planConnectionKinds.join(", ")}`,
+        );
+      return { kind: kindText as PlanConnectionKind, to };
+    });
+  const location = {
+    ...(values.has("--path") ? { path: values.get("--path")! } : {}),
+    ...(values.has("--symbol") ? { symbol: values.get("--symbol")! } : {}),
+    ...(values.has("--signature")
+      ? { signature: values.get("--signature")! }
+      : {}),
+  };
+  const parent = values.get("--parent");
+  const fields: Omit<PlanRecordInput, "item"> = {
+    title: values.get("--title"),
+    kind: kind as PlanKind | undefined,
+    note: values.get("--note"),
+    acceptance: values.get("--acceptance"),
+    owner: values.get("--owner"),
+    parent: parent === "none" ? null : parent,
+    location: Object.keys(location).length ? location : undefined,
+    connections: connections("--connect"),
+    disconnect: connections("--disconnect"),
+  };
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, v]) => v !== undefined),
+  );
+}
 
 function statusText(s: PlanVersionStatus): string[] {
   const v = s.version;
@@ -65,11 +131,22 @@ export async function planCommand(
   try {
     const positional: string[] = [];
     const values = new Map<string, string>();
-    const valueOptions = ["--root", "--title", "--note", "--group", "--reason"];
+    const lists = new Map<string, string[]>();
+    const valueOptions = [
+      "--root",
+      "--title",
+      "--note",
+      "--group",
+      "--reason",
+      ...recordOptions,
+    ];
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
       if (arg === "--json" || arg === "--no-sync") continue;
-      if (valueOptions.includes(arg)) {
+      if (listOptions.includes(arg)) {
+        if (args[i + 1] === undefined) throw usage("Missing " + arg);
+        lists.set(arg, [...(lists.get(arg) ?? []), args[++i]!]);
+      } else if (valueOptions.includes(arg)) {
         if (values.has(arg) || args[i + 1] === undefined)
           throw usage("Missing or duplicate " + arg);
         values.set(arg, args[++i]!);
@@ -104,6 +181,13 @@ export async function planCommand(
       lines = [
         `${d.record} ${d.kind} "${d.title}"`,
         ...(d.note ? [`  note: ${d.note}`] : []),
+        ...(d.acceptance ? [`  acceptance: ${d.acceptance}`] : []),
+        `  owner: ${d.owner} · status: ${d.status}`,
+        ...(d.location
+          ? [
+              `  planned at: ${[d.location.path, d.location.symbol, d.location.signature].filter(Boolean).join(" · ")}`,
+            ]
+          : []),
         ...d.connections.map(
           (c) =>
             `  ${c.direction === "out" ? "->" : "<-"} ${c.kind} ${c.target}`,
@@ -124,7 +208,10 @@ export async function planCommand(
           (u) =>
             `UNPLANNED   ${u.from} - ${u.to} (${u.via.map((v) => `${v.from} ${v.kind} ${v.to}`).join("; ")})`,
         ),
-        ...d.missing.map((m) => `MISSING     ${m.from} ${m.kind} ${m.to}`),
+        ...d.missing.map(
+          (m) =>
+            `MISSING     ${m.from} ${m.kind} ${m.to}${m.codeKinds ? ` (the code shows: ${m.codeKinds.join(", ") || "other links"})` : ""}`,
+        ),
         ...d.unconfirmed.map(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
@@ -140,11 +227,15 @@ export async function planCommand(
         };
       else if (sub === "add") {
         if (!positional.length) throw usage("plan add takes RECORD...");
+        const record = recordFields(values, lists);
+        if (Object.keys(record).length && positional.length !== 1)
+          throw usage("Record options change one record: plan add RECORD");
         change = {
           action: "plan",
           items: positional.map((item) => ({
             item,
             group: values.get("--group"),
+            ...record,
           })),
         };
       } else if (sub === "drop" || sub === "carry" || sub === "replan")
@@ -158,7 +249,9 @@ export async function planCommand(
       const s = await changePlanVersion({ ...common, ...change });
       data = s;
       lines = [
-        `Saved checkpoint ${s.checkpoint.slice(0, 12)}.`,
+        s.checkpoint
+          ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
+          : "Saved.",
         ...statusText(s),
       ];
     }

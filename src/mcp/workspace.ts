@@ -55,7 +55,7 @@ export interface AgentRequest {
   seed?: string;
   maxSteps?: number;
   maxSamples?: number;
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   scope?: Record<string, unknown>;
 }
 export interface AgentWorkspace {
@@ -72,6 +72,8 @@ export interface AgentWorkspace {
   readonly root: string;
   analyse: typeof analyseInWorker;
   readonly outputs: OutputRegistry;
+  /** Settles when the last planning write started on this connection has finished. */
+  planningWrites: Promise<void>;
 }
 export function createAgentWorkspace(
   root: string,
@@ -87,6 +89,7 @@ export function createAgentWorkspace(
     emissions: emissionStore.createEmissionStore(),
     inventories: projectInventories.createProjectInventories(),
     access,
+    planningWrites: Promise.resolve(),
     shutdown: new AbortController(),
     active: null,
     activeSignal: null,
@@ -148,6 +151,43 @@ export async function answerTrust(
  * is initialised only when the write proceeds (after it has validated
  * its input), with the given answer.
  */
+/**
+ * Takes the next place in this connection's planning-write order: `ready`
+ * settles when every earlier planning write has finished, and later writes
+ * wait until `release` is called (with the promise of a write still running
+ * in the background, they wait for that too). Writes reach the planning store
+ * in the order the calls arrived, whether or not their callers wait.
+ */
+export function reservePlanningWrite(workspace: AgentWorkspace) {
+  const ready = workspace.planningWrites;
+  let finish!: (done: Promise<unknown>) => void;
+  workspace.planningWrites = new Promise<void>((resolve) => {
+    finish = (done) =>
+      void done.then(
+        () => resolve(),
+        () => resolve(),
+      );
+  });
+  return {
+    ready,
+    release: (done: Promise<unknown> = Promise.resolve()) => finish(done),
+  };
+}
+
+/** Runs one planning write in this connection's write order. */
+export async function orderedPlanningWrite<T>(
+  workspace: AgentWorkspace,
+  write: () => Promise<T>,
+): Promise<T> {
+  const slot = reservePlanningWrite(workspace);
+  try {
+    await slot.ready;
+    return await write();
+  } finally {
+    slot.release();
+  }
+}
+
 export async function writeWithTrust<T>(
   workspace: AgentWorkspace,
   trust: ProjectTrust | undefined,
@@ -356,7 +396,9 @@ async function execute(
         seed: request.seed ?? "42",
         maxSteps: request.maxSteps ?? 12,
         maxSamples: request.maxSamples ?? 1000,
-        timeoutMs: request.timeoutMs ?? 45000,
+        ...(request.timeoutMs === undefined
+          ? {}
+          : { timeoutMs: request.timeoutMs }),
         scopeFile: null,
         scope: request.scope ?? {},
       },

@@ -6,18 +6,13 @@
 // offline, or, when the cache cannot satisfy it, from `cargo fetch`, which
 // resolves and downloads. All of it runs on a copy of the manifests outside
 // the checkout (cargo-run.ts); Cargo's own offline setting applies. When
-// Cargo is missing (or found inside the checkout) or cannot resolve, each
-// dependency takes the highest cached version that meets its requirement
-// and features. A fetch that fails is reported and the index goes on with
-// what is cached. Everything is asked afresh on each index run and nothing
+// Cargo is missing (or found inside the checkout) or cannot resolve, no
+// versions are chosen: the dependencies are not read and links into them
+// stay unresolved. A missing Cargo or a fetch that fails is reported and the
+// index goes on with what is locked and cached. Everything is asked afresh on each index run and nothing
 // of it is kept; the checkout is never written.
 import { posix } from "node:path";
 import type { ContextFile } from "../../types.js";
-import {
-  cacheListing,
-  fallbackLock,
-  type Listing,
-} from "./cargo-cache-resolve.js";
 import { configOverrides } from "./cargo-lock.js";
 import {
   dependencyTables,
@@ -28,8 +23,10 @@ import {
 import {
   fetchDependencies,
   type HostCargo,
-  type Manifests,
+  manifestCopy,
+  type ManifestCopy,
   offlineLock,
+  removeManifestCopy,
 } from "./cargo-run.js";
 import { missingDependencySources } from "./dependency-source.js";
 import { readToml, table, type TomlTable } from "./toml.js";
@@ -95,17 +92,24 @@ export async function withDerivedLocks(
   const overrides = configOverrides(contexts);
   if (overrides.open || overrides.names.size || !registryDependencies(contexts))
     return { contexts: [...contexts], notices };
-  const manifests: Manifests = contexts
+  const manifests = contexts
     .filter((c) => posix.basename(c.path) === "Cargo.toml")
     .map((c) => [c.path, c.status === "clean" ? c.text : null] as const)
     .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  /** Committed locks Cargo had to bring up to date, by path. */
+  const replaced = new Map<string, Context>();
   const failed = (root: string, error: string) =>
     notices.push({
       code: "dependency-fetch-failed",
       message: `cargo fetch failed for ${root}: ${error.replace(/\.$/, "")}. Links into packages missing from Cargo's cache stay unresolved.`,
       files: [root],
     });
-  const fetchLocked = async (lock: Context) => {
+  // Roots are asked a few at a time, each concurrent call on its own copy.
+  const CONCURRENT = 4;
+  const copies = Array.from({ length: CONCURRENT }, () =>
+    manifestCopy(manifests),
+  );
+  const fetchLocked = async (lock: Context, copy: ManifestCopy) => {
     const root = posix.join(posix.dirname(lock.path), "Cargo.toml");
     const { missing } = missingDependencySources([lock], home, false);
     if (!missing || !manifests.some(([path]) => path === root)) return;
@@ -116,19 +120,41 @@ export async function withDerivedLocks(
       );
     const result = await fetchDependencies(
       root,
-      manifests,
+      copy,
       lock.text,
       home,
       cargo,
       signal,
     );
-    if ("error" in result) failed(root, result.error);
+    if (!("error" in result)) return;
+    // The lock no longer matches its manifests (Cargo refuses to update it
+    // under --locked). A build would update it first: fetch as Cargo then
+    // does, on the copy, and read versions from the lock it writes, marked
+    // derived (not a fact the checkout states).
+    if (/--locked was passed/.test(result.error)) {
+      const updated = await fetchDependencies(
+        root,
+        copy,
+        lock.text,
+        home,
+        cargo,
+        signal,
+        true,
+      );
+      if ("lock" in updated) {
+        replaced.set(lock.path, derivedContext(lock.path, updated.lock));
+        return;
+      }
+      if ("error" in updated) return failed(root, updated.error);
+    }
+    failed(root, result.error);
   };
-  const listing = () => (cached ??= cacheListing(home));
-  let cached: Listing | undefined;
-  const derive = async (root: string): Promise<Context | undefined> => {
+  const derive = async (
+    root: string,
+    copy: ManifestCopy,
+  ): Promise<Context | undefined> => {
     const offline = cargo
-      ? await offlineLock(root, manifests, home, cargo, signal)
+      ? await offlineLock(root, copy, home, cargo, signal)
       : null;
     // Cargo counts the package as a member of an enclosing workspace.
     if (offline && "member" in offline) return undefined;
@@ -136,7 +162,7 @@ export async function withDerivedLocks(
     if (!text && cargo && fetch) {
       const result = await fetchDependencies(
         root,
-        manifests,
+        copy,
         undefined,
         home,
         cargo,
@@ -146,29 +172,54 @@ export async function withDerivedLocks(
       if ("lock" in result) text = result.lock;
       else failed(root, result.error);
     }
-    text ??= fallbackLock(root, contexts, home, listing());
+    // Versions come only from Cargo's own resolution: without it the
+    // dependencies' sources are not read, and their links stay unresolved.
+    if (!text && !cargo)
+      failed(
+        root,
+        "no cargo outside the checkout to resolve versions without Cargo.lock",
+      );
     return text
-      ? {
-          path: posix.join(posix.dirname(root), "Cargo.lock"),
-          status: "clean",
-          text: `${text.trimEnd()}\n\n[${DERIVED_TABLE}]\nderived = "local-cache"\n`,
-        }
+      ? derivedContext(posix.join(posix.dirname(root), "Cargo.lock"), text)
       : undefined;
   };
-  // A few roots at a time: each runs its own Cargo.
   const locks = fetch
     ? contexts.filter(
         (c) => posix.basename(c.path) === "Cargo.lock" && c.status === "clean",
       )
     : [];
-  for (let i = 0; i < locks.length; i += 4)
-    await Promise.all(locks.slice(i, i + 4).map(fetchLocked));
   const roots = unlockedRoots(contexts);
   const derived: Context[] = [];
-  for (let i = 0; i < roots.length; i += 4)
-    for (const lock of await Promise.all(roots.slice(i, i + 4).map(derive)))
-      if (lock) derived.push(lock);
-  return { contexts: [...contexts, ...derived], notices };
+  try {
+    for (let i = 0; i < locks.length; i += CONCURRENT)
+      await Promise.all(
+        locks
+          .slice(i, i + CONCURRENT)
+          .map((lock, slot) => fetchLocked(lock, copies[slot]!)),
+      );
+    for (let i = 0; i < roots.length; i += CONCURRENT)
+      for (const lock of await Promise.all(
+        roots
+          .slice(i, i + CONCURRENT)
+          .map((root, slot) => derive(root, copies[slot]!)),
+      ))
+        if (lock) derived.push(lock);
+  } finally {
+    await Promise.all(copies.map(removeManifestCopy));
+  }
+  return {
+    contexts: [...contexts.map((c) => replaced.get(c.path) ?? c), ...derived],
+    notices,
+  };
+}
+
+/** A lock Cargo resolved, marked as derived rather than committed. */
+function derivedContext(path: string, text: string): Context {
+  return {
+    path,
+    status: "clean",
+    text: `${text.trimEnd()}\n\n[${DERIVED_TABLE}]\nderived = "local-cache"\n`,
+  };
 }
 
 /** Whether any manifest names a dependency from a registry. */

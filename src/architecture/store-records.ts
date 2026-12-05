@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Shared records beside checkpoints: the active pointer, the recovery draft and code links. */
+import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sharedProjectPath } from "../storage/paths.js";
 import {
@@ -57,7 +58,7 @@ export function saveDraft(
   const text = JSON.stringify(draft);
   if (Buffer.byteLength(text) > architectureLimits.documentBytes)
     throw Error("Architecture draft exceeds 16 MiB");
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const current = readDraft(db);
     if (current.version !== expectedVersion)
@@ -116,7 +117,7 @@ export function writeCodeLink(
   value: Record<string, unknown> | null,
   onlyIfAbsent = false,
 ): { id: string; changed: boolean } {
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const active = db
       .prepare("SELECT id,body FROM code_links WHERE key=? AND removed=0")

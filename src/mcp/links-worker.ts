@@ -6,6 +6,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import * as library from "../architecture/code-links.js";
 import { makeLinkView } from "./links-view.js";
 import { useChildGroups } from "../backends/child-groups.js";
+import { waitForWriteLocks } from "../storage/write-lock.js";
 /** A link library result and input, as the link view reads them. */
 type LinkResult = Parameters<typeof makeLinkView>[1];
 type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;
@@ -17,6 +18,14 @@ interface LinkWorkerJob {
 // C-54: every child process a job starts is recorded in this worker's
 // registry, so the server can kill it whatever this thread does.
 useChildGroups((workerData as { childGroups: SharedArrayBuffer }).childGroups);
+// A graph write of a link job waits for another writer's lock with no
+// deadline. The server cancels a job by terminating this worker, which
+// ends the wait at once (it sleeps in Atomics.wait between tries).
+const sleep = new Int32Array(new SharedArrayBuffer(4));
+waitForWriteLocks({
+  check() {},
+  pause: (ms) => void Atomics.wait(sleep, 0, 0, ms),
+});
 const functions = {
   requirement: library.createRequirement,
   add: library.createCodeLink,

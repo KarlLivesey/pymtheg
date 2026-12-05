@@ -14,7 +14,7 @@
 import { spawn } from "node:child_process";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Readable, Writable } from "node:stream";
 import type { DependencyAnswer } from "../shared/config.js";
@@ -48,9 +48,10 @@ export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
     gap.directory === "." ? "the project" : `${gap.directory}/`;
   return [
     `These ${first.language} packages aren't downloaded: ${packageList(missing)}. Do you want me to download them?`,
-    ...gaps.map(
-      (gap) =>
-        `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
+    ...gaps.map((gap) =>
+      gap.notInstalled
+        ? `  [y] yes: not possible here, ${gap.notInstalled} is not installed (for ${where(gap)})`
+        : `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
     ),
     first.tempCopy
       ? `  [t] temp copy, into ${first.tempCopy} only (your project isn't changed)`
@@ -115,10 +116,17 @@ export async function rememberAnswer(
   return true;
 }
 
+/**
+ * Packages the user said no to downloading, beside the graph in the
+ * ignored rebuildable folder (not a store: it exists only after a no).
+ */
+const declinedFile = (graph: string) =>
+  join(dirname(graph), "declined-dependencies.json");
+
 async function declined(root: string): Promise<Record<string, string[]>> {
   try {
     return JSON.parse(
-      await readFile(storagePath(root, "declinedDependencies"), "utf8"),
+      await readFile(declinedFile(storagePath(root, "graph")), "utf8"),
     ) as Record<string, string[]>;
   } catch {
     return {};
@@ -127,7 +135,7 @@ async function declined(root: string): Promise<Record<string, string[]>> {
 async function writeDeclined(root: string, value: Record<string, string[]>) {
   try {
     await atomicWrite(
-      storagePath(root, "declinedDependencies", true),
+      declinedFile(storagePath(root, "graph", true)),
       JSON.stringify(value) + "\n",
     );
   } catch {
@@ -172,16 +180,21 @@ async function carryOut(
     return "no temp copy for this language";
   const [name, ...args] = gap.command.split(" ");
   const tool = await toolOnPath(name!, root);
-  if (!tool) return `no ${name} on PATH outside the checkout`;
+  // The project's own tool only: no other package manager stands in.
+  if (!tool)
+    return `${name} is not installed (a ${name} inside the project is never run), so \`${gap.command}\` did not run; no other package manager is used instead`;
   if (answer === "yes")
     return run(tool, args, join(root, gap.directory), write, signal);
   // Go's temp copy: the missing modules by version, from an empty folder,
   // so nothing of the project (go.mod, go.work, toolchain lines) applies.
-  const { goModuleCache, missingModules } = await import(
+  const { missingModules } = await import(
     "../graph/languages/go/dependency-check.js"
   );
+  const { goModCache } = await import(
+    "../graph/languages/go/dependency-names.js"
+  );
   const text = await readFile(join(root, gap.directory, "go.mod"), "utf8");
-  const targets = missingModules(text, goModuleCache(process.env)).absent.map(
+  const targets = missingModules(text, goModCache(process.env)).absent.map(
     (m) => m.target,
   );
   const folder = await mkdtemp(join(tmpdir(), "pymtheg-go-"));
@@ -210,6 +223,8 @@ export async function settleDependencies(
     ask?: (
       gaps: readonly DependencyGap[],
     ) => Promise<{ answer: DependencyAnswer; always: boolean } | undefined>;
+    /** The gaps a graph command already found (no walk of its own). */
+    gaps?: readonly DependencyGap[] | undefined;
     /** Answers chosen already (MCP), which win over remembered ones. */
     given?: DependencyAnswers | undefined;
     /** Keep the given answers in .pymtheg/settings.json. */
@@ -219,7 +234,7 @@ export async function settleDependencies(
   },
 ): Promise<{ answers: DependencyAnswers; failures: DownloadFailure[] }> {
   const failures: DownloadFailure[] = [];
-  const gaps = await dependencyGaps(root);
+  const gaps = options.gaps ?? (await dependencyGaps(root));
   if (!gaps.length) return { answers: {}, failures };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};

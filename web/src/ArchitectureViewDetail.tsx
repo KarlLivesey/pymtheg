@@ -8,6 +8,8 @@ import {
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { useCodeStatus } from "./ArchitectureViewBrowser";
+import { PlanStructureSummary } from "./PlanStructureFields";
 import {
   object,
   status,
@@ -61,6 +63,7 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
+  const shown = useCodeStatus(index);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail
     ? index.edges.filter((e) => e.from === detail.entity.id)
@@ -81,7 +84,7 @@ export function ArchitectureViewDetail({
             </p>
           )}
           <p>{detail.entity.summary}</p>
-          <p className="badge pending">{status(detail.entity.status)}</p>
+          <p className="badge pending">{status(shown(detail.entity))}</p>
           {!detail.entity.id.startsWith("plan:") && (
             <>
               <button
@@ -134,6 +137,13 @@ export function ArchitectureViewDetail({
                     Concerns revision <code>{data.evidenceRevision}</code>
                   </p>
                 )}
+              <PlanStructureSummary
+                id={detail.entity.id}
+                item={data}
+                edges={index.edges}
+                byId={byId}
+                inspect={inspect}
+              />
               <RecordCodeLinks record={detail.entity.id} />
               <button
                 className="button secondary"
@@ -221,37 +231,38 @@ export function ArchitectureViewDetail({
               </p>
             </>
           )}
-          {detail.entity.kind === "function" && (
-            <details>
-              <summary>Failure, state and review contract</summary>
-              <dl>
-                {[
-                  ["errors", "Declared errors"],
-                  ["allowedErrors", "Allowed errors"],
-                  ["state", "State contract"],
-                  ["mode", "Execution mode"],
-                  ["scope", "Scope"],
-                  ["profile", "Ownership, cancellation and retry profile"],
-                  ["tests", "Recorded tests"],
-                  ["suite", "Test suite"],
-                  ["contractRevision", "Contract revision"],
-                ]
-                  .filter(([key]) => data[key!] !== undefined)
-                  .map(([key, title]) => (
-                    <div key={key}>
-                      <dt>{title}</dt>
-                      <dd>
-                        {typeof data[key!] === "string" ? (
-                          String(data[key!])
-                        ) : (
-                          <pre>{JSON.stringify(data[key!], null, 2)}</pre>
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-            </details>
-          )}
+          {detail.entity.kind === "function" &&
+            !detail.entity.id.startsWith("plan:") && (
+              <details>
+                <summary>Failure, state and review contract</summary>
+                <dl>
+                  {[
+                    ["errors", "Declared errors"],
+                    ["allowedErrors", "Allowed errors"],
+                    ["state", "State contract"],
+                    ["mode", "Execution mode"],
+                    ["scope", "Scope"],
+                    ["profile", "Ownership, cancellation and retry profile"],
+                    ["tests", "Recorded tests"],
+                    ["suite", "Test suite"],
+                    ["contractRevision", "Contract revision"],
+                  ]
+                    .filter(([key]) => data[key!] !== undefined)
+                    .map(([key, title]) => (
+                      <div key={key}>
+                        <dt>{title}</dt>
+                        <dd>
+                          {typeof data[key!] === "string" ? (
+                            String(data[key!])
+                          ) : (
+                            <pre>{JSON.stringify(data[key!], null, 2)}</pre>
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </details>
+            )}
           <h3>
             {detail.entity.id.startsWith("plan:")
               ? "Linked design records"

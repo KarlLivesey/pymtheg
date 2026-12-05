@@ -11,7 +11,8 @@ import type {
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
-import { PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 
 export type PanelNode =
@@ -41,6 +42,7 @@ export function CodeGraphPanel({
   onPath,
   plan,
   planItems,
+  planning,
 }: {
   selected: PanelNode | null;
   nodes: DrawnNode[];
@@ -55,6 +57,14 @@ export function CodeGraphPanel({
   plan: PlanStatus | null;
   /** The planned items whose code is in the selected node. */
   planItems: PlanVersionItem[];
+  /** Planning here: the group a new item joins, the version's items, and a refresh. */
+  planning: {
+    group: string;
+    parent?: { item: string; title: string } | undefined;
+    revision: string;
+    items: PlanVersionItem[];
+    onChanged: (select?: string) => void;
+  };
 }) {
   const key =
     selected?.type === "symbol"
@@ -102,7 +112,9 @@ export function CodeGraphPanel({
   }, [key]);
   if (!selected) {
     const degree = new Map<string, number>();
-    for (const e of edges)
+    // Code links only: planned connections are not links in the code.
+    const code = edges.filter((e) => !e.planned);
+    for (const e of code)
       if (e.from !== e.to)
         for (const id of [e.from, e.to])
           degree.set(id, (degree.get(id) ?? 0) + sum(e));
@@ -110,7 +122,7 @@ export function CodeGraphPanel({
       .filter((n) => n.type !== "elsewhere")
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
     const label = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
-    const ties = edges
+    const ties = code
       .filter((e) => e.from !== e.to)
       .sort((a, b) => sum(b) - sum(a))
       .slice(0, 6);
@@ -118,6 +130,13 @@ export function CodeGraphPanel({
     return (
       <aside className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
+        {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
+        <PlanHereForm
+          group={planning.group}
+          parent={planning.parent}
+          items={planning.items}
+          onPlanned={(item) => planning.onChanged("plan:" + item)}
+        />
         <h3>Most connected</h3>
         <ol className="code-graph-ranking">
           {ranked
@@ -163,7 +182,10 @@ export function CodeGraphPanel({
     );
   }
   if (selected.type === "plan") {
-    const item = plan?.version?.items.find((i) => i.item === selected.item);
+    const item = [
+      ...(plan?.planned ?? []),
+      ...Object.values(plan?.nodes ?? {}).flatMap((n) => n.list),
+    ].find((i) => i.item === selected.item);
     return (
       <aside
         className="code-graph-panel"
@@ -171,9 +193,14 @@ export function CodeGraphPanel({
       >
         <h3>{item?.title || selected.item}</h3>
         <p className="muted">
-          {item ? STATE_LABEL[item.state] : "planned"}; no code links to it yet.
+          {item ? STATE_LABEL[item.state] : "planned"}
+          {item?.links.length ? "" : "; no code links to it yet."}
         </p>
-        <PlannedNotes items={[selected.item]} />
+        <PlannedNotes
+          items={[selected.item]}
+          revision={planning.revision}
+          edit={{ items: planning.items, onSaved: () => planning.onChanged() }}
+        />
       </aside>
     );
   }
@@ -248,7 +275,16 @@ export function CodeGraphPanel({
         </div>
       )}
       <div className={plan?.version ? "code-graph-notes" : undefined}>
-        {plan?.version && <PlannedNotes items={planItems.map((i) => i.item)} />}
+        {plan?.version && (
+          <PlannedNotes
+            items={planItems.map((i) => i.item)}
+            revision={planning.revision}
+            edit={{
+              items: planning.items,
+              onSaved: () => planning.onChanged(),
+            }}
+          />
+        )}
         {selected.type !== "group" && (
           <section aria-label="Note">
             <h4>In the code</h4>

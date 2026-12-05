@@ -4814,3 +4814,27 @@ select {
   padding-left: var(--space-2);
   margin-bottom: var(--space-2);
 }
+.code-graph-plan-form form {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.code-graph-plan-form label {
+  display: grid;
+  gap: 2px;
+  font-size: var(--font-caption);
+}
+.code-graph-connect {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.code-graph-edge.planned {
+  stroke: #7a4ea3;
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.85;
+}
+.code-graph-legend .planned-key .swatch {
+  border-top-style: dotted;
+  --edge: #7a4ea3;
+}

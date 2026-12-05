@@ -148,6 +148,9 @@ export function inScope(
     found: Found,
     bindings: (GraphSymbol | GraphLink)[],
   ): Found => {
+    const declarationsOnly =
+      bindings.length > 0 &&
+      bindings.every((binding) => !("targetName" in binding));
     if (!rest.length && bindings.some((binding) => "targetName" in binding))
       found = {
         ...found,
@@ -238,21 +241,29 @@ export function inScope(
     const bound = present(st, bindings, loc);
     if (bound || found.complete || found.failedFiles?.length)
       return { ...found, bound };
-    const fallback =
-      inScope(
-        st,
-        name,
-        rest,
-        loc,
-        local,
-        q,
-        ns,
-        seen,
-        allowGlobs,
-        accessFrom,
-        true,
-        useHead,
-      ) ?? empty(st);
+    const supplier = inScope(
+      st,
+      name,
+      rest,
+      loc,
+      local,
+      q,
+      ns,
+      seen,
+      allowGlobs,
+      accessFrom,
+      true,
+      useHead,
+    );
+    // Only checkout declarations bind the name here and nothing else in the
+    // scope could: where they are absent the lookup leaves the scope.
+    if (!supplier && declarationsOnly)
+      return {
+        ...merge(st, [found, empty(st)]),
+        bound: false,
+        onlyDeclarations: `${loc.file}|${local}`,
+      };
+    const fallback = supplier ?? empty(st);
     // This route is only possible while the primary namespace is unproved.
     // Its failed module cannot establish which binding the name actually uses.
     const { failedFiles: possibleFiles, ...possibleFallback } = fallback;
@@ -490,7 +501,8 @@ export function inScope(
     !macroGlobHasOuterBinding(st, name, rest, loc, seen, accessFrom ?? loc) &&
     !(
       useHead &&
-      useHeadHasOuterBinding(st, name, headNs, loc, seen) &&
+      (useHeadHasOuterBinding(st, name, headNs, loc, seen) ||
+        blockHeadHasOuterBinding(st, name, headNs, loc, local, seen)) &&
       !globsMayReachFailedFile(st, loc.crate)
     )
   ) {
@@ -598,4 +610,29 @@ export function inScope(
   return shadowed
     ? { symbols: [], complete: false, reason: "opaque-item-may-shadow-name" }
     : null;
+}
+
+/**
+ * The head of a `use` path in a block, bound in an enclosing scope. A glob
+ * in the block cannot supply it there: rustc rejects a glob-imported name
+ * that competes with an outer one during import resolution (E0659, glob vs
+ * outer), so `use Enum::*;` in a function finds the module's `Enum`.
+ */
+function blockHeadHasOuterBinding(
+  st: RustResolver,
+  name: string,
+  headNs: Namespace,
+  loc: Place,
+  local: string,
+  seen: Set<string>,
+): boolean {
+  if (local === loc.local || !local.startsWith(loc.local)) return false;
+  const outer = local.includes("::")
+    ? local.slice(0, local.lastIndexOf("::"))
+    : "";
+  if (!outer.startsWith(loc.local)) return false;
+  const found = findUsePath(st, name, loc, outer, headNs, new Set(seen));
+  return (
+    found.complete && !found.failedFiles?.length && found.symbols.length > 0
+  );
 }

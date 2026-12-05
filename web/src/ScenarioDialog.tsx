@@ -5,7 +5,7 @@ import { scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
-import { object } from "./app-helpers";
+import { object, scenarioLimits } from "./app-helpers";
 import { ScopeEditor, scopeProblems } from "./ScopeEditor";
 import type { ScenarioState } from "./useScenarioSettings";
 
@@ -53,7 +53,7 @@ export function ScenarioDialog({
       seed: chosen.seed,
       maxSteps: chosen.maxSteps,
       maxSamples: chosen.maxSamples,
-      timeoutMs: chosen.timeoutMs,
+      timeoutMs: chosen.timeoutMs ?? null,
       scope: JSON.stringify(chosen.scope, null, 2),
     });
     setSettingsError("");
@@ -73,7 +73,7 @@ export function ScenarioDialog({
         scenario: scenario({
           file,
           entry: entry || "local",
-          ...settings,
+          ...scenarioLimits(settings),
           scope: JSON.parse(settings.scope) as unknown,
         }),
       });
@@ -92,11 +92,16 @@ export function ScenarioDialog({
   }
   const shellQuote = (text: string) =>
     "'" + text.replaceAll("'", "'\"'\"'") + "'";
-  const command = `${publicIdentity.cli} simulate ${shellQuote(file)} --entry ${shellQuote(entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples} --timeout ${settings.timeoutMs}ms --scope scenario.json`;
+  const command = `${publicIdentity.cli} simulate ${shellQuote(file)} --entry ${shellQuote(entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}${settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`} --scope scenario.json`;
   function exportScope() {
     try {
       const scope = JSON.parse(settings.scope) as unknown;
-      scenario({ file, entry: entry || "local", ...settings, scope });
+      scenario({
+        file,
+        entry: entry || "local",
+        ...scenarioLimits(settings),
+        scope,
+      });
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(scope, null, 2) + "\n"], {
           type: "application/json",
@@ -130,7 +135,7 @@ export function ScenarioDialog({
             scenario({
               file,
               entry: entry || "local",
-              ...settings,
+              ...scenarioLimits(settings),
               scope: JSON.parse(settings.scope) as unknown,
             });
             setSettingsError("");
@@ -169,7 +174,7 @@ export function ScenarioDialog({
               ["seed", "Seed"],
               ["maxSteps", "Maximum steps"],
               ["maxSamples", "Sampled traces"],
-              ["timeoutMs", "Checker budget (ms)"],
+              ["timeoutMs", "Time budget (ms, empty for none)"],
             ] as const
           ).map(([key, label]) => (
             <label key={key}>
@@ -178,12 +183,16 @@ export function ScenarioDialog({
                 aria-label={label}
                 className="text-input"
                 inputMode="numeric"
-                value={settings[key]}
+                value={settings[key] ?? ""}
                 onChange={(e) =>
                   setSettings((old) => ({
                     ...old,
                     [key]:
-                      key === "seed" ? e.target.value : Number(e.target.value),
+                      key === "seed"
+                        ? e.target.value
+                        : key === "timeoutMs" && e.target.value.trim() === ""
+                          ? null
+                          : Number(e.target.value),
                   }))
                 }
               />

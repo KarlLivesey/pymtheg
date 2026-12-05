@@ -31,6 +31,7 @@ import { derivesMacroName } from "./resolve-scope-effects.js";
 import {
   canonicalSysrootImport,
   macroUseDerive,
+  macroUseProcMacro,
 } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import { textualMacro } from "./resolve-text-macros.js";
@@ -42,7 +43,7 @@ export function scopeMacroUseCompetes(
   loc: Place,
   scope: string,
 ): boolean {
-  if (!macroUseDerive(st, loc.crate.root, name)) return false;
+  if (!macroUseProcMacro(st, loc.crate.root, name)) return false;
   const imports = (st.externCratesByFile.get(loc.crate.root) ?? []).filter(
     (link) =>
       !str(data(link).scope) &&

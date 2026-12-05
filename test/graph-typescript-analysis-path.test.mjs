@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
-import { LanguageRegistry } from "../dist/graph/index.js";
+import { languageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
@@ -35,7 +35,7 @@ test("the index report names the TypeScript analysis path", async () => {
     );
     await write("src/f.ts", f);
     await write("src/g.ts", 'import { f } from "./f";\nf().toUpperCase();\n');
-    const registry = new LanguageRegistry([typescript]);
+    const registry = languageRegistry([typescript]);
     let text = "";
     const index = async () => {
       const response = await executeGraph(
