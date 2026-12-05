@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+/**
+ * A run's parsed records, staged until they are written. The parse phase
+ * stages each file's record as it is parsed; the parse write takes the
+ * records of modules that do not analyse, and each analysing module's
+ * records wait for its analysis (C-53). So no phase holds every parsed
+ * file in memory.
+ *
+ * The stage is a private temporary SQLite database of its own connection:
+ * SQLite keeps it in its temporary directory and removes it when it is
+ * closed or the process ends. It is not part of the graph store, so it
+ * takes no part in the store's transactions, run claims or row counts.
+ */
+import { DatabaseSync } from "node:sqlite";
+import type { GraphFile } from "./types.js";
+
+export interface ParseStaging {
+  readonly db: DatabaseSync;
+}
+
+export function openStaging(): ParseStaging {
+  const db = new DatabaseSync("");
+  // Nothing here outlives the run: no rollback journal, no sync.
+  db.exec("PRAGMA journal_mode=OFF");
+  db.exec("PRAGMA synchronous=OFF");
+  db.exec(
+    "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,body TEXT NOT NULL)",
+  );
+  db.exec("CREATE INDEX graph_pending_module ON graph_pending(module)");
+  return { db };
+}
+
+export function closeStaging(staging: ParseStaging): void {
+  staging.db.close();
+}
+
+/** Stages a parsed record; each path is staged once. */
+export function holdParsed(staging: ParseStaging, file: GraphFile): void {
+  staging.db
+    .prepare("INSERT INTO graph_pending VALUES (?,?,?)")
+    .run(file.path, file.module, JSON.stringify(file));
+}
+
+/** The staged paths, in staging order. */
+export function heldPaths(staging: ParseStaging): string[] {
+  return staging.db
+    .prepare("SELECT path FROM graph_pending ORDER BY rowid")
+    .all()
+    .map((row) => row.path as string);
+}
+
+/**
+ * The staged records, in staging order: one module's, or (`except`) those
+ * of every other module. Each is decoded as it is read.
+ */
+export function* heldRecords(
+  staging: ParseStaging,
+  modules: { only: string } | { except: ReadonlySet<string> },
+): Generator<GraphFile> {
+  const rows =
+    "only" in modules
+      ? staging.db
+          .prepare(
+            "SELECT body FROM graph_pending WHERE module=? ORDER BY rowid",
+          )
+          .iterate(modules.only)
+      : staging.db
+          .prepare(
+            "SELECT body FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+          )
+          .iterate(JSON.stringify([...modules.except]));
+  for (const row of rows) yield JSON.parse(row.body as string) as GraphFile;
+}
+
+/** The staged record at `path`, decoded afresh. */
+export function heldRecord(
+  staging: ParseStaging,
+  path: string,
+): GraphFile | undefined {
+  const row = staging.db
+    .prepare("SELECT body FROM graph_pending WHERE path=?")
+    .get(path);
+  return row ? (JSON.parse(row.body as string) as GraphFile) : undefined;
+}
+
+/** Whether any record is staged. */
+export function holdsAny(staging: ParseStaging): boolean {
+  return !!staging.db.prepare("SELECT 1 FROM graph_pending LIMIT 1").get();
+}
+
+/** Releases the records of one module, or of every module but these. */
+export function releaseHeld(
+  staging: ParseStaging,
+  modules: { only: string } | { except: ReadonlySet<string> },
+): void {
+  if ("only" in modules)
+    staging.db
+      .prepare("DELETE FROM graph_pending WHERE module=?")
+      .run(modules.only);
+  else
+    staging.db
+      .prepare(
+        "DELETE FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?))",
+      )
+      .run(JSON.stringify([...modules.except]));
+}
