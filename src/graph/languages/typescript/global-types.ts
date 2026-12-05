@@ -195,7 +195,8 @@ export function globalTypeAvailability(
   const compiler = program as ts.Program & {
     forEachResolvedTypeReferenceDirective: (visit: VisitTypeResolution) => void;
     getAutomaticTypeDirectiveResolutions: () =>
-      { forEach: (visit: VisitTypeResolution) => void } | undefined;
+      | { forEach: (visit: VisitTypeResolution) => void }
+      | undefined;
   };
   let hasNode = false;
   let hasInstalledTypes = false;

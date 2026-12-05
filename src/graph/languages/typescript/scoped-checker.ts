@@ -202,7 +202,7 @@ class SurfaceLimit extends Error {}
  */
 function placeOf(node: ts.Node): string {
   const parts: string[] = [];
-  for (let at: ts.Node | undefined = node; at && !ts.isSourceFile(at);) {
+  for (let at: ts.Node | undefined = node; at && !ts.isSourceFile(at); ) {
     const parent: ts.Node | undefined = at.parent;
     const name = (at as ts.NamedDeclaration).name;
     const kind = ts.SyntaxKind[at.kind];

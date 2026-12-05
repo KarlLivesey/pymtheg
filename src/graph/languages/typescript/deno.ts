@@ -205,7 +205,7 @@ export function denoImports(
   /** Every captured Deno config choice in `from`'s ancestor directories. */
   function enclosing(from: string): (MapFile | null)[] {
     const result: (MapFile | null)[] = [];
-    for (let directory = posix.dirname(from); ;) {
+    for (let directory = posix.dirname(from); ; ) {
       result.push(...(maps.get(directory) ?? []));
       const alternate = alternateDefaults.get(directory);
       if (alternate !== undefined) result.push(alternate);
