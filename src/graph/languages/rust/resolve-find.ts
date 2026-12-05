@@ -99,6 +99,7 @@ export function dependencyLookup(
               (conditions) => possible(st, conditions),
               (caller, condition) => implies(st, caller, condition),
               st.libraryProbe,
+              st.ctx.dependencyReader,
             );
     if (anchor) {
       // An extern-prelude entry is a crate name in the type namespace.

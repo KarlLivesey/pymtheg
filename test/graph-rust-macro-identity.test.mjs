@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { graph, observe } from "./rust-graph-harness.mjs";
-import { macroLock } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 const proved = (target) => ({ target, assumes: [] });
 const manifestWith = (dependencies) =>
   `[package]\nname="app"\nversion="0.0.0"\nedition="2021"\n[dependencies]\n${dependencies}`;
@@ -62,7 +62,19 @@ async function tokioMacroOrigin(fixture, options = {}) {
   )(file);
 }
 
-test("names beside an external macro stay unresolved without the macro's source", async () => {
+test("names beside an external macro stay unresolved without the macro's source", async (t) => {
+  // `kv`'s locked source is present: its macro emits only the input's item.
+  const { pin } = await registrySource(t, [
+    [
+      "kv",
+      "1.0.0",
+      {
+        "Cargo.toml": '[package]\nname="kv"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs":
+          "#[macro_export]\nmacro_rules! make { ($name:ident) => { pub struct $name; $crate::helper!($name); }; }\n#[macro_export]\nmacro_rules! helper { ($name:ident) => { impl $name { pub fn new() -> Self { $name } } }; }\n",
+      },
+    ],
+  ]);
   const at = await observations(
     `
     mod qualified {
@@ -95,15 +107,26 @@ test("names beside an external macro stay unresolved without the macro's source"
       struct Item;
       fn sibling() -> Option<u8> { None } // absent Cargo edge
     }
+    mod sourced {
+      kv::make!(Item);
+      fn sibling() -> Option<u8> { None } // macro read from source
+    }
   `,
-    'renamed = { package = "serde", version = "1", features = ["derive"] }\nruntime = { package = "tokio", version = "1", features = ["macros", "rt"] }\nregistry = { package = "slotmap", version = "1" }',
+    'renamed = { package = "serde", version = "1", features = ["derive"] }\nruntime = { package = "tokio", version = "1", features = ["macros", "rt"] }\nregistry = { package = "slotmap", version = "1" }\nkv = "1"',
     {
-      "Cargo.lock": macroLock([
-        ["serde", "1.0.229", ["serde_derive", "1.0.229"]],
-        ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
-        ["slotmap", "1.0.7"],
-      ]),
+      "Cargo.lock": pin(
+        macroLock([
+          ["serde", "1.0.229", ["serde_derive", "1.0.229"]],
+          ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
+          ["slotmap", "1.0.7"],
+          ["kv", "1.0.0"],
+        ]),
+      ),
     },
+  );
+  assert.deepEqual(
+    at("types", "Option", "// macro read from source"),
+    proved("option::Option"),
   );
   for (const marker of [
     "// derive across glob",
