@@ -31,6 +31,23 @@ test("concrete generic impls must match the receiver arguments", async () => {
     ),
   );
   assert.equal(a.would("x.f")[0].length, 2);
+  // A method's own bounds never drop it: rustc selects it, then reports E0277.
+  const own = await graph(
+    lib(
+      `struct S;struct W<T>(T);trait Tr{fn f(&self,r:u8);fn g(&self);}impl Tr for S{fn f(&self,r:u8){}fn g(&self){}}impl<T>Tr for W<T>{fn f(&self,r:u8){}fn g(&self){}}impl S{fn f<R:Copy>(&self,r:R){}}impl<T>W<T>{fn g(&self)where T:Copy{}}fn run(x:&S,w:&W<u8>){x.f(1u8);w.g();}`,
+    ),
+  );
+  own.one("x.f", "impl S::f");
+  own.one("w.g", "impl<T> W<T>::g");
+  // Another impl's own bound proves the method impl's bound; without it the
+  // trait method may answer.
+  const env = await graph(
+    lib(
+      `trait B{}struct W<T>(T);trait Tr{fn f(&self);fn g(&self);}impl<T>Tr for W<T>{fn f(&self){}fn g(&self){}}impl<T:B>W<T>{fn f(&self){}fn g(&self){}}impl<U>W<U>where U:B{fn run(&self){self.f();}}impl<T>W<T>{fn no(&self){self.g();}}`,
+    ),
+  );
+  env.one("self.f", "impl<T:B> W<T>::f");
+  env.unknown("self.g");
 });
 test("candidates include trait defaults as well as overrides", async () => {
   const g = await graph(

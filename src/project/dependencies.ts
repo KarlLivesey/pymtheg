@@ -31,7 +31,10 @@ export interface DependencyGap {
 
 /** Every install root with packages that are not downloaded. */
 export async function dependencyGaps(root: string): Promise<DependencyGap[]> {
-  const paths = await walkFiles(root, excludedDirectories());
+  // The files an index reads: Git's ignore rules and graph.exclude apply.
+  const { projectSourceFilter } = await import("../graph/commands-settings.js");
+  const filter = await projectSourceFilter(root);
+  const paths = await walkFiles(root, excludedDirectories(), { filter });
   const [{ cargoGaps }, { goGaps }, { nodeGaps }] = await Promise.all([
     import("../graph/languages/rust/dependency-check.js"),
     import("../graph/languages/go/dependency-check.js"),

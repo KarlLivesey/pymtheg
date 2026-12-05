@@ -19,6 +19,7 @@ import {
   workspaceFor,
 } from "./cargo-manifest.js";
 import { matchesVersion } from "./cargo-requirement.js";
+import { projectSourceFilter } from "../../commands-settings.js";
 import { hostCargo } from "./cargo-run.js";
 import { cargoHome, missingDependencySources } from "./dependency-source.js";
 import rust from "./index.js";
@@ -133,9 +134,11 @@ export async function cargoGaps(
 export async function checkDependencySources(
   root: string,
 ): Promise<{ status: "ready" | "missing"; detail: string } | undefined> {
-  const paths = (await walkFiles(root, excludedDirectories())).filter((path) =>
-    needsContext(rust, path),
-  );
+  // The files an index reads: Git's ignore rules and graph.exclude apply.
+  const filter = await projectSourceFilter(root);
+  const paths = (
+    await walkFiles(root, excludedDirectories(), { filter })
+  ).filter((path) => needsContext(rust, path));
   if (!paths.includes("Cargo.toml")) return undefined;
   const contexts = await cargoContexts(root, paths);
   const home = cargoHome(process.env);

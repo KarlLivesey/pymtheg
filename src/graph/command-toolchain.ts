@@ -28,6 +28,8 @@ export interface ToolchainModuleState {
    */
   state: "used" | "partial" | "unavailable" | "stale" | "not-indexed";
   reason?: string;
+  /** Rust, stale: the route has not run for this snapshot yet; an index runs it. */
+  pending?: true;
   /**
    * What the answers were computed from: the route's cache key, or
    * "unavailable:<reason>". A warm query recomputes it.
@@ -48,6 +50,11 @@ export interface ToolchainModuleState {
   errors?: string[];
   /** Rust: why the index is partial. */
   partial?: string[];
+  /**
+   * Rust: build scripts that did not finish; the files of members that
+   * depend on them take no answers, the rest are used.
+   */
+  degraded?: string[];
   /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
@@ -139,7 +146,12 @@ function rustState(
 ): ToolchainModuleState {
   const own = notesOf("rust", notes);
   const stale = own.find((note) => note.status === "stale");
-  if (stale) return { state: "stale", reason: String(stale.reason) };
+  if (stale)
+    return {
+      state: "stale",
+      reason: String(stale.reason),
+      ...(stale.pending === true ? { pending: true } : {}),
+    };
   const unavailable = own.find((note) => note.status === "unavailable");
   // A failure after the route's key was known records that key (fifth
   // review): an unchanged checkout is then current, not re-run per query.
@@ -175,6 +187,9 @@ function rustState(
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
+    ...(Array.isArray(available.degraded)
+      ? { degraded: (available.degraded as string[]).slice(0, 20) }
+      : {}),
   };
   if (partial.length)
     return {

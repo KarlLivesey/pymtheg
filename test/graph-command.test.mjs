@@ -207,6 +207,25 @@ test("queries sync content changes; no-sync and status report hashes, additions,
       ),
     );
     assert.equal(status.sync.mode, "status");
+    // In a Git work tree, ignored files leave the graph, as do graph.exclude patterns.
+    await mkdir(join(root, ".git"));
+    await writeFile(join(root, ".gitignore"), "/ts/extra.ts\n");
+    await writeFile(
+      join(root, ".pymtheg/settings.json"),
+      JSON.stringify({
+        version: 1,
+        scenarios: {},
+        graph: { exclude: ["broken/"] },
+      }),
+    );
+    const filtered = await executeGraph({ command: "index", root });
+    assert.deepEqual(filtered.failedFiles, []);
+    const added = await executeGraph({
+      command: "search",
+      args: ["Added"],
+      root,
+    });
+    assert.deepEqual(added.data.matches, []);
   });
 });
 

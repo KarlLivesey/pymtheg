@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { withoutNote } from "../../doc-comment.js";
 import { compare, contentHash } from "../../identity.js";
 import type {
   GraphFile,
@@ -19,7 +20,8 @@ const symbolFacts = (symbol: SymbolDraft) => [
   symbol.kind,
   symbol.name,
   symbol.identity,
-  symbol.data,
+  // A note is read by no resolution: editing it changes no other file.
+  withoutNote(symbol.data),
 ];
 const embedFacts = (data: Json | undefined) => {
   const embed = data as { t?: Json; pointer?: boolean } | undefined;

@@ -12,6 +12,7 @@ import {
   parseVersion,
   prunedGraph,
 } from "./gomod-versions.js";
+import { unique } from "./resolver-types.js";
 
 /**
  * The modules that may provide an import path's package, as the go command
@@ -161,6 +162,25 @@ export function directoryOfImport(
         directories: [directory],
         uncertain: false,
       });
+  }
+  // Vendor mode (no go.work): every other package is `vendor/<path>`, if
+  // vendor/modules.txt lists it; Go fails the import otherwise.
+  if (!workspace && own.vendored) {
+    const module = own.vendored.get(importPath);
+    const directory = joinDirectory(own.directory, `vendor/${importPath}`);
+    if (!providers.length && module !== undefined && directory !== undefined)
+      providers.push({
+        path: module,
+        directories: [directory],
+        uncertain: false,
+        required: true,
+      });
+    return {
+      directories: unique(providers.flatMap((item) => item.directories)),
+      outside: false,
+      providers,
+      pruned,
+    };
   }
   // The modules the main modules require (or, before pruning, may require),
   // through their replacements.
@@ -386,4 +406,3 @@ export function libraryOrigin(
       }
     : { ecosystem: "go" };
 }
-const unique = <T>(items: T[]) => [...new Set(items)];

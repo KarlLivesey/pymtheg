@@ -15,7 +15,7 @@ const libraryTarget = (link) => {
   return target;
 };
 
-test("an expected missing global type package keeps overlapping runtime declarations open; another missing one withholds globals", async () => {
+test("an expected missing global type package withholds global answers", async () => {
   const source = `console.log('x'); setTimeout(() => {}, 1);
     const urlValue = new URL('https://example.test'); urlValue.toString();
     const init: RequestInit = {}; new Response().json(); fetch('https://example.test', init);
@@ -55,61 +55,6 @@ test("an expected missing global type package keeps overlapping runtime declarat
     },
     async (graph, report) => {
       clean(report);
-      for (const root of ["manifest", "options", "reference"]) {
-        const file = root + "/use.ts";
-        for (const [name, node] of [
-          ["log", "console"],
-          ["setTimeout", "timers"],
-          ["URL", "url"],
-          ["fetch", "globals"],
-          ["toString", "url"],
-          ["now", "perf_hooks"],
-          ["encode", "util"],
-          ["postMessage", "worker_threads"],
-        ]) {
-          const call = graph.link(file, name, "calls");
-          assert.equal(call.resolution, "resolved");
-          assert.deepEqual(
-            call.libraries.map(({ unit }) => unit).sort(),
-            ["dom", node].sort(),
-          );
-        }
-        for (const [text, kind, dom, node] of [
-          ["RequestInit", "references", "RequestInit", "RequestInit"],
-          ["json", "calls", "Body.prototype.json", "Response.prototype.json"],
-          [
-            "getReader",
-            "calls",
-            "ReadableStream.prototype.getReader",
-            "ReadableStream.prototype.getReader",
-          ],
-        ]) {
-          const link = graph.link(file, text, kind);
-          assert.equal(link.resolution, "resolved");
-          assert.deepEqual(
-            link.libraries
-              .map(({ ecosystem, symbol }) => [ecosystem, symbol])
-              .sort(),
-            [
-              ["dom", dom],
-              ["node", node],
-            ],
-          );
-          if (text === "getReader")
-            assert.equal(
-              link.libraries.find(({ ecosystem }) => ecosystem === "node").unit,
-              "stream/web",
-            );
-        }
-        const member = graph.link(file, "vibrate", "calls");
-        assert.equal(member.resolution, "unresolved");
-        assert.equal(member.data.reason, "missing-global-types");
-        for (const name of ["map", "resolve", "parse"])
-          assert.equal(
-            libraryTarget(graph.link(file, name, "calls")).unit,
-            "es",
-          );
-      }
       for (const root of ["browser", "web"])
         for (const name of [
           "log",
@@ -122,19 +67,30 @@ test("an expected missing global type package keeps overlapping runtime declarat
             libraryTarget(graph.link(root + "/use.ts", name, "calls")).unit,
             "dom",
           );
-      // A requested type entry that is missing may declare or merge into
-      // any global: every global answer is withheld.
-      for (const root of ["other", "other-browser"])
-        for (const name of ["log", "setTimeout", "json", "drawImage", "map"])
+      // An expected type entry that is missing, node's included, may
+      // declare or merge into any global: every global answer is withheld.
+      for (const root of [
+        "manifest",
+        "options",
+        "reference",
+        "other",
+        "other-browser",
+      ]) {
+        for (const name of ["log", "setTimeout", "URL", "json", "map"])
           assert.equal(
             graph.link(root + "/use.ts", name, "calls").data.reason,
             "missing-global-types",
           );
+        assert.equal(
+          graph.link(root + "/use.ts", "RequestInit", "references").data.reason,
+          "missing-global-types",
+        );
+      }
     },
   );
 });
 
-test("Node runtime evidence in a JavaScript file keeps shared globals open", async () => {
+test("Node runtime evidence in a JavaScript file withholds shared globals", async () => {
   const shared = "console.log('start'); setTimeout(() => {}, 10);\n";
   await project(
     {
@@ -182,17 +138,12 @@ test("Node runtime evidence in a JavaScript file keeps shared globals open", asy
         "scripts/computed.cjs",
         "commonjs/colors.js",
       ])
-        for (const [name, unit] of [
-          ["log", "console"],
-          ["setTimeout", "timers"],
-        ]) {
-          const link = graph.link(path, name, "calls");
-          assert.equal(link.resolution, "resolved", path + " " + name);
-          assert.deepEqual(
-            link.libraries.map(({ unit }) => unit).sort(),
-            ["dom", unit].sort(),
+        for (const name of ["log", "setTimeout"])
+          assert.equal(
+            graph.link(path, name, "calls").data.reason,
+            "missing-global-types",
+            path + " " + name,
           );
-        }
       assert.equal(
         libraryTarget(graph.link("scripts/release.js", "readFileSync", "calls"))
           .symbol,
@@ -227,14 +178,11 @@ test("require in a JavaScript package without a type field supplies Node evidenc
     async (graph, report) => {
       clean(report);
       for (const file of ["direct/entry.js", "parenthesised/entry.js"])
-        for (const name of ["log", "setTimeout"]) {
-          const link = graph.link(file, name, "calls");
-          assert.equal(link.resolution, "resolved");
-          assert.deepEqual(
-            link.libraries.map(({ ecosystem }) => ecosystem).sort(),
-            ["dom", "node"],
+        for (const name of ["log", "setTimeout"])
+          assert.equal(
+            graph.link(file, name, "calls").data.reason,
+            "missing-global-types",
           );
-        }
     },
   );
 });
@@ -282,12 +230,9 @@ test("Node evidence from sibling files and missing package types applies to the 
       clean(report);
       for (const root of ["missing", "referenced", "runtime"])
         for (const name of ["URL", "structuredClone"])
-          assert.deepEqual(
-            graph
-              .link(root + "/browser.ts", name, "calls")
-              .libraries.map(({ ecosystem }) => ecosystem)
-              .sort(),
-            ["dom", "node"],
+          assert.equal(
+            graph.link(root + "/browser.ts", name, "calls").data.reason,
+            "missing-global-types",
           );
       for (const root of ["twin", "captured"])
         assert.equal(
