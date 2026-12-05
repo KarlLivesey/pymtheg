@@ -9,10 +9,12 @@ import {
   needsContext,
   parsedLinks,
   read,
+  summaries,
   StorageRead,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
 import { runResolve } from "./indexer-resolve-input.js";
+import { validateAndWritePages } from "./indexer-resolve-pages.js";
 import type {
   ContextFile,
   GraphFile,
@@ -106,6 +108,31 @@ export async function resolveModule(
     result = Array.isArray(output)
       ? { resolutions: output, links: [] }
       : (output as ResolutionResult);
+    // An unscoped, well-formed result is validated and written a page of
+    // files at a time where the store reads links by path. A malformed one
+    // takes the whole check below, which reports it in its own order.
+    if (
+      !scope &&
+      owns &&
+      store.analysisLinksAt &&
+      store.symbolReferences &&
+      store.analysisLinks &&
+      referencedSymbols(result)
+    ) {
+      const paths = (await read(() => summaries(store)))
+        .filter((file) => file.module === module.id)
+        .map((file) => file.path);
+      await validateAndWritePages(
+        store,
+        module.id,
+        paths,
+        result,
+        // A library version must come from a context file this module read.
+        (path) => versionSources.has(path),
+        run.batched,
+      );
+      return;
+    }
     // Only files that receive added links are kept for validation. (Not
     // getFile: the command layer counts those calls as inventory progress.)
     const wanted = new Set<string>();
