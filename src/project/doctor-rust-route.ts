@@ -52,8 +52,9 @@ export async function rustRouteCheck(
       detail:
         "Rust links are source-only: graph.toolchain.rust is false in the settings",
     };
-  const { installation } =
-    await import("../graph/languages/rust/toolchain-install.js");
+  const { installation } = await import(
+    "../graph/languages/rust/toolchain-install.js"
+  );
   const install = await installation(
     setting,
     process.env,
