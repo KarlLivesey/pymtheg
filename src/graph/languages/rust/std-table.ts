@@ -50,6 +50,8 @@ export interface StdMethod {
   since: StdSince;
   /** The impl's parameters in the owner's order, when it covers every instance. */
   universal: string[] | undefined;
+  /** The same for an impl that covers every instance under further bounds. */
+  bounded: string[] | undefined;
   implType: string;
   returns: string;
   generics: string;
@@ -76,6 +78,15 @@ export interface StdImpl {
   since: StdSince;
 }
 
+/** A free function. */
+export interface StdFunction {
+  key: string;
+  unit: StdUnit;
+  arity: number;
+  returns: string;
+  generics: string;
+}
+
 export interface StdType {
   key: string;
   kind: string;
@@ -92,6 +103,7 @@ export interface RustStdTable {
   traitItems: Map<string, StdTraitItem[]>;
   impls: Map<string, StdImpl[]>;
   types: Map<string, StdType>;
+  functions: Map<string, StdFunction>;
   uncertain: Set<string>;
 }
 
@@ -107,13 +119,15 @@ const receivers: Record<string, StdReceiver> = {
 const sinceOf = (text: string): StdSince =>
   text === "u" ? "unstable" : text === "-" ? "unrecorded" : Number(text);
 
-const universalOf = (text: string) =>
-  text.startsWith("U:")
+const namesAfter = (prefix: string, text: string) =>
+  text.startsWith(prefix)
     ? text
-        .slice(2)
+        .slice(prefix.length)
         .split(",")
         .filter((p) => p)
     : undefined;
+const universalOf = (text: string) => namesAfter("U:", text);
+const boundedOf = (text: string) => namesAfter("B:", text);
 
 function push<T>(map: Map<string, T[]>, key: string, value: T) {
   const list = map.get(key);
@@ -130,6 +144,7 @@ export function parseRustStdTable(text: string): RustStdTable {
     traitItems: new Map(),
     impls: new Map(),
     types: new Map(),
+    functions: new Map(),
     uncertain: new Set(),
   };
   for (const line of text.split("\n")) {
@@ -156,6 +171,7 @@ export function parseRustStdTable(text: string): RustStdTable {
           arity: Number(f[5]),
           since: sinceOf(f[6]!),
           universal: universalOf(f[7]!),
+          bounded: boundedOf(f[7]!),
           implType: f[7]!,
           returns: f[8] ?? "",
           generics: f[9] ?? "",
@@ -189,6 +205,15 @@ export function parseRustStdTable(text: string): RustStdTable {
           kind: f[2]!,
           generics: f[3] ?? "",
           flags: f[4] ?? "",
+        });
+        break;
+      case "F":
+        table.functions.set(f[1]!, {
+          key: f[1]!,
+          unit: f[2] as StdUnit,
+          arity: Number(f[3]),
+          returns: f[4] ?? "",
+          generics: f[5] ?? "",
         });
         break;
       case "?":
@@ -240,4 +265,24 @@ export function stdTraitItems(
 /** Whether a fact is available at a compiler floor (`1.N` -> N). */
 export function stableBy(since: StdSince, floor: number): boolean {
   return typeof since === "number" && since <= floor;
+}
+
+/** A free function's signature; none when uncertain. */
+export function stdFunction(key: string): StdFunction | undefined {
+  const t = rustStdTable();
+  return t.uncertain.has(`F|${key}`) ? undefined : t.functions.get(key);
+}
+
+/**
+ * Whether a type may implement a trait: a written impl for the type or a
+ * blanket impl, whatever its bounds. Unknown (true) when the table is
+ * uncertain about one of the type's impls of the trait.
+ */
+export function stdMayImplement(owner: string, trait: string): boolean {
+  const t = rustStdTable();
+  if (t.uncertain.has(`I|${owner}|${trait}`)) return true;
+  const head = (i: StdImpl) => i.trait.replace(/<.*$/, "");
+  return [...(t.impls.get(owner) ?? []), ...(t.impls.get("*") ?? [])].some(
+    (i) => head(i) === trait,
+  );
 }

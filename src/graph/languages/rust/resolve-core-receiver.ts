@@ -1,28 +1,37 @@
 // SPDX-License-Identifier: MIT
 /** Core and standard library methods on receivers the checkout cannot type. */
 import type { GraphLink, LibraryTarget } from "../../types.js";
-import {
-  compilerFloor,
-  coreMethod,
-  coreMethodName,
-  primitiveReceiver,
-  tableMinor,
-} from "./core-methods.js";
+import { coreMethodName, primitiveReceiver } from "./core-methods.js";
+import { preludePath } from "./library-std.js";
+import { splitArguments } from "./resolve-arguments.js";
 import { base, compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
-import { itemPresence, possible } from "./resolve-lazy.js";
+import { itemPresence } from "./resolve-lazy.js";
 import { libraryAt } from "./resolve-library.js";
 import { parentScope } from "./resolve-methods.js";
 import type { RustResolver } from "./resolve-state.js";
+import { stdMethodAt } from "./resolve-std-probe.js";
+import { parseStdText, stdText } from "./resolve-std-types.js";
 import type { Data, Found, Place, Typed } from "./resolve-types.js";
 import {
   declarationPlace,
   isGap,
   splitReference,
 } from "./resolve-typing-steps.js";
-import { traitRisk } from "./resolve-trait-risk.js";
 import { typing } from "./resolve-typing.js";
+import { stdPathItems } from "./std-table.js";
+
+/**
+ * A receiver of a std type: the table key (`core::option::Option`, `str`,
+ * `slice`), its written arguments, how it is held, and its text as `Self`.
+ */
+export type StdReceiver = {
+  key: string;
+  args: string[];
+  borrow: string;
+  self: string;
+};
 
 export function clearReceiverScope(
   st: RustResolver,
@@ -40,10 +49,9 @@ export function clearReceiverScope(
 /** Resolve a written receiver type, keeping its declaration's scope. */
 export function coreReceiver(
   st: RustResolver,
-  l: GraphLink,
   t: Typed,
   followAlias = true,
-): { owner: string; borrow: string } | undefined {
+): StdReceiver | undefined {
   const ref = splitReference(st, t.text);
   if (
     !ref ||
@@ -56,16 +64,24 @@ export function coreReceiver(
   )
     return;
   const borrow = ref.borrow === "owned" ? t.borrow : ref.borrow;
+  const written = compact(ref.text);
+  const std = parseStdText(st, written);
+  if (std) return { ...std, borrow, self: stdText(std.key, std.args) };
   // The written brackets prove slice identity for a simple element type.
   // Arrays and additional references need separate method lookup evidence.
   if (
     borrow !== "owned" &&
     /^\[(?:::)?[_\p{ID_Start}][_\p{ID_Continue}]*(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)*\]$/u.test(
-      compact(ref.text),
+      written,
     )
   )
-    return { owner: "slice::[T]", borrow };
-  const owner = base(compact(ref.text));
+    return {
+      key: "slice",
+      args: [written.slice(1, -1)],
+      borrow,
+      self: written,
+    };
+  const owner = base(written);
   if (
     !/^(?:::)?[_\p{ID_Start}][\p{ID_Continue}]*(?:::[_\p{ID_Start}][\p{ID_Continue}]*)*$/u.test(
       owner,
@@ -83,13 +99,13 @@ export function coreReceiver(
   if (!binding.complete || binding.failedFiles?.length) return;
   if (
     primitiveReceiver(owner) &&
-    owner === compact(ref.text) &&
+    owner === written &&
     !binding.bound &&
     !binding.library &&
     !binding.symbols.length &&
     !binding.possibleImportNames?.length
   )
-    return { owner, borrow };
+    return { key: owner, args: [], borrow, self: owner };
 
   if (
     followAlias &&
@@ -110,7 +126,6 @@ export function coreReceiver(
     )
       return coreReceiver(
         st,
-        l,
         {
           ...t,
           text: str(d.aliasType),
@@ -124,21 +139,31 @@ export function coreReceiver(
   }
   if (
     binding.symbols.length ||
-    (!binding.library && owner !== "Option" && owner !== "Result")
+    (!binding.library &&
+      (owner.includes("::") ||
+        !preludePath(owner, t.loc.crate.edition, "type")))
   )
     return;
   const target = libraryAt(
     st,
-    { ...l, kind: "types", targetName: owner },
+    { kind: "types", targetName: owner, file: t.loc.file } as GraphLink,
     {},
     t.loc,
     t.scope,
   );
-  return target?.ecosystem === "rust-std" &&
-    ["std", "core"].includes(target.unit) &&
-    ["option::Option", "result::Result"].includes(target.symbol ?? "")
-    ? { owner: target.symbol!, borrow }
-    : undefined;
+  if (target?.ecosystem !== "rust-std" || !target.symbol) return;
+  const items = stdPathItems(target.unit, target.symbol);
+  const args = written.includes("<")
+    ? splitArguments(st, written.slice(written.indexOf("<")))
+    : [];
+  if (
+    items.length !== 1 ||
+    !["s", "S", "e", "u"].includes(items[0]!.kind) ||
+    !args
+  )
+    return;
+  const key = items[0]!.key;
+  return { key, args, borrow, self: stdText(key, args) };
 }
 
 export function coreMethodFor(
@@ -197,37 +222,19 @@ export function coreMethodFor(
           }
         : typing(st, d.receiverExpr as Data, loc, { file: l.file, scope });
     const receiver = literal
-      ? {
-          owner: literal === "&str" ? "str" : literal,
-          borrow: literal === "&str" ? "shared" : "owned",
-        }
+      ? literal === "&str"
+        ? { key: "str", args: [], borrow: "shared", self: "str" }
+        : { key: literal, args: [], borrow: "owned", self: literal }
       : typed && !isGap(st, typed)
-        ? coreReceiver(st, l, typed)
+        ? coreReceiver(st, typed)
         : undefined;
-    // At the first probe, an applicable inherent method wins over traits.
-    // A borrow, reborrow, or deref to another receiver form needs its own
-    // proof of what Rust would find at the earlier steps.
+    // At the first probe, an applicable inherent method wins over traits;
+    // the autoref step needs proof that no trait method comes first.
     if (!receiver) return;
-    const method = coreMethod(
-      receiver.owner,
-      name,
-      receiver.borrow as "owned" | "shared" | "mutable",
-      arity,
-    );
-    if (!method) return;
-    const floor = compilerFloor(edition, loc.crate.rustVersionMinor);
-    const noStd = mayBeNoStd(st, loc);
-    // Without std, a method alloc or std declares is not the crate's to call.
-    if (noStd && method.unit !== "core") return;
-    return {
-      symbol: method.symbol,
-      unit: method.unit,
-      available:
-        floor >= method.since &&
-        (!noStd ||
-          floor >= tableMinor() ||
-          !competingTraitMethod(st, name, loc, scope)),
-    };
+    return stdMethodAt(st, receiver, name, arity, loc, {
+      file: l.file,
+      scope,
+    });
   });
   const first = targets[0];
   if (
@@ -243,27 +250,4 @@ export function coreMethodFor(
       evidence: "declaring-owner",
     };
   }
-}
-
-function mayBeNoStd(st: RustResolver, loc: Place): boolean {
-  const root = data(st.units.get(loc.crate.root) ?? {});
-  return ((root.noStdConditions ?? []) as string[][]).some((cs) =>
-    possible(st, [...(loc.conditions ?? []), ...cs]),
-  );
-}
-
-/**
- * Whether a trait in scope could supply a method of this name. The table
- * records where a method is declared in the pinned release, not when it
- * reached core: before then a `no_std` crate's call found the trait's method.
- */
-function competingTraitMethod(
-  st: RustResolver,
-  name: string,
-  loc: Place,
-  scope: string,
-): boolean {
-  if (st.extensionNames.has(name)) return true;
-  const risk = traitRisk(st, scope, loc);
-  return risk.other || risk.glob || risk.standard.size > 0;
 }

@@ -176,3 +176,42 @@ export function standardValuePathKind(
       : undefined;
   }
 }
+
+/** A declaring key's shortest public type path in a standard crate. */
+export function standardHome(unit: string, key: string): string | undefined {
+  return standardPreludes().homes.get(`${unit}|${key}|type`);
+}
+
+const preludeTraits = new Map<string, Set<string>>();
+/** The traits the std and core preludes of an edition bring into scope. */
+export function preludeTraitKeys(edition: Edition): ReadonlySet<string> {
+  let keys = preludeTraits.get(edition);
+  if (keys) return keys;
+  keys = new Set();
+  for (const unit of ["std", "core"])
+    for (const [at, items] of rustStdTable().paths)
+      if (at.startsWith(`${unit}|prelude::rust_${edition}::`))
+        for (const p of items)
+          if (p.kind === "r" && typeof p.since === "number") keys.add(p.key);
+  preludeTraits.set(edition, keys);
+  return keys;
+}
+
+let traitsByName: Map<string, string[]> | undefined;
+/** Keys of the standard traits whose public paths end in `name`. */
+export function standardTraitsNamed(name: string): readonly string[] {
+  if (!traitsByName) {
+    const index = new Map<string, Set<string>>();
+    for (const [at, items] of rustStdTable().paths) {
+      const last = at.slice(Math.max(at.lastIndexOf(":"), at.indexOf("|")) + 1);
+      for (const p of items)
+        if (p.kind === "r") {
+          const keys = index.get(last) ?? new Set<string>();
+          keys.add(p.key);
+          index.set(last, keys);
+        }
+    }
+    traitsByName = new Map([...index].map(([k, v]) => [k, [...v]]));
+  }
+  return traitsByName.get(name) ?? [];
+}

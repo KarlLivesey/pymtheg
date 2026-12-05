@@ -23,6 +23,7 @@
 //   R  trait  name  receiver  arity  since  return  generics  provided
 //                                             a trait's associated function
 //   I  owner  trait  impl  bindings  since    a trait implementation
+//   F  key  unit  arity  return  generics       a free function
 //   Y  key  kind  generics  flags             a type or trait
 //   ?  record  owner-or-unit  name-or-path    an uncertain fact
 //
@@ -36,7 +37,8 @@
 // owner: a type key. receiver: o self, s &self, m &mut self, x another self
 // type, - none. arity: parameters other than self. impl: `U:<names>` when the
 // impl covers every instantiation of the owner (its parameters, in the
-// owner's order), else the impl's self type. Types are written as Rust with
+// owner's order), `B:<names>` when it covers them under further bounds,
+// else the impl's self type. Types are written as Rust with
 // declaring paths; `?` stands for a type outside these crates or one the
 // table does not spell. generics: `<params>` with bounds, `;`-separated.
 import { execFileSync } from "node:child_process";
@@ -257,8 +259,11 @@ function facts(docs) {
       case "type_alias":
         types.set(key, target);
         return record("a");
-      case "function":
+      case "function": {
+        const s = signature(crate, item);
+        lines.add(["F", key, crate, s.arity, s.ret, s.generics].join("\t"));
         return record("f");
+      }
       case "constant":
       case "assoc_const":
         return record("k");
@@ -343,13 +348,17 @@ function facts(docs) {
     if (extra.length) return undefined;
     return [...params].map(([n, b]) => [n, boundSet(b)]);
   }
-  /** `U:<names>` when the impl covers every instantiation of its owner. */
+  /**
+   * `U:<names>` when the impl covers every instantiation of its owner, and
+   * `B:<names>` when its self type does but its bounds are not implied by
+   * the owner's own (`impl<K: Hash, V> HashMap<K, V>`).
+   */
   function coverage(crate, impl, owner) {
     const own = ownerParams(owner.key);
     if (!own) return undefined;
     const written = owner.args?.angle_bracketed?.args ?? [];
     const { params, extra } = generics(crate, impl.generics);
-    if (extra.length) return undefined;
+    let bounded = extra.length > 0;
     const names = [];
     for (let i = 0; i < own.length; i++) {
       const a = written[i];
@@ -358,11 +367,11 @@ function facts(docs) {
       const name = a.type?.generic ?? (a.const?.expr && params.has(a.const.expr) ? a.const.expr : undefined);
       if (!name || !params.has(name) || names.includes(name)) return undefined;
       const required = boundSet(params.get(name));
-      if ([...required].some((b) => !own[i][1].has(b))) return undefined;
+      if ([...required].some((b) => !own[i][1].has(b))) bounded = true;
       names.push(name);
     }
     if (written.length !== own.length || names.length !== [...params.keys()].length) return undefined;
-    return `U:${names.join(",")}`;
+    return `${bounded ? "B" : "U"}:${names.join(",")}`;
   }
   for (const c of crates)
     for (const item of Object.values(docs[c].index)) {
@@ -464,5 +473,5 @@ const text = `${header}\n${body.join("\n")}\n`;
 writeFileSync(out, gzipSync(text, { level: 9 }));
 const count = (p) => body.filter((l) => l.startsWith(p)).length;
 process.stderr.write(
-  `${version}, ${targets.length} targets: paths ${count("P\t")}, methods ${count("M\t")}, trait items ${count("R\t")}, impls ${count("I\t")}, types ${count("Y\t")}, uncertain ${count("?\t")}; ${text.length} bytes, ${gzipSync(text, { level: 9 }).length} gzip\n`,
+  `${version}, ${targets.length} targets: paths ${count("P\t")}, methods ${count("M\t")}, trait items ${count("R\t")}, functions ${count("F\t")}, impls ${count("I\t")}, types ${count("Y\t")}, uncertain ${count("?\t")}; ${text.length} bytes, ${gzipSync(text, { level: 9 }).length} gzip\n`,
 );
