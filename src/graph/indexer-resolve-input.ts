@@ -7,12 +7,14 @@ import { guard, storeOrder, type KeptInputs } from "./kept-input.js";
 import type { KeptState } from "./session.js";
 import type {
   ContextFile,
+  GraphLink,
   GraphStorage,
   GraphSymbol,
   LanguageModule,
   LinkResolution,
   ParseStatus,
   ResolutionFile,
+  ResolutionInput,
   ResolutionResult,
 } from "./types.js";
 import { count, stage } from "./work.js";
@@ -63,6 +65,76 @@ async function symbolsOf(
     .sort((a, b) => compare(a.id, b.id));
 }
 
+/** Files read into one page of a paged resolution input. */
+const RESOLUTION_PAGE = 256;
+
+/**
+ * Parsed links as a resolver is handed them: unresolved, with no target,
+ * candidates or library targets from the previous run.
+ */
+const unresolvedLinks = (links: readonly GraphLink[]): GraphLink[] =>
+  links.map(({ libraries: _previous, ...link }) => {
+    void _previous;
+    return {
+      ...link,
+      targetId: null,
+      targetStatus: null,
+      candidates: [],
+      resolution: "unresolved" as const,
+    };
+  });
+
+/**
+ * A module's own files, symbols and parsed links, read a group of files at
+ * a time. Records are read without their text, symbols or links where the
+ * store can (`resolutionFiles` with no link kinds).
+ */
+function pagedInput(
+  store: GraphStorage,
+  module: LanguageModule,
+  paths: readonly string[],
+): ResolutionInput {
+  return {
+    pages: async function* () {
+      for (let start = 0; start < paths.length; start += RESOLUTION_PAGE) {
+        const page = paths.slice(start, start + RESOLUTION_PAGE);
+        const files = await read(async () =>
+          store.resolutionFiles
+            ? await store.resolutionFiles([], page)
+            : (await filesAt(store, page)).map(({ path, module, result }) => ({
+                path,
+                module,
+                result: {
+                  status: result.status,
+                  diagnostics: result.diagnostics,
+                  links: [],
+                  ...(result.data === undefined ? {} : { data: result.data }),
+                },
+              })),
+        );
+        const symbols = await read(() => symbolsOf(store, module.id, page));
+        const links = unresolvedLinks(
+          await read(async () =>
+            store.moduleInputLinksAt
+              ? await store.moduleInputLinksAt(module.id, new Set(page))
+              : (await parsedLinks(store, module.id)).filter((link) =>
+                  page.includes(link.file),
+                ),
+          ),
+        );
+        count(`resolve.${module.id}.inputFiles`, files.length);
+        count(`resolve.${module.id}.inputSymbols`, symbols.length);
+        count(`resolve.${module.id}.inputLinks`, links.length);
+        // As for whole input: a store that does not declare independent
+        // reads hands the module a copy.
+        yield store.independentReads === true
+          ? { files, symbols, links }
+          : structuredClone({ files, symbols, links });
+      }
+    },
+  };
+}
+
 /**
  * One module's resolve over freshly read input. The input lives only in this
  * frame, so it is released when the module returns. Only the module's own
@@ -95,6 +167,22 @@ export async function runResolve(
   const ownPaths = listing
     .filter((file) => file.module === module.id)
     .map((file) => file.path);
+  // A module that reads its unscoped input by page is handed no records.
+  if (module.readsResolutionInput && !resolutionFiles)
+    return (
+      (await stage(`resolve.${module.id}.withInput`, async () =>
+        module.resolve!({
+          projectId: store.projectId,
+          ...(signal ? { signal } : {}),
+          ...(kept ? { kept } : {}),
+          files: [],
+          contextFiles: structuredClone(contexts),
+          symbols: [],
+          links: [],
+          input: pagedInput(store, module, ownPaths),
+        }),
+      )) ?? []
+    );
   const others = listing
     .filter((file) => file.module !== module.id)
     .map(otherFile);
@@ -191,7 +279,7 @@ export async function runResolve(
         // Only the parsed link records: their targets are cleared below anyway.
         // Presented unresolved: no target, candidates or library targets
         // from the previous run.
-        links: (
+        links: unresolvedLinks(
           await input("Links", async () =>
             own(
               await read(async () =>
@@ -201,17 +289,8 @@ export async function runResolve(
                     (await parsedLinks(store, module.id))),
               ),
             ),
-          )
-        ).map(({ libraries: _previous, ...link }) => {
-          void _previous;
-          return {
-            ...link,
-            targetId: null,
-            targetStatus: null,
-            candidates: [],
-            resolution: "unresolved" as const,
-          };
-        }),
+          ),
+        ),
       }),
     )) ?? []
   );
