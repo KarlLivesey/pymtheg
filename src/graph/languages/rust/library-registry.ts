@@ -164,6 +164,9 @@ function resolvePath(
       crate.edition === "2015"
         ? lookup(reader, { key: from.key, module: "" }, name, false, depth)
         : externCrate(name);
+  } else if (head === "$extern") {
+    const name = segments.shift();
+    current = name ? externCrate(name) : undefined;
   } else if (head === "crate")
     current = [{ atom: "module", place: { key: from.key, module: "" } }];
   else if (head === "self") current = [{ atom: "module", place: from }];

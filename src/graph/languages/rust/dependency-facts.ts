@@ -35,7 +35,10 @@ export type Binding = {
   kind: BindingKind;
   /** Plain `pub`: visible from other crates when its module is. */
   public: boolean;
-  /** For `use`: the written path's segments (`crate`, `self`, `super`, `::`). */
+  /**
+   * For `use`: the written path's segments (`crate`, `self`, `super`, `::`;
+   * `$extern` for an `extern crate`).
+   */
   path?: string[];
   /** For a derive: its helper attributes, inert in the item it derives. */
   helpers?: string[];
@@ -291,11 +294,14 @@ export function fileFacts(
       } else if (item.type === "extern_crate_declaration") {
         const crate = field(item, "name")?.text;
         const alias = field(item, "alias")?.text ?? crate;
-        if (crate && alias && compact(crate) !== "self")
+        if (crate && alias)
           add(module, alias, {
             kind: "use",
             public: pub,
-            path: ["::", compact(crate)],
+            path:
+              compact(crate) === "self"
+                ? ["crate"]
+                : ["$extern", compact(crate)],
           });
       } else if (item.type === "foreign_mod_item") {
         for (const inner of field(item, "body")?.namedChildren ?? []) {
