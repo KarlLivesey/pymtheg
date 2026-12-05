@@ -364,7 +364,8 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
             ...((link.data ?? {}) as { [key: string]: Json }),
           };
           const outside = data.libraryFacts as unknown as
-            LibraryTarget[] | undefined;
+            | LibraryTarget[]
+            | undefined;
           if (
             data.reason === "invalid-code" ||
             (outside?.length &&

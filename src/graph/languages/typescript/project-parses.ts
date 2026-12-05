@@ -69,7 +69,7 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
  * it changes nothing in a parse.
  */
 export const optionsKey = (group: ProjectGroup): string =>
-  keyFor!({ ...group.options, pathsBasePath: undefined }, affecting!);
+  keyFor({ ...group.options, pathsBasePath: undefined }, affecting);
 
 /** What a file is parsed and bound with in `group`'s program. */
 export function parseKey(
