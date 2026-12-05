@@ -3,7 +3,8 @@
 Same command and 8 repositories as `evidence/rust-methods-1/`, this branch
 against the rule 1 branch.
 
-Rust Level 2: **46.59% → 46.63%** (+120 links: alacritty 112, ratatui 5,
+Re-measured on current main (`9d3854b1`) with the rule 1 branch merged:
+**43.29% → 43.32%**, the same 120 sites. Earlier base: **46.59% → 46.63%** (+120 links: alacritty 112, ratatui 5,
 ripgrep 2, axum 1). Site by site: 0 lost, 0 changed target, 0 new or removed
 sites.
 
