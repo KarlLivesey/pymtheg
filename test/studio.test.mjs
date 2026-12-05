@@ -439,7 +439,32 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.equal(fewer.count, calls.count - 2);
     // The plan over the graph: what each planned item links to, and what is
     // planned with no code yet.
-    assert.equal((await get("plan")).version, null);
+    const post = async (path, data) => {
+      const response = await fetch(
+        new URL("/api/code-graph/" + path, app.url),
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + app.token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(data),
+        },
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    // The plan over one level: what its nodes hold, from the server.
+    const pricing = {
+      type: "folder",
+      dir: "service/pricing",
+      nodes: ["cart.go", "tax.go", "total.go"],
+    };
+    const level = (asked) => post("plan-level", { level: asked });
+    assert.equal(
+      (await level({ type: "folder", dir: "", nodes: ["service"] })).version,
+      null,
+    );
     const writer = {
       origin: { machine: "m", actor: "a", author: "Plan Tester" },
       now: () => "2026-12-05T12:00:00.000Z",
@@ -463,36 +488,20 @@ test("the code graph shows a folder's children with their links counted, a file'
       record: "R1",
       selector: "ComputeTotal",
     });
-    const plan = await get("plan");
+    const plan = await level(pricing);
     assert.deepEqual(
-      plan.version.items.map((i) => [
-        i.item,
-        i.state,
-        i.links.map((l) => l.path),
-      ]),
-      [
-        ["R1", "built", ["service/pricing/total.go"]],
-        ["R2", "planned", []],
-      ],
+      [plan.version.progress.total, plan.version.progress.built],
+      [2, 1],
+    );
+    assert.deepEqual(plan.nodes["total.go"].items, 1);
+    assert.equal(plan.nodes["total.go"].list[0].item, "R1");
+    assert.deepEqual(
+      plan.toBuild.map((i) => i.item),
+      ["R2"],
     );
     const r1 = await get("plan-item?item=R1");
     assert.equal(r1.note, "Totals include tax.");
     // Planning from the graph writes ordinary records into the open version.
-    const post = async (path, data) => {
-      const response = await fetch(
-        new URL("/api/code-graph/" + path, app.url),
-        {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + app.token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(data),
-        },
-      );
-      assert.equal(response.status, 200, await response.clone().text());
-      return response.json();
-    };
     const planned = await post("plan-here", {
       title: "Tax table",
       kind: "module",
@@ -507,33 +516,28 @@ test("the code graph shows a folder's children with their links counted, a file'
       note: "Refund once, in full.",
       connect: { kind: "depends-on", to: "R3" },
     });
-    const after = await get("plan");
+    const after = await level(pricing);
+    // Planned in this folder: drawn here, connected to the code it supports.
     assert.deepEqual(
-      after.version.items.map((i) => [i.item, i.group, i.state]),
-      [
-        ["R1", "", "built"],
-        ["R2", "", "planned"],
-        ["R3", "service/pricing", "planned"],
-      ],
+      after.planned.map((i) => [i.item, i.kind, i.group]),
+      [["R3", "module", "service/pricing"]],
     );
+    assert.deepEqual(after.connections, [
+      { from: "plan:R3", to: "total.go", kinds: { supports: 1 } },
+    ]);
+    // At the project, it is a tag on the folder that holds it.
+    const project = await level({
+      type: "folder",
+      dir: "",
+      nodes: ["service"],
+    });
+    assert.deepEqual(project.nodes.service.items, 2);
+    assert.deepEqual(project.planned, []);
     // Drift compares planned connections between built items only.
     const drift = await get("drift");
     assert.deepEqual(
       [drift.compared, drift.missing, drift.unplanned],
       [0, [], []],
-    );
-    assert.equal(after.version.items[2].kind, "module");
-    // Planned in a folder: that folder is its planned place.
-    assert.deepEqual(after.records.R3, {
-      location: { path: "service/pricing" },
-    });
-    // The planned connections between the version's items, for the graph.
-    assert.deepEqual(
-      after.connections.map((c) => [c.from, c.kind, c.to]).sort(),
-      [
-        ["R2", "depends-on", "R3"],
-        ["R3", "supports", "R1"],
-      ],
     );
     const r2 = await get("plan-item?item=R2");
     assert.equal(r2.note, "Refund once, in full.");

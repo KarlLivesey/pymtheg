@@ -15,7 +15,7 @@ import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CodeGraphPanel } from "./CodeGraphPanel";
-import { planOverlay, type PlanStatus } from "./code-graph-plan";
+import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
 interface Status {
   indexExists: boolean;
@@ -60,7 +60,13 @@ export function CodeGraphView() {
     () => new Set(KIND_GROUPS.map((g) => g.id)),
   );
   const [showOpen, setShowOpen] = useState(true);
-  const [plan, setPlan] = useState<PlanStatus | null>(null);
+  // The plan as the server works it out for this level's nodes; the last
+  // answer is kept for the legend while the next level's is read.
+  const [planRead, setPlanRead] = useState<{
+    key: string;
+    plan: PlanStatus;
+  } | null>(null);
+  const plan = planRead?.plan ?? null;
   const [showPlan, setShowPlan] = useState(true);
   const [planOnly, setPlanOnly] = useState(false);
   // Read the plan again after planning from the graph.
@@ -80,15 +86,22 @@ export function CodeGraphView() {
     name: string;
     file: string;
   } | null>(null);
+  const planAsk = useMemo(() => planRequest(level, data), [level, data]);
+  const planKey = JSON.stringify([planAsk, planVersion, planTick]);
   useEffect(() => {
-    // The plan version over the graph (none when the project has no plan).
-    void api(
-      "code-graph/plan" +
-        (planVersion ? "?version=" + encodeURIComponent(planVersion) : ""),
+    // The plan over the nodes on screen (none when the project has no plan).
+    if (!planAsk) return;
+    const abort = new AbortController();
+    api(
+      "code-graph/plan-level",
+      { level: planAsk, ...(planVersion ? { version: planVersion } : {}) },
+      abort.signal,
     )
-      .then((p) => setPlan(p as PlanStatus))
+      .then((p) => setPlanRead({ key: planKey, plan: p as PlanStatus }))
       .catch(() => {});
-  }, [planTick, planVersion]);
+    return () => abort.abort();
+  }, [planAsk, planKey, planVersion]);
+
   useEffect(() => {
     void api("code-graph/status")
       .then((s) => setStatus(s as Status))
@@ -181,8 +194,10 @@ export function CodeGraphView() {
   }, [query]);
   const overlay = useMemo(
     () =>
-      data && showPlan && plan?.version ? planOverlay(plan, level, data) : null,
-    [data, showPlan, plan, level],
+      data && showPlan && planRead?.key === planKey && plan?.version
+        ? planOverlay(plan, data)
+        : null,
+    [data, showPlan, planRead, planKey, plan],
   );
   const drawn = useMemo(
     () => (data ? draw(data, kinds, overlay) : null),
@@ -216,7 +231,7 @@ export function CodeGraphView() {
       // Inside a planned item: its parts.
       const item = id.slice(5);
       const title =
-        plan?.version?.items.find((i) => i.item === item)?.title || item;
+        overlay?.planned.find((i) => i.item === item)?.title || item;
       setLevel({ type: "plan", item, title });
     } else if ("focus" in data) {
       // Opening a declaration in a focus moves the focus to it.
@@ -423,7 +438,7 @@ export function CodeGraphView() {
           onSelect={setSelected}
           onFocus={focusOn}
           plan={overlay ? plan : null}
-          planItems={(selected && overlay?.byNode.get(selected)) || []}
+          planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
           planning={{
             group:
               level.type === "folder"
@@ -436,7 +451,13 @@ export function CodeGraphView() {
                 ? { item: level.item, title: level.title }
                 : undefined,
             revision: plan && "revision" in plan ? String(plan.revision) : "",
-            items: plan?.version?.items ?? [],
+            // Items this level shows, to connect a new or edited one to.
+            items: overlay
+              ? [
+                  ...overlay.planned,
+                  ...[...overlay.byNode.values()].flatMap((n) => n.list),
+                ]
+              : [],
             onChanged: (select) => {
               setPlanTick((n) => n + 1);
               if (select) setSelected(select);

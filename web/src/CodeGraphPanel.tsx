@@ -182,7 +182,10 @@ export function CodeGraphPanel({
     );
   }
   if (selected.type === "plan") {
-    const item = plan?.version?.items.find((i) => i.item === selected.item);
+    const item = [
+      ...(plan?.planned ?? []),
+      ...Object.values(plan?.nodes ?? {}).flatMap((n) => n.list),
+    ].find((i) => i.item === selected.item);
     return (
       <aside
         className="code-graph-panel"
@@ -190,7 +193,8 @@ export function CodeGraphPanel({
       >
         <h3>{item?.title || selected.item}</h3>
         <p className="muted">
-          {item ? STATE_LABEL[item.state] : "planned"}; no code links to it yet.
+          {item ? STATE_LABEL[item.state] : "planned"}
+          {item?.links.length ? "" : "; no code links to it yet."}
         </p>
         <PlannedNotes
           items={[selected.item]}

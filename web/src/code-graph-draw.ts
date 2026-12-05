@@ -139,12 +139,8 @@ export function draw(
       });
   if (overlay) {
     for (const node of nodes) {
-      const items = overlay.byNode.get(node.id);
-      if (items)
-        node.plan = {
-          items: items.length,
-          built: items.filter((i) => i.state === "built").length,
-        };
+      const held = overlay.byNode.get(node.id);
+      if (held) node.plan = { items: held.items, built: held.built };
     }
     // Designed items drawn here: where the plan places them, or the parts
     // of the item whose level this is.
@@ -171,34 +167,22 @@ export function draw(
   }
   const drawnEdges = [...edges.values()];
   if (overlay) {
-    // A planned connection joins the nodes that show its two items here: a
-    // planned node, or the node holding the item's code.
+    // A planned connection joins the nodes that show its two items here
+    // (worked out by the server): a planned node, or the node holding the
+    // item's code.
     const shown = new Set(nodes.map((n) => n.id));
-    const nodeOf = new Map<string, string>();
-    for (const [node, items] of overlay.byNode)
-      for (const item of items)
-        if (shown.has(node) && !nodeOf.has(item.item))
-          nodeOf.set(item.item, node);
-    for (const item of overlay.planned)
-      if (shown.has(plannedNode(item)))
-        nodeOf.set(item.item, plannedNode(item));
-    const planned = new Map<string, DrawnEdge>();
-    for (const c of overlay.connections) {
-      const from = nodeOf.get(c.from),
-        to = nodeOf.get(c.to);
-      if (!from || !to || from === to) continue;
-      const key = from + "\u0000" + to;
-      const edge = planned.get(key) ?? {
-        from,
-        to,
-        kinds: {},
-        allOf: false,
-        planned: true,
-      };
-      edge.kinds[c.kind] = (edge.kinds[c.kind] ?? 0) + 1;
-      planned.set(key, edge);
-    }
-    drawnEdges.push(...planned.values());
+    const planned = overlay.connections
+      .filter((c) => shown.has(c.from) && shown.has(c.to) && c.from !== c.to)
+      .map(
+        (c): DrawnEdge => ({
+          from: c.from,
+          to: c.to,
+          kinds: { ...c.kinds },
+          allOf: false,
+          planned: true,
+        }),
+      );
+    drawnEdges.push(...planned);
   }
   return {
     nodes,
