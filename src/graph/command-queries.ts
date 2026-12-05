@@ -4,6 +4,7 @@ import type { SqliteGraphStore } from "./store.js";
 import { stdDeclaredBy } from "./languages/go/stdlib.js";
 import { impactQuery } from "./command-queries-impact.js";
 import { pathQuery } from "./command-queries-path.js";
+import { exploreQuery } from "./command-queries-explore.js";
 import { nearMatches, selectSymbols } from "./command-queries-select.js";
 import {
   queryResult as result,
@@ -25,7 +26,8 @@ export type QueryCommand =
   | "path"
   | "impact"
   | "file"
-  | "uses";
+  | "uses"
+  | "explore";
 /** Queries decode only matching facts and visited endpoints. No full graph snapshot. */
 export function queryGraph(
   store: SqliteGraphStore,
@@ -130,6 +132,9 @@ export function queryGraph(
       ...(found.length ? {} : { nearMatches: nearMatches(store, view, input) }),
     };
   });
+  // explore takes every symbol its selectors name, within its own bounds.
+  if (command === "explore")
+    return exploreQuery(store, view, inputs, depth, limit);
   if (inputs.some((item) => item.matches.length !== 1 || item.truncated))
     return result(
       { inputs },
