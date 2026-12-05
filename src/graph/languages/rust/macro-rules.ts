@@ -3,7 +3,11 @@
 // arguments. Nothing here expands a macro: it reads the token trees the one
 // parse already produced and records what is provable from them. The resolver
 // decides, per invocation, whether these facts apply (R1-K).
-import type { Node } from "web-tree-sitter";
+import {
+  descendantsOfType,
+  field,
+  type SyntaxNode as Node,
+} from "./syntax-tree.js";
 
 import {
   flat,
@@ -17,6 +21,7 @@ import {
   standardFormatName,
   word,
 } from "./macro-rules-tokens.js";
+import { attributeRules } from "./parse-attribute-rules.js";
 import {
   implSequence,
   inspectScope,
@@ -182,6 +187,17 @@ const matchArmsGroup = (seq: Node[], i: number): boolean => {
   return false;
 };
 
+/**
+ * `#[name ...]` at `top[i]` where `name` is a built-in inert attribute (a lint
+ * level such as `allow`): it cannot add or rewrite code at the site.
+ */
+function inertAttribute(top: readonly Node[], i: number): boolean {
+  const group = top[i + 1];
+  if (!opens(group, "[")) return false;
+  const head = inner(group!)[0];
+  return !!head && attributeRules.get(word(head))?.effect === "inert";
+}
+
 /** Analyse one `macro_definition` node. */
 export function macroProfile(definition: Node): MacroProfile {
   const rules = definition.namedChildren.filter((c) => c.type === "macro_rule");
@@ -206,15 +222,15 @@ export function macroProfile(definition: Node): MacroProfile {
   for (let a = definition.parent; a && a.type !== "source_file"; a = a.parent)
     if (a.type === "block") blockLocal = true;
   for (const rule of rules) {
-    const matcher = rule.childForFieldName("left"),
-      body = rule.childForFieldName("right");
+    const matcher = field(rule, "left"),
+      body = field(rule, "right");
     if (!matcher || !body) {
       readable = false;
       continue;
     }
     // Fragment kinds by metavariable name.
     const kinds = new Map<string, string>();
-    for (const b of matcher.descendantsOfType("token_binding_pattern")) {
+    for (const b of descendantsOfType(matcher, "token_binding_pattern")) {
       const v = b.namedChildren.find((c) => c.type === "metavariable"),
         k = b.namedChildren.find((c) => c.type === "fragment_specifier");
       if (v && k) kinds.set(v.text, k.text);
@@ -253,7 +269,8 @@ export function macroProfile(definition: Node): MacroProfile {
         w === "let" &&
         !["if", "while", "&&"].includes(top[i - 1] ? word(top[i - 1]!) : "");
       if (statementLet) neutral = false;
-      if (ITEM_WORDS.has(w) || n.type === "#") neutral = itemNeutral = false;
+      if (ITEM_WORDS.has(w) || (n.type === "#" && !inertAttribute(top, i)))
+        neutral = itemNeutral = false;
       if (
         n.type === "metavariable" &&
         !(n.text === "$crate" && top[i + 1]?.type === "::")
@@ -275,9 +292,14 @@ export function macroProfile(definition: Node): MacroProfile {
     // Code positions: walk groups, skipping nested invocations other than the
     // standard format macros (their arguments are expressions).
     const armCalls: typeof calls = [];
-    const bindsLocals = body
-      .descendantsOfType(["let", "|", "||", "match", "for", "fn"])
-      .some(() => true);
+    const bindsLocals = descendantsOfType(body, [
+      "let",
+      "|",
+      "||",
+      "match",
+      "for",
+      "fn",
+    ]).some(() => true);
     const armMacros: typeof bodyMacros = [];
     const sites: { target: string; shadow: string[] }[] = [];
     let strayUse = false;
@@ -341,7 +363,7 @@ export function macroProfile(definition: Node): MacroProfile {
           }
         }
         if (whole)
-          for (const v of call.group.descendantsOfType("metavariable"))
+          for (const v of descendantsOfType(call.group, "metavariable"))
             if (v.text === whole && forwardIndex < 0) strayUse = true;
         const std = standardFormatName(call.name);
         // The forwarded repetition is accounted for above; read the rest.

@@ -6,7 +6,11 @@ import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
-import { captureSymbol, chooseSymbol } from "./code-links-select.js";
+import {
+  captureSymbol,
+  chooseSymbol,
+  kindWarning,
+} from "./code-links-select.js";
 import type { ArchitectureStore } from "./store.js";
 import {
   findLink,
@@ -117,10 +121,10 @@ export async function removeCodeLink(
   input: CodeLinkIdInput,
 ): Promise<RemoveCodeLinkResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, true, input.writer, (store) => {
+  return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
-    writeStoreCodeLink(store!, row.key, null);
+    await writeStoreCodeLink(store!, row.key, null);
     return {
       schema: codeLinkSchema,
       status: "removed" as const,
@@ -142,6 +146,9 @@ export interface RefreshCodeLinkResult {
   link: StoredCodeLink;
   /** With `to`: the symbols an ambiguous selector matched (nothing changed). */
   matches: SymbolSummary[];
+  /** With `to`: the record is a planned code item of a kind the new symbol
+   * cannot carry (the link is still retargeted). */
+  warning?: string | null;
   message: string;
 }
 
@@ -224,7 +231,7 @@ export async function refreshCodeLink(
       StoredCodeLink,
       "id" | "removed"
     >;
-    writeStoreCodeLink(store!, row.key, {
+    await writeStoreCodeLink(store!, row.key, {
       ...stored,
       pathHistory: { ...stored.pathHistory, [sha(row.body)]: stored.symbol },
       symbol: ref,
@@ -285,7 +292,7 @@ async function relink(
     );
   const row = storeCodeLinkRows(store).find((r) => r.id === link.id)!;
   const stored = JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">;
-  writeStoreCodeLink(store, row.key, {
+  await writeStoreCodeLink(store, row.key, {
     ...stored,
     pathHistory: { ...stored.pathHistory, [sha(row.body)]: stored.symbol },
     symbol: captured.ref,
@@ -294,12 +301,20 @@ async function relink(
     hint: { line: symbol.line ?? 0, graphId: symbol.id },
     refreshed: options.writer ? options.writer.now() : new Date().toISOString(),
   });
+  const warning = kindWarning(
+    link.record,
+    planningRecords(store).find((r) => r.id === link.record)?.kind,
+    symbol,
+  );
   return {
     schema: codeLinkSchema,
     status: "refreshed",
     before,
     link: readLinks(store).find((l) => l.id === link.id)!,
     matches: [],
-    message: `Link ${link.id} now records ${captured.ref.identity} in ${captured.ref.path} as reviewed (it recorded ${link.symbol.identity}).`,
+    warning,
+    message:
+      `Link ${link.id} now records ${captured.ref.identity} in ${captured.ref.path} as reviewed (it recorded ${link.symbol.identity}).` +
+      (warning ? ` Warning: ${warning}` : ""),
   };
 }

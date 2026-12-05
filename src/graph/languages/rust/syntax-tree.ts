@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+// A parsed Rust file as plain data. Each web-tree-sitter node property is a
+// call into the parser's WebAssembly memory, and the Rust parse asks the
+// same nodes the same questions many times, so the tree is read once, by a
+// cursor walk, into plain records with the same answers.
+import type { Node } from "web-tree-sitter";
+
+/** One visible syntax node with the answers web-tree-sitter gives for it. */
+export type SyntaxNode = {
+  /** Unique within its tree. */
+  id: number;
+  type: string;
+  startIndex: number;
+  endIndex: number;
+  text: string;
+  isNamed: boolean;
+  isMissing: boolean;
+  /** The node is or contains a syntax error or a missing node. */
+  hasError: boolean;
+  parent: SyntaxNode | null;
+  children: SyntaxNode[];
+  namedChildren: SyntaxNode[];
+  /** The field of its parent this node fills, if any. */
+  field: string | undefined;
+  /** Its place in its parent's `children`. */
+  index: number;
+};
+
+/** The plain tree under `root`, whose text is `text`. */
+export function syntaxTree(root: Node, text: string): SyntaxNode {
+  const cursor = root.walk();
+  try {
+    let next = 0;
+    const read = (
+      parent: SyntaxNode | null,
+      index: number,
+      field: string | undefined,
+    ): SyntaxNode => {
+      const startIndex = cursor.startIndex,
+        endIndex = cursor.endIndex,
+        isMissing = cursor.nodeIsMissing,
+        type = cursor.nodeType;
+      return {
+        id: next++,
+        type,
+        startIndex,
+        endIndex,
+        text: text.slice(startIndex, endIndex),
+        isNamed: cursor.nodeIsNamed,
+        isMissing,
+        hasError: isMissing || type === "ERROR",
+        parent,
+        children: [],
+        namedChildren: [],
+        field,
+        index,
+      };
+    };
+    const top = read(null, 0, undefined);
+    // Depth-first, with an explicit stack: deep expressions must not
+    // exhaust the call stack.
+    const stack = [top];
+    let node = top;
+    for (;;) {
+      if (cursor.gotoFirstChild()) {
+        const child = read(node, 0, cursor.currentFieldName ?? undefined);
+        node.children.push(child);
+        stack.push(child);
+        node = child;
+        continue;
+      }
+      for (;;) {
+        const done = stack.pop()!;
+        finish(done);
+        if (!stack.length) return top;
+        const parent = stack.at(-1)!;
+        if (cursor.gotoNextSibling()) {
+          const sibling = read(
+            parent,
+            parent.children.length,
+            cursor.currentFieldName ?? undefined,
+          );
+          parent.children.push(sibling);
+          stack.push(sibling);
+          node = sibling;
+          break;
+        }
+        cursor.gotoParent();
+      }
+    }
+  } finally {
+    cursor.delete();
+  }
+}
+
+/** Fills what a node's children decide, once they are all read. */
+function finish(node: SyntaxNode): void {
+  for (const child of node.children) {
+    if (child.isNamed) node.namedChildren.push(child);
+    if (child.hasError) node.hasError = true;
+  }
+}
+
+/** The first child filling field `name`, as `childForFieldName`. */
+export function field(n: SyntaxNode, name: string): SyntaxNode | null {
+  for (const child of n.children) if (child.field === name) return child;
+  return null;
+}
+
+/** The named sibling before `n`, as `previousNamedSibling`. */
+export function previousNamedSibling(n: SyntaxNode): SyntaxNode | null {
+  const siblings = n.parent?.children ?? [];
+  for (let i = n.index - 1; i >= 0; i--)
+    if (siblings[i]!.isNamed) return siblings[i]!;
+  return null;
+}
+
+/** The named sibling after `n`, as `nextNamedSibling`. */
+export function nextNamedSibling(n: SyntaxNode): SyntaxNode | null {
+  const siblings = n.parent?.children ?? [];
+  for (let i = n.index + 1; i < siblings.length; i++)
+    if (siblings[i]!.isNamed) return siblings[i]!;
+  return null;
+}
+
+/**
+ * `n` and its descendants of the given types, in document order, as
+ * `descendantsOfType`: like it, a node ending at the file's start is
+ * skipped with its subtree.
+ */
+export function descendantsOfType(
+  n: SyntaxNode,
+  types: string | readonly string[],
+): SyntaxNode[] {
+  const wanted = typeof types === "string" ? [types] : types;
+  const found: SyntaxNode[] = [];
+  const stack = [n];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.endIndex === 0) continue;
+    if (wanted.includes(node.type)) found.push(node);
+    for (let i = node.children.length - 1; i >= 0; i--)
+      stack.push(node.children[i]!);
+  }
+  return found;
+}

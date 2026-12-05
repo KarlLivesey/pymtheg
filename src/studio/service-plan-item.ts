@@ -420,6 +420,8 @@ export async function savePlanItem(
       prepared.documents,
       prepared.index,
       head?.id ?? null,
+      {},
+      owned,
     );
   });
 }
