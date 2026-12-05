@@ -162,18 +162,18 @@ const clearStore = (store) => {
 function prepareStore(path) {
   if (cachePages !== undefined) setPageCache(path, cachePages);
 }
-let jobs;
+let graphJobs, jobs;
 /** One index through the MCP server's persistent graph worker (C-55). */
 async function incrementalMcp(metrics) {
   if (!jobs) {
-    const { GraphJobs } = await import(
+    graphJobs = await import(
       pathToFileURL(join(dist, "mcp/graph-jobs.js")).href
     );
-    jobs = new GraphJobs(root);
+    jobs = graphJobs.createGraphJobs(root);
   }
   const cpu = process.cpuUsage();
   const started = performance.now();
-  const job = jobs.start({ command: "index" });
+  const job = graphJobs.start(jobs, { command: "index" });
   await job.done;
   const used = process.cpuUsage(cpu);
   if (job.state !== "complete")
@@ -415,4 +415,4 @@ for (let step = 0; step < expectedSteps; step++) {
     throw Error(`Incremental graph differs after ${id} step ${step}`);
 }
 report();
-await jobs?.close();
+if (jobs) await graphJobs.close(jobs);

@@ -10,6 +10,9 @@ import type {
 import type { AgentWorkspace } from "./workspace.js";
 import type { LinkJob } from "./links-jobs.js";
 import { linkSections, type LinkSection } from "./links-view.js";
+import * as graphJobs from "./graph-jobs.js";
+import * as agentWorkspace from "./workspace.js";
+import * as linkJobs from "./links-jobs.js";
 const actions = [
   "requirement",
   "add",
@@ -275,7 +278,7 @@ export function registerLinkTools(
             `trust is not accepted by ${a.action}: only requirement and add, the first planning writes, take it. To answer the trust question on an initialised project, pass trust to code_graph.`,
           );
         ctx.mcpReq.signal.throwIfAborted();
-        if (workspace.graph?.activeId())
+        if (workspace.graph && graphJobs.activeId(workspace.graph))
           throw Object.assign(
             Error(
               "A graph job is running; await graph_result before a link operation.",
@@ -285,14 +288,19 @@ export function registerLinkTools(
         // D22: the question when a never-initialised project has no answer;
         // otherwise the job initialises it only once its write proceeds.
         if (a.action === "requirement" || a.action === "add")
-          if (await workspace.trustForFirstWrite(a.trust))
+          if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
             input.trust = a.trust;
-        const job = workspace.links.start(a.action, input);
+        const job = linkJobs.start(workspace.links, a.action, input);
         if (a.wait)
-          await wait(job, ctx, () => workspace.links.cancel(job.id), true);
+          await wait(
+            job,
+            ctx,
+            () => linkJobs.cancel(workspace.links, job.id),
+            true,
+          );
         return result(job, a.section, 0, a.limit);
       } catch (e) {
-        return failure(e, workspace.links.activeId() ?? undefined);
+        return failure(e, linkJobs.activeId(workspace.links) ?? undefined);
       }
     },
   );
@@ -317,10 +325,16 @@ export function registerLinkTools(
     },
     async (a, ctx) => {
       try {
-        let job = workspace.links.get(a.jobId);
-        if (a.action === "cancel") job = await workspace.links.cancel(a.jobId);
+        let job = linkJobs.get(workspace.links, a.jobId);
+        if (a.action === "cancel")
+          job = await linkJobs.cancel(workspace.links, a.jobId);
         else if (a.wait && !job.exited)
-          await wait(job, ctx, () => workspace.links.cancel(job.id), false);
+          await wait(
+            job,
+            ctx,
+            () => linkJobs.cancel(workspace.links, job.id),
+            false,
+          );
         return result(job, a.section, a.offset, a.limit);
       } catch (e) {
         return failure(e, a.jobId);

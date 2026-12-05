@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { startStudio } from "../dist/studio/server.js";
 import assert from "node:assert/strict";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -52,7 +53,7 @@ try {
     .click();
   await expect(form).toHaveCount(0);
   console.log("Saved source-linked plan");
-  const saved = await app.service.architectureOverview();
+  const saved = await studio.architectureOverview(app.service);
   const entity = saved.index.entities.find((e) => e.kind === "requirement");
   assert.ok(entity);
   assert.ok(
@@ -121,9 +122,9 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const reviewed = await app.service.architectureOverview();
+  const reviewed = await studio.architectureOverview(app.service);
   assert.ok(
-    !(await app.service.architectureWork(reviewed.index.id)).some(
+    !(await studio.architectureWork(app.service, reviewed.index.id)).some(
       (w) => w.kind === "changed-target",
     ),
   );

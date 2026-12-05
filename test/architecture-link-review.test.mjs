@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { StudioService } from "../dist/studio/service.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { openArchitectureWork } from "../dist/architecture/work.js";
 import { linkComparisonBase } from "../dist/architecture/schema.js";
+import * as studio from "../dist/studio/service.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -28,25 +28,36 @@ const edit = (id) => ({ document: planPath, originalId: id });
 const neverReviewed = /since this link was added \(never reviewed\)/;
 async function withService(run) {
   const root = await mkdtemp(join(tmpdir(), "pym-link-review-"));
-  let app = new StudioService(root);
+  let app = studio.createStudioService(root);
   try {
     await run({
       app,
       root,
       save: async (base, it, target) =>
-        (await app.savePlanItem(base, it, "w2h " + it.id, signal, target)).id,
+        (
+          await studio.savePlanItem(
+            app,
+            base,
+            it,
+            "w2h " + it.id,
+            signal,
+            target,
+          )
+        ).id,
       record: async (rev, id) =>
-        (await app.architectureRecord(rev, "plan:" + id)).data,
+        (await studio.architectureRecord(app, rev, "plan:" + id)).data,
       issues: async (rev, id) =>
-        (await app.architectureWork(rev)).filter((i) => i.id === "plan:" + id),
+        (await studio.architectureWork(app, rev)).filter(
+          (i) => i.id === "plan:" + id,
+        ),
       restart: async () => {
-        await app.close();
-        app = new StudioService(root);
+        await studio.close(app);
+        app = studio.createStudioService(root);
         return app;
       },
     });
   } finally {
-    await app.close();
+    await studio.close(app);
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -76,7 +87,7 @@ test("a link reports target changes since it was added until the plan reviews it
     assert.equal(stored.linkReviewRevision, undefined);
     assert.deepEqual(stored.linkBaselines, { "plan:dec-a": r1 });
     assert.deepEqual(
-      (await app.architectureRecord(r5, "plan:req-b")).entity.planning
+      (await studio.architectureRecord(app, r5, "plan:req-b")).entity.planning
         .linkBaselines,
       {
         "plan:dec-a": r1,

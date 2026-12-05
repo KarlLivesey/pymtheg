@@ -15,6 +15,7 @@ import { implementationRoutes } from "./server-implementation.js";
 import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
+import * as studio from "./service.js";
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -30,7 +31,7 @@ export async function startStudio(options: {
   const root =
     (await findWorkspace(input))?.root ??
     ((await stat(input)).isDirectory() ? input : resolve(input, ".."));
-  const service = new StudioService(
+  const service = studio.createStudioService(
       root,
       (await stat(input)).isFile() ? relative(root, input) : null,
       options.outputRegistry ?? OutputRegistry.empty(),
@@ -39,7 +40,7 @@ export async function startStudio(options: {
     assets =
       options.assets ??
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
-  await service.initializeRecovery();
+  await studio.initializeRecovery(service);
   const routes = [
     designRoutes,
     implementationRoutes,
@@ -82,7 +83,7 @@ export async function startStudio(options: {
           res.writeHead(200, { "Content-Type": "application/x-ndjson" });
           res.write(json({ kind: "connected" }).replace(/\n/g, "") + "\n");
           streams.add(res);
-          const unsubscribe = service.subscribe((event) => {
+          const unsubscribe = studio.subscribe(service, (event) => {
             if (!res.destroyed)
               res.write(
                 JSON.stringify(event, (_, v: unknown) =>
@@ -139,7 +140,7 @@ export async function startStudio(options: {
     token,
     service,
     close: async () => {
-      await service.close();
+      await studio.close(service);
       for (const stream of streams) stream.end();
       server.closeAllConnections();
       await new Promise<void>((yes, no) =>

@@ -16,6 +16,7 @@ import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import { planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
+import * as architectureAccess from "./service-architecture-access.js";
 
 export async function reviewArchitectureBranch(
   architecture: ArchitectureAccess,
@@ -24,8 +25,8 @@ export async function reviewArchitectureBranch(
   signal: AbortSignal,
   metadata: { reviewer?: string; reason?: string } = {},
 ) {
-  return architecture.write(signal, async () => {
-    const store = (await architecture.open(true))!;
+  return architectureAccess.write(architecture, signal, async () => {
+    const store = (await architectureAccess.open(architecture, true))!;
     return store.reviewBranch(tip, active, metadata);
   });
 }
@@ -36,8 +37,8 @@ export async function withdrawArchitectureReview(
   signal: AbortSignal,
   metadata: { reviewer?: string; reason?: string } = {},
 ) {
-  return architecture.write(signal, async () => {
-    const store = (await architecture.open(true))!;
+  return architectureAccess.write(architecture, signal, async () => {
+    const store = (await architectureAccess.open(architecture, true))!;
     return store.withdrawBranchReview(id, active, metadata);
   });
 }
@@ -50,8 +51,8 @@ export async function editArchitectureDocument(
   signal: AbortSignal,
   createOnly = false,
 ) {
-  return architecture.write(signal, async (owned) => {
-    const store = await architecture.open(true),
+  return architectureAccess.write(architecture, signal, async (owned) => {
+    const store = await architectureAccess.open(architecture, true),
       index = await store?.readAsync(revision);
     if (!store || !index)
       throw new StudioError(404, "Architecture revision not found");
@@ -138,8 +139,8 @@ export async function nameArchitectureVersion(
 ) {
   if (!label.trim() || label.length > 160)
     throw new StudioError(400, "Choose a version name of 1–160 characters");
-  return architecture.write(signal, async (owned) => {
-    const store = (await architecture.open(true))!,
+  return architectureAccess.write(architecture, signal, async (owned) => {
+    const store = (await architectureAccess.open(architecture, true))!,
       head = await store.readAsync();
     if (!head) throw new StudioError(404, "No architecture has been saved yet");
     if (head.id !== revision)

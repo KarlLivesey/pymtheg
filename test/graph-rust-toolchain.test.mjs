@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import { GraphView } from "../dist/mcp/graph-view.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
@@ -31,6 +30,7 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.mjs";
+import * as graphView from "../dist/mcp/graph-view.js";
 
 test("settings: this machine's trusted answer runs the Rust route; committed settings only turn it off; tool paths are local", () => {
   // C-44: only the local answer grants trust (D22).
@@ -296,8 +296,8 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
       modules: [],
     };
     assert.match(formatGraph(response), /library \(toolchain\) calls:/);
-    const mcp = new GraphView(response)
-      .page("links", 0, 100)
+    const mcp = graphView
+      .page(graphView.createGraphView(response), "links", 0, 100)
       .items.find((row) => row.ref === caller.id);
     assert.equal(mcp.decidedBy, "toolchain");
     // The twin under cfg(feature = "extra") (answered here with the

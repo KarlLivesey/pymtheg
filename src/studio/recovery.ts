@@ -108,263 +108,286 @@ export interface RecoveryView extends SavedWorkspace {
 export class RecoveryConflict extends Error {
   override name = "RecoveryConflict";
 }
-export class RecoveryStore {
-  private constructor(
-    private db: Database,
-    private runsDb: Database | null,
-    private validateReport: (value: unknown) => boolean,
-    private cacheError: string | null = null,
-  ) {}
-  static async openOrCreate(root: string): Promise<RecoveryStore> {
-    const directory = storageDirectory(root, "drafts", true);
-    try {
-      await mkdir(directory, { mode: 0o700 });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-    return RecoveryStore.openExisting(root, directory);
+export interface RecoveryStore {
+  db: Database;
+  runsDb: Database | null;
+  validateReport: (value: unknown) => boolean;
+  cacheError: string | null;
+}
+export function createRecoveryStore(
+  db: Database,
+  runsDb: Database | null,
+  validateReport: (value: unknown) => boolean,
+  cacheError: string | null = null,
+): RecoveryStore {
+  return {
+    db,
+    runsDb,
+    validateReport,
+    cacheError,
+  };
+}
+export async function openRecoveryStore(root: string): Promise<RecoveryStore> {
+  const directory = storageDirectory(root, "drafts", true);
+  try {
+    await mkdir(directory, { mode: 0o700 });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
   }
-  private static async openExisting(root: string, directory: string) {
-    const canonical = await realpath(directory);
-    if (
-      canonical !== directory ||
-      relative(root, canonical).startsWith(".." + sep)
-    )
-      throw Error(
-        "Recovery directory must be a real directory inside this project",
-      );
-    if (!(await stat(directory)).isDirectory())
-      throw Error("Recovery path is not a directory");
-    await chmod(directory, 0o700);
-    const file = storagePath(root, "drafts");
+  return openExistingRecoveryStore(root, directory);
+}
+
+async function openExistingRecoveryStore(root: string, directory: string) {
+  const canonical = await realpath(directory);
+  if (
+    canonical !== directory ||
+    relative(root, canonical).startsWith(".." + sep)
+  )
+    throw Error(
+      "Recovery directory must be a real directory inside this project",
+    );
+  if (!(await stat(directory)).isDirectory())
+    throw Error("Recovery path is not a directory");
+  await chmod(directory, 0o700);
+  const file = storagePath(root, "drafts");
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.isSymbolicLink())
+      throw Error("Recovery database must be a regular file");
+    if (info.size > 128 * 1024 * 1024)
+      throw Error("Recovery database exceeds 128 MiB");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+  for (const suffix of ["-wal", "-shm"]) {
     try {
-      const info = await lstat(file);
-      if (!info.isFile() || info.isSymbolicLink())
-        throw Error("Recovery database must be a regular file");
-      if (info.size > 128 * 1024 * 1024)
-        throw Error("Recovery database exceeds 128 MiB");
+      if ((await lstat(file + suffix)).isSymbolicLink())
+        throw Error("Recovery sidecar cannot be a symbolic link");
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
-    for (const suffix of ["-wal", "-shm"]) {
-      try {
-        if ((await lstat(file + suffix)).isSymbolicLink())
-          throw Error("Recovery sidecar cannot be a symbolic link");
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      }
-    }
-    await atomicWrite(resolve(directory, ".gitignore"), "*\n");
-    const db = openDatabase(file);
-    let runsDb: Database | null = null;
-    let cacheError: string | null = null;
-    try {
-      const version = db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version !== 0 && version !== 1)
-        throw Error("Unsupported recovery database version");
-      db.exec(
-        "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;",
-      );
-      db.exec(
-        "CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, payload TEXT NOT NULL); PRAGMA user_version=1;",
-      );
-      await chmod(file, 0o600);
-      try {
-        runsDb = openDatabase(storagePath(root, "runs", true));
-        runsDb.exec(
-          "CREATE TABLE IF NOT EXISTS history (sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)",
-        );
-        await chmod(storagePath(root, "runs"), 0o600);
-      } catch (error) {
-        runsDb?.close();
-        runsDb = null;
-        cacheError = runCacheError(error);
-      }
-      const schema = JSON.parse(
-        await readFile(
-          fileURLToPath(
-            new URL("../../docs/report.schema.json", import.meta.url),
-          ),
-          "utf8",
-        ),
-      ) as object;
-      const validate = new Ajv({ strict: true }).compile(schema);
-      return new RecoveryStore(db, runsDb, validate, cacheError);
-    } catch (e) {
-      runsDb?.close();
-      db.close();
-      throw e;
-    }
   }
-  read(): RecoveryView {
-    const row = this.db
-      .prepare("SELECT revision,payload FROM workspace WHERE id=1")
-      .get();
-    if (!row)
-      return {
-        revision: 0,
-        drafts: [],
-        context: null,
-        error: this.cacheError,
-        enabled: true,
-      };
-    if (
-      typeof row.payload !== "string" ||
-      typeof row.revision !== "number" ||
-      !Number.isSafeInteger(row.revision)
-    )
-      throw Error("Invalid recovery record");
-    const workspace = workspaceSchema.parse(JSON.parse(row.payload) as unknown);
-    return {
-      ...workspace,
-      revision: row.revision,
-      error: this.cacheError,
-      enabled: true,
-    };
-  }
-  save(expectedRevision: number, value: unknown): RecoveryView {
-    const parsed = workspaceSchema.parse(value),
-      payload = json(parsed);
-    if (Buffer.byteLength(payload) > 8 * 1024 * 1024)
-      throw Error("Draft recovery exceeds 8 MiB");
-    this.db.exec("BEGIN IMMEDIATE");
+  await atomicWrite(resolve(directory, ".gitignore"), "*\n");
+  const db = openDatabase(file);
+  let runsDb: Database | null = null;
+  let cacheError: string | null = null;
+  try {
+    const version = db.prepare("PRAGMA user_version").get()?.user_version;
+    if (version !== 0 && version !== 1)
+      throw Error("Unsupported recovery database version");
+    db.exec(
+      "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;",
+    );
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, payload TEXT NOT NULL); PRAGMA user_version=1;",
+    );
+    await chmod(file, 0o600);
     try {
-      const current = this.read();
-      if (current.revision !== expectedRevision)
-        throw new RecoveryConflict(
-          "Draft recovery changed in another window or process. Your current buffer has been preserved.",
-        );
-      const revision = current.revision + 1;
-      if (!Number.isSafeInteger(revision))
-        throw Error("Recovery revision limit reached");
-      this.db
-        .prepare(
-          "INSERT INTO workspace(id,revision,payload) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload",
-        )
-        .run(revision, payload);
-      this.db.exec("COMMIT");
-      return { ...parsed, revision, error: this.cacheError, enabled: true };
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
-  }
-  saveRun(run: StudioRun): void {
-    if (!this.runsDb) return;
-    const payload = json({ ...run, request: { ...run.request, buffers: {} } });
-    if (Buffer.byteLength(payload) > 16 * 1024 * 1024)
-      throw Error(
-        "Run is too large for automatic history. Export its report to keep it.",
+      runsDb = openDatabase(storagePath(root, "runs", true));
+      runsDb.exec(
+        "CREATE TABLE IF NOT EXISTS history (sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)",
       );
-    this.runsDb.exec("BEGIN IMMEDIATE");
-    try {
-      this.runsDb
-        .prepare(
-          "INSERT INTO history(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
-        )
-        .run(run.id, payload);
-      this.runsDb.exec(
-        "DELETE FROM history WHERE sequence NOT IN (SELECT sequence FROM history ORDER BY sequence DESC LIMIT 3)",
-      );
-      this.runsDb.exec("COMMIT");
-    } catch (e) {
-      this.runsDb.exec("ROLLBACK");
-      throw e;
-    }
-  }
-  runs(): StudioRun[] {
-    if (!this.runsDb) return [];
-    try {
-      return this.readRuns(this.runsDb);
+      await chmod(storagePath(root, "runs"), 0o600);
     } catch (error) {
-      this.runsDb.close();
-      this.runsDb = null;
-      this.cacheError = runCacheError(error);
-      return [];
+      runsDb?.close();
+      runsDb = null;
+      cacheError = runCacheError(error);
     }
-  }
-  private readRuns(db: Database): StudioRun[] {
-    return db
-      .prepare("SELECT payload FROM history ORDER BY sequence DESC LIMIT 3")
-      .all()
-      .map((row) => {
-        if (typeof row.payload !== "string") throw Error("Invalid saved run");
-        const data: unknown = JSON.parse(row.payload);
-        if (!data || typeof data !== "object") throw Error("Invalid saved run");
-        const r = data as Record<string, unknown>;
-        const span = z
-          .object({
-            file: z.string(),
-            start: z.number().int().min(0),
-            end: z.number().int().min(0),
-          })
-          .refine((v) => v.end >= v.start);
-        const symbol = z.object({
-          id: z.string(),
-          name: z.string(),
-          kind: z.string(),
-          span,
-          signature: z.string(),
-          references: z.array(span).optional(),
-          callable: z.custom(isCallableShape).optional(),
-          machineDomains: z.record(z.string(), z.string()).optional(),
-          states: z.array(z.string()).optional(),
-          terminal: z.array(z.string()).optional(),
-          initial: z.string().optional(),
-          transitions: z
-            .array(z.object({ from: z.string(), to: z.string() }))
-            .optional(),
-        });
-        const request = z.object({
-          clientId: z.string(),
-          revision: z.number().int(),
-          file: z.string(),
-          buffers: z.record(z.string(), z.string()),
-          kind: z.enum(["check", "simulate", "verify"]),
-          entry: z.string(),
-          seed: z.string(),
-          maxSteps: z.number().int(),
-          maxSamples: z.number().int(),
-          scope: z.record(z.string(), z.unknown()).optional(),
-          timeoutMs: z.number().optional(),
-        });
-        const checked = z
-          .object({
-            id: z.string(),
-            sequence: z.number().int().min(0),
-            request,
-            status: z.enum([
-              "running",
-              "completed",
-              "cancelled",
-              "superseded",
-              "failed",
-            ]),
-            phase: z.string(),
-            report: z
-              .unknown()
-              .refine((value) => value === null || this.validateReport(value)),
-            symbols: z.array(symbol),
-            error: z.string().nullable(),
-            persistenceError: z.string().optional(),
-          })
-          .parse(r);
-        const run = checked as StudioRun;
-        if (run.status === "running") {
-          run.status = "cancelled";
-          run.phase = "interrupted";
-          run.error =
-            "The previous Studio session ended before this run finished. It was not a pass.";
-          if (run.report) run.report.session.state = "Cancelled";
-        }
-        return run;
-      });
-  }
-  close() {
-    this.runsDb?.close();
-    this.db.close();
+    const schema = JSON.parse(
+      await readFile(
+        fileURLToPath(
+          new URL("../../docs/report.schema.json", import.meta.url),
+        ),
+        "utf8",
+      ),
+    ) as object;
+    const validate = new Ajv({ strict: true }).compile(schema);
+    return createRecoveryStore(db, runsDb, validate, cacheError);
+  } catch (e) {
+    runsDb?.close();
+    db.close();
+    throw e;
   }
 }
+
+export function read(store: RecoveryStore): RecoveryView {
+  const row = store.db
+    .prepare("SELECT revision,payload FROM workspace WHERE id=1")
+    .get();
+  if (!row)
+    return {
+      revision: 0,
+      drafts: [],
+      context: null,
+      error: store.cacheError,
+      enabled: true,
+    };
+  if (
+    typeof row.payload !== "string" ||
+    typeof row.revision !== "number" ||
+    !Number.isSafeInteger(row.revision)
+  )
+    throw Error("Invalid recovery record");
+  const workspace = workspaceSchema.parse(JSON.parse(row.payload) as unknown);
+  return {
+    ...workspace,
+    revision: row.revision,
+    error: store.cacheError,
+    enabled: true,
+  };
+}
+
+export function save(
+  store: RecoveryStore,
+  expectedRevision: number,
+  value: unknown,
+): RecoveryView {
+  const parsed = workspaceSchema.parse(value),
+    payload = json(parsed);
+  if (Buffer.byteLength(payload) > 8 * 1024 * 1024)
+    throw Error("Draft recovery exceeds 8 MiB");
+  store.db.exec("BEGIN IMMEDIATE");
+  try {
+    const current = read(store);
+    if (current.revision !== expectedRevision)
+      throw new RecoveryConflict(
+        "Draft recovery changed in another window or process. Your current buffer has been preserved.",
+      );
+    const revision = current.revision + 1;
+    if (!Number.isSafeInteger(revision))
+      throw Error("Recovery revision limit reached");
+    store.db
+      .prepare(
+        "INSERT INTO workspace(id,revision,payload) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload",
+      )
+      .run(revision, payload);
+    store.db.exec("COMMIT");
+    return { ...parsed, revision, error: store.cacheError, enabled: true };
+  } catch (e) {
+    store.db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+export function saveRun(store: RecoveryStore, run: StudioRun): void {
+  if (!store.runsDb) return;
+  const payload = json({ ...run, request: { ...run.request, buffers: {} } });
+  if (Buffer.byteLength(payload) > 16 * 1024 * 1024)
+    throw Error(
+      "Run is too large for automatic history. Export its report to keep it.",
+    );
+  store.runsDb.exec("BEGIN IMMEDIATE");
+  try {
+    store.runsDb
+      .prepare(
+        "INSERT INTO history(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+      )
+      .run(run.id, payload);
+    store.runsDb.exec(
+      "DELETE FROM history WHERE sequence NOT IN (SELECT sequence FROM history ORDER BY sequence DESC LIMIT 3)",
+    );
+    store.runsDb.exec("COMMIT");
+  } catch (e) {
+    store.runsDb.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+export function runs(store: RecoveryStore): StudioRun[] {
+  if (!store.runsDb) return [];
+  try {
+    return readRuns(store, store.runsDb);
+  } catch (error) {
+    store.runsDb.close();
+    store.runsDb = null;
+    store.cacheError = runCacheError(error);
+    return [];
+  }
+}
+
+function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
+  return db
+    .prepare("SELECT payload FROM history ORDER BY sequence DESC LIMIT 3")
+    .all()
+    .map((row) => {
+      if (typeof row.payload !== "string") throw Error("Invalid saved run");
+      const data: unknown = JSON.parse(row.payload);
+      if (!data || typeof data !== "object") throw Error("Invalid saved run");
+      const r = data as Record<string, unknown>;
+      const span = z
+        .object({
+          file: z.string(),
+          start: z.number().int().min(0),
+          end: z.number().int().min(0),
+        })
+        .refine((v) => v.end >= v.start);
+      const symbol = z.object({
+        id: z.string(),
+        name: z.string(),
+        kind: z.string(),
+        span,
+        signature: z.string(),
+        references: z.array(span).optional(),
+        callable: z.custom(isCallableShape).optional(),
+        machineDomains: z.record(z.string(), z.string()).optional(),
+        states: z.array(z.string()).optional(),
+        terminal: z.array(z.string()).optional(),
+        initial: z.string().optional(),
+        transitions: z
+          .array(z.object({ from: z.string(), to: z.string() }))
+          .optional(),
+      });
+      const request = z.object({
+        clientId: z.string(),
+        revision: z.number().int(),
+        file: z.string(),
+        buffers: z.record(z.string(), z.string()),
+        kind: z.enum(["check", "simulate", "verify"]),
+        entry: z.string(),
+        seed: z.string(),
+        maxSteps: z.number().int(),
+        maxSamples: z.number().int(),
+        scope: z.record(z.string(), z.unknown()).optional(),
+        timeoutMs: z.number().optional(),
+      });
+      const checked = z
+        .object({
+          id: z.string(),
+          sequence: z.number().int().min(0),
+          request,
+          status: z.enum([
+            "running",
+            "completed",
+            "cancelled",
+            "superseded",
+            "failed",
+          ]),
+          phase: z.string(),
+          report: z
+            .unknown()
+            .refine((value) => value === null || store.validateReport(value)),
+          symbols: z.array(symbol),
+          error: z.string().nullable(),
+          persistenceError: z.string().optional(),
+        })
+        .parse(r);
+      const run = checked as StudioRun;
+      if (run.status === "running") {
+        run.status = "cancelled";
+        run.phase = "interrupted";
+        run.error =
+          "The previous Studio session ended before this run finished. It was not a pass.";
+        if (run.report) run.report.session.state = "Cancelled";
+      }
+      return run;
+    });
+}
+
+export function close(store: RecoveryStore) {
+  store.runsDb?.close();
+  store.db.close();
+}
+
 function runCacheError(error: unknown): string {
   return `Run history unavailable at .pymtheg/rebuildable/runs.sqlite: ${String(error)}. Draft recovery remains available; the run cache was ignored.`;
 }

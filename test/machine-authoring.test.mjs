@@ -9,7 +9,7 @@ import { lower, initial, step, replay } from "../dist/behaviour/model.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { RecoveryStore } from "../dist/studio/recovery.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 const file = "/tmp/pym-machine-create.pym";
 const source =
@@ -189,20 +189,20 @@ test("an unfinished event-model draft survives closing and reopening its recover
         declarationDraft: draft,
       },
     };
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, state);
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.declarationDraft, draft);
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, state);
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(store).context.declarationDraft, draft);
     assert.throws(
       () =>
         machineDefinitionSource(
-          store.read().context.declarationDraft.declaration,
+          recoveryStore.read(store).context.declarationDraft.declaration,
         ),
       /whole-number/,
     );
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });

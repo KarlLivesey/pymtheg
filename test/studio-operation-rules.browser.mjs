@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-rules-ui-"));
@@ -82,7 +83,8 @@ try {
   app = null;
   page = await open();
   assert.deepEqual(
-    app.service.readRecovery().context.declarationDraft.declaration.requires,
+    studio.readRecovery(app.service).context.declarationDraft.declaration
+      .requires,
     ["amount >"],
   );
   await page

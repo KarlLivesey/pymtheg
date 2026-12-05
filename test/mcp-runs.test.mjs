@@ -17,8 +17,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { AgentWorkspace } from "../dist/mcp/workspace.js";
 import { analyseFile } from "../dist/analysis/index.js";
+import * as agentWorkspace from "../dist/mcp/workspace.js";
 
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 async function withClient(source, callback, plugin = false) {
@@ -267,29 +267,40 @@ test("a new MCP check waits for cancelled work cleanup instead of reporting a sp
   const cleaning = new Promise((r) => (release = r)),
     ready = new Promise((r) => (started = r));
   let calls = 0;
-  const workspace = new AgentWorkspace(root, async (options) => {
-    calls++;
-    if (calls === 1) {
-      started();
-      await cleaning;
-    }
-    return analyseFile(options.file);
-  });
+  const workspace = agentWorkspace.createAgentWorkspace(
+    root,
+    async (options) => {
+      calls++;
+      if (calls === 1) {
+        started();
+        await cleaning;
+      }
+      return analyseFile(options.file);
+    },
+  );
   try {
     await writeFile(
       join(root, "main.pym"),
       "flow main() -> Unit { return unit; }",
     );
     const firstController = new AbortController();
-    const first = workspace.run({ file: "main.pym" }, firstController.signal);
+    const first = agentWorkspace.run(
+      workspace,
+      { file: "main.pym" },
+      firstController.signal,
+    );
     await ready;
     await assert.rejects(
-      workspace.run({ file: "main.pym" }, new AbortController().signal),
+      agentWorkspace.run(
+        workspace,
+        { file: "main.pym" },
+        new AbortController().signal,
+      ),
       /Another analysis/,
     );
     firstController.abort();
-    const retry = workspace
-      .run({ file: "main.pym" }, new AbortController().signal)
+    const retry = agentWorkspace
+      .run(workspace, { file: "main.pym" }, new AbortController().signal)
       .then(
         (value) => ({ value }),
         (error) => ({ error }),
@@ -302,7 +313,7 @@ test("a new MCP check waits for cancelled work cleanup instead of reporting a sp
     assert.equal(result.value.report.session.state, "Completed");
   } finally {
     release();
-    await workspace.close();
+    await agentWorkspace.close(workspace);
     await rm(root, { recursive: true, force: true });
   }
 });

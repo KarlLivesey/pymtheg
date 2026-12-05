@@ -5,7 +5,6 @@ import type React from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
-import { SourceBufferBases } from "../../src/studio/buffer-base";
 import type { SourceEditPreview } from "../../src/studio/interface-data";
 import type { ProjectView, StudioFile } from "../../src/studio/protocol";
 import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
@@ -22,6 +21,7 @@ import {
   type RunCheck,
   type ScenarioSettings,
 } from "./app-helpers";
+import * as bufferBase from "../../src/studio/buffer-base";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
@@ -61,7 +61,7 @@ export function useSourceFiles({
     [diskConflict, setDiskConflict] = useState<StudioFile | null>(null);
   // Mutable bookkeeping kept for the life of the app; render reads it to
   // flag stale buffers.
-  const [bufferBases] = useState(() => new SourceBufferBases());
+  const [bufferBases] = useState(() => bufferBase.createSourceBufferBases());
   const pendingSaves = useRef(
     new Map<string, { text: string; expectedHash: string | null }>(),
   );
@@ -89,7 +89,8 @@ export function useSourceFiles({
     !!selectedDisk &&
     !frozen &&
     buffers[file] !== undefined &&
-    bufferBases.expected(file, selectedDisk.hash) !== selectedDisk.hash;
+    bufferBase.expected(bufferBases, file, selectedDisk.hash) !==
+      selectedDisk.hash;
   // Unsaved buffers with the disk version each was edited from.
   const unsavedDrafts = project
     ? Object.entries(unsavedBuffers(buffers, project.files)).map(
@@ -98,7 +99,8 @@ export function useSourceFiles({
           return {
             path,
             text,
-            baseHash: bufferBases.expected(
+            baseHash: bufferBase.expected(
+              bufferBases,
               path,
               file?.exists === false ? null : (file?.hash ?? null),
             ),
@@ -154,7 +156,7 @@ export function useSourceFiles({
             old ? { ...old, files: update(old.files) } : old,
           );
           if (!changedBuffer) {
-            bufferBases.loaded(path, loaded.hash);
+            bufferBase.loaded(bufferBases, path, loaded.hash);
             setBuffers((old) => ({ ...old, [path]: loaded.text }));
             buffersRef.current = { ...buffersRef.current, [path]: loaded.text };
             if (prior?.loaded !== false && prior?.hash !== loaded.hash)
@@ -198,7 +200,7 @@ export function useSourceFiles({
     setRange({ start: span.start, end: span.end });
   }
   function acknowledgeSave(saved: StudioFile, expectedHash: string | null) {
-    bufferBases.acknowledged(saved.path, expectedHash, saved.hash);
+    bufferBase.acknowledged(bufferBases, saved.path, expectedHash, saved.hash);
     setProject((old) => {
       if (!old) return old;
       const known = old.files.find((file) => file.path === saved.path);
@@ -220,7 +222,8 @@ export function useSourceFiles({
     const target = file;
     const original = project.files.find((f) => f.path === target);
     const text = buffersRef.current[target] ?? original?.text ?? "";
-    const expectedHash = bufferBases.expected(
+    const expectedHash = bufferBase.expected(
+      bufferBases,
       target,
       original?.exists === false ? null : (original?.hash ?? null),
     );
@@ -275,7 +278,7 @@ export function useSourceFiles({
         setDiskConflict(fresh);
         return;
       }
-      bufferBases.loaded(target, fresh.hash);
+      bufferBase.loaded(bufferBases, target, fresh.hash);
       setProject({
         ...data,
         files: data.files.map((entry) =>
@@ -350,7 +353,7 @@ export function useSourceFiles({
     )
       throw Error("The saved file response could not be read.");
     const sourceFile = { path: saved.path, text: saved.text, hash: saved.hash };
-    bufferBases.loaded(sourceFile.path, sourceFile.hash);
+    bufferBase.loaded(bufferBases, sourceFile.path, sourceFile.hash);
     setProject((old) =>
       old
         ? {
@@ -370,7 +373,7 @@ export function useSourceFiles({
   }
   // Replace the buffer with the disk version of a conflicting file.
   function takeDiskVersion(disk: StudioFile) {
-    bufferBases.loaded(disk.path, disk.hash);
+    bufferBase.loaded(bufferBases, disk.path, disk.hash);
     setProject((p) =>
       p
         ? {

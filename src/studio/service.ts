@@ -13,383 +13,579 @@ import type { ImportSource } from "../architecture/import-merge.js";
 import type { ArchitectureDocument } from "../architecture/schema.js";
 import type { ProjectView } from "./protocol.js";
 import { StudioError } from "./errors.js";
-import { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
 import * as edits from "./service-architecture-edits.js";
-import { ArchitectureImports } from "./service-architecture-imports.js";
+import type { ArchitectureImports } from "./service-architecture-imports.js";
 import * as implementation from "./service-implementation.js";
-import { savePlanItem } from "./service-plan-item.js";
-import { SourceCatalogues } from "./service-source-catalogue.js";
-import { sourceContractDetail } from "./service-source-detail.js";
-import { StudioWorkspace } from "./service-workspace.js";
+import { savePlanItem as savePlanItemRecord } from "./service-plan-item.js";
+import type { SourceCatalogues } from "./service-source-catalogue.js";
+import { sourceContractDetail as sourceDetail } from "./service-source-detail.js";
+import type { StudioWorkspace } from "./service-workspace.js";
+import * as sourceCatalogues from "./service-source-catalogue.js";
+import * as architectureImports from "./service-architecture-imports.js";
+import * as architectureAccess from "./service-architecture-access.js";
+import * as studioWorkspace from "./service-workspace.js";
+import * as studioRunner from "./service-runs.js";
+import * as projectFiles from "./service-files.js";
+import * as studioRecovery from "./service-recovery.js";
 export { StudioError };
-export class StudioService extends StudioWorkspace {
+export * from "./service-workspace.js";
+export interface StudioService extends StudioWorkspace {
   /** MCP and link commands: initialise an uninitialised project (as
    * `pymtheg init` would) before the first architecture write. */
-  initializeOnFirstWrite = false;
+  initializeOnFirstWrite: boolean;
   /**
    * D22: the trust answer the first write's initialisation records, set by
    * a caller for one write (MCP's observe/link_implementation), so a
    * project is initialised only once that write proceeds.
    */
   firstWriteTrust: ProjectTrust | undefined;
-  private closing: Promise<void> | null = null;
-  private implementationFileCatalog: ImplementationFileCatalog | null = null;
-  private readonly sources: SourceCatalogues;
-  private readonly architecture: ArchitectureAccess;
-  private readonly imports: ArchitectureImports;
-  private readonly implementationContext: implementation.ImplementationQueryContext;
-  constructor(
-    root: string,
-    initialFile: string | null = null,
-    outputRegistry?: OutputRegistry,
-  ) {
-    super(root, initialFile, outputRegistry);
-    const isClosed = () => this.closed;
-    this.sources = new SourceCatalogues(root, {
+  closing: Promise<void> | null;
+  implementationFileCatalog: ImplementationFileCatalog | null;
+  readonly sources: SourceCatalogues;
+  readonly architecture: ArchitectureAccess;
+  readonly imports: ArchitectureImports;
+}
+export function createStudioService(
+  root: string,
+  initialFile: string | null = null,
+  outputRegistry?: OutputRegistry,
+): StudioService {
+  const workspace = studioWorkspace.createStudioWorkspace(
+    root,
+    initialFile,
+    outputRegistry,
+  );
+  const isClosed = () => service.closed;
+  const architecture = architectureAccess.createArchitectureAccess(root, {
+    isClosed,
+    firstWrite: () => ({
+      initialize: service.initializeOnFirstWrite,
+      trust: service.firstWriteTrust,
+    }),
+  });
+  // The workspace record itself gains the service fields, so the closures
+  // its collaborators hold see one record.
+  const service: StudioService = Object.assign(workspace, {
+    initializeOnFirstWrite: false,
+    firstWriteTrust: undefined,
+    closing: null,
+    implementationFileCatalog: null,
+    sources: sourceCatalogues.createSourceCatalogues(root, {
       isClosed,
-      project: () => this.project(),
-      path: (name) => this.path(name),
-      trackTrial: (abort, done) => this.trackTrial(abort, done),
-    });
-    this.architecture = new ArchitectureAccess(root, {
-      isClosed,
-      firstWrite: () => ({
-        initialize: this.initializeOnFirstWrite,
-        trust: this.firstWriteTrust,
-      }),
-    });
-    this.imports = new ArchitectureImports(root, this.architecture);
-    this.implementationContext = {
-      architecture: this.architecture,
-      sources: this.sources,
-      isClosed,
-      track: (abort, done) => this.trackQuery(abort, done),
-    };
+      project: () => studioWorkspace.project(service),
+      path: (name) => studioWorkspace.path(service, name),
+      trackTrial: (abort, done) => trackTrial(service, abort, done),
+    }),
+    architecture,
+    imports: architectureImports.createArchitectureImports(root, architecture),
+  });
+  return service;
+}
+function implementationContext(
+  service: StudioService,
+): implementation.ImplementationQueryContext {
+  return {
+    architecture: service.architecture,
+    sources: service.sources,
+    isClosed: () => service.closed,
+    track: (abort, done) => studioWorkspace.trackQuery(service, abort, done),
+  };
+}
+async function trackTrial<T>(
+  service: StudioService,
+  abort: AbortController,
+  done: Promise<T>,
+) {
+  const job = { abort, done };
+  service.trials.add(job);
+  try {
+    return await done;
+  } finally {
+    service.trials.delete(job);
   }
-  private async trackTrial<T>(abort: AbortController, done: Promise<T>) {
-    const job = { abort, done };
-    this.trials.add(job);
-    try {
-      return await done;
-    } finally {
-      this.trials.delete(job);
-    }
-  }
+}
 
-  // Source contracts.
-  async captureSourceContracts(
-    signal: AbortSignal,
-    file?: string,
-    selection?: { project: ProjectView; additionalFiles: string[] },
-  ): Promise<SourceCatalogue> {
-    return this.sources.capture(signal, file, selection);
-  }
-  async sourceContractPage(
-    options: Parameters<SourceCatalogues["page"]>[0],
-    signal: AbortSignal,
-  ) {
-    return this.sources.page(options, signal);
-  }
-  sourceSelection(snapshotId: string, targets: string[]): SourceSelection {
-    return this.sources.selection(snapshotId, targets);
-  }
-  async sourceContractDetail(
-    options: Parameters<typeof sourceContractDetail>[2],
-    signal: AbortSignal,
-  ) {
-    return sourceContractDetail(
-      this.sources,
-      this.architecture,
-      options,
-      signal,
-    );
-  }
+// Source contracts.
+export async function captureSourceContracts(
+  service: StudioService,
+  signal: AbortSignal,
+  file?: string,
+  selection?: { project: ProjectView; additionalFiles: string[] },
+): Promise<SourceCatalogue> {
+  return sourceCatalogues.capture(service.sources, signal, file, selection);
+}
 
-  // Architecture records and versions.
-  async architectureOverview(revision?: string) {
-    return queries.architectureOverview(this.architecture, revision);
-  }
-  async implementationVersions(
-    offset?: number,
-    limit?: number,
-    options?: Record<string, unknown>,
-  ) {
-    return queries.implementationVersions(
-      this.architecture,
-      offset,
-      limit,
-      options,
-    );
-  }
-  async branchReviewHistory(
-    checkpoint: string,
-    offset?: number,
-    limit?: number,
-  ) {
-    return queries.branchReviewHistory(
-      this.architecture,
-      checkpoint,
-      offset,
-      limit,
-    );
-  }
-  async branchWithdrawalHistory(id: string, offset?: number, limit?: number) {
-    return queries.branchWithdrawalHistory(
-      this.architecture,
-      id,
-      offset,
-      limit,
-    );
-  }
-  async reviewArchitectureBranch(
-    tip: string,
-    active: string,
-    signal: AbortSignal,
-    metadata?: { reviewer?: string; reason?: string },
-  ) {
-    return edits.reviewArchitectureBranch(
-      this.architecture,
-      tip,
-      active,
-      signal,
-      metadata,
-    );
-  }
-  async withdrawArchitectureReview(
-    id: string,
-    active: string,
-    signal: AbortSignal,
-    metadata?: { reviewer?: string; reason?: string },
-  ) {
-    return edits.withdrawArchitectureReview(
-      this.architecture,
-      id,
-      active,
-      signal,
-      metadata,
-    );
-  }
-  async candidatePlanImpact(
-    catalogue: SourceCatalogue,
-    files: string[],
-    signal: AbortSignal,
-  ) {
-    return queries.candidatePlanImpact(
-      this.architecture,
-      catalogue,
-      files,
-      signal,
-    );
-  }
-  async architectureWork(revision: string, signal?: AbortSignal) {
-    return queries.architectureWork(
-      this.architecture,
-      this.sources,
-      revision,
-      signal,
-    );
-  }
-  async architectureRecord(revision: string, id: string) {
-    return queries.architectureRecord(this.architecture, revision, id);
-  }
-  async architectureDocument(revision: string, path: string) {
-    return queries.architectureDocument(this.architecture, revision, path);
-  }
-  async searchArchitecture(revision: string, query: string) {
-    return (await this.searchArchitecturePage(revision, query)).matches;
-  }
-  async searchArchitecturePage(
-    revision: string,
-    query: string,
-    offset?: number,
-    limit?: number,
-  ) {
-    return queries.searchArchitecturePage(
-      this.architecture,
-      revision,
-      query,
-      offset,
-      limit,
-    );
-  }
-  async exportArchitecture(revision: string) {
-    return queries.exportArchitecture(this.architecture, revision);
-  }
-  async compareArchitecture(current: string, previous: string) {
-    return queries.compareArchitecture(this.architecture, current, previous);
-  }
-  async exportArchitectureHistory() {
-    return queries.exportArchitectureHistory(this.architecture);
-  }
+export async function sourceContractPage(
+  service: StudioService,
+  options: Parameters<typeof sourceCatalogues.page>[1],
+  signal: AbortSignal,
+) {
+  return sourceCatalogues.page(service.sources, options, signal);
+}
 
-  // Architecture writes.
-  async previewArchitectureImport(
-    label: string,
-    raw: Parameters<ArchitectureImports["previewArchitectureImport"]>[1],
-    signal: AbortSignal,
-  ) {
-    return this.imports.previewArchitectureImport(label, raw, signal);
-  }
-  async commitPreparedArchitectureImport(token: string, signal: AbortSignal) {
-    return this.imports.commitPreparedArchitectureImport(token, signal);
-  }
-  async importArchitecture(
-    label: string,
-    documents: ArchitectureDocument[],
-    signal: AbortSignal,
-    options?: { source: ImportSource; mode: "add" | "refresh" },
-  ) {
-    return this.imports.importArchitecture(label, documents, signal, options);
-  }
-  async importArchitectureBundle(
-    label: string,
-    raw: unknown,
-    signal: AbortSignal,
-  ) {
-    return this.imports.importArchitectureBundle(label, raw, signal);
-  }
-  async previewArchitectureHistory(raw: unknown, signal: AbortSignal) {
-    return this.imports.previewArchitectureHistory(raw, signal);
-  }
-  async commitArchitectureHistory(token: string, signal: AbortSignal) {
-    return this.imports.commitArchitectureHistory(token, signal);
-  }
-  async importArchitectureHistory(raw: unknown, signal: AbortSignal) {
-    return this.imports.importArchitectureHistory(raw, signal);
-  }
-  async editArchitectureDocument(
-    revision: string,
-    path: string,
-    text: string,
-    label: string,
-    signal: AbortSignal,
-    createOnly?: boolean,
-  ) {
-    return edits.editArchitectureDocument(
-      this.architecture,
-      revision,
-      path,
-      text,
-      label,
-      signal,
-      createOnly,
-    );
-  }
-  async nameArchitectureVersion(
-    revision: string,
-    label: string,
-    signal: AbortSignal,
-  ) {
-    return edits.nameArchitectureVersion(
-      this.architecture,
-      revision,
-      label,
-      signal,
-    );
-  }
-  async architectureDraft() {
-    return queries.architectureDraft(this.architecture);
-  }
-  async saveArchitectureDraft(version: number, draft: unknown) {
-    if (this.closed) throw new StudioError(503, "Studio is closing");
-    const store = await this.architecture.open(true);
-    if (this.closed) throw new StudioError(503, "Studio is closing");
-    return store!.saveDraft(version, draft);
-  }
-  async savePlanItem(
-    revision: string,
-    raw: unknown,
-    label: string,
-    signal: AbortSignal,
-    target?: {
-      document: string;
-      originalId: string;
-      itemIndex?: number | undefined;
-    },
-  ) {
-    return savePlanItem(
-      this.architecture,
-      this.sources,
-      (name) => this.sourceFile(name),
-      revision,
-      raw,
-      label,
-      signal,
-      target,
-    );
-  }
+export function sourceSelection(
+  service: StudioService,
+  snapshotId: string,
+  targets: string[],
+): SourceSelection {
+  return sourceCatalogues.selection(service.sources, snapshotId, targets);
+}
 
-  // Implementation records.
-  async implementationFiles(raw: unknown, signal: AbortSignal) {
-    if (this.closed) throw new StudioError(503, "Studio is closing");
-    const abort = new AbortController(),
-      combined = AbortSignal.any([signal, abort.signal]);
-    this.implementationFileCatalog ??= new ImplementationFileCatalog(this.root);
-    try {
-      return await this.trackQuery(
-        abort,
-        this.implementationFileCatalog.page(raw, combined),
-      );
-    } catch (error) {
-      if (combined.aborted) throw error;
-      throw new StudioError(
-        400,
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }
-  async implementationGraph(raw: unknown, signal?: AbortSignal) {
-    return implementation.implementationGraph(
-      this.implementationContext,
-      raw,
-      signal,
-    );
-  }
-  async implementationComparison(raw: unknown, signal?: AbortSignal) {
-    return implementation.implementationComparison(
-      this.implementationContext,
-      raw,
-      signal,
-    );
-  }
-  async observeImplementation(raw: unknown, signal: AbortSignal) {
-    return implementation.observeImplementation(
-      this.architecture,
-      this.root,
-      (runId) => this.runner.model(runId),
-      raw,
-      signal,
-    );
-  }
-  async linkImplementation(raw: unknown, signal: AbortSignal) {
-    return implementation.linkImplementation(this.architecture, raw, signal);
-  }
-  async unlinkImplementation(raw: unknown, signal: AbortSignal) {
-    return implementation.unlinkImplementation(this.architecture, raw, signal);
-  }
+export async function sourceContractDetail(
+  service: StudioService,
+  options: Parameters<typeof sourceDetail>[2],
+  signal: AbortSignal,
+) {
+  return sourceDetail(service.sources, service.architecture, options, signal);
+}
 
-  // Shutdown.
-  close(): Promise<void> {
-    return (this.closing ??= this.closeResources());
-  }
-  private async closeResources(): Promise<void> {
-    this.closed = true;
-    for (const job of this.implementationQueries) job.abort.abort();
-    await Promise.allSettled(
-      [...this.implementationQueries].map((job) => job.done),
+// Architecture records and versions.
+export async function architectureOverview(
+  service: StudioService,
+  revision?: string,
+) {
+  return queries.architectureOverview(service.architecture, revision);
+}
+
+export async function implementationVersions(
+  service: StudioService,
+  offset?: number,
+  limit?: number,
+  options?: Record<string, unknown>,
+) {
+  return queries.implementationVersions(
+    service.architecture,
+    offset,
+    limit,
+    options,
+  );
+}
+
+export async function branchReviewHistory(
+  service: StudioService,
+  checkpoint: string,
+  offset?: number,
+  limit?: number,
+) {
+  return queries.branchReviewHistory(
+    service.architecture,
+    checkpoint,
+    offset,
+    limit,
+  );
+}
+
+export async function branchWithdrawalHistory(
+  service: StudioService,
+  id: string,
+  offset?: number,
+  limit?: number,
+) {
+  return queries.branchWithdrawalHistory(
+    service.architecture,
+    id,
+    offset,
+    limit,
+  );
+}
+
+export async function reviewArchitectureBranch(
+  service: StudioService,
+  tip: string,
+  active: string,
+  signal: AbortSignal,
+  metadata?: { reviewer?: string; reason?: string },
+) {
+  return edits.reviewArchitectureBranch(
+    service.architecture,
+    tip,
+    active,
+    signal,
+    metadata,
+  );
+}
+
+export async function withdrawArchitectureReview(
+  service: StudioService,
+  id: string,
+  active: string,
+  signal: AbortSignal,
+  metadata?: { reviewer?: string; reason?: string },
+) {
+  return edits.withdrawArchitectureReview(
+    service.architecture,
+    id,
+    active,
+    signal,
+    metadata,
+  );
+}
+
+export async function candidatePlanImpact(
+  service: StudioService,
+  catalogue: SourceCatalogue,
+  files: string[],
+  signal: AbortSignal,
+) {
+  return queries.candidatePlanImpact(
+    service.architecture,
+    catalogue,
+    files,
+    signal,
+  );
+}
+
+export async function architectureWork(
+  service: StudioService,
+  revision: string,
+  signal?: AbortSignal,
+) {
+  return queries.architectureWork(
+    service.architecture,
+    service.sources,
+    revision,
+    signal,
+  );
+}
+
+export async function architectureRecord(
+  service: StudioService,
+  revision: string,
+  id: string,
+) {
+  return queries.architectureRecord(service.architecture, revision, id);
+}
+
+export async function architectureDocument(
+  service: StudioService,
+  revision: string,
+  path: string,
+) {
+  return queries.architectureDocument(service.architecture, revision, path);
+}
+
+export async function searchArchitecture(
+  service: StudioService,
+  revision: string,
+  query: string,
+) {
+  return (await searchArchitecturePage(service, revision, query)).matches;
+}
+
+export async function searchArchitecturePage(
+  service: StudioService,
+  revision: string,
+  query: string,
+  offset?: number,
+  limit?: number,
+) {
+  return queries.searchArchitecturePage(
+    service.architecture,
+    revision,
+    query,
+    offset,
+    limit,
+  );
+}
+
+export async function exportArchitecture(
+  service: StudioService,
+  revision: string,
+) {
+  return queries.exportArchitecture(service.architecture, revision);
+}
+
+export async function compareArchitecture(
+  service: StudioService,
+  current: string,
+  previous: string,
+) {
+  return queries.compareArchitecture(service.architecture, current, previous);
+}
+
+export async function exportArchitectureHistory(service: StudioService) {
+  return queries.exportArchitectureHistory(service.architecture);
+}
+
+// Architecture writes.
+export async function previewArchitectureImport(
+  service: StudioService,
+  label: string,
+  raw: Parameters<typeof architectureImports.previewArchitectureImport>[2],
+  signal: AbortSignal,
+) {
+  return architectureImports.previewArchitectureImport(
+    service.imports,
+    label,
+    raw,
+    signal,
+  );
+}
+
+export async function commitPreparedArchitectureImport(
+  service: StudioService,
+  token: string,
+  signal: AbortSignal,
+) {
+  return architectureImports.commitPreparedArchitectureImport(
+    service.imports,
+    token,
+    signal,
+  );
+}
+
+export async function importArchitecture(
+  service: StudioService,
+  label: string,
+  documents: ArchitectureDocument[],
+  signal: AbortSignal,
+  options?: { source: ImportSource; mode: "add" | "refresh" },
+) {
+  return architectureImports.importArchitecture(
+    service.imports,
+    label,
+    documents,
+    signal,
+    options,
+  );
+}
+
+export async function importArchitectureBundle(
+  service: StudioService,
+  label: string,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return architectureImports.importArchitectureBundle(
+    service.imports,
+    label,
+    raw,
+    signal,
+  );
+}
+
+export async function previewArchitectureHistory(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return architectureImports.previewArchitectureHistory(
+    service.imports,
+    raw,
+    signal,
+  );
+}
+
+export async function commitArchitectureHistory(
+  service: StudioService,
+  token: string,
+  signal: AbortSignal,
+) {
+  return architectureImports.commitArchitectureHistory(
+    service.imports,
+    token,
+    signal,
+  );
+}
+
+export async function importArchitectureHistory(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return architectureImports.importArchitectureHistory(
+    service.imports,
+    raw,
+    signal,
+  );
+}
+
+export async function editArchitectureDocument(
+  service: StudioService,
+  revision: string,
+  path: string,
+  text: string,
+  label: string,
+  signal: AbortSignal,
+  createOnly?: boolean,
+) {
+  return edits.editArchitectureDocument(
+    service.architecture,
+    revision,
+    path,
+    text,
+    label,
+    signal,
+    createOnly,
+  );
+}
+
+export async function nameArchitectureVersion(
+  service: StudioService,
+  revision: string,
+  label: string,
+  signal: AbortSignal,
+) {
+  return edits.nameArchitectureVersion(
+    service.architecture,
+    revision,
+    label,
+    signal,
+  );
+}
+
+export async function architectureDraft(service: StudioService) {
+  return queries.architectureDraft(service.architecture);
+}
+
+export async function saveArchitectureDraft(
+  service: StudioService,
+  version: number,
+  draft: unknown,
+) {
+  if (service.closed) throw new StudioError(503, "Studio is closing");
+  const store = await architectureAccess.open(service.architecture, true);
+  if (service.closed) throw new StudioError(503, "Studio is closing");
+  return store!.saveDraft(version, draft);
+}
+
+export async function savePlanItem(
+  service: StudioService,
+  revision: string,
+  raw: unknown,
+  label: string,
+  signal: AbortSignal,
+  target?: {
+    document: string;
+    originalId: string;
+    itemIndex?: number | undefined;
+  },
+) {
+  return savePlanItemRecord(
+    service.architecture,
+    service.sources,
+    (name) => studioWorkspace.sourceFile(service, name),
+    revision,
+    raw,
+    label,
+    signal,
+    target,
+  );
+}
+
+// Implementation records.
+export async function implementationFiles(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  if (service.closed) throw new StudioError(503, "Studio is closing");
+  const abort = new AbortController(),
+    combined = AbortSignal.any([signal, abort.signal]);
+  service.implementationFileCatalog ??= new ImplementationFileCatalog(
+    service.root,
+  );
+  try {
+    return await studioWorkspace.trackQuery(
+      service,
+      abort,
+      service.implementationFileCatalog.page(raw, combined),
     );
-    this.implementationFileCatalog?.clear();
-    await this.outputRegistry.close();
-    for (const trial of this.trials) trial.abort.abort();
-    await Promise.allSettled([...this.trials].map((job) => job.done));
-    await this.runner.stop();
-    await this.projectFiles.drained();
-    this.recovery.close();
-    this.listeners.clear();
-    this.imports.clear();
-    this.runner.clear();
-    this.sources.clear();
-    await this.architecture.close();
+  } catch (error) {
+    if (combined.aborted) throw error;
+    throw new StudioError(
+      400,
+      error instanceof Error ? error.message : String(error),
+    );
   }
+}
+
+export async function implementationGraph(
+  service: StudioService,
+  raw: unknown,
+  signal?: AbortSignal,
+) {
+  return implementation.implementationGraph(
+    implementationContext(service),
+    raw,
+    signal,
+  );
+}
+
+export async function implementationComparison(
+  service: StudioService,
+  raw: unknown,
+  signal?: AbortSignal,
+) {
+  return implementation.implementationComparison(
+    implementationContext(service),
+    raw,
+    signal,
+  );
+}
+
+export async function observeImplementation(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return implementation.observeImplementation(
+    service.architecture,
+    service.root,
+    (runId) => studioRunner.model(service.runner, runId),
+    raw,
+    signal,
+  );
+}
+
+export async function linkImplementation(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return implementation.linkImplementation(service.architecture, raw, signal);
+}
+
+export async function unlinkImplementation(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return implementation.unlinkImplementation(service.architecture, raw, signal);
+}
+
+/**
+ * The two Studio API calls whose storage failures a test simulates: the
+ * server calls them through this record, and a test may replace an entry.
+ */
+export const storageHooks = {
+  exportArchitectureHistory,
+  observeImplementation,
+};
+
+// Shutdown.
+export function close(service: StudioService): Promise<void> {
+  return (service.closing ??= closeResources(service));
+}
+
+async function closeResources(service: StudioService): Promise<void> {
+  service.closed = true;
+  for (const job of service.implementationQueries) job.abort.abort();
+  await Promise.allSettled(
+    [...service.implementationQueries].map((job) => job.done),
+  );
+  service.implementationFileCatalog?.clear();
+  await service.outputRegistry.close();
+  for (const trial of service.trials) trial.abort.abort();
+  await Promise.allSettled([...service.trials].map((job) => job.done));
+  await studioRunner.stop(service.runner);
+  await projectFiles.drained(service.projectFiles);
+  studioRecovery.close(service.recovery);
+  service.listeners.clear();
+  architectureImports.clear(service.imports);
+  studioRunner.clear(service.runner);
+  sourceCatalogues.clear(service.sources);
+  await architectureAccess.close(service.architecture);
 }

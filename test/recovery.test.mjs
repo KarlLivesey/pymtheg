@@ -5,10 +5,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
-import { RecoveryStore } from "../dist/studio/recovery.js";
-import { StudioService } from "../dist/studio/service.js";
 import { DraftWriter } from "../dist/architecture/draft-writer.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
+import * as studio from "../dist/studio/service.js";
 
 // ---- recovery
 const draft = {
@@ -25,26 +25,29 @@ test("drafts persist and stale writers cannot overwrite a newer recovery record"
   const root = await mkdtemp(join(tmpdir(), "pym-recovery-"));
   let first, second;
   try {
-    first = await RecoveryStore.openOrCreate(root);
-    second = await RecoveryStore.openOrCreate(root);
-    assert.equal(first.read().revision, 0);
-    first.save(0, draft);
+    first = await recoveryStore.openRecoveryStore(root);
+    second = await recoveryStore.openRecoveryStore(root);
+    assert.equal(recoveryStore.read(first).revision, 0);
+    recoveryStore.save(first, 0, draft);
     assert.throws(
-      () => second.save(0, { drafts: [], context: null }),
+      () => recoveryStore.save(second, 0, { drafts: [], context: null }),
       /changed in another/,
     );
-    assert.equal(second.read().drafts[0].text, draft.drafts[0].text);
-    first.close();
+    assert.equal(
+      recoveryStore.read(second).drafts[0].text,
+      draft.drafts[0].text,
+    );
+    recoveryStore.close(first);
     first = null;
-    const restored = await RecoveryStore.openOrCreate(root);
+    const restored = await recoveryStore.openRecoveryStore(root);
     try {
-      assert.equal(restored.read().drafts.length, 1);
+      assert.equal(recoveryStore.read(restored).drafts.length, 1);
     } finally {
-      restored.close();
+      recoveryStore.close(restored);
     }
   } finally {
-    first?.close();
-    second?.close();
+    first && recoveryStore.close(first);
+    second && recoveryStore.close(second);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -52,9 +55,9 @@ test("killing a writer before commit leaves the previous draft intact", async ()
   const root = await mkdtemp(join(tmpdir(), "pym-recovery-crash-"));
   let child;
   try {
-    const store = await RecoveryStore.openOrCreate(root);
-    store.save(0, draft);
-    store.close();
+    const store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, draft);
+    recoveryStore.close(store);
     child = spawn(
       process.execPath,
       [
@@ -75,11 +78,14 @@ test("killing a writer before commit leaves the previous draft intact", async ()
     });
     child.kill("SIGKILL");
     await exited;
-    const restored = await RecoveryStore.openOrCreate(root);
+    const restored = await recoveryStore.openRecoveryStore(root);
     try {
-      assert.equal(restored.read().drafts[0].text, draft.drafts[0].text);
+      assert.equal(
+        recoveryStore.read(restored).drafts[0].text,
+        draft.drafts[0].text,
+      );
     } finally {
-      restored.close();
+      recoveryStore.close(restored);
     }
   } finally {
     child?.kill("SIGKILL");
@@ -89,7 +95,7 @@ test("killing a writer before commit leaves the previous draft intact", async ()
 test("history is bounded and interrupted runs are never restored as passes", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-history-"));
   try {
-    const store = await RecoveryStore.openOrCreate(root);
+    const store = await recoveryStore.openRecoveryStore(root);
     const request = {
       clientId: "test",
       revision: 0,
@@ -102,7 +108,7 @@ test("history is bounded and interrupted runs are never restored as passes", asy
       maxSamples: 10,
     };
     for (let i = 0; i < 4; i++)
-      store.saveRun({
+      recoveryStore.saveRun(store, {
         sequence: 0,
         id: String(i),
         request,
@@ -112,10 +118,10 @@ test("history is bounded and interrupted runs are never restored as passes", asy
         symbols: [],
         error: null,
       });
-    store.close();
-    const restored = await RecoveryStore.openOrCreate(root);
+    recoveryStore.close(store);
+    const restored = await recoveryStore.openRecoveryStore(root);
     try {
-      const runs = restored.runs();
+      const runs = recoveryStore.runs(restored);
       assert.equal(runs.length, 3);
       assert.ok(
         runs.every(
@@ -124,7 +130,7 @@ test("history is bounded and interrupted runs are never restored as passes", asy
       );
       assert.ok(runs.every((r) => Object.keys(r.request.buffers).length === 0));
     } finally {
-      restored.close();
+      recoveryStore.close(restored);
     }
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -134,13 +140,14 @@ test("history is bounded and interrupted runs are never restored as passes", asy
 // ---- recovery-ownership-events
 test("successful recovery ownership is pushed immediately; stale ownership changes nothing", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-recovery-event-"));
-  const service = new StudioService(root);
+  const service = studio.createStudioService(root);
   try {
-    await service.initializeRecovery();
+    await studio.initializeRecovery(service);
     const events = [];
-    const unsub = service.subscribe((e) => events.push(e));
-    const before = service.readRecovery();
-    const first = await service.saveRecovery(
+    const unsub = studio.subscribe(service, (e) => events.push(e));
+    const before = studio.readRecovery(service);
+    const first = await studio.saveRecovery(
+      service,
       before.revision,
       { drafts: [], context: null },
       "window-a",
@@ -148,7 +155,8 @@ test("successful recovery ownership is pushed immediately; stale ownership chang
     assert.deepEqual(events, [
       { kind: "recovery", revision: first.revision, owner: "window-a" },
     ]);
-    const second = await service.saveRecovery(
+    const second = await studio.saveRecovery(
+      service,
       first.revision,
       { drafts: [], context: null },
       "window-b",
@@ -156,7 +164,8 @@ test("successful recovery ownership is pushed immediately; stale ownership chang
     assert.equal(events.at(-1).owner, "window-b");
     assert.equal(events.at(-1).revision, second.revision);
     await assert.rejects(
-      service.saveRecovery(
+      studio.saveRecovery(
+        service,
         first.revision,
         { drafts: [], context: null },
         "window-a",
@@ -164,10 +173,10 @@ test("successful recovery ownership is pushed immediately; stale ownership chang
       /RecoveryConflict/,
     );
     assert.equal(events.length, 2);
-    assert.equal(service.readRecovery().revision, second.revision);
+    assert.equal(studio.readRecovery(service).revision, second.revision);
     unsub();
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -176,7 +185,7 @@ test("successful recovery ownership is pushed immediately; stale ownership chang
 for (const competing of [false, true])
   test(`confirmed save stays successful when recovery ${competing ? "belongs to another writer" : "can be cleared"}`, async () => {
     const root = await mkdtemp(join(tmpdir(), "pym-commit-recovery-")),
-      app = new StudioService(root),
+      app = studio.createStudioService(root),
       signal = new AbortController().signal;
     try {
       const original = {
@@ -184,7 +193,13 @@ for (const competing of [false, true])
         title: "Original",
         owner: "team",
       };
-      const base = await app.savePlanItem("", original, "Initial", signal);
+      const base = await studio.savePlanItem(
+        app,
+        "",
+        original,
+        "Initial",
+        signal,
+      );
       const changed = { ...original, title: "Confirmed design change" },
         target = { document: "architecture/plan.json", originalId: "R1" };
       const draft = {
@@ -194,17 +209,18 @@ for (const competing of [false, true])
         target,
       };
       const writer = new DraftWriter(0, null, (version, value) =>
-        app.saveArchitectureDraft(version, value),
+        studio.saveArchitectureDraft(app, version, value),
       );
       writer.persist(draft);
       await writer.flush();
       if (competing)
-        await app.saveArchitectureDraft(1, {
+        await studio.saveArchitectureDraft(app, 1, {
           kind: "plan",
           baseRevision: base.id,
           item: { ...newPlanItem("R2"), title: "Other session", owner: "team" },
         });
-      const saved = await app.savePlanItem(
+      const saved = await studio.savePlanItem(
+        app,
         base.id,
         changed,
         "Confirmed",
@@ -216,23 +232,23 @@ for (const competing of [false, true])
         reload = true;
       });
       assert.equal(
-        (await app.architectureRecord(saved.id, "plan:R1")).data.title,
+        (await studio.architectureRecord(app, saved.id, "plan:R1")).data.title,
         changed.title,
       );
       assert.equal(reload, competing);
       if (competing) {
         assert.match(warning, /design was saved/);
         assert.equal(
-          (await app.architectureDraft()).draft.item.title,
+          (await studio.architectureDraft(app)).draft.item.title,
           "Other session",
         );
         assert.equal(writer.value.item.title, changed.title);
       } else {
         assert.equal(warning, null);
-        assert.equal((await app.architectureDraft()).draft, null);
+        assert.equal((await studio.architectureDraft(app)).draft, null);
       }
     } finally {
-      await app.close();
+      await studio.close(app);
       await rm(root, { recursive: true, force: true });
     }
   });

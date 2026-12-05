@@ -8,6 +8,7 @@ import { mergeRun } from "../../src/studio/state";
 import { api, events, project as readProject } from "./api";
 import type { RunCheck } from "./app-helpers";
 import type { SourceFiles } from "./useSourceFiles";
+import * as bufferBase from "../../src/studio/buffer-base";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type RecoveredContext = NonNullable<ProjectView["recovery"]["context"]>;
@@ -92,12 +93,13 @@ export function useWorkspaceSession({
           recovered[draft.path] = draft.text;
         }
         for (const source of files)
-          bufferBases.loaded(
+          bufferBase.loaded(
+            bufferBases,
             source.path,
             source.exists === false ? null : source.hash,
           );
         for (const draft of data.recovery.drafts)
-          bufferBases.loaded(draft.path, draft.baseHash);
+          bufferBase.loaded(bufferBases, draft.path, draft.baseHash);
         sourceFilesRef.current = files;
         setProject({ ...data, files });
         if (
@@ -148,13 +150,18 @@ export function useWorkspaceSession({
       else {
         const pending = pendingSaves.current.get(event.file.path);
         if (pending?.text === event.file.text)
-          bufferBases.acknowledged(
+          bufferBase.acknowledged(
+            bufferBases,
             event.file.path,
             pending.expectedHash,
             event.file.hash,
           );
         else
-          bufferBases.observed(event.file, buffersRef.current[event.file.path]);
+          bufferBase.observed(
+            bufferBases,
+            event.file,
+            buffersRef.current[event.file.path],
+          );
         setProject((old) =>
           old
             ? {

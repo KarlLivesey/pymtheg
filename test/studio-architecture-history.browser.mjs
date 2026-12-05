@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-gui-history-"));
 let app, browser, store;
@@ -66,7 +67,7 @@ try {
   await expect(
     page.getByRole("region", { name: "History import preview" }),
   ).toContainText("2 named revisions");
-  assert.equal((await app.service.architectureOverview()).index, null);
+  assert.equal((await studio.architectureOverview(app.service)).index, null);
   await page
     .getByRole("button", { name: "Import reviewed history", exact: true })
     .click();

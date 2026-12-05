@@ -15,80 +15,92 @@ export interface ArchitectureAccessHost {
   /** Whether the first write initialises the project, and its trust answer. */
   firstWrite(): { initialize: boolean; trust: ProjectTrust | undefined };
 }
-
-export class ArchitectureAccess {
-  private architectureStore: Promise<ArchitectureStore> | null = null;
-  private architectureReader: Promise<ArchitectureStore> | null = null;
-  private architectureJob: {
+export interface ArchitectureAccess {
+  architectureStore: Promise<ArchitectureStore> | null;
+  architectureReader: Promise<ArchitectureStore> | null;
+  architectureJob: {
     abort: AbortController;
     done: Promise<unknown>;
-  } | null = null;
-  constructor(
-    private readonly root: string,
-    private readonly host: ArchitectureAccessHost,
-  ) {}
-  /** Runs one architecture import or save; a second concurrent one is refused. */
-  async write<T>(
-    signal: AbortSignal,
-    operation: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    if (this.host.isClosed()) throw new StudioError(503, "Studio is closing");
-    if (this.architectureJob)
-      throw new StudioError(
-        409,
-        "An architecture import or save is already running",
-      );
-    const abort = new AbortController(),
-      cancel = () => abort.abort();
-    signal.addEventListener("abort", cancel, { once: true });
-    if (signal.aborted) cancel();
-    const done = operation(abort.signal);
-    this.architectureJob = { abort, done };
-    try {
-      return await done;
-    } finally {
-      signal.removeEventListener("abort", cancel);
-      if (this.architectureJob?.done === done) this.architectureJob = null;
-    }
+  } | null;
+  readonly root: string;
+  readonly host: ArchitectureAccessHost;
+}
+export function createArchitectureAccess(
+  root: string,
+  host: ArchitectureAccessHost,
+): ArchitectureAccess {
+  return {
+    architectureStore: null,
+    architectureReader: null,
+    architectureJob: null,
+    root,
+    host,
+  };
+}
+/** Runs one architecture import or save; a second concurrent one is refused. */
+export async function write<T>(
+  access: ArchitectureAccess,
+  signal: AbortSignal,
+  operation: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  if (access.architectureJob)
+    throw new StudioError(
+      409,
+      "An architecture import or save is already running",
+    );
+  const abort = new AbortController(),
+    cancel = () => abort.abort();
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
+  const done = operation(abort.signal);
+  access.architectureJob = { abort, done };
+  try {
+    return await done;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    if (access.architectureJob?.done === done) access.architectureJob = null;
   }
-  /** The writer when `create` is set; otherwise a reader, or null before any architecture exists. */
-  async open(create = false) {
-    if (this.host.isClosed()) throw new StudioError(503, "Studio is closing");
-    if (create) {
-      const firstWrite = this.host.firstWrite();
-      if (!this.architectureStore && firstWrite.initialize)
-        await initializeBeforeWrite(this.root, firstWrite.trust);
-      return (this.architectureStore ??= ArchitectureStore.open(this.root));
-    }
-    if (this.architectureStore) return this.architectureStore;
-    if (!existsSync(storagePath(this.root, "planning"))) return null;
-    if (this.architectureReader) {
-      const reader = await this.architectureReader;
-      if (await reader.snapshotChanged()) {
-        await reader.closeReadWorkers();
-        reader.close();
-        this.architectureReader = null;
-      }
-    }
-    return (this.architectureReader ??= ArchitectureStore.open(this.root, {
-      readOnly: true,
-    }));
+}
+
+/** The writer when `create` is set; otherwise a reader, or null before any architecture exists. */
+export async function open(access: ArchitectureAccess, create = false) {
+  if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  if (create) {
+    const firstWrite = access.host.firstWrite();
+    if (!access.architectureStore && firstWrite.initialize)
+      await initializeBeforeWrite(access.root, firstWrite.trust);
+    return (access.architectureStore ??= ArchitectureStore.open(access.root));
   }
-  /** Aborts and awaits the running write, then closes the reader and writer. */
-  async close(): Promise<void> {
-    if (this.architectureJob) {
-      this.architectureJob.abort.abort();
-      await this.architectureJob.done.catch(() => {});
-    }
-    if (this.architectureReader) {
-      const reader = await this.architectureReader;
+  if (access.architectureStore) return access.architectureStore;
+  if (!existsSync(storagePath(access.root, "planning"))) return null;
+  if (access.architectureReader) {
+    const reader = await access.architectureReader;
+    if (await reader.snapshotChanged()) {
       await reader.closeReadWorkers();
       reader.close();
+      access.architectureReader = null;
     }
-    if (this.architectureStore) {
-      const writer = await this.architectureStore;
-      await writer.closeReadWorkers();
-      writer.close();
-    }
+  }
+  return (access.architectureReader ??= ArchitectureStore.open(access.root, {
+    readOnly: true,
+  }));
+}
+
+/** Aborts and awaits the running write, then closes the reader and writer. */
+export async function close(access: ArchitectureAccess): Promise<void> {
+  if (access.architectureJob) {
+    access.architectureJob.abort.abort();
+    await access.architectureJob.done.catch(() => {});
+  }
+  if (access.architectureReader) {
+    const reader = await access.architectureReader;
+    await reader.closeReadWorkers();
+    reader.close();
+  }
+  if (access.architectureStore) {
+    const writer = await access.architectureStore;
+    await writer.closeReadWorkers();
+    writer.close();
   }
 }

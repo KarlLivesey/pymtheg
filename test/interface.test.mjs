@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { mergeInterfaceEdits } from "../dist/studio/interface-merge.js";
 import { searchInterfaces } from "../dist/studio/interface-search.js";
+import * as studio from "../dist/studio/service.js";
 
 // ---- interface-api
 const source =
@@ -19,14 +20,14 @@ test("interface API uses the checked IR, previews only, and rejects stale or mal
     await writeFile(file, "type Customer = { id: Nat };\n" + source);
     app = await startStudio({ path: root });
     const ready = new Promise((resolve) => {
-      const off = app.service.subscribe((e) => {
+      const off = studio.subscribe(app.service, (e) => {
         if (e.kind === "run" && e.run.status !== "running") {
           off();
           resolve(e.run);
         }
       });
     });
-    const started = await app.service.start({
+    const started = await studio.start(app.service, {
       clientId: "interface-test",
       revision: 0,
       file: "main.pym",
@@ -160,14 +161,14 @@ test("new declarations use the shared snapshot preview API without writing sourc
     await writeFile(file, source);
     app = await startStudio({ path: root });
     const ready = new Promise((resolve) => {
-      const off = app.service.subscribe((e) => {
+      const off = studio.subscribe(app.service, (e) => {
         if (e.kind === "run" && e.run.status !== "running") {
           off();
           resolve(e.run);
         }
       });
     });
-    const started = await app.service.start({
+    const started = await studio.start(app.service, {
       clientId: "new-declaration",
       revision: 0,
       file: "main.pym",
