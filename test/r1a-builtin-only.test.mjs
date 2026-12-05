@@ -223,7 +223,7 @@ test("doctor reports the engines, storage and every code graph language as ready
   assert.equal(report.ready, true);
   assert.equal(status, 0, stderr);
 });
-test("doctor says when Cargo.lock's pinned sources are missing, without failing", async (t) => {
+test("doctor says when a fetch of Cargo.lock's missing sources fails, without failing", async (t) => {
   const project = await mkdtemp(join(tmpdir(), "pym-doctor-cargo-"));
   const home = await mkdtemp(join(tmpdir(), "pym-doctor-cargo-home-"));
   const previous = process.env.CARGO_HOME;
@@ -235,6 +235,10 @@ test("doctor says when Cargo.lock's pinned sources are missing, without failing"
   });
   await mkdir(join(project, ".git"));
   await writeFile(
+    join(project, "Cargo.toml"),
+    '[package]\nname = "app"\nversion = "0.1.0"\n[dependencies]\nkv = "1"\n',
+  );
+  await writeFile(
     join(project, "Cargo.lock"),
     `version = 4\n[[package]]\nname = "kv"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "${"0".repeat(64)}"\n`,
   );
@@ -242,7 +246,8 @@ test("doctor says when Cargo.lock's pinned sources are missing, without failing"
   const { status, report } = doctor({ cwd: project });
   const check = byName(report)["Rust dependency source"];
   assert.equal(check?.status, "missing", JSON.stringify(check));
-  assert.match(check.detail, /1 of 1 packages.*`cargo fetch` would make/);
+  // Offline (the tests' Cargo setting) or with no cargo, the fetch fails.
+  assert.match(check.detail, /^cargo fetch failed for Cargo\.toml: /);
   assert.equal(report.ready, true);
   assert.equal(status, 0);
 });
@@ -265,6 +270,23 @@ test("doctor says why a trusted Rust checkout stays source-only and how to add r
   assert.equal(check?.status, "missing", JSON.stringify(check));
   assert.match(check.detail, /source-only.*rustup component add rust-analyzer/);
   assert.equal(report.ready, true);
+  assert.equal(status, 0);
+});
+test("doctor says a project without Cargo.lock derives versions as Cargo resolves them", async (t) => {
+  const project = await mkdtemp(join(tmpdir(), "pym-doctor-nolock-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(join(project, ".git"));
+  await writeFile(
+    join(project, "Cargo.toml"),
+    '[package]\nname = "app"\nversion = "0.1.0"\n',
+  );
+  const { status, report } = doctor({ cwd: project });
+  const check = byName(report)["Rust dependency source"];
+  assert.equal(check?.status, "ready", JSON.stringify(check));
+  assert.match(
+    check.detail,
+    /^No Cargo\.lock; versions derived as Cargo resolves them/,
+  );
   assert.equal(status, 0);
 });
 test("doctor exits 3 when an engine probe fails", () => {

@@ -361,6 +361,38 @@ const reqRemoved = await reqDemo("remove", { link: reqId });
 expect(reqRemoved.summary.status === "removed");
 ```
 
+## Plan versions
+
+Use **plan_versions** to plan work in versions and follow it to built code. A
+version is a named set of planning records. `status` (the default) shows the
+open version, progress per group and `toBuild`; `item` shows one record's note,
+planned connections, code links and version history; `drift` lists code
+connections the plan lacks and planned ones the code lacks. `start`, `plan`, `drop`,
+`carry`, `replan` and `finish` change it. Built is read from code links, never
+claimed. `finish` is refused while `toBuild` is not empty; it starts the next
+version with the carried items. Reads use the graph as last synced
+(`graph.staleFiles`).
+
+```js
+// verified-mcp
+// plan-versions
+await reqDemo("requirement", { id: "MCPPLAN1", title: "Demo doubles values", text: "Doubles its input." });
+await call("plan_versions", { action: "start", id: "v1", title: "First cut" });
+const planned = await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1", group: "demo" }, { item: "MCPDOC1" }] });
+expect(planned.version.toBuild.length === 2);
+const early = await refuse("plan_versions", { action: "finish", next: { id: "v2" } });
+expect(early.body.error.code === "unfinished-items");
+await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 2 }\n");
+expect((await reqDemo("add", { record: "MCPPLAN1", selector: "McpPlanDemo" })).summary.status === "created");
+const planItem = await call("plan_versions", { action: "item", item: "MCPPLAN1" });
+expect(planItem.note === "Doubles its input." && planItem.code[0].state === "ok" && planItem.versions[0].state === "built");
+await call("plan_versions", { action: "drop", item: "MCPDOC1", reason: "Not needed now" });
+const planDone = await call("plan_versions", {});
+expect(planDone.version.toBuild.length === 0 && planDone.version.progress.built === 1);
+const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
+expect(planNext.version.id === "v2" && planNext.versions[0].status === "finished");
+```
+
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their
 certainty. `summary.toolchain` carries the route state; unusually large state is
 marked `toolchainTruncated` with an exact detail reference. The core's
