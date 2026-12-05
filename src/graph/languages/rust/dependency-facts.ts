@@ -60,6 +60,8 @@ export type Binding = {
   };
   /** For a struct, enum or union: how many generic parameters it declares. */
   params?: number;
+  /** An attribute macro on the item itself may rewrite or remove it. */
+  rewritten?: true;
 };
 export type ModuleFacts = {
   names: Map<string, Binding[]>;
@@ -70,6 +72,8 @@ export type ModuleFacts = {
   expanded?: Set<string>;
   /** Inherent impls here, by the plain type name they are written for. */
   inherent?: Map<string, InherentImpl[]>;
+  /** Its file did not parse cleanly, so even its own items are unsure. */
+  failed?: true;
 };
 export type FileFacts = {
   /** Module facts by path below the file's own module (`""` is the file). */
@@ -311,6 +315,16 @@ export function fileFacts(
       const attrs = attributesBefore(item);
       if (attrs.some((m) => attributeMayAddNames(m, module)))
         module.open = true;
+      // A derive only adds items; any other macro attribute takes the item.
+      const rewritten = attrs.some(
+        (m) => m.name !== "derive" && attributeMayAddNames(m, module),
+      );
+      const bind = (name: string, binding: Binding) =>
+        add(
+          module,
+          name,
+          rewritten ? { ...binding, rewritten: true } : binding,
+        );
       const pub = visibility(item);
       const name = field(item, "name")?.text;
       const invocation =
@@ -338,7 +352,7 @@ export function fileFacts(
         } else if (!isScopeNeutralMacro(macro.split("::").at(-1)!))
           module.open = true;
       } else if (item.type === "mod_item" && name) {
-        add(module, name, { kind: "module", public: pub });
+        bind(name, { kind: "module", public: pub });
         const body = field(item, "body");
         const pathAttr = attrs.find((m) => m.name === "path");
         const written = pathAttr?.value?.text.slice(1, -1);
@@ -369,19 +383,19 @@ export function fileFacts(
           );
       } else if (item.type === "struct_item" && name) {
         const body = field(item, "body");
-        add(module, name, {
+        bind(name, {
           kind: body?.type === "field_declaration_list" ? "type" : "type-value",
           public: pub,
           params: genericCount(item),
         });
       } else if (item.type === "trait_item" && name)
-        add(module, name, {
+        bind(name, {
           kind: "type",
           public: pub,
           trait: traitFacts(item),
         });
       else if (typeItems.has(item.type) && name)
-        add(module, name, {
+        bind(name, {
           kind: "type",
           public: pub,
           ...(item.type === "enum_item" || item.type === "union_item"
@@ -393,13 +407,13 @@ export function fileFacts(
           ? attrs.find((m) => m.name.startsWith("proc_macro"))
           : undefined;
         if (proc?.name === "proc_macro")
-          add(module, name, { kind: "bang", public: pub });
+          bind(name, { kind: "bang", public: pub });
         else if (proc?.name === "proc_macro_attribute")
-          add(module, name, { kind: "attribute", public: pub });
+          bind(name, { kind: "attribute", public: pub });
         else if (proc?.name === "proc_macro_derive" && proc.args) {
           const [derive, attributes] = payloads(proc.args);
           if (derive)
-            add(module, derive.name, {
+            bind(derive.name, {
               kind: "derive",
               public: pub,
               helpers:
@@ -408,7 +422,7 @@ export function fileFacts(
                   : [],
             });
         } else if (proc) module.open = true;
-        else add(module, name, { kind: "value", public: pub });
+        else bind(name, { kind: "value", public: pub });
       } else if (item.type === "use_declaration") {
         const argument = field(item, "argument");
         if (argument)
@@ -419,7 +433,7 @@ export function fileFacts(
                 public: pub,
               });
             else
-              add(module, alias, {
+              bind(alias, {
                 kind: "use",
                 public: pub,
                 path: usePath(written),
@@ -429,7 +443,7 @@ export function fileFacts(
         const crate = field(item, "name")?.text;
         const alias = field(item, "alias")?.text ?? crate;
         if (crate && alias)
-          add(module, alias, {
+          bind(alias, {
             kind: "use",
             public: pub,
             path:
@@ -445,7 +459,7 @@ export function fileFacts(
             inner.type === "static_item"
           ) {
             if (innerName)
-              add(module, innerName, {
+              bind(innerName, {
                 kind: "value",
                 public: visibility(inner),
               });

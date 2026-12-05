@@ -3,6 +3,12 @@ import { createHash } from "node:crypto";
 export { identity } from "./identity-values.js";
 export const hash = (s: string): string =>
   createHash("sha256").update(s).digest("hex");
+/** SHA-256 of the parts, each followed by a NUL byte, as hex. */
+export const hashParts = (...parts: (string | Uint8Array)[]): string => {
+  const digest = createHash("sha256");
+  for (const part of parts) digest.update(part).update("\u0000");
+  return digest.digest("hex");
+};
 export const json = (v: unknown): string =>
   JSON.stringify(
     v,

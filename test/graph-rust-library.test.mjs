@@ -93,6 +93,7 @@ pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io
   s.chars().count();
   foo.clone().bar();
   Vec::<u8>::new().len();
+  assert!(Foo::make().is_some());
   Ok(std::fs::read_to_string("x")?.len())
 }
 mod own {
@@ -150,6 +151,11 @@ mod competing {
   assert.deepEqual(
     lookup("calls", "Vec::<u8>::new().len"),
     std("alloc", "vec::Vec::len"),
+  );
+  // In a std macro's arguments, as outside it.
+  assert.deepEqual(
+    lookup("calls", "Foo::make().is_some"),
+    std("core", "option::Option::is_some"),
   );
   // An inherent method comes first; a deref target may have its own.
   assert.deepEqual(lookup("calls", "s.clone"), ["own::impl S::clone"]);
