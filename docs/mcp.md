@@ -371,7 +371,9 @@ open version, progress per group and `toBuild`; `item` shows one record's note,
 planned connections, code links and version history; `drift` lists code
 connections the plan lacks and planned ones the code lacks. `start`, `plan`, `drop`,
 `carry`, `replan` and `finish` change it. Built is read from code links, never
-claimed. `finish` is refused while `toBuild` is not empty; it starts the next
+claimed. Items given to `start` or `plan` are planned in one checkpoint: a new
+record needs a `title`, `note` replaces the record's note, and `connections`
+add planned links to other records. `finish` is refused while `toBuild` is not empty; it starts the next
 version with the carried items. `status`, `item`, `drift` and `finish` first
 sync changed files into the graph, waiting up to five seconds; `graphUpdate`
 says whether that finished (`running` names the graph job to wait on), and
@@ -380,9 +382,10 @@ says whether that finished (`running` names the graph job to wait on), and
 ```js
 // verified-mcp
 // plan-versions
-await reqDemo("requirement", { id: "MCPPLAN1", title: "Demo doubles values", text: "Doubles its input." });
-await call("plan_versions", { action: "start", id: "v1", title: "First cut" });
-const planned = await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1", group: "demo" }, { item: "MCPDOC1" }] });
+const planned = await call("plan_versions", { action: "start", id: "v1", title: "First cut", items: [
+  { item: "MCPPLAN1", title: "Demo doubles values", note: "Doubles its input.", group: "demo" },
+  { item: "MCPDOC1", connections: [{ kind: "depends-on", to: "MCPPLAN1" }] },
+] });
 expect(planned.version.toBuild.length === 2);
 const early = await refuse("plan_versions", { action: "finish", next: { id: "v2" } });
 expect(early.body.error.code === "unfinished-items");
