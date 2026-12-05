@@ -2,6 +2,7 @@
 /** Deciding one link against the checkout's own symbols. */
 import type { GraphLink, Json } from "../../types.js";
 import { boundMethod } from "./resolve-bounds.js";
+import { pointerMethod } from "./resolve-pointer-methods.js";
 import { objectMethod } from "./resolve-trait-objects.js";
 import { base, compact, str, withoutFailedFiles } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
@@ -141,6 +142,17 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
             const object = isGap(st, t) ? t.object : t.future ? undefined : t;
             const through = object && objectMethod(st, object, d, site);
             if (through) return guard(through);
+            // A checkout type's method through a standard pointer to it.
+            const pointee =
+              !isGap(st, t) &&
+              !t.future &&
+              pointerMethod(
+                st,
+                { text: t.text, borrow: t.borrow, loc: t.loc, scope: t.scope },
+                d,
+                site,
+              );
+            if (pointee) return guard(pointee);
             if (isGap(st, t) || t.future) {
               note ??= {
                 receiverTyping: {
@@ -183,6 +195,20 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
             site,
           );
           if (through) return guard(through);
+          const pointee =
+            !!str(d.receiverType) &&
+            pointerMethod(
+              st,
+              {
+                text: str(d.receiverType),
+                borrow: str(d.receiverBorrow),
+                loc,
+                scope: str(d.typeScope),
+              },
+              d,
+              site,
+            );
+          if (pointee) return guard(pointee);
           const bound = boundMethod(st, d, loc);
           if (bound) return guard(bound);
           return guard(

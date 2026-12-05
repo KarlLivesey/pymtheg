@@ -54,7 +54,12 @@ try {
     },
     planned.find((d) => d.path === "plan.json"),
   ]);
-  const index = await saveStoreCheckpoint(store, "Moved with edit", "test", next),
+  const index = await saveStoreCheckpoint(
+      store,
+      "Moved with edit",
+      "test",
+      next,
+    ),
     replacement = index.entities.find(
       (e) =>
         e.kind === "heading" &&
