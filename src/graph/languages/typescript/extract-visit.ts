@@ -55,8 +55,10 @@ export function nodeVisitor(state: ExtractionState) {
     if (!anchor) {
       // An overload's later signatures share the first one's symbol.
       const member = overloadHead(node) === node && objectMember(node);
-      if (member) symbols.push(member);
-      else {
+      if (member) {
+        symbols.push(member);
+        ex.memberImplements(member.key, node);
+      } else {
         // A leaf: links inside it keep the enclosing owner.
         const local = localBinding(node);
         if (local) {
@@ -82,6 +84,7 @@ export function nodeVisitor(state: ExtractionState) {
       }
       if (isScopedDeclaration(node)) symbolData.scoped = true;
       const identity = identityOf(node);
+      ex.memberImplements(key, node);
       symbols.push({
         key,
         name: nameOf(node),
