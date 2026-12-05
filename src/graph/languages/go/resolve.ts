@@ -41,6 +41,7 @@ import {
   type ToolchainNote,
   type ToolchainRoute,
 } from "./toolchain-route.js";
+import { buildTogether } from "./resolve-build.js";
 import { denote, select } from "./resolve-denote.js";
 import { implementsLinks } from "./resolve-implements.js";
 import { compareText, index } from "./resolve-index.js";
@@ -339,7 +340,17 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
       }
     }
     const { ids, definite, limit = CANDIDATE_LIMIT, open, dispatch } = decision;
-    const distinct = unique(ids).sort();
+    let distinct = unique(ids).sort();
+    // Build-constraint variants of one declaration: only those that can be
+    // in a build with the referencing file are its targets (before the cap).
+    const variants = distinct.length > 1 && buildAlternatives(r, distinct);
+    if (variants) {
+      const together = distinct.filter(
+        (id) =>
+          buildTogether(r, link.file, r.symbolsById.get(id)!.file) !== false,
+      );
+      if (together.length) distinct = together;
+    }
     // Backstop: a link about to be emitted as not resolved (anything but a
     // definite target or an interface-dispatch set over known types) fails
     // when any type its source mentions needs a failed file.
@@ -347,7 +358,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
       !decision.toolchain &&
       !decision.invalid?.length &&
       !(decision.dispatch && distinct.length) &&
-      !(distinct.length === 1 && definite) &&
+      !(distinct.length === 1 && (definite || variants)) &&
       r.failedFiles.size
     ) {
       let cause: string[];
@@ -365,7 +376,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
       r.invalid.set(link.id, decision.invalid);
       continue;
     }
-    if (distinct.length === 1 && definite)
+    if (distinct.length === 1 && (definite || variants))
       resolutions.push({ linkId: link.id, targetId: distinct[0]! });
     else if (distinct.length > 1 && distinct.length <= limit) {
       // A verified implementer set (toolchain) carries only its own reasons.
