@@ -111,7 +111,9 @@ export function CodeGraphPanel({
   }, [key]);
   if (!selected) {
     const degree = new Map<string, number>();
-    for (const e of edges)
+    // Code links only: planned connections are not links in the code.
+    const code = edges.filter((e) => !e.planned);
+    for (const e of code)
       if (e.from !== e.to)
         for (const id of [e.from, e.to])
           degree.set(id, (degree.get(id) ?? 0) + sum(e));
@@ -119,7 +121,7 @@ export function CodeGraphPanel({
       .filter((n) => n.type !== "elsewhere")
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
     const label = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
-    const ties = edges
+    const ties = code
       .filter((e) => e.from !== e.to)
       .sort((a, b) => sum(b) - sum(a))
       .slice(0, 6);
