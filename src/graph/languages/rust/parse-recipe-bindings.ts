@@ -5,6 +5,7 @@
 // steps from it to the binding, for the resolver to follow with Rust's
 // binding modes.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { Binding } from "./parse-bindings.js";
 import { arity, compact, field } from "./parse-syntax.js";
@@ -32,7 +33,7 @@ function steps(
       mut = true;
   };
   while (cur.id !== x.pattern.id) {
-    const p = cur.parent;
+    const p = parentOf(cur);
     if (!p) return "pattern-shape";
     switch (p.type) {
       case "ref_pattern":
@@ -113,7 +114,7 @@ export function bindingRecipe(
   typed: (type: Node) => Recipe,
 ): Recipe {
   const root = x.pattern;
-  const owner = root.parent;
+  const owner = parentOf(root);
   if (!owner) return gap("pattern-binding");
   let source: Recipe;
   if (owner.type === "let_declaration" || owner.type === "let_condition") {
@@ -121,7 +122,7 @@ export function bindingRecipe(
     if (!v) return gap("uninitialized");
     source = value(v);
   } else if (owner.type === "match_arm") {
-    const match = owner.parent?.parent;
+    const match = parentOf(parentOf(owner));
     const v = match?.type === "match_expression" && field(match, "value");
     if (!v) return gap("pattern-binding");
     source = value(v);
@@ -132,7 +133,8 @@ export function bindingRecipe(
     source = inner.k === "?" ? inner : { k: "item", e: inner };
   } else if (
     owner.type === "closure_parameters" ||
-    (owner.type === "parameter" && owner.parent?.type === "closure_parameters")
+    (owner.type === "parameter" &&
+      parentOf(owner)?.type === "closure_parameters")
   )
     source = closureSource(owner, root, value, typed);
   else if (owner.type === "parameter") {
@@ -161,15 +163,15 @@ function closureSource(
   typed: (type: Node) => Recipe,
 ): Recipe {
   const parameter = owner.type === "parameter" ? owner : null;
-  const params = parameter ? parameter.parent! : owner;
+  const params = parameter ? parentOf(parameter)! : owner;
   const written = parameter && field(parameter, "type");
   if (written) return typed(written);
-  const closure = params.parent;
+  const closure = parentOf(params);
   if (closure?.type !== "closure_expression") return gap("closure-parameter");
   const list = params.namedChildren.filter((c) => !isComment(c));
   const index = list.findIndex((c) => c.id === (parameter ?? root).id);
-  const args = closure.parent;
-  const call = args?.parent;
+  const args = parentOf(closure);
+  const call = parentOf(args);
   if (
     index < 0 ||
     args?.type !== "arguments" ||

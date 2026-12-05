@@ -5,8 +5,9 @@ import type { GraphSymbol } from "./types.js";
 import type { QueryView } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
 
-/** Symbols a selector names: a symbol id, a name, or a `path:line[:column]`
- * place, innermost declarations first. */
+/** Symbols a selector names: a symbol id, a name or recorded identity, a
+ * `Type::method` path (below), or a `path:line[:column]` place, innermost
+ * declarations first. */
 export function selectSymbols(
   store: SqliteGraphStore,
   { locations, located, symbol }: QueryView,
@@ -19,6 +20,8 @@ export function selectSymbols(
   }
   const named = graphStore.namedSymbols(store, input, limit + 1);
   if (named.length) return named.map(located);
+  const pathed = pathSymbols(store, input, limit);
+  if (pathed.length) return pathed.map(located);
   const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(input);
   if (!match) return [];
   const path = match[1]!,
@@ -91,10 +94,57 @@ export function selectSymbols(
     .map(located);
 }
 
+/**
+ * A `::` path as written in source (`Type::method`, `module::Type::method`)
+ * selects the symbols whose recorded identity, read segment by segment
+ * without `impl`, generic arguments or a `Trait for` prefix, ends with it:
+ * `Counter::sink` selects `impl Counter::sink` and `impl Sink for
+ * Counter::sink`, several as an ambiguous list.
+ */
+function pathSymbols(
+  store: SqliteGraphStore,
+  input: string,
+  limit: number,
+): GraphSymbol[] {
+  if (!input.includes("::")) return [];
+  const wanted = pathSegments(input);
+  if (wanted.length < 2 || wanted.some((part) => !part)) return [];
+  // The type's name appears in every identity that can match.
+  return graphStore
+    .namedSymbolsWith(store, wanted.at(-1)!, wanted.at(-2)!, 10001)
+    .filter((s) => {
+      const have = pathSegments(s.identity);
+      return (
+        have.length >= wanted.length &&
+        wanted.every(
+          (part, i) => have[have.length - wanted.length + i] === part,
+        )
+      );
+    })
+    .slice(0, limit + 1);
+}
+
+function pathSegments(value: string): string[] {
+  let text = value;
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  }
+  return text.split("::").map((segment) =>
+    segment
+      .trim()
+      .replace(/^impl\s+/, "")
+      .replace(/^.*\s+for\s+/, "")
+      .replace(/[\s&*()]/g, ""),
+  );
+}
+
 /** Suggestions for a selector that selected nothing, never a selection:
  * symbols whose identity, written without `impl`, generic arguments, a
  * trait-for prefix, receiver punctuation or spaces, ends with the input
- * written the same way; else symbols with the input's last name. At most 5. */
+ * written the same way; else symbols with the input's last name; else
+ * symbols whose name or identity contains that name in any letter case,
+ * ranked as `search` ranks them. At most 5. */
 export function nearMatches(
   store: SqliteGraphStore,
   { located }: QueryView,
@@ -125,5 +175,10 @@ export function nearMatches(
       wanted.every((part, i) => have[have.length - wanted.length + i] === part)
     );
   });
-  return (tail.length ? tail : named).slice(0, 5).map(located);
+  const suggested = tail.length
+    ? tail
+    : named.length
+      ? named
+      : graphStore.searchSymbols(store, name, 5);
+  return suggested.slice(0, 5).map(located);
 }

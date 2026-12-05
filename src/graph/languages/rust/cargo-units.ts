@@ -375,5 +375,6 @@ export async function unfinished(target: string, units: ExpectedUnits) {
     if (unit.kind === "script") scripts.add(unit.package);
     else macros.add(unit.crate);
   }
+  /** The packages whose build script did not finish, by name. */
   return { scripts: [...scripts].sort(), macros: [...macros].sort() };
 }

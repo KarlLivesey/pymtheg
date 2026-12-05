@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cp,
   mkdir,
   mkdtemp,
   writeFile,
@@ -24,6 +25,12 @@ import {
   draftBlocked,
 } from "../dist/architecture/draft-writer.js";
 import * as studio from "../dist/studio/service.js";
+import { executeGraph } from "../dist/graph/commands.js";
+import {
+  createCodeLink,
+  createRequirement,
+} from "../dist/architecture/code-links.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -348,5 +355,116 @@ test("draft saving keeps the latest local text, and a failed save or clear never
     const w = await setup();
     assert.equal(w.value.document.text, expected, name);
     assert.equal(draftBlocked(w), true, name);
+  }
+});
+
+test("the code graph shows a folder's children with their links counted, a file's declarations, and what a declaration touches", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pym-studio-graph-"));
+  let app;
+  try {
+    await cp(
+      new URL("fixtures/acceptance/sample/service", import.meta.url),
+      join(dir, "service"),
+      { recursive: true },
+    );
+    await executeGraph({ command: "index", root: dir });
+    app = await startStudio({ path: dir });
+    const get = async (path) => {
+      const response = await fetch(
+        new URL("/api/code-graph/" + path, app.url),
+        {
+          headers: { Authorization: "Bearer " + app.token },
+        },
+      );
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const folder = await get("folder?dir=service");
+    assert.deepEqual(
+      folder.nodes.map((n) => [n.label, n.type, n.files]),
+      [
+        ["main.go", "file", 1],
+        ["pricing", "dir", 3],
+      ],
+    );
+    const links = await get("folder-links?dir=service");
+    const calls = links.edges.find(
+      (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
+    );
+    assert.ok(calls && calls.class === "resolved" && calls.count >= 3);
+    const file = await get("file?path=service/main.go");
+    assert.deepEqual(
+      file.symbols.map((s) => [s.name, s.kind, s.line]),
+      [
+        ["main", "package", 1],
+        ["main", "function", 9],
+      ],
+    );
+    const main = file.symbols.find((s) => s.kind === "function");
+    assert.ok(
+      file.edges.some(
+        (e) => e.from === main.id && e.to.startsWith("file:service/pricing/"),
+      ),
+    );
+    const touches = await get(
+      `focus?id=${encodeURIComponent(main.id)}&direction=out&depth=1`,
+    );
+    const total = touches.nodes.find((n) => n.name === "ComputeTotal");
+    assert.equal(total?.file, "service/pricing/total.go");
+    const callers = await get(
+      `focus?id=${encodeURIComponent(total.id)}&direction=in&depth=1`,
+    );
+    assert.ok(callers.nodes.some((n) => n.id === main.id));
+    const path = await get(
+      `path?from=${encodeURIComponent(main.id)}&to=${encodeURIComponent(total.id)}`,
+    );
+    assert.equal(path.found, true);
+    assert.deepEqual(
+      path.nodes.map((n) => n.name),
+      ["main", "ComputeTotal"],
+    );
+    // The plan over the graph: what each planned item links to, and what is
+    // planned with no code yet.
+    assert.equal((await get("plan")).version, null);
+    const writer = {
+      origin: { machine: "m", actor: "a", author: "Plan Tester" },
+      now: () => "2026-12-05T12:00:00.000Z",
+    };
+    const options = { root: dir, writer };
+    await createRequirement({
+      ...options,
+      id: "R1",
+      title: "Price the cart",
+      text: "Totals include tax.",
+    });
+    await createRequirement({ ...options, id: "R2", title: "Refunds" });
+    await changePlanVersion({ ...options, action: "start", id: "v1" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1" }, { item: "R2" }],
+    });
+    await createCodeLink({
+      ...options,
+      record: "R1",
+      selector: "ComputeTotal",
+    });
+    const plan = await get("plan");
+    assert.deepEqual(
+      plan.version.items.map((i) => [
+        i.item,
+        i.state,
+        i.links.map((l) => l.path),
+      ]),
+      [
+        ["R1", "built", ["service/pricing/total.go"]],
+        ["R2", "planned", []],
+      ],
+    );
+    const r1 = await get("plan-item?item=R1");
+    assert.equal(r1.note, "Totals include tax.");
+  } finally {
+    await app?.close();
+    await rm(dir, { recursive: true, force: true });
   }
 });

@@ -215,7 +215,17 @@ async function route(
       known.key = key;
     },
     previous?.key,
+    request.rustRefresh?.mode === "source-first",
   );
+  if ("pending" in run) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
   const standardImpls = await verifiedStandardImpls(install, request.signal);
@@ -309,7 +319,9 @@ async function route(
     partial,
     ...(run.scriptGaps.length
       ? {
-          buildScriptsMissing: run.scriptGaps.map((gap) => gap.package),
+          degraded: run.scriptGaps.map(
+            (gap) => `build script of ${gap.package} did not finish`,
+          ),
           buildScriptWithheld: scriptWithheld,
         }
       : {}),

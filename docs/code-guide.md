@@ -153,18 +153,23 @@ are written as follows (all measured on this project):
 Go qualified names carry no package name. A Rust inline module prefixes its
 path (`inner::`); a file module adds no prefix. Rust generic parameters are written
 exactly as recorded, with no spaces (`impl<T:Clone>`, not `impl<T: Clone>`).
-A plain `Type::method` is not a Rust selector: it selects nothing, and the reply
-lists *near matches* instead (never selected for you):
+A Rust path as written in source also works: `Type::method` (or
+`module::Type::method`) selects the type's inherent method and its trait
+implementations of that name, whatever their generic arguments; several are
+listed as ambiguous. A selector that selects nothing lists *near matches*
+instead (never selected for you):
 
 ```js
 // verified-mcp
-const near = await graph({ action: "symbol", query: "SearcherBuilder::new" });
-expect(near.summary.status === "not-found");
-expect(near.items[0].type === "near-match" && near.items[0].qualifiedName === "impl SearcherBuilder::new");
-// => summary.status: "not-found", items: [{ type: "near-match", qualifiedName: "impl SearcherBuilder::new", at: "src/lib.rs:4:5" }]
-// => summary.query.inputs[0].nearMatches: ["impl SearcherBuilder::new"]
-const spaced = await graph({ action: "symbol", query: "impl<T: Clone> Wrap<T>::get" });
-expect(spaced.items[0].type === "near-match" && spaced.items[0].qualifiedName === "impl<T:Clone> Wrap<T>::get");
+const plain = await graph({ action: "symbol", query: "SearcherBuilder::new" });
+expect(plain.summary.status === "ok" && plain.items[0].qualifiedName === "impl SearcherBuilder::new");
+const generic = await graph({ action: "symbol", query: "Wrap::get" });
+expect(generic.summary.status === "ok" && generic.items[0].qualifiedName === "impl<T:Clone> Wrap<T>::get");
+const implemented = await graph({ action: "symbol", query: "Counter::sink" });
+expect(implemented.summary.status === "ok" && implemented.items[0].qualifiedName === "impl Sink for Counter::sink");
+const near = await graph({ action: "symbol", query: "Searcher::new" });
+expect(near.summary.status === "not-found" && near.items[0].type === "near-match");
+// => items: [{ type: "near-match", qualifiedName: "impl SearcherBuilder::new", at: "src/lib.rs:4:5" }]
 for (const selector of ["impl SearcherBuilder::new", "impl<T:Clone> Wrap<T>::get", "Sink::sink", "impl Sink for Counter::sink", "inner::impl Deep::go_deep", "impl Shallow::go_shallow", "(*Store).Put", "(Box).Get", "Getter.Get", "store.go:7"]) {
   const one = await graph({ action: "symbol", query: selector });
   expect(one.summary.status === "ok" && one.items.length === 1 && one.items[0].type === "selected");
@@ -178,11 +183,11 @@ expect(many.summary.status === "ambiguous" && many.items.every((r) => r.type ===
 
 Every completed reply has the same shape: `summary` (status, sync, project
 counts, truncation, `query`), the requested `section` with `items`, `total` and
-`nextOffset`, and `failedFiles`. The default section `answer` lists what the
-question selected; for `callers` and `callees` the calls themselves are in
-section `links`, and calls that might reach the symbol but were not resolved are
+`nextOffset`, and `failedFiles` when any file failed. The default section `answer` lists what the
+question selected; for `callers` and `callees` it also lists the calls (all of
+them are in section `links`), and calls that might reach the symbol but were not resolved are
 in section `possible_callers`. The `answer` page also carries `previews` (the
-first row of `symbols`, `links`, `possibleCallers` and `failedFiles`).
+first row of `links` and `possibleCallers`, when there are any).
 
 Every call has a certainty:
 
@@ -248,7 +253,9 @@ Raise `limit` on the `code_graph` call itself. When `summary.truncated` is true
 the query kept only `limit` items and further pages cannot recover the rest:
 ask again with a larger `limit` (up to 100) or a narrower selector. Replies are
 capped at 64 KiB, so pages may hold fewer items than `limit`; always follow
-`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000.
+`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000. A `path` or `explore`
+route search reads up to 1,000 call links whatever `limit` is, so a small
+`limit` never hides a short route; `limit` bounds only the links returned.
 
 ## Requirements linked to code
 
@@ -271,7 +278,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust` |
 | `add`              | `record`, `selector` (both required), `note`, `trust` |
 | `remove`           | `link` (required)                                  |
-| `refresh`          | `link` (required)                                  |
+| `refresh`          | `link` (required), `to`                            |
 | `list`             | `record`, `symbol`, `file`                         |
 | `check`            | `allowMoved`                                       |
 | `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth` |
@@ -306,7 +313,9 @@ expect(clean.summary.passed === true && clean.items[0].state === "ok");
 
 Edit the linked code and `check` reports the link `changed` with what differs.
 `refresh` accepts the current code after you have reviewed it; it never runs on
-its own, and suggestions are never applied.
+its own, and suggestions are never applied. After a rename the link is
+`missing`; `refresh` with `to` (a selector, or a suggestion's `ref`) relinks it
+and keeps its ID and history.
 
 ```js
 // verified-mcp
@@ -366,7 +375,7 @@ Over MCP, `summary.trust` says which applies: `trusted`, `source-only` or
 `unanswered` (with `summary.trustAnswer` saying how to answer). On an
 initialised checkout with no answer here, ask your user "Do you trust this
 repository?" and pass `trust: "trusted"` or `"source-only"` to `code_graph`; an
-existing answer is never changed. With the route on, `summary.toolchain`
+existing answer is never changed. With the route on (and only then), `summary.toolchain`
 reports it: `go.state` is `used` (with counts of links it upgraded, confirmed
 or disagreed with), `unavailable` (with the reason, for example no `go.mod` at
 the project root, a `go.work` workspace, or no `go` found) or `not-indexed`.
@@ -376,8 +385,8 @@ Go 1.22 or newer is required.
 // verified-mcp
 const routed = await graph({ action: "symbol", query: "(*Store).Put" });
 expect(routed.summary.trust === "source-only");
-expect(routed.summary.toolchain === null);
-// => this checkout was answered "source-only" by the first planning write above, so nothing runs.
+expect(routed.summary.toolchain === undefined);
+// => this checkout was answered "source-only" by the first planning write above, so nothing runs and summary has no toolchain.
 ```
 
 `pymtheg trust` lists your answers and `pymtheg trust --revoke` removes one.

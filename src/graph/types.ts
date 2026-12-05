@@ -242,14 +242,19 @@ export interface ToolchainRequest {
   workDir: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
-  /** Command policy for Rust, read from the index run's ownership baseline. */
+  /**
+   * Command policy for Rust, read from the index run's ownership baseline.
+   * `source-first` uses a cached index and otherwise leaves the run for a
+   * later index (state `stale`, pending).
+   */
   rustRefresh?:
     | {
         mode: "check";
         key: string;
         probe: import("./languages/rust/toolchain.js").RustProbe;
       }
-    | { mode: "defer" };
+    | { mode: "defer" }
+    | { mode: "source-first" };
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
@@ -278,6 +283,8 @@ export interface FactsText {
 }
 export interface ProjectAnalysisContext {
   projectId: string;
+  /** Absolute project root on disk, for running the language's own tools. */
+  root?: string;
   signal?: AbortSignal;
   /** Present only when the project opted in for this module's toolchain. */
   toolchain?: ToolchainRequest;
@@ -315,8 +322,21 @@ export interface ProjectAnalysisContext {
    * files in this index.
    */
   notePath?: (note: AnalysisPath) => void;
+  /**
+   * Reports a problem the run went on past, such as dependencies that
+   * could not be fetched; the index result shows it as a warning.
+   */
+  notice?: (notice: ModuleNotice) => void;
   /** C-38A: no run finished completely before this one (the store's record). */
   firstIndex?: boolean;
+  /** False when the user chose not to download missing dependencies. */
+  fetchDependencies?: boolean;
+}
+/** A module's problem the run went on past, for the index result. */
+export interface ModuleNotice {
+  code: string;
+  message: string;
+  files: string[];
 }
 /**
  * The analysis path a module took for one index (C-38A), shown in the index
