@@ -44,3 +44,11 @@ trait objects and `impl Trait` resolved to std trait methods (`impl Into<String>
 `&mut impl fmt::Write` → `Write::write_str`, `&mut dyn Read` →
 `std::io::Read::read_to_end`). 0 symbol keys and 0 definite links changed or
 lost; sample of 30 right.
+
+## Std and dependency trait impls
+
+Against the std branch above: Level 2 49.32% → 49.49%. 4,860 new `implements`
+links from methods of impls of std and dependency traits to the trait's item
+(`fmt` → `core::fmt::Debug::fmt`, `from` → `core::convert::From::from`,
+`serialize` → `serde::Serialize::serialize`). 0 symbol keys and 0 definite links
+changed or lost; sample of 30 right.
