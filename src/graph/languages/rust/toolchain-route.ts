@@ -337,6 +337,13 @@ async function route(
     analyzerMs: Math.round(run.elapsedMs),
     documents: joined.documents,
     partial,
+    ...(run.failedScripts.length
+      ? {
+          degraded: run.failedScripts.map(
+            (name) => `build script of ${name} did not finish`,
+          ),
+        }
+      : {}),
     withheld: withheld as unknown as Json,
     join: joined.counts as unknown as Json,
   });

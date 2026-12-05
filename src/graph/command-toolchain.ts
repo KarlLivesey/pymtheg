@@ -57,6 +57,11 @@ export interface ToolchainModuleState {
   /** Rust, no root manifest: the root manifests whose index gave no answers, and why. */
   roots?: { root: string; reason: string }[];
   /**
+   * Rust: build scripts that did not finish; the files of members that
+   * depend on them take no answers, the rest are used.
+   */
+  degraded?: string[];
+  /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
    * the fingerprint the key includes.
@@ -185,6 +190,9 @@ function rustState(
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
     ...(Array.isArray(available.roots)
       ? { roots: available.roots as { root: string; reason: string }[] }
+      : {}),
+    ...(Array.isArray(available.degraded)
+      ? { degraded: (available.degraded as string[]).slice(0, 20) }
       : {}),
   };
   if (partial.length)
