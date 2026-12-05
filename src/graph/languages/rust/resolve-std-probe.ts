@@ -12,6 +12,7 @@ import {
   compilerFloor,
   methodSince,
   methodSymbol,
+  stdSplitOwner,
   tableMinor,
   inherentMethod,
 } from "./core-methods.js";
@@ -92,6 +93,7 @@ export function stdMethodAt(
       floor >= methodSince(receiver.key, method) &&
       (!noStd ||
         floor >= tableMinor() ||
+        !stdSplitOwner(receiver.key) ||
         !competingTraitMethod(st, name, loc, site.scope)),
   };
 }
@@ -106,7 +108,9 @@ export function mayBeNoStd(st: RustResolver, loc: Place): boolean {
 /**
  * Whether a trait in scope could supply a method of this name. The table
  * records where a method is declared in the pinned release, not when it
- * reached core: before then a `no_std` crate's call found the trait's method.
+ * reached core. Only a type std itself extends (the floats, whose maths
+ * needs the platform) has had methods move into core; before such a move a
+ * `no_std` crate's call found the trait's method.
  */
 function competingTraitMethod(
   st: RustResolver,

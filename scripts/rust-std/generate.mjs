@@ -298,7 +298,11 @@ function facts(docs) {
             if (variant)
               emit(unit, [...prefix, variant.name], { crate: target.crate, item: variant, id: v }, depth, at);
           }
-      } else emit(unit, [...prefix, child.name], { crate, item: child, id: childId }, depth, via);
+      }
+      // rustdoc documents primitives at the crate root, where no item of
+      // that name exists; only a `use` (as in `core::primitive`) places one.
+      else if (kindOf(child) !== "primitive")
+        emit(unit, [...prefix, child.name], { crate, item: child, id: childId }, depth, via);
     }
   }
   for (const c of crates) walk(c, [], c, docs[c].index[docs[c].root], 0);
