@@ -87,8 +87,33 @@ try {
     path: browserEvidence("evidence/product-audit/code-graph-planned.png"),
     fullPage: true,
   });
+  // Planned where you are: an item planned in a folder lives there.
+  const crumbs = graph.getByRole("navigation", { name: "Graph level" });
+  const planHere = async (name) => {
+    await page.getByText("Plan something here").click();
+    const here = page.locator(".code-graph-plan-form form").first();
+    await here.getByLabel("Name").fill(name);
+    await here.getByRole("button", { name: "Add to the plan" }).click();
+    await expect(
+      graph.locator(".code-graph-node.type-planned", { hasText: name }),
+    ).toBeVisible();
+  };
+  await open("service");
+  await planHere("Refund handler");
+  // Inside a planned item, what is planned becomes one of its parts.
+  await open("plan:R2");
+  await expect(crumbs).toContainText("inside planned Refund handler");
+  await planHere("Check the refund");
+  // At the project, both are planned work inside service, not nodes there.
+  await crumbs.getByRole("button", { name: "Project" }).click();
+  await expect(node("service")).toContainText("plan 0/2");
+  await expect(
+    graph.locator(".code-graph-node.type-planned", {
+      hasText: "Refund handler",
+    }),
+  ).toHaveCount(0);
   console.log(
-    "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans a new item from the graph.",
+    "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );
 } finally {
   await browser?.close();
