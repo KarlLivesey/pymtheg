@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: MIT
+import {
+  nodeKey,
+  expressions,
+  exprChildren,
+  type Expr,
+  type Stmt,
+} from "../language/ast.js";
+import {
+  rememberPredicate,
+  fact,
+  truth,
+  refineResolved,
+  feasible,
+  joinFacts,
+  unknown,
+  typeFact,
+  pathFact,
+  conditionalPath,
+  expressionAssumptions,
+  type Facts,
+} from "./facts.js";
+import { result } from "../reporting/report.js";
+import { finding } from "../shared/identity.js";
+import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
+
+/** Check calls inside an expression, following short-circuit evaluation. */
+export function checkExpression(
+  scope: ContractScope,
+  e: Expr,
+  env: Facts,
+): void {
+  const { ir } = scope;
+  if (e.kind === "binary" && ["&&", "||"].includes(e.op)) {
+    checkExpression(scope, e.left, env);
+    const left = truth(ir, e.left, env);
+    const needed = e.op === "&&";
+    if (left === !needed) return;
+    const right = new Map(env);
+    if (left === null) right.set(conditionalPath, unknown);
+    refineResolved(ir, right, e.left, needed);
+    if (feasible(right)) checkExpression(scope, e.right, right);
+    return;
+  }
+  if (e.kind === "call") checkCall(scope, e.span, e.args, env);
+  for (const child of exprChildren(e)) checkExpression(scope, child, env);
+}
+/** Check the postconditions at one return or fall-through exit. */
+export function checkReturn(
+  scope: ContractScope,
+  env: Facts,
+  e: Expr | null,
+): void {
+  const { ir, owner } = scope;
+  scope.exits++;
+  const values = new Map(env);
+  values.set("result", e ? fact(ir, e, env) : unknown);
+  for (const assumed of values.get("result")?.assumptions ??
+    env.get(pathFact)?.assumptions ??
+    [])
+    scope.postAssumptions.add(assumed);
+  for (const condition of owner.meta.ensures) {
+    const substituted = e ? replaceResult(condition, e) : condition;
+    const valid = truth(ir, substituted, values);
+    if (valid === false && env.has(conditionalPath)) {
+      scope.conditionalReturns.push(
+        finding(
+          "C009",
+          "Return violates its postcondition if reached. Source-path reachability has not been validated.",
+          e?.span ?? owner.span,
+          "warning",
+          [condition.span],
+        ),
+      );
+      scope.postPending.push(
+        "Validate source-path reachability for this return.",
+      );
+    } else if (valid === false)
+      scope.postFailures.push(
+        finding(
+          "C005",
+          "Return violates its postcondition",
+          e?.span ?? owner.span,
+          "error",
+          [condition.span],
+        ),
+      );
+    else if (valid === null)
+      scope.postPending.push(
+        "Postcondition is outside supported scalar reasoning",
+      );
+  }
+}
+/** Walk a statement list; returns the surviving facts, or null if no path continues. */
+export function walk(
+  scope: ContractScope,
+  body: Stmt[],
+  input: Facts,
+  cancel = false,
+): Facts | null {
+  const { ir, owner, results } = scope;
+  let env = new Map(input);
+  if (!feasible(env)) return null;
+  for (const s of body) {
+    const returned =
+      s.kind === "invoke" ? checkCall(scope, s.span, s.args, env) : unknown;
+    for (const e of expressions(s)) checkExpression(scope, e, env);
+    // Abstract operations return under their explicitly retained assumptions.
+    // A concrete source call may instead terminate before this continuation.
+    if (
+      (s.kind === "invoke" &&
+        ir.symbols.get(ir.info.get(nodeKey(s.span))?.target ?? "")?.kind !==
+          "op") ||
+      expressions(s).some(hasCall)
+    )
+      env.set(conditionalPath, unknown);
+    if (s.kind === "assert") {
+      const fails = truth(ir, s.expr, env) === false;
+      refineResolved(ir, env, s.expr, true);
+      if (fails || !feasible(env)) {
+        results.push(
+          result(
+            ir,
+            owner.id + "/assert-feasibility/" + s.span.start,
+            "feasibility",
+            {
+              outcome: "inconclusive",
+              completion: "unsupported",
+              assumptions: expressionAssumptions(s.expr, env),
+              diagnostics: [
+                finding(
+                  "C008",
+                  "Assertion has no feasible continuation under the inferred path conditions. Review this assertion and the preceding constraints.",
+                  s.expr.span,
+                  "warning",
+                  [],
+                  [owner.name],
+                ),
+              ],
+              outstandingObligations: [
+                "An assertion blocks every continuation in the supported path analysis; no executable counterexample is claimed.",
+              ],
+            },
+          ),
+        );
+        return null;
+      }
+      env.set(conditionalPath, unknown);
+    }
+    if (s.kind === "let")
+      env.set(s.name, {
+        ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
+        bindingId: nodeKey(s.span),
+      });
+    if (s.kind === "invoke" && s.binding)
+      env.set(s.binding, { ...returned, bindingId: nodeKey(s.span) });
+    if (s.kind === "if") {
+      const valid = truth(ir, s.test, env),
+        yes = new Map(env),
+        no = new Map(env);
+      yes.set(conditionalPath, unknown);
+      no.set(conditionalPath, unknown);
+      const pathAssumptions = expressionAssumptions(s.test, env);
+      if (pathAssumptions.length) {
+        yes.set(pathFact, { ...unknown, assumptions: pathAssumptions });
+        no.set(pathFact, { ...unknown, assumptions: pathAssumptions });
+      }
+      refineResolved(ir, yes, s.test, true);
+      refineResolved(ir, no, s.test, false);
+      const a = valid !== false ? walk(scope, s.yes, yes, cancel) : null,
+        b = valid !== true ? walk(scope, s.no, no, cancel) : null;
+      const surviving = [a, b].filter(
+        (facts): facts is Facts => facts !== null,
+      );
+      if (!surviving.length) return null;
+      env = joinFacts(surviving);
+    } else if (s.kind === "match") {
+      env.set(conditionalPath, unknown);
+      const all = s.arms.map((a) => walk(scope, a.body, new Map(env), cancel));
+      const surviving = all.filter((facts): facts is Facts => facts !== null);
+      if (all.length && !surviving.length) return null;
+      if (surviving.length) env = joinFacts(surviving);
+    } else if (s.kind === "for" || s.kind === "retry") {
+      env.set(conditionalPath, unknown);
+      const child = new Map(env);
+      if (s.kind === "for") {
+        const type = ir.info.get(nodeKey(s.count.span))?.type;
+        if (type?.kind === "list") {
+          if (s.count.kind === "list" && !s.count.items.length) continue;
+          const element = type.element;
+          child.set(
+            s.name,
+            element.kind === "primitive"
+              ? typeFact({
+                  name: element.name,
+                  args: [],
+                  span: s.count.span,
+                })
+              : unknown,
+          );
+        } else if (type?.kind === "primitive" && type.name === "Nat") {
+          const count = fact(ir, s.count, env);
+          if (count.kind === "integer" && count.max !== null && count.max <= 0n)
+            continue;
+          child.set(s.name, {
+            kind: "integer",
+            min: 0n,
+            max:
+              count.kind === "integer" && count.max !== null
+                ? count.max - 1n
+                : null,
+            ...(count.assumptions ? { assumptions: count.assumptions } : {}),
+          });
+        } else child.set(s.name, unknown);
+        child.set(s.name, {
+          ...(child.get(s.name) ?? unknown),
+          bindingId: nodeKey(s.span),
+        });
+      }
+      walk(scope, s.body, child, cancel);
+    } else if (s.kind === "return" || s.kind === "propagate") {
+      if (!cancel) checkReturn(scope, env, s.expr);
+      return null;
+    }
+  }
+  return env;
+}
+
+function replaceResult(expression: Expr, value: Expr): Expr {
+  if (expression.kind === "name" && expression.name === "result") return value;
+  if (expression.kind === "binary")
+    return {
+      ...expression,
+      left: replaceResult(expression.left, value),
+      right: replaceResult(expression.right, value),
+    };
+  if (expression.kind === "unary")
+    return { ...expression, expr: replaceResult(expression.expr, value) };
+  return expression;
+}
