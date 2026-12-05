@@ -21,6 +21,7 @@ import {
 } from "./resolve-macro-safety.js";
 import { prepareIsolatedScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
+import { stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import { auditReads, lookupReads } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
@@ -82,6 +83,19 @@ export function decideLinks(st: RustResolver) {
           ),
         };
       } else if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    if (
+      !d.method &&
+      l.kind === "calls" &&
+      !found.complete &&
+      found.reason?.startsWith("trait-dispatch") &&
+      !found.failedFiles?.length
+    ) {
+      const library = stdPathLibrary(st, l, d);
+      if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
       }
