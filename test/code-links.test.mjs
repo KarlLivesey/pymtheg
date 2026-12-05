@@ -314,6 +314,14 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     // Queries: requirements touched by a symbol, via definite callers, by file.
     await createRequirement({ root, id: "R2", title: "Repos load" });
     await createRequirement({ root, id: "R3", title: "Not built yet" });
+    // Planned code items: one named like a symbol, one with no code yet.
+    await createRequirement({
+      root,
+      id: "F1",
+      title: "begin",
+      kind: "function",
+    });
+    await createRequirement({ root, id: "T1", title: "Ledger", kind: "type" });
     await createCodeLink({
       ...options,
       record: "R2",
@@ -342,6 +350,18 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       unlinked.requirements.map((r) => r.id),
       ["plan:R3"],
     );
+    assert.deepEqual(
+      unlinked.planned.map((p) => [
+        p.id,
+        p.kind,
+        p.suggestions.map((s) => `${s.kind} ${s.identity} ${s.path}`),
+      ]),
+      [
+        ["plan:F1", "function", ["function begin ts/app.ts"]],
+        ["plan:T1", "type", []],
+      ],
+    );
+    assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
     const publicNames = unlinked.symbols.map((s) => s.identity);
     assert.ok(publicNames.includes("Repo"), publicNames.join());
     assert.ok(publicNames.includes("begin"));
