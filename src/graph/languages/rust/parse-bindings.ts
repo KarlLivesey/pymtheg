@@ -2,6 +2,7 @@
 // Lexical binding evidence inside one function: which local, parameter or
 // block item a name means at a node, and what written type it has.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import { knownAttributeName } from "./parse-attribute-rules.js";
 import type { AttributeAnalysis } from "./parse-attributes.js";
@@ -123,8 +124,8 @@ export function createBindings(
         for (const id of ids) {
           if (
             id.text === "_" ||
-            id.parent?.type === "scoped_identifier" ||
-            field(id.parent ?? id, "type")?.id === id.id
+            parentOf(id)?.type === "scoped_identifier" ||
+            field(parentOf(id) ?? id, "type")?.id === id.id
           )
             continue;
           const list = names.get(compact(id.text)) ?? [];
@@ -142,7 +143,7 @@ export function createBindings(
         scopes!.set(region.id, names);
       };
       function scan(n: Node, parameterRegion: Node) {
-        if (n.parent?.type === "block") {
+        if (parentOf(n)?.type === "block") {
           const valueItem =
             ["function_item", "const_item", "static_item"].includes(n.type) ||
             (n.type === "struct_item" &&
@@ -166,16 +167,16 @@ export function createBindings(
             (n.type === "attribute_item" && bindingAttributeOpaque(meta(n), n));
           for (const alias of imported.filter((x) => x !== "*" && x !== "_")) {
             const names =
-              scopes!.get(n.parent.id) ?? new Map<string, Binding[]>();
+              scopes!.get(parentOf(n)!.id) ?? new Map<string, Binding[]>();
             names.set("?" + alias, [
               { pattern: n, type: null, start: 0, order: order++ },
             ]);
-            scopes!.set(n.parent.id, names);
+            scopes!.set(parentOf(n)!.id, names);
           }
           const id = field(n, "name");
           if (valueItem && id) {
             const names =
-              scopes!.get(n.parent.id) ?? new Map<string, Binding[]>();
+              scopes!.get(parentOf(n)!.id) ?? new Map<string, Binding[]>();
             const list = names.get(compact(id.text)) ?? [];
             list.push({
               pattern: id,
@@ -185,11 +186,11 @@ export function createBindings(
               item: true,
             });
             names.set(compact(id.text), list);
-            scopes!.set(n.parent.id, names);
+            scopes!.set(parentOf(n)!.id, names);
           }
           if (wildcard) {
             const names =
-              scopes!.get(n.parent.id) ?? new Map<string, Binding[]>();
+              scopes!.get(parentOf(n)!.id) ?? new Map<string, Binding[]>();
             const list = names.get("*") ?? [];
             list.push({
               pattern: n,
@@ -199,7 +200,7 @@ export function createBindings(
               item: true,
             });
             names.set("*", list);
-            scopes!.set(n.parent.id, names);
+            scopes!.set(parentOf(n)!.id, names);
           }
         }
         if (
@@ -209,8 +210,8 @@ export function createBindings(
           return;
         if (
           n.type === "macro_invocation" &&
-          n.parent?.type === "expression_statement" &&
-          n.parent.parent?.type === "block"
+          parentOf(n)?.type === "expression_statement" &&
+          parentOf(parentOf(n))?.type === "block"
         ) {
           for (const token of (conservative || !neutralMacro(n)
             ? n.namedChildren
@@ -219,26 +220,26 @@ export function createBindings(
             .filter((c) => c.type === "token_tree")
             .flatMap((c) => c.descendantsOfType(["identifier", "self"])))
             if (!["self", "Self"].includes(compact(token.text)))
-              add(token, null, n.parent.parent, n.endIndex, true);
+              add(token, null, parentOf(parentOf(n))!, n.endIndex, true);
           return;
         }
         if (n.type === "closure_expression") parameterRegion = n;
         if (
           n.type === "parameter" &&
-          n.parent?.parent?.id === parameterRegion.id
+          parentOf(parentOf(n))?.id === parameterRegion.id
         )
           add(field(n, "pattern"), bindingType(n), parameterRegion, 0);
-        if (n.type === "let_declaration" && n.parent)
-          add(field(n, "pattern"), bindingType(n), n.parent, n.endIndex);
+        if (n.type === "let_declaration" && parentOf(n))
+          add(field(n, "pattern"), bindingType(n), parentOf(n)!, n.endIndex);
         if (n.type === "let_condition") {
-          let control = n.parent;
+          let control = parentOf(n);
           while (
             control &&
             !["if_expression", "while_expression", "match_arm"].includes(
               control.type,
             )
           )
-            control = control.parent;
+            control = parentOf(control);
           const region =
             control &&
             (field(control, "consequence") ??
@@ -353,7 +354,7 @@ export function createBindings(
                     : "shared"
                   : "owned",
               mutable:
-                pattern.parent?.namedChildren.some(
+                parentOf(pattern)?.namedChildren.some(
                   (c) => c.type === "mutable_specifier",
                 ) ?? false,
             });
@@ -361,7 +362,7 @@ export function createBindings(
         }
       }
       if (ancestor.id === root.id) break;
-      ancestor = ancestor.parent;
+      ancestor = parentOf(ancestor);
     }
     return { blocked, types, invalidated, conditional, binding };
   }
