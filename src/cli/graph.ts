@@ -84,12 +84,22 @@ export function formatGraph(response: GraphResponse): string {
       lines.push(
         `  Module ${module.id}: current ${module.version}; indexed ${module.indexedVersions.join(", ") || "none"}; ${module.files} files`,
       );
-  for (const file of response.staleFiles)
+  // File lists in text are bounded; --json has every path.
+  const shown = 20;
+  for (const file of response.staleFiles.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  for (const warning of response.warnings)
+  if (response.staleFiles.length > shown)
     lines.push(
-      `Warning [${warning.code}]: ${warning.message}${warning.files.length ? " " + warning.files.map(quote).join(", ") : ""}`,
+      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
     );
+  for (const warning of response.warnings) {
+    const files = warning.files.slice(0, shown).map(quote);
+    if (warning.files.length > shown)
+      files.push(`and ${warning.files.length - shown} more (--json)`);
+    lines.push(
+      `Warning [${warning.code}]: ${warning.message}${files.length ? " " + files.join(", ") : ""}`,
+    );
+  }
   const data = response.data;
   const showSymbols = (items: unknown) => {
     for (const symbol of (items ?? []) as DisplaySymbol[])
