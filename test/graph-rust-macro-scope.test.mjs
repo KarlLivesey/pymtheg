@@ -184,6 +184,13 @@ test("macro output cannot change names rustc resolves before expansion", async (
         let fresh = fresh + 1;
         fresh + again // shadowing locals
       }
+      fn statements() -> u8 {
+        let mut early = 1;
+        logged!();
+        let mut late = early; // macro between
+        late = late + 1;
+        late // macro before
+      }
     }
     mod glob {
       mod inner { pub struct Unit; }
@@ -234,6 +241,13 @@ test("macro output cannot change names rustc resolves before expansion", async (
     proved("opaque::locals"),
   );
   assert.deepEqual(at("values", "again", "// shadowing locals"), proved(null));
+  // A statement macro before a `mut` binding cannot change it; one between
+  // the binding and the reference might write a binding of the name.
+  assert.deepEqual(at("values", "early", "// macro between"), proved(null));
+  assert.deepEqual(
+    at("values", "late", "// macro before"),
+    proved("opaque::statements"),
+  );
   assert.deepEqual(
     at("values", "plain", "// beside a glob"),
     proved("glob::f"),
