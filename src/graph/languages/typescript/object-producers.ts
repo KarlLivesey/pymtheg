@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import {
+  closeRead,
+  cutReads,
+  noteCut,
+  noteDepth,
+  noteDepthCut,
+  noteExamined,
+  noteRead,
+  openRead,
+  rememberedRead,
+} from "./object-producers-cuts.js";
+import {
   reachedBy,
   type TargetReads,
   type WriteTargets,
@@ -193,6 +204,8 @@ export function objectProducers(
    */
   const unknown = new WeakSet<ts.Node>();
   const active = new Set<ts.Node>();
+  /** Reads cut by a cycle, remembered with their context (object-producers-cuts.ts). */
+  const cutState = cutReads();
   /** Reads made by the current lookup (MAX_LOOKUP_READS). */
   let reads = 0;
   /** The write targets of each key, and the open writes, indexed (`mayWrite`). */
@@ -379,7 +392,9 @@ export function objectProducers(
     // (object-producers-writes.ts).
     const { properties, openProperties } = knownWrites();
     const named = properties.get(name);
+    noteDepth(cutState, depth);
     if (depth >= MAX_DEPTH) {
+      noteDepthCut(cutState);
       // Every read is cut before it starts: the first write of this key
       // stops the scan, or every open write is cut.
       if (named?.size) {
@@ -394,7 +409,11 @@ export function objectProducers(
         cache.get(target) ?? (unknown.has(target) ? null : undefined),
       read: (target) => read(target, depth),
       active,
-      cut: () => producerStatistics.cuts++,
+      cut: (target) => {
+        producerStatistics.cuts++;
+        noteCut(cutState, target);
+      },
+      examined: (index, end) => noteExamined(cutState, index, end),
     };
     if (named) {
       let index = namedTargets.get(name);
@@ -421,22 +440,46 @@ export function objectProducers(
 
   function readRaw(node: ts.Node, depth: number): Values | undefined {
     if (++reads > MAX_LOOKUP_READS) throw budgetStop;
-    if (depth >= MAX_DEPTH || active.has(node)) {
+    noteRead(cutState, node, depth);
+    if (depth >= MAX_DEPTH) {
       producerStatistics.cuts++;
+      noteDepthCut(cutState);
+      return undefined;
+    }
+    if (active.has(node)) {
+      producerStatistics.cuts++;
+      noteCut(cutState, node);
       return undefined;
     }
     const previous = cache.get(node);
     if (previous) return previous;
     if (unknown.has(node)) return undefined;
+    if (
+      rememberedRead(
+        cutState,
+        node,
+        depth,
+        active,
+        (other) => cache.has(other) || unknown.has(other),
+        MAX_DEPTH,
+      )
+    ) {
+      producerStatistics.cuts++;
+      return undefined;
+    }
     active.add(node);
+    openRead(cutState, node, depth);
     const cutsBefore = producerStatistics.cuts;
+    let settled = true;
     try {
       const result = collect(node, depth + 1);
       if (result) cache.set(node, result);
       else if (producerStatistics.cuts === cutsBefore) unknown.add(node);
+      else settled = false;
       return result;
     } finally {
       active.delete(node);
+      closeRead(cutState, settled);
     }
   }
 
