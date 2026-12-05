@@ -338,6 +338,16 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     assert.ok(!publicNames.includes("helper")); // private Rust
     assert.ok(!publicNames.includes("inner")); // not exported
 
+    // Relink the renamed symbol explicitly: same link ID, ok again.
+    const relinked = await refreshCodeLink({
+      ...options,
+      link: ts.link.id,
+      to: "begin",
+    });
+    assert.equal(relinked.status, "refreshed");
+    assert.equal(relinked.link.id, ts.link.id);
+    assert.equal(byIdentity(await listCodeLinks(options), "begin").state, "ok");
+
     // Remove, then re-add: a new UUID with a previous reference.
     const removed = await removeCodeLink({
       ...options,
@@ -364,6 +374,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ["added", ts.link.id],
       ["updated", go.link.id],
       ["added", history.entries[4].link],
+      ["updated", ts.link.id],
       ["removed", ts.link.id],
       ["added", readded.link.id],
     ]);
