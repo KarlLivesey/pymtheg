@@ -359,19 +359,21 @@ descriptors. Genuinely nested operands still use the
   one of Go's port GOOS and GOARCH values true, and `import "C"` needs cgo
   enabled): every variant that can build with the referencing file; one such
   variant is the single target.
+- **Interface calls:** a call through a value of a checkout interface type,
+  a type parameter (through its constraint) or an interface method value is
+  definite to the interface method's declaration.
 - **Unresolved, would-be targets in `data.targets`:** a selection whose
   per-variant answers differ; several equally shallow promotion paths;
-  interface dispatch
-  (the interface method plus every project type whose method set matches by name
-  and parameter/result counts; always open, `structural-match-unverified`);
   calls on a receiver whose type the source does not show (name-only, open,
   `receiver-type-unknown`; with only one project method of that name it stays
   unresolved, and a receiver of a standard-library or third-party type is
   unresolved); reassigned function-valued locals.
-- **Never definite:** `implements` links (unresolved, interface kept in
-  `data.interfaceId`, `structural-match-unverified`; computed type identity is an
-  annotation only). An interface that embeds two provably different
-  declarations of one method (invalid Go) has no implementers.
+- **`implements`:** definite to the interface when the type's method set
+  (methods promoted through embedding included) has every interface method
+  with a signature identical by Go type identity; otherwise unresolved,
+  interface kept in `data.interfaceId`, `structural-match-unverified`, with
+  the identity annotation. A generic interface, or an interface embedding an
+  outside one, is never definite.
 - **Library targets (C-14, module 30):** an import of a package outside the
   checkout names its unit (the import path; `go-std` for the standard library,
   `go` for a dependency, with the `go.mod` requirement's version and

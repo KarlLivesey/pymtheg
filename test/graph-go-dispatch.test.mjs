@@ -16,20 +16,13 @@ const implementsOf = (links) =>
         `${link.at.split(" ")[0]}->${link.targetName}${link.data.pointerReceiver ? "*" : ""}`,
     )
     .sort();
-/** Every member is proven and none can be added: open only as unverified. */
-const SEALED = { reason: "structural-match-unverified" };
-const OPEN = {
-  reason: "external-implementers-possible",
-  reasons: ["external-implementers-possible", "structural-match-unverified"],
-};
 const OPEN_UNKNOWN = { reason: "receiver-type-unknown" };
 
-test("dispatch on an interface outside types could satisfy is marked open; unexported-method interfaces are closed", async () => {
+test("a call through an interface, an embedded interface or a constraint links to the interface method", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
       "package p",
-      'import "os"',
       "type Closer interface{ Close() error }",
       "type Sealed interface{ Close() error; sealed() }",
       "type Both interface{ Closer; More() }",
@@ -37,38 +30,24 @@ test("dispatch on an interface outside types could satisfy is marked open; unexp
       "func (Local) Close() error { return nil }",
       "func (Local) sealed() {}",
       "func (Local) More() {}",
-      "type Other struct{}",
-      "func (Other) Close() error { return nil }",
-      "func (Other) sealed() {}",
       "func Use(c Closer, s Sealed, b Both) { c.Close(); s.Close(); b.Close() }",
-      "func Example(f *os.File) { Use(f, Local{}, Local{}) }",
       "func Gen[T Closer](x T) { x.Close() }",
-      "func Reassigned(c Closer, l Local) { f := l.Close; f = c.Close; f() }",
-      "func Sure(s Sealed, l Local) { f := l.More; f = l.More; f() }",
+      "func Value(c Closer) { f := c.Close; f() }",
     ),
   });
-  const open = (at) => call(links, "p/p.go", at).data.open;
-  // Closer: all methods exported, *os.File satisfies it: open.
-  assert.deepEqual(call(links, "p/p.go", "c.Close").candidates.length, 3);
-  assert.deepEqual(open("c.Close"), OPEN);
-  // Sealed has an unexported method, but it is exported, so an outside type can embed
-  // it (or the exported Local/Other, which carry `sealed`) and override Close: open.
-  assert.deepEqual(call(links, "p/p.go", "s.Close").candidates, [
-    "p/p.go:method:(Local).Close",
-    "p/p.go:method:(Other).Close",
-    "p/p.go:method:Sealed.Close",
+  const target = (at) => call(links, "p/p.go", at).target;
+  assert.equal(target("c.Close"), "p/p.go:method:Closer.Close");
+  assert.equal(target("s.Close"), "p/p.go:method:Sealed.Close");
+  // Promoted from the embedded interface: its declaring method.
+  assert.equal(target("b.Close"), "p/p.go:method:Closer.Close");
+  assert.equal(target("x.Close"), "p/p.go:method:Closer.Close");
+  assert.equal(target("f"), "p/p.go:method:Closer.Close");
+  // The implementer is linked by `implements`, never as a callee.
+  assert.deepEqual(implementsOf(links), [
+    "Local->Both",
+    "Local->Closer",
+    "Local->Sealed",
   ]);
-  assert.deepEqual(open("s.Close"), OPEN);
-  // Embedded interfaces count: Both's methods are all exported.
-  assert.deepEqual(open("b.Close"), OPEN);
-  // Type-parameter constraint dispatch.
-  assert.deepEqual(open("x.Close"), OPEN);
-  // A reassigned value whose alternatives include a dispatch set.
-  const reassigned = links.find(
-    (link) =>
-      link.kind === "calls" && link.at === "f" && link.candidates.length,
-  );
-  assert.deepEqual(reassigned.data.open, OPEN);
 });
 
 test("a name-only set holds every project method of the name, in any package and test file; always open", async () => {
@@ -152,7 +131,7 @@ test("an unexported interface method keeps its declaring package", async () => {
   assert.ok(!impl.includes("Promoted->Local"), impl.join());
 });
 
-test("function-local, anonymous and embedded local struct types are implementers", async () => {
+test("an interface call links to the method whatever implements it; a local type embedding its methods implements it", async () => {
   const body = (iface, make) =>
     lines(
       "package p",
@@ -185,23 +164,21 @@ test("function-local, anonymous and embedded local struct types are implementers
     // An exported interface: open, still listing (b).M.
     "x/p.go": body("I", "func Make() I { return struct{ b; c }{} }"),
   });
-  for (const [index, make] of MAKES.entries()) {
-    const link = call(links, `v${index}/p.go`, "x.M");
-    assert.deepEqual(
-      link.candidates,
-      ["(a).M", "(b).M", "i.M"].map((m) => `v${index}/p.go:method:${m}`),
+  for (const [index, make] of MAKES.entries())
+    assert.equal(
+      call(links, `v${index}/p.go`, "x.M").target,
+      `v${index}/p.go:method:i.M`,
       make,
     );
-    // Everything is unexported and every member is proven: closed.
-    assert.deepEqual(link.data.open, SEALED, make);
-  }
-  const exported = call(links, "x/p.go", "x.M");
-  assert.deepEqual(exported.candidates, [
-    "x/p.go:method:(a).M",
-    "x/p.go:method:(b).M",
-    "x/p.go:method:I.M",
-  ]);
-  assert.deepEqual(exported.data.open, OPEN);
+  assert.equal(call(links, "x/p.go", "x.M").target, "x/p.go:method:I.M");
+  // Methods promoted from two embedded types satisfy the interface.
+  const local = links.find(
+    (link) =>
+      link.kind === "implements" &&
+      link.file === "v0/p.go" &&
+      link.at.startsWith("l "),
+  );
+  assert.equal(local?.target, "v0/p.go:interface:i");
 });
 
 test("embeds links to function-local types resolve to the local symbol", async () => {
@@ -226,7 +203,7 @@ test("embeds links to function-local types resolve to the local symbol", async (
   );
 });
 
-test("a call on a type-parameter value includes the constraint method, or is unresolved", async () => {
+test("a call on a type-parameter value links to the constraint method, or is unresolved", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -245,12 +222,7 @@ test("a call on a type-parameter value includes the constraint method, or is unr
   const constrained = links.find(
     (link) => link.at === "v.Close" && link.data.expr.x.c,
   );
-  assert.equal(constrained.target, null);
-  assert.deepEqual(constrained.candidates, [
-    "p/p.go:method:(A).Close",
-    "p/p.go:method:(B).Close",
-    "p/p.go:method:Closer.Close",
-  ]);
+  assert.equal(constrained.target, "p/p.go:method:Closer.Close");
   const anyCalls = links.filter(
     (link) =>
       link.kind === "calls" &&
@@ -265,14 +237,10 @@ test("a call on a type-parameter value includes the constraint method, or is unr
   }
   // Generic struct field typed by a type parameter: receiver type params carry no constraint here.
   const field = call(links, "p/p.go", "b.v.Close");
-  assert.equal(field.target, null);
-  assert.ok(
-    !field.candidates.length ||
-      field.candidates.includes("p/p.go:method:Closer.Close"),
-  );
+  assert.ok([null, "p/p.go:method:Closer.Close"].includes(field.target));
 });
 
-test("interface dispatch keeps sets up to its own cap; unknown receivers keep the smaller cap", async () => {
+test("an interface call has one target however many types implement it; unknown receivers keep their cap", async () => {
   const types = (prefix, count, method) =>
     Array.from(
       { length: count },
@@ -290,16 +258,10 @@ test("interface dispatch keeps sets up to its own cap; unknown receivers keep th
       "func Use(i I, j J) { i.M(); j.N(); for _, x := range []interface{ M() }{} { x.M() } }",
     ),
   });
-  // Under the cap: the complete set, with no overflow note.
-  const listed = call(links, "p/p.go", "i.M");
-  assert.equal(listed.candidates.length, 31);
-  assert.equal(listed.data.overflow, undefined);
-  // Over the cap: unresolved, name kept, never a truncated list; the reason is on the link.
-  const dispatch = call(links, "p/p.go", "j.N");
-  assert.equal(dispatch.target, null);
-  assert.deepEqual(dispatch.candidates, []);
-  assert.equal(dispatch.targetName, "j.N");
-  assert.deepEqual(dispatch.data.overflow, { candidates: 61, cap: 50 });
+  assert.equal(call(links, "p/p.go", "i.M").target, "p/p.go:method:I.M");
+  const many = call(links, "p/p.go", "j.N");
+  assert.equal(many.target, "p/p.go:method:J.N");
+  assert.equal(many.data.overflow, undefined);
   // 30 possible methods by name exceed the unknown-receiver cap of 20.
   const byName = call(links, "p/p.go", "x.M");
   assert.deepEqual(byName.candidates, []);
@@ -334,10 +296,11 @@ test("calls through named func types use the type's declared results", async () 
       "p/p.go:method:(*prod).Wait",
       at,
     );
-  // A named func type returning an interface: interface dispatch, not a name guess.
-  const job = call(links, "p/p.go", "r.job().Wait");
-  assert.ok(job.candidates.includes("p/p.go:method:Job.Wait"));
-  assert.deepEqual(job.data.open, OPEN);
+  // A named func type returning an interface: its method, not a name guess.
+  assert.equal(
+    call(links, "p/p.go", "r.job().Wait").target,
+    "p/p.go:method:Job.Wait",
+  );
 });
 
 test("the builtin flag is set only when the builtin is what is called", async () => {

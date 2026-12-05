@@ -171,7 +171,7 @@ const CASES = [
   ],
 ];
 
-test("signature identity annotates implements and never removes a dispatch member", async () => {
+test("implements is definite exactly when every signature is identical by type identity", async () => {
   const pkg = (name) =>
     lines(`package ${name}`, "type T struct{}", "type R struct{}");
   const files = { "go.mod": MOD, "a/a.go": pkg("a"), "b/b.go": pkg("b") };
@@ -208,21 +208,22 @@ test("signature identity annotates implements and never removes a dispatch membe
         item.targetName === `I${index}`,
     );
     assert.ok(link, `${label}: the type is never excluded by identity`);
-    assert.equal(link.target, null, `${label}: implements is never definite`);
     assert.equal(link.data.identity, expected, label);
-    const dispatch = call(links, `c${index}/i.go`, `x.M${index}`);
-    assert.ok(dispatch.data.open, `${label}: dispatch is always open`);
-    assert.ok(
-      dispatch.candidates.includes(`${typeFile}:method:(T${index}).M${index}`),
-      `${label}: never removed`,
+    assert.equal(
+      link.target,
+      expected === "identical" ? `c${index}/i.go:interface:I${index}` : null,
+      label,
+    );
+    assert.equal(
+      call(links, `c${index}/i.go`, `x.M${index}`).target,
+      `c${index}/i.go:method:I${index}.M${index}`,
+      label,
     );
   }
-  assert.equal(
-    links.find((link) => link.kind === "implements" && link.file === "g/g.go")
-      ?.data.identity,
-    UNKNOWN,
+  // A type parameter in the signature: not proven, so not definite.
+  const generic = links.find(
+    (link) => link.kind === "implements" && link.file === "g/g.go",
   );
-  assert.ok(
-    call(links, "g/g.go", "x.M").candidates.includes("g/g.go:method:(S).M"),
-  );
+  assert.equal(generic?.data.identity, UNKNOWN);
+  assert.equal(generic?.target, null);
 });

@@ -159,7 +159,7 @@ test("opt-in off: no toolchain fact anywhere, the same with no, empty or false s
 });
 
 test(
-  "upgrades: inferred types, generics, promotion, and a verified implementer set",
+  "upgrades: inferred types, generics, promotion; interface calls confirmed; verified implements",
   needsGo,
   async () => {
     const off = await index("basic");
@@ -185,33 +185,16 @@ test(
       link(dump, "app/app.go", "c.Close").target,
       "store/store.go:(*Base).Close",
     );
-    // Dispatch: the source-only set lists Logger.Write (same counts, other
-    // types); the verified set does not.
-    assert.ok(
-      link(off, "app/app.go", "w.Write").candidates.includes(
-        "store/store.go:(Logger).Write",
-      ),
-    );
-    const set = link(dump, "app/app.go", "w.Write");
-    assert.deepEqual(set.candidates, [
-      "store/store.go:(*File).Write",
-      "store/store.go:Writer.Write",
-    ]);
-    assert.equal(set.data.toolchain.upgrade, "verified");
-    assert.deepEqual(set.data.open, {
-      reason: "external-implementers-possible",
-    });
-    // A generic implementer, or one in a _test.go file, may be the dynamic
-    // value: no implementer set is claimed, the source-only set stands.
-    for (const at of ["s.Shut", "p.Ping"]) {
-      const kept = link(dump, "store/store.go", at);
-      assert.deepEqual(
-        kept.candidates,
-        link(off, "store/store.go", at).candidates,
-        at,
+    // An interface call: the interface method, source-only and confirmed.
+    for (const graph of [off, dump])
+      assert.equal(
+        link(graph, "app/app.go", "w.Write").target,
+        "store/store.go:Writer.Write",
       );
-      assert.equal(kept.data.toolchain, undefined, at);
-    }
+    assert.equal(
+      link(dump, "app/app.go", "w.Write").data.toolchain.from,
+      "definite",
+    );
     // implements: the toolchain's pairs are definite, to the interface, and
     // the same-count Logger is not one; the generic Pool's source-only link
     // stands (the toolchain does not instantiate generics).
@@ -226,14 +209,15 @@ test(
     ]);
     const writer = pairs.find((item) => item.at === "Writer");
     assert.equal(writer.data.pointerReceiver, true);
+    // Pool[T]'s Shut() error names no type parameter: every instantiation
+    // implements Shutter, proven from source.
     const shutter = pairs.find((item) => item.at === "Shutter");
-    assert.equal(shutter.target, null);
-    assert.equal(shutter.data.unverified, "structural-match-unverified");
+    assert.equal(shutter.target, "store/store.go:Shutter");
   },
 );
 
 test(
-  "a package with a type error: it and its importers stay source-only; no implementer sets",
+  "a package with a type error: it and its importers stay source-only; no toolchain implements",
   needsGo,
   async () => {
     const off = await index("typeerror");
@@ -258,19 +242,16 @@ test(
       link(dump, "good/good.go", "Talk").data.toolchain.origin,
       "toolchain",
     );
-    // ... but its dispatch set and implements pairs need an error-free universe.
-    const set = link(dump, "good/good.go", "s.Speak");
-    assert.deepEqual(
-      set.candidates,
-      link(off, "good/good.go", "s.Speak").candidates,
+    // ... and so is its interface call; implements pairs from the
+    // toolchain need an error-free universe.
+    assert.equal(
+      link(dump, "good/good.go", "s.Speak").target,
+      link(off, "good/good.go", "s.Speak").target,
     );
-    assert.equal(set.data.toolchain, undefined);
     assert.ok(
       dump.links
         .filter((item) => item.kind === "implements")
-        .every(
-          (item) => item.data.unverified === "structural-match-unverified",
-        ),
+        .every((item) => item.data.origin !== "toolchain"),
     );
   },
 );
