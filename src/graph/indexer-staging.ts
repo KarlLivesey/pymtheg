@@ -140,6 +140,32 @@ export function stageResult(staging: ParseStaging, file: AnalyzedFile): void {
     .run(file.path, JSON.stringify(file));
 }
 
+/**
+ * Rewrites the staged results in the order they were staged, a page at a
+ * time; only a result `revise` changes (a new object) is written again.
+ */
+export function reviseStagedResults(
+  staging: ParseStaging,
+  revise: (file: AnalyzedFile) => AnalyzedFile,
+): void {
+  const page = staging.db.prepare(
+    "SELECT rowid AS row, body FROM graph_results WHERE rowid > ? ORDER BY rowid LIMIT 200",
+  );
+  const update = staging.db.prepare(
+    "UPDATE graph_results SET body=? WHERE rowid=?",
+  );
+  for (let after = 0; ; ) {
+    const rows = page.all(after) as { row: number; body: string }[];
+    if (!rows.length) return;
+    for (const { row, body } of rows) {
+      const file = JSON.parse(body) as AnalyzedFile;
+      const revised = revise(file);
+      if (revised !== file) update.run(JSON.stringify(revised), row);
+      after = row;
+    }
+  }
+}
+
 /** The staged results' paths, in the order they were staged. */
 export function stagedResultPaths(staging: ParseStaging): string[] {
   return staging.db

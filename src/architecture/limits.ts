@@ -8,7 +8,6 @@ export const architectureLimits = Object.freeze({
   draftBytes: 16 * 1024 * 1024,
   maxDocuments: 4096,
   maxObservationParts: 10000,
-  maxRevisions: 10000,
   indexVisits: 1_000_000,
 });
 

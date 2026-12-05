@@ -109,12 +109,9 @@ export const indexSchema = z
       .default(architectureIndexVersion),
     id: z.string(),
     snapshotHash: z.string().optional(),
-    reviewRecords: z.array(acknowledgementSchema).max(10000).optional(),
+    reviewRecords: z.array(acknowledgementSchema).optional(),
     reviewRecordCount: z.number().int().nonnegative().optional(),
-    reviewedAgainst: z
-      .array(z.string().regex(/^[a-f0-9]{64}$/))
-      .max(10000)
-      .optional(),
+    reviewedAgainst: z.array(z.string().regex(/^[a-f0-9]{64}$/)).optional(),
     entities: z.array(entitySchema),
     edges: z.array(edgeSchema),
     documents: z.array(
@@ -139,12 +136,9 @@ export const revisionSchema = z
     created: z.string(),
     source: z.string(),
     snapshotHash: z.string().optional(),
-    reviewRecords: z.array(acknowledgementSchema).max(10000).optional(),
+    reviewRecords: z.array(acknowledgementSchema).optional(),
     reviewRecordCount: z.number().int().nonnegative().optional(),
-    reviewedAgainst: z
-      .array(z.string().regex(/^[a-f0-9]{64}$/))
-      .max(10000)
-      .optional(),
+    reviewedAgainst: z.array(z.string().regex(/^[a-f0-9]{64}$/)).optional(),
     parentId: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
