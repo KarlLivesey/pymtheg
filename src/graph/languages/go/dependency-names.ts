@@ -7,7 +7,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, posix } from "node:path";
 import type { ContextFile } from "../../types.js";
-import { fileConstraint, satisfiableOrdinary } from "./constraints.js";
+import {
+  fileConstraint,
+  type Formula,
+  satisfiableOrdinary,
+} from "./constraints.js";
 import { fileFacts } from "./extract-base.js";
 
 /** The package's name; or why it is not known from the module's source. */
@@ -86,9 +90,7 @@ export function goHeader(
       at = end + 2;
     } else break;
   }
-  const clause = /^package[ \t]+([\p{L}_][\p{L}\p{N}_]*)/u.exec(
-    text.slice(at),
-  );
+  const clause = /^package[ \t]+([\p{L}_][\p{L}\p{N}_]*)/u.exec(text.slice(at));
   if (!clause) return undefined;
   const lines = legacy.filter((line) => line.at < blank);
   const build =
@@ -147,7 +149,8 @@ export function cachedPackageName(
     return { missing: "unreadable" };
   }
   const directory = join(root, sub);
-  const names = new Set<string>();
+  /** Each package name with the builds that compile one of its files. */
+  const names = new Map<string, Formula>();
   for (const entry of entries) {
     if (
       !entry.endsWith(".go") ||
@@ -172,11 +175,22 @@ export function cachedPackageName(
     if (header.build !== undefined) fact.build = header.build;
     const formula = fileConstraint(fact);
     if (!formula) return { missing: "unreadable" };
-    const builds = satisfiableOrdinary([formula]);
-    if (builds === undefined) return { missing: "unreadable" };
-    if (builds) names.add(header.name);
+    const known = names.get(header.name);
+    names.set(header.name, known ? { k: "or", a: known, b: formula } : formula);
   }
-  return names.size === 1
-    ? { name: [...names][0]! }
+  // The name of every ordinary build that compiles some of the package's
+  // files and none of another name's (mixing names does not compile). A
+  // name only some builds give, or none, is not proven.
+  const possible: string[] = [];
+  for (const [name, formula] of names) {
+    const others = [...names]
+      .filter(([other]) => other !== name)
+      .map(([, other]): Formula => ({ k: "not", x: other }));
+    const builds = satisfiableOrdinary([formula, ...others]);
+    if (builds === undefined) return { missing: "unreadable" };
+    if (builds) possible.push(name);
+  }
+  return possible.length === 1 && possible[0] !== "main"
+    ? { name: possible[0]! }
     : { missing: "unreadable" };
 }
