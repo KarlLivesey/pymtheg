@@ -132,7 +132,6 @@ for (const item of ["graph", "runs"]) {
 
 test(
   "Studio in an uninitialized Git repo keeps a completed run cache out of Git status",
-  { timeout: 30000 },
   () =>
     fixture(async (root) => {
       git(root, "init", "--quiet");

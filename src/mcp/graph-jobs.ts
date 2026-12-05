@@ -15,7 +15,7 @@ import {
   liveChildGroups,
   releaseJobChildGroups,
 } from "../backends/child-groups.js";
-import type { ProcessClock } from "../backends/process.js";
+import { type ProcessClock, systemClock } from "../backends/process.js";
 
 /**
  * C-54: how long a cancel waits for the worker's answer while a child
@@ -25,10 +25,6 @@ import type { ProcessClock } from "../backends/process.js";
  * groups are killed either way.
  */
 export const CANCEL_GRACE_MS = 30_000;
-const systemClock: ProcessClock = {
-  schedule: (callback, milliseconds) => setTimeout(callback, milliseconds),
-  cancel: (handle) => clearTimeout(handle as NodeJS.Timeout),
-};
 export interface GraphJob {
   id: string;
   state: "running" | "complete" | "error" | "cancelled";
