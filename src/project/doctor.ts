@@ -243,14 +243,22 @@ async function codeGraph(): Promise<Check[]> {
  * source in Cargo's cache, which the Rust graph reads. Nothing is fetched.
  */
 async function rustDependencySource(): Promise<Check | undefined> {
+  const root = findProjectRoot(process.cwd());
   let text: string;
   try {
-    text = await readFile(
-      join(findProjectRoot(process.cwd()), "Cargo.lock"),
-      "utf8",
-    );
+    text = await readFile(join(root, "Cargo.lock"), "utf8");
   } catch {
-    return undefined;
+    try {
+      await stat(join(root, "Cargo.toml"));
+    } catch {
+      return undefined;
+    }
+    return {
+      name: "Rust dependency source",
+      status: "ready",
+      detail:
+        "No Cargo.lock; versions derived from the local cache (Cargo's resolver offline on a copy of the manifests; nothing is fetched)",
+    };
   }
   const { cargoHome, missingDependencySources } = await import(
     "../graph/languages/rust/dependency-source.js"
