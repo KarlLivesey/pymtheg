@@ -33,10 +33,15 @@ const rustScopedKinds = [
  * `sourceOf` and `sourceByFile` its current sources; the edit keeps its own
  * created files.
  */
-export function rustEditor({ random, pick, scopedMix, signatureTargets, sourceOf, sourceByFile }) {
+export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTargets, sourceOf, sourceByFile }) {
   const rustCreated = [];
+  // Name delta: renamed functions get their old names back, methods are
+  // added to impl blocks, and added functions are removed again.
+  const renamed = [];
+  const exported = [];
+  const nameKinds = nameDelta ? ["restore", "restore", "restore", "method", "method", "unexport"] : [];
   function rustEdit(step, file, source) {
-    const kind = pick(scopedMix ? rustScopedKinds : rustKinds);
+    const kind = pick([...(scopedMix ? rustScopedKinds : rustKinds), ...nameKinds]);
     const insert = (at, text) => source.slice(0, at) + text + source.slice(at);
     // After any inner attributes, doc comments and blank lines at the top.
     const head = /^(?:\s*(?:#!\[[^\n]*\]|\/\/[^\n]*)\n)*/.exec(source)[0].length;
@@ -74,12 +79,42 @@ export function rustEditor({ random, pick, scopedMix, signatureTargets, sourceOf
         }
         break;
       }
-      case "export":
-        return {
-          file,
-          kind,
-          text: source + `\npub fn ${name}() -> u32 {\n    1\n}\n`,
-        };
+      case "export": {
+        const added = `\npub fn ${name}() -> u32 {\n    1\n}\n`;
+        if (nameDelta) exported.push({ file, added });
+        return { file, kind, text: source + added };
+      }
+      case "unexport": {
+        while (exported.length) {
+          const back = exported.splice(Math.floor(random() * exported.length), 1)[0];
+          const text = sourceOf(back.file);
+          if (text.includes(back.added))
+            return { file: back.file, kind, text: text.replace(back.added, "") };
+        }
+        break;
+      }
+      case "method": {
+        const impls = [...source.matchAll(/^impl[^\n;]*\{$/gm)];
+        if (impls.length) {
+          const match = pick(impls);
+          return {
+            file,
+            kind,
+            text: insert(match.index + match[0].length, `\n    pub fn ${name}(&self) -> u32 {\n        1\n    }`),
+          };
+        }
+        break;
+      }
+      case "restore": {
+        while (renamed.length) {
+          const back = renamed.splice(Math.floor(random() * renamed.length), 1)[0];
+          const text = sourceOf(back.file);
+          const header = new RegExp(`(\\bfn\\s+)${back.from}(?=\\s*[<(])`, "u");
+          if (header.test(text))
+            return { file: back.file, kind, text: text.replace(header, `$1${back.to}`) };
+        }
+        break;
+      }
       case "signature": {
         const start = Math.floor(random() * signatureTargets.length);
         for (const { file: targetFile, name: targetName } of [
@@ -88,12 +123,14 @@ export function rustEditor({ random, pick, scopedMix, signatureTargets, sourceOf
         ]) {
           const text = sourceOf(targetFile);
           const header = new RegExp(`(\\bfn\\s+)${targetName}(?=\\s*[<(])`, "u");
-          if (header.test(text))
+          if (header.test(text)) {
+            renamed.push({ file: targetFile, from: name, to: targetName });
             return {
               file: targetFile,
               kind,
               text: text.replace(header, `$1${name}`),
             };
+          }
         }
         break;
       }
