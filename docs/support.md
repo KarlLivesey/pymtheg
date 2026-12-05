@@ -1418,7 +1418,13 @@ older than 1.22; `not-indexed`). Turning it on or off makes the next query sync.
 An unreadable `.pymtheg/settings.json` keeps every route off with a
 `settings-unreadable` warning.
 
-**Rust toolchain route (opt-in, C-43; decisions D17, D21, D22).** On a
+**Rust toolchain route (opt-in, C-43; decisions D17, D21, D22).** Source
+first: when the route's index is not cached, `pymtheg graph index` first
+publishes source-only Rust answers (`toolchain.rust.state` `stale`,
+`pending: true`), then runs the route and publishes its answers, with
+progress. Over MCP every sync publishes source first, and the server then
+runs the route as a separate `pymtheg graph index` process; later queries
+read its answers. On a
 checkout trusted on this machine (below), indexing runs `rust-analyzer` from
 `PATH`, or the absolute path named in your own trust answer file (never one
 that resolves inside the checkout), as `rust-analyzer scip`, and joins its

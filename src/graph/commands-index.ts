@@ -143,6 +143,11 @@ export async function runCommandIndex(
                 : { mode: "defer" };
           if (state === "stale" && request.command !== "index")
             rustRefresh = { mode: "defer" };
+          // Source first: a run that would start the route uses its cache
+          // or leaves it to a later index, so source answers come at once.
+          rustRefresh ??= request.rustSourceFirst
+            ? { mode: "source-first" }
+            : undefined;
         }
         return result;
       };
