@@ -417,8 +417,9 @@ expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFi
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their
-certainty. `summary.toolchain` carries the route state; unusually large state is
-marked `toolchainTruncated` with an exact detail reference. The core's
+certainty. `summary.toolchain` carries each route's state, version and link
+counts; its cache key, tool paths and compiler probe are in section `detail`
+(ref `toolchain`) and in `pymtheg doctor`. The core's
 `toolchain-inputs-not-rechecked` warning is preserved on no-sync answers: stored
 toolchain decisions are not a fresh compiler check. These fields do not promote
 a candidate or unresolved call to definite.
