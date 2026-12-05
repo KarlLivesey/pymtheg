@@ -201,6 +201,12 @@ async function indexStaged(
     contexts,
     unfinished,
   );
+  // Followed context files, before and now, with the module that follows each.
+  const followedContexts = new Map(
+    [...oldContexts, ...contexts].flatMap((file) =>
+      file.followedBy ? [[file.path, file.followedBy] as const] : [],
+    ),
+  );
   // A change in ownership or membership can affect project-wide lookups.
   const canReuse =
     !unfinished &&
@@ -318,6 +324,7 @@ async function indexStaged(
     contexts,
     changed,
     changedContexts,
+    followedContexts,
     indexedBefore,
     staging,
     reusing,

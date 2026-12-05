@@ -1,8 +1,8 @@
 {
  "note": "test:full, concurrency 4, dev server, 2026-12-05",
  "listFloorMs": 1000,
- "units": 1368,
- "totalMs": 2354821,
+ "units": 1353,
+ "totalMs": 2323790,
  "files": [
   {
    "file": "test/graph-typescript-reindex.test.mjs",
@@ -753,7 +753,7 @@
    "ms": 32190,
    "listed": [
     {
-     "name": "a config extended by package name through an installed workspace link is read; an absent one stays incomplete",
+     "name": "a config extended by package name through an installed workspace link is read, in any folder; an absent one stays incomplete",
      "suites": [],
      "ms": 9815
     },
@@ -1424,11 +1424,11 @@
   },
   {
    "file": "test/graph-typescript-globals.test.mjs",
-   "units": 5,
-   "ms": 20528,
+   "units": 4,
+   "ms": 15822,
    "listed": [
     {
-     "name": "an expected missing global type package keeps overlapping runtime declarations open",
+     "name": "an expected missing global type package keeps overlapping runtime declarations open; another missing one withholds globals",
      "suites": [],
      "ms": 5889
     },
@@ -1436,11 +1436,6 @@
      "name": "Node evidence from sibling files and missing package types applies to the compiler program",
      "suites": [],
      "ms": 4784
-    },
-    {
-     "name": "test globals require program evidence and respect shadowing",
-     "suites": [],
-     "ms": 4706
     },
     {
      "name": "Node runtime evidence in a JavaScript file keeps shared globals open",
@@ -1562,14 +1557,9 @@
   },
   {
    "file": "test/graph-typescript-installed-globals.test.mjs",
-   "units": 9,
-   "ms": 19299,
+   "units": 7,
+   "ms": 13564,
    "listed": [
-    {
-     "name": "captured competing test types use the compiler's global symbol",
-     "suites": [],
-     "ms": 3566
-    },
     {
      "name": "an augmentation does not own a synthetic default export",
      "suites": [],
@@ -1584,11 +1574,6 @@
      "name": "a merged global beside an unread file stays withheld",
      "suites": [],
      "ms": 2428
-    },
-    {
-     "name": "globals that competing test packages both declare are not a merged global",
-     "suites": [],
-     "ms": 2169
     },
     {
      "name": "an installed directory augmentation keeps the original type identity",
@@ -1915,23 +1900,13 @@
   },
   {
    "file": "test/graph-typescript-emit.test.mjs",
-   "units": 8,
-   "ms": 15456,
+   "units": 5,
+   "ms": 8535,
    "listed": [
-    {
-     "name": "plain builds prove a declaration entry, and visible rollups and rewrites rule out the assumption",
-     "suites": [],
-     "ms": 3772
-    },
     {
      "name": "a missing declaration follows its exact emit path and the barrel's renamed exports",
      "suites": [],
      "ms": 2561
-    },
-    {
-     "name": "a visible bundler config must name the mapped source literally",
-     "suites": [],
-     "ms": 2115
     },
     {
      "name": "the importer selects source conditions and existing outputs before considering emit proofs",
@@ -1952,11 +1927,6 @@
      "name": "a JavaScript-only emit cannot lend the TypeScript source's types or values",
      "suites": [],
      "ms": 1152
-    },
-    {
-     "name": "a tsup CLI entry can override the manifest entry",
-     "suites": [],
-     "ms": 1034
     }
    ]
   },
@@ -2122,48 +2092,6 @@
      "name": "not-a-module means only that the target file has no exports",
      "suites": [],
      "ms": 1032
-    }
-   ]
-  },
-  {
-   "file": "test/graph-typescript-build-output.test.mjs",
-   "units": 7,
-   "ms": 13636,
-   "listed": [
-    {
-     "name": "rollup output.file names its source; unreadable roll-ups and entries give no route; stripInternal from any governing config withholds @internal",
-     "suites": [],
-     "ms": 2742
-    },
-    {
-     "name": "the src/ twin of a missing output: one or two output folders, any source extension",
-     "suites": [],
-     "ms": 2505
-    },
-    {
-     "name": "a config a script names with -c, and the compiler emit under Wireit or beside a roll-up",
-     "suites": [],
-     "ms": 2173
-    },
-    {
-     "name": "a bundler config's literal entries name the source, through a top-level const and a helper call",
-     "suites": [],
-     "ms": 1946
-    },
-    {
-     "name": "an API Extractor roll-up follows its main entry; trimmed @internal declarations are withheld, @beta trimming has no route",
-     "suites": [],
-     "ms": 1908
-    },
-    {
-     "name": "readable entries that list other outputs, two configs that disagree, or no source leave the link unresolved",
-     "suites": [],
-     "ms": 1201
-    },
-    {
-     "name": "existing output wins over every convention",
-     "suites": [],
-     "ms": 1161
     }
    ]
   },
@@ -2384,7 +2312,7 @@
    "ms": 11877,
    "listed": [
     {
-     "name": "settings from an uncaptured base config: workspace packages shadowed by paths",
+     "name": "settings from a base config the extends chain names: workspace packages shadowed by paths",
      "suites": [],
      "ms": 1668
     },
@@ -2394,12 +2322,12 @@
      "ms": 1525
     },
     {
-     "name": "settings from an uncaptured base config: moduleResolution",
+     "name": "settings from a base config the extends chain names: moduleResolution",
      "suites": [],
      "ms": 1522
     },
     {
-     "name": "settings from an uncaptured base config: paths alias",
+     "name": "settings from a base config the extends chain names: paths alias",
      "suites": [],
      "ms": 1484
     },
@@ -3899,12 +3827,6 @@
    "file": "test/cost-budgets.test.mjs",
    "units": 4,
    "ms": 34,
-   "listed": []
-  },
-  {
-   "file": "test/graph-typescript-entry-convention.test.mjs",
-   "units": 2,
-   "ms": 33,
    "listed": []
   },
   {

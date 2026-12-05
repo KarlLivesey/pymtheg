@@ -69,11 +69,9 @@ export const grouped = (value: number) =>
 export const CONTEXT_PATTERNS = [
   "*tsconfig*.json",
   "*jsconfig*.json",
-  // Shared configs that other configs extend by package name (C-39):
-  // `astro/tsconfigs/strict`, `@turbo/tsconfig/library.json`,
-  // `@repo/typescript-config/nextjs.json`.
+  // Shared configs in a folder named for them (C-39). Any other file a
+  // config's `extends` names is captured by following it (project-follow.ts).
   "**/*tsconfig*/*.json",
-  "**/typescript-config/*.json",
   "package.json",
   "pnpm-workspace.yaml",
   ...denoConfigPatterns,

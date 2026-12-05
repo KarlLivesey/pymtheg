@@ -15,6 +15,7 @@ import {
   keyOf,
   MODULE_KEY,
   kindOf,
+  localBinding,
   nameOf,
   objectMember,
   overloadHead,
@@ -29,7 +30,6 @@ import {
   isEntityChain,
   isLimit,
   LIMIT,
-  syntax,
 } from "./extract-context.js";
 
 /** Visits the file's nodes and records each one's symbols and links. */
@@ -41,12 +41,10 @@ export function nodeVisitor(state: ExtractionState) {
     context,
     file,
     keys,
-    lexicalReferences,
     links,
     moduleKey,
     path,
     range,
-    scopedNames,
     symbols,
     uncertainAt,
     uncertainReason,
@@ -58,6 +56,20 @@ export function nodeVisitor(state: ExtractionState) {
       // An overload's later signatures share the first one's symbol.
       const member = overloadHead(node) === node && objectMember(node);
       if (member) symbols.push(member);
+      else {
+        // A leaf: links inside it keep the enclosing owner.
+        const local = localBinding(node);
+        if (local) {
+          symbols.push(local);
+          links.push({
+            sourceKey: keyOf(enclosingAnchor(node)),
+            kind: "contains",
+            targetName: local.identity,
+            range: local.range,
+            data: { targets: [{ file: path, key: local.key }] },
+          });
+        }
+      }
     }
     if (anchor === node) {
       const key = keyOf(node);
@@ -440,49 +452,8 @@ export function nodeVisitor(state: ExtractionState) {
         ts.isStringLiteralLike(argument.literal)
       )
         ex.moduleLink(owner, argument.literal, { typeOnly: true });
-    } else if (
-      ts.isIdentifier(node) &&
-      scopedNames.has(node.text) &&
-      !ex.limited
-    ) {
-      const parent = node.parent;
-      const shorthand =
-        ts.isShorthandPropertyAssignment(parent) && parent.name === node;
-      if (
-        (shorthand || syntax.isInExpressionContext(node)) &&
-        !(ts.isPropertyAccessExpression(parent) && parent.name === node) &&
-        !(
-          (ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
-          parent.expression === node
-        ) &&
-        !(ts.isTaggedTemplateExpression(parent) && parent.tag === node) &&
-        !insideWith(node)
-      ) {
-        const symbol = shorthand
-          ? checker.getShorthandAssignmentValueSymbol(parent)
-          : ex.symbolOf(node);
-        const declaration = symbol?.valueDeclaration;
-        const local = declaration && anchorOf(declaration);
-        if (
-          local &&
-          local.getSourceFile() === file &&
-          isScopedDeclaration(local)
-        ) {
-          let seen = lexicalReferences.get(owner);
-          if (!seen) lexicalReferences.set(owner, (seen = new Set()));
-          if (!seen.has(local)) {
-            seen.add(local);
-            ex.link(
-              owner,
-              "references",
-              node.text,
-              node,
-              ex.targetsOf(symbol, "value"),
-            );
-          }
-        }
-      }
-    }
+    } else if (ts.isIdentifier(node) && !ex.limited)
+      ex.valueReference(owner, node);
     return owner;
   }
   /** Visits a node: its own links in a guard, then its children. */
