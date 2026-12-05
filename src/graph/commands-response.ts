@@ -221,6 +221,12 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Some module phases failed; inspect sync.report. Unresolved links are not proof of absence.",
       files: [],
     });
+  if (report?.writesWithoutLog)
+    response.warnings.push({
+      code: "store-without-write-ahead-log",
+      message: `${report.writesWithoutLog} writes committed one at a time: another program was reading the graph store when they began. Slower; the answers are the same.`,
+      files: [],
+    });
   for (const { code, message, files } of report?.notices ?? [])
     response.warnings.push({ code, message, files });
   if (store && !trusted)
