@@ -96,10 +96,12 @@ export function fingerprintText(
     keep(itemOffset(facts.implKey));
     if (Array.isArray(facts.macroArguments))
       for (const start of facts.macroArguments) keep(start);
-    let recipe: unknown = facts.receiverExpr;
-    while (recipe !== undefined) {
-      keep(itemOffset(record(recipe).ik));
-      recipe = record(recipe).e;
+    for (const name of ["receiverExpr", "argumentExpr"]) {
+      let recipe: unknown = facts[name];
+      while (recipe !== undefined) {
+        keep(itemOffset(record(recipe).ik));
+        recipe = record(recipe).e;
+      }
     }
   }
   const starts = (name: string) =>
@@ -153,8 +155,8 @@ export function fingerprintText(
       if (name in fields) ranked[name] = rankSpan(fields[name]!);
     if (Array.isArray(fields.macroArguments))
       ranked.macroArguments = fields.macroArguments.map(rank);
-    if ("receiverExpr" in fields)
-      ranked.receiverExpr = rankRecipe(fields.receiverExpr);
+    for (const name of ["receiverExpr", "argumentExpr"])
+      if (name in fields) ranked[name] = rankRecipe(fields[name]!);
     return ranked;
   };
   return JSON.stringify([
