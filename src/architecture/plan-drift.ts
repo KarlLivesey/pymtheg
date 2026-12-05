@@ -3,9 +3,9 @@
  *
  * A planned connection is a link between two planning records (`plan:A`
  * depends-on `plan:B`, …). A code connection between two records is a graph
- * link from code inside one record's linked symbols (the symbol and the
- * symbols nested in it) to one of the other record's linked symbols, with a
- * known target set. Pairs are compared without direction, because planning
+ * link with a known target set from one record's code to the other's, where a
+ * record's code is its linked symbols with their members and nested symbols
+ * (`plan-ownership.ts`). Pairs are compared without direction, because planning
  * kinds such as `satisfies` or `tests` can point either way.
  *
  * - `unplanned`: the code connects two records the plan does not.
@@ -19,6 +19,7 @@ import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { requirePlanSnapshot } from "./plan-versions-store.js";
 import { planVersionsSchema } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
+import { ownedSymbols } from "./plan-ownership.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 
 export interface DriftPair {
@@ -41,14 +42,6 @@ export interface PlanDrift {
 
 const pairKey = (a: string, b: string) =>
   a < b ? JSON.stringify([a, b]) : JSON.stringify([b, a]);
-
-/** Symbols nested in (or equal to) `symbol`, by source range in its file. */
-function within(symbol: GraphSymbol, fileSymbols: readonly GraphSymbol[]) {
-  return fileSymbols.filter(
-    (s) =>
-      s.range.start >= symbol.range.start && s.range.end <= symbol.range.end,
-  );
-}
 
 const targets = (link: GraphLink) =>
   link.resolution !== "resolved"
@@ -76,9 +69,6 @@ export async function planDrift(
     const ids = links.flatMap((l) => (l.graphId ? [l.graphId] : []));
     if (ids.length) recordSymbols.set("plan:" + item, ids);
   }
-  const owner = new Map<string, string>();
-  for (const [record, ids] of recordSymbols)
-    for (const id of ids) owner.set(id, record);
   const planned = new Map<string, DriftPair & { kind: string }>();
   for (const item of snapshot.plan.items)
     for (const link of item.links) {
@@ -102,43 +92,50 @@ export async function planDrift(
   try {
     graphStore.readCommandSnapshot(graph, () => {
       const view = graphView(graph, snapshot.graph?.failedFiles ?? []);
+      // Each record's code: its linked symbols with their members and nested
+      // symbols. A symbol linked directly belongs to that record first.
+      const owned = new Map<string, GraphSymbol[]>();
+      const owner = new Map<string, string>();
+      for (const [record, ids] of recordSymbols)
+        for (const id of ids) owner.set(id, record);
       for (const [record, ids] of recordSymbols)
         for (const id of ids) {
           const symbol = graphStore.getSymbol(graph, id);
           if (!symbol) continue;
           if (view.fileStatus(symbol.file)?.status !== "clean")
             uncertain.set(record, `${symbol.file} did not parse cleanly`);
-          const nested = within(
-            symbol,
-            graphStore.findSymbols(graph, { file: symbol.file }),
-          );
-          for (const source of nested)
-            for (const link of graphStore.outgoing(graph, source.id)) {
-              if (link.resolution === "unresolved")
-                uncertain.set(
-                  record,
-                  `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`,
-                );
-              for (const target of targets(link)) {
-                const other = owner.get(target);
-                if (!other || other === record) continue;
-                const key = pairKey(record, other);
-                const entry = found.get(key) ?? {
-                  from: record,
-                  to: other,
-                  via: [],
-                };
-                if (entry.via.length < 3)
-                  entry.via.push({
-                    from: source.identity,
-                    to: graphStore.getSymbol(graph, target)?.identity ?? target,
-                    path: link.file,
-                    kind: link.kind,
-                  });
-                found.set(key, entry);
-              }
-            }
+          const list = ownedSymbols(graph, symbol);
+          owned.set(record, [...(owned.get(record) ?? []), ...list]);
+          for (const s of list) if (!owner.has(s.id)) owner.set(s.id, record);
         }
+      for (const [record, nested] of owned) {
+        for (const source of nested.filter((s) => owner.get(s.id) === record))
+          for (const link of graphStore.outgoing(graph, source.id)) {
+            if (link.resolution === "unresolved")
+              uncertain.set(
+                record,
+                `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`,
+              );
+            for (const target of targets(link)) {
+              const other = owner.get(target);
+              if (!other || other === record) continue;
+              const key = pairKey(record, other);
+              const entry = found.get(key) ?? {
+                from: record,
+                to: other,
+                via: [],
+              };
+              if (entry.via.length < 3)
+                entry.via.push({
+                  from: source.identity,
+                  to: graphStore.getSymbol(graph, target)?.identity ?? target,
+                  path: link.file,
+                  kind: link.kind,
+                });
+              found.set(key, entry);
+            }
+          }
+      }
     });
   } finally {
     graphStore.close(graph);
