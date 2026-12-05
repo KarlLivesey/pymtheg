@@ -244,6 +244,23 @@ test("doctor says when Cargo.lock's pinned sources are missing, without failing"
   assert.equal(report.ready, true);
   assert.equal(status, 0);
 });
+test("doctor says a project without Cargo.lock derives versions from the local cache", async (t) => {
+  const project = await mkdtemp(join(tmpdir(), "pym-doctor-nolock-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(join(project, ".git"));
+  await writeFile(
+    join(project, "Cargo.toml"),
+    '[package]\nname = "app"\nversion = "0.1.0"\n',
+  );
+  const { status, report } = doctor({ cwd: project });
+  const check = byName(report)["Rust dependency source"];
+  assert.equal(check?.status, "ready", JSON.stringify(check));
+  assert.match(
+    check.detail,
+    /^No Cargo\.lock; versions derived from the local cache/,
+  );
+  assert.equal(status, 0);
+});
 test("doctor exits 3 when an engine probe fails", () => {
   const { status, report } = doctor({ preload: failWorker });
   const checks = byName(report);

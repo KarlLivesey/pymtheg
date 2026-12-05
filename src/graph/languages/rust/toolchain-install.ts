@@ -66,7 +66,7 @@ const find = (name: string, dirs: readonly string[]): string | undefined => {
  * on the user's PATH. Not resolved through symlinks: a rustup proxy picks
  * the tool by the name it is run as.
  */
-function locate(
+export function locate(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
 ): { analyzer: string; cargo: string; rustc: string } | Unavailable {

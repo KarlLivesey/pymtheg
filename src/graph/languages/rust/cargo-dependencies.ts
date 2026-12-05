@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One manifest's dependency edges: its `[patch]`/`[replace]` overrides and
 // each dependency's binding, manifest, conditions and registry facts.
+import { derivedLock } from "./cargo-derived-lock.js";
 import { posix as p } from "node:path";
 import { table, type TomlTable } from "./toml.js";
 import type { cargoSources } from "./cargo-sources.js";
@@ -251,7 +252,10 @@ export function dependencyEdges(scope: DependencyScope): {
             ? {
                 registryVersion: selected,
                 libraryVersion: selected,
-                libraryVersionSource: lockPath,
+                // A lock derived from the local cache says so.
+                libraryVersionSource: derivedLock(lock.locks.get(lockPath))
+                  ? `${lockPath} (derived from the local cache)`
+                  : lockPath,
               }
             : requirement && !lock.locks.has(lockPath)
               ? { registryRequirement: requirement }

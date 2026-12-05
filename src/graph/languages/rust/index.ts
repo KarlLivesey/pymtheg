@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { LanguageModule } from "../../types.js";
+import type { LanguageModule, ToolchainRequest } from "../../types.js";
+import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { locate } from "./toolchain-install.js";
 import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
@@ -14,6 +16,7 @@ import {
 import { rustPhases } from "./index-phases.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
+import { withDerivedLocks } from "./cargo-derived-lock.js";
 
 export {
   analysisInput,
@@ -23,15 +26,40 @@ export {
 } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";
 
+/**
+ * The Cargo contexts the phases read, with a lock derived from the local
+ * cache beside every workspace root that commits none.
+ */
+async function rustContexts(
+  contextFiles: Parameters<typeof cargoInputs>[0],
+  toolchain?: ToolchainRequest,
+) {
+  // Cargo runs only on the trusted route, never from inside the checkout.
+  let cargo;
+  if (toolchain) {
+    const tools = locate(toolchain.setting, toolchain.environment);
+    if (
+      !("unavailable" in tools) &&
+      !(await toolInsideCheckout(tools.cargo, toolchain.root))
+    )
+      cargo = { path: tools.cargo, env: toolchain.environment };
+  }
+  return withDerivedLocks(
+    cargoInputs(contextFiles),
+    cargoHome(process.env),
+    cargo,
+  );
+}
+
 /** The locked dependency sources the phases may read (docs/decisions.md). */
-async function sourcesFor(contextFiles: Parameters<typeof cargoInputs>[0]) {
+async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
-  return dependencySources(cargoInputs(contextFiles), cargoHome(process.env));
+  return dependencySources(contexts, cargoHome(process.env));
 }
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "82",
+  version: "1",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
@@ -55,6 +83,7 @@ const rust: LanguageModule = {
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
     if (!files.length) return [];
+    const contexts = await rustContexts(contextFiles, toolchain);
     const context: RustAnalysisInput = {
       projectId,
       files: files.map(({ path, module, result }) => {
@@ -103,8 +132,8 @@ const rust: LanguageModule = {
               : result,
         };
       }),
-      contextFiles: cargoInputs(contextFiles),
-      dependencySources: await sourcesFor(contextFiles),
+      contextFiles: contexts,
+      dependencySources: await sourcesFor(contexts),
       ...(route
         ? {
             toolchain: {
@@ -168,6 +197,7 @@ const rust: LanguageModule = {
     resolutionFiles,
   }) {
     if (!links.length) return [];
+    const contexts = await rustContexts(contextFiles);
     if (resolutionFiles) {
       // The scoped analysis proved these decisions with this exact input:
       // every stored record's links and symbols, ordered by the phase.
@@ -181,8 +211,8 @@ const rust: LanguageModule = {
           (records as readonly RustRecord[]).map(
             ({ path, module, result }) => ({ path, module, result }),
           ),
-          cargoInputs(contextFiles),
-          await sourcesFor(contextFiles),
+          contexts,
+          await sourcesFor(contexts),
         ),
         scope: [...resolutionFiles],
       };
@@ -198,8 +228,8 @@ const rust: LanguageModule = {
     // Parsed drafts and raw source text are not consumed by the resolver.
     const input = {
       projectId,
-      contextFiles: cargoInputs(contextFiles),
-      dependencySources: await sourcesFor(contextFiles),
+      contextFiles: contexts,
+      dependencySources: await sourcesFor(contexts),
       files: files
         .filter((file) => file.module === "rust")
         .map(({ path, module, result }) => {

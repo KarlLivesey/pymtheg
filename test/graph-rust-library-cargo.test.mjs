@@ -533,3 +533,30 @@ mod unread {
   // An import whose source is absent may be any trait.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
 });
+
+test("without Cargo.lock, dependency versions come from the local cache", async (t) => {
+  await registrySource(t, [
+    [
+      "ext",
+      "1.2.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="ext"\nversion="1.2.0"\nedition="2021"\n',
+        "src/lib.rs":
+          "pub trait Helper { fn help(&self) -> u8; }\npub struct Thing;\n",
+      },
+    ],
+  ]);
+  const lookup = await graph(
+    {
+      "src/lib.rs": `use ext::{Helper, Thing};
+fn f(s: String) { s.len(); }`,
+    },
+    { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
+  );
+  const [thing] = lookup("imports", "ext::Thing");
+  assert.equal(thing?.version, "1.2.0");
+  assert.match(thing?.versionSource, /derived from the local cache/);
+  // The source read through the derived lock shows `Helper` has no `len`.
+  assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
+});
