@@ -62,20 +62,25 @@ function literals(text) {
 }
 
 const names = corpusNames();
-const files = process.argv.length > 2
-  ? process.argv.slice(2)
-  : sources(join(root, "src/graph"));
+const files =
+  process.argv.length > 2
+    ? process.argv.slice(2)
+    : sources(join(root, "src/graph"));
 const problems = [];
 for (const file of files) {
   for (const { value, line } of literals(readFileSync(file, "utf8"))) {
     const parts = value.toLowerCase().split(/[/@:]+/);
     const hit = parts.find((part) => names.has(part));
     if (hit)
-      problems.push(`${relative(root, file)}:${line}: "${value}" names the corpus project "${hit}"`);
+      problems.push(
+        `${relative(root, file)}:${line}: "${value}" names the corpus project "${hit}"`,
+      );
   }
 }
 for (const problem of problems) console.error(problem);
 if (problems.length) {
-  console.error(`${problems.length} corpus name(s) in resolution or analysis code (no hard coding, AGENTS.md).`);
+  console.error(
+    `${problems.length} corpus name(s) in resolution or analysis code (no hard coding, AGENTS.md).`,
+  );
   process.exit(1);
 }
