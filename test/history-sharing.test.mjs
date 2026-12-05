@@ -16,6 +16,7 @@ import {
   withdrawStoreBranchReview,
   readStoreIndex,
   exportStoreRecordedHistory,
+  storeWithdrawalHistory,
   exportStoreHistory,
   importStoreHistory,
   readStoreDraft,
@@ -445,15 +446,14 @@ test("branch reviews and withdrawals travel with history, are attributed, and ne
     importStoreHistory(a, archive);
     assert.equal(reviewed(a), false);
     assert.deepEqual(
-      a
-        .withdrawalHistory(record.id, 0, 50)
+      storeWithdrawalHistory(a, record.id, 0, 50)
         .items.map((w) => w.reason)
         .sort(),
       ["Availability changed", "Durability changed"],
     );
-    const ack = a
-      .exportRecordedHistory()
-      .records.filter((r) => r.kind === "acknowledgement");
+    const ack = exportStoreRecordedHistory(a).records.filter(
+      (r) => r.kind === "acknowledgement",
+    );
     assert.equal(ack.length, 1);
 
     reviewStoreBranch(a, remote.id, local.id, {

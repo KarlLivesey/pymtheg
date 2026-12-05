@@ -73,7 +73,7 @@ test("only explicitly registered targets run and changed emitter entries require
       /already registered/,
     );
   } finally {
-    await registry?.close();
+    if (registry) await closeOutputRegistry(registry);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -134,7 +134,7 @@ test("closing the output registry cancels and reaps an active emitter", async ()
     );
   } finally {
     watcher?.close();
-    await registry?.close();
+    if (registry) await closeOutputRegistry(registry);
     await operation?.catch(() => {});
     await rm(root, { recursive: true, force: true });
   }

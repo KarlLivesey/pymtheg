@@ -19,7 +19,6 @@ import {
   openArchitectureStore,
   closeArchitectureStore,
   saveStoreCheckpoint,
-  readStoreIndex,
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { StudioService } from "../dist/studio/service.js";
@@ -441,7 +440,7 @@ test("link draft recovery is bounded, per-record and never persists review appro
   let store;
   try {
     store = await RecoveryStore.openOrCreate(root);
-    saveStoreCheckpoint(store, 0, {
+    store.save(0, {
       drafts: [],
       context: {
         file: "",
@@ -460,14 +459,14 @@ test("link draft recovery is bounded, per-record and never persists review appro
         ],
       },
     });
-    closeArchitectureStore(store);
+    store.close();
     store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(readStoreIndex(store).context.implementationDrafts, [
+    assert.deepEqual(store.read().context.implementationDrafts, [
       draft,
       { ...draft, planId: "R2", note: "Another plan" },
     ]);
   } finally {
-    if (store) closeArchitectureStore(store);
+    store?.close();
     await rm(root, { recursive: true, force: true });
   }
 });
