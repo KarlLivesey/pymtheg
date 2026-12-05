@@ -6,9 +6,16 @@ import { filesAt, summaries } from "./indexer-common.js";
 import {
   heldModulePaths,
   heldRecordsAt,
+  stagedResultPages,
+  stagedResultPaths,
   type ParseStaging,
 } from "./indexer-staging.js";
-import type { AnalysisInput, GraphFile, GraphStorage } from "./types.js";
+import type {
+  AnalysisInput,
+  AnalyzedFile,
+  GraphFile,
+  GraphStorage,
+} from "./types.js";
 
 /** Records are read and handled this many paths at a time. */
 export const ANALYSIS_PAGE = 256;
@@ -60,3 +67,21 @@ export async function analysisInput(
     },
   };
 }
+
+/** A module's analysis results: the paths it answered, and the results a page at a time. */
+export interface AnalysisResults {
+  readonly paths: () => string[];
+  readonly pages: () => Iterable<AnalyzedFile[]>;
+}
+/** Results the module returned, iterated where they are used, as before. */
+export const returnedResults = (
+  items: Iterable<AnalyzedFile>,
+): AnalysisResults => ({
+  paths: () => [...items].map((item) => item.path),
+  pages: () => pages(items),
+});
+/** Results the module emitted, staged one file at a time. */
+export const emittedResults = (staging: ParseStaging): AnalysisResults => ({
+  paths: () => stagedResultPaths(staging),
+  pages: () => stagedResultPages(staging, ANALYSIS_PAGE),
+});
