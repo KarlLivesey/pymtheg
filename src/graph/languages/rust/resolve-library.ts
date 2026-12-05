@@ -123,9 +123,23 @@ export function libraryAt(
     typeof d.libraryAttributeStart === "number"
       ? d.libraryAttributeStart
       : undefined;
+  // A macro path resolves at expansion time (see inScope). The prelude
+  // binds `derive` and any bare name `builtin` names.
+  const expansion = (prelude: string | undefined, lookup: () => Found) => {
+    st.expansionLookup = true;
+    st.expansionPrelude = prelude;
+    try {
+      return lookup();
+    } finally {
+      st.expansionLookup = false;
+      st.expansionPrelude = undefined;
+    }
+  };
   try {
     if (!st.libraryProbe && flavor === "derive") {
-      const derive = find(st, "derive", loc, scope, "macro");
+      const derive = expansion("derive", () =>
+        find(st, "derive", loc, scope, "macro"),
+      );
       if (!derive.complete || derive.library || derive.symbols.length)
         return refuseLibrary(
           st,
@@ -151,6 +165,10 @@ export function libraryAt(
       } finally {
         st.activeMacroImports.pop();
       }
+    } else if (namespace === "macro") {
+      result = expansion(bare && builtin ? head : undefined, () =>
+        find(st, written, loc, scope, namespace),
+      );
     } else {
       result = find(st, written, loc, scope, namespace);
     }
@@ -256,7 +274,9 @@ export function libraryAt(
       namespace === "macro" &&
       exported &&
       exported !== "multiple" &&
-      exported !== (flavor || "bang")
+      exported !== (flavor || "bang") &&
+      // A trait and a derive of the same name (`pub use derive_crate::*`).
+      !(exported === "type-derive" && flavor === "derive")
     )
       return refuseLibrary(st, "different macro namespace");
     if (explicitTrait) {

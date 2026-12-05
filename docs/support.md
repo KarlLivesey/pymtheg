@@ -651,8 +651,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   an unshadowed prelude name shared with `std` records its declaration in
   `core`. When `no_core` can apply, sysroot names need an explicit binding
   and implicit prelude targets stay open. The standard-library catalog can
-  verify explicit import namespaces; a registry crate's import namespace
-  stays unverified. A
+  verify explicit import namespaces. A registry crate's import namespace
+  is read from its source when Cargo.lock pins it by checksum and Cargo's
+  registry cache holds that archive (its items, modules, macros and
+  re-exports, every cfg alternative counted); otherwise, and when a module
+  on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
   explanation, including whole-crate imports and checkout candidate sets.
@@ -661,10 +664,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   name being looked up. The graph inspects captured `macro_rules!` arms,
   including reachable macros in the checkout, and recognizes the standard
   expression and literal-producing macros. Standard `thread_local!`
-  contributes its input names. A dependency crate's macro (bang, derive or
-  attribute) has no bounded set of names without its source, so names
-  beside it stay unresolved; the `rust-external-macro-name` assumption is
-  no longer applied. See [C-12](changes/C-12.md).
+  contributes its input names. A dependency's exported `macro_rules!`
+  read from its locked source (see above) is bounded the same way as a
+  checkout macro. Other dependency macros (proc macros, or without source)
+  have no bounded set of names, so names beside them stay unresolved; the
+  `rust-external-macro-name` assumption is no longer applied. See [C-12](changes/C-12.md).
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
@@ -871,9 +875,17 @@ positions. Project configuration files continue to use UTF-8.
   one symbol); direct calls of an arrow or function literal at the call site;
   calls of the written function literal returned by a verified, immutable,
   synchronous arrow or non-generator function expression with a single return;
-  `contains`.
+  `contains`; a checkout function, class, enum or variable named as a value
+  (callback argument, property value, assignment, returned or compared value):
+  one `references` link per enclosing symbol and declaration.
 - **Lexical declarations:** nested functions, function-valued `const` and
-  `let` declarations, and local classes and enums have scoped symbols.
+  `let` declarations, and local classes and enums have scoped symbols. A
+  parameter, local or destructured name its file calls, and a local interface
+  or type alias its file names as a type, is a leaf symbol (`Owner.[param].x`,
+  `Owner.[local].x`); calls, type references and `extends` through it link to it.
+  A call through a function-local `const` destructured name with no default
+  (`const { add } = useList()`) links to the member it takes, as the member
+  call would, or else to the binding.
   References record the first expression use per enclosing symbol and target.
   Existing `typeof` references to plain local bindings identify the enclosing
   symbol and record the binding name and declaration span in `data.localBinding`.
@@ -1150,7 +1162,9 @@ positions. Project configuration files continue to use UTF-8.
   kept the last program alive after the analysis.
 - **A program that contains a failed file:** the failed file is absent;
   `invalid-code` with a cause is best-effort attribution. Links computed
-  without the failed file carry `assumes: ["no-unseen-declarations"]`.
+  without the failed file carry `assumes: ["no-unseen-declarations"]`,
+  library answers included, unless a failed file declares the answer's
+  global root name (then `invalid-code`).
   A lexical outside binding whose module selection is already established
   by the snapshot can independently prove its written library identity.
 - Known limits: JavaScript early errors the compiler does not report without

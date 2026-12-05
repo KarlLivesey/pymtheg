@@ -133,11 +133,12 @@ test("installed declarations prove a detached call, a mapped member and a factor
     assert.equal(target(detached).unit, "detached-runtime");
     assert.equal(target(detached).symbol, "render");
     assert.equal(call("effect.cjs", "(expression)").resolution, "unresolved");
-    // A mapped member: the proven package, no invented declaring name.
+    // A mapped member: the alias declaring the mapping, with the key.
     assert.deepEqual(target(call("mapped.ts", "screen.find")), {
       ecosystem: "npm",
       unit: "query-kit",
-      evidence: "import-path",
+      symbol: "index.d.ts:Bound.find",
+      evidence: "declaring-owner",
       ...version("query-kit"),
     });
     assert.deepEqual(target(call("factory.ts", "linter.getRootFileNames")), {
