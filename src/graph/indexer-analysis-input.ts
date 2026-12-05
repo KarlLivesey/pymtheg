@@ -20,10 +20,20 @@ import type {
 /** Records are read and handled this many paths at a time. */
 export const ANALYSIS_PAGE = 256;
 
-/** Splits `items` into pages of `ANALYSIS_PAGE`, in order. */
-export function* pages<T>(items: readonly T[]): Generator<T[]> {
-  for (let start = 0; start < items.length; start += ANALYSIS_PAGE)
-    yield items.slice(start, start + ANALYSIS_PAGE);
+/**
+ * Splits `items` into pages of `ANALYSIS_PAGE`, in order, iterating them as
+ * it goes: a value that is no list fails where iterating it did.
+ */
+export function* pages<T>(items: Iterable<T>): Generator<T[]> {
+  let page: T[] = [];
+  for (const item of items) {
+    page.push(item);
+    if (page.length === ANALYSIS_PAGE) {
+      yield page;
+      page = [];
+    }
+  }
+  if (page.length) yield page;
 }
 
 /**
@@ -63,11 +73,11 @@ export interface AnalysisResults {
   readonly paths: () => string[];
   readonly pages: () => Iterable<AnalyzedFile[]>;
 }
-/** Results the module returned. */
+/** Results the module returned, iterated where they are used, as before. */
 export const returnedResults = (
-  items: readonly AnalyzedFile[],
+  items: Iterable<AnalyzedFile>,
 ): AnalysisResults => ({
-  paths: () => items.map((item) => item.path),
+  paths: () => [...items].map((item) => item.path),
   pages: () => pages(items),
 });
 /** Results the module emitted, staged one file at a time. */
