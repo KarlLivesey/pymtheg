@@ -255,7 +255,14 @@ modules are discovered from `src/graph/languages/*/`;
 production discovery offers `go`, `rust` and `typescript` (the `toy` fixture is
 test-only). Each module's current version, and the versions the index was built
 with, are in every graph answer (`modules`: `id`, `version`, `indexedVersions`;
-MCP section `modules`); a changed module version makes the next query sync the index. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+MCP section `modules`); a changed module version makes the next query sync the index.
+`graph index` also names, per install root, the declared packages that are not
+downloaded (`dependencies`; MCP summary `dependencies`; warning
+`dependencies-missing`), read from the project's own files only: Cargo.lock
+or Cargo.toml against Cargo's crate cache, go.mod direct requirements against
+Go's module cache, package.json (and its workspaces) against node_modules.
+Each names the project's own command (`cargo fetch`, `go mod download`, the
+lockfile's package manager) and what it writes. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 
