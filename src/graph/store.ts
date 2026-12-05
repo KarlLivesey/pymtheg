@@ -4,12 +4,10 @@ import { LinkDecider, resolutionFacts } from "./analysis.js";
 import { count } from "./work.js";
 import {
   beforeWrite,
-  close,
   enterTurnstile,
   failedWrite,
   leaveTurnstile,
   openTurnstile,
-  writeBatch,
   writer,
   type SqliteGraphStore,
 } from "./store-connection.js";
@@ -24,20 +22,10 @@ import {
   type Sql,
 } from "./store-link-writes.js";
 import * as linkRows from "./store-links.js";
-import {
-  beginIndexRun,
-  claimIndexRun,
-  completedAnalysis,
-  finishIndexRun,
-  indexedBefore,
-  readCommandSnapshot,
-  unfinishedIndexRun,
-  verifyIndexCapture,
-} from "./store-runs.js";
+import { readCommandSnapshot } from "./store-runs.js";
 import * as symbolRows from "./store-symbols.js";
 import type {
   ContextFile,
-  GraphStorage,
   FailedFile,
   GraphFile,
   GraphLink,
@@ -61,6 +49,7 @@ export {
   type SqliteGraphStore,
 } from "./store-connection.js";
 export { storeHooks, storeSettings } from "./store-hooks.js";
+export { graphStorage } from "./store-storage.js";
 export {
   baselineCommandState,
   baselineRustToolchainState,
@@ -86,59 +75,6 @@ export {
 // plain functions of the database (store-files.ts, store-symbols.ts,
 // store-links.ts, store-link-writes.ts).
 
-/**
- * The store as the indexer's `GraphStorage`: each operation is the store
- * function of the same name applied to `store`.
- */
-export function graphStorage(store: SqliteGraphStore): GraphStorage {
-  return {
-    projectId: store.projectId,
-    independentReads: store.independentReads,
-    files: () => files(store),
-    getFile: (path) => getFile(store, path),
-    filesAt: (paths) => filesAt(store, paths),
-    resolutionFiles: (linkKinds, paths) =>
-      resolutionFiles(store, linkKinds, paths),
-    writeMark: () => writeMark(store),
-    pathsWrittenSince: (mark) => pathsWrittenSince(store, mark),
-    symbolsOfFiles: (paths) => symbolsOfFiles(store, paths),
-    fileSummaries: () => fileSummaries(store),
-    moduleLinks: (module) => moduleLinks(store, module),
-    moduleInputLinks: (module) => moduleInputLinks(store, module),
-    analysisLinks: (module) => analysisLinks(store, module),
-    analysisLinksAt: (module, paths) => analysisLinksAt(store, module, paths),
-    moduleInputLinksAt: (module, paths) =>
-      moduleInputLinksAt(store, module, paths),
-    counts: () => counts(store),
-    contexts: () => contexts(store),
-    replaceContexts: (contextFiles) => replaceContexts(store, contextFiles),
-    isParseFailure: (path) => isParseFailure(store, path),
-    unfinishedIndexRun: () => unfinishedIndexRun(store),
-    beginIndexRun: () => beginIndexRun(store),
-    claimIndexRun: () => claimIndexRun(store),
-    verifyIndexCapture: (verify) => verifyIndexCapture(store, verify),
-    indexedBefore: () => indexedBefore(store),
-    completedAnalysis: () => completedAnalysis(store),
-    finishIndexRun: (incomplete, completed) =>
-      finishIndexRun(store, incomplete, completed),
-    writeBatch: (action) => writeBatch(store, action),
-    failedFiles: () => failedFiles(store),
-    replaceFile: (file, parseFailure) => replaceFile(store, file, parseFailure),
-    removeFile: (path) => removeFile(store, path),
-    findSymbols: (query) => findSymbols(store, query),
-    symbolReferences: (ids) => symbolReferences(store, ids),
-    links: () => links(store),
-    outgoing: (id, kind) => outgoing(store, id, kind),
-    incoming: (id, kind) => incoming(store, id, kind),
-    unresolved: () => unresolved(store),
-    ambiguous: () => ambiguous(store),
-    resolveLinks: (resolutions) => resolveLinks(store, resolutions),
-    replaceAnalysis: (module, result, validated) =>
-      replaceAnalysis(store, module, result, validated),
-    neighbourhood: (id, depth, kind) => neighbourhood(store, id, depth, kind),
-    close: () => close(store),
-  };
-}
 /**
  * Whether this database has library targets. Until that is known, it is
  * asked inside the read that uses it: a reader opened on a schema-3 graph
