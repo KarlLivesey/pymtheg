@@ -31,4 +31,17 @@ What the counters show:
 Command: `random-edits.mjs <dist> <scratch> <repo> <seed> <n> <out> [--scoped-mix] --name-delta`.
 After every step it compares the incremental store with a cold index of the same tree, row for row.
 
-RESULTS_PLACEHOLDER
+Seeds 51 and 52 ran the name-delta commit, and seed 55 the head after merging main. `export` adds a `pub fn`,
+`unexport` removes one, `method` adds a method to an impl block, and `restore` renames a function back to a name
+other files call. Files re-decided come from `resolve.rust.decisionFiles`. A whole-project count means the full
+pass: a lookup cut, or a change of a kind the delta does not cover.
+
+| Repository | Seed | Steps equal to cold | Edit kinds (count, files re-decided) |
+| --- | --- | --- | --- |
+| ripgrep | 51 (`--scoped-mix`) | 30 of 30 | add-macro ×2 (1), body ×8 (1–102), call ×4 (1–102), cfg ×1 (102), comment ×12 (1), export ×2 (1), unexport ×1 (1) |
+| redb | 51 (`--scoped-mix`) | 30 of 30 | add-import ×1 (98), add-macro ×1 (1), body ×9 (1–98), call ×6 (1–98), cfg ×1 (98), comment ×8 (1), export ×2 (1), method ×2 (1) |
+| ripgrep | 52 | 30 of 30 | add-import ×3 (102), add-macro ×3 (1), body ×4 (1), comment ×8 (1), export ×2 (1), file-delete ×1 (102), method ×2 (1), mod-add ×1 (103), remove-import ×2 (102), restore ×1 (4), signature ×3 (2–102) |
+| ripgrep | 55 | 15 of 15 | add-import ×1 (102), add-macro ×1 (102), body ×2 (1–102), change-macro ×1 (5), comment ×4 (1), derive ×1 (102), file-delete ×1 (102), mod-add ×1 (103), remove-import ×1 (102), signature ×2 (3) |
+
+Tests on the merged head: `graph-rust-reindex` and `graph-reindex-equality` pass (11 of 11).
+`npm run format:check` and `eslint src/graph` are clean.
