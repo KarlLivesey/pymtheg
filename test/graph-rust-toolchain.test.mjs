@@ -142,7 +142,7 @@ test("gates: no answer inside code rust-analyzer reports inactive for its config
     {},
     {
       diagnostics:
-        'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 7, col: 0 } to LineCol { line: 10, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\ndiagnostic scan complete\n',
+        'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 9, col: 0 } to LineCol { line: 12, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\ndiagnostic scan complete\n',
     },
   );
   assert.equal(caller.resolution, "resolved");
