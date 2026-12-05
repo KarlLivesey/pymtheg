@@ -1752,7 +1752,9 @@ compares planned record connections with resolved graph links between their
 code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
 `plan_versions` (syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
-(`finish` exits 1 while items remain). Not yet built: Studio display.
+(`finish` exits 1 while items remain). Studio: Architecture → Plan versions shows versions, progress per group, item
+states with their code links and drift, and can carry, drop, finish and
+start (reads use the last code index).
 
 ## Architecture and interactive authoring
 
