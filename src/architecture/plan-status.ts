@@ -9,6 +9,7 @@
  * code item still read: that value is shown as the derived state instead. */
 import { progressContext } from "./plan-progress.js";
 import type { ItemLink } from "./plan-versions.js";
+import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem, PlanKind } from "./schema.js";
 
 export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
@@ -30,29 +31,27 @@ export const keptCodeStatuses: ReadonlySet<string> = new Set([
  * otherwise built, planned or unverified from its code links. */
 export type CodeItemStatus = "built" | "planned" | "unverified" | "superseded";
 
-/** Each code item's shown status, from its links and the plan's satisfies
- * and parent connections; `only` limits it to those records. Records of
- * other kinds are not listed. */
-export function codeItemStatuses(
-  records: readonly PlanItem[],
+/** Each code item's shown status among `items`, from its links and the
+ * plan's satisfies and parent connections (read through `records`), one at
+ * a time. Records of other kinds are skipped. */
+export function* codeItemStatuses(
+  records: PlanRecords,
   linksOf: (item: string) => readonly ItemLink[],
-  only?: ReadonlySet<string>,
-): Map<string, CodeItemStatus> {
+  items: Iterable<PlanItem>,
+): Generator<[string, CodeItemStatus]> {
   const progress = progressContext(records, linksOf, () => undefined);
-  const result = new Map<string, CodeItemStatus>();
-  for (const r of records)
-    if (codeKinds.has(r.kind) && (!only || only.has(r.id))) {
+  for (const r of items)
+    if (codeKinds.has(r.kind)) {
       const state = progress.state(r.id);
-      result.set(
+      yield [
         r.id,
         r.status === "superseded"
           ? "superseded"
           : state === "built" || state === "unverified"
             ? state
             : "planned",
-      );
+      ];
     }
-  return result;
 }
 
 /** Why a status cannot be written on a record, or null. */
