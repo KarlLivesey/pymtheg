@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+/**
+ * What a path into a dependency crate denotes, read from the crate's own
+ * source (dependency-source.ts). Every cfg alternative counts, so an answer
+ * holds in each configuration in which the referencing code builds. A module
+ * the walk could not fully read, or a package whose source is absent,
+ * answers nothing; a path into the sysroot is answered by the standard
+ * library facts.
+ */
+import type { Binding } from "./dependency-facts.js";
+import {
+  crateMacroExports,
+  crateModule,
+  crateSource,
+  type DependencyReader,
+} from "./dependency-source.js";
+import { exportNamespace } from "./library.js";
+
+export type SourceRef = { key: string; reader: DependencyReader };
+/** One namespace meaning; `proc-*` come from a proc-macro declaration. */
+export type ExportAtom =
+  | "module"
+  | "type"
+  | "value"
+  | "macro_rules"
+  | "proc-bang"
+  | "proc-derive"
+  | "proc-attribute";
+type Place = { key: string; module: string };
+type Denotation = {
+  atom: ExportAtom | "sysroot";
+  place?: Place;
+  helpers?: string[];
+  /** For `sysroot`: the standard crate and the path below it. */
+  std?: { unit: string; parts: string[] };
+};
+
+const MAX_DEPTH = 32;
+const sysroot = new Set(["std", "core", "alloc"]);
+const join = (module: string, name: string) =>
+  module ? `${module}::${name}` : name;
+
+/** A binding's own meanings, following `use` paths. */
+function denote(
+  reader: DependencyReader,
+  place: Place,
+  name: string,
+  binding: Binding,
+  depth: number,
+): Denotation[] | undefined {
+  switch (binding.kind) {
+    case "module":
+      return [
+        {
+          atom: "module",
+          place: { ...place, module: join(place.module, name) },
+        },
+      ];
+    case "type":
+      return [{ atom: "type" }];
+    case "value":
+      return [{ atom: "value" }];
+    case "type-value":
+      return [{ atom: "type" }, { atom: "value" }];
+    case "bang":
+      return [{ atom: "proc-bang" }];
+    case "attribute":
+      return [{ atom: "proc-attribute" }];
+    case "derive":
+      return [{ atom: "proc-derive", helpers: binding.helpers ?? [] }];
+    case "use":
+      return resolvePath(reader, place, binding.path ?? [], depth + 1);
+  }
+}
+
+/**
+ * Every meaning of `name` in a module, or undefined when not all are known.
+ * `globs: false` reads only the module's own items and explicit imports.
+ */
+function lookup(
+  reader: DependencyReader,
+  place: Place,
+  name: string,
+  external: boolean,
+  depth: number,
+  globs = true,
+): Denotation[] | undefined {
+  const crate = crateSource(reader, place.key);
+  const module = crate && crateModule(crate, place.module);
+  if (!crate || !module || module.open || depth > MAX_DEPTH) return undefined;
+  // `#[macro_export]` macros live at the crate root, from any module.
+  const macros = place.module ? [] : crateMacroExports(crate);
+  if (!macros) return undefined;
+  const out: Denotation[] = [];
+  for (const binding of module.names.get(name) ?? []) {
+    if (external && !binding.public) continue;
+    const meanings = denote(reader, place, name, binding, depth);
+    if (!meanings) return undefined;
+    out.push(...meanings);
+  }
+  if (macros.includes(name)) out.push({ atom: "macro_rules" });
+  if (!globs) return out;
+  for (const glob of module.globs) {
+    if (external && !glob.public) continue;
+    const targets = resolvePath(reader, place, glob.path, depth + 1);
+    if (!targets) return undefined;
+    for (const target of targets) {
+      if (target.atom !== "module" || !target.place) return undefined;
+      const found = lookup(reader, target.place, name, true, depth + 1);
+      if (!found) return undefined;
+      out.push(...found);
+    }
+  }
+  return out;
+}
+
+/** A standard-library path's meanings, from the standard facts. */
+function sysrootMeanings(std: {
+  unit: string;
+  parts: string[];
+}): Denotation[] | undefined {
+  if (!std.parts.length) return [{ atom: "sysroot", std }];
+  const kind = exportNamespace({
+    unit: { ecosystem: "rust-std", unit: std.unit },
+    parts: std.parts,
+  });
+  if (kind === "type") return [{ atom: "type" }];
+  if (kind === "value") return [{ atom: "value" }];
+  if (kind === "type-value") return [{ atom: "type" }, { atom: "value" }];
+  return undefined;
+}
+
+/** What a written path denotes from a module, by the crate's edition. */
+function resolvePath(
+  reader: DependencyReader,
+  from: Place,
+  path: readonly string[],
+  depth: number,
+): Denotation[] | undefined {
+  const crate = crateSource(reader, from.key);
+  if (!crate || !path.length || depth > MAX_DEPTH) return undefined;
+  const segments = [...path];
+  const externCrate = (name: string): Denotation[] | undefined => {
+    const key = crate.externs.get(name);
+    if (key)
+      return crateSource(reader, key)
+        ? [{ atom: "module", place: { key, module: "" } }]
+        : undefined;
+    return sysroot.has(name)
+      ? [{ atom: "sysroot", std: { unit: name, parts: [] } }]
+      : undefined;
+  };
+  const head = segments.shift()!;
+  let current: Denotation[] | undefined;
+  if (head === "::") {
+    const name = segments.shift();
+    if (!name) return undefined;
+    current =
+      crate.edition === "2015"
+        ? lookup(reader, { key: from.key, module: "" }, name, false, depth)
+        : externCrate(name);
+  } else if (head === "crate")
+    current = [{ atom: "module", place: { key: from.key, module: "" } }];
+  else if (head === "self") current = [{ atom: "module", place: from }];
+  else if (head === "super") {
+    let module = from.module;
+    segments.unshift(head);
+    while (segments[0] === "super") {
+      segments.shift();
+      if (!module) return undefined;
+      module = module.includes("::")
+        ? module.slice(0, module.lastIndexOf("::"))
+        : "";
+    }
+    current = [{ atom: "module", place: { key: from.key, module } }];
+  } else {
+    // 2018 paths start at the current module's own names, else the extern
+    // prelude, else its globs; 2015 `use` paths start at the crate root. A
+    // compiling crate is not ambiguous between them.
+    const start =
+      crate.edition === "2015" ? { key: from.key, module: "" } : from;
+    const own = lookup(reader, start, head, false, depth, false);
+    if (!own) return undefined;
+    current = own.length
+      ? own
+      : (externCrate(head) ?? lookup(reader, start, head, false, depth));
+  }
+  if (!current) return undefined;
+  for (const segment of segments) {
+    const [only] = current;
+    if (current.length === 1 && only!.atom === "sysroot") {
+      current = sysrootMeanings({
+        unit: only!.std!.unit,
+        parts: [...only!.std!.parts, segment],
+      });
+      if (!current) return undefined;
+      continue;
+    }
+    // A path through a type (an enum variant, an associated item) is not
+    // read here.
+    if (current.some((meaning) => meaning.atom !== "module" || !meaning.place))
+      return undefined;
+    const next: Denotation[] = [];
+    for (const meaning of current) {
+      const place = meaning.place!;
+      const found = lookup(
+        reader,
+        place,
+        segment,
+        place.key !== from.key,
+        depth + 1,
+      );
+      if (!found) return undefined;
+      next.push(...found);
+    }
+    current = next;
+  }
+  return current.length ? current : undefined;
+}
+
+/**
+ * Every meaning of `parts` below the crate root, as code in another crate
+ * sees it, or undefined when the source does not settle all of them.
+ */
+export function sourceMeanings(
+  ref: SourceRef,
+  parts: readonly string[],
+): { atoms: Set<ExportAtom>; helpers: string[] } | undefined {
+  if (!parts.length) return undefined;
+  let current: Denotation[] = [
+    { atom: "module", place: { key: ref.key, module: "" } },
+  ];
+  for (const segment of parts) {
+    if (current.some((meaning) => meaning.atom !== "module" || !meaning.place))
+      return undefined;
+    const next: Denotation[] = [];
+    for (const meaning of current) {
+      const found = lookup(ref.reader, meaning.place!, segment, true, 0);
+      if (!found) return undefined;
+      next.push(...found);
+    }
+    current = next;
+  }
+  if (!current.length || current.some((meaning) => meaning.atom === "sysroot"))
+    return undefined;
+  return {
+    atoms: new Set(current.map((meaning) => meaning.atom as ExportAtom)),
+    helpers: [
+      ...new Set(current.flatMap((meaning) => meaning.helpers ?? [])),
+    ].sort(),
+  };
+}

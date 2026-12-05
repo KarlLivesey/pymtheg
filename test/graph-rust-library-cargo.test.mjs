@@ -6,6 +6,10 @@ import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
 import { macroLock } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
 /** Each site's library answer, project target identity, or null. */
@@ -197,7 +201,58 @@ test("workspace dependencies select versions only on a proven Cargo edge", async
   assert.deepEqual(both("types", "Serial::Serialize"), [named]);
 });
 
+/**
+ * A Cargo home holding registry checkouts of `packages` ([name, version,
+ * files]) and their archives; returns each archive's checksum by name.
+ */
+async function cargoHome(t, packages) {
+  const home = await mkdtemp(join(tmpdir(), "pymtheg-cargo-home-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const checksums = {};
+  for (const [name, version, files] of packages) {
+    const archive = `${name}-${version} archive`;
+    checksums[name] = createHash("sha256").update(archive).digest("hex");
+    const cache = join(home, "registry/cache/index");
+    await mkdir(cache, { recursive: true });
+    await writeFile(join(cache, `${name}-${version}.crate`), archive);
+    for (const [path, text] of Object.entries({ ".cargo-ok": "", ...files })) {
+      const at = join(home, "registry/src/index", `${name}-${version}`, path);
+      await mkdir(dirname(at), { recursive: true });
+      await writeFile(at, text);
+    }
+  }
+  return { home, checksums };
+}
+
 test("exact library queries include imports and invocations of known macros", async (t) => {
+  // Present source pins thiserror's derive; tokio's source is absent.
+  const { home, checksums } = await cargoHome(t, [
+    [
+      "thiserror",
+      "2.0.18",
+      {
+        "Cargo.toml":
+          '[package]\nname="thiserror"\nversion="2.0.18"\nedition="2021"\n[dependencies.thiserror-impl]\nversion="=2.0.18"\n',
+        "src/lib.rs": "pub use thiserror_impl::*;\n",
+      },
+    ],
+    [
+      "thiserror-impl",
+      "2.0.18",
+      {
+        "Cargo.toml":
+          '[package]\nname="thiserror-impl"\nversion="2.0.18"\nedition="2021"\n[lib]\nproc-macro=true\n',
+        "src/lib.rs":
+          "use proc_macro::TokenStream;\n#[proc_macro_derive(Error, attributes(error, from, source))]\npub fn derive_error(input: TokenStream) -> TokenStream { input }\n",
+      },
+    ],
+  ]);
+  const previousHome = process.env.CARGO_HOME;
+  process.env.CARGO_HOME = home;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.CARGO_HOME;
+    else process.env.CARGO_HOME = previousHome;
+  });
   const store = await indexFixture(t, {
     "src/lib.rs": `
     // From RustCrypto/hashes, sha1/src/compress/loongarch64_asm.rs.
@@ -238,6 +293,9 @@ test("exact library queries include imports and invocations of known macros", as
         ["unknown", "1.0.0"],
       ],
       "0.1.0",
+    ).replace(
+      /name="(thiserror(?:-impl)?)"\nversion="2\.0\.18"\n/g,
+      (row, name) => `${row}checksum="${checksums[name]}"\n`,
     ),
   });
   for (const [unit, symbol, expected] of [
@@ -246,7 +304,7 @@ test("exact library queries include imports and invocations of known macros", as
     ["core", "panic!", ["macros"]],
     ["core", "panic", []],
     ["syn", "parse_macro_input!", ["macros"]],
-    ["thiserror", "#[derive(Error)]", ["macros"]],
+    ["thiserror", "#[derive(Error)]", ["imports", "imports", "macros"]],
     ["tokio", "#[main]", ["macros"]],
     ["unknown", "Export", []],
   ]) {
