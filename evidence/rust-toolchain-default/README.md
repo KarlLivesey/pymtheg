@@ -9,37 +9,30 @@ is kept and counted (`kept:source-only-differs`).
 
 | Pin | Sites | Kind |
 | --- | ---: | --- |
-| cberner/redb | 28 | 26 cfg alternatives, source wrong; 2 re-export vs definition |
-| ratatui/ratatui | 16 | 15 trait method vs impl method; 1 cfg alternative, source wrong |
+| cberner/redb | 28 | site in cfg-disabled code, rust-analyzer wrong |
+| ratatui/ratatui | 16 | 15 trait method vs impl method; 1 source-only miss |
 | clap-rs/clap | 5 | site in cfg-disabled code, rust-analyzer wrong |
-| helix-editor/helix | 5 | cfg alternatives side by side (same shape as clap) |
+| helix-editor/helix | 5 | site in cfg-disabled code, rust-analyzer wrong |
 | actix/actix-web | 5 | site in cfg-disabled code, rust-analyzer wrong |
 | BurntSushi/ripgrep | 2 | site in cfg-disabled code, rust-analyzer wrong |
 
-- **Source wrong (27):** a name with two cfg-alternative definitions, used
-  at a site under one of the cfgs, gets the definition under the other cfg.
-  Example: redb `src/table.rs` `fn entry` under
-  `cfg(feature = "experimental-api-5")` uses `Entry`. Source-only gives the
-  `cfg(not(...))` 4.x `Entry` in `mod entry_api4`. The right answer is the
-  enum at line 1332 under the same cfg, and that is the one rust-analyzer
-  gives. ratatui's `Cache` alias in `layout.rs` is the same shape. Fix: narrow
-  cfg alternatives by the site's own cfg in the source rule.
-- **rust-analyzer wrong (12 confirmed, about 17 by shape):** the site is in
-  code disabled by cfg in the route's configuration (default features, host
-  target). Examples: ripgrep `version.rs`, the local `features` in an
-  aarch64-only function, is answered as the free function `features`.
-  actix-test's parameter `config` of a `cfg(feature = "rustls-0_20")`
-  function is answered as another `config`. clap's `impl Inner` inside
-  `#[cfg(feature = "string")] mod inner` is answered as the `Inner` of the
-  `cfg(not(...))` module. rust-analyzer does not lower disabled code, so its
-  answers there are name guesses. The same can upgrade an **open** link, so
-  the route must withhold answers at sites its configuration disables
-  (next change).
-- **Granularity (17):** ratatui `Self::block().render(area, buf)` on a
-  concrete widget. Source-only names `Widget::render` (the trait method) and
-  rust-analyzer names that type's `impl Widget` method. redb `OccupiedEntry`
-  is named at the `pub use` in `lib.rs` by source-only and at the struct by
-  rust-analyzer. Neither answer is a different function.
+- **rust-analyzer wrong (45):** the site is in code that cfg disables in the
+  route's configuration. rust-analyzer does not lower that code, so its
+  answers there are name guesses. For example, ripgrep's `version.rs` local
+  `features`, in an aarch64-only function, is answered as the free function
+  `features`. redb's route configuration has `experimental-api-5` on
+  (feature unification across all targets), and every redb site is in
+  `cfg(not(feature = "experimental-api-5"))` code. There the source-only
+  answers (the 4.x `Entry`, the 4.x error variants, the `pub type`
+  aliases) are right and rust-analyzer names the api-5 items. Fixed by #310,
+  which drops index occurrences inside rust-analyzer's own `inactive-code`
+  ranges: with it these pins show 0 disagreements.
+- **Source-only miss (1):** ratatui `layout.rs` `Cache` inside a
+  cfg(std) `thread_local!` gets the cfg(not(std)) alias. It is the one
+  shape found; left as further work.
+- **Granularity (15):** ratatui `Self::block().render(area, buf)` on a
+  concrete widget. Source-only names `Widget::render` (the trait method),
+  rust-analyzer that type's `impl Widget` method.
 
 Command (dev server; a scratch copy per pin):
 `node disagree.mjs <tree> <checkout> <store> <workdir>`. It calls
