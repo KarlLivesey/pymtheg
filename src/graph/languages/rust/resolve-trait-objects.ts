@@ -16,7 +16,16 @@
  *   come first: definite only when none can.
  * An inherent `impl dyn Trait` method of that name comes first: withheld.
  */
-import type { AddedLink, GraphSymbol } from "../../types.js";
+import type {
+  AddedLink,
+  GraphLink,
+  GraphSymbol,
+  LibraryTarget,
+  LinkResolution,
+} from "../../types.js";
+import { sourceTraitMember } from "./library-registry.js";
+import { sitePlaces } from "./resolve-layout.js";
+import { typing } from "./resolve-typing.js";
 import { decided } from "./resolve-attributes.js";
 import { compact, data, str, unique } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
@@ -27,13 +36,19 @@ import { relevantFailures } from "./resolve-scope-effects.js";
 import type { RustResolver } from "./resolve-state.js";
 import { preludeType, traitRisk } from "./resolve-trait-risk.js";
 import type { Data, Found, Place } from "./resolve-types.js";
-import { declarationPlace } from "./resolve-typing-steps.js";
+import { declarationPlace, isGap } from "./resolve-typing-steps.js";
 import {
   allPreludeTraitMethods,
   blanketMethods,
   referenceMethodNames,
+  standardKeyMember,
+  standardTraitMember,
   standardTraitMethods,
 } from "./std-trait-methods.js";
+import { compilerFloor } from "./core-methods.js";
+import { preludeTraitKeys, standardHome } from "./library-std.js";
+import { mayBeNoStd } from "./resolve-std-probe.js";
+import { stableBy, type StdTraitItem } from "./std-table.js";
 
 /** Standard pointers that dereference to their target (std, alloc). */
 const POINTERS = new Map([
@@ -63,7 +78,8 @@ export function objectShape(
   st: RustResolver,
   receiver: ObjectReceiver,
 ): { bounds: string[]; pointer: string; impl: boolean } | undefined {
-  let text = compact(receiver.text);
+  // Whitespace kept (one space): `dyn` and `impl` are keywords only before it.
+  let text = receiver.text.replace(/\s+/g, " ").trim();
   let pointer = "";
   const wrapped = /^((?:[\w]+::)*(\w+))<(.*)>$/.exec(text);
   if (wrapped) {
@@ -74,7 +90,7 @@ export function objectShape(
     pointer = last!;
     text = inner!.replace(/^\((.*)\)$/, "$1");
   }
-  const m = /^(dyn|impl)\s*(.+)$/.exec(text.replace(/^\((.*)\)$/, "$1"));
+  const m = /^(dyn|impl)\s+(.+)$/.exec(text.replace(/^\((.*)\)$/, "$1"));
   if (!m) return undefined;
   // A pointer around `impl Trait` is not this shape (`Box<impl T>` is rare
   // and its own type); `dyn Trait` alone is unsized: always behind one.
@@ -314,6 +330,210 @@ export function traitImplMethods(
         targetName: `${compact(l.targetName)}::${m.name}`,
         range: m.range,
         targetId: own[0]!.id,
+      });
+    }
+  }
+}
+
+/**
+ * A call on a trait object or `impl Trait` whose trait is a dependency's:
+ * the trait's method as a library target, read from its locked source
+ * (library-registry.ts). Only at the first probe step (the method takes
+ * `self` the way the value is held), where rustc picks the object's method
+ * before any trait in scope; anything else is left as it was.
+ */
+export function objectLibraryMethod(
+  st: RustResolver,
+  l: GraphLink,
+  d: Data,
+): LibraryTarget | undefined {
+  if (
+    !d.method ||
+    d.namespaceUnknown ||
+    d.conditionalBinding ||
+    d.macroArguments ||
+    itemPresence(st, l).length
+  )
+    return undefined;
+  const name = compact(str(d.method));
+  const scope = str(d.scope);
+  const written = (d.conditions ?? []) as string[];
+  if (written.some((c) => c.includes("?"))) return undefined;
+  const targets = sitePlaces(st, l.file, scope, written).map((place) => {
+    const loc = {
+      ...place,
+      conditions: [...(place.conditions ?? []), ...written],
+    };
+    if (loc.uncertain || loc.directoryUnverified) return undefined;
+    let receiver: ObjectReceiver | undefined;
+    if (str(d.receiverType))
+      receiver = {
+        text: str(d.receiverType),
+        borrow: str(d.receiverBorrow),
+        loc,
+        scope: str(d.typeScope),
+      };
+    else if (d.receiverExpr) {
+      const t = typing(st, d.receiverExpr as Data, loc, {
+        file: l.file,
+        scope,
+      });
+      const o = isGap(st, t) ? t.object : t.future ? undefined : t;
+      if (o)
+        receiver = {
+          text: o.text,
+          borrow: o.borrow,
+          loc: o.loc,
+          scope: o.scope,
+        };
+    }
+    return receiver && libraryObjectTarget(st, receiver, name);
+  });
+  const first = targets[0];
+  return first &&
+    targets.every((t) => t?.unit === first.unit && t.symbol === first.symbol)
+    ? first
+    : undefined;
+}
+
+function libraryObjectTarget(
+  st: RustResolver,
+  receiver: ObjectReceiver,
+  name: string,
+): LibraryTarget | undefined {
+  const shape = objectShape(st, receiver);
+  if (!shape) return undefined;
+  let target: LibraryTarget | undefined;
+  for (const bound of shape.bounds) {
+    const path = bound.replace(/<.*$/, "");
+    const marker = MARKERS.has(path.split("::").pop()!);
+    if (find(st, path, receiver.loc, receiver.scope, "type").symbols.length)
+      return undefined;
+    const previous = st.libraryLookup;
+    st.libraryLookup = true;
+    let f: Found;
+    try {
+      f = find(st, path, receiver.loc, receiver.scope, "type");
+    } finally {
+      st.libraryLookup = previous;
+    }
+    const lib = f.library;
+    const usable =
+      f.complete &&
+      !f.symbols.length &&
+      !f.failedFiles?.length &&
+      !!lib?.parts.length &&
+      (lib.unit.ecosystem === "cargo"
+        ? !!lib.source
+        : lib.unit.ecosystem === "rust-std");
+    if (!usable) {
+      // A prelude trait written bare (`dyn Iterator`) and not rebound here.
+      const edition = receiver.loc.crate.edition;
+      const prelude =
+        !path.includes("::") && edition
+          ? [...preludeTraitKeys(edition)].filter(
+              (key) => key.split("::").pop() === path,
+            )
+          : [];
+      if (
+        prelude.length === 1 &&
+        !f.symbols.length &&
+        !f.failedFiles?.length &&
+        preludeType(st, path, receiver.loc, receiver.scope)
+      ) {
+        const item = standardKeyMember(prelude[0]!, name);
+        if (item === undefined) return undefined;
+        if (item === null) continue;
+        if (target) return undefined;
+        target = stdTarget(st, item, name, receiver, shape.pointer);
+        if (!target) return undefined;
+        continue;
+      }
+      if (marker) continue;
+      return undefined;
+    }
+    // A std trait: its items (and its supertraits') from the std table.
+    if (lib.unit.ecosystem === "rust-std") {
+      const item = standardTraitMember(lib.unit.unit, lib.parts, name);
+      if (item === undefined) return undefined;
+      if (item === null) continue;
+      if (target) return undefined;
+      target = stdTarget(st, item, name, receiver, shape.pointer);
+      if (!target) return undefined;
+      continue;
+    }
+    const member = sourceTraitMember(lib.source!, lib.parts, name);
+    if (!member) return undefined;
+    if (!member.declares) continue;
+    // Two bounds with a method of the name is ambiguous (E0034).
+    if (target) return undefined;
+    if (shape.pointer || member.form !== receiver.borrow) return undefined;
+    target = {
+      ...lib.unit,
+      symbol: [...lib.parts, name].join("::"),
+      evidence: "declaring-owner",
+    };
+  }
+  return target;
+}
+
+/** A std trait method at the first probe step, available where it is called. */
+function stdTarget(
+  st: RustResolver,
+  item: StdTraitItem,
+  name: string,
+  receiver: ObjectReceiver,
+  pointer: string,
+): LibraryTarget | undefined {
+  const unit = item.trait.slice(0, item.trait.indexOf("::"));
+  const { edition, rustVersionMinor } = receiver.loc.crate;
+  if (
+    pointer ||
+    item.receiver !== receiver.borrow ||
+    !edition ||
+    !stableBy(item.since, compilerFloor(edition, rustVersionMinor)) ||
+    (unit !== "core" && mayBeNoStd(st, receiver.loc))
+  )
+    return undefined;
+  return {
+    ecosystem: "rust-std",
+    unit,
+    symbol: `${standardHome(unit, item.trait) ?? item.trait}::${name}`,
+    evidence: "declaring-owner",
+  };
+}
+
+/**
+ * The same for an impl of a std or dependency trait (`impl Display for X`):
+ * once the impl's `implements` link names the trait as a library target,
+ * each method of the impl implements the trait's item of its name (rustc
+ * rejects an impl method the trait does not declare, E0407).
+ */
+export function libraryTraitImplMethods(
+  st: RustResolver,
+  resolutions: readonly LinkResolution[],
+  emit: (link: AddedLink) => void,
+): void {
+  const libraries = new Map<string, LibraryTarget>();
+  for (const r of resolutions)
+    if ("library" in r && r.library?.symbol) libraries.set(r.linkId, r.library);
+  if (!libraries.size) return;
+  const byId = new Map(st.symbols.map((s) => [s.id, s]));
+  for (const l of st.ctx.links) {
+    const library = libraries.get(l.id);
+    if (l.kind !== "implements" || !library || !decided(st, l.file)) continue;
+    const impl = byId.get(l.sourceId ?? "");
+    if (impl?.kind !== "impl") continue;
+    for (const m of scopedMembers(st, impl)) {
+      if (m.kind !== "method") continue;
+      emit({
+        key: `trait-method:${m.range.start}`,
+        file: m.file,
+        sourceId: m.id,
+        kind: "implements",
+        targetName: `${compact(l.targetName).replace(/<.*$/, "")}::${m.name}`,
+        range: m.range,
+        library: { ...library, symbol: `${library.symbol}::${m.name}` },
       });
     }
   }

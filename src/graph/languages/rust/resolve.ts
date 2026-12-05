@@ -26,6 +26,7 @@ import { finishSetup, prepareScopeEffects } from "./resolve-scope-effects.js";
 import { indexStandardMacroUses } from "./resolve-standard-macros.js";
 import { RustResolver } from "./resolve-state.js";
 import { indexMacrosAndImports } from "./resolve-text-macros.js";
+import { libraryTraitImplMethods } from "./resolve-trait-objects.js";
 
 /**
  * C-36: the files whose links a pass decides (all when `files` is absent).
@@ -116,5 +117,7 @@ export function resolveRust(
   indexAttributeSites(st);
   st.libraryRefusals = [];
   decideLinks(st);
-  return retryAndReport(st);
+  const resolutions = retryAndReport(st);
+  if (st.derived) libraryTraitImplMethods(st, resolutions, st.derived);
+  return resolutions;
 }

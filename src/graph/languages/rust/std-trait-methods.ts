@@ -197,3 +197,47 @@ export function standardTraitNames(
   };
   return traits.every((t) => visit(t.key)) ? names : undefined;
 }
+
+/**
+ * The one method `name` of the std trait a path names, from the trait and
+ * its supertraits: null when none declares it, undefined when the table
+ * cannot say or several do.
+ */
+export function standardTraitMember(
+  unit: string,
+  parts: readonly string[],
+  name: string,
+): StdTraitItem | null | undefined {
+  const traits = stdPathItems(unit, parts.join("::")).filter(
+    (p) => p.kind === "r",
+  );
+  if (traits.length !== 1) return undefined;
+  return standardKeyMember(traits[0]!.key, name);
+}
+
+/** The same for a std trait by its table key (a prelude trait). */
+export function standardKeyMember(
+  trait: string,
+  name: string,
+): StdTraitItem | null | undefined {
+  const found: StdTraitItem[] = [];
+  const seen = new Set<string>();
+  const visit = (key: string): boolean => {
+    if (seen.has(key)) return true;
+    seen.add(key);
+    if (hasUncertain(key) || !rustStdTable().types.get(key)) return false;
+    for (const item of stdTraitMembers(key))
+      if (
+        item.name === name &&
+        item.receiver !== "type" &&
+        item.receiver !== "none"
+      )
+        found.push(item);
+    const supers =
+      /super: ([^;]*)/.exec(rustStdTable().types.get(key)?.flags ?? "")?.[1] ??
+      "";
+    return (supers.match(keyPattern) ?? []).every(visit);
+  };
+  if (!visit(trait) || found.length > 1) return undefined;
+  return found[0] ?? null;
+}
