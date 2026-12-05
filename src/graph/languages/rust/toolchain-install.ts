@@ -146,6 +146,8 @@ export async function installation(
     ...(env.RUSTUP_TOOLCHAIN ? { RUSTUP_TOOLCHAIN: env.RUSTUP_TOOLCHAIN } : {}),
     CARGO_TERM_COLOR: "never",
     RUST_BACKTRACE: "0",
+    // rustup never installs a toolchain or component on Pymtheg's behalf.
+    RUSTUP_AUTO_INSTALL: "0",
   };
   const cargoHome = cargoHomeFor(env);
   if (!cargoHome)
@@ -165,6 +167,9 @@ export async function installation(
         join(sysroot, "bin", name),
       ),
       ...(rustupHome ? [join(rustupHome, "settings.toml")] : []),
+      // The project's own toolchain choice (rustup reads it from the root).
+      join(root, "rust-toolchain.toml"),
+      join(root, "rust-toolchain"),
     ];
     return sha(
       JSON.stringify(environment),
@@ -196,22 +201,28 @@ export async function installation(
   }
   await mkdir(scratch, { recursive: true });
   const unpinned = { ...base };
-  const ask = (command: string, args: string[], extra = {}) =>
+  const ask = (command: string, args: string[], extra = {}, cwd = scratch) =>
     runProcess(command, args, {
-      cwd: scratch,
+      cwd,
       timeoutMs: 120_000,
       ...(signal ? { signal } : {}),
       env: { ...base, ...extra },
     });
-  const sysrootRun = await ask(tools.rustc, ["--print", "sysroot"]);
+  // Asked at the project root, so rustup applies the project's toolchain
+  // file (as building the project would) when that toolchain is installed.
+  const sysrootRun = await ask(tools.rustc, ["--print", "sysroot"], {}, root);
   cancelled(sysrootRun);
   if (sysrootRun.kind !== "exited" || sysrootRun.code !== 0)
     return {
-      unavailable: `${tools.rustc} did not answer --print sysroot: ${firstLine(sysrootRun)}`,
+      unavailable: /is not installed/.test(firstLine(sysrootRun))
+        ? `the Rust toolchain rustup selects for this project is not installed (${firstLine(sysrootRun)}); Pymtheg never installs it`
+        : `${tools.rustc} did not answer --print sysroot: ${firstLine(sysrootRun)}`,
     };
   const sysroot = sysrootRun.stdout.trim();
-  // rustup: pin every process to this toolchain, so a toolchain file in the
-  // project cannot choose another. A toolchain rustup installed is named by
+  if (await toolInsideCheckout(sysroot, root))
+    return { unavailable: "the Rust toolchain resolves inside the checkout" };
+  // rustup: pin every process to this toolchain (the project's choice, or
+  // the user's), so every process of the run uses the same one. A toolchain rustup installed is named by
   // its folder under `toolchains/`; any other (`rustup toolchain link`, a
   // standalone install) is pinned by its sysroot path, which rustup accepts
   // as a toolchain and which a direct install ignores.
