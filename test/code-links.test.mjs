@@ -28,6 +28,7 @@ import {
   changePlanVersion,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
+import { planDrift } from "../dist/architecture/plan-drift.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -664,6 +665,10 @@ pub extern "C" fn ffi_entry() -> u32 {
 pub fn platform() -> u32 {
     2
 }
+#[cfg(windows)]
+pub fn platform() -> u32 {
+    7
+}
 
 pub struct Disk;
 impl Disk {
@@ -743,7 +748,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     for (const selector of [
       "Header",
       "ffi_entry",
-      "platform",
+      "rs/src/lib.rs:13",
       "impl Disk::read",
       "same_line",
       "multi",
@@ -760,6 +765,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     }
     assert.deepEqual(await states(), allOk);
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
+    // Deleting the linked one of two #[cfg] variants: the remaining variant is
+    // a different declaration, never the linked one "changed".
+    await edit(
+      "#[cfg(unix)]\npub fn platform() -> u32 {\n    2\n}\n",
+      "",
+      only("platform", "ambiguous"),
+    );
     await edit(
       "    #[cfg(unix)]\n    #[inline(always)]",
       "    #[cfg(windows)]\n    #[inline(always)]",
@@ -873,6 +885,54 @@ test("plan versions: built comes from code links; finish needs every item built,
       ["R3", "dropped"],
     ]);
     assert.equal(history.version.items[0].links.length, 1);
+    // Drift: code connections the plan lacks, planned ones the code lacks.
+    const studio = await import("../dist/studio/service.js");
+    const service = studio.createStudioService(root);
+    try {
+      const head = (await studio.architectureOverview(service)).index.id;
+      const plan = JSON.parse(
+        (
+          await studio.architectureDocument(
+            service,
+            head,
+            "architecture/plan.json",
+          )
+        ).text,
+      );
+      const r3 = plan.items.find((i) => i.id === "R3");
+      await studio.savePlanItem(
+        service,
+        head,
+        { ...r3, links: [{ kind: "depends-on", target: "plan:R1" }] },
+        "Link R3",
+        new AbortController().signal,
+        { document: "architecture/plan.json", originalId: "R3" },
+      );
+    } finally {
+      await studio.close(service);
+    }
+    await createCodeLink({ ...options, record: "R2", selector: "inner" });
+    await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
+    const drift = await planDrift(options);
+    assert.deepEqual(
+      drift.unplanned.map((d) => [d.from, d.to]),
+      [["plan:R2", "plan:R1"]],
+    );
+    assert.deepEqual(
+      drift.missing.map((d) => [d.from, d.to]),
+      [["plan:R3", "plan:R1"]],
+      JSON.stringify(drift),
+    );
+    // CLI: status text, finish, and a refused finish (exit 1, items named).
+    assert.match(
+      (await pym(root, "plan", "status")).stdout,
+      /^Version v2 \(open\): 2 of 2 built/,
+    );
+    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    assert.equal((await pym(root, "plan", "add", "R3")).code, 0);
+    const refused = await pym(root, "plan", "finish", "v4", "--json");
+    assert.equal(refused.code, 1);
+    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
