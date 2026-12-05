@@ -25,6 +25,9 @@ try {
   await expect(
     page.getByRole("button", { name: "Start with a recipe" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Set up this project" }),
+  ).toBeVisible();
   await mkdir(browserEvidence("evidence/product-audit"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("evidence/product-audit/empty-project-after.png"),

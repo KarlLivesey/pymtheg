@@ -111,6 +111,23 @@ export function namedSymbols(
     .all(name, name, limit)
     .map((row) => JSON.parse(row.body as string) as GraphSymbol);
 }
+/** Symbols named `name` whose identity contains `fragment`. */
+export function namedSymbolsWith(
+  db: DatabaseSync,
+  name: string,
+  fragment: string,
+  limit: number,
+): GraphSymbol[] {
+  queryLimit(limit);
+  return db
+    .prepare(
+      `SELECT body FROM graph_symbols
+         WHERE name=? AND instr(json_extract(body,'$.identity'),?)>0
+         ORDER BY COALESCE(json_extract(body,'$.data.scoped'),0),file,id LIMIT ?`,
+    )
+    .all(name, fragment, limit)
+    .map((row) => JSON.parse(row.body as string) as GraphSymbol);
+}
 export function symbolsForFile(
   db: DatabaseSync,
   path: string,

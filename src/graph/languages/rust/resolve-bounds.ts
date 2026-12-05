@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** Methods of a type parameter's bound traits. */
 import type { GraphSymbol } from "../../types.js";
-import { compact, data, str, unique } from "./resolve-common.js";
+import { splitArguments } from "./resolve-arguments.js";
+import {
+  compact,
+  data,
+  str,
+  unique,
+  withoutLifetimes,
+} from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { scopedMembers } from "./resolve-members.js";
 import type { RustResolver } from "./resolve-state.js";
-import type { Data, Found, Place } from "./resolve-types.js";
+import type { Data, Found, Method, Place } from "./resolve-types.js";
 import { declarationPlace } from "./resolve-typing-steps.js";
 
 /** How a method takes `self`: by value, `&self`, `&mut self`, or another form. */
@@ -87,4 +94,77 @@ export function boundMethod(
   )
     return undefined;
   return { symbols: [m], complete: true };
+}
+
+/**
+ * The bounds of a method's generic impl (`impl<B: Backend> Terminal<B>`)
+ * hold for a call made inside another impl whose own parameters are the
+ * receiver's arguments, when that impl declares each of them: the same trait
+ * on the matching parameter, and `Sized` unless the method's impl relaxes it.
+ * Inside an impl its predicates are assumptions, so the candidate is not
+ * dropped (rustc 1.98).
+ */
+export function callerImplProvesBounds(
+  st: RustResolver,
+  m: Method,
+  typeName: string,
+  callerImplKey: string,
+): boolean {
+  const impl = st.byLocalKey.get(m.implKey),
+    caller = st.byLocalKey.get(callerImplKey);
+  if (!m.universal || impl?.kind !== "impl" || caller?.kind !== "impl")
+    return false;
+  const own = predicatesOf(impl),
+    theirs = predicatesOf(caller),
+    at = declarationPlace(st, caller);
+  const raw = withoutLifetimes(typeName);
+  const args = raw.includes("<")
+    ? splitArguments(st, raw.slice(raw.indexOf("<")))?.map(compact)
+    : undefined;
+  const params = m.generics.filter((g) => !g.startsWith("'"));
+  const callerParams = new Set(
+    ((data(caller).generics ?? []) as string[]).map(compact),
+  );
+  if (!own || !theirs || !at || !args || args.length !== params.length)
+    return false;
+  const sameTrait = (a: string, b: string) => {
+    const x = find(st, a, m.declarationPlace, str(data(impl).scope), "type"),
+      y = find(st, b, at, str(data(caller).scope), "type");
+    const t = x.symbols[0];
+    return (
+      !!t &&
+      t.kind === "trait" &&
+      x.complete &&
+      y.complete &&
+      !x.failedFiles?.length &&
+      !y.failedFiles?.length &&
+      unique(x.symbols).length === 1 &&
+      unique(y.symbols).length === 1 &&
+      y.symbols[0] === t &&
+      !itemPresence(st, t).length
+    );
+  };
+  return params.every((p, i) => {
+    const q = args[i]!;
+    const bounds = own.bounds.filter(([name]) => name === p);
+    const sized = !own.unsized.includes(p);
+    if (!bounds.length && !sized) return true;
+    if (!callerParams.has(q) || (sized && theirs.unsized.includes(q)))
+      return false;
+    return bounds.every(([, path]) =>
+      theirs.bounds.some(
+        ([name, other]) => name === q && sameTrait(path!, other!),
+      ),
+    );
+  });
+}
+
+function predicatesOf(
+  impl: GraphSymbol,
+): { bounds: string[][]; unsized: string[] } | undefined {
+  const bounds = data(impl).implBounds,
+    unsized = data(impl).implUnsized;
+  return Array.isArray(bounds) && Array.isArray(unsized)
+    ? { bounds: bounds as string[][], unsized: unsized as string[] }
+    : undefined;
 }
