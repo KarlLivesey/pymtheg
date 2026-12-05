@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One module's project resolution: its freshly read input, the validation of
 // what it returned and the write of its analysis.
-import { resolutionFacts } from "./analysis.js";
+import { referencedSymbols, resolutionFacts } from "./analysis.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   filesAt,
@@ -9,10 +9,12 @@ import {
   needsContext,
   parsedLinks,
   read,
+  summaries,
   StorageRead,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
 import { runResolve } from "./indexer-resolve-input.js";
+import { validateAndWritePages } from "./indexer-resolve-pages.js";
 import type {
   ContextFile,
   GraphFile,
@@ -106,6 +108,31 @@ export async function resolveModule(
     result = Array.isArray(output)
       ? { resolutions: output, links: [] }
       : (output as ResolutionResult);
+    // An unscoped, well-formed result is validated and written a page of
+    // files at a time where the store reads links by path. A malformed one
+    // takes the whole check below, which reports it in its own order.
+    if (
+      !scope &&
+      owns &&
+      store.analysisLinksAt &&
+      store.symbolReferences &&
+      store.analysisLinks &&
+      referencedSymbols(result)
+    ) {
+      const paths = (await read(() => summaries(store)))
+        .filter((file) => file.module === module.id)
+        .map((file) => file.path);
+      await validateAndWritePages(
+        store,
+        module.id,
+        paths,
+        result,
+        // A library version must come from a context file this module read.
+        (path) => versionSources.has(path),
+        run.batched,
+      );
+      return;
+    }
     // Only files that receive added links are kept for validation. (Not
     // getFile: the command layer counts those calls as inventory progress.)
     const wanted = new Set<string>();
@@ -121,8 +148,8 @@ export async function resolveModule(
     if (wanted.size)
       for (const file of await read(() => filesAt(store, [...wanted])))
         needed.set(file.path, file);
-    const ids =
-      scope && store.symbolReferences ? referencedSymbols(result) : undefined;
+    // Validation reads only the symbols the result names, by id.
+    const ids = store.symbolReferences ? referencedSymbols(result) : undefined;
     const symbols = owns
       ? await stage(`resolve.${module.id}.validationInput`, () =>
           ids
@@ -175,14 +202,4 @@ export async function resolveModule(
         : store.replaceAnalysis(module.id, result),
     ),
   );
-}
-
-function referencedSymbols(result: ResolutionResult): Set<string> {
-  const ids = new Set<string>();
-  for (const decision of [...result.resolutions, ...result.links]) {
-    if (decision.targetId) ids.add(decision.targetId);
-    for (const id of decision.candidateIds ?? []) ids.add(id);
-  }
-  for (const link of result.links) if (link.sourceId) ids.add(link.sourceId);
-  return ids;
 }
