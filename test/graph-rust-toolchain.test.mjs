@@ -337,7 +337,10 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
       environment: { PATH: empty, HOME: root },
     });
     assert.equal(none.state.state, "unavailable");
-    assert.equal(none.state.reason, "rust-analyzer was not found on PATH");
+    assert.equal(
+      none.state.reason,
+      "rust-analyzer was not found on PATH (rustup component add rust-analyzer)",
+    );
     const noSrc = fakeToolchain(join(root, "nosrc"), {
       scip,
       metadata: metadata(),
