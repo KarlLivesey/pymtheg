@@ -88,10 +88,13 @@ test("graph index names the packages that aren't downloaded and the command for 
       warning.message,
       /these packages aren't downloaded: @scope\/util, left-pad/,
     );
+    // Not trusted on this machine: no package manager runs, and it says how
+    // to trust the checkout rather than offering a yes that cannot run.
     assert.match(
       warning.message,
-      /yes: runs `npm ci` in the project and writes node_modules\//,
+      /yes: not run, this checkout is not trusted on this machine/,
     );
+    assert.match(warning.message, /pymtheg init --trust/);
     // A query does not look; only graph index does.
     const query = await executeGraph({ command: "status", root });
     assert.equal(query.dependencies, undefined);
