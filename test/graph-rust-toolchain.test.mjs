@@ -136,6 +136,20 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
   assert.equal(dump.state.confirmedLinks, 1);
 });
 
+test("gates: no answer inside code rust-analyzer reports inactive for its configuration", async () => {
+  const { caller, gated } = await gateCase(
+    undefined,
+    {},
+    {
+      diagnostics:
+        'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 9, col: 0 } to LineCol { line: 12, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\nat crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 4, col: 0 } to LineCol { line: 7, col: 1 }: code is inactive due to #[cfg] directives: test is disabled\ndiagnostic scan complete\n',
+    },
+  );
+  assert.equal(caller.resolution, "resolved");
+  assert.equal(gated.resolution, "unresolved");
+  assert.equal(gated.data.toolchain, undefined);
+});
+
 for (const [name, answer, overrides, why] of [
   [
     "a symbol of the wrong kind (a module for a call)",
@@ -337,7 +351,10 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
       environment: { PATH: empty, HOME: root },
     });
     assert.equal(none.state.state, "unavailable");
-    assert.equal(none.state.reason, "rust-analyzer was not found on PATH");
+    assert.equal(
+      none.state.reason,
+      "rust-analyzer was not found on PATH (rustup component add rust-analyzer)",
+    );
     const noSrc = fakeToolchain(join(root, "nosrc"), {
       scip,
       metadata: metadata(),

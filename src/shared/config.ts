@@ -128,6 +128,8 @@ export interface GraphConfig {
   trust?: ProjectTrust;
   toolchain?: { go?: boolean | string; rust?: boolean | string };
   rustManifest?: string;
+  /** Paths the graph never reads, in .gitignore syntax, relative to the project root. */
+  exclude?: string[];
 }
 export interface ProjectConfig {
   version: 1;
@@ -139,7 +141,7 @@ export interface ProjectConfig {
 export function graphConfig(value: unknown): GraphConfig {
   if (!object(value)) throw Error("graph must be an object");
   for (const key of Object.keys(value))
-    if (key !== "toolchain" && key !== "trust" && key !== "rustManifest")
+    if (!["toolchain", "trust", "rustManifest", "exclude"].includes(key))
       throw Error(`Unknown graph setting: ${key}`);
   const trust = value.trust;
   if (
@@ -152,9 +154,19 @@ export function graphConfig(value: unknown): GraphConfig {
     throw Error(
       "graph.rustManifest must be a checkout-relative Cargo.toml path",
     );
+  const exclude = value.exclude;
+  if (
+    exclude !== undefined &&
+    !(
+      Array.isArray(exclude) &&
+      exclude.every((line) => typeof line === "string")
+    )
+  )
+    throw Error("graph.exclude must be a list of .gitignore-style patterns");
   const answered = {
     ...(trust === undefined ? {} : { trust: trust as ProjectTrust }),
     ...(rustManifest === undefined ? {} : { rustManifest }),
+    ...(exclude === undefined ? {} : { exclude }),
   };
   if (value.toolchain === undefined) return answered;
   const toolchain = value.toolchain;

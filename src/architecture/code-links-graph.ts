@@ -206,14 +206,13 @@ export function symbolReference(
     name: symbol.name,
     ordinal: symbol.ordinal,
   };
+  const count = view
+    .inFile(ref.path)
+    .filter((item) => sameIdentity(item, ref)).length;
+  ref.siblings = count;
   if (scoped(symbol)) {
     const fileHash = view.fileHash(ref.path);
-    if (fileHash)
-      ref.scope = {
-        fileHash,
-        count: view.inFile(ref.path).filter((item) => sameIdentity(item, ref))
-          .length,
-      };
+    if (fileHash) ref.scope = { fileHash, count };
   }
   return ref;
 }

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: MIT
 /** Go version strings: module graph pruning and semantic version order. */
 
-/** A `go` directive of 1.17 or later (module graph pruning). */
-export function prunedGraph(go: string | undefined): boolean {
+/** A `go` directive of 1.`minor` or later. */
+function atLeast(go: string | undefined, minor: number): boolean {
   const match = /^1\.(\d+)(?:\.\d+)?(?:rc\d+|beta\d+)?$|^(\d+)\./.exec(
     go ?? "",
   );
   if (!match) return false;
   if (match[2] !== undefined) return Number(match[2]) > 1;
-  return Number(match[1]) >= 17;
+  return Number(match[1]) >= minor;
 }
+
+/** A `go` directive of 1.17 or later (module graph pruning). */
+export const prunedGraph = (go: string | undefined) => atLeast(go, 17);
+
+/** A `go` directive of 1.14 or later (vendor mode by default, with vendor/modules.txt). */
+export const vendorsByDefault = (go: string | undefined) => atLeast(go, 14);
 
 /** Semantic version parts, or undefined when not a `vMAJOR.MINOR.PATCH[-pre][+build]` version. */
 export function parseVersion(

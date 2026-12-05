@@ -40,6 +40,9 @@ const F = (() => {
  * passed. `memo` records the answer for every node on a finished walk.
  */
 function cycles(start: FlowNode, memo: WeakMap<FlowNode, boolean>): boolean {
+  // Most flow nodes are shared, so most walks start at a decided node.
+  const decided = memo.get(start);
+  if (decided !== undefined) return decided;
   const path: FlowNode[] = [];
   const seen = new Set<FlowNode>();
   let flow: FlowNode | undefined = start;
@@ -90,6 +93,9 @@ export function nonReturningFlow(
   // Iterative, in source order: a deeply nested file must not exhaust the
   // stack here.
   const stack: ts.Node[] = [source];
+  const push = (child: ts.Node) => {
+    stack.push(child);
+  };
   while (stack.length) {
     const node = stack.pop()!;
     const flows = node as ts.Node & {
@@ -97,17 +103,20 @@ export function nonReturningFlow(
       endFlowNode?: FlowNode;
       returnFlowNode?: FlowNode;
     };
-    for (const flow of [
-      flows.flowNode,
-      flows.endFlowNode,
-      flows.returnFlowNode,
-    ])
-      if (flow && cycles(flow, memo)) return node;
-    const children: ts.Node[] = [];
-    ts.forEachChild(node, (child) => {
-      children.push(child);
-    });
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
+    if (
+      (flows.flowNode && cycles(flows.flowNode, memo)) ||
+      (flows.endFlowNode && cycles(flows.endFlowNode, memo)) ||
+      (flows.returnFlowNode && cycles(flows.returnFlowNode, memo))
+    )
+      return node;
+    // The children go on the stack last first, so the first is popped next.
+    const first = stack.length;
+    ts.forEachChild(node, push);
+    for (let i = first, j = stack.length - 1; i < j; i++, j--) {
+      const child = stack[i]!;
+      stack[i] = stack[j]!;
+      stack[j] = child;
+    }
   }
   return undefined;
 }
