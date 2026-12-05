@@ -376,7 +376,7 @@ test("the overview lists the newest revisions and pages older ones from the stor
       const store = await openArchitectureStore(root);
       try {
         for (let i = 0; i <= 100; i++)
-          saveStoreCheckpoint(store, "r" + i, "test", [
+          await saveStoreCheckpoint(store, "r" + i, "test", [
             { path: "notes.md", text: "version " + i + "\n" },
           ]);
       } finally {
