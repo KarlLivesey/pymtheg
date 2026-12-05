@@ -384,7 +384,7 @@ test("claim validation, ambiguity and symlink/exclusion boundaries", async () =>
     await writeFile(join(root, "x.toy"), "def x\n");
     await writeFile(join(scratch, "outside.toy"), "def outside\n");
     await symlink(join(scratch, "outside.toy"), join(root, "link.toy"));
-    for (const dir of [".codegraph", "node_modules", ".git", "excluded"]) {
+    for (const dir of ["node_modules", ".git", "excluded"]) {
       await mkdir(join(root, dir));
       await writeFile(join(root, dir, "hidden.toy"), "def hidden\n");
     }

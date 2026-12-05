@@ -88,6 +88,8 @@ try {
     request.scope.inputs.books[0][0] !== "1"
   )
     throw Error("Controls did not produce the requested finite scope");
+  if ("timeoutMs" in request)
+    throw Error("A run with default settings set a time budget");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
