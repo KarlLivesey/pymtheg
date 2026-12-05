@@ -2,10 +2,7 @@
 // The data a declared Rust item's symbol carries: cfg gates, attribute
 // context, proc-macro roles and the written signature, field, module-path,
 // alias and impl facts the resolver reads.
-import {
-  descendantsOfType,
-  type SyntaxNode as Node,
-} from "./syntax-tree.js";
+import { descendantsOfType, type SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
