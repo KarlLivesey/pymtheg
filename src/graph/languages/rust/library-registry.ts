@@ -18,6 +18,7 @@ import {
 import { exportNamespace } from "./library.js";
 
 export type SourceRef = { key: string; reader: DependencyReader };
+const procKinds = new Set(["derive", "attribute", "bang"]);
 /** One namespace meaning; `proc-*` come from a proc-macro declaration. */
 export type ExportAtom =
   | "module"
@@ -522,4 +523,57 @@ export function sourceModuleNames(
     return true;
   };
   return visit(found[0]!.place, 0) ? [...names].sort() : undefined;
+}
+
+/**
+ * The proc macros a locked package and its locked dependencies declare, or
+ * undefined when one of them is not read. Only a proc-macro crate declares a
+ * derive or attribute macro, and it exports nothing else, so one another
+ * crate re-exports comes from one of these.
+ */
+export function sourceProcMacroNames(
+  reader: DependencyReader,
+  key: string,
+  seen = new Set<string>(),
+): Set<string> | undefined {
+  const names = new Set<string>();
+  if (seen.has(key)) return names;
+  seen.add(key);
+  const crate = crateSource(reader, key);
+  if (!crate) return undefined;
+  if (crate.procMacro) {
+    const root = crateModule(crate, "");
+    // A local `macro_rules!` there declares only names its tokens hold, and
+    // an attribute or derive macro comes from a proc-macro dependency;
+    // anything else could declare more.
+    if (
+      !root ||
+      root.failed ||
+      root.procWordsUnbounded ||
+      (root.open && !root.procWordsOnly) ||
+      (root.attributeOpen && !noProcMacroDependency(reader, key))
+    )
+      return undefined;
+    for (const [name, bindings] of root.names)
+      if (bindings.some((b) => procKinds.has(b.kind))) names.add(name);
+    for (const word of root.procWords ?? []) names.add(word);
+    return names;
+  }
+  if (reader.sources.partial?.[key]) return undefined;
+  for (const dependency of reader.sources.links[key]?.values() ?? []) {
+    const found = sourceProcMacroNames(reader, dependency, seen);
+    if (!found) return undefined;
+    for (const name of found) names.add(name);
+  }
+  return names;
+}
+
+/** Every locked dependency is read and none is a proc-macro crate. */
+function noProcMacroDependency(reader: DependencyReader, key: string) {
+  if (reader.sources.partial?.[key]) return false;
+  for (const dependency of reader.sources.links[key]?.values() ?? []) {
+    const crate = crateSource(reader, dependency);
+    if (!crate || crate.procMacro) return false;
+  }
+  return true;
 }
