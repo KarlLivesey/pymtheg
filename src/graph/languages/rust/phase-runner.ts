@@ -6,40 +6,62 @@ type Phases = typeof rustPhases;
 type Phase = keyof Phases;
 export type PhaseRequest<P extends Phase = Phase> = {
   [K in P]: { phase: K; context: Parameters<Phases[K]>[0] };
-}[P];
+}[P] & {
+  /** The context's lists arrive after the worker starts, in parts. */
+  parts?: true;
+};
 export type PhaseMessage =
   | { kind: "done"; result: ReturnType<Phases[Phase]> }
   | { kind: "error"; message: string };
+/**
+ * Lists to append to the context's lists of the same names. A request's
+ * input sent a part at a time is never held whole by the sending thread.
+ */
+export type PhasePart = Record<string, readonly unknown[]>;
+export type PartMessage = { kind: "part"; part: PhasePart } | { kind: "end" };
 
-/** Own the CPU worker until it has exited, including on abort. */
+/**
+ * Own the CPU worker until it has exited, including on abort. With `parts`,
+ * the request's context is sent without them and each part follows as it is
+ * read, so the caller holds one part at a time.
+ */
 export async function runRustPhase<P extends Phase>(
   request: PhaseRequest<P>,
   signal: AbortSignal,
+  parts?: AsyncIterable<PhasePart>,
 ): Promise<ReturnType<Phases[P]>> {
   signal.throwIfAborted();
   const worker = new Worker(new URL("./phase-worker.js", import.meta.url), {
-    workerData: request,
+    workerData: parts ? { ...request, parts: true } : request,
   });
   let abort!: () => void;
   try {
-    const result = await new Promise<ReturnType<Phases[P]>>(
-      (resolve, reject) => {
-        // The rejection only settles the wait; the signal's own reason is
-        // thrown below.
-        abort = () => reject(new Error(`Rust ${request.phase} aborted`));
-        worker.on("error", reject);
-        worker.on("exit", (code) =>
-          reject(Error(`Rust ${request.phase} worker exited (${code})`)),
-        );
-        worker.on("message", (message: PhaseMessage) => {
-          if (message.kind === "done")
-            resolve(message.result as ReturnType<Phases[P]>);
-          else reject(Error(message.message));
-        });
-        signal.addEventListener("abort", abort, { once: true });
-        if (signal.aborted) abort();
-      },
-    ).catch((error: unknown) => {
+    const done = new Promise<ReturnType<Phases[P]>>((resolve, reject) => {
+      // The rejection only settles the wait; the signal's own reason is
+      // thrown below.
+      abort = () => reject(new Error(`Rust ${request.phase} aborted`));
+      worker.on("error", reject);
+      worker.on("exit", (code) =>
+        reject(Error(`Rust ${request.phase} worker exited (${code})`)),
+      );
+      worker.on("message", (message: PhaseMessage) => {
+        if (message.kind === "done")
+          resolve(message.result as ReturnType<Phases[P]>);
+        else reject(Error(message.message));
+      });
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
+    });
+    // A failure while parts are still being sent is reported by the send.
+    done.catch(() => {});
+    if (parts) {
+      for await (const part of parts) {
+        signal.throwIfAborted();
+        worker.postMessage({ kind: "part", part } satisfies PartMessage);
+      }
+      worker.postMessage({ kind: "end" } satisfies PartMessage);
+    }
+    const result = await done.catch((error: unknown) => {
       signal.throwIfAborted();
       throw error;
     });

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+// Which of a project's declared packages are not downloaded, found from the
+// project's own lockfiles and manifests and the place each language's tool
+// keeps them (node_modules, Go's module cache, Cargo's crate cache), and the
+// project's own command that would download them. Nothing here runs a
+// program or writes a file.
+import { excludedDirectories, walkFiles } from "../graph/indexer-capture.js";
+
+export type DependencyLanguage = "rust" | "go" | "typescript";
+
+/** One install root whose declared packages are not all downloaded. */
+export interface DependencyGap {
+  language: DependencyLanguage;
+  /** The folder the command runs in, checkout-relative ("." for the root). */
+  directory: string;
+  /** Names of the packages that are not downloaded, sorted. */
+  missing: string[];
+  /** How many packages were checked. */
+  checked: number;
+  /** The project's own command, run in `directory` ("yes"). */
+  command: string;
+  /** What that command writes, in plain words. */
+  writes: string;
+  /**
+   * What a download from a temporary copy of the manifests writes ("temp
+   * copy": the project is never written); absent where the language's tool
+   * cannot make packages visible without writing into the project.
+   */
+  tempCopy?: string;
+}
+
+/** Every install root with packages that are not downloaded. */
+export async function dependencyGaps(root: string): Promise<DependencyGap[]> {
+  // The files an index reads: Git's ignore rules and graph.exclude apply.
+  const { projectSourceFilter } = await import("../graph/commands-settings.js");
+  const filter = await projectSourceFilter(root);
+  const paths = await walkFiles(root, excludedDirectories(), { filter });
+  const [{ cargoGaps }, { goGaps }, { nodeGaps }] = await Promise.all([
+    import("../graph/languages/rust/dependency-check.js"),
+    import("../graph/languages/go/dependency-check.js"),
+    import("../graph/languages/typescript/dependency-check.js"),
+  ]);
+  const gaps = [
+    ...(await cargoGaps(root, paths)),
+    ...goGaps(root, paths),
+    ...nodeGaps(root, paths),
+  ];
+  return gaps.filter((gap) => gap.missing.length > 0);
+}
+
+/** "xyz, abc (+N more)": the first few names. */
+export function packageList(names: readonly string[], shown = 5): string {
+  const head = names.slice(0, shown).join(", ");
+  return names.length > shown
+    ? `${head} (+${names.length - shown} more)`
+    : head;
+}
+
+const where = (gap: DependencyGap) =>
+  gap.directory === "." ? "the project" : `${gap.directory}/`;
+
+/** The index result's warning: what is missing and what each answer does. */
+export function dependencyWarning(gaps: readonly DependencyGap[]): {
+  code: string;
+  message: string;
+  files: string[];
+} {
+  const parts = gaps.map(
+    (gap) =>
+      `${gap.language} in ${where(gap)}: these packages aren't downloaded: ${packageList(gap.missing)}. ` +
+      `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; ` +
+      (gap.tempCopy
+        ? `temp copy: downloads into ${gap.tempCopy}, the project is unchanged; `
+        : "temp copy: not available here; ") +
+      "no: nothing is downloaded, and links into these packages stay unresolved.",
+  );
+  return { code: "dependencies-missing", message: parts.join(" "), files: [] };
+}

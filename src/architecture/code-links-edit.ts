@@ -205,8 +205,12 @@ export async function refreshCodeLink(
     } finally {
       graphStore.close(graph);
     }
+    // A link made before a field was recorded (e.g. its sibling count) is
+    // brought up to date even when its code is unchanged.
     if (
       before.state === "ok" &&
+      JSON.stringify(fingerprint) === JSON.stringify(link.fingerprint) &&
+      JSON.stringify(ref) === JSON.stringify(link.symbol) &&
       JSON.stringify(twins) === JSON.stringify(link.twins)
     )
       return {

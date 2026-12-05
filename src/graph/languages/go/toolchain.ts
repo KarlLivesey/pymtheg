@@ -13,7 +13,7 @@
  * nothing for every `go` process, a fresh build cache per run removed
  * afterwards, the project never written. No sandbox.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   mkdir,
@@ -25,6 +25,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import { fileURLToPath } from "node:url";
 import {
   runProcess,
@@ -41,8 +42,6 @@ export const HELPER_SOURCE = fileURLToPath(
 );
 /** go/types features the helper relies on (Config.GoVersion, generics). */
 const MINIMUM = [1, 22];
-/** A bound on one helper run; a project needing more is reported, not hung on. */
-const RUN_LIMIT_MS = 30 * 60 * 1000;
 const OUTPUT_LIMIT = 1024 * 1024 * 1024;
 
 export interface GoInstallation {
@@ -126,7 +125,6 @@ export async function installation(
     ["env", "-json", "GOVERSION", "GOROOT", "GOHOSTOS", "GOHOSTARCH"],
     {
       cwd: scratch,
-      timeoutMs: 60_000,
       ...(signal ? { signal } : {}),
       env: closedEnv(go, {
         GOPATH: join(scratch, "gopath"),
@@ -190,12 +188,6 @@ export async function installation(
   };
 }
 
-const sha = (...parts: (string | Buffer)[]) => {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part).update("\u0000");
-  return hash.digest("hex");
-};
-
 /** Builds the helper for this installation, once (its own build cache). */
 async function helper(
   install: GoInstallation,
@@ -205,7 +197,7 @@ async function helper(
   const source = await readFile(HELPER_SOURCE);
   const binary = join(
     workDir,
-    `golinks-${sha(source, install.go, install.version).slice(0, 16)}`,
+    `golinks-${hashParts(source, install.go, install.version).slice(0, 16)}`,
   );
   if (existsSync(binary)) return binary;
   // Its own throwaway module (a go.mod of its own, GOWORK=off): the work
@@ -222,7 +214,6 @@ async function helper(
       ["build", "-trimpath", "-o", partial, "golinks.go"],
       {
         cwd: scratch,
-        timeoutMs: 10 * 60_000,
         ...(signal ? { signal } : {}),
         env: closedEnv(install.go, {
           GOPATH: join(scratch, "gopath"),
@@ -348,7 +339,11 @@ export async function runHelper(
       ],
       {
         cwd: run,
-        timeoutMs: controls.limitMs ?? RUN_LIMIT_MS,
+        // No deadline unless a test sets one: the answer must not depend on
+        // machine speed; the index's signal cancels a run.
+        ...(controls.limitMs === undefined
+          ? {}
+          : { timeoutMs: controls.limitMs }),
         maxBytes: OUTPUT_LIMIT,
         // The helper itself starts with an empty environment: a malformed
         // GODEBUG or GOMEMLIMIT would abort any Go program before main.
@@ -380,7 +375,7 @@ export async function runHelper(
     const fingerprint = /^FP\t([0-9a-f]{64})$/m.exec(printed.stdout)?.[1];
     if (printed.kind !== "exited" || printed.code !== 0 || !fingerprint)
       return failure(printed);
-    const key = sha(
+    const key = hashParts(
       await readFile(HELPER_SOURCE),
       install.go,
       install.version,

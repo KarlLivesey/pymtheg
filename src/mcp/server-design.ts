@@ -318,7 +318,7 @@ export function registerDesignTools(
             .default("42"),
           maxSteps: z.number().int().min(1).max(10000).default(12),
           maxSamples: z.number().int().min(1).max(100000).default(1000),
-          timeoutMs: z.number().int().min(1).max(120000).default(45000),
+          timeoutMs: z.number().int().min(1).max(120000).optional(),
         })
         .strict(),
       annotations,
