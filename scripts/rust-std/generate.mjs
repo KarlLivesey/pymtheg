@@ -216,6 +216,8 @@ function facts(docs) {
   // -- public paths --
   const types = new Map(); // key -> { crate, item }
   const seen = new Set();
+  const archGated = (item) =>
+    (item.attrs ?? []).some((a) => /CfgTrace\(.*target_arch/s.test(typeof a === "string" ? a : (a.other ?? "")));
   /** The later of two stability records: a re-export is as new as its `use`. */
   const later = (a, b) =>
     a === "u" || b === "u" ? "u" : a === "-" ? b : b === "-" ? a : String(Math.max(Number(a), Number(b)));
@@ -227,6 +229,9 @@ function facts(docs) {
     const record = (k) => lines.add(["P", unit, path.join("::"), k, key, later(via, since(item))].join("\t"));
     switch (kind) {
       case "module":
+        // rustdoc documents every architecture's module (`cfg(doc)`); a
+        // build has only its own, so these leave the table entirely.
+        if (archGated(item)) return;
         record("m");
         if (depth < 12 && !seen.has(`${unit}|${path.join("::")}`)) {
           seen.add(`${unit}|${path.join("::")}`);
@@ -374,7 +379,8 @@ function facts(docs) {
       const impl = item.inner.impl;
       if (impl.is_synthetic || impl.blanket_impl || impl.is_negative) continue;
       const owner = ownerOf(c, impl.for);
-      if (!owner.key) continue;
+      // Only owners a public path reaches (or primitives and blanket impls).
+      if (!owner.key || (owner.key.includes("::") && !types.has(owner.key))) continue;
       const implText = coverage(c, impl, owner) ?? `${ty(c, impl.for)} ${genericsText(generics(c, impl.generics))}`.trim();
       if (!impl.trait) {
         for (const m of impl.items) {
