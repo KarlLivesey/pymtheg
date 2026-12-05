@@ -1,6 +1,6 @@
 # TS-WRITE-INDEX: per-file indexes and a lookup budget for large bundles
 
-TypeScript module version 101.
+The TypeScript module version changes with its source hash.
 
 ## Why
 

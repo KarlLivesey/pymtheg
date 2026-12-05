@@ -46,14 +46,17 @@ test("candidates include trait defaults as well as overrides", async () => {
     "traits::T::f",
   ]);
 });
-test("a single trait impl never proves dispatch; two associated choices are candidates", async () => {
+test("a single trait impl never proves dispatch; a path call through it is static; two associated choices are candidates", async () => {
+  // `A::f()` with no inherent `f` searches the traits in scope; one
+  // applicable impl of one checkout trait in scope is the call (E0034 for two).
   const g = await graph(
     lib(
-      `struct A; trait Tr{fn m(&self);fn f();} impl Tr for A{fn m(&self){}fn f(){}} fn run(x:A){x.m();A::f();}`,
+      `struct A; trait Tr{fn m(&self);fn f();} impl Tr for A{fn m(&self){}fn f(){}} trait Gen<T>{fn g(t:T);} impl Gen<u8> for A{fn g(t:u8){}} fn run(x:A){x.m();A::f();A::g(1u8);}`,
     ),
   );
   g.unknown("x.m");
-  g.unknown("A::f");
+  g.one("A::f", "impl Tr for A::f");
+  g.unknown("A::g");
   const a = await graph(
     lib(
       `struct A;trait T{fn f();}trait U{fn f();}impl T for A{fn f(){}}impl U for A{fn f(){}}fn run(){A::f();}`,
@@ -65,6 +68,30 @@ test("a single trait impl never proves dispatch; two associated choices are cand
       .map((s) => s.identity)
       .sort(),
     ["impl T for A::f", "impl U for A::f"],
+  );
+});
+test("a std trait's associated function through a checkout type path", async () => {
+  // No inherent `f` and one std trait in scope: a written impl is the call,
+  // a std derive links the trait item, and a generic trait's impl is the one
+  // whose parameter is the argument's type (E0119 keeps others out). An
+  // import whose type namespace is settled brings no unknown trait, beside a
+  // macro its module expands.
+  const g = await graph(
+    lib(
+      `mod util { pub struct Thing { pub n: u8 } generate!(); } use util::Thing;
+#[derive(Default)] struct Cfg; struct W; impl Default for W { fn default() -> Self { W } }
+struct One(u8); impl From<u8> for One { fn from(n: u8) -> Self { One(n) } } impl From<&str> for One { fn from(_s: &str) -> Self { One(0) } }
+fn run(small: u8, wide: u16, _t: Thing) { let _ = Cfg::default(); let _ = W::default(); let _ = One::from(small); let _ = One::from("a"); let _ = One::from(wide); }`,
+    ),
+  );
+  assert.deepEqual(
+    g.library("calls", "Cfg::default").map((t) => t?.symbol),
+    ["default::Default::default"],
+  );
+  g.one("W::default", "impl Default for W::default");
+  assert.deepEqual(
+    g.targets("One::from").map((ts) => ts.map((t) => t.identity)),
+    [["impl From<u8> for One::from"], ["impl From<&str> for One::from"], []],
   );
 });
 test("unknown trait defaults cannot be omitted from a candidate set", async () => {

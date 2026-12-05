@@ -364,7 +364,7 @@ export function validateObservedPartV2(
     allCount &&= counts(edge);
     allObserved &&=
       (edge.availability ?? "observed") === "observed" &&
-      (edge.candidates?.items ?? []).every(
+      (edge.targets?.items ?? []).every(
         (item) => !("id" in item) || item.availability === "observed",
       );
   }
@@ -445,11 +445,13 @@ function checkEdge(
   nodes: Map<string, NodeV2>,
 ) {
   const { resolution } = edge;
+  // Resolved: one target (`to`, with its availability) or several.
+  const one = edge.to !== null;
+  const several = edge.targets !== undefined;
   if (
-    (resolution === "resolved") !== (edge.to !== null) ||
-    (resolution === "resolved") !== (edge.availability !== undefined) ||
+    (resolution === "resolved" ? one === several : one || several) ||
+    (edge.to !== null) !== (edge.availability !== undefined) ||
     (resolution === "library") !== (edge.library !== undefined) ||
-    (resolution === "ambiguous") !== (edge.candidates !== undefined) ||
     (resolution === "failed") !== (edge.failedFiles !== undefined) ||
     (edge.assumptions !== undefined &&
       resolution !== "resolved" &&
@@ -464,22 +466,19 @@ function checkEdge(
     new Set(edge.failedFiles).size !== edge.failedFiles.length
   )
     fail("An observed edge lists a failed file twice");
-  const set = edge.candidates;
+  const set = edge.targets;
   if (!set) return;
-  if (
-    set.items.length !== Math.min(set.count, 16) ||
-    (set.closure === "open") !== set.reasons.length > 0
-  )
-    fail("An ambiguous edge must list its first 16 candidates and closure");
+  if (set.items.length !== Math.min(set.count, 16))
+    fail("A resolved edge with several targets must list its first 16");
   const keys = new Set<string>();
   for (const item of set.items) {
     if ("id" in item)
       checkTarget(validator, item.id, item.availability, path, nodes);
-    else checkLibrary(item.library, false);
+    else checkLibrary(item.library, true);
     keys.add("id" in item ? item.id : JSON.stringify(item.library));
   }
   if (keys.size !== set.items.length)
-    fail("An ambiguous edge lists a candidate twice");
+    fail("A resolved edge lists a target twice");
 }
 
 function checkTarget(

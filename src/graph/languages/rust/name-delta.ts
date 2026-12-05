@@ -143,7 +143,8 @@ function spelling(names: ReadonlySet<string>): RegExp {
  * The files whose decisions a name delta can change: the edited files, and
  * every file whose facts spell a name in the delta. A by-name item whose own
  * facts spell a delta name (a constant in a written type, a macro whose body
- * calls a changed function) joins the delta. Undefined when such an item is
+ * calls a changed function) joins the delta, and so does the alias an import
+ * of a delta name binds. Undefined when such an item is
  * of another kind, or the files exceed the limit: then the full pass runs.
  */
 export function nameDeltaScope(
@@ -171,6 +172,15 @@ export function nameDeltaScope(
         if (!spells.test(JSON.stringify(symbol.data ?? null))) continue;
         if (!BY_NAME.has(symbol.kind)) return undefined;
         names.add(symbol.name);
+        grew = true;
+      }
+      // An import of a changed name binds it under its alias too (`use
+      // a::f as g;`): a file that names only the alias reads the item.
+      for (const link of file.result.links) {
+        if (link.kind !== "imports" || !spells.test(link.targetName)) continue;
+        const alias = (link.data as { alias?: unknown } | undefined)?.alias;
+        if (typeof alias !== "string" || !alias || names.has(alias)) continue;
+        names.add(alias);
         grew = true;
       }
     }

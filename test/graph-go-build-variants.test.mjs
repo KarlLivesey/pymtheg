@@ -21,7 +21,7 @@ const at = (links, file, text, kind) => {
   return found[0];
 };
 
-test("a field or method promoted differently per variant is never one variant's definite target", async () => {
+test("a field or method promoted differently per variant resolves to each variant's member", async () => {
   // Review of C-4: `items[0].Name` was definite to the Windows field while
   // the Linux build selects the promoted `forwarded.Name`.
   const { links } = await project({
@@ -52,6 +52,7 @@ test("a field or method promoted differently per variant is never one variant's 
   const get = (text) => at(links, "v/shared.go", text);
   for (const text of ["items[0].Name", "it.Name"]) {
     assert.equal(get(text).target, null, text);
+    assert.equal(get(text).resolution, "resolved", text);
     assert.deepEqual(
       get(text).candidates,
       [
@@ -61,7 +62,7 @@ test("a field or method promoted differently per variant is never one variant's 
       text,
     );
   }
-  assert.equal(get("items[0].Run").target, null);
+  assert.equal(get("items[0].Run").resolution, "resolved");
   assert.deepEqual(get("items[0].Run").candidates, [
     "v/value_linux.go:method:(forwarded).Run",
     "v/value_windows.go:method:(Item).Run",
