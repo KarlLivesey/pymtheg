@@ -11,6 +11,12 @@ import { DEFAULT_INHERITED_ENV_VARS } from "@modelcontextprotocol/client/stdio";
 process.env.PYMTHEG_TEST = "1";
 if (!process.env.PYMTHEG_CACHE_HOME)
   process.env.PYMTHEG_CACHE_HOME = mkdtempSync(join(tmpdir(), "pym-cache-"));
+// A Cargo cache of the test's own: a project without Cargo.lock derives its
+// dependency versions from it, which must not depend on the machine.
+if (!process.env.PYM_CARGO_HOME)
+  process.env.CARGO_HOME = mkdtempSync(join(tmpdir(), "pym-cargo-home-"));
+// Cargo's own offline setting: a missing package is never downloaded by a test.
+process.env.CARGO_NET_OFFLINE = "true";
 if (!process.env.PYMTHEG_CONFIG_HOME)
   process.env.PYMTHEG_CONFIG_HOME = mkdtempSync(join(tmpdir(), "pym-config-"));
 
