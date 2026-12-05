@@ -34,6 +34,7 @@ import { guard } from "./kept-input.js";
 import type {
   ParseResult,
   AnalysisPath,
+  ModuleNotice,
   ResolutionResult,
   AnalyzedFile,
   ContextFile,
@@ -231,6 +232,7 @@ export async function analyzeModule(
       Promise.resolve(
         module.analyze!({
           projectId: store.projectId,
+          root,
           ...(options.signal ? { signal: options.signal } : {}),
           ...(kept(module) ? { kept: kept(module)! } : {}),
           ...(toolchain ? { toolchain } : {}),
@@ -269,6 +271,8 @@ export async function analyzeModule(
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,
+          notice: (notice: ModuleNotice) =>
+            (report.notices ??= []).push({ module: module.id, ...notice }),
           ...(!module.parse &&
             !module.keepsInput &&
             !reader &&

@@ -42,7 +42,10 @@ export function FileExplorer({
         {project
           ? (project.workspace?.name ?? basename(project.root))
           : "Your project"}
-        <span>{project?.files.length ?? 0} files</span>
+        <span>
+          {project?.files.length ?? 0} design{" "}
+          {project?.files.length === 1 ? "file" : "files"}
+        </span>
       </div>
       <div className="file-list" role="navigation" aria-label="Source files">
         <input
