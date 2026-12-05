@@ -9,6 +9,7 @@
  */
 import type { Binding } from "./dependency-facts.js";
 import { standardTraitNames } from "./std-trait-methods.js";
+import { stdPathItems } from "./std-table.js";
 import {
   crateMacroExports,
   crateModule,
@@ -40,6 +41,8 @@ type Denotation = {
   origin?: { key: string; name: string };
   /** For a struct, enum or union: where it is declared, by its own name. */
   item?: { place: Place; name: string; params?: number };
+  /** For a type alias to a path: where it is declared and its target. */
+  alias?: { place: Place; path: string[]; text: string };
   /** For a trait: where it is declared and what it declares. */
   trait?: {
     place: Place;
@@ -78,7 +81,9 @@ function denote(
           ? { atom: "type", trait: { place, name, ...binding.trait } }
           : binding.params !== undefined
             ? { atom: "type", item: { place, name, params: binding.params } }
-            : { atom: "type" },
+            : binding.alias
+              ? { atom: "type", alias: { place, ...binding.alias } }
+              : { atom: "type" },
       ];
     case "value":
       return [{ atom: "value" }];
@@ -269,7 +274,16 @@ function resolvePath(
   if (!current) return undefined;
   for (const segment of segments) {
     const [only] = current;
-    if (current.length === 1 && only!.atom === "sysroot") {
+    // A standard module (`core::result`): later segments are looked up in it.
+    if (
+      current.length === 1 &&
+      (only!.atom === "sysroot" ||
+        (only!.atom === "type" &&
+          !!only!.std &&
+          stdPathItems(only!.std.unit, only!.std.parts.join("::")).some(
+            (i) => i.kind === "m",
+          )))
+    ) {
       current = sysrootMeanings({
         unit: only!.std!.unit,
         parts: [...only!.std!.parts, segment],
@@ -516,6 +530,29 @@ export function sourceInherentMethod(
   }
   return method && !["none", "unknown"].includes(method.form)
     ? method
+    : undefined;
+}
+
+/**
+ * The standard type a dependency's type alias names (`pub type Result<T, E
+ * = Error> = core::result::Result<T, E>`), resolved in the alias's own
+ * module, with the alias's written target. Undefined unless the path names
+ * one alias whose target is one standard type.
+ */
+export function sourceAliasStd(
+  ref: SourceRef,
+  parts: readonly string[],
+): { unit: string; parts: string[]; text: string } | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const types = found?.filter((d) => d.atom === "type");
+  const alias = types?.length === 1 ? types[0]!.alias : undefined;
+  if (!alias) return undefined;
+  const target = resolvePath(ref.reader, alias.place, alias.path, 0)?.filter(
+    (d) => d.atom === "type",
+  );
+  const std = target?.length === 1 ? target[0]!.std : undefined;
+  return std?.parts.length
+    ? { unit: std.unit, parts: std.parts, text: alias.text }
     : undefined;
 }
 

@@ -11,13 +11,21 @@ const folders = new Set([
 export function documentationDirectory(path: string): boolean {
   return folders.has(path.split("/")[0]!.toLowerCase());
 }
+/**
+ * A project document: a prose document format (Markdown, plain text,
+ * reStructuredText, AsciiDoc, Org) or a named design JSON file, at the root
+ * or in a documentation folder. Images, fonts, styles and other assets kept
+ * beside the documents are not documents.
+ */
 export function projectDocumentationPath(path: string): boolean {
-  return path.includes("/")
-    ? documentationDirectory(path)
-    : /\.(md|txt|rst)$/i.test(path) ||
-        /^(architecture|design|requirements|decisions|contracts)[^/]*\.json$/i.test(
-          path,
-        );
+  if (path.includes("/") && !documentationDirectory(path)) return false;
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return (
+    /\.(md|markdown|mdx|txt|rst|adoc|asciidoc|org)$/i.test(name) ||
+    /^(architecture|design|requirements|decisions|contracts)[^/]*\.json$/i.test(
+      name,
+    )
+  );
 }
 
 /** Setup reports authored document changes, not the accompanying import ledger. */

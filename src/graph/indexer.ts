@@ -66,6 +66,12 @@ export interface IndexReport {
   toolchains?: { module: string; note: Json }[];
   /** Per module that reported one: the analysis path and why (C-38A). */
   analysisPaths?: ({ module: string } & AnalysisPath)[];
+  /**
+   * Write transactions the run began without the write-ahead log, because
+   * another connection was reading the store: each committed on its own,
+   * with a full sync (slower, never different). Absent when none.
+   */
+  writesWithoutLog?: number;
   /** Problems modules went on past; absent when none was reported. */
   notices?: ({ module: string } & ModuleNotice)[];
 }
@@ -119,6 +125,7 @@ async function indexStaged(
   staging: ParseStaging,
 ): Promise<IndexReport> {
   const kept = keptAccess(store, options);
+  const withoutLogBefore = store.writesWithoutLog?.() ?? 0;
   const report: IndexReport = {
     discovered: 0,
     claimed: 0,
@@ -379,6 +386,8 @@ async function indexStaged(
       ),
     ),
   );
+  const withoutLog = (store.writesWithoutLog?.() ?? 0) - withoutLogBefore;
+  if (withoutLog > 0) report.writesWithoutLog = withoutLog;
   return await stage("index.report", () =>
     finishReport(store, report, contexts),
   );
