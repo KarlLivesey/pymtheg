@@ -202,16 +202,6 @@ export function stdItem(type: StdType, key: boolean): StdType | undefined {
   return item && item.k !== "unknown" ? item : undefined;
 }
 
-/** The named type whose members a value of this type has (through one pointer). */
-export function stdNamedOf(type: StdType): StdNamed | undefined {
-  const pointer = type.k === "ptr";
-  const inner = pointer ? type.e : type;
-  if (inner.k !== "named") return undefined;
-  const named = stdTable().named(inner.pkg, inner.name);
-  // A pointer to an interface has no methods.
-  return named && !(pointer && named.shape === "i") ? named : undefined;
-}
-
 export function staticDesc(desc: Desc): Desc {
   return desc.k === "var" ? desc.d : desc;
 }

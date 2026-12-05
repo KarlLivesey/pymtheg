@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { GraphLink, LibraryTarget } from "../../types.js";
-import { type LibraryOrigin, libraryOrigin } from "./gomod.js";
+import { type LibraryOrigin, libraryOrigin, moduleOf } from "./gomod.js";
+import { dependencyPackage } from "./dependency-table.js";
 import { BUILTIN_FUNCTIONS, type Desc, type TypeRef } from "./model.js";
 import { conventionalName, plausibleNames } from "./import-names.js";
 import {
@@ -152,7 +153,7 @@ export function libraryImport(
  * A dependency package's name from its module's source in the module cache,
  * when the module and its version are proven and go.sum pins that version.
  */
-function dependencyName(
+export function dependencyName(
   r: GoResolver,
   origin: LibraryOrigin,
   importPath: string,
@@ -264,9 +265,13 @@ export function libraryOf(
  * A member selected on a value whose type is outside the checkout and
  * comes from a library package (`buf.Write` on a `bytes.Buffer`, a field
  * of `os.Stdout`, a method on a library call's result): unresolved, with
- * its reason.
+ * its reason. `not-downloaded`: the dependency module whose source would
+ * decide it is not in the module cache.
  */
-export function libraryMember(r: GoResolver, link: GraphLink): boolean {
+export function libraryMember(
+  r: GoResolver,
+  link: GraphLink,
+): false | "member" | "not-downloaded" {
   let desc = (link.data as { expr?: Desc } | undefined)?.expr;
   if (desc?.k === "inst") desc = desc.x;
   if (desc?.k !== "sel") return false;
@@ -284,7 +289,18 @@ export function libraryMember(r: GoResolver, link: GraphLink): boolean {
   if (type?.kind !== "external") return false;
   const name = type.name.replace(/(\(\))+$/, "");
   const dot = name.lastIndexOf(".");
-  return dot > 0 && !!originOf(r, info, name.slice(0, dot));
+  if (dot <= 0) return false;
+  const path = name.slice(0, dot);
+  const origin = originOf(r, info, path);
+  if (!origin) return false;
+  const main = moduleOf(r.layout, info.directory)?.directory;
+  const source =
+    origin.ecosystem === "go" && main !== undefined
+      ? dependencyPackage(r.dependencies, main, path)
+      : undefined;
+  return source && "missing" in source && source.missing === "not-downloaded"
+    ? "not-downloaded"
+    : "member";
 }
 
 /**
