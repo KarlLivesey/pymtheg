@@ -194,22 +194,24 @@ export async function saveStoreCheckpoint(
   signal?: AbortSignal,
 ) {
   writable(store);
-  const saved = await withWriteLock(store.db, () =>
-    saveCheckpoint(
+  const saved = await withWriteLock(
     store.db,
-    store.recorded!,
-    version(store),
-    store.projectRoot,
-    (chosen, snapshot, index, expected) =>
-      presentIndex(store.cache, chosen, snapshot, index, expected),
-    label,
-    source,
-    documents,
-    prepared,
-    expectedRevision,
-    options,
-  ),
-  signal,
+    () =>
+      saveCheckpoint(
+        store.db,
+        store.recorded!,
+        version(store),
+        store.projectRoot,
+        (chosen, snapshot, index, expected) =>
+          presentIndex(store.cache, chosen, snapshot, index, expected),
+        label,
+        source,
+        documents,
+        prepared,
+        expectedRevision,
+        options,
+      ),
+    signal,
   );
   await refreshStorePlanRowsLocked(store, signal);
   return saved;
