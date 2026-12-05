@@ -3,7 +3,10 @@
 // phase's records, and the link data both read.
 import type { ContextFile, GraphFile, Json } from "../../types.js";
 import { crates } from "./cargo.js";
-import type { DependencySources } from "./dependency-source.js";
+import type {
+  DependencyReader,
+  DependencySources,
+} from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
 
 export type RustAnalysisInput = {
@@ -12,6 +15,12 @@ export type RustAnalysisInput = {
   contextFiles: Parameters<typeof crates>[0];
   /** Locked dependency source read for this index (dependency-source.ts). */
   dependencySources?: DependencySources;
+  /**
+   * One reader of those sources shared by the passes of one call, so each
+   * dependency file is read and parsed once (its facts depend only on the
+   * file). Opened from `dependencySources` when absent.
+   */
+  dependencyReader?: DependencyReader;
   /**
    * C-43: the toolchain route is on and answered. Links carrying `tc` (a
    * checkout symbol id from the strict join) are decided here.
@@ -73,6 +82,45 @@ export const crateRoots = (
     ]),
   );
 
+/** Link data an earlier analysis or toolchain run added, decided again. */
+const EARLIER_LINK_FACTS = new Set([
+  "targets",
+  "targetCount",
+  "uncertainty",
+  "assumes",
+  "cause",
+  "opaqueAttributes",
+  "receiverTyping",
+  // C-43: a previous run's toolchain record and outcome are decided again
+  // (and re-added last, as in a cold run, so stored rows compare byte for
+  // byte).
+  "toolchain",
+  "toolchainOutcome",
+  // D24: a previous run's library offer too; the resolve phase applies any
+  // offer it finds, so a stale one must not survive a run that is partial,
+  // failed or off.
+  "toolchainLibrary",
+]);
+const EARLIER_SYMBOL_FACTS = new Set([
+  "underOpaqueAttribute",
+  "opaqueAttributes",
+]);
+
+/**
+ * A copy of `fields` without the `dropped` names, in the same key order as
+ * a spread followed by deletes (without the slow object deletes).
+ */
+function without(
+  fields: Record<string, Json>,
+  dropped: ReadonlySet<string>,
+): Record<string, Json> {
+  const kept: Record<string, Json> = {};
+  for (const name in fields)
+    if (Object.hasOwn(fields, name) && !dropped.has(name))
+      kept[name] = fields[name]!;
+  return kept;
+}
+
 /** The facts the analysis pass starts from: the parse facts without earlier annotations. */
 export function analysisInput(
   f: Pick<GraphFile, "path" | "result">,
@@ -105,38 +153,16 @@ export function analysisInput(
           ...((record?.routeOff ?? {}) as Record<string, Json>),
           ...previous,
         };
-        const rest: Record<string, Json> = { ...source };
-        for (const name of [
-          "targets",
-          "targetCount",
-          "uncertainty",
-          "assumes",
-          "cause",
-          "opaqueAttributes",
-          "receiverTyping",
-          // C-43: a previous run's toolchain record and outcome are decided
-          // again (and re-added last, as in a cold run, so stored rows
-          // compare byte for byte).
-          "toolchain",
-          "toolchainOutcome",
-          // D24: a previous run's library offer too; the resolve phase
-          // applies any offer it finds, so a stale one must not survive a
-          // run that is partial, failed or off.
-          "toolchainLibrary",
-        ])
-          delete rest[name];
-        return {
-          ...l,
-          data: {
-            ...rest,
-            conditions: initialConditions(rest),
-          },
-        };
+        const data = without(source, EARLIER_LINK_FACTS);
+        // Assigned in place, it keeps the position a spread would keep.
+        data.conditions = initialConditions(data);
+        return { ...l, data };
       }),
       symbols: f.result.symbols.map((s) => {
-        const rest = { ...((s.data ?? {}) as Record<string, Json>) };
-        delete rest.underOpaqueAttribute;
-        delete rest.opaqueAttributes;
+        const rest = without(
+          (s.data ?? {}) as Record<string, Json>,
+          EARLIER_SYMBOL_FACTS,
+        );
         return {
           ...s,
           data: {

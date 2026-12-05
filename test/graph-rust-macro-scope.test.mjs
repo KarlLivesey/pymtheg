@@ -179,7 +179,10 @@ test("macro output cannot change names rustc resolves before expansion", async (
         let untyped = fresh;
         fresh = fresh + plain + untyped; // locals
         let _ = (item, g, m); // typed params
-        fresh
+        let again = fresh;
+        let again = again + 1;
+        let fresh = fresh + 1;
+        fresh + again // shadowing locals
       }
     }
     mod glob {
@@ -224,9 +227,47 @@ test("macro output cannot change names rustc resolves before expansion", async (
       proved("opaque::locals"),
       name,
     );
+  // A plain `let` written where the name already means a `mut` local is a
+  // binding too; one shadowing a plain `let` is not proved.
+  assert.deepEqual(
+    at("values", "fresh", "// shadowing locals"),
+    proved("opaque::locals"),
+  );
+  assert.deepEqual(at("values", "again", "// shadowing locals"), proved(null));
   assert.deepEqual(
     at("values", "plain", "// beside a glob"),
     proved("glob::f"),
+  );
+  // A `use` head naming a workspace crate, beside an unknown attribute macro.
+  const files = await projectObservations(
+    {
+      "w/src/lib.rs":
+        "pub struct Block; impl Block { pub fn new() -> Self { Block } }",
+      "src/lib.rs": `
+        mod widgets {
+          pub use w::Block; // crate head
+          #[facade::unstable]
+          pub fn later() {}
+        }
+        pub fn run() { let _ = widgets::Block::new(); } // type path
+      `,
+    },
+    manifestWith('w = { path = "w" }\nfacade = "1"'),
+    [
+      [
+        "w/Cargo.toml",
+        '[package]\nname="w"\nversion="0.0.0"\nedition="2021"\n',
+      ],
+    ],
+  );
+  const lib = files("src/lib.rs");
+  assert.deepEqual(
+    lib("imports", "w::Block", "// crate head"),
+    proved("Block"),
+  );
+  assert.deepEqual(
+    lib("calls", "widgets::Block::new", "// type path"),
+    proved("impl Block::new"),
   );
 });
 

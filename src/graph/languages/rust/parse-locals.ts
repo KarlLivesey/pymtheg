@@ -92,7 +92,7 @@ export function createLocalReferences(
       localBinding: {
         name,
         ...span(x.node),
-        ...(freshBinding(x.node) || typedBinding(x.node, fn)
+        ...(freshBinding(fn, x.node, name) || typedBinding(x.node, fn)
           ? { fresh: true }
           : {}),
       },
@@ -103,20 +103,37 @@ export function createLocalReferences(
    * A `mut`, `ref` or `x @ …` binding is always a new binding: rustc rejects
    * one that names a constant, static or unit struct or variant (E0530), so
    * no item, written or macro-generated, can turn it into a path pattern.
+   * A plain binding is new too when the name already means such a local
+   * where it is written: rustc looks the name up there first, and a local
+   * may be shadowed (no item scope of a block or macro may lie between).
    */
-  function freshBinding(id: Node): boolean {
+  function freshBinding(fn: Node, id: Node, name: string, depth = 0): boolean {
     const p = id.parent;
     if (!p) return false;
     if (p.type === "mut_pattern" || p.type === "ref_pattern") return true;
-    if (p.type === "captured_pattern") return p.namedChildren[0]?.id === id.id;
+    if (p.type === "captured_pattern" && p.namedChildren[0]?.id === id.id)
+      return true;
     const own =
       p.type === "field_pattern"
         ? !field(p, "pattern") && field(p, "name")?.id === id.id
         : ["let_declaration", "parameter"].includes(p.type) &&
           field(p, "pattern")?.id === id.id;
-    return (
+    if (
       own &&
       p.children.some((c) => c.type === "mutable_specifier" || c.type === "ref")
+    )
+      return true;
+    if (depth > 16) return false;
+    const earlier = bindings(fn, id, name, true);
+    const e = earlier.binding;
+    return (
+      !!e?.node &&
+      e.node.id !== id.id &&
+      e.node.startIndex < id.startIndex &&
+      !e.macro &&
+      !earlier.invalidated &&
+      !earlier.conditional.has(name) &&
+      freshBinding(fn, e.node, name, depth + 1)
     );
   }
   /**
