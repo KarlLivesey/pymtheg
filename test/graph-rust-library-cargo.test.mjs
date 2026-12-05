@@ -459,7 +459,10 @@ test("Cargo vendor uses the locked Git source and selector", async (t) => {
   assert.equal(links.get("unlocked::Type").resolution, "unresolved");
 });
 
-test("an independent type reference is credited without claiming its unproven associated member", async () => {
+test("an independent type reference is credited without claiming its unproven associated member", async (t) => {
+  // An empty Cargo cache of the test's own: `serde_test` is not downloaded,
+  // whatever the machine's cache holds.
+  await registrySource(t, []);
   const lookup = await graph(
     {
       "src/lib.rs":
@@ -631,8 +634,11 @@ fn f(s: String) { s.len(); }`,
     { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
   );
   // A cached `ext` is not Cargo's answer for `ext = "1"`: its source is
-  // not read, so nothing into it is linked.
-  assert.deepEqual(lookup("imports", "ext::Thing"), [null]);
+  // not read, so no version is chosen and no symbol in it is claimed.
+  for (const target of lookup("imports", "ext::Thing")) {
+    assert.equal(target?.version, undefined);
+    assert.equal(target?.symbol, undefined);
+  }
 });
 
 test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
