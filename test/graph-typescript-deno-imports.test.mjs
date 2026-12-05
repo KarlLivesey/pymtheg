@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
@@ -58,7 +58,7 @@ async function scratch(run) {
     rmSync(base, { recursive: true, force: true });
   }
 }
-const registry = () => new LanguageRegistry([typescript]);
+const registry = () => languageRegistry([typescript]);
 const manual = { workspace: ["./packages/*"], nodeModulesDir: "manual" };
 const appUser = `import { helper } from "@trial/kit/helper";
 import { main } from "@trial/kit";
