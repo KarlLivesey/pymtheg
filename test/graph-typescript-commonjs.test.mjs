@@ -258,8 +258,9 @@ test("a locally declared module or exports is not read as CommonJS exports", asy
 // Round 6: exact scope, dynamic scope, createRequire origin, spelling,
 // cross-file names, containment and labels.
 const freshFor = async (files) => {
-  const { freshNames } =
-    await import("../dist/graph/languages/typescript/rename.js");
+  const { freshNames } = await import(
+    "../dist/graph/languages/typescript/rename.js"
+  );
   return freshNames(Object.values(files).map(String));
 };
 /** No compiler-only name may appear in any stored fact, identity or diagnostic. */
