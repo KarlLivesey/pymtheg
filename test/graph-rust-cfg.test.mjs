@@ -274,16 +274,16 @@ test("cfg declaration and import alternatives both survive", async () => {
       .sort(),
     ["g", "other::g"],
   );
-  // Non-complementary conditions: where neither is compiled nothing else
-  // binds `g` and the call does not build, so both are still the targets.
+  // Non-complementary conditions: neither is proved to be compiled.
   const partial = await graph(
     lib(
       "mod other{pub fn g(){}}#[cfg(a)]fn g(){}#[cfg(b)]use other::g;fn r(){g();}",
     ),
   );
+  partial.unknown("g");
   assert.deepEqual(
     partial
-      .targets("g")[0]
+      .would("g")[0]
       .map((s) => s.identity)
       .sort(),
     ["g", "other::g"],
