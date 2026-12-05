@@ -631,8 +631,11 @@ fn f(s: String) { s.len(); }`,
     { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
   );
   // A cached `ext` is not Cargo's answer for `ext = "1"`: its source is
-  // not read, so nothing into it is linked.
-  assert.deepEqual(lookup("imports", "ext::Thing"), [null]);
+  // not read, so no version and no item is chosen; the import names the
+  // crate alone.
+  assert.deepEqual(lookup("imports", "ext::Thing"), [
+    { ecosystem: "cargo", unit: "ext", evidence: "import-path" },
+  ]);
 });
 
 test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
