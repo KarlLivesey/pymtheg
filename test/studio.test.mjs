@@ -507,6 +507,14 @@ test("the code graph shows a folder's children with their links counted, a file'
       [drift.compared, drift.missing, drift.unplanned],
       [0, [], []],
     );
+    // The planned connections between the version's items, for the graph.
+    assert.deepEqual(
+      after.connections.map((c) => [c.from, c.kind, c.to]).sort(),
+      [
+        ["R2", "depends-on", "R3"],
+        ["R3", "supports", "R1"],
+      ],
+    );
     const r2 = await get("plan-item?item=R2");
     assert.equal(r2.note, "Refund once, in full.");
     assert.deepEqual(r2.connections, [
