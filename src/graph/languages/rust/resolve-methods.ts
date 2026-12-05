@@ -172,18 +172,18 @@ export function methods(
       : m.bounded
         ? "unknown"
         : compatibility(
-              st,
-              typeName,
-              m.implType,
-              m.generics,
-              typeLoc,
-              scope,
-              m.argumentPlace,
-              m.argumentScope,
-              callerGenerics,
-              receiverSyntax,
-              m.argumentSyntax,
-            );
+            st,
+            typeName,
+            m.implType,
+            m.generics,
+            typeLoc,
+            scope,
+            m.argumentPlace,
+            m.argumentScope,
+            callerGenerics,
+            receiverSyntax,
+            m.argumentSyntax,
+          );
   };
   const matches = type.symbols
     .flatMap((t) => st.methodIndex.get(`${t.id}|${name}`) ?? [])
