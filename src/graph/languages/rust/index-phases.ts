@@ -145,12 +145,7 @@ function scopedAnalysis(request: ScopedRequest):
   if (
     !isomorphic &&
     rustPhases.resolve({
-      ...resolutionInput(
-        projectId,
-        restored,
-        contextFiles,
-        dependencySources,
-      ),
+      ...resolutionInput(projectId, restored, contextFiles, dependencySources),
       scope,
     }).decisionCuts
   )
