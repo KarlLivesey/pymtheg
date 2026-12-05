@@ -17,6 +17,7 @@ import {
   type ProjectFiles,
 } from "./code-graph-folders.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
+import { focusView, pathView } from "./code-graph-focus.js";
 import type { CodeGraphRequest } from "./code-graph-jobs.js";
 
 interface WorkerState {
@@ -53,29 +54,41 @@ function current(state: WorkerState): SqliteGraphStore | null {
   return state.store;
 }
 
+function read(
+  state: WorkerState,
+  store: SqliteGraphStore,
+  request: CodeGraphRequest,
+): unknown {
+  switch (request.op) {
+    case "status":
+      return { indexExists: true, counts: graphStore.counts(store) };
+    case "folder":
+      return folderNodes((state.files ??= projectFiles(store)), request.dir);
+    case "folder-links":
+      state.files ??= projectFiles(store);
+      state.pairs ??= filePairs(store, state.files);
+      return folderLinks(state.files, state.pairs, request.dir);
+    case "file":
+      return fileView(store, request.path);
+    case "source":
+      return symbolSource(store, request.id);
+    case "detail":
+      return nodeDetail(store, request.node);
+    case "focus":
+      return focusView(store, request.id, request.direction, request.depth);
+    case "path":
+      return pathView(store, request.from, request.to, 6);
+    case "search":
+      return searchNodes(store, request.text);
+  }
+}
+
 function answer(state: WorkerState, request: CodeGraphRequest): unknown {
   const store = current(state);
   if (!store) return { indexExists: false };
   const key = JSON.stringify(request);
   if (state.answers.has(key)) return state.answers.get(key);
-  const result =
-    request.op === "status"
-      ? { indexExists: true, counts: graphStore.counts(store) }
-      : request.op === "folder"
-        ? folderNodes((state.files ??= projectFiles(store)), request.dir)
-        : request.op === "folder-links"
-          ? folderLinks(
-              (state.files ??= projectFiles(store)),
-              (state.pairs ??= filePairs(store, state.files)),
-              request.dir,
-            )
-          : request.op === "file"
-            ? fileView(store, request.path)
-            : request.op === "source"
-              ? symbolSource(store, request.id)
-              : request.op === "detail"
-                ? nodeDetail(store, request.node)
-                : searchNodes(store, request.text);
+  const result = read(state, store, request);
   if (state.answers.size >= ANSWERS)
     state.answers.delete(state.answers.keys().next().value!);
   state.answers.set(key, result);

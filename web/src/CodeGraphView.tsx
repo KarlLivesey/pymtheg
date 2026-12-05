@@ -4,36 +4,18 @@
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
 import { useEffect, useMemo, useState } from "react";
-import type {
-  CodeGraphEdge,
-  FileView,
-  OpenCount,
-} from "../../src/studio/code-graph";
+import type { FileView } from "../../src/studio/code-graph";
 import type {
   FolderLinks,
   FolderNodes,
 } from "../../src/studio/code-graph-folders";
-import type { FanCount, SearchHit } from "../../src/studio/code-graph-detail";
+import type { SearchHit } from "../../src/studio/code-graph-detail";
+import type { FocusView } from "../../src/studio/code-graph-focus";
+import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
-import {
-  CodeGraphCanvas,
-  groupOf,
-  KIND_GROUPS,
-  short,
-  type DrawnEdge,
-  type DrawnNode,
-} from "./CodeGraphCanvas";
-import { CodeGraphPanel, type PanelNode } from "./CodeGraphPanel";
+import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
+import { CodeGraphPanel } from "./CodeGraphPanel";
 
-type Level =
-  | { type: "folder"; dir: string }
-  | { type: "file"; path: string; select?: string };
-/** A folder level: its nodes, and its links once they are counted. */
-type FolderView = FolderNodes & {
-  edges: CodeGraphEdge[];
-  open: OpenCount[];
-  linksReady: boolean;
-};
 interface Status {
   indexExists: boolean;
   counts?: { files: number; symbols: number; links: number };
@@ -46,7 +28,7 @@ export function CodeGraphView() {
   // Each answer and selection belongs to the level it was made on.
   const [loaded, setLoaded] = useState<{
     key: string;
-    data: FolderView | FileView;
+    data: LevelData;
   } | null>(null);
   const data = loaded?.key === levelKey ? loaded.data : null;
   const [choice, setChoice] = useState<{
@@ -58,7 +40,11 @@ export function CodeGraphView() {
       ? choice.id
       : level.type === "file"
         ? (level.select ?? null)
-        : null;
+        : level.type === "focus"
+          ? level.id
+          : level.type === "path"
+            ? level.from
+            : null;
   const setSelected = (id: string | null) => setChoice({ key: levelKey, id });
   const [kinds, setKinds] = useState(
     () => new Set(KIND_GROUPS.map((g) => g.id)),
@@ -71,6 +57,12 @@ export function CodeGraphView() {
   });
   const hits = found.text === query.trim() ? found.hits : [];
   const [error, setError] = useState("");
+  // The declaration a call path starts from, chosen in the panel.
+  const [pathStart, setPathStart] = useState<{
+    id: string;
+    name: string;
+    file: string;
+  } | null>(null);
   useEffect(() => {
     void api("code-graph/status")
       .then((s) => setStatus(s as Status))
@@ -82,7 +74,17 @@ export function CodeGraphView() {
     const fail = (e: unknown) => {
       if (!abort.signal.aborted) setError(String(e));
     };
-    if (level.type === "file")
+    if (level.type === "focus" || level.type === "path")
+      api(
+        level.type === "focus"
+          ? `code-graph/focus?id=${encodeURIComponent(level.id)}&direction=${level.direction}&depth=${level.depth}`
+          : `code-graph/path?from=${encodeURIComponent(level.from)}&to=${encodeURIComponent(level.to)}`,
+        undefined,
+        abort.signal,
+      )
+        .then((d) => setLoaded({ key: levelKey, data: d as FocusView }))
+        .catch(fail);
+    else if (level.type === "file")
       api(
         "code-graph/file?path=" + encodeURIComponent(level.path),
         undefined,
@@ -150,21 +152,7 @@ export function CodeGraphView() {
     };
   }, [query]);
   const drawn = useMemo(() => (data ? draw(data, kinds) : null), [data, kinds]);
-  const crumbs = useMemo(() => {
-    const path = level.type === "folder" ? level.dir : level.path;
-    const parts = path ? path.split("/") : [];
-    const list: { label: string; level: Level }[] = [
-      { label: "Project", level: { type: "folder", dir: "" } },
-      ...parts.map((part, i): { label: string; level: Level } => ({
-        label: part,
-        level:
-          level.type === "file" && i === parts.length - 1
-            ? { type: "file", path: level.path }
-            : { type: "folder", dir: parts.slice(0, i + 1).join("/") },
-      })),
-    ];
-    return list;
-  }, [level]);
+  const crumbs = useMemo(() => crumbsOf(level), [level]);
   if (status && !status.indexExists)
     return (
       <section className="code-graph-view empty-state">
@@ -176,9 +164,23 @@ export function CodeGraphView() {
         </p>
       </section>
     );
+  const focusOn = (
+    node: { id: string; name: string; file: string },
+    direction: "out" | "in",
+  ) =>
+    setLevel({
+      type: "focus",
+      ...node,
+      direction,
+      depth: level.type === "focus" ? level.depth : 1,
+    });
   const open = (id: string) => {
     if (!data) return;
-    if ("nodes" in data) {
+    if ("focus" in data) {
+      // Opening a declaration in a focus moves the focus to it.
+      const node = data.nodes.find((n) => n.id === id);
+      if (node) focusOn(node, data.direction === "in" ? "in" : "out");
+    } else if ("nodes" in data) {
       const node = data.nodes.find((n) => n.id === id);
       if (node)
         setLevel(
@@ -287,6 +289,28 @@ export function CodeGraphView() {
         </label>
       </div>
       {error && <p className="message error-message">{error}</p>}
+      {level.type === "focus" && (
+        <label className="code-graph-depth">
+          Links away{" "}
+          <select
+            value={level.depth}
+            onChange={(e) =>
+              setLevel({ ...level, depth: Number(e.target.value) })
+            }
+          >
+            {[1, 2, 3, 4].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {data && "found" in data && !data.found && (
+        <p className="message notice-message">
+          No call path within 6 calls from{" "}
+          {level.type === "path" ? level.name : ""} to that declaration
+          (definite calls only).
+        </p>
+      )}
       {data && "linksReady" in data && !data.linksReady && (
         <p className="muted" role="status">
           Counting the links between these nodes…
@@ -312,6 +336,19 @@ export function CodeGraphView() {
           nodes={drawn?.nodes ?? []}
           edges={drawn?.edges ?? []}
           onSelect={setSelected}
+          onFocus={focusOn}
+          pathStart={pathStart}
+          onPathStart={setPathStart}
+          onPath={(to) =>
+            pathStart &&
+            setLevel({
+              type: "path",
+              from: pathStart.id,
+              to,
+              name: pathStart.name,
+              file: pathStart.file,
+            })
+          }
           onOpen={
             panelNode && panelNode.type !== "symbol"
               ? panelNode.type === "group" &&
@@ -324,131 +361,43 @@ export function CodeGraphView() {
       </div>
       {data && "more" in data && data.more > 0 && (
         <p className="muted">
-          {data.more} smaller {"nodes" in data ? "entries" : "declarations"} are
-          combined into one node.
+          {"focus" in data
+            ? `${data.more} more declarations are further away than the ${data.nodes.length} shown.`
+            : `${data.more} smaller ${"nodes" in data ? "entries" : "declarations"} are combined into one node.`}
         </p>
       )}
     </section>
   );
 }
 
-function openCounts(open: OpenCount[], node: string) {
-  let unresolved = 0,
-    library = 0;
-  for (const o of open)
-    if (o.node === node)
-      if (o.resolution === "unresolved") unresolved += o.count;
-      else library += o.count;
-  return { unresolved, library };
-}
-
-/** The level's nodes and its links merged per pair over the chosen kinds. */
-function draw(data: FolderView | FileView, kinds: Set<string>) {
-  const nodes: DrawnNode[] = [];
-  if ("nodes" in data) {
-    for (const n of data.nodes)
-      nodes.push({
-        id: n.id,
-        label: n.label + (n.type === "dir" ? "/" : ""),
-        detail: `${n.type === "dir" ? `${n.files} files · ` : ""}${n.symbols} declarations`,
-        type: n.type,
-        ...openCounts(data.open, n.id),
-      });
-  } else {
-    nodes.push({
-      id: "@file",
-      label: data.path.slice(data.path.lastIndexOf("/") + 1),
-      detail: "this file (imports, top-level code)",
-      type: "file",
-      ...openCounts(data.open, "@file"),
+/** The path above the graph: folders, the file, and what is focused. */
+function crumbsOf(level: Level): { label: string; level: Level }[] {
+  const path =
+    level.type === "folder"
+      ? level.dir
+      : level.type === "file"
+        ? level.path
+        : level.file;
+  const parts = path ? path.split("/") : [];
+  const list: { label: string; level: Level }[] = [
+    { label: "Project", level: { type: "folder", dir: "" } },
+    ...parts.map((part, i): { label: string; level: Level } => ({
+      label: part,
+      level:
+        level.type !== "folder" && i === parts.length - 1
+          ? { type: "file", path }
+          : { type: "folder", dir: parts.slice(0, i + 1).join("/") },
+    })),
+  ];
+  if (level.type === "focus")
+    list.push({
+      label:
+        level.direction === "out"
+          ? `what ${level.name} touches`
+          : `what touches ${level.name}`,
+      level,
     });
-    for (const s of data.symbols)
-      nodes.push({
-        id: s.id,
-        label: s.name,
-        detail: `${s.kind} · line ${s.line}${s.folded ? ` · ${s.folded} nested` : ""}`,
-        type: "symbol",
-        note: s.note,
-        ...openCounts(data.open, s.id),
-      });
-    for (const f of data.files)
-      nodes.push({
-        id: f.id,
-        label: f.path.slice(f.path.lastIndexOf("/") + 1),
-        detail: f.path,
-        type: "elsewhere",
-        unresolved: 0,
-        library: 0,
-      });
-  }
-  const used = new Set<string>();
-  const edges = new Map<string, DrawnEdge>();
-  for (const e of data.edges) {
-    if (!kinds.has(groupOf(e.kind))) continue;
-    used.add(e.from).add(e.to);
-    const key = e.from + "\u0000" + e.to;
-    const edge = edges.get(key) ?? {
-      from: e.from,
-      to: e.to,
-      kinds: {},
-      allOf: true,
-    };
-    edge.kinds[e.kind] = (edge.kinds[e.kind] ?? 0) + e.count;
-    edge.allOf &&= e.class === "all-of";
-    edges.set(key, edge);
-  }
-  const special: Record<string, string> = {
-    "@outside": "Elsewhere in the project",
-    "@more": `${"more" in data ? data.more : 0} more`,
-    "@others": `${"otherFiles" in data ? data.otherFiles : 0} other files`,
-  };
-  for (const [id, label] of Object.entries(special))
-    if (used.has(id))
-      nodes.push({
-        id,
-        label,
-        detail: "combined",
-        type: "elsewhere",
-        ...openCounts(data.open, id),
-      });
-  return {
-    nodes,
-    // Links inside one node are part of its count, not an arrow.
-    edges: [...edges.values()].filter((e) => e.from !== e.to),
-  };
-}
-
-function panelFor(
-  data: FolderView | FileView,
-  drawn: { nodes: DrawnNode[]; edges: DrawnEdge[] },
-  id: string,
-): PanelNode | null {
-  if ("symbols" in data) {
-    if (id === "@file") return { type: "file", path: data.path };
-    if (id.startsWith("file:")) return { type: "file", path: id.slice(5) };
-    if (data.symbols.some((s) => s.id === id)) return { type: "symbol", id };
-  } else {
-    const n = data.nodes.find((x) => x.id === id);
-    if (n?.type === "file") return { type: "file", path: n.path };
-  }
-  const node = drawn.nodes.find((n) => n.id === id);
-  if (!node) return null;
-  const fan: FanCount[] = [];
-  for (const e of data.edges)
-    if (e.from !== e.to && (e.from === id || e.to === id))
-      fan.push({
-        direction: e.from === id ? "out" : "in",
-        kind: e.kind,
-        class: e.class,
-        count: e.count,
-      });
-  for (const o of data.open)
-    if (o.node === id)
-      fan.push({
-        direction: "out",
-        kind: o.kind,
-        class: o.resolution,
-        count: o.count,
-      });
-  return { type: "group", node, fan };
+  if (level.type === "path")
+    list.push({ label: `call path from ${level.name}`, level });
+  return list;
 }

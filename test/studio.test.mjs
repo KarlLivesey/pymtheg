@@ -353,7 +353,7 @@ test("draft saving keeps the latest local text, and a failed save or clear never
   }
 });
 
-test("the code graph shows a folder's children with the links between them counted, and a file's declarations", async () => {
+test("the code graph shows a folder's children with their links counted, a file's declarations, and what a declaration touches", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pym-studio-graph-"));
   let app;
   try {
@@ -400,6 +400,23 @@ test("the code graph shows a folder's children with the links between them count
       file.edges.some(
         (e) => e.from === main.id && e.to.startsWith("file:service/pricing/"),
       ),
+    );
+    const touches = await get(
+      `focus?id=${encodeURIComponent(main.id)}&direction=out&depth=1`,
+    );
+    const total = touches.nodes.find((n) => n.name === "ComputeTotal");
+    assert.equal(total?.file, "service/pricing/total.go");
+    const callers = await get(
+      `focus?id=${encodeURIComponent(total.id)}&direction=in&depth=1`,
+    );
+    assert.ok(callers.nodes.some((n) => n.id === main.id));
+    const path = await get(
+      `path?from=${encodeURIComponent(main.id)}&to=${encodeURIComponent(total.id)}`,
+    );
+    assert.equal(path.found, true);
+    assert.deepEqual(
+      path.nodes.map((n) => n.name),
+      ["main", "ComputeTotal"],
     );
   } finally {
     await app?.close();
