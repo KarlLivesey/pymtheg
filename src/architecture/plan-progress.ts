@@ -12,7 +12,7 @@
  * satisfiers and parts planned in the same version, so planning it again
  * is not done by earlier work.
  * Each rule is generic over kinds and links; none names a record. */
-import type { PlanItem } from "./schema.js";
+import type { PlanRecords } from "./plan-records-read.js";
 import type {
   EntryProgressState,
   ItemLink,
@@ -51,25 +51,10 @@ export interface ProgressContext {
  * one version. Records not in the version are judged by the same rules
  * with no baseline. */
 export function progressContext(
-  records: readonly PlanItem[],
+  records: PlanRecords,
   linksOf: (item: string) => readonly ItemLink[],
   entryOf: (item: string) => PlanVersionEntry | undefined,
 ): ProgressContext {
-  const byId = new Map(records.map((r) => [r.id, r]));
-  const satisfiers = new Map<string, string[]>();
-  const parts = new Map<string, string[]>();
-  for (const r of records) {
-    for (const l of r.links)
-      if (l.kind === "satisfies" && l.target.startsWith("plan:")) {
-        const target = l.target.slice(5);
-        satisfiers.set(target, [...(satisfiers.get(target) ?? []), r.id]);
-      }
-    const parent = (r as { parent?: unknown }).parent;
-    if (typeof parent === "string" && parent.startsWith("plan:")) {
-      const id = parent.slice(5);
-      parts.set(id, [...(parts.get(id) ?? []), r.id]);
-    }
-  }
   const memo = new Map<string, EntryProgressState>();
   const visiting = new Set<string>();
   const remembered = (item: string): EntryProgressState => {
@@ -91,7 +76,7 @@ export function progressContext(
     if (entry?.state === "dropped" || entry?.state === "carried")
       return entry.state;
     if (entry?.state === "built") return "built";
-    const record = byId.get(item);
+    const record = records.record(item);
     if (record && statusSettled.has(record.kind))
       return settled.has(record.status) ? "built" : "planned";
     const code = codeProgress(entry?.baseline, linksOf(item));
@@ -102,10 +87,10 @@ export function progressContext(
     const counted = (ids: readonly string[]) =>
       entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
     if (
-      counted(satisfiers.get(item) ?? []).some((s) => remembered(s) === "built")
+      counted(records.satisfiersOf(item)).some((s) => remembered(s) === "built")
     )
       return "built";
-    const live = counted(parts.get(item) ?? []).filter(
+    const live = counted(records.partsOf(item)).filter(
       (p) => remembered(p) !== "dropped",
     );
     if (live.length && live.every((p) => remembered(p) === "built"))

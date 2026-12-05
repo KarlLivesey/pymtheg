@@ -27,6 +27,9 @@ import {
 import {
   changePlanVersion,
   planItemDetail,
+  plannedAtPath,
+  plannedParts,
+  planVersionConnections,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
@@ -1205,9 +1208,23 @@ test("planning records are rows that follow the active revision, filled for an o
           item: "F1",
           title: "Total",
           kind: "function",
+          parent: "M1",
+          location: { path: "src/pricing/total.ts" },
           connections: [{ kind: "depends-on", to: "M1" }],
         },
       ],
+    });
+    // What plan-version reads answer; the same from rows and from the plan
+    // document (the fallback while rows are behind).
+    const answers = async () => ({
+      title: (await planItemDetail({ ...options, item: "F1" })).title,
+      into: (await planItemDetail({ ...options, item: "M1" })).connections,
+      parts: (await plannedParts({ ...options, item: "M1" })).items.map(
+        (i) => i.id,
+      ),
+      atFolder: (await plannedAtPath({ ...options, path: "src/pricing" }))
+        .total,
+      connections: (await planVersionConnections(options)).items,
     });
     const read = async (use) => {
       const store = await openArchitectureStore(root, { readOnly: true });
@@ -1234,6 +1251,20 @@ test("planning records are rows that follow the active revision, filled for an o
       into: [{ source: "plan:F1", kind: "depends-on" }],
     };
     assert.deepEqual(await read(view), expected);
+    const fromRows = await answers();
+    assert.deepEqual(fromRows, {
+      title: "Total",
+      into: [
+        { direction: "in", kind: "depends-on", target: "plan:F1" },
+        { direction: "in", kind: "part-of", target: "plan:F1" },
+      ],
+      parts: ["F1"],
+      atFolder: 1,
+      connections: [
+        { from: "F1", to: "M1", kind: "depends-on" },
+        { from: "F1", to: "M1", kind: "part-of" },
+      ],
+    });
     // A later checkpoint moves the rows with it.
     await changePlanVersion({
       ...options,
@@ -1249,6 +1280,7 @@ test("planning records are rows that follow the active revision, filled for an o
     store.db.exec("DROP TABLE plan_records; DROP TABLE plan_record_links");
     closeArchitectureStore(store);
     assert.equal(await read(planRowsFresh), false);
+    assert.deepEqual(await answers(), { ...fromRows, title: "Grand total" });
     closeArchitectureStore(await openArchitectureStore(root, { writer }));
     assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
   } finally {
