@@ -161,10 +161,18 @@ export function normalise({ db: path, readText }) {
 
     const edges = [];
     const unresolvedReasons = {};
+    // Schema 3 (0.1.0) stores have no library-target table.
+    const libraries = db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_library_targets'",
+      )
+      .get();
     for (const r of db
       .prepare(
-        `SELECT l.id, l.file, l.source, l.target, l.kind, l.body, l.resolution, t.unit, t.symbol AS libsym
-         FROM graph_links l LEFT JOIN graph_library_targets t ON l.resolution='library' AND t.link=l.id AND t.role='target'`,
+        libraries
+          ? `SELECT l.id, l.file, l.source, l.target, l.kind, l.body, l.resolution, t.unit, t.symbol AS libsym
+         FROM graph_links l LEFT JOIN graph_library_targets t ON l.resolution='library' AND t.link=l.id AND t.role='target'`
+          : `SELECT id, file, source, target, kind, body, resolution, NULL AS unit, NULL AS libsym FROM graph_links`,
       )
       .all()) {
       const body = JSON.parse(r.body);
@@ -205,7 +213,13 @@ export function normalise({ db: path, readText }) {
           },
           certainty,
         });
-      } else if (r.resolution === "ambiguous" && candidates.has(r.id)) {
+      } else if (
+        // A set of several targets: resolved from graph schema 5, a
+        // candidate set (`ambiguous`) before it.
+        (r.resolution === "ambiguous" ||
+          (r.resolution === "resolved" && !r.target)) &&
+        candidates.has(r.id)
+      ) {
         const members = candidates.get(r.id).filter((m) => sym.has(m));
         const set = {
           id: r.id.slice(5, 17),
