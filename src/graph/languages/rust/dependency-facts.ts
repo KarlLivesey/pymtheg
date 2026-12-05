@@ -43,6 +43,11 @@ export type Binding = {
   path?: string[];
   /** For a derive: its helper attributes, inert in the item it derives. */
   helpers?: string[];
+  /**
+   * For a trait: the associated functions its body declares (null when a
+   * macro there may declare more) and its supertraits' written paths.
+   */
+  trait?: { methods: string[] | null; supers: string[][] };
 };
 export type ModuleFacts = {
   names: Map<string, Binding[]>;
@@ -105,6 +110,47 @@ const typeItems = new Set([
   "trait_item",
   "type_item",
 ]);
+
+/**
+ * A trait's declared associated functions and supertrait paths. A macro in
+ * its body may declare more functions; a bound that is not a plain path
+ * (beyond `?Sized` and lifetimes) leaves the supertraits unknown.
+ */
+function traitFacts(item: Node): {
+  methods: string[] | null;
+  supers: string[][];
+} {
+  let methods: string[] | null = [];
+  for (const member of field(item, "body")?.namedChildren ?? []) {
+    if (
+      member.type === "function_item" ||
+      member.type === "function_signature_item"
+    ) {
+      const name = field(member, "name")?.text;
+      if (name) methods?.push(compact(name));
+    } else if (member.type === "macro_invocation") methods = null;
+  }
+  const supers: string[][] = [];
+  const bounds = [
+    ...(field(item, "bounds")?.namedChildren ?? []),
+    ...item.namedChildren
+      .filter((c) => c.type === "where_clause")
+      .flatMap((w) => w.namedChildren)
+      .filter((p) => compact(field(p, "left")?.text ?? "") === "Self")
+      .flatMap((p) => field(p, "bounds")?.namedChildren ?? []),
+  ];
+  for (const bound of bounds) {
+    if (bound.type === "lifetime" || /^\?/.test(bound.text)) continue;
+    const path = bound.type === "generic_type" ? field(bound, "type") : bound;
+    if (
+      !path ||
+      !["type_identifier", "scoped_type_identifier"].includes(path.type)
+    )
+      return { methods: null, supers };
+    supers.push(usePath(path.text));
+  }
+  return { methods, supers };
+}
 
 /** A non-builtin attribute on an item may be a macro that adds names. */
 function attributeMayAddNames(m: Meta, module: ModuleFacts): boolean {
@@ -307,7 +353,13 @@ export function fileFacts(
           kind: body?.type === "field_declaration_list" ? "type" : "type-value",
           public: pub,
         });
-      } else if (typeItems.has(item.type) && name)
+      } else if (item.type === "trait_item" && name)
+        add(module, name, {
+          kind: "type",
+          public: pub,
+          trait: traitFacts(item),
+        });
+      else if (typeItems.has(item.type) && name)
         add(module, name, { kind: "type", public: pub });
       else if (valueItems.has(item.type) && name) {
         const proc = procMacroCrate
