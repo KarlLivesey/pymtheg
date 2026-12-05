@@ -11,7 +11,8 @@ import { checkoutFound } from "./resolve-checkout.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
-import { itemPresence } from "./resolve-lazy.js";
+import { itemPresence, possible } from "./resolve-lazy.js";
+import { conditionsFor } from "./resolve-places.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
 import {
   definiteMacro,
@@ -21,6 +22,7 @@ import {
 } from "./resolve-macro-safety.js";
 import { prepareIsolatedScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
+import { stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import { auditReads, lookupReads } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
@@ -82,6 +84,19 @@ export function decideLinks(st: RustResolver) {
           ),
         };
       } else if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    if (
+      !d.method &&
+      l.kind === "calls" &&
+      !found.complete &&
+      found.reason?.startsWith("trait-dispatch") &&
+      !found.failedFiles?.length
+    ) {
+      const library = stdPathLibrary(st, l, d);
+      if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
       }
@@ -184,23 +199,25 @@ export function decideLinks(st: RustResolver) {
       );
       continue;
     }
-    const targets = unique(found.symbols);
-    // One import can bind several namespaces simultaneously. The interface's
-    // one-of relation cannot assert such a multi-binding as one candidate set.
-    if (l.kind === "imports" && new Set(targets.map((s) => s.kind)).size > 1) {
-      st.uncertain?.(
-        l,
-        targets,
-        "Simultaneous namespace bindings cannot be represented as one-of",
-      );
-      continue;
-    }
+    let targets = unique(found.symbols);
+    // One import can bind several namespaces at once (a struct and its
+    // constructor): every binding is a target, so it resolves to all of them.
     if (d.method && targets.length > 1) {
       st.uncertain?.(l, targets, "receiver-type-unverified");
       continue;
     }
+    // cfg alternatives of one name: the ones whose conditions can hold with
+    // the referencing site's (features as free names: never a guess); all of
+    // them when none can be ruled out or every one is.
     if (targets.length > 1) {
-      // cfg alternatives of one name: resolved to every alternative.
+      const site = conditionsFor(st, l);
+      const together = targets.filter((s) =>
+        possible(st, [...site, ...conditionsFor(st, s)]),
+      );
+      if (together.length) targets = together;
+    }
+    if (targets.length > 1) {
+      // Every remaining alternative (or binding) is a target.
       st.resolutions.push({
         linkId: l.id,
         candidateIds: targets.map((s) => s.id),

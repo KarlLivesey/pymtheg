@@ -151,7 +151,7 @@ test("a valid observed graph v2 is read part by part", () => {
   });
 });
 
-test("observed graph v2 accepts ambiguous, failed and assumed edges with honest coverage", () => {
+test("observed graph v2 accepts edges resolved to several targets, failed and assumed edges with honest coverage", () => {
   const partial = {
     declarations: "complete",
     relationships: "partial",
@@ -166,8 +166,8 @@ test("observed graph v2 accepts ambiguous, failed and assumed edges with honest 
   first.file.coverage = partial;
   first.edges.push(
     edge(run, {
-      resolution: "ambiguous",
-      candidates: {
+      resolution: "resolved",
+      targets: {
         items: [
           { id: helper, availability: "observed" },
           {
@@ -181,13 +181,11 @@ test("observed graph v2 accepts ambiguous, failed and assumed edges with honest 
               ecosystem: "go",
               unit: "example.com/m",
               symbol: "X",
-              evidence: "glob-import",
+              evidence: "import-binding",
             },
           },
         ],
         count: 40,
-        closure: "open",
-        reasons: ["closure-not-recorded"],
       },
     }),
     edge(run, { resolution: "failed", failedFiles: ["pkg/broken.go"] }),
@@ -199,14 +197,14 @@ test("observed graph v2 accepts ambiguous, failed and assumed edges with honest 
     }),
   );
   first.edges
-    .find((item) => item.candidates)
-    .candidates.items.push(
+    .find((item) => item.targets)
+    .targets.items.push(
       ...Array.from({ length: 11 }, (_, i) => ({
         id: id(b, "function", `more${i}`),
         availability: "observed",
       })),
     );
-  // Five listed above plus eleven more: the first 16 of 40 candidates.
+  // Five listed above plus eleven more: the first 16 of 40 targets.
   second.nodes.push(
     ...Array.from({ length: 11 }, (_, i) =>
       node(b, "function", `more${i}`, "function"),
@@ -264,18 +262,18 @@ test("observed graph v2 coverage with assumptions is its own claim", () => {
 });
 
 const invalid = {
-  "complete coverage with an ambiguous edge": (parts) =>
+  "a resolved edge with both one target and several": (parts) =>
     parts[0].edges.push(
       edge(run, {
-        resolution: "ambiguous",
-        candidates: {
+        to: helper,
+        availability: "observed",
+        resolution: "resolved",
+        targets: {
           items: [
             { id: helper, availability: "observed" },
             { id: id(b, "function", "helper2"), availability: "observed" },
           ],
           count: 2,
-          closure: "closed",
-          reasons: [],
         },
       }),
     ),
@@ -295,7 +293,7 @@ const invalid = {
 };
 // The reason each case must fail with, so none passes on an unrelated error.
 const reasons = {
-  "complete coverage with an ambiguous edge": /cannot be reported as complete/,
+  "a resolved edge with both one target and several": /wrong target facts/,
   "complete coverage with an unresolved edge": /cannot be reported as complete/,
   "complete coverage with a failed edge": /cannot be reported as complete/,
   "a resolved edge without a target": /wrong target facts/,
