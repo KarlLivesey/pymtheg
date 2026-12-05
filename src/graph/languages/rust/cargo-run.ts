@@ -164,9 +164,11 @@ function targets(text: string): string[] {
         found.push(`${DEFAULT_DIRECTORY[key]}/${name}.rs`);
     }
   }
+  // Without `build`, Cargo takes a build.rs beside the manifest; a package
+  // that `links` a native library must have one, so one is always given.
   const build = pkg.build;
   if (typeof build === "string") found.push(build);
-  else if (build === true) found.push("build.rs");
+  else if (build !== false) found.push("build.rs");
   return found;
 }
 
