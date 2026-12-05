@@ -5,7 +5,6 @@ import { dirname } from "node:path";
 import ts from "typescript";
 import { matchesPattern } from "../../index.js";
 import { denoConfigPatterns, importMapNames } from "./deno.js";
-import { entryBuildContext } from "./entry-build.js";
 
 export const LIB_ROOT = "/__pymtheg_typescript_lib__";
 const libDirectory = dirname(
@@ -77,7 +76,6 @@ export const CONTEXT_PATTERNS = [
   "**/typescript-config/*.json",
   "package.json",
   "pnpm-workspace.yaml",
-  ...entryBuildContext,
   ...denoConfigPatterns,
   ...importMapNames,
 ] as const;

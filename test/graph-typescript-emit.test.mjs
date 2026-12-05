@@ -148,58 +148,9 @@ test("conflicting emit configurations leave the missing package entry unresolved
   );
 });
 
-test("a tsup CLI entry can override the manifest entry", async () => {
-  await project(
-    {
-      "package.json": '{"workspaces":["packages/*"],"type":"module"}',
-      "packages/lib/package.json": JSON.stringify({
-        name: "fixture-library",
-        type: "module",
-        exports: {
-          types: "./generated/public.d.ts",
-          default: "./generated/public.js",
-        },
-        scripts: { build: "tsup src/alternate/index.ts" },
-        tsup: {
-          entry: { public: "src/public.ts" },
-          outDir: "generated",
-          format: ["esm"],
-          bundle: false,
-        },
-      }),
-      "packages/lib/tsconfig.json":
-        '{"compilerOptions":{"rootDir":"src","outDir":"generated","declaration":true},"files":["src/public.ts"]}',
-      "packages/lib/src/public.ts": "export function open() {}",
-      "packages/lib/src/alternate/index.ts": "export function other() {}",
-      "use.ts": 'import { open } from "fixture-library"; open();',
-    },
-    async (graph, report) => {
-      clean(report);
-      const call = graph.link("use.ts", "open", "calls");
-      assert.equal(call.resolution, "unresolved");
-      assert.equal(call.data.reason, "workspace-build-output-missing");
-      assert.equal(call.data.assumes, undefined);
-    },
-  );
-});
-
-test("plain builds prove a declaration entry, and visible rollups and rewrites rule out the assumption", async () => {
+test("a plain tsc build proves a declaration entry; without one a declared entry is assumed compiler emit", async () => {
   const variants = {
     plain: { build: "rm -rf dist && tsc --build tsconfig.build.json" },
-    bundled: {
-      build: "tsc -p tsconfig.build.json && api-extractor run --local",
-    },
-    generated: { build: "dts-bundle-generator src/index.ts" },
-    rollup: { build: "rollup -c" },
-    wrapped: { build: "wireit" },
-    rewritten: {
-      build: "tsc -p tsconfig.build.json",
-      postbuild: "node rewrite.mjs",
-    },
-    packed: {
-      build: "tsc -p tsconfig.build.json",
-      prepack: "node rewrite.mjs",
-    },
     unconfigured: {},
   };
   await project(
@@ -217,23 +168,16 @@ test("plain builds prove a declaration entry, and visible rollups and rewrites r
             '{"compilerOptions":{"rootDir":"src","outDir":"dist","declaration":true},"files":["src/index.ts"]}',
           ],
           [`packages/${name}/src/index.ts`, "export function open() {}"],
+          [`packages/${name}/src/other.ts`, "export function other() {}"],
         ]),
       ),
-      "packages/bundled/src/index.ts":
-        "/** @internal */ export function open() {}",
-      "packages/bundled/api-extractor.json":
-        '{"mainEntryPointFilePath":"<projectFolder>/dist/index.d.ts","dtsRollup":{"enabled":true,"publicTrimmedFilePath":"<projectFolder>/dist/index.d.ts"}}',
-      "packages/rollup/rollup.config.mjs":
-        'import dts from "rollup-plugin-dts"; export default { input: "src/index.ts", plugins: [dts()] };',
-      "packages/wrapped/package.json":
-        '{"name":"wrapped","types":"./dist/index.d.ts","scripts":{"build":"wireit"},"wireit":{"build":{"command":"tsc -b","output":["dist/**"]}}}',
-      "packages/rewritten/rewrite.mjs":
-        'import { writeFileSync } from "node:fs"; writeFileSync("dist/index.d.ts", "export declare function other(): void;");',
-      "packages/packed/rewrite.mjs":
-        'import { writeFileSync } from "node:fs"; writeFileSync("dist/index.d.ts", "export declare function other(): void;");',
-      "use.ts": Object.keys(variants)
-        .map((name) => `import { open as ${name} } from "${name}"; ${name}();`)
-        .join("\n"),
+      "use.ts":
+        Object.keys(variants)
+          .map(
+            (name) => `import { open as ${name} } from "${name}"; ${name}();`,
+          )
+          .join("\n") +
+        '\nimport { other } from "unconfigured/dist/other"; other();',
     },
     async (graph, report) => {
       clean(report);
@@ -257,120 +201,11 @@ test("plain builds prove a declaration entry, and visible rollups and rewrites r
         assumed.data.unbuiltEntry.output,
         "packages/unconfigured/dist/index.d.ts",
       );
-      // C-46: no compiler proof, but a stated convention names the source,
-      // assumption-marked; a rewrite of the output still rules it out.
-      const outcome = (name) => {
-        const call = graph.link("use.ts", name, "calls");
-        return call.resolution === "resolved"
-          ? [graph.target(call), call.data.assumes]
-          : [call.resolution, call.data.reason, call.data.assumes];
-      };
-      assert.deepEqual(
-        Object.fromEntries(
-          [
-            "bundled",
-            "generated",
-            "rollup",
-            "wrapped",
-            "rewritten",
-            "packed",
-          ].map((name) => [name, outcome(name)]),
-        ),
-        {
-          // The trimmed roll-up drops the @internal `open`: withheld.
-          bundled: ["unresolved", "workspace-build-output-missing", undefined],
-          // dts-bundle-generator runs and has no readable config: its
-          // roll-up could drop what the twin names (C-46 review 3).
-          generated: [
-            "unresolved",
-            "workspace-build-output-missing",
-            undefined,
-          ],
-          rollup: [
-            "packages/rollup/src/index.ts#open",
-            ["ts-unbuilt-entry-is-bundler-entry"],
-          ],
-          wrapped: [
-            "packages/wrapped/src/index.ts#open",
-            ["ts-unbuilt-entry-is-src-twin"],
-          ],
-          rewritten: [
-            "unresolved",
-            "workspace-build-output-missing",
-            undefined,
-          ],
-          packed: ["unresolved", "workspace-build-output-missing", undefined],
-        },
-      );
-    },
-  );
-});
-
-test("a visible bundler config must name the mapped source literally", async () => {
-  const variants = {
-    alternate:
-      'export default defineConfig({entry: {index: "src/actual.ts"}, dts: true});',
-    opaque:
-      "export default defineConfig({entry: {index: chooseEntry()}, dts: true});",
-    matching:
-      'export default defineConfig({entry: {index: "./src/index.ts"}, dts: true});',
-  };
-  await project(
-    {
-      "package.json": '{"workspaces":["packages/*"]}',
-      ...Object.fromEntries(
-        Object.entries(variants).flatMap(([name, config]) => [
-          [
-            `packages/${name}/package.json`,
-            JSON.stringify({
-              name,
-              types: "dist/index.d.ts",
-              scripts: { build: "tsup" },
-            }),
-          ],
-          [
-            `packages/${name}/tsconfig.build.json`,
-            '{"compilerOptions":{"declaration":true,"rootDir":"src","outDir":"dist"},"files":["src/index.ts"]}',
-          ],
-          [`packages/${name}/src/index.ts`, "export function run() {}"],
-          [`packages/${name}/src/actual.ts`, "export function run() {}"],
-          [
-            `packages/${name}/tsup.config.ts`,
-            `import { defineConfig } from "tsup"; ${config}`,
-          ],
-        ]),
-      ),
-      "app.ts": Object.keys(variants)
-        .map((name) => `import {run as ${name}} from "${name}"; ${name}();`)
-        .join("\n"),
-    },
-    async (graph, report) => {
-      clean(report);
-      // C-25 proves neither. C-46: the literal entry list names the source
-      // of `dist/index.d.ts` (src/actual.ts); an entry that is not data
-      // leaves the src/ twin.
-      const alternate = graph.link("app.ts", "alternate", "calls");
+      // An output the manifest does not declare is not mapped.
       assert.equal(
-        graph.target(alternate),
-        "packages/alternate/src/actual.ts#run",
+        graph.link("use.ts", "other", "calls").resolution,
+        "unresolved",
       );
-      assert.deepEqual(alternate.data.assumes, [
-        "ts-unbuilt-entry-is-bundler-entry",
-      ]);
-      assert.equal(
-        alternate.data.unbuiltEntry.config,
-        "packages/alternate/tsup.config.ts",
-      );
-      // An entry that is present but not data could name any source: no
-      // twin (C-46 review 3).
-      const opaque = graph.link("app.ts", "opaque", "calls");
-      assert.equal(graph.target(opaque), null);
-      assert.equal(opaque.resolution, "unresolved");
-      const call = graph.link("app.ts", "matching", "calls");
-      assert.equal(graph.target(call), "packages/matching/src/index.ts#run");
-      assert.deepEqual(call.data.assumes, [
-        "ts-unbuilt-entry-is-compiler-emit",
-      ]);
     },
   );
 });
