@@ -66,18 +66,15 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
       "broken/bad.go",
     );
     assert.equal((await callers.page("links")).items[0].certainty, "definite");
-    // Interface dispatch is unresolved: an implementer is a possible callee,
-    // named by the link's would-be targets, never a definite one.
+    // A call through an interface value calls the interface method; the
+    // implementer is not a callee.
+    const iface = await s.graph("callers", "Runner.Run");
+    assert.equal((await iface.page("links")).items[0].certainty, "definite");
     const implementer = await s.graph("callers", "(A).Run");
     assert.equal((await implementer.page("links")).total, 0);
-    assert.ok(
-      (await implementer.page("possible_callers")).items.some(
-        (l) => l.matchKind === "target-hint" && l.certainty === "unresolved",
-      ),
-    );
     const dispatch = await s.graph("callees", "DispatchGo");
     const dispatchLink = (await dispatch.page("links")).items[0];
-    assert.equal(dispatchLink.certainty, "unresolved");
+    assert.equal(dispatchLink.certainty, "definite");
     assert.equal(dispatchLink.targetCount, 0);
     const possible = await s.graph("callers", "step");
     assert.equal(possible.answer.summary.query.hasPossibleCallers, true);

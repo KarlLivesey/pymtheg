@@ -187,7 +187,6 @@ test(
       assert.match(state.version, /^go1\./);
       assert.match(state.configuration, /cgo off/);
       assert.ok(state.upgradedLinks >= 2, JSON.stringify(state));
-      assert.ok(state.verifiedSets >= 1, JSON.stringify(state));
       assert.equal(state.disagreements, 0);
       const status = await run(root, "status");
       assert.deepEqual(status.toolchain, index.toolchain);

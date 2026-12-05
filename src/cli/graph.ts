@@ -49,7 +49,7 @@ export function formatGraph(response: GraphResponse): string {
   if (toolchain)
     lines.push(
       toolchain.state === "used"
-        ? `Toolchain go: used (${toolchain.version}; ${toolchain.configuration}); ${toolchain.upgradedLinks} links upgraded, ${toolchain.verifiedSets} verified sets, ${toolchain.confirmedLinks} confirmed, ${toolchain.disagreements} disagreements; ${toolchain.packages?.clean}/${toolchain.packages?.total} packages clean${toolchain.universeClean ? "" : " (implementer sets off: a loaded package has errors)"}`
+        ? `Toolchain go: used (${toolchain.version}; ${toolchain.configuration}); ${toolchain.upgradedLinks} links upgraded, ${toolchain.confirmedLinks} confirmed, ${toolchain.disagreements} disagreements; ${toolchain.packages?.clean}/${toolchain.packages?.total} packages clean${toolchain.universeClean ? "" : " (implements pairs off: a loaded package has errors)"}`
         : toolchain.state === "unavailable"
           ? `Toolchain go: unavailable, source-only links: ${toolchain.reason}`
           : "Toolchain go: on, not indexed yet",
