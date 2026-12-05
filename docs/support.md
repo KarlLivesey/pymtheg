@@ -1052,9 +1052,12 @@ positions. Project configuration files continue to use UTF-8.
 - **Unbuilt checkout packages:** The configured compiler emit can identify
   a unique source of a missing declaration entry. A plain `tsc` build can
   prove that mapping, including through `tsc -b` for a referenced child.
-  Without one the link stays unresolved; no build script or bundler config
-  is read. Stripped internal declarations leave the affected links
-  unresolved. Normal compiler
+  Without one, a package config's own outDir/rootDir emit maps only an
+  entry the manifest declares (`types`, `main`, `exports`, `typesVersions`,
+  or the JavaScript file a declaration accompanies), with
+  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`; no build script or
+  bundler config is read. Stripped internal declarations leave the affected
+  links unresolved. Normal compiler
   lookup handles `paths`, export conditions and built entries first.
   Followed links expose the manifest, config, output and source in
   `data.unbuiltEntry`. An assumption-backed member link records the entry

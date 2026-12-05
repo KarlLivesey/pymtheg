@@ -300,15 +300,10 @@ test("a physical workspace link follows Astro's declaration-only subpath layout"
       );
     });
   check(false);
-  // Without a plain tsc build, no proof maps the missing output.
+  // Without a plain tsc build, the declared entry is assumed compiler emit.
   await write("checkout-helpers/package.json", manifest("pack-tool"));
   await request("index");
-  read((_, call) =>
-    assert.equal(
-      call("main.ts", "prependForwardSlash").resolution,
-      "unresolved",
-    ),
-  );
+  check(true);
 });
 
 // Shared test-global declarations: Vitest's `vitest/globals` and Jest's
