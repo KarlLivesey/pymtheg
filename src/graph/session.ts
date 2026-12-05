@@ -37,7 +37,11 @@
  *   completion record is written). A run that fails, is aborted or is taken
  *   over keeps nothing it set, and the session drops what it had.
  * - Each module keeps at most `maxValuesPerModule` names; setting another
- *   drops the oldest. The session bounds kept state by count, not by
+ *   drops the oldest.
+ * - A value that holds a resource (a worker, say) gives `Symbol.dispose`:
+ *   the session calls it once the value is no longer kept, whether it was
+ *   dropped, replaced, evicted, not set again by a completed run, or held
+ *   by a run that did not complete. The session bounds kept state by count, not by
  *   bytes: an embedder must bound the memory of the process (the MCP server
  *   ends a worker whose resting heap exceeds its bound, C-48).
  *   `drop()` releases everything.
@@ -57,6 +61,24 @@ export interface KeptState {
 interface Kept {
   key: string;
   value: unknown;
+}
+type KeptMaps = Iterable<ReadonlyMap<string, Kept>>;
+const valuesOf = (maps: KeptMaps): unknown[] =>
+  [...maps].flatMap((map) => [...map.values()].map((entry) => entry.value));
+/** Disposes each of `values` that is not still `kept`, once. */
+function release(values: Iterable<unknown>, kept: ReadonlySet<unknown>): void {
+  for (const value of new Set(values)) {
+    if (kept.has(value)) continue;
+    const dispose = (value as { [Symbol.dispose]?: unknown } | null)?.[
+      Symbol.dispose
+    ];
+    if (typeof dispose !== "function") continue;
+    try {
+      (dispose as () => void).call(value);
+    } catch {
+      // Releasing a resource never fails the run that let it go.
+    }
+  }
 }
 /** The project, store and configuration a session's kept state belongs to. */
 export interface SessionScope {
@@ -107,9 +129,15 @@ export class IndexSession {
   /** Releases everything kept. */
   drop(): void {
     if (this.kept.size || this.scopeKey !== undefined) this.counts.dropped++;
+    const gone = valuesOf(this.kept.values());
     this.kept.clear();
     this.scopeKey = undefined;
     this.completion = undefined;
+    release(gone, new Set());
+  }
+  /** @internal Every value kept now. */
+  keptValues(): Set<unknown> {
+    return new Set(valuesOf(this.kept.values()));
   }
   /**
    * Begins a run on `scope`. Everything kept is dropped unless the scope is
@@ -139,18 +167,24 @@ export class IndexSession {
     pending: ReadonlyMap<string, ReadonlyMap<string, Kept>>,
   ): void {
     if (this.scopeKey !== undefined && this.scopeKey !== scopeKey) this.drop();
+    const discarded = valuesOf(this.kept.values());
     this.kept.clear();
     for (const [module, values] of pending) {
       const map = new Map<string, Kept>();
       for (const [name, entry] of values) {
         map.delete(name);
         map.set(name, entry);
-        while (map.size > this.maxValues) map.delete(map.keys().next().value!);
+        while (map.size > this.maxValues) {
+          const oldest = map.keys().next().value!;
+          discarded.push(map.get(oldest)!.value);
+          map.delete(oldest);
+        }
       }
       this.kept.set(module, map);
     }
     this.scopeKey = scopeKey;
     this.completion = completion;
+    release(discarded, this.keptValues());
   }
 }
 
@@ -195,16 +229,24 @@ export class SessionRun {
   complete(completion: string): void {
     if (this.settled) return;
     this.settled = true;
+    // What the run took and did not set again is not kept after it.
+    const taken = valuesOf(this.taken?.values() ?? []);
     this.session.commit(this.scopeKey, completion, this.pending);
     this.pending.clear();
     this.taken = undefined;
+    release(taken, this.session.keptValues());
   }
   /** The run did not complete: nothing it set is kept, nor what was kept before. */
   abandon(): void {
     if (this.settled) return;
     this.settled = true;
+    const gone = [
+      ...valuesOf(this.pending.values()),
+      ...valuesOf(this.taken?.values() ?? []),
+    ];
     this.pending.clear();
     this.taken = undefined;
     this.session.drop();
+    release(gone, new Set());
   }
 }
