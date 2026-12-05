@@ -79,7 +79,6 @@ try {
     dialog.getByLabel("Caller rule 1", { exact: true }),
   ).toBeFocused();
   await dialog.getByLabel("Caller rule 1", { exact: true }).fill("n >");
-  await dialog.getByLabel("Work 1 count", { exact: true }).fill("n + 3");
   await dialog
     .getByRole("button", { name: "Add work summary", exact: true })
     .click();
@@ -92,6 +91,9 @@ try {
   await expect(
     dialog.getByLabel("Work 1 metric", { exact: true }),
   ).toBeFocused();
+  // The last edit: no earlier saved draft (such as the one with an empty
+  // Work 2) can satisfy the wait below and be the one restored after restart.
+  await dialog.getByLabel("Work 1 count", { exact: true }).fill("n + 3");
   await waitForRecovery(
     app,
     (r) => r.context.operationDraft?.edit.costs[0].expression,

@@ -4,7 +4,11 @@ import { CheckerInstantiationLimit } from "./checker-bound.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
-import type { TaintRetry } from "./taint-retry.js";
+import {
+  enterTaintRead,
+  leaveTaintRead,
+  type TaintRetry,
+} from "./taint-retry.js";
 import {
   aliasChain,
   aliasDeclared,
@@ -103,10 +107,10 @@ export function computeTaint(
         visitSeed(node);
       }
     }
-    retry.leave();
+    leaveTaintRead(retry);
     function visitSeed(node: ts.Node): void {
       try {
-        if (retry.enter("seed", node)) throw STACK_LIMIT;
+        if (enterTaintRead(retry, "seed", node)) throw STACK_LIMIT;
         readSeed(node);
       } catch (error) {
         if (error instanceof CheckerInstantiationLimit) throw error;
@@ -328,7 +332,8 @@ export function computeTaint(
     for (const node of declarations) {
       let symbol: ts.Symbol | undefined;
       try {
-        if (retry.enter("declaration-symbol", node)) throw STACK_LIMIT;
+        if (enterTaintRead(retry, "declaration-symbol", node))
+          throw STACK_LIMIT;
         symbol = symbolOfDeclaration(node, checker);
       } catch (error) {
         if (error instanceof CheckerInstantiationLimit) throw error;
@@ -339,7 +344,7 @@ export function computeTaint(
       }
       if (!symbol) continue;
       try {
-        if (retry.enter("declaration", node)) throw STACK_LIMIT;
+        if (enterTaintRead(retry, "declaration", node)) throw STACK_LIMIT;
         readDeclaration(node, symbol);
       } catch (error) {
         if (error instanceof CheckerInstantiationLimit) throw error;
@@ -352,19 +357,19 @@ export function computeTaint(
         continue;
       }
     }
-    retry.leave();
+    leaveTaintRead(retry);
     function readDeclaration(node: ts.Node, symbol: ts.Symbol): void {
       const binding = ts.isBindingElement(node);
       for (const parts of Object.values(DEPENDENCIES))
         for (const part of parts(node, checker)) {
           // Sibling bindings can read the same initializer. Its references
           // are determined by its syntax and checker, so share its stop.
-          if (binding && retry.enter("binding-input", part)) {
+          if (binding && enterTaintRead(retry, "binding-input", part)) {
             add(all, symbol, [UNKNOWN_CAUSE]);
             continue;
           }
           reference(symbol, part);
-          if (binding) retry.enter("declaration", node);
+          if (binding) enterTaintRead(retry, "declaration", node);
         }
       // `const { job } = tree`: the destructured property's own taint.
       if (DESTRUCTURED && binding && ts.isObjectBindingPattern(node.parent)) {
@@ -372,9 +377,11 @@ export function computeTaint(
         if (!ts.isIdentifier(key)) return;
         // Each binding asks for the same pattern type. A stop there is shared,
         // while a stop reading one property is specific to that binding.
-        if (retry.enter("destructuring-type", node.parent)) throw STACK_LIMIT;
+        if (enterTaintRead(retry, "destructuring-type", node.parent))
+          throw STACK_LIMIT;
         const type = checker.getTypeAtLocation(node.parent);
-        if (retry.enter("destructuring-property", node)) throw STACK_LIMIT;
+        if (enterTaintRead(retry, "destructuring-property", node))
+          throw STACK_LIMIT;
         const property = checker.getPropertyOfType(type, key.text);
         if (property)
           depend(property, {
