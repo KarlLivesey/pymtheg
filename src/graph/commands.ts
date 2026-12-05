@@ -468,7 +468,9 @@ export async function executeGraph(
       );
       if (gaps.length) {
         response.dependencies = gaps;
-        response.warnings.push(dependencyWarning(gaps));
+        response.warnings.push(
+          dependencyWarning(gaps, settings.effectiveTrust === "trusted"),
+        );
       }
     }
     if (verifiedNoEdit && response.sync.report) {

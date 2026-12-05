@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** The first decision pass over the links, and macro assessments for it. */
+import { boundLibraryMethod } from "./resolve-bound-library.js";
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
   type BlockingMacro,
@@ -90,6 +91,22 @@ export function decideLinks(st: RustResolver) {
           ),
         };
       } else if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    // A type parameter's std or dependency bound (resolve-bound-library.ts)
+    // comes before any checkout trait merely in scope, so checkout hints of
+    // the name do not stand in its way.
+    if (
+      d.method &&
+      d.receiverBounds &&
+      !found.complete &&
+      !found.failedFiles?.length &&
+      !found.reason?.includes("failed-file-unseen-declarations")
+    ) {
+      const library = boundLibraryMethod(st, l, d);
+      if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
       }
