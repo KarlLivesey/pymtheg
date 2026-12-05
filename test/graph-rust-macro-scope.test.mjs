@@ -175,7 +175,10 @@ test("macro output cannot change names rustc resolves before expansion", async (
       fn case() { assert_eq!(own(), 1); } // test attribute
       fn locals(plain: u8, mut fresh: u8) -> u8 {
         fresh = fresh + plain; // locals
-        fresh
+        let again = fresh;
+        let again = again + 1;
+        let fresh = fresh + 1;
+        fresh + again // shadowing locals
       }
     }
     mod glob {
@@ -209,6 +212,16 @@ test("macro output cannot change names rustc resolves before expansion", async (
     proved("opaque::locals"),
   );
   assert.deepEqual(at("values", "plain", "// locals"), proved(null));
+  // A plain `let` written where the name already means a `mut` local is a
+  // binding too; one shadowing a plain `let` is not proved.
+  assert.deepEqual(
+    at("values", "fresh", "// shadowing locals"),
+    proved("opaque::locals"),
+  );
+  assert.deepEqual(
+    at("values", "again", "// shadowing locals"),
+    proved(null),
+  );
   assert.deepEqual(
     at("values", "plain", "// beside a glob"),
     proved("glob::f"),
