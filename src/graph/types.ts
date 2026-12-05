@@ -263,6 +263,18 @@ export interface AnalysisInput {
   readonly paths: readonly string[];
   /** The records at these paths that are input, in path order. */
   readonly read: (paths: readonly string[]) => Promise<GraphFile[]>;
+  /**
+   * The same records' path, module and result, the result as its stored
+   * JSON text: nothing is decoded, so a module can hand it to a worker as
+   * text (no source text either). In path order.
+   */
+  readonly readFacts: (paths: readonly string[]) => Promise<FactsText[]>;
+}
+/** One record's path, module and parse result as JSON text. */
+export interface FactsText {
+  path: string;
+  module: string;
+  result: string;
 }
 export interface ProjectAnalysisContext {
   projectId: string;
@@ -464,6 +476,8 @@ export interface GraphStorage {
   getFile(path: string): StorageResult<GraphFile | undefined>;
   /** Optional: the stored files at these paths (absent paths are skipped), decoding no others. */
   filesAt?(paths: readonly string[]): StorageResult<GraphFile[]>;
+  /** Optional: as `filesAt`, each result as its stored JSON text, decoding nothing. */
+  factsTextAt?(paths: readonly string[]): StorageResult<FactsText[]>;
   /** Compact resolution input, with only the requested parsed link kinds. */
   resolutionFiles?(
     linkKinds: readonly string[],
