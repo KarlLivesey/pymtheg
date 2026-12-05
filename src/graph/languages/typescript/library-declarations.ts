@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MIT
+/** The library symbol path a declaration names, read from its owners. */
+import ts from "typescript";
+
+const nameOf = (node: ts.Node): string | undefined => {
+  const name = (node as ts.NamedDeclaration).name;
+  return name &&
+    (ts.isIdentifier(name) ||
+      ts.isStringLiteralLike(name) ||
+      ts.isNumericLiteral(name))
+    ? name.text
+    : undefined;
+};
+const globalObjectInterfaces = new Set(["Math", "JSON", "Atomics", "Reflect"]);
+
+export function inModuleAugmentation(declaration: ts.Declaration): boolean {
+  return !!ts.findAncestor(
+    declaration.parent,
+    (node) =>
+      ts.isModuleDeclaration(node) &&
+      ts.isStringLiteral(node.name) &&
+      ts.isSourceFile(node.parent) &&
+      ts.isExternalModule(node.parent),
+  );
+}
+
+/** Compute the path from the selected declaration, never from the receiver spelling. */
+export function declaredSymbol(declaration: ts.Declaration, bundled: boolean) {
+  const name = nameOf(declaration);
+  if (name === undefined) return undefined;
+  let symbol = name;
+  let member = false;
+  let namedOwner: ts.NamedDeclaration | undefined;
+  let literal = false;
+  for (let owner = declaration.parent; owner; owner = owner.parent) {
+    if (ts.isInterfaceDeclaration(owner) || ts.isClassDeclaration(owner)) {
+      const prefix = nameOf(owner);
+      if (!prefix) return undefined;
+      const staticMember =
+        (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Static) !==
+        0;
+      const constructor = bundled && /^(.+)Constructor$/.exec(prefix);
+      if (constructor) symbol = `${constructor[1]}.${symbol}`;
+      else if (bundled && globalObjectInterfaces.has(prefix))
+        symbol = `${prefix}.${symbol}`;
+      else symbol = `${prefix}${staticMember ? "" : ".prototype"}.${symbol}`;
+      member = true;
+      namedOwner = owner;
+    } else if (ts.isEnumDeclaration(owner)) {
+      symbol = `${owner.name.text}.${symbol}`;
+      member = true;
+      namedOwner = owner;
+    } else if (ts.isModuleDeclaration(owner)) {
+      if (
+        ts.isIdentifier(owner.name) &&
+        !(owner.flags & ts.NodeFlags.GlobalAugmentation)
+      ) {
+        symbol = `${owner.name.text}.${symbol}`;
+        member = true;
+        namedOwner = owner;
+      }
+    } else if (ts.isTypeLiteralNode(owner)) {
+      const parent = owner.parent;
+      const prefix =
+        (ts.isTypeAliasDeclaration(parent) ||
+          (ts.isVariableDeclaration(parent) &&
+            parent.parent.flags & ts.NodeFlags.Const)) &&
+        nameOf(parent);
+      if (!prefix) return undefined;
+      symbol = `${prefix}.${symbol}`;
+      owner = parent;
+      member = true;
+      literal = true;
+    } else if (
+      ts.isMappedTypeNode(owner) ||
+      ts.isFunctionLike(owner) ||
+      ts.isObjectLiteralExpression(owner)
+    )
+      return undefined;
+  }
+  return { symbol, member, namedOwner, literal };
+}
+
+/** A named member written directly in a named installed factory's return type. */
+export function returnedMemberName(
+  declaration: ts.Declaration,
+  checker: ts.TypeChecker,
+): string | undefined {
+  if (
+    !ts.isPropertySignature(declaration) &&
+    !ts.isMethodSignature(declaration)
+  )
+    return undefined;
+  const type = declaration.parent;
+  const factory = type.parent;
+  if (
+    !ts.isTypeLiteralNode(type) ||
+    !ts.isFunctionDeclaration(factory) ||
+    type !== factory.type ||
+    !factory.name ||
+    !ts.isSourceFile(factory.parent) ||
+    !(ts.getCombinedModifierFlags(factory) & ts.ModifierFlags.Export)
+  )
+    return undefined;
+  const member = nameOf(declaration);
+  const owner = checker.getSymbolAtLocation(factory.name);
+  const property = checker.getSymbolAtLocation(declaration.name);
+  if (
+    !member ||
+    owner?.declarations?.length !== 1 ||
+    property?.declarations?.length !== 1
+  )
+    return undefined;
+  return `ReturnType<typeof ${factory.name.text}>.${member}`;
+}
+
+/** Whether a source file exports a declaration's owner, by its own
+ * modifiers, a local export alias or `export =` (cached per file). */
+export function moduleExportsOwner(
+  checker: ts.TypeChecker,
+  source: ts.SourceFile,
+  owner: ts.NamedDeclaration,
+  exportedOwners: WeakMap<ts.SourceFile, ReadonlySet<string>>,
+) {
+  if (ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Export) return true;
+  const name = nameOf(owner);
+  if (name === undefined) return false;
+  let owners = exportedOwners.get(source);
+  if (!owners) {
+    const names = new Set<string>();
+    for (const statement of source.statements) {
+      // Local names may be exposed by an alias or by `export = Namespace`.
+      if (
+        ts.isExportDeclaration(statement) &&
+        !statement.moduleSpecifier &&
+        statement.exportClause &&
+        ts.isNamedExports(statement.exportClause)
+      )
+        for (const binding of statement.exportClause.elements)
+          names.add((binding.propertyName ?? binding.name).text);
+      else if (
+        ts.isExportAssignment(statement) &&
+        ts.isIdentifier(statement.expression)
+      )
+        names.add(statement.expression.text);
+    }
+    for (const exported of checker
+      .getSymbolAtLocation(source)
+      ?.exports?.values() ?? []) {
+      if (exported.flags & ts.SymbolFlags.Alias) continue;
+      for (const declaration of exported.declarations ?? []) {
+        if (declaration.getSourceFile() !== source) continue;
+        const local = nameOf(declaration);
+        if (local !== undefined) names.add(local);
+      }
+    }
+    owners = names;
+    exportedOwners.set(source, owners);
+  }
+  return owners.has(name);
+}

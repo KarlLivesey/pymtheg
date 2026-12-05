@@ -1,242 +1,40 @@
 // SPDX-License-Identifier: MIT
-import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 import ts from "typescript";
 import type { GraphFile, LibraryTarget } from "../../types.js";
 import type { DependencyInputs } from "../../dependency-inputs.js";
+import {
+  declaredSymbol,
+  inModuleAugmentation,
+  moduleExportsOwner,
+  returnedMemberName,
+} from "./library-declarations.js";
+import {
+  bundledLibraryUnit,
+  dependencyValues,
+  exactVersion,
+  libraryKey,
+  localDependency,
+  packageUnit,
+  registryDependency,
+  registryUnit,
+  storableName,
+  type Unit,
+} from "./library-units.js";
 import { fromVirtual, LIB_ROOT } from "./project.js";
 import {
   dependencyFromCatalog,
-  registryRange,
   type Manifest,
   type WorkspaceCatalogs,
 } from "./workspace.js";
 
-interface Unit {
-  ecosystem: string;
-  unit: string;
-  subpath?: string;
-  registry?: true;
-  pin?: { version: string; versionSource: string };
-  installedRoot?: string;
-}
-
-export function packageUnit(specifier: string): Unit | undefined {
-  if (isBuiltin(specifier))
-    return { ecosystem: "node", unit: specifier.replace(/^node:/, "") };
-  return registryUnit(specifier);
-}
-
-function registryUnit(specifier: string): Unit | undefined {
-  const match =
-    /^((?:npm|jsr):)?((?:@[\w.-]+\/)?[\w.-]+)(?:@([\w.^~*+-]+))?(?:\/([\w./-]+))?$/.exec(
-      specifier,
-    );
-  if (
-    !match ||
-    !storableName(match[2]!) ||
-    (match[3] && !match[1]) ||
-    (match[4] &&
-      !match[4].split("/").every((part) => part && !/^\.{1,2}$/.test(part))) ||
-    /^\.{1,2}$/.test(match[2]!)
-  )
-    return undefined;
-  return {
-    ecosystem: match[1] === "jsr:" ? "jsr" : "npm",
-    unit: match[2]!,
-    ...(match[1] && { registry: true }),
-    ...(match[4] ? { subpath: match[4] } : {}),
-  };
-}
-
-function hasControlCharacter(text: string): boolean {
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
-export function storableName(name: string): boolean {
-  return (
-    name.length > 0 &&
-    name.length <= 1024 &&
-    name.trim() === name &&
-    !hasControlCharacter(name)
-  );
-}
-
-export function importedTarget(unit: Unit, symbol?: string): LibraryTarget {
-  return {
-    ecosystem: unit.ecosystem,
-    unit: unit.unit,
-    ...(symbol !== undefined
-      ? { symbol: unit.subpath ? `${unit.subpath}:${symbol}` : symbol }
-      : {}),
-    evidence: symbol === undefined ? "import-path" : "import-binding",
-    ...unit.pin,
-  };
-}
-
-/** Compare identities without collapsing distinct importer versions. */
-export const libraryKey = (target: LibraryTarget): string =>
-  JSON.stringify([
-    target.ecosystem,
-    target.unit,
-    target.symbol,
-    target.version,
-  ]);
-
-/** A named member written directly in a named installed factory's return type. */
-function returnedMemberName(
-  declaration: ts.Declaration,
-  checker: ts.TypeChecker,
-): string | undefined {
-  if (
-    !ts.isPropertySignature(declaration) &&
-    !ts.isMethodSignature(declaration)
-  )
-    return undefined;
-  const type = declaration.parent;
-  const factory = type.parent;
-  if (
-    !ts.isTypeLiteralNode(type) ||
-    !ts.isFunctionDeclaration(factory) ||
-    type !== factory.type ||
-    !factory.name ||
-    !ts.isSourceFile(factory.parent) ||
-    !(ts.getCombinedModifierFlags(factory) & ts.ModifierFlags.Export)
-  )
-    return undefined;
-  const member = nameOf(declaration);
-  const owner = checker.getSymbolAtLocation(factory.name);
-  const property = checker.getSymbolAtLocation(declaration.name);
-  if (
-    !member ||
-    owner?.declarations?.length !== 1 ||
-    property?.declarations?.length !== 1
-  )
-    return undefined;
-  return `ReturnType<typeof ${factory.name.text}>.${member}`;
-}
-
-const exactVersion =
-  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i;
-const dependencyFields = [
-  "dependencies",
-  "devDependencies",
-  "optionalDependencies",
-  "peerDependencies",
-] as const;
-const dependencyValues = (manifest: Manifest | undefined, name: string) =>
-  dependencyFields.flatMap((field) => {
-    const value = manifest?.json[field];
-    return value && typeof value === "object" && Object.hasOwn(value, name)
-      ? [(value as Record<string, unknown>)[name]]
-      : [];
-  });
-const localDependency = (value: unknown): boolean =>
-  typeof value === "string" &&
-  /^(?:workspace:|file:|link:|portal:|\.{1,2}\/|\/)/.test(value);
-
-function registryDependency(name: string, value: string) {
-  const alias = /^npm:((?:@[\w.-]+\/)?[\w.-]+)(?:@(.+))?$/.exec(value);
-  const actual = alias ? alias[1]! : name;
-  const range = alias ? (alias[2] ?? "*") : value;
-  const unit = registryUnit(actual);
-  const known = registryRange(range);
-  // An unknown range still identifies the registry dependency by its unit,
-  // but never yields a version pin.
-  return unit && known
-    ? { unit: unit.unit, range, alias: !!alias, rangeKnown: known === "known" }
-    : undefined;
-}
-
-export function bundledLibraryUnit(filename: string): Unit {
-  const name = posix.basename(filename);
-  if (/^lib\.(?:dom|webworker|scripthost)(?:\.|$)/.test(name))
-    return { ecosystem: "dom", unit: "dom" };
-  return { ecosystem: "typescript-lib", unit: "es" };
-}
-
-const nameOf = (node: ts.Node): string | undefined => {
-  const name = (node as ts.NamedDeclaration).name;
-  return name &&
-    (ts.isIdentifier(name) ||
-      ts.isStringLiteralLike(name) ||
-      ts.isNumericLiteral(name))
-    ? name.text
-    : undefined;
-};
-const globalObjectInterfaces = new Set(["Math", "JSON", "Atomics", "Reflect"]);
-
-function inModuleAugmentation(declaration: ts.Declaration): boolean {
-  return !!ts.findAncestor(
-    declaration.parent,
-    (node) =>
-      ts.isModuleDeclaration(node) &&
-      ts.isStringLiteral(node.name) &&
-      ts.isSourceFile(node.parent) &&
-      ts.isExternalModule(node.parent),
-  );
-}
-
-/** Compute the path from the selected declaration, never from the receiver spelling. */
-function declaredSymbol(declaration: ts.Declaration, bundled: boolean) {
-  const name = nameOf(declaration);
-  if (name === undefined) return undefined;
-  let symbol = name;
-  let member = false;
-  let namedOwner: ts.NamedDeclaration | undefined;
-  let literal = false;
-  for (let owner = declaration.parent; owner; owner = owner.parent) {
-    if (ts.isInterfaceDeclaration(owner) || ts.isClassDeclaration(owner)) {
-      const prefix = nameOf(owner);
-      if (!prefix) return undefined;
-      const staticMember =
-        (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Static) !==
-        0;
-      const constructor = bundled && /^(.+)Constructor$/.exec(prefix);
-      if (constructor) symbol = `${constructor[1]}.${symbol}`;
-      else if (bundled && globalObjectInterfaces.has(prefix))
-        symbol = `${prefix}.${symbol}`;
-      else symbol = `${prefix}${staticMember ? "" : ".prototype"}.${symbol}`;
-      member = true;
-      namedOwner = owner;
-    } else if (ts.isEnumDeclaration(owner)) {
-      symbol = `${owner.name.text}.${symbol}`;
-      member = true;
-      namedOwner = owner;
-    } else if (ts.isModuleDeclaration(owner)) {
-      if (
-        ts.isIdentifier(owner.name) &&
-        !(owner.flags & ts.NodeFlags.GlobalAugmentation)
-      ) {
-        symbol = `${owner.name.text}.${symbol}`;
-        member = true;
-        namedOwner = owner;
-      }
-    } else if (ts.isTypeLiteralNode(owner)) {
-      const parent = owner.parent;
-      const prefix =
-        (ts.isTypeAliasDeclaration(parent) ||
-          (ts.isVariableDeclaration(parent) &&
-            parent.parent.flags & ts.NodeFlags.Const)) &&
-        nameOf(parent);
-      if (!prefix) return undefined;
-      symbol = `${prefix}.${symbol}`;
-      owner = parent;
-      member = true;
-      literal = true;
-    } else if (
-      ts.isMappedTypeNode(owner) ||
-      ts.isFunctionLike(owner) ||
-      ts.isObjectLiteralExpression(owner)
-    )
-      return undefined;
-  }
-  return { symbol, member, namedOwner, literal };
-}
+export {
+  bundledLibraryUnit,
+  importedTarget,
+  libraryKey,
+  packageUnit,
+  storableName,
+} from "./library-units.js";
 
 /** Declaration ownership and importer version facts, shared across programs. */
 export function libraryReader(
@@ -420,7 +218,12 @@ export function libraryReader(
       identity?.member &&
       (identity.literal ||
         (identity.namedOwner?.parent === source &&
-          !moduleExportsOwner(checker, source, identity.namedOwner)));
+          !moduleExportsOwner(
+            checker,
+            source,
+            identity.namedOwner,
+            exportedOwners,
+          )));
     const target: LibraryTarget | undefined = qualify
       ? qualifiedTarget(declaration, unit, identity.symbol, checker)
       : identity && storableName(identity.symbol)
@@ -443,50 +246,6 @@ export function libraryReader(
         : undefined;
     declarations.set(declaration, target ?? null);
     return target;
-  }
-
-  function moduleExportsOwner(
-    checker: ts.TypeChecker,
-    source: ts.SourceFile,
-    owner: ts.NamedDeclaration,
-  ) {
-    if (ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Export)
-      return true;
-    const name = nameOf(owner);
-    if (name === undefined) return false;
-    let owners = exportedOwners.get(source);
-    if (!owners) {
-      const names = new Set<string>();
-      for (const statement of source.statements) {
-        // Local names may be exposed by an alias or by `export = Namespace`.
-        if (
-          ts.isExportDeclaration(statement) &&
-          !statement.moduleSpecifier &&
-          statement.exportClause &&
-          ts.isNamedExports(statement.exportClause)
-        )
-          for (const binding of statement.exportClause.elements)
-            names.add((binding.propertyName ?? binding.name).text);
-        else if (
-          ts.isExportAssignment(statement) &&
-          ts.isIdentifier(statement.expression)
-        )
-          names.add(statement.expression.text);
-      }
-      for (const exported of checker
-        .getSymbolAtLocation(source)
-        ?.exports?.values() ?? []) {
-        if (exported.flags & ts.SymbolFlags.Alias) continue;
-        for (const declaration of exported.declarations ?? []) {
-          if (declaration.getSourceFile() !== source) continue;
-          const local = nameOf(declaration);
-          if (local !== undefined) names.add(local);
-        }
-      }
-      owners = names;
-      exportedOwners.set(source, owners);
-    }
-    return owners.has(name);
   }
 
   function qualifiedTarget(

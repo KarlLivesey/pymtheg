@@ -2,7 +2,7 @@
 import ts from "typescript";
 import { CheckerInstantiationLimit } from "./checker-bound.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
-import { fromVirtual, toVirtual } from "./project.js";
+import { fromVirtual } from "./project.js";
 import { bindingSpecifier } from "./symbols.js";
 import type { TaintRetry } from "./taint-retry.js";
 import {
@@ -14,7 +14,6 @@ import {
 } from "./taint-dependencies.js";
 import {
   BUDGET_REACHED,
-  CAUSE_CAP,
   DirectCauses,
   EMPTY,
   exhaustedFor,
@@ -29,6 +28,9 @@ import {
   type Taint,
   type TaintInput,
 } from "./taint-state.js";
+import { moduleCauseReader } from "./taint-walk-modules.js";
+import { causeAdder } from "./taint-walk-sets.js";
+import { argumentsMatter, isTypeArgument } from "./taint-walk-types.js";
 
 /** A destructured binding depends on the property it takes. */
 const DESTRUCTURED = true;
@@ -47,173 +49,18 @@ const SIGNATURE_ONLY = true;
 /** An import type of a failed module is a seed. */
 const IMPORT_TYPES = true;
 
-/** Whether a cause list is a stored cause set, which can be shared as is. */
-const isCauseSet = (causes: Iterable<string>): causes is Set<string> =>
-  causes instanceof Set;
-
 export function computeTaint(
   input: TaintInput,
   step: () => void,
   grow: (edges: number) => void,
   retry: TaintRetry,
 ): Taint {
-  const { program, checker, captured, resolveModule, invalid, failedNames } =
-    input;
+  const { program, checker, captured, invalid, failedNames } = input;
   const seeds = new Map<ts.Symbol, Set<string>>();
   const all = new Map<ts.Symbol, Set<string>>();
   const weak = new Map<ts.Symbol, Set<string>>();
-  /**
-   * Cause sets held by more than one symbol: each is copied before it grows.
-   * The fixpoint hands a symbol's whole set to each dependent. Copying it
-   * every time made memory grow with symbols times causes: on
-   * microsoft/TypeScript, about 12,000 failed files, the walk exhausted the
-   * heap (docs/changes/C-13.md). The contents are the same.
-   */
-  const shared = new WeakSet<Set<string>>();
-  const add = (
-    map: Map<ts.Symbol, Set<string>>,
-    symbol: ts.Symbol,
-    causes: Iterable<string>,
-  ): boolean => {
-    // A full set never grows (CAUSE_CAP).
-    if ((map.get(symbol)?.size ?? 0) >= CAUSE_CAP) return false;
-    // Every cause stored or copied is a step: the budget bounds what the
-    // walk holds, not only what it visits.
-    const before = walkProgress.phaseSteps[walkProgress.phase] ?? 0;
-    try {
-      return addInner(map, symbol, causes);
-    } finally {
-      walkProgress.causeSteps +=
-        (walkProgress.phaseSteps[walkProgress.phase] ?? 0) - before;
-    }
-  };
-  const addInner = (
-    map: Map<ts.Symbol, Set<string>>,
-    symbol: ts.Symbol,
-    causes: Iterable<string>,
-  ): boolean => {
-    const set = map.get(symbol);
-    if (!set) {
-      if (isCauseSet(causes) && causes.size) {
-        step();
-        shared.add(causes);
-        map.set(symbol, causes);
-        return true;
-      }
-      const fresh = new Set<string>();
-      for (const cause of causes) {
-        if (fresh.size >= CAUSE_CAP) break;
-        step();
-        fresh.add(cause);
-      }
-      map.set(symbol, fresh);
-      return fresh.size > 0;
-    }
-    if (set === causes) return false;
-    let grows = false;
-    for (const cause of causes) {
-      step();
-      if (!set.has(cause)) {
-        grows = true;
-        break;
-      }
-    }
-    if (!grows) return false;
-    let target = set;
-    if (shared.has(set)) {
-      target = new Set<string>();
-      for (const cause of set) {
-        step();
-        target.add(cause);
-      }
-    }
-    for (const cause of causes) {
-      if (target.size >= CAUSE_CAP) break;
-      step();
-      target.add(cause);
-    }
-    if (target !== set) map.set(symbol, target);
-    return true;
-  };
-  /** The failed module itself, or the failed modules of its `export *` closure. */
-  const failedIn = (module: string, seen: Set<string>): string[] => {
-    if (seen.has(module)) return [];
-    seen.add(module);
-    if (invalid(module)) return [module];
-    const source = program.getSourceFile(toVirtual(module));
-    if (!source) return [];
-    const found: string[] = [];
-    for (const statement of source.statements)
-      if (
-        ts.isExportDeclaration(statement) &&
-        !statement.exportClause &&
-        statement.moduleSpecifier &&
-        ts.isStringLiteralLike(statement.moduleSpecifier)
-      ) {
-        const next = resolveModule(statement.moduleSpecifier);
-        if (next !== undefined) found.push(...failedIn(next, seen));
-      }
-    return found;
-  };
-  /** Causes of a module specifier in its own source file and mode. */
-  const moduleCauses = (
-    specifier: ts.Expression | undefined,
-    resolved: boolean,
-  ): string[] => {
-    if (!specifier || !ts.isStringLiteralLike(specifier)) return [];
-    const module = resolveModule(specifier);
-    if (module === undefined) return [];
-    if (invalid(module)) return [module];
-    // Through `export *`: only when the name was not found elsewhere.
-    return resolved ? [] : failedIn(module, new Set());
-  };
-  const resolvedAlias = (symbol: ts.Symbol): boolean => {
-    try {
-      return !!checker.getAliasedSymbol(symbol).declarations?.length;
-    } catch (error) {
-      return unanswered(error);
-    }
-  };
-  /** Whether a binding resolves directly into a failed file, for one symbol. */
-  const direct = (symbol: ts.Symbol): string[] => {
-    const declaration = symbol.declarations?.[0];
-    const path =
-      declaration && fromVirtual(declaration.getSourceFile().fileName);
-    if (!declaration || path === undefined || !captured.has(path)) return [];
-    try {
-      if (symbol.flags & ts.SymbolFlags.Alias)
-        return moduleCauses(bindingSpecifier(symbol), resolvedAlias(symbol));
-      // `const b = require("./bad")`, `module.exports = require("./bad")`,
-      // `const m = await import("./bad")`.
-      let value: ts.Expression | undefined = ts.isVariableDeclaration(
-        declaration,
-      )
-        ? declaration.initializer
-        : ts.isBinaryExpression(declaration)
-          ? declaration.right
-          : undefined;
-      while (
-        value &&
-        (ts.isAwaitExpression(value) || ts.isParenthesizedExpression(value))
-      )
-        value = value.expression;
-      if (
-        value &&
-        ts.isCallExpression(value) &&
-        ((ts.isIdentifier(value.expression) &&
-          value.expression.text === "require") ||
-          isDynamicImportCallee(value.expression)) &&
-        value.arguments.length >= 1
-      )
-        return moduleCauses(value.arguments[0], false);
-      return [];
-    } catch (error) {
-      // A stack limit here: not known to bind a failed file, so the link
-      // is reported `taint-budget-exhausted` like the rest.
-      if (error === BUDGET_REACHED || error === STACK_LIMIT) return [];
-      throw error;
-    }
-  };
+  const add = causeAdder(step);
+  const { moduleCauses, resolvedAlias, direct } = moduleCauseReader(input);
   try {
     return walk();
   } catch (error) {
@@ -343,50 +190,6 @@ export function computeTaint(
 
     // ----- closure -----
     walkProgress.phase = "references";
-    /**
-     * Whether a node is a type argument (or array element type) that decides
-     * only member types, not which members exist: an argument of a class or
-     * interface (`Promise<Job>`, `QueueGetters<Job>`). An argument of a type
-     * alias (`Pick<BaseI, "m">`, a mapped type) can decide the members.
-     */
-    const isTypeArgument = (node: ts.Node): boolean => {
-      const parent = node.parent;
-      if (
-        ts.isTypeReferenceNode(parent) ||
-        ts.isExpressionWithTypeArguments(parent)
-      ) {
-        const name = ts.isTypeReferenceNode(parent)
-          ? parent.typeName
-          : parent.expression;
-        let referenced: ts.Symbol | undefined;
-        try {
-          referenced = checker.getSymbolAtLocation(
-            ts.isQualifiedName(name) ? name.right : name,
-          );
-          if (referenced && referenced.flags & ts.SymbolFlags.Alias)
-            referenced = checker.getAliasedSymbol(referenced);
-        } catch (error) {
-          referenced = unanswered(error);
-        }
-        if (
-          !referenced ||
-          !(
-            referenced.flags &
-            (ts.SymbolFlags.Class | ts.SymbolFlags.Interface)
-          )
-        )
-          return false;
-      }
-      return (
-        ((ts.isTypeReferenceNode(parent) ||
-          ts.isExpressionWithTypeArguments(parent) ||
-          ts.isCallExpression(parent) ||
-          ts.isNewExpression(parent) ||
-          ts.isImportTypeNode(parent)) &&
-          !!parent.typeArguments?.includes(node as ts.TypeNode)) ||
-        (ts.isArrayTypeNode(parent) && parent.elementType === node)
-      );
-    };
     /** A dependence of one declaration's symbol on another symbol's taint. */
     interface Edge {
       target: ts.Symbol;
@@ -408,26 +211,6 @@ export function computeTaint(
         const edges = dependents.get(key);
         if (edges) edges.push(edge);
         else dependents.set(key, [edge]);
-      }
-    };
-    /** Only a generic or overloaded callee's result depends on its arguments. */
-    const argumentsMatter = (call: ts.CallExpression | ts.NewExpression) => {
-      try {
-        const type = checker.getTypeAtLocation(call.expression);
-        // Through the checker, not the type object: a type's own lookup
-        // calls the compiler's checker directly, outside the call bound.
-        const signatures = checker.getSignaturesOfType(
-          type,
-          ts.isNewExpression(call)
-            ? ts.SignatureKind.Construct
-            : ts.SignatureKind.Call,
-        );
-        return (
-          signatures.length > 1 ||
-          signatures.some((signature) => !!signature.typeParameters?.length)
-        );
-      } catch (error) {
-        return unanswered(error);
       }
     };
     /**
@@ -517,7 +300,7 @@ export function computeTaint(
           visit(node.expression, inArgument);
           for (const typeArgument of node.typeArguments ?? [])
             visit(typeArgument, true);
-          if (argumentsMatter(node))
+          if (argumentsMatter(node, checker))
             for (const argument of node.arguments ?? []) visit(argument, true);
           return;
         }
@@ -536,7 +319,7 @@ export function computeTaint(
             child,
             inArgument ||
               signatureParameter ||
-              (WEAK_ARGUMENTS && isTypeArgument(child)),
+              (WEAK_ARGUMENTS && isTypeArgument(child, checker)),
           ),
         );
       };
