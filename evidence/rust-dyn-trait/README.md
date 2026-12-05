@@ -35,3 +35,12 @@ IntoResettable<Str>`, `dyn Output<'_>`, now read correctly; 28 dependency trait
 methods from the locked source, e.g. mdBook's `out: &mut dyn Output` →
 `handlebars::Output::write`, `fn write(&mut self, …)` in handlebars 6.4.1).
 0 symbol keys and 0 definite links changed or lost; sample of 30 right.
+
+## Std trait objects
+
+Against the dependency branch above: Level 2 49.31% → 49.32%. 229 calls on std
+trait objects and `impl Trait` resolved to std trait methods (`impl Into<String>`
+→ `core::convert::Into::into`, a returned `impl Iterator` → `Iterator::collect`,
+`&mut impl fmt::Write` → `Write::write_str`, `&mut dyn Read` →
+`std::io::Read::read_to_end`). 0 symbol keys and 0 definite links changed or
+lost; sample of 30 right.
