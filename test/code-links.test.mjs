@@ -970,6 +970,29 @@ test("plan versions: built comes from code links; finish needs every item built,
       goSource + "\nfunc (r *Repo) Count() int { return 0 }\n",
     );
     assert.equal(await r4(), "built");
+    // A Rust impl belongs to its type too: editing a method in `impl Index`
+    // makes the item linked to the struct built.
+    await createRequirement({ ...options, id: "R6", title: "R6" });
+    await createCodeLink({
+      ...options,
+      record: "R6",
+      selector: "rs/src/lib.rs:1",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R6" }],
+    });
+    const r6 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R6",
+      ).state;
+    assert.equal(await r6(), "planned");
+    await writeFile(
+      join(root, "rs", "src", "lib.rs"),
+      rustSource.replace("k * 2", "k * 3"),
+    );
+    assert.equal(await r6(), "built");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
