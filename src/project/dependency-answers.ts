@@ -30,9 +30,15 @@ import {
 } from "./dependencies.js";
 import { readLocalTrust, toolOnPath } from "./local-trust.js";
 
-export type DependencyAnswers = Partial<
-  Record<DependencyLanguage, DependencyAnswer>
->;
+export type DependencyAnswers = {
+  [language in DependencyLanguage]?: DependencyAnswer | undefined;
+};
+/** A download that did not happen or failed; the index goes on. */
+export interface DownloadFailure {
+  language: DependencyLanguage;
+  directory: string;
+  error: string;
+}
 
 /** The question for one language's gaps (several install roots share it). */
 export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
@@ -204,12 +210,17 @@ export async function settleDependencies(
     ask?: (
       gaps: readonly DependencyGap[],
     ) => Promise<{ answer: DependencyAnswer; always: boolean } | undefined>;
+    /** Answers chosen already (MCP), which win over remembered ones. */
+    given?: DependencyAnswers | undefined;
+    /** Keep the given answers in .pymtheg/settings.json. */
+    remember?: boolean | undefined;
     write: (text: string) => void;
-    signal?: AbortSignal;
+    signal?: AbortSignal | undefined;
   },
-): Promise<DependencyAnswers> {
+): Promise<{ answers: DependencyAnswers; failures: DownloadFailure[] }> {
+  const failures: DownloadFailure[] = [];
   const gaps = await dependencyGaps(root);
-  if (!gaps.length) return {};
+  if (!gaps.length) return { answers: {}, failures };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};
   let trusted = false;
@@ -227,7 +238,14 @@ export async function settleDependencies(
     if (!own.length) continue;
     const missing = [...new Set(own.flatMap((gap) => gap.missing))].sort();
     const fallback: DependencyAnswer = own[0]!.tempCopy ? "temp" : "no";
-    let answer = remembered[language];
+    const given = options.given?.[language];
+    if (given && options.remember)
+      write(
+        (await rememberAnswer(root, language, given))
+          ? `Kept "${given}" for ${language} in .pymtheg/settings.json (graph.dependencies).\n`
+          : "Not kept: this project has no .pymtheg/settings.json (run pymtheg init).\n",
+      );
+    let answer = given ?? remembered[language];
     if (answer === undefined && options.ask && trusted) {
       if (missing.every((name) => said[language]?.includes(name)))
         answer = "no";
@@ -248,6 +266,17 @@ export async function settleDependencies(
     }
     answer ??= fallback;
     // A program runs only where this machine trusts the checkout.
+    if (
+      !trusted &&
+      given &&
+      given !== "no" &&
+      !(given === "temp" && language === "rust")
+    )
+      failures.push({
+        language,
+        directory: own[0]!.directory,
+        error: `"${given}" not run: this checkout is not trusted on this machine`,
+      });
     if (!trusted && answer === "yes") answer = fallback;
     if (!trusted && answer === "temp" && language !== "rust") answer = "no";
     answers[language] = answer;
@@ -259,9 +288,11 @@ export async function settleDependencies(
             : `Downloading ${packageList(gap.missing)} into ${gap.tempCopy}\n`,
         );
       const failed = await carryOut(root, gap, answer, write, signal);
-      if (failed)
+      if (failed) {
+        failures.push({ language, directory: gap.directory, error: failed });
         write(`Download failed (${failed}); indexing with what's there.\n`);
+      }
     }
   }
-  return answers;
+  return { answers, failures };
 }

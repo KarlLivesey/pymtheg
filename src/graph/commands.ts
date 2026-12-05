@@ -69,7 +69,11 @@ export interface GraphRequest {
    * over the remembered ones (graph.dependencies). Rust's "no" keeps the
    * index from fetching into Cargo's cache.
    */
-  dependencyAnswers?: Partial<Record<DependencyLanguage, DependencyAnswer>>;
+  dependencyAnswers?: {
+    [language in DependencyLanguage]?: DependencyAnswer | undefined;
+  };
+  /** MCP: keep the given answers in .pymtheg/settings.json. */
+  rememberDependencies?: boolean;
 }
 export interface GraphResponse {
   schema: "pymtheg.graph/v1";
