@@ -715,7 +715,7 @@ select {
 .badge.pending {
   background: #fff4df;
   border-color: #f0dfb9;
-  color: #a18549;
+  color: #745315;
 }
 .badge.snapshot {
   font-size: 14px;
@@ -2417,10 +2417,6 @@ select {
   font-size: 18px;
 }
 
-.architecture-detail .badge.pending {
-  color: #745315;
-  background: #fff4df;
-}
 .notice-message {
   color: #276145;
 }
