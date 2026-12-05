@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Calls written in a macro invocation's arguments, read as a format-style
 // argument list without expanding the macro (R1-K).
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import {
   FIRST_PIECE_ONLY,
   inner,
