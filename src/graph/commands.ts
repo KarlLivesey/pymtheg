@@ -13,7 +13,7 @@ import { findProjectRoot, storagePath } from "../storage/local.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
-import type { IndexSession } from "./session.js";
+import { sessionRegistry, type IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
 import {
   captureInventory,
@@ -83,6 +83,8 @@ export interface GraphRequest {
   };
   /** MCP: keep the given answers in .pymtheg/settings.json. */
   rememberDependencies?: boolean;
+  /** status: also report packages that are not downloaded (the CLI asks before it indexes). */
+  dependencyCheck?: boolean;
 }
 export interface GraphResponse {
   schema: "pymtheg.graph/v1";
@@ -151,6 +153,15 @@ export interface GraphResponse {
 }
 export interface GraphExecutionOptions {
   signal?: AbortSignal;
+  /**
+   * graph index: settles the packages the inventory shows are not
+   * downloaded (downloading as answered) and returns the answers the run
+   * uses. Called before anything is indexed.
+   */
+  settleDependencies?: (
+    root: string,
+    gaps: readonly DependencyGap[],
+  ) => Promise<GraphRequest["dependencyAnswers"]>;
   progress?: ((progress: GraphProgress) => void) | undefined;
   /** Tests/embedders may supply a registry; the CLI always discovers production modules. */
   registry?: LanguageRegistry;
@@ -231,7 +242,7 @@ export async function executeGraph(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const registry = options.session
-    ? await stage("command.modules", () => options.session!.registry())
+    ? await stage("command.modules", () => sessionRegistry(options.session!))
     : (options.registry ?? (await stage("command.modules", discoverLanguages)));
   // An explicit index first verifies on a read-only connection, which
   // writes nothing to the file (C-33). It opens the writable store only if
@@ -267,10 +278,32 @@ export async function executeGraph(
         root,
         registry,
         signal,
-        request.command === "index" ? listing : undefined,
+        request.command === "index" || request.dependencyCheck
+          ? listing
+          : undefined,
         sourceFilter,
       ),
     );
+    // The files the inventory walked are the ones dependency detection
+    // reads: the walk is not repeated for it.
+    const walked = [
+      ...inventory.map((file) => file.path),
+      ...listing.unclaimed,
+    ];
+    if (request.command === "index" && options.settleDependencies) {
+      const gaps = await stage("command.dependencies", () =>
+        dependencyGaps(root, walked),
+      );
+      const answers = gaps.length
+        ? await options.settleDependencies(root, gaps)
+        : undefined;
+      if (answers) request = { ...request, dependencyAnswers: answers };
+      // A download in the project may have written captured files.
+      if (Object.values(answers ?? {}).includes("yes"))
+        inventory = await stage("command.inventory", () =>
+          captureInventory(root, registry, signal, undefined, sourceFilter),
+        );
+    }
     const previousState = stageSync("command.checkpointRead", () =>
       readCheckpoint(store),
     );
@@ -429,9 +462,9 @@ export async function executeGraph(
     const response = store
       ? graphStore.readCommandSnapshot(store, finish)
       : finish();
-    if (request.command === "index") {
+    if (request.command === "index" || request.dependencyCheck) {
       const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root),
+        dependencyGaps(root, walked),
       );
       if (gaps.length) {
         response.dependencies = gaps;

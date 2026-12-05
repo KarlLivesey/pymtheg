@@ -75,6 +75,23 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         : first;
     };
     assert.equal((await graph("index")).summary.sync.complete, true);
+    // Planning writes land in call order: a version planned right after a
+    // requirement (its reply not awaited) finds the requirement.
+    const [created, version] = await Promise.all([
+      call("requirement_links", {
+        action: "requirement",
+        id: "R0",
+        title: "Created first",
+      }),
+      call("plan_versions", {
+        action: "start",
+        id: "v0",
+        title: "First",
+        items: [{ item: "R0" }],
+      }),
+    ]);
+    assert.equal(created.items[0].id, "plan:R0");
+    assert.equal(version.error, undefined, JSON.stringify(version.error));
     const ids = [];
     for (const [i, path, selector] of [
       [1, "a.go", "SaveGo"],
