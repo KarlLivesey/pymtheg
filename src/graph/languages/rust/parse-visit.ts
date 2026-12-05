@@ -2,7 +2,7 @@
 // The scoped AST pass: one walk that records every declared item as a symbol
 // and every import, macro, call, value and type reference as a link, with the
 // lexical scope, owner, enclosing function and impl it is written in.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import {
   argumentCalls,
