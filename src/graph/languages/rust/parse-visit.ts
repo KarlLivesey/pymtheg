@@ -3,6 +3,7 @@
 // and every import, macro, call, value and type reference as a link, with the
 // lexical scope, owner, enclosing function and impl it is written in.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import {
   argumentCalls,
   isMacroItemKeyword,
@@ -58,13 +59,13 @@ export function createVisitor(cx: ParseContext) {
     lexicalScopes.set(n.id, scope);
     let implNode: Node | null = n;
     while (implNode && implNode.type !== "impl_item")
-      implNode = implNode.parent;
+      implNode = parentOf(implNode);
     const implScope = implNode ? (lexicalScopes.get(implNode.id) ?? "") : "";
     let nextOwner = owner,
       nextScope = scope,
       nextFn = fn,
       nextImpl = implType;
-    if (n.type === "block" && n.parent?.type !== "function_item") {
+    if (n.type === "block" && parentOf(n)?.type !== "function_item") {
       const index = blockNumbers.get(scope) ?? 0;
       blockNumbers.set(scope, index + 1);
       scope = `${scope}::$block${index}`;
@@ -94,8 +95,8 @@ export function createVisitor(cx: ParseContext) {
         const identity = scope ? `${scope}::${name}` : name;
         const actualKind =
           kind === "function" &&
-          (n.parent?.parent?.type === "impl_item" ||
-            n.parent?.parent?.type === "trait_item")
+          (parentOf(parentOf(n))?.type === "impl_item" ||
+            parentOf(parentOf(n))?.type === "trait_item")
             ? "method"
             : kind;
         const attributeNodes = attributesOn(n);
@@ -175,7 +176,9 @@ export function createVisitor(cx: ParseContext) {
       const m = field(n, "macro");
       const group = n.namedChildren.find((c) => c.type === "token_tree");
       const container =
-        n.parent?.type === "expression_statement" ? n.parent.parent : n.parent;
+        parentOf(n)?.type === "expression_statement"
+          ? parentOf(parentOf(n)!)
+          : parentOf(n);
       const itemPosition = !tailMacro(n) && lexicalItemContainer(container);
       const input = itemPosition && group ? macroInput([group]) : { names: [] };
       if (m)
@@ -213,7 +216,7 @@ export function createVisitor(cx: ParseContext) {
     if (
       ["identifier", "scoped_identifier", "self"].includes(n.type) &&
       n.text !== "_" &&
-      n.parent &&
+      parentOf(n) &&
       [
         "arguments",
         "block",
@@ -230,10 +233,13 @@ export function createVisitor(cx: ParseContext) {
         "let_declaration",
         "if_expression",
         "match_expression",
-      ].includes(n.parent.type) &&
-      field(n.parent, "pattern")?.id !== n.id &&
-      field(n.parent, "name")?.id !== n.id &&
-      !(n.parent.type === "match_arm" && field(n.parent, "value")?.id !== n.id)
+      ].includes(parentOf(n)!.type) &&
+      field(parentOf(n)!, "pattern")?.id !== n.id &&
+      field(parentOf(n)!, "name")?.id !== n.id &&
+      !(
+        parentOf(n)!.type === "match_arm" &&
+        field(parentOf(n)!, "value")?.id !== n.id
+      )
     ) {
       const b = fn ? bindings(fn, n, n.text.split("::")[0]!) : null;
       const old = fn ? bindings(fn, n, n.text.split("::")[0]!, true) : null;
@@ -266,25 +272,25 @@ export function createVisitor(cx: ParseContext) {
         "type_identifier",
         "scoped_type_identifier",
         ...(n.type === "identifier" &&
-        n.parent?.type === "tuple_struct_pattern" &&
-        field(n.parent, "type")?.id === n.id
+        parentOf(n)?.type === "tuple_struct_pattern" &&
+        field(parentOf(n)!, "type")?.id === n.id
           ? ["identifier"]
           : []),
         ...(n.type === "scoped_identifier" &&
-        (/pattern/.test(n.parent?.type ?? "") ||
+        (/pattern/.test(parentOf(n)?.type ?? "") ||
           // C-21: a qualified turbofish pattern head (`a::S::<T> { .. }`,
           // `a::S::<T>(..)`) sits under the pattern's generic_type.
-          (n.parent?.type === "generic_type" &&
-            field(n.parent, "type")?.id === n.id &&
-            /pattern/.test(n.parent.parent?.type ?? "") &&
-            field(n.parent.parent!, "type")?.id === n.parent.id))
+          (parentOf(n)?.type === "generic_type" &&
+            field(parentOf(n)!, "type")?.id === n.id &&
+            /pattern/.test(parentOf(parentOf(n))?.type ?? "") &&
+            field(parentOf(parentOf(n))!, "type")?.id === parentOf(n)!.id))
           ? ["scoped_identifier"]
           : []),
       ].includes(n.type) &&
-      n.parent?.type !== "scoped_type_identifier" &&
-      (field(n.parent ?? n, "name")?.id !== n.id ||
-        n.parent?.type === "struct_expression") &&
-      n.parent?.type !== "type_parameter"
+      parentOf(n)?.type !== "scoped_type_identifier" &&
+      (field(parentOf(n) ?? n, "name")?.id !== n.id ||
+        parentOf(n)?.type === "struct_expression") &&
+      parentOf(n)?.type !== "type_parameter"
     ) {
       link(n, nextOwner, scope, "types", compact(n.text), {
         implType: nextImpl,

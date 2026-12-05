@@ -54,7 +54,7 @@ export function createParseContext(
     bindings,
     linker: createLinker(result, contexts),
     locals: createLocalReferences(attributes, bindings, memo.macroAround),
-    receiverData: createReceiverRecipes(bindings, memo, lexicalScopes),
+    ...createReceiverRecipes(bindings, memo, lexicalScopes),
     blockNumbers: new Map<string, number>(),
     opaqueCrateAliases: [] as string[],
     opaqueItemScopes: new Set<string>(),

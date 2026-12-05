@@ -79,6 +79,7 @@ interface CacheRecord {
   partial: string[];
   facts: CargoFacts;
   withheld?: Record<string, string>;
+  inactive?: import("./toolchain-macros.js").InactiveRanges;
   target: string;
   cfgFlags?: string[];
   inputs?: ResolvedInputs;
