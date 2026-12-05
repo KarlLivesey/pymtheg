@@ -112,6 +112,22 @@
       "anchor": "export function escapeRegExp(s: string): string {",
       "body": "\n  void 0",
       "export": "\nexport function c22Probe(): number {\n  return 1\n}\n"
+    },
+    {
+      "id": "vectordotdev/vector",
+      "file": "src/http.rs",
+      "comment": "\n// one-file: comment-only edit\n",
+      "anchor": "pub fn get_http_scheme_from_uri(uri: &http::Uri) -> &'static str {",
+      "body": "\n    let _ = 0;",
+      "export": "\npub fn one_file_probe() -> u32 {\n    1\n}\n"
+    },
+    {
+      "id": "pymtheg-src",
+      "file": "src/graph/identity.ts",
+      "comment": "\n// one-file: comment-only edit\n",
+      "anchor": "): { symbols: GraphSymbol[]; links: GraphLink[] } {",
+      "body": "\n  void 0;",
+      "export": "\nexport function oneFileProbe(): number {\n  return 1;\n}\n"
     }
   ]
 }
