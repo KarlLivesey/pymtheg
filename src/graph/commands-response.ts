@@ -221,6 +221,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Some module phases failed; inspect sync.report. Unresolved links are not proof of absence.",
       files: [],
     });
+  for (const { code, message, files } of report?.notices ?? [])
+    response.warnings.push({ code, message, files });
   if (store && !trusted)
     response.warnings.push({
       code: "index-incomplete",

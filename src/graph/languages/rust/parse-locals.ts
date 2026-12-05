@@ -93,15 +93,19 @@ export function createLocalReferences(
         return {};
     // The conservative binding facts differ only under a macro statement.
     const old = macroAround(at, fn) ? bindings(fn, at, name, true) : b;
+    const fresh = freshBinding(fn, x.node, name);
+    // A `mut`, `ref` or `@` binding cannot become a path pattern, so an
+    // item a macro writes matters only in a block between the binding and
+    // the reference; a macro whose input names it may still rebind it.
     const stable =
       old.binding?.node?.id === x.node.id &&
-      !old.invalidated &&
-      !old.conditional.has(name);
+      !old.conditional.has(name) &&
+      (fresh ? !old.invalidatedInside : !old.invalidated);
     return {
       localBinding: {
         name,
         ...span(x.node),
-        ...(freshBinding(fn, x.node, name)
+        ...(fresh
           ? { fresh: true }
           : typedBinding(x.node, fn)
             ? { typed: true }
