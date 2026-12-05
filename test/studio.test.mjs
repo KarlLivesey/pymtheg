@@ -26,6 +26,11 @@ import {
 } from "../dist/architecture/draft-writer.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import {
+  createCodeLink,
+  createRequirement,
+} from "../dist/architecture/code-links.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -418,6 +423,46 @@ test("the code graph shows a folder's children with their links counted, a file'
       path.nodes.map((n) => n.name),
       ["main", "ComputeTotal"],
     );
+    // The plan over the graph: what each planned item links to, and what is
+    // planned with no code yet.
+    assert.equal((await get("plan")).version, null);
+    const writer = {
+      origin: { machine: "m", actor: "a", author: "Plan Tester" },
+      now: () => "2026-12-05T12:00:00.000Z",
+    };
+    const options = { root: dir, writer };
+    await createRequirement({
+      ...options,
+      id: "R1",
+      title: "Price the cart",
+      text: "Totals include tax.",
+    });
+    await createRequirement({ ...options, id: "R2", title: "Refunds" });
+    await changePlanVersion({ ...options, action: "start", id: "v1" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1" }, { item: "R2" }],
+    });
+    await createCodeLink({
+      ...options,
+      record: "R1",
+      selector: "ComputeTotal",
+    });
+    const plan = await get("plan");
+    assert.deepEqual(
+      plan.version.items.map((i) => [
+        i.item,
+        i.state,
+        i.links.map((l) => l.path),
+      ]),
+      [
+        ["R1", "built", ["service/pricing/total.go"]],
+        ["R2", "planned", []],
+      ],
+    );
+    const r1 = await get("plan-item?item=R1");
+    assert.equal(r1.note, "Totals include tax.");
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

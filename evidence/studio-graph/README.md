@@ -28,6 +28,13 @@ Search a declaration, then **What this touches** (2 links away) and **What
 touches this**: `6-touches`, `7-touched-by` for restic (`NewIndex`) and Vector
 (`TopologyPieces`). Observed: restic 0.5 s and 0.8 s, Vector 0.8 s and 1.0 s.
 
+## Plan over the code
+
+The sample shop service with plan version "Checkout": four planned items,
+two linked to code (`R1` → `ComputeTotal`, `R2` → `NewCart`), two not built.
+`plan-1-project`: planned-only items drawn dashed, plan tags on nodes, progress
+by group. `plan-2-folder`: `service/pricing` with plan tags. `plan-3-symbol`:
+`ComputeTotal` with its planned note beside its code note.
 ## Store-backed folder levels
 
 Folder levels read a rollup kept in SQLite beside the graph (per-file
