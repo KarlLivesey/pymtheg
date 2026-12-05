@@ -11,9 +11,9 @@ import { uncheckedBehaviourNotice } from "../reporting/explain.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
-import { finding, json } from "../shared/identity.js";
+import { finding, identity, json } from "../shared/identity.js";
 import { analyseInWorker } from "./coordinator.js";
-import { commandNames } from "./help.js";
+import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
 export async function sourceCommand(run: CliRun): Promise<void> {
   const { args, wantsJson, signal } = run;
@@ -25,7 +25,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     file.startsWith("--")
   )
     throw Error(
-      `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
+      graphActionNames.includes(command!)
+        ? `Unknown command ${JSON.stringify(command)}. Did you mean: ${identity.cli} graph ${args.join(" ")}? See ${identity.cli} graph --help.`
+        : `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
     );
   const options = new Map<string, string>();
   let verbose = false;
@@ -72,7 +74,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       "--seed": selected.seed,
       "--max-steps": String(selected.maxSteps),
       "--max-samples": String(selected.maxSamples),
-      "--timeout": selected.timeoutMs + "ms",
+      ...(selected.timeoutMs === undefined
+        ? {}
+        : { "--timeout": selected.timeoutMs + "ms" }),
     };
     for (const [key, value] of Object.entries(defaults))
       if (!options.has(key)) options.set(key, value);
@@ -118,11 +122,19 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       throw Error(`${key} must be in 1..${max}`);
     return n;
   };
-  const time = options.get("--timeout") ?? "45s",
-    match = /^(\d+)(ms|s)$/.exec(time);
-  if (!match) throw Error("--timeout expects 45s or 500ms");
-  const timeoutMs = Number(match[1]) * (match[2] === "s" ? 1000 : 1);
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000)
+  // No time budget unless --timeout sets one (the state budget and sample
+  // limits bound the work, so the answer never depends on machine speed).
+  const time = options.get("--timeout"),
+    match = time === undefined ? null : /^(\d+)(ms|s)$/.exec(time);
+  if (time !== undefined && !match)
+    throw Error("--timeout expects 45s or 500ms");
+  const timeoutMs = match
+    ? Number(match[1]) * (match[2] === "s" ? 1000 : 1)
+    : undefined;
+  if (
+    timeoutMs !== undefined &&
+    (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000)
+  )
     throw Error("Timeout must be 1ms..120s");
   const seed = options.get("--seed") ?? "42";
   if (!/^\d+$/.test(seed) || BigInt(seed) > 9223372036854775807n)
@@ -138,7 +150,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     seed,
     maxSteps: intOption("--max-steps", 6, 10000),
     maxSamples: intOption("--max-samples", 1000, 100000),
-    timeoutMs,
+    ...(timeoutMs === undefined ? {} : { timeoutMs: timeoutMs }),
     scope: selectedScope,
     scopeFile: options.get("--scope") ? resolve(options.get("--scope")!) : null,
   };

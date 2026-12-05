@@ -221,37 +221,38 @@ export function ArchitectureViewDetail({
               </p>
             </>
           )}
-          {detail.entity.kind === "function" && (
-            <details>
-              <summary>Failure, state and review contract</summary>
-              <dl>
-                {[
-                  ["errors", "Declared errors"],
-                  ["allowedErrors", "Allowed errors"],
-                  ["state", "State contract"],
-                  ["mode", "Execution mode"],
-                  ["scope", "Scope"],
-                  ["profile", "Ownership, cancellation and retry profile"],
-                  ["tests", "Recorded tests"],
-                  ["suite", "Test suite"],
-                  ["contractRevision", "Contract revision"],
-                ]
-                  .filter(([key]) => data[key!] !== undefined)
-                  .map(([key, title]) => (
-                    <div key={key}>
-                      <dt>{title}</dt>
-                      <dd>
-                        {typeof data[key!] === "string" ? (
-                          String(data[key!])
-                        ) : (
-                          <pre>{JSON.stringify(data[key!], null, 2)}</pre>
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-            </details>
-          )}
+          {detail.entity.kind === "function" &&
+            !detail.entity.id.startsWith("plan:") && (
+              <details>
+                <summary>Failure, state and review contract</summary>
+                <dl>
+                  {[
+                    ["errors", "Declared errors"],
+                    ["allowedErrors", "Allowed errors"],
+                    ["state", "State contract"],
+                    ["mode", "Execution mode"],
+                    ["scope", "Scope"],
+                    ["profile", "Ownership, cancellation and retry profile"],
+                    ["tests", "Recorded tests"],
+                    ["suite", "Test suite"],
+                    ["contractRevision", "Contract revision"],
+                  ]
+                    .filter(([key]) => data[key!] !== undefined)
+                    .map(([key, title]) => (
+                      <div key={key}>
+                        <dt>{title}</dt>
+                        <dd>
+                          {typeof data[key!] === "string" ? (
+                            String(data[key!])
+                          ) : (
+                            <pre>{JSON.stringify(data[key!], null, 2)}</pre>
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </details>
+            )}
           <h3>
             {detail.entity.id.startsWith("plan:")
               ? "Linked design records"

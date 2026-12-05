@@ -44,6 +44,11 @@ export const entitySchema = z
       "type",
       "owner",
       "component",
+      "module",
+      "interface",
+      "method",
+      "field",
+      "constant",
       "requirement",
       "decision",
       "risk",
@@ -310,15 +315,27 @@ export const searchPageSchema = z.object({
   nextOffset: z.number().int().nonnegative().nullable(),
   matches: searchSchema,
 });
-export const planKindSchema = z.enum([
-  "component",
+/** Planning record kinds: design kinds, and kinds that match code so a plan
+ * can name the module, type or function it intends before it exists. Every
+ * earlier plan's kinds are still here, so old plans read unchanged. */
+export const planKinds = [
   "requirement",
   "decision",
   "risk",
+  "component",
   "milestone",
   "test",
   "evidence",
-]);
+  "module",
+  "type",
+  "interface",
+  "function",
+  "method",
+  "field",
+  "constant",
+] as const;
+export const planKindSchema = z.enum(planKinds);
+export type PlanKind = (typeof planKinds)[number];
 export const planItemSchema = z
   .object({
     id: z.string().min(1).max(120),

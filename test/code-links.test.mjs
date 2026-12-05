@@ -30,6 +30,11 @@ import {
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
+import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+} from "../dist/architecture/store.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -515,7 +520,7 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
   }
 });
 
-test("fingerprint: only line endings and trailing spaces are ignored", async () => {
+test("fingerprint: formatting and comments are ignored, literal contents are not", async () => {
   const root = await goProject({
     "one/a.go": 'package one\n\nfunc Name() string {\n\treturn "a b"\n}\n',
   });
@@ -538,7 +543,12 @@ test("fingerprint: only line endings and trailing spaces are ignored", async () 
       'package one\n\nfunc Name() string {\n    return "a b"\n}\n',
     );
     ({ link } = await only(root));
-    assert.equal(link.state, "changed"); // reformatting is a change (refresh it)
+    assert.equal(link.state, "ok"); // reformatting builds nothing
+    await writeFile(
+      join(root, "one", "a.go"),
+      'package one\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+    );
+    assert.equal((await only(root)).link.state, "ok"); // comments are notes
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -839,6 +849,7 @@ test("plan versions: built comes from code links; finish needs every item built,
           item: "R1",
           title: "Start",
           note: "Starts the count.",
+          kind: "function",
           group: "core",
         },
         { item: "R2", title: "Later" },
@@ -849,10 +860,9 @@ test("plan versions: built comes from code links; finish needs every item built,
         },
       ],
     });
-    assert.equal(
-      (await planItemDetail({ ...options, item: "R1" })).note,
-      "Starts the count.",
-    );
+    const r1 = await planItemDetail({ ...options, item: "R1" });
+    // A plan names a code kind directly; R2 and R3 keep the default kind.
+    assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
@@ -984,6 +994,45 @@ test("plan versions: built comes from code links; finish needs every item built,
       rustSource.replace("k * 2", "k * 3"),
     );
     assert.equal(await r6(), "built");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions have no entry limit: 10,001 items page from the store", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await createRequirement({ ...options, id: "R1", title: "Start" });
+    const store = await openArchitectureStore(root, { writer });
+    try {
+      const items = Array.from({ length: 10001 }, (_, i) => ({
+        item: "N" + i,
+        group: i % 2 ? "odd" : "even",
+      }));
+      startVersionRows(store, { id: "v1", startedFrom: "" }, items, () => []);
+    } finally {
+      closeArchitectureStore(store);
+    }
+    const page = await planVersionStatus({
+      ...options,
+      offset: 10000,
+      limit: 5,
+    });
+    assert.equal(page.version.itemsTotal, 10001);
+    assert.deepEqual(
+      page.version.items.map((i) => i.item),
+      ["N10000"],
+    );
+    assert.equal(page.version.nextOffset, null);
+    assert.equal(page.version.toBuildTotal, 10001);
+    assert.deepEqual(
+      page.version.groups.map((g) => [g.group, g.progress.total]),
+      [
+        ["even", 5001],
+        ["odd", 5000],
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

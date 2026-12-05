@@ -7,6 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
+import { planKindSchema } from "../architecture/schema.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
@@ -65,6 +66,35 @@ async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
   return { state: job.state === "complete" ? "updated" : "failed" };
 }
 
+/** The graph as an answer used it: complete or not, files still out of date,
+ * and how many files failed. Never the raw sync mode, which only describes
+ * the read itself (no sync on this thread) and contradicts `graphUpdate`. */
+function graphNote(graph: PlanVersionStatus["graph"]) {
+  return graph
+    ? {
+        complete: graph.complete,
+        staleFiles: graph.staleFiles.slice(0, 20),
+        failedFiles: graph.failedFiles.length,
+      }
+    : null;
+}
+
+/** What to do about a plan-version refusal, by its code. */
+const advice: Record<string, string> = {
+  "unfinished-items":
+    "Build each listed item and link its code with requirement_links add, or mark it dropped or carried; then finish again.",
+  "no-open-version":
+    "Start a version: action start with an id, and items to plan into it.",
+  "version-open":
+    "Finish the open version first (finish starts the next), or plan into it.",
+  "version-exists": "Choose a version id that is not in versions.",
+  "item-not-found":
+    "Give the item a title to create the record, or use an id that status or item shows.",
+  "not-in-version": "Plan the item into the open version first (action plan).",
+  conflict: "The plan changed meanwhile; read status and repeat the change.",
+  "no-plan": "Start a version with items that have titles; they are created.",
+};
+
 function output(value: Record<string, unknown>, isError = false) {
   const body = { viewSchema: "pymtheg.agent/v1", ...value };
   const result: CallToolResult = {
@@ -78,26 +108,33 @@ function output(value: Record<string, unknown>, isError = false) {
 /** A status page an agent can act on: what is left first, bounded items. */
 function statusView(
   status: PlanVersionStatus,
-  offset: number,
-  limit: number,
   update: GraphUpdate | null,
-  checkpoint?: string,
+  linkIds: boolean,
+  checkpoint?: string | null,
 ) {
   const v = status.version;
-  const left = v
-    ? v.items.filter((i) => i.state === "planned" || i.state === "unverified")
-    : [];
-  const items = v?.items.slice(offset, offset + limit) ?? [];
-  const next =
-    offset + items.length < (v?.items.length ?? 0)
-      ? offset + items.length
-      : null;
+  // Compact rows: link IDs only on request (refresh and remove need them).
+  const items =
+    v?.items.map((i) => ({
+      item: i.item,
+      title: i.title,
+      group: i.group,
+      state: i.state,
+      ...(i.reason ? { reason: i.reason } : {}),
+      code: i.links.map((l) => ({
+        ...(linkIds ? { id: l.id } : {}),
+        identity: l.identity,
+        path: l.path,
+        state: l.state,
+      })),
+    })) ?? [];
   const stale = status.graph?.staleFiles ?? [];
   return {
-    ...(checkpoint ? { checkpoint } : {}),
     ...(update ? { graphUpdate: update } : {}),
-    revision: status.revision,
+    // After a change, the checkpoint it saved; the revision read otherwise.
+    revision: checkpoint ?? status.revision,
     versions: status.versions,
+    versionsTotal: status.versionsTotal,
     version: v
       ? {
           id: v.id,
@@ -106,19 +143,16 @@ function statusView(
           status: v.status,
           progress: v.progress,
           groups: v.groups,
-          toBuild: left.map((i) => i.item),
+          groupsTotal: v.groupsTotal,
+          toBuild: v.toBuild,
+          toBuildTotal: v.toBuildTotal,
           items,
-          offset,
-          nextOffset: next,
+          itemsTotal: v.itemsTotal,
+          offset: v.offset,
+          nextOffset: v.nextOffset,
         }
       : null,
-    graph: status.graph
-      ? {
-          complete: status.graph.complete,
-          staleFiles: stale.slice(0, 20),
-          failedFiles: status.graph.failedFiles.length,
-        }
-      : null,
+    graph: graphNote(status.graph),
     next: !v
       ? "No version yet: start one with its items (new records need a title; add a note and connections)."
       : stale.length
@@ -127,9 +161,9 @@ function statusView(
           : "Files changed since the graph was synced and the update did not complete; built-ness may be out of date. Read status again; if it stays stale, see graph.failedFiles and code_graph."
         : v.status === "finished"
           ? "This version is finished; read status without version for the open one."
-          : !v.items.length
+          : !v.progress.total
             ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
-            : left.length
+            : v.toBuildTotal
               ? "Build the items in toBuild and link each to its code with requirement_links add; mark items you will not build dropped or carried. Finish when toBuild is empty."
               : "Every item is built, dropped or carried: finish this version to start the next.",
   };
@@ -143,7 +177,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, connections?: [{kind, to}]}: a new record needs a title and is created, a note replaces the record's note, and connections (depends-on, satisfies, tests, implements, supports) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, connections?: [{kind, to}]}: a new record needs a title and is created, a note replaces the record's note, and connections (depends-on, satisfies, tests, implements, supports) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -177,17 +211,11 @@ export function registerPlanVersionTools(
                     .describe(
                       "what the item is for; replaces the record's note",
                     ),
-                  kind: z
-                    .enum([
-                      "requirement",
-                      "component",
-                      "decision",
-                      "risk",
-                      "milestone",
-                      "test",
-                    ])
+                  kind: planKindSchema
                     .optional()
-                    .describe("a new record's kind; default requirement"),
+                    .describe(
+                      "a new record's kind; default requirement. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code.",
+                    ),
                   connections: z
                     .array(
                       z
@@ -225,6 +253,16 @@ export function registerPlanVersionTools(
             })
             .optional()
             .describe("finish: the version to start"),
+          linkIds: z
+            .boolean()
+            .default(false)
+            .describe(
+              "status rows: include code link IDs (for refresh or remove)",
+            ),
+          toBuildOnly: z
+            .boolean()
+            .optional()
+            .describe("status: page only the items still to build"),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(100).default(50),
         })
@@ -247,28 +285,42 @@ export function registerPlanVersionTools(
             });
           return value;
         };
+        // status items, item history and drift lists page the same way.
+        const page = {
+          offset: a.offset,
+          limit: a.limit,
+          ...(a.toBuildOnly ? { toBuildOnly: true } : {}),
+        };
         let body: Record<string, unknown>;
         if (a.action === "status")
           body = statusView(
             await planVersionStatus({
               ...options,
+              ...page,
               ...(a.version ? { version: a.version } : {}),
             }),
-            a.offset,
-            a.limit,
             update,
+            a.linkIds,
           );
-        else if (a.action === "drift")
-          body = { graphUpdate: update, ...(await planDrift(options)) };
-        else if (a.action === "item")
+        else if (a.action === "drift") {
+          const drift = await planDrift({ ...options, ...page });
           body = {
             graphUpdate: update,
-            ...(await planItemDetail({
-              ...options,
-              item: need(a.item, "item") as string,
-            })),
+            ...drift,
+            graph: graphNote(drift.graph),
           };
-        else {
+        } else if (a.action === "item") {
+          const detail = await planItemDetail({
+            ...options,
+            ...page,
+            item: need(a.item, "item") as string,
+          });
+          body = {
+            graphUpdate: update,
+            ...detail,
+            graph: graphNote(detail.graph),
+          };
+        } else {
           let change: PlanVersionChange;
           if (a.action === "start")
             change = {
@@ -294,14 +346,12 @@ export function registerPlanVersionTools(
               item: need(a.item, "item") as string,
               ...(a.reason ? { reason: a.reason } : {}),
             };
-          const result = await changePlanVersion({ ...options, ...change });
-          body = statusView(
-            result,
-            a.offset,
-            a.limit,
-            update,
-            result.checkpoint,
-          );
+          const result = await changePlanVersion({
+            ...options,
+            ...page,
+            ...change,
+          });
+          body = statusView(result, update, a.linkIds, result.checkpoint);
         }
         const result = output(body);
         if (
@@ -313,10 +363,14 @@ export function registerPlanVersionTools(
           );
         return result;
       } catch (error) {
-        const e = error as { items?: unknown };
+        const e = error as { items?: unknown; code?: unknown };
+        const known = typeof e.code === "string" ? advice[e.code] : undefined;
         return output(
           {
-            error: operationError(error, "invalid-input"),
+            error: {
+              ...operationError(error, "invalid-input"),
+              ...(known ? { action: known } : {}),
+            },
             ...(Array.isArray(e.items) && e.items.length
               ? { items: e.items }
               : {}),

@@ -90,7 +90,7 @@ export function bundledLibraryUnit(filename: string): Unit {
 
 export const exactVersion =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i;
-const dependencyFields = [
+export const dependencyFields = [
   "dependencies",
   "devDependencies",
   "optionalDependencies",

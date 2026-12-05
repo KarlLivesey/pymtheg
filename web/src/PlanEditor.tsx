@@ -11,6 +11,7 @@ import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
   planItemSchema,
+  planKinds,
   indexSchema,
   type PlanItem,
   type ArchitectureEntity,
@@ -136,15 +137,7 @@ export function PlanEditor({
             value={item.kind}
             onChange={(e) => change("kind", e.target.value)}
           >
-            {[
-              "requirement",
-              "decision",
-              "risk",
-              "component",
-              "milestone",
-              "test",
-              "evidence",
-            ].map((k) => (
+            {planKinds.map((k) => (
               <option key={k} value={k}>
                 {k.replaceAll("-", " ")}
               </option>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { BranchState } from "../architecture/store-revisions.js";
+import { planKindSchema } from "../architecture/schema.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
@@ -70,24 +71,18 @@ export function registerArchitectureTools(
           query: z.string().max(256).default(""),
           owner: z.string().optional(),
           kind: z
-            .enum([
-              "route",
-              "command",
-              "review",
-              "profile",
-              "release",
-              "document",
-              "heading",
-              "function",
-              "type",
-              "owner",
-              "component",
-              "requirement",
-              "decision",
-              "risk",
-              "milestone",
-              "test",
-              "evidence",
+            .union([
+              z.enum([
+                "route",
+                "command",
+                "review",
+                "profile",
+                "release",
+                "document",
+                "heading",
+                "owner",
+              ]),
+              planKindSchema,
             ])
             .optional(),
           offset: z.number().int().min(0).default(0),
