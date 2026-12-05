@@ -26,6 +26,7 @@ import {
   object,
   reachableOperations,
   relativePath,
+  scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
 import { CodeGraphView } from "./CodeGraphView";
@@ -247,8 +248,8 @@ function App() {
             file: target,
             entry: entry || "local",
             ...(local
-              ? { seed: "42", maxSteps: 12, maxSamples: 1000, timeoutMs: 45000 }
-              : settings),
+              ? { seed: "42", maxSteps: 12, maxSamples: 1000 }
+              : scenarioLimits(settings)),
             scope: local ? {} : (JSON.parse(settings.scope) as unknown),
           }),
           entry,

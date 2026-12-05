@@ -520,7 +520,7 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
   }
 });
 
-test("fingerprint: only line endings and trailing spaces are ignored", async () => {
+test("fingerprint: formatting and comments are ignored, literal contents are not", async () => {
   const root = await goProject({
     "one/a.go": 'package one\n\nfunc Name() string {\n\treturn "a b"\n}\n',
   });
@@ -543,7 +543,12 @@ test("fingerprint: only line endings and trailing spaces are ignored", async () 
       'package one\n\nfunc Name() string {\n    return "a b"\n}\n',
     );
     ({ link } = await only(root));
-    assert.equal(link.state, "changed"); // reformatting is a change (refresh it)
+    assert.equal(link.state, "ok"); // reformatting builds nothing
+    await writeFile(
+      join(root, "one", "a.go"),
+      'package one\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+    );
+    assert.equal((await only(root)).link.state, "ok"); // comments are notes
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -844,6 +849,7 @@ test("plan versions: built comes from code links; finish needs every item built,
           item: "R1",
           title: "Start",
           note: "Starts the count.",
+          kind: "function",
           group: "core",
         },
         { item: "R2", title: "Later" },
@@ -854,10 +860,9 @@ test("plan versions: built comes from code links; finish needs every item built,
         },
       ],
     });
-    assert.equal(
-      (await planItemDetail({ ...options, item: "R1" })).note,
-      "Starts the count.",
-    );
+    const r1 = await planItemDetail({ ...options, item: "R1" });
+    // A plan names a code kind directly; R2 and R3 keep the default kind.
+    assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
